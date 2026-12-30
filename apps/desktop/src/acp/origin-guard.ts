@@ -142,9 +142,21 @@ export class OriginGuard {
         }
     }
 
-    /** Why a turn was cut for the mode its agent left, which is a failure and no Stop of the person's; undefined for any other. */
+    /** Stops a run whose agent asked something that nobody answered in time: there is nobody it could go on for. The chat stays open. */
+    public stopUnanswered(turn: Turn): void {
+        if (turn.heldTo !== "unattended" || turn.originRefusal !== undefined || turn !== this.session.current() || this.session.isStopping()) {
+            return;
+        }
+
+        turn.refuse("unattended_unanswered");
+        this.session.stopTurn();
+    }
+
+    /** Why a turn was cut here (its agent left the mode, or nobody answered), which is a failure and no Stop of the person's; undefined for any other. */
     public cutReasonOf(turn: Turn): string | undefined {
-        return turn.originRefusal === "agent_mode_left" ? this.wordsOf(turn, "agent_mode_left") : undefined;
+        const { originRefusal } = turn;
+
+        return originRefusal === "agent_mode_left" || originRefusal === "unattended_unanswered" ? this.wordsOf(turn, originRefusal) : undefined;
     }
 
     private get place(): OriginPlace {

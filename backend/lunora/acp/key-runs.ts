@@ -13,10 +13,9 @@ import { MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { isDesktopApp, isDeviceOnline, isKeyStartCapable, keySwitchOf } from "../devices/lib/state";
 import { MAX_LENGTH } from "../lib/validators";
 import { readHostTranscript, stopHostTurn } from "./lib/finish";
-import { CUT_TEXT, HOST_STOP_TEXT, type turnFailureOf } from "./lib/host-stop";
 import { chatRefusal } from "./lib/key-origin";
-import { type OriginKind, type OriginRefusal, originRefusalOf, refusalText } from "./lib/origin";
 import { hostResultText } from "./lib/reply";
+import { textOfCode } from "./lib/run-failure";
 import { sessionOfThread } from "./lib/sessions";
 import { reportedModels } from "./lib/start-model";
 
@@ -95,7 +94,7 @@ const vRunStatus = v.union(
 
 type Run = Doc<"persistentStreams">;
 
-/** A run a key started in an open chat of the person's own. One the person started reads as missing: its reply is not a key's to read here. */
+/** A run a key started in an open chat of the person's own. One the person or their schedule started reads as missing: its reply is not a key's to read here. */
 const keyRunOf = async (ctx: Pick<QueryCtx, "db">, args: { streamId: string; threadId: string; userId: string }): Promise<Run | null> => {
     const threadId = ctx.db.normalizeId("threads", args.threadId);
     const streamId = ctx.db.normalizeId("persistentStreams", args.streamId);
@@ -109,7 +108,10 @@ const keyRunOf = async (ctx: Pick<QueryCtx, "db">, args: { streamId: string; thr
         ctx.db.persistentStreams.findFirst({ where: { _id: streamId } }),
     ]);
 
-    return chatRefusal(thread, args.userId) === undefined && stream?.threadId === threadId && stream.userId === args.userId && stream.hostOrigin !== undefined
+    return chatRefusal(thread, args.userId) === undefined &&
+        stream?.threadId === threadId &&
+        stream.userId === args.userId &&
+        stream.hostOrigin?.kind === "api_key"
         ? stream
         : null;
 };
@@ -130,32 +132,6 @@ const statusOfRun = (run: Run): Infer<typeof vRunStatus> => {
     return run.hostKeyFailure === undefined ? "done" : "error";
 };
 
-const AGENT_FAILED = "The agent stopped with an error. The chat says which one.";
-
-/** What a caller is told of each code beside the refusals. The computer's own words can name its folders and its user: they stay in the chat, which the person reads. */
-export const RUN_FAILURE_TEXT: Readonly<Record<NonNullable<ReturnType<typeof turnFailureOf>>["code"], string>> = {
-    ...CUT_TEXT,
-    ...HOST_STOP_TEXT,
-    failed: AGENT_FAILED,
-    not_sent: "The agent never got the message, so it can be sent again.",
-    usage_limit: "The agent stopped at the usage limit of its account.",
-};
-
-/** What the person can do about a refusal, where its own words do not say. */
-const WHAT_TO_DO: Partial<Record<OriginRefusal, string>> = {
-    project_untrusted: "They look at it under Coding agents in the Neore window there, then it can be sent again.",
-};
-
-const textOfCode = (code: string, kind: OriginKind): string => {
-    const refusal = originRefusalOf(code);
-
-    if (refusal !== undefined) {
-        return [refusalText(refusal, kind), WHAT_TO_DO[refusal]].filter(Boolean).join(" ");
-    }
-
-    return Object.hasOwn(RUN_FAILURE_TEXT, code) ? RUN_FAILURE_TEXT[code as keyof typeof RUN_FAILURE_TEXT] : AGENT_FAILED;
-};
-
 /** Why a run left no whole answer. One that is live has no error, also when it goes on after a timeout that had ended it. */
 const errorOfRun = (run: Run): { code: string; message: string } | null => {
     const failure = isLiveStream(run) ? undefined : run.hostKeyFailure;
@@ -164,10 +140,7 @@ const errorOfRun = (run: Run): { code: string; message: string } | null => {
         return null;
     }
 
-    const { code, mode } = failure;
-    const text = textOfCode(code, run.hostOrigin.kind);
-
-    return { code, message: mode === undefined ? text : `${text} Choose the mode ${mode} for this chat in the Neore window on the computer, then send again.` };
+    return { code: failure.code, message: textOfCode(failure, run.hostOrigin.kind) };
 };
 
 /** How a run stands, for the caller that started it with a key: no request of the agent's is told, only that one waits. */

@@ -166,7 +166,7 @@ describe("what a caller reads and stops", () => {
             sessionId: hostSessionId,
         } as never);
         await expect(readRun(ids)).resolves.toMatchObject({
-            error: { code: "project_untrusted", message: expect.stringContaining("They look at it under Coding agents") },
+            error: { code: "project_untrusted", message: expect.stringContaining("The person looks at it under Coding agents") },
             status: "error",
         });
 

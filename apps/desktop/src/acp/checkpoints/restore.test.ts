@@ -1162,3 +1162,58 @@ describe("a path the writer would refuse", () => {
         expect(Object.keys(made.readAll())).toContain(long);
     });
 });
+
+describe("whether a root's store holds nothing but the files as they are", () => {
+    const holds = async (made: World): Promise<boolean> => await made.checkpoints.holdsOnlyWhatIsThere(made.root);
+
+    it("does without a store, and after turns that changed nothing", async () => {
+        const made = world();
+
+        made.write("a.txt", "mine\n");
+        await expect(holds(made)).resolves.toBe(true);
+        expect(existsSync(path.join(made.dataDirectory, "checkpoints"))).toBe(false);
+
+        await turn(made, "t1", () => {});
+        await expect(holds(made)).resolves.toBe(true);
+    });
+
+    it("does not after a turn that changed a file, nor once the change is taken back", async () => {
+        const made = world();
+
+        made.write("a.txt", "mine\n");
+        await turn(made, "t1", () => made.write("a.txt", "the agent's\n"));
+        await expect(holds(made)).resolves.toBe(false);
+
+        // The folder is as it was before the run, and the store has the only copy of what the agent wrote.
+        made.write("a.txt", "mine\n");
+        await expect(holds(made)).resolves.toBe(false);
+    });
+
+    it("does not when a file changed since, or a restore was made", async () => {
+        const made = world();
+
+        made.write("a.txt", "mine\n");
+
+        const first = await turn(made, "t1", () => {});
+
+        made.write("a.txt", "typed\n");
+        await expect(holds(made)).resolves.toBe(false);
+
+        const plan = await planOf(made, first);
+
+        await made.checkpoints.apply(made.root, first, plan.token, everything(plan.rows));
+        expect(made.readAll()).toEqual({ "a.txt": "mine\n" });
+        await expect(holds(made)).resolves.toBe(false);
+    });
+
+    it("does not when its index is damaged and what it named is still there", async () => {
+        const made = world();
+
+        made.write("a.txt", "mine\n");
+        await turn(made, "t1", () => made.write("a.txt", "the agent's\n"));
+        made.write("a.txt", "mine\n");
+        await made.checkpoints.idle();
+        writeFileSync(path.join(made.dataDirectory, "checkpoints", "f1", "index.json"), "{");
+        await expect(holds(made)).resolves.toBe(false);
+    });
+});

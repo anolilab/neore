@@ -31,7 +31,8 @@ import { sharedBatchMaskFor } from "../chat/lib/shared-thread-mask";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { MAX_LENGTH } from "../lib/validators";
 import { chargeRound, hasRoundAllowance, loadTaskAccount, taskAccessProblem } from "./account";
-import { isTaskPaused, resolveRunPlace } from "./internal";
+import { isTaskPaused } from "./cycle";
+import { resolveRunPlace } from "./internal";
 import { answerText, warmCompactionPays, warmContext, warmSummaryRequest } from "./warm-compaction-logic";
 
 /** The summarising call's deadline, inside the claim on the thread (`THREAD_FOLD_CLAIM_TTL_MS`). */

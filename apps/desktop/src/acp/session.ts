@@ -37,7 +37,7 @@ import { JsonRpcConnection } from "./jsonrpc";
 import { KnownCalls } from "./known-calls";
 import { LoadWatch } from "./load-watch";
 import { OriginGuard } from "./origin-guard";
-import type { OriginKind, OriginPrompt } from "./origin-prompts";
+import type { OriginKind, OriginPrompt, RunEvent } from "./origin-prompts";
 import type { OwnTurnTimes } from "./own-turn";
 import { isAct, isChunk, MAX_HELD_ACTS, MAX_KEPT_OWN_TURNS, MAX_OWN_TURN_MS, OWN_TURN_TIMES, quietMs } from "./own-turn";
 import type { PermissionGate, PermissionOutcome } from "./permission";
@@ -374,6 +374,8 @@ export interface SessionOptions {
     onChange: () => void;
     /** Told what the agent says is used of its account's plan (`quota.ts`). */
     onQuota?: (pools: QuotaPool[]) => void;
+    /** What became of the run nobody was there for that this chat may have begun with. */
+    onRun?: (event: RunEvent) => void;
     /** How long the agent is quiet before a turn it began itself is over (`own-turn.ts`); tests shorten it. */
     ownTurnTimes?: OwnTurnTimes;
     process: AgentProcess;
@@ -724,6 +726,12 @@ export class AgentSession {
 
     private readonly turns: Turn[] = [];
 
+    /** Who sent this session its messages. Unset until the first. */
+    private writtenBy: "run" | "somebody" | undefined;
+
+    /** When the agent was last heard of, or given something to do. */
+    private heardAt = Date.now();
+
     private agent: Handshake | undefined;
 
     /** The person's MCP servers this session opens, loads or forks with. */
@@ -1054,6 +1062,8 @@ export class AgentSession {
             throw new Error(`${String(MAX_QUEUED_PROMPTS)} prompts are already waiting; wait for the agent or stop it`);
         }
 
+        this.noteSender(options.origin);
+
         if (turnId !== undefined) {
             this.observe((observer) => observer.turnReceived?.(this.id, turnId, prompt));
         }
@@ -1282,6 +1292,16 @@ export class AgentSession {
         return this.options.threadId;
     }
 
+    /**
+     * Since when the agent of a run nobody was there for has nothing to do; `undefined` while it has, or may have (an open request, a command in a terminal, a move), and
+     * for every session that somebody wrote in. What it started by itself is not known here (`run-programs.ts`).
+     */
+    public quietRunSince(): number | undefined {
+        const isAtRest = this.status === "idle" && this.openRequests.size === 0 && !this.isWaiting() && !this.working() && this.options.heldForMove?.() !== true;
+
+        return isAtRest && this.writtenBy === "run" ? this.heardAt : undefined;
+    }
+
     /** Whether ending this session now would stop something: a turn (also one waiting for approval), a queued prompt, or a command still running. */
     public working(): boolean {
         return this.status === "busy" || (this.status !== "ended" && this.terminals?.running === true);
@@ -1365,6 +1385,7 @@ export class AgentSession {
             throw new Error("a prompt is 1 to 100000 characters");
         }
 
+        this.noteSender(undefined);
         this.steerCount += 1;
         // The person is there, and what the agent does from here on is their words' doing too.
         this.runTurn.end();
@@ -2110,6 +2131,22 @@ export class AgentSession {
         void this.prompt(turn, context);
     }
 
+    /** A message was taken. One that is no run's makes the chat somebody's, from here on. */
+    private noteSender(origin: OriginPrompt | undefined): void {
+        if (origin?.kind !== "unattended") {
+            this.writtenBy = "somebody";
+            this.options.onRun?.("taken");
+        } else if (this.writtenBy !== "somebody") {
+            this.writtenBy = "run";
+        }
+    }
+
+    private noteBegins({ origin }: Turn): void {
+        if (origin?.kind === "unattended") {
+            this.options.onRun?.("begins");
+        }
+    }
+
     /** What every turn begins with, whoever began it. The caller tells the observer. */
     private begin(turn: Turn): void {
         if (this.options.observer !== undefined && this.options.folderIsRemote !== true) {
@@ -2158,6 +2195,8 @@ export class AgentSession {
 
         turn.leave();
         this.runTurn.begins(turn);
+
+        this.noteBegins(turn);
 
         try {
             this.hasActedSincePrompt = false;
@@ -2785,11 +2824,16 @@ export class AgentSession {
         }
 
         this.status = "idle";
+        this.heardAt = Date.now();
 
         if (next === undefined) {
             this.resumeHeld();
             this.takenOver = undefined;
             this.options.onChange();
+
+            if (this.turns.at(-1)?.heldTo === "unattended") {
+                this.options.onRun?.("rests");
+            }
         } else {
             this.run(next);
         }
@@ -2862,6 +2906,10 @@ export class AgentSession {
         if (wasRunning !== undefined) {
             this.observeUnanswered(wasRunning);
             void this.observeEnd(wasRunning, said);
+        }
+
+        if (wasRunning?.heldTo === "unattended") {
+            this.options.onRun?.("rests");
         }
 
         // Prompts the backend queued behind it will never run.
@@ -3152,11 +3200,12 @@ export class AgentSession {
     private tellEnd(observer: SessionObserver, turn: Turn, reason: StopReason | "failed", error: string | undefined, summary?: TurnSummary): void {
         const { askingMode, originRefusal, resetAt } = turn;
         const neverSent = !turn.own && !turn.hasLeft;
+        const run = turn.origin?.rules?.counts();
 
-        if (originRefusal === undefined && !neverSent && resetAt === undefined && summary === undefined) {
+        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, originRefusal, ...(neverSent && { neverSent }), resetAt, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
         }
     }
 
@@ -3344,6 +3393,8 @@ export class AgentSession {
     }
 
     private onNotification(method: string, params: unknown): void {
+        this.heardAt = Date.now();
+
         if (this.onSideNotification(method, params)) {
             return;
         }
@@ -3643,6 +3694,8 @@ export class AgentSession {
     }
 
     private async onRequest(method: string, params: unknown, agentRequestId: number | string): Promise<unknown> {
+        this.heardAt = Date.now();
+
         if (method === METHOD.createElicitation) {
             return await this.untilWithdrawn(agentRequestId, async (withdrawn) => await this.onElicitation(params, { agentRequestId, withdrawn }));
         }
@@ -3840,6 +3893,10 @@ export class AgentSession {
 
         tellEnd({ outcome: outcome.outcome });
 
+        if (outcome.outcome === "expired") {
+            this.guard.stopUnanswered(turn);
+        }
+
         return { action: outcome.outcome === "declined" ? "decline" : "cancel" };
     }
 
@@ -3966,7 +4023,7 @@ export class AgentSession {
         this.pendingPermissions.set(requestId, { agentRequestId: asked.agentRequestId, turn });
         this.watchOwnTurn();
 
-        const outcome = await this.options.gate.ask(request);
+        const answer = await this.options.gate.ask(request);
 
         // The turn ended while it waited and the host was told so already.
         if (!this.pendingPermissions.delete(requestId)) {
@@ -3981,11 +4038,17 @@ export class AgentSession {
             return { outcome: "cancelled" };
         }
 
+        const outcome: PermissionOutcome = answer.outcome === "expired" ? { outcome: "cancelled" } : answer;
+
         if (this.wasDeclined(params, outcome)) {
             this.markDeclined(params);
         }
 
         this.observe((observer) => observer.permissionResolved(this.id, turn.id, requestId, resolutionOf(params, outcome)));
+
+        if (answer.outcome === "expired") {
+            this.guard.stopUnanswered(turn);
+        }
 
         return outcome;
     }

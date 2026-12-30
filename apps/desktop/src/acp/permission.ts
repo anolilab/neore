@@ -29,8 +29,11 @@ export interface PermissionRequest {
 
 export type PermissionOutcome = { optionId: string; outcome: "selected" } | { outcome: "cancelled" };
 
+/** What the core says of a request: also that nobody answered in time, which is a cancel to the agent. */
+type GateOutcome = PermissionOutcome | { outcome: "expired" };
+
 export interface PermissionGate {
-    ask: (request: PermissionRequest) => Promise<PermissionOutcome>;
+    ask: (request: PermissionRequest) => Promise<GateOutcome>;
     /** Answers one request as cancelled, by our id for it: the agent withdrew it, so nobody can allow it any more. `false` when it is gone. */
     cancelRequest: (sessionId: string, requestId: string) => boolean;
     /** Answers every request still waiting for this session as cancelled. */
@@ -230,6 +233,10 @@ export const coreGate = (core: PermissionCore): PermissionGate => {
 
                 if (isRecord(outcome) && outcome.outcome === "selected" && answerableTo(described).some((option) => option.optionId === outcome.optionId)) {
                     return { optionId: outcome.optionId as string, outcome: "selected" };
+                }
+
+                if (isRecord(outcome) && outcome.outcome === "expired") {
+                    return { outcome: "expired" };
                 }
             } catch {
                 // Falls through: an agent is never left waiting on a request nobody can answer.

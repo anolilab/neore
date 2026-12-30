@@ -20098,6 +20098,10 @@ msgstr "「{0}」のセットアップを完了"
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "この期間アクティビティのない完了したチャットは、チャット一覧の折りたたまれた「休止中」グループに移動します。新しいメッセージ、実行、またはリクエストがあると元に戻ります。アーカイブや削除は行われません。"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Finished, not checked"
+msgstr "完了、未確認"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "文字起こしを仕上げています…"
@@ -41929,6 +41933,7 @@ msgstr "ツアーをスキップ"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "スキップ済み"
@@ -41941,6 +41946,10 @@ msgstr "{tooLarge} 件のドキュメントをスキップしました（エン�
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "チャットのエクスポートではないファイルをスキップしました：{0}"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: “May be started without me” is off on the computer"
+msgstr "スキップ: コンピューターで「自分がいなくても開始できる」がオフ"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
@@ -41975,6 +41984,42 @@ msgid "Skipped: the address may carry a key"
 msgstr "スキップ：アドレスにキーが含まれている可能性があります"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the agent is not approved for the folder any more"
+msgstr "スキップ: エージェントはこのフォルダーで承認されなくなった"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "スキップ: コンピューターが同時に受け付ける上限の実行がすでに進行中だった"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer could not start the agent in time"
+msgstr "スキップ: コンピューターが時間内にエージェントを開始できなかった"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "スキップ: コンピューターが1日に受け付ける上限の実行がすでに開始済み"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer may only be used in some projects"
+msgstr "スキップ: このコンピューターは一部のプロジェクトでのみ使用可能"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was off or not connected"
+msgstr "スキップ: コンピューターがオフまたは未接続だった"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was removed"
+msgstr "スキップ: コンピューターが削除された"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the folder has no room for another worktree"
+msgstr "スキップ: フォルダーに新しいワークツリーの空きがない"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the Neore app on the computer is too old"
+msgstr "スキップ: コンピューターのNeoreアプリが古すぎる"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "スキップ: 確認中にタスクが編集されました"
 
@@ -41985,6 +42030,10 @@ msgstr "スキップ: あなたのレビュー待ち"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "スキップ: 依存タスク待ち"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: worktrees are off for the folder"
+msgstr "スキップ: このフォルダーではワークツリーがオフ"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: your account was suspended"

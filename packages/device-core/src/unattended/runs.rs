@@ -219,6 +219,17 @@ impl Runs {
         held.replace(next)
     }
 
+    /// The run of this call, or `None` when no such run left. Reading it changes nothing.
+    pub fn run_of(&self, call_id: &str, clock: Clock) -> Option<Run> {
+        let held = self.record(clock);
+
+        held.record()
+            .runs
+            .iter()
+            .find(|entry| entry.run.call_id == call_id)
+            .map(|entry| entry.run.clone())
+    }
+
     /// Forgets every run: they belong to the account that was paired. What cannot be erased now is erased as the app starts again ([`Self::keep_for`]).
     pub fn clear(&self) {
         if let Err(error) = self.record.lock().unwrap().clear() {

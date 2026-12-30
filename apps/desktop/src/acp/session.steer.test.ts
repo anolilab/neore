@@ -162,7 +162,7 @@ describe("words put into a run nobody is there for", () => {
                 name: "Nightly",
                 project: async () => "same",
                 refusal: () => undefined,
-                rules: { allows: async () => undefined, end, prepare: async () => {}, stands: () => true },
+                rules: { allows: async () => undefined, counts: () => undefined, end, prepare: async () => {}, stands: () => true },
                 source: "schedule",
             },
             turnId: "t1",

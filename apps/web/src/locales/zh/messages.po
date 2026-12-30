@@ -20098,6 +20098,10 @@ msgstr "完成“{0}”的设置"
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "超过这段时间没有活动的已完成聊天会移到聊天列表中折叠的“已沉寂”分组。新消息、运行或请求会让聊天回到原处。不会归档或删除任何内容。"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Finished, not checked"
+msgstr "已完成，未检查"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "正在完成转写…"
@@ -41929,6 +41933,7 @@ msgstr "跳过导览"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "已跳过"
@@ -41941,6 +41946,10 @@ msgstr "已跳过 {tooLarge} 份文档：编码后超过 {REQUEST_DOCUMENT_KB} K
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "已跳过不是对话导出的文件：{0}"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: “May be started without me” is off on the computer"
+msgstr "已跳过：电脑上的“可以在我不在时启动”已关闭"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
@@ -41975,6 +41984,42 @@ msgid "Skipped: the address may carry a key"
 msgstr "已跳过：该地址可能包含密钥"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the agent is not approved for the folder any more"
+msgstr "已跳过：该代理不再获准用于此文件夹"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "已跳过：电脑上正在进行的运行已达到其接受的上限"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer could not start the agent in time"
+msgstr "已跳过：电脑未能及时启动代理"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "已跳过：该电脑一天内启动的运行已达到其接受的上限"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer may only be used in some projects"
+msgstr "已跳过：该电脑只能在部分项目中使用"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was off or not connected"
+msgstr "已跳过：电脑已关机或未连接"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was removed"
+msgstr "已跳过：该电脑已被移除"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the folder has no room for another worktree"
+msgstr "已跳过：该文件夹没有空间再放一个工作树"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the Neore app on the computer is too old"
+msgstr "已跳过：电脑上的 Neore 应用版本过旧"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "已跳过：检查期间任务被编辑"
 
@@ -41985,6 +42030,10 @@ msgstr "已跳过：等待你的审核"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "已跳过：等待其依赖项"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: worktrees are off for the folder"
+msgstr "已跳过：该文件夹的工作树已关闭"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: your account was suspended"

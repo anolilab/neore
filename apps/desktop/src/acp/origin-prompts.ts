@@ -12,7 +12,7 @@ import { UNACCEPTED_WORDS } from "./untrusted-project";
 export type OriginKind = "api_key" | "unattended";
 
 /** What started a run nobody is there for (`envelope.rs#RunSource`). */
-export type RunSource = "event" | "pull_request" | "schedule" | "webhook";
+export type RunSource = "dependency" | "event" | "manual" | "pull_request" | "schedule" | "webhook";
 
 /** What sent a prompt, as the person is told. */
 export interface OriginSender {
@@ -50,6 +50,9 @@ interface OriginRules {
     words: OriginWords;
 }
 
+/** How long a request waits for the person (`WAIT` in `acp_permission.rs`): a run is stopped then. */
+export const ANSWER_MINUTES = 30;
+
 /** Why such a prompt was not handed to the agent, or its turn was cut: fixed words the backend matches (`backend/lunora/acp/validators.ts#vOriginRefusal`), some of them the core's own. */
 export const ORIGIN_REFUSALS = [
     "agent_mode",
@@ -66,12 +69,15 @@ export const ORIGIN_REFUSALS = [
     "unattended_not_here",
     "unattended_off",
     "unattended_turns_full",
+    "unattended_unanswered",
 ] as const;
 
 export type OriginRefusal = (typeof ORIGIN_REFUSALS)[number];
 
 export const SOURCE_WORDS: Readonly<Record<RunSource, string>> = {
+    dependency: "the task that had waited for another,",
     event: "an event",
+    manual: "your “Run now” of",
     pull_request: "the pull request watch",
     schedule: "the schedule",
     webhook: "the webhook",
@@ -131,10 +137,27 @@ export interface AllowedRequest {
     optionId: string;
 }
 
+/** What is noted of a run on the worktree made for it: its prompt leaves, its agent has nothing more to do, or somebody else writes in its chat (`RunEvent` in `acp_worktree.rs`). */
+export type RunEvent = "begins" | "rests" | "taken";
+
+/** What a run left, in numbers (`RunCounts` in `unattended.rs`). The names of the files stay on this computer. */
+export interface RunCounts {
+    /** Files a rule of the person's let the agent change. */
+    changed: number;
+    /** How many more worktrees the folder takes. */
+    placesLeft: number;
+    /** How many it has. */
+    placesTaken: number;
+    /** Those of `changed` that something runs later without asking. */
+    runLater: number;
+}
+
 /** The person's rules for one run (`unattended/grants.rs`). The core judges every request; this only asks it. */
 export interface RunRules {
     /** Whether a rule answers a request of this turn, given as the agent sent it. Never rejects: what cannot be asked waits for the person. */
     allows: (params: Record<string, unknown>) => Promise<AllowedRequest | undefined>;
+    /** What they allowed the run so far, by the core's own record. Undefined for one whose prompt never left. */
+    counts: () => RunCounts | undefined;
     /** No rule answers any more. */
     end: () => void;
     /** Reads what they need to know of the worktree, before the prompt leaves. Never rejects. */
@@ -196,6 +219,8 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
     unattended_not_here: () => "Agents on that machine cannot be started while nobody is there.",
     unattended_off: ({ agentLabel }) => `“May be started without me” is switched off for ${agentLabel} in this folder, so the message was not sent.`,
     unattended_turns_full: () => `At most ${String(ORIGINS.unattended.maxTurns)} runs nobody is there for work on one computer at once.`,
+    unattended_unanswered: ({ agentLabel }) =>
+        `${agentLabel} asked something and nobody answered for ${String(ANSWER_MINUTES)} minutes, so this run was stopped. What it did until then stays, and the chat can go on.`,
 };
 
 export const refusalWords = (refusal: OriginRefusal, context: RefusalContext): string =>

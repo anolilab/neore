@@ -1,9 +1,11 @@
 import { lstat } from "node:fs/promises";
 
+import { KEEP_MS } from "./checkpoints/prune";
 import type { RetireReason } from "./retire-reasons";
 import type { AcpView, AcpWorktree } from "./types";
 import type { Inspection, RemoveResult } from "./worktree";
 import { bringBack, inspectWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { hasNoCommitOfItsOwn } from "./worktree-empty";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
@@ -18,6 +20,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** How long after its chat was archived or deleted a worktree is looked at for removal. */
 export const CLEANUP_GRACE_MS = 7 * DAY_MS;
+
+/** How long after a run nobody was there for its worktree may go by itself, and how long one stays that may hold a report of the run's. */
+const RUN_REST_MS = DAY_MS;
+const RUN_REPORT_MS = 7 * DAY_MS;
 
 /** How often the cleanup asks again while the app is open (it also asks on launch and when a session ends). */
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -66,12 +72,18 @@ export interface SweepOptions {
     fetch?: typeof fetch;
     /** Deletes the file checkpoints of a worktree that is gone. Called inside the worktree's lock. */
     forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
+    /** Whether a worktree holds no commit of its own (`worktree-empty.ts`). Tests swap it. */
+    hasNoCommitOfItsOwn?: typeof hasNoCommitOfItsOwn;
     /** Reads the branch and the commit a worktree is on. Tests swap it. */
     head?: typeof headOf;
+    /** Whether no other state of a worktree's files is kept than the one they are in (`checkpoints/`). Absent, no worktree goes for a run. Asked inside the worktree's lock. */
+    holdsNothingElse?: (worktree: AcpWorktree) => Promise<boolean>;
     /** Looks at what a worktree holds. Tests swap it. */
     inspect?: typeof inspectWorktree;
     /** Whether a session or a commit works in the worktree now. Asked inside the worktree's lock. */
     inUse: (worktree: AcpWorktree) => boolean;
+    /** Whether somebody wrote in the chat of a run's worktree and the registry does not say so. */
+    isTaken?: (worktree: AcpWorktree) => boolean;
     keeps: Pick<WorktreeKeeps, "add" | "has" | "prune">;
     locks: WorktreeLocks;
     log?: (message: string) => void;
@@ -418,10 +430,23 @@ export class WorktreeSweep {
     private async remove(
         folderId: string,
         id: string,
-        { automatic = false, remove = this.options.remove, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove" | "work"> & { automatic?: boolean } = {},
+        {
+            automatic = false,
+            isQuiet = false,
+            remove = this.options.remove,
+            ...options
+        }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove" | "work"> & {
+            automatic?: boolean;
+            /** One that stays is told nobody: the window lists what is left over, and this is not. */
+            isQuiet?: boolean;
+        } = {},
     ): Promise<RemovalOutcome> {
         return await removeRegistered(this.options.core(), folderId, id, {
             after: async (outcome, worktree) => {
+                if (isQuiet && (outcome.status === "blocked" || outcome.status === "kept")) {
+                    return;
+                }
+
                 await this.settle(worktree, outcome);
                 this.record(worktreeKey(folderId, id), worktree, outcome);
             },
@@ -442,6 +467,79 @@ export class WorktreeSweep {
             running: this.options.inUse,
             ...(this.options.settle !== undefined && { settle: this.options.settle }),
         });
+    }
+
+    /**
+     * Takes away the worktrees of runs nobody was there for that nobody will miss: nobody else ever wrote in the chat, its agent has ended, a day has passed since the run
+     * was last at work, and nothing is in it: no change, no file git does not know or ignores, no commit of its own, and no other state of its files in the checkpoints. A
+     * file newer than the run in a folder that a tool makes again can be the run's own report, so it keeps the worktree for a week. No agent is ended for it. Any doubt
+     * keeps it, without a word: the chat is there, so the folder is no leftover, and the next message makes it again from its branch.
+     */
+    private async clearRuns(now: number): Promise<void> {
+        const { worktrees = [] } = JSON.parse(this.options.core().acpView()) as AcpView;
+
+        const runs = worktrees.filter((worktree) => this.mayClear(worktree, now));
+
+        for (const { folderId, id } of runs) {
+            try {
+                // eslint-disable-next-line no-await-in-loop -- one worktree at a time, as in a pass
+                await this.clearRun(folderId, id, now);
+            } catch (error) {
+                this.log(`[neore-desktop] a run's worktree was not looked at: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
+    }
+
+    private async clearRun(folderId: string, id: string, now: number): Promise<void> {
+        await this.remove(folderId, id, {
+            automatic: true,
+            before: async (worktree, folderPath) =>
+                this.mayClear(worktree, now) && (await this.isEmpty(worktree, folderPath, now)) && this.mayClear(worktree, now) ? undefined : "It is not certain that nobody misses it.",
+            isQuiet: true,
+        });
+    }
+
+    /** Whether this is the worktree of a run that is long over, by what is known without a look at its files. */
+    private mayClear(worktree: AcpWorktree, now: number): boolean {
+        const { removing, unattended } = worktree;
+
+        return unattended !== undefined && removing !== true && now - unattended.aliveAt >= RUN_REST_MS && !this.options.inUse(worktree) && this.options.isTaken?.(worktree) !== true;
+    }
+
+    /** Whether nothing would be lost, or missed, without this worktree of a run. Fails closed. */
+    private async isEmpty(worktree: AcpWorktree, folderPath: string, now: number): Promise<boolean> {
+        const { containerDev, containerIno, createdAt, id, path, unattended } = worktree;
+
+        if (unattended === undefined) {
+            return false;
+        }
+
+        const request = { container: { dev: containerDev, ino: containerIno }, folderPath, id };
+
+        try {
+            await bringBack(request);
+        } catch {
+            return false;
+        }
+
+        const inspection = await (this.options.inspect ?? inspectWorktree)({ ...request, since: unattended.beganAt ?? createdAt });
+
+        // Somebody deleted the folder by hand, which can have been a mistake. Its place comes back with the end of its checkpoints, which are the way to get the work back.
+        if (inspection.status === "missing") {
+            return now - unattended.aliveAt >= KEEP_MS;
+        }
+
+        if (inspection.status !== "clean" || (inspection.hasNewer === true && now - unattended.aliveAt < RUN_REPORT_MS)) {
+            return false;
+        }
+
+        try {
+            const isWithoutCommit = await (this.options.hasNoCommitOfItsOwn ?? hasNoCommitOfItsOwn)({ folderPath, worktreePath: path });
+
+            return isWithoutCommit && (await this.options.holdsNothingElse?.(worktree)) === true;
+        } catch {
+            return false;
+        }
     }
 
     private now(): number {
@@ -551,6 +649,8 @@ export class WorktreeSweep {
             // eslint-disable-next-line no-await-in-loop -- one worktree at a time: each removal is a git run in a folder of the person's
             await this.consider(worktree, answers.get(worktree.id), now);
         }
+
+        await this.clearRuns(now);
     }
 
     /** What to do about one worktree, given the backend's answer for it. No answer: nothing is decided, and what the window showed stays as it was. */

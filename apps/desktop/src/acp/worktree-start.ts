@@ -49,6 +49,8 @@ export interface WorktreeStartDependencies {
     baseFetch?: BaseFetch;
     create?: (request: CreateRequest) => Promise<CreateResult>;
     isFolder?: (path: string) => Promise<boolean>;
+    /** The start is a run's that nobody is there for: a worktree it makes goes by itself once it holds nothing of its own. */
+    isUnattended?: boolean;
     /** Told that this start made a checkout: a new worktree, or one made again from the thread's branch. Never for a folder that was there. */
     onNewCheckout?: () => void;
     /** Given the line that says why a new worktree starts from a commit that is not the newest (`CreateResult.startNote`). */
@@ -232,7 +234,11 @@ const tellMade = (note: string | undefined, { onNewCheckout, onStartNote }: Work
 };
 
 /** What the core is told of a checkout this start made, as `WorktreeRegistration` in `acp_worktree.rs` reads it. */
-const registrationOf = ({ branch, container }: Extract<CreateResult, { status: "created" }>, { folderId, threadId, worktree }: WorktreeStartRequest): string =>
+const registrationOf = (
+    { branch, container }: Extract<CreateResult, { status: "created" }>,
+    { folderId, threadId, worktree }: WorktreeStartRequest,
+    isUnattended: boolean,
+): string =>
     JSON.stringify({
         branch,
         containerDev: container.dev,
@@ -241,6 +247,7 @@ const registrationOf = ({ branch, container }: Extract<CreateResult, { status: "
         id: worktree.id,
         ...(worktree.run !== undefined && { runId: worktree.run }),
         threadId,
+        ...(isUnattended && { unattended: true }),
     });
 
 /**
@@ -301,7 +308,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     try {
-        core.acpWorktreeRegister(registrationOf(created, request));
+        core.acpWorktreeRegister(registrationOf(created, request, dependencies.isUnattended === true));
     } catch (error) {
         // Made but not registered, so no session may run there: the clean folder is taken away again (best effort; the branch stays).
         try {

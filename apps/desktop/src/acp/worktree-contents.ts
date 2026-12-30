@@ -24,6 +24,8 @@ export interface Contents {
     bytes: number;
     /** Ignored files with content, outside the folders that a tool makes again. */
     files: number;
+    /** With `since`: whether a file in a folder that a tool makes again was written after it. A run's own report can be in such a folder. */
+    hasNewer: boolean;
     /** Git repositories other than the worktree itself: git deletes one in a tracked folder without a word. */
     repositories: number;
 }
@@ -82,6 +84,8 @@ interface LookOptions {
     isRuledOut: (folder: string) => Promise<boolean>;
     maxEntries: number;
     platform: NodeJS.Platform;
+    /** Looks at when each file of those folders was written, in epoch ms. Left out, none is looked at: there can be very many. */
+    since?: number;
 }
 
 /**
@@ -89,12 +93,12 @@ interface LookOptions {
  * when a rule ignores all of it. Follows no link. Throws {@link LookEnded} for what git
  * would delete although it is not the worktree's (a disk mounted in it), and for what would stop git half way (a folder that cannot be read or changed).
  */
-export const lookThrough = async (root: string, { ignored, isRuledOut, maxEntries, platform }: LookOptions): Promise<Contents> => {
+export const lookThrough = async (root: string, { ignored, isRuledOut, maxEntries, platform, since }: LookOptions): Promise<Contents> => {
     if (await isMountedIn(root)) {
         throw new LookEnded("mounted");
     }
 
-    const contents: Contents = { bytes: 0, files: 0, repositories: 0 };
+    const contents: Contents = { bytes: 0, files: 0, hasNewer: false, repositories: 0 };
     const { dev } = await lstat(root);
     const looked = new Set<string>();
     let seen = 0;
@@ -114,6 +118,21 @@ export const lookThrough = async (root: string, { ignored, isRuledOut, maxEntrie
 
         contents.files += !isKnown || size > 0 ? 1 : 0;
         contents.bytes += isKnown ? size : 0;
+    };
+
+    const noteAge = async (raw: string): Promise<void> => {
+        if (since === undefined || contents.hasNewer) {
+            return;
+        }
+
+        try {
+            const { ctimeMs, mtimeMs } = await lstat(under(root, raw));
+
+            // An installed package keeps the time it was made with: when the file came here is said by the other one.
+            contents.hasNewer = Math.max(ctimeMs, mtimeMs) > since;
+        } catch {
+            contents.hasNewer = true;
+        }
     };
 
     const entriesOf = async (folder: string): Promise<{ isFolder: boolean; isLink: boolean; name: string }[]> => {
@@ -159,6 +178,8 @@ export const lookThrough = async (root: string, { ignored, isRuledOut, maxEntrie
         return isMadeAgain && (await isRuledOut(Buffer.from(folder, "latin1").toString("utf8"))) ? "rebuildable" : "counted";
     };
 
+    const lookAt: Record<Kind, (raw: string) => Promise<void>> = { counted: countFile, plain: async () => {}, rebuildable: noteAge };
+
     const walk = async (folder: string, above: Kind): Promise<void> => {
         const entries = await entriesOf(folder);
         const names = entries.map(({ name }) => name);
@@ -194,9 +215,9 @@ export const lookThrough = async (root: string, { ignored, isRuledOut, maxEntrie
             if (isFolder && !isGit(name) && !looked.has(raw)) {
                 // eslint-disable-next-line no-await-in-loop -- one folder at a time keeps the count of what was seen exact
                 await walk(raw, kind);
-            } else if (!isFolder && kind === "counted") {
+            } else if (!isFolder) {
                 // eslint-disable-next-line no-await-in-loop -- as above
-                await countFile(raw);
+                await lookAt[kind](raw);
             }
         }
     };

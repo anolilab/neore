@@ -406,6 +406,8 @@ export interface DeviceCore {
     acpWorktreeRegister: (request: string) => string;
     /** Marks a worktree whose folder git is about to delete, or takes the mark back; `false` when none was registered under that folder and id. */
     acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean, branch?: string, commit?: string) => boolean;
+    /** Notes what the run of this chat did on the worktree made for it. `false` when there is none, or somebody wrote in the chat before. */
+    acpWorktreeRun: (threadId: string, event: "begins" | "rests" | "taken") => boolean;
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
     /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went; rejects with a fixed phrase, never a path. */
@@ -543,6 +545,8 @@ export interface DeviceCore {
     sudoSessionStarted: (session: string, pid: number) => void;
     /** Whether a rule of the person's answers this request of the turn that came with this call (JSON `{ change, optionId }`, or null): `unattended/grants.rs`. */
     unattendedAllowsAsync: (sessionId: string, callId: string, params: string) => Promise<string | null>;
+    /** What the run of this call left, in numbers (JSON, `RunCounts` in `unattended.rs`), or null when its prompt never left. */
+    unattendedCounts: (callId: string) => string | null;
     /** Takes what git says of a session's worktree: before its agent starts, and again (with the call) before a run's prompt leaves. */
     unattendedGitAsync: (sessionId: string, callId: string | null, git: WorktreeGit) => Promise<void>;
     /** The `PATH` with the person's own git to ask for that, or null where nothing is to be asked. */

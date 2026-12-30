@@ -456,6 +456,7 @@ const toThread = (thread: {
 interface BoardTask {
     _id: unknown;
     attemptCount: number;
+    computerAgent: { agentLabel: string; deviceName: string; folderLabel: string } | null;
     createdAt: number;
     cronExpression: string | null;
     dependsOn: unknown[];
@@ -486,6 +487,11 @@ interface BoardTask {
 const toPublicTask = (task: BoardTask) => {
     return {
         attemptCount: task.attemptCount,
+        computerAgent: task.computerAgent && {
+            agent: task.computerAgent.agentLabel,
+            computer: task.computerAgent.deviceName,
+            folder: task.computerAgent.folderLabel,
+        },
         createdAt: task.createdAt,
         cronExpression: task.cronExpression,
         dependsOn: task.dependsOn as string[],
@@ -1165,11 +1171,18 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
                     runs: runs.map((run) => {
                         return {
                             completedAt: run.completedAt,
+                            computer: run.computer && {
+                                agent: run.computer.agentLabel,
+                                computer: run.computer.deviceName,
+                                counts: run.computer.counts,
+                                folder: run.computer.folderLabel,
+                            },
                             error: run.error,
                             finalAnswer: run.finalAnswer,
                             id: run._id as string,
                             origin: run.origin,
                             round: run.round,
+                            skipped: run.skipped,
                             startedAt: run.startedAt,
                             status: run.status,
                             threadId: run.threadId as string | null,

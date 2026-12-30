@@ -121,6 +121,10 @@ pub enum OriginKind {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RunSource {
+    /// What it waited for was done.
+    Dependency,
+    /// The person said "run now", and is not there for what it asks.
+    Manual,
     Schedule,
     Webhook,
     /// Something that happened in an app the person connected.
@@ -355,8 +359,9 @@ impl NonceSet {
 /// 20: `acp_retire` and a start's `worktree.run`, the backend's `MIN_RETIRE_PROTOCOL`.
 /// 21: what the agents use, for a page on another device (`acp_usage_read`, `acp_usage_stop`), the backend's `MIN_USAGE_PROTOCOL`.
 /// 22: a call an API key made (`v: 2` with an `origin`) and the manifest's `keyStarts`, the backend's `MIN_KEY_START_PROTOCOL`.
-/// 23: a run nobody is there for (an `origin` of kind `unattended`) and the manifest's `unattended`, the backend's `MIN_UNATTENDED_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 23;
+/// 23: a run nobody is there for (an `origin` of kind `unattended`) and the manifest's `unattended`. Nothing sent such a run to it.
+/// 24: a run says too that the person started it, or that it waited for another one (`RunSource`), the backend's `MIN_UNATTENDED_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 24;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

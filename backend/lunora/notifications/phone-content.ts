@@ -166,6 +166,11 @@ export const hostPermissionPushNames = async (
         return null;
     }
 
+    // A run nobody is there for: the alert carries no request, only its text, which says where the answer is given (`raiseHostPermissionAlert`).
+    if (waiting.stream.hostOrigin?.kind === "unattended") {
+        return { generic: true };
+    }
+
     const [first] = waiting.requests;
 
     // The turn still waits, but its request cannot be read (it sits behind more chunks than the scan looks at, or the thread has no session

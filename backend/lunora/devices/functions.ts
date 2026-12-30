@@ -57,7 +57,7 @@ import { isOwnBrowser, ownBrowserTools } from "./lib/extension";
 import { announceNewDevice, assertMayPair, assertRoomForDevice, insertDevice } from "./lib/register";
 import { removeDevice } from "./lib/remove-device";
 import { isSimulatorTool } from "./lib/simulator-output";
-import { parseAcpOffers, parseFilesFolders, parseFolderFacts, parseManifestTools } from "./lib/manifest";
+import { parseAcpOffers, parseFilesFolders, parseFolderFacts, parseManifestTools, parseSwitchId, parseUnattended } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
 import {
     canTakeCommit,
@@ -78,7 +78,9 @@ import {
     isDeviceOutdated,
     isForwardPhase,
     isLongRunningAcpCall,
+    isUnattendedCapable,
     keySwitchOf,
+    unattendedSwitchOf,
     worktreeRefusalOf,
 } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, utf8Length, verifyDevicePayload } from "./lib/signing";
@@ -247,6 +249,7 @@ export const listDevices = authQuery
                             return {
                                 ...offer,
                                 ...(repoKey !== undefined && { repoKey }),
+                                ...(isUnattendedCapable(device) && { unattended: unattendedSwitchOf(device, offer) !== undefined }),
                                 ...(worktreeRefusal !== undefined && { worktreeRefusal }),
                                 ...(worktreesLeft !== undefined && { worktreesLeft }),
                             };
@@ -291,6 +294,32 @@ export const switchOffKeyStarts = authMutation
         }
 
         ctx.log.event("devices.switch_off_key_starts", {});
+
+        return null;
+    });
+
+/** The switch-ons the web switched off that are remembered, the newest: far more than a computer has pairs. */
+const MAX_SWITCHED_OFF = 200;
+
+/** Switches starts while nobody is there off for one agent in one folder. Off only, as {@link switchOffKeyStarts}. A run at work goes on, until it is stopped. */
+export const switchOffUnattended = authMutation
+    .use(rateLimit("devices/manage"))
+    .input({ agentKey: v.string().max(128), deviceId: v.id("devices"), folderId: v.string().max(128) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId: ctx.user.userId } });
+
+        if (!device) {
+            throw new LunoraError("NOT_FOUND", "Device not found");
+        }
+
+        const switchId = unattendedSwitchOf(device, args);
+
+        if (switchId !== undefined) {
+            await ctx.db.patch("devices", device._id, { unattendedOffFor: [...(device.unattendedOffFor ?? []), switchId].slice(-MAX_SWITCHED_OFF) });
+        }
+
+        ctx.log.event("devices.switch_off_unattended", {});
 
         return null;
     });
@@ -477,11 +506,6 @@ const parseAcpContext = (value: unknown): boolean | undefined => (typeof value =
 /** The computer's switch for sign-ins from other devices (`acpSignIn`): a non-boolean (or an absent key) is dropped, never read as on. */
 const parseAcpSignIn = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
 
-const SWITCH_ID = /^[\da-f]{1,64}$/u;
-
-/** The id of the computer's switch-on for starts from API keys (`keyStarts`): anything but a short id is read as off. */
-const parseKeyStarts = (value: unknown): string | undefined => (typeof value === "string" && SWITCH_ID.test(value) ? value : undefined);
-
 /** A document a device signed, as it is relayed: the exact string and its signature. */
 interface SignedDocument {
     payload: string;
@@ -541,6 +565,7 @@ export const storeSignedManifest = async (
     const remoteSignIn = parseAcpSignIn(facts.acpSignIn);
     const filesFolders = parseFilesFolders(facts.filesFolders);
     const { folderRepoKeys, worktreeFolders, worktreesLeft } = parseFolderFacts(facts.acpOffers, offers);
+    const unattended = parseUnattended(facts.unattended, offers);
     // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
     const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
 
@@ -557,10 +582,12 @@ export const storeSignedManifest = async (
         // The same: a manifest that names none has none, and a folder that lost its remote must not keep the old one's.
         folderRepoKeys: folderRepoKeys.length > 0 ? folderRepoKeys : undefined,
         hostProtocol: protocol,
-        keyStarts: parseKeyStarts(facts.keyStarts),
+        keyStarts: parseSwitchId(facts.keyStarts),
         lastSeenAt: now,
         manifest: tools,
         manifestIssuedAt: issuedAt,
+        // `undefined` clears it, as for the others. What the web switched off stays so, whatever the computer reports: only another switch-on has another id.
+        unattended: unattended.length > 0 ? unattended : undefined,
         worktreeFolders: worktreeFolders.length > 0 ? worktreeFolders : undefined,
         worktreesLeft: worktreesLeft.length > 0 ? worktreesLeft : undefined,
         ...(appVersion !== undefined && { appVersion }),
@@ -848,15 +875,8 @@ const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
 };
 
 /** Why a call that somebody else than the person made is not handed out now: what is behind it may not do it any more, or its switch is off since. */
-const originRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<OriginRefusal | undefined> => {
-    if (call.origin === undefined) {
-        return undefined;
-    }
-
-    const { off, refusalNow, switchOf } = ORIGINS[call.origin.kind];
-
-    return switchOf(device) === undefined ? off : await refusalNow(ctx, call.userId, call.origin.id);
-};
+const originRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<OriginRefusal | undefined> =>
+    call.origin && (await ORIGINS[call.origin.kind].refusalNow(ctx, { device, origin: call.origin, userId: call.userId }));
 
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {

@@ -28,6 +28,7 @@ use device_core::acp_install_uv::UvInstallRequest;
 use device_core::acp_permission::PermissionRequest;
 use device_core::acp_question::{Answer as QuestionAnswer, QuestionRequest};
 use device_core::acp_terminal::TerminalRequest;
+use device_core::acp_worktree::RunEvent;
 use device_core::engine::{FilesRequest, HostSpec, LoadAgent, SettingsUpdate};
 use device_core::envelope::Signed;
 use device_core::fs::MediaRead;
@@ -1986,6 +1987,30 @@ impl DeviceCore {
                 .map(|allowed| serde_json::to_string(&allowed).map_err(|error| error.to_string()))
                 .transpose()
         })
+    }
+
+    /// Notes what the run of this chat did on the worktree made for it: `begins`, `rests`, or `taken` by somebody who wrote in the chat.
+    #[napi(ts_args_type = "threadId: string, event: 'begins' | 'rests' | 'taken'")]
+    pub fn acp_worktree_run(&self, thread_id: String, event: String) -> Result<bool> {
+        let event = match event.as_str() {
+            "begins" => RunEvent::Begins,
+            "rests" => RunEvent::Rests,
+            "taken" => RunEvent::Taken,
+            _ => return Err(Error::from_reason("unknown event of a run")),
+        };
+
+        self.state
+            .acp_worktree_run(&thread_id, event)
+            .map_err(Error::from_reason)
+    }
+
+    /// What the run of this call left, in numbers (JSON `{ changed, placesLeft, placesTaken, runLater }`), or nothing when its prompt never left.
+    #[napi]
+    pub fn unattended_counts(&self, call_id: String) -> Result<Option<String>> {
+        self.state
+            .unattended_counts(&call_id)
+            .map(|counts| to_json(&counts))
+            .transpose()
     }
 
     /// No rule answers for the turn of this session any more.

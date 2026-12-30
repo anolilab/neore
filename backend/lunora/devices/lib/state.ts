@@ -135,6 +135,19 @@ export const isUnattendedCapable = (device: DeviceKind): boolean =>
 export const keySwitchOf = (device: Pick<Doc<"devices">, "keyStarts" | "keyStartsOffFor">): string | undefined =>
     device.keyStarts === device.keyStartsOffFor ? undefined : device.keyStarts;
 
+/** An approved agent in an approved folder of one computer, by the computer's own ids. */
+export interface AgentPlace {
+    agentKey: string;
+    folderId: string;
+}
+
+/** The id of the switch-on that lets this agent be started in this folder while nobody is there, or undefined while it is off, there or by the web. */
+export const unattendedSwitchOf = (device: Pick<Doc<"devices">, "unattended" | "unattendedOffFor">, { agentKey, folderId }: AgentPlace): string | undefined => {
+    const switchId = device.unattended?.find((entry) => entry.agentKey === agentKey && entry.folderId === folderId)?.switchId;
+
+    return switchId === undefined || device.unattendedOffFor?.includes(switchId) === true ? undefined : switchId;
+};
+
 /** What the computer's signed manifest said of an approved folder: what stands for its repository, whether work may be checked out beside it, and how often still. */
 export const folderFactsOf = (
     device: Pick<Doc<"devices">, "folderRepoKeys" | "worktreeFolders" | "worktreesLeft">,

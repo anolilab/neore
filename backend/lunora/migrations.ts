@@ -1111,3 +1111,51 @@ export const widenAgentsClearedUpToOpenCode = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A task can be worked by a coding agent on the person's own computer: `tasks` and `taskRuns` gained the computer, two statuses and more reasons to skip a slot, a
+ * computer reports which agents may start while nobody is there, and a turn says which kind of origin it has and until when it waits. Every stored row still fits.
+ * No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const addTaskComputerAgent = defineMigration({
+    id: "add-task-computer-agent",
+    table: "tasks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const addTaskRunComputer = defineMigration({
+    id: "add-task-run-computer",
+    table: "taskRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const addDeviceUnattended = defineMigration({
+    id: "add-device-unattended",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenStreamOrigin = defineMigration({
+    id: "widen-stream-origin-unattended",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenCallOrigin = defineMigration({
+    id: "widen-device-call-origin-unattended",
+    table: "deviceCalls",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** The event that ends a turn says what a run nobody was there for left, in numbers (`run`). Every stored event still fits. A no-op, so `lunora prepare` records the wider shape. */
+export const addTurnEndRunCounts = defineMigration({
+    id: "add-turn-end-run-counts",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

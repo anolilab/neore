@@ -405,6 +405,8 @@ const task = (
     return {
         attemptCount: 0,
         codingAgent: null,
+        computerAgent: null,
+        computerRun: null,
         createdAt: ago(4 * DAY),
         cronExpression: null,
         dependsOn: [],

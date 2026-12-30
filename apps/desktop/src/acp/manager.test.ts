@@ -13,9 +13,11 @@ import { SleepLock } from "../keep-awake";
 import { UNSUPPORTED_ON_WINDOWS } from "./agent-platform";
 import type { ManagerOptions } from "./manager";
 import { AcpManager } from "./manager";
+import type { OriginPrompt } from "./origin-prompts";
 import { firstExisting, portsSupported } from "./ports/system";
 import { spawnAgent } from "./process";
 import { openNewSession } from "./protocol";
+import { QuietRuns } from "./quiet-runs";
 import { NO_SAVED_RECORD } from "./saved-record";
 import { AgentSignedOutError } from "./signed-out";
 import { alive, CANCEL_ANSWERED_MS, expectGone, Scratch } from "./testing/harness";
@@ -36,11 +38,12 @@ const plans: { env: Record<string, string>; folder: string | null; key: string }
 
 const make = (
     env: Record<string, string> = {},
-    options: { cancelGraceMs?: number; freePlaces?: () => Promise<void>; onAgentSession?: (id: string) => void; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
+    options: { cancelGraceMs?: number; endQuietRun?: ManagerOptions["endQuietRun"]; freePlaces?: () => Promise<void>; onAgentSession?: (id: string) => void; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: options.cancelGraceMs ?? CANCEL_ANSWERED_MS,
+        ...options.endQuietRun !== undefined && { endQuietRun: options.endQuietRun },
         ...options.freePlaces !== undefined && { freePlaces: options.freePlaces },
         ...options.onAgentSession !== undefined && { onAgentSession: options.onAgentSession },
         onChange: options.onChange ?? (() => {}),
@@ -407,6 +410,49 @@ describe("a session", () => {
 
         expect(manager.hasLiveSession("/somewhere/else", "thread-9")).toBe(false);
         expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
+    });
+
+    it("starts the ninth run of a day: the agent that was quiet for longest goes, and none of a chat somebody wrote in", async () => {
+        const clock = { ahead: 0 };
+        const quiet: QuietRuns = new QuietRuns({
+            now: () => Date.now() + clock.ahead,
+            programs: { hasNew: async () => false },
+            rest: async (run) => await manager.restQuiet(run),
+            runs: () => manager.quietRuns(),
+        });
+        const origin: OriginPrompt = { kind: "unattended", leaves: () => undefined, name: "Nightly", project: async () => "same", refusal: () => undefined, source: "schedule" };
+
+        manager.killAll();
+        manager = make({}, { endQuietRun: async (isFull) => await quiet.makeRoom(isFull) });
+
+        const typed = await start();
+        const runs: string[] = [];
+
+        await idle(typed);
+        manager.send(typed, "hello");
+        await idle(typed);
+
+        for (let nth = 0; nth < 7; nth += 1) {
+            // eslint-disable-next-line no-await-in-loop -- one after the other, so the first is the longest quiet
+            const id = await start();
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await idle(id);
+            manager.send(id, "Update the packages", { origin });
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await idle(id);
+            runs.push(id);
+        }
+
+        clock.ahead = 9 * 60_000;
+        await expect(start()).rejects.toThrow("at most 8 agents at once");
+
+        clock.ahead = 11 * 60_000;
+
+        const ninth = await start();
+
+        await idle(ninth);
+        expect([typed, ...runs].map((id) => snapshot(id).status)).toEqual(["idle", "ended", "idle", "idle", "idle", "idle", "idle", "idle"]);
     });
 
     it("ends the sessions of a thread and of a folder, waits until their agents are gone, and leaves any other alone", async () => {

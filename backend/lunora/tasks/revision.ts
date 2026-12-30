@@ -43,6 +43,8 @@ export const taskRevision = async (task: Doc<"tasks">): Promise<string> =>
             task.timezoneMode === "follow" ? undefined : task.timezone,
             task.title,
             task.waitAfterRunMinutes,
+            // Named only when set: every other task keeps the version a form read before the field was there.
+            ...(task.computerAgent ? [{ computerAgent: task.computerAgent }] : []),
         ]),
     );
 

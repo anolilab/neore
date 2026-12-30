@@ -883,6 +883,36 @@ fn whole_runs_of_earlier_days_go_for_the_changes_of_later_ones() {
 }
 
 #[test]
+fn what_a_run_left_is_told_in_numbers_and_a_file_counts_once() {
+    let world = world("unattended-counts");
+    let id = world.switch_on("claude");
+    let change = |path: &str, runs_later: bool| Change {
+        path: path.into(),
+        runs_later,
+    };
+
+    assert_eq!(world.leaves("claude", "native", &origin(&id)), None);
+
+    let call_id = world.runs()[0].call_id.clone();
+    let counts = || world.state.unattended_counts(&call_id).unwrap();
+
+    assert_eq!((counts().changed, counts().run_later), (0, 0));
+
+    for (path, runs_later) in [("a.txt", false), ("a.txt", true), ("package.json", true)] {
+        world
+            .state
+            .unattended_runs
+            .changes(&call_id, change(path, runs_later), Clock::read())
+            .unwrap();
+    }
+
+    assert_eq!((counts().changed, counts().run_later), (2, 2));
+    assert_eq!((counts().places_left, counts().places_taken), (10, 0));
+    // One whose prompt never left has nothing to tell.
+    assert_eq!(world.state.unattended_counts("other"), None);
+}
+
+#[test]
 fn a_damaged_record_counts_as_a_full_day_once_and_goes() {
     let dir = TestDir::at("unattended-damaged");
     let path = dir.join("runs.json");

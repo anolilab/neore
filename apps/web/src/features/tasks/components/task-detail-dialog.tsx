@@ -63,8 +63,10 @@ const RUN_BADGE_VARIANT = {
     cancelled: "outline",
     error: "destructive",
     failed: "destructive",
+    finished: "outline",
     passed: "secondary",
     running: "outline",
+    skipped: "outline",
 } as const;
 
 const ReviewPanel = ({ task }: { task: BoardTask }) => {
@@ -141,8 +143,10 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
         cancelled: t`Cancelled`,
         error: t`Error`,
         failed: t`Did not pass`,
+        finished: t`Finished, not checked`,
         passed: t`Passed`,
         running: t`Running`,
+        skipped: t`Skipped`,
     } as const;
 
     return (

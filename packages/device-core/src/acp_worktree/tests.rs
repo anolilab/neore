@@ -164,6 +164,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 removing: row["removing"] == true,
                 run_id: None,
                 thread_id: "t".into(),
+                unattended: None,
                 work: None,
             });
         }
@@ -447,6 +448,59 @@ fn the_run_a_worktree_was_made_for_is_kept_and_never_changed() {
             Some(RUN)
         );
     }
+}
+
+#[test]
+fn a_worktree_of_a_run_knows_its_last_sign_of_life_until_somebody_writes_in_its_chat() {
+    let world = registered("unattended");
+    let state = &world.state;
+    let run = || state.settings().acp_worktrees[0].unattended;
+    let mut request: Value = serde_json::from_str(&registration(&world)).unwrap();
+
+    // One of the person's own chats stays that.
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Begins),
+        Ok(false)
+    );
+    assert_eq!(run(), None);
+
+    request["unattended"] = json!(true);
+    state.acp_worktree_register(&request.to_string()).unwrap();
+
+    // An app that stops before it says more leaves a time that is late enough.
+    let made = run().unwrap();
+
+    assert!(made.alive_at >= now_ms() + RUN_MAX_MS - 60_000);
+    assert_eq!(made.began_at, None);
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Begins),
+        Ok(true)
+    );
+    assert!(run().unwrap().began_at.is_some());
+    assert!(run().unwrap().alive_at > now_ms() + RUN_MAX_MS - 60_000);
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Rests),
+        Ok(true)
+    );
+    assert!(run().unwrap().alive_at <= now_ms());
+    assert!(run().unwrap().began_at.is_some());
+    // A later start of the chat comes without it, and another chat has no say.
+    state.acp_worktree_register(&registration(&world)).unwrap();
+    assert_eq!(
+        state.acp_worktree_run("thread-2", RunEvent::Taken),
+        Ok(false)
+    );
+    assert!(run().is_some());
+
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Taken),
+        Ok(true)
+    );
+    assert_eq!(run(), None);
+    assert_eq!(
+        state.acp_worktree_run("thread-1", RunEvent::Rests),
+        Ok(false)
+    );
 }
 
 #[test]
@@ -1121,6 +1175,7 @@ fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
                 removing: n < marked,
                 run_id: None,
                 thread_id: "t".into(),
+                unattended: None,
                 work: None,
             });
         }

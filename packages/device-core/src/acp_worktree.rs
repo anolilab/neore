@@ -84,9 +84,47 @@ pub struct AcpWorktree {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     pub thread_id: String,
+    /// Set while it is that of a run nobody was there for, and nobody has written in its chat: the app takes it away by itself then, a day after the run and only
+    /// when it holds nothing (`apps/desktop/src/acp/worktree-sweep.ts`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unattended: Option<WorktreeRun>,
     /// Where its work is, written with [`Self::removing`] right before git deletes and gone with that mark: once the folder is gone, nothing else says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<WorktreeWork>,
+}
+
+/// What is known of the run a worktree was made for, by the clock on the wall.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeRun {
+    /// Its last sign of life. While it is at work, the latest it can be: an app that stops meanwhile leaves no other word of its end.
+    pub alive_at: u64,
+    /// When its prompt left: what is newer in the folder is the run's. Unset until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began_at: Option<u64>,
+}
+
+/// The longest a turn lasts: the backend ends it then (`HOST_TURN_MAX_MS` in `backend/lunora/acp/lib/constants.ts`).
+const RUN_MAX_MS: u64 = 6 * 60 * 60 * 1000;
+
+impl WorktreeRun {
+    fn starting(now: u64) -> Self {
+        WorktreeRun {
+            alive_at: now + RUN_MAX_MS,
+            began_at: None,
+        }
+    }
+}
+
+/// What the app tells of the run a worktree was made for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunEvent {
+    /// Its prompt left.
+    Begins,
+    /// Its agent has nothing to do any more.
+    Rests,
+    /// Somebody wrote in its chat: from now on it is a worktree like any other.
+    Taken,
 }
 
 /// The branch the work of a worktree is on, and that branch's commit.
@@ -132,6 +170,8 @@ pub struct WorktreeRegistration {
     #[serde(default)]
     pub run_id: Option<String>,
     pub thread_id: String,
+    #[serde(default)]
+    pub unattended: bool,
 }
 
 /// A change to one folder's switches. Turning one on names the pairing epoch the window read (`SettingsUpdate`).
@@ -474,17 +514,24 @@ pub(crate) fn worktree_path(consent_path: &str, id: &str) -> Result<PathBuf, Str
 
 /// How many worktrees `folder_id` may still get: what is left of its own places and of the computer's.
 pub(crate) fn places_left(settings: &Settings, folder_id: &str) -> usize {
-    let taken = |of_folder: bool| {
-        settings
-            .acp_worktrees
-            .iter()
-            .filter(|known| !known.removing && (!of_folder || known.folder_id == folder_id))
-            .count()
-    };
+    let taken = settings
+        .acp_worktrees
+        .iter()
+        .filter(|known| !known.removing)
+        .count();
 
     MAX_PER_FOLDER
-        .saturating_sub(taken(true))
-        .min(MAX_WORKTREES.saturating_sub(taken(false)))
+        .saturating_sub(places_taken(settings, folder_id))
+        .min(MAX_WORKTREES.saturating_sub(taken))
+}
+
+/// How many `folder_id` has.
+pub(crate) fn places_taken(settings: &Settings, folder_id: &str) -> usize {
+    settings
+        .acp_worktrees
+        .iter()
+        .filter(|known| !known.removing && known.folder_id == folder_id)
+        .count()
 }
 
 /// Whether the registry may hold worktree `id` of `folder_id` for `thread_id`: the entry is this thread's own, or there is none and both caps
@@ -1035,6 +1082,7 @@ impl DeviceState {
             removing: false,
             run_id: request.run_id,
             thread_id: request.thread_id,
+            unattended: request.unattended.then(|| WorktreeRun::starting(now_ms())),
             work: None,
         };
 
@@ -1056,10 +1104,11 @@ impl DeviceState {
                 .iter_mut()
                 .find(|known| known.folder_id == entry.folder_id && known.id == entry.id)
             {
-                // The run a worktree was made for stays: a later start of the chat may come without it, and none can change it.
+                // What a worktree was made for stays: a later start of the chat may come without it, and none can change it.
                 Some(known) => {
                     *known = AcpWorktree {
                         run_id: known.run_id.take().or_else(|| entry.run_id.clone()),
+                        unattended: known.unattended.or(entry.unattended),
                         ..entry.clone()
                     }
                 }
@@ -1070,6 +1119,41 @@ impl DeviceState {
         })?;
 
         Ok(entry)
+    }
+
+    /// Notes what the run of this chat did, on the worktree made for it. `false` when there is none, or somebody wrote in the chat before.
+    pub fn acp_worktree_run(&self, thread_id: &str, event: RunEvent) -> Result<bool, String> {
+        let is_its =
+            |known: &AcpWorktree| known.thread_id == thread_id && known.unattended.is_some();
+
+        // Asked for every message of every chat: nothing is written where nothing changes.
+        if !self.settings().acp_worktrees.iter().any(is_its) {
+            return Ok(false);
+        }
+
+        self.change_settings(|settings| {
+            let now = now_ms();
+
+            for known in settings
+                .acp_worktrees
+                .iter_mut()
+                .filter(|known| is_its(known))
+            {
+                known.unattended = known.unattended.and_then(|run| match event {
+                    RunEvent::Begins => Some(WorktreeRun {
+                        began_at: Some(now),
+                        ..WorktreeRun::starting(now)
+                    }),
+                    RunEvent::Rests => Some(WorktreeRun {
+                        alive_at: now,
+                        ..run
+                    }),
+                    RunEvent::Taken => None,
+                });
+            }
+
+            Ok(true)
+        })
     }
 
     /// Marks a worktree whose folder the desktop is about to have git delete, or takes the mark back. It is on disk before

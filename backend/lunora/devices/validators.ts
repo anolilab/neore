@@ -1,3 +1,4 @@
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 /**
@@ -60,6 +61,11 @@ export const vAcpOffer = v.object({
     folderLabel: v.string().max(200),
 });
 
+/** An agent that may be started in a folder while nobody is there, and the id of that switch-on. */
+export const vUnattendedSwitch = v.object({ agentKey: v.string().max(128), folderId: v.string().max(128), switchId: v.string().max(64) });
+
+export type UnattendedSwitch = Infer<typeof vUnattendedSwitch>;
+
 /** An offer as the owner's clients see it, with what the computer reported about its folder. */
 const vAcpOfferView = v.object({
     agentKey: v.string(),
@@ -68,6 +74,8 @@ const vAcpOfferView = v.object({
     folderLabel: v.string(),
     /** Two folders with the same value are the same repository; it says nothing else (`devices.folderRepoKeys`). */
     repoKey: v.optional(v.string()),
+    /** Whether the agent may be started there while nobody is at the computer. Unset where the app is too old, or is not the desktop app. */
+    unattended: v.optional(v.boolean()),
     /** Why several agents with one task cannot be started in this folder, each in a worktree of its own (`lib/state.ts#worktreeRefusalOf`). Unset: they can. */
     worktreeRefusal: v.optional(v.union(v.literal("outdated"), v.literal("unsupported"), v.literal("worktrees_off"))),
     /** How many more worktrees the folder takes, as the computer last reported it. Unset when it has not. */

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -181,7 +181,10 @@ const rig = (
     extra: {
         deviceId?: string | null;
         forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
+        hasNoCommitOfItsOwn?: () => Promise<boolean>;
+        holdsNothingElse?: () => Promise<boolean>;
         inspect?: () => Promise<Inspection>;
+        isTaken?: () => boolean;
         keeps?: string[];
         now?: () => number;
         onChange?: () => void;
@@ -212,7 +215,10 @@ const rig = (
         locks,
         now: extra.now ?? (() => NOW),
         ...(extra.forgetCheckpoints !== undefined && { forgetCheckpoints: extra.forgetCheckpoints }),
+        ...(extra.hasNoCommitOfItsOwn !== undefined && { hasNoCommitOfItsOwn: extra.hasNoCommitOfItsOwn }),
         ...(extra.onChange !== undefined && { onChange: extra.onChange }),
+        ...(extra.holdsNothingElse !== undefined && { holdsNothingElse: extra.holdsNothingElse }),
+        ...(extra.isTaken !== undefined && { isTaken: extra.isTaken }),
         remove: remove as never,
         ...(extra.inspect !== undefined && { inspect: extra.inspect as never }),
         ...(extra.save !== undefined && { save: extra.save as never }),
@@ -905,6 +911,7 @@ describe("on real repositories", () => {
             deviceId: () => "dev1",
             endpoint: ENDPOINT,
             fetch: backend.fetcher,
+            holdsNothingElse: async () => true,
             inUse: () => false,
             keeps: keepsOf(),
             locks: new WorktreeLocks(),
@@ -956,6 +963,28 @@ describe("on real repositories", () => {
         expect(sweep.view().kept).toHaveLength(1);
         expect(sweep.view().kept[0]?.message).toContain("unsaved work");
         expect(backend.reports().map((call) => call.body.outcomes)).toEqual([[{ id: "0a1b2c3d", state: "kept" }]]);
+    });
+
+    it.each<[string, (worktree: string) => Promise<void>, boolean]>([
+        ["goes when an app that stopped left its folder under the other name", async (worktree) => await rename(worktree, `${worktree}.undo`), false],
+        [
+            "stays when that folder holds something",
+            async (worktree) => {
+                await writeFile(path.join(worktree, "report.txt"), "found it\n");
+                await rename(worktree, `${worktree}.undo`);
+            },
+            true,
+        ],
+    ])("of a run nobody was there for %s", async (_name, leave, stays) => {
+        const { core, sweep, worktree } = await fixture();
+
+        Object.assign(core.registry[0] ?? {}, { unattended: { aliveAt: NOW - 2 * DAY, beganAt: Date.now() + DAY } });
+        await leave(worktree);
+        await sweep.run({ asOf: NOW });
+
+        expect(core.registry).toHaveLength(stays ? 1 : 0);
+        expect(existsSync(worktree)).toBe(stays);
+        expect(existsSync(`${worktree}.undo`)).toBe(false);
     });
 
     it("commits the unsaved work to the branch and removes the folder; the commit is on the branch afterwards", async () => {
@@ -1078,5 +1107,103 @@ describe("what the backend has not taken of a worktree that is gone", () => {
         await telling;
 
         expect(backend.reports()).toEqual([]);
+    });
+});
+
+describe("the worktrees of runs nobody was there for", () => {
+    const BEGAN = NOW - 9 * DAY;
+    const RUN = entry("0a1b2c3d", { unattended: { aliveAt: NOW - DAY, beganAt: BEGAN } });
+    const inspecting = (found: Inspection) => vi.fn(async () => found);
+    const LIVE = { "0a1b2c3d": { state: "active" } } as const;
+    const nothing = () => {
+        return { hasNoCommitOfItsOwn: async () => true, holdsNothingElse: async () => true, inspect: inspecting({ status: "clean" }) };
+    };
+
+    it("go a day after the run was last at work, though their chat is there, and no other goes", async () => {
+        const extra = nothing();
+        const other = "11111111";
+        const { backend, core, remove, sweep } = rig([RUN, entry(other)], { ...LIVE, [other]: { state: "active" } }, extra);
+
+        await sweep.run();
+
+        expect(remove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "0a1b2c3d" }));
+        expect(extra.inspect).toHaveBeenCalledWith(expect.objectContaining({ since: BEGAN }));
+        expect(core.registry.map(({ id }) => id)).toEqual(["11111111"]);
+        expect(backend.reports().at(0)?.body.outcomes).toEqual([expect.objectContaining({ id: "0a1b2c3d", state: "removed" })]);
+    });
+
+    it.each<[string, Partial<AcpWorktree>, Parameters<typeof rig>[2]]>([
+        ["a day that is not over", { unattended: { aliveAt: NOW - DAY + 1 } }, {}],
+        ["a run that may still be at work", { unattended: { aliveAt: NOW + 6 * 60 * 60 * 1000 } }, {}],
+        ["somebody who wrote in the chat", { unattended: undefined }, {}],
+        ["somebody who wrote in the chat, which could not be written down", {}, { isTaken: () => true }],
+        ["a change", {}, { inspect: async () => unsaved({ tracked: 1 }) }],
+        ["a new file", {}, { inspect: async () => unsaved({ untracked: 1 }) }],
+        ["an ignored file", {}, { inspect: async () => unsaved({ ignoredFiles: 1 }) }],
+        ["something nobody can read", {}, { inspect: inspecting({ reason: "git_failed", status: "unreadable" }) }],
+        ["a report where a tool makes everything again", {}, { inspect: inspecting({ hasNewer: true, status: "clean" }) }],
+        ["a commit of its own", {}, { hasNoCommitOfItsOwn: async () => false }],
+        ["commits git does not tell of", {}, { hasNoCommitOfItsOwn: vi.fn().mockRejectedValue(new Error("no")) }],
+        ["another state of its files in the checkpoints", {}, { holdsNothingElse: async () => false }],
+        ["checkpoints nobody can read", {}, { holdsNothingElse: vi.fn().mockRejectedValue(new Error("no")) }],
+        ["checkpoints nobody asked about", {}, { holdsNothingElse: undefined }],
+        ["the person's word that it stays", {}, { keeps: [worktreeKey("f1", "0a1b2c3d")] }],
+        ["a program that works there", {}, { remove: vi.fn().mockResolvedValue({ status: "in_use" }) }],
+    ])("stay with %s, without a word and without a row in the window", async (_name, of, extra) => {
+        const { backend, core, sweep } = rig([{ ...RUN, ...of }], LIVE, { ...nothing(), ...extra });
+
+        await sweep.run();
+
+        expect(core.registry).toHaveLength(1);
+        expect(sweep.view().kept).toEqual([]);
+        expect(backend.reports()).toEqual([]);
+    });
+
+    it("go with a report of the run's in them after a week", async () => {
+        const old = { ...RUN, unattended: { aliveAt: NOW - 7 * DAY, beganAt: BEGAN } };
+        const { remove, sweep } = rig([old], LIVE, { ...nothing(), inspect: inspecting({ hasNewer: true, status: "clean" }) });
+
+        await sweep.run();
+
+        expect(remove).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ["not before", NOW - 30 * DAY + 1, 1],
+        ["then", NOW - 30 * DAY, 0],
+    ])("whose folder was deleted by hand free their place when their checkpoints are over: %s", async (_name, aliveAt, left) => {
+        const remove = vi.fn().mockResolvedValue({ status: "missing" });
+        const { core, sweep } = rig([{ ...RUN, unattended: { aliveAt, beganAt: BEGAN } }], LIVE, { ...nothing(), hasNoCommitOfItsOwn: vi.fn().mockRejectedValue(new Error("no")), inspect: inspecting({ status: "missing" }), remove });
+
+        await sweep.run();
+
+        expect(core.registry).toHaveLength(left);
+        expect(remove).toHaveBeenCalledTimes(1 - left);
+    });
+
+    it("stay while an agent of the chat is there, and it is not looked into for them", async () => {
+        const extra = nothing();
+        const { core, inUse, sweep } = rig([RUN], LIVE, extra);
+
+        inUse.mockReturnValue(true);
+        await sweep.run();
+
+        expect(extra.inspect).not.toHaveBeenCalled();
+        expect(core.registry).toHaveLength(1);
+    });
+
+    it("stay when an agent came while they were looked through", async () => {
+        const { inUse, remove, sweep } = rig([RUN], LIVE, {
+            ...nothing(),
+            holdsNothingElse: async () => {
+                inUse.mockReturnValue(true);
+
+                return true;
+            },
+        });
+
+        await sweep.run();
+
+        expect(remove).not.toHaveBeenCalled();
     });
 });

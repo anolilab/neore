@@ -134,6 +134,7 @@ fn world(name: &str) -> World {
                 removing: false,
                 run_id: None,
                 thread_id: "t1".into(),
+                unattended: None,
                 work: None,
             });
 

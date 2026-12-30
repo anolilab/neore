@@ -19,7 +19,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
-import { callerSignInStanding } from "../auth/lib/caller-session";
+import { requireOwnSignIn } from "../auth/lib/own-sign-in";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { assertNotPaused } from "../chat/lib/pause-scope";
 import { enqueueJob } from "../lib/job-queue";
@@ -1126,22 +1126,10 @@ const approvalKeyOf = (raw: string): string => {
     }
 };
 
-/**
- * What an approval, or its withdrawal, needs: the caller's own live sign-in on a web or first-party app (`own`,
- * `auth/lib/caller-session.ts`). An admin acting as the account, a browser extension's grant, a token that names no session and a
- * session that has ended or is unreadable all fail closed: what code the account's runs execute is the owner's decision, made
- * from their own sign-in.
- */
-export const requireOwnSignIn = async (ctx: Parameters<typeof callerSignInStanding>[0]): Promise<void> => {
-    const standing = await callerSignInStanding(ctx);
-
-    if (standing === "impersonated") {
-        throw new LunoraError("FORBIDDEN", "Setup approvals cannot be changed while impersonating");
-    }
-
-    if (standing !== "own") {
-        throw new LunoraError("FORBIDDEN", "Setup approvals can only be changed from your own signed-in session");
-    }
+/** What code the account's runs execute is the owner's decision, made from their own sign-in. */
+const APPROVAL_WORDS = {
+    impersonated: "Setup approvals cannot be changed while impersonating",
+    other: "Setup approvals can only be changed from your own signed-in session",
 };
 
 const loadApprovalPrefs = async (ctx: Pick<MutationCtx, "db">, userId: string) =>
@@ -1161,7 +1149,7 @@ export const approveRepoSetup = authMutation
     .use(rateLimit("chat/update"))
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await requireOwnSignIn(ctx);
+        await requireOwnSignIn(ctx, APPROVAL_WORDS);
 
         if (await isAccountDeletionUnderway(ctx, ctx.user.userId)) {
             throw new LunoraError("FORBIDDEN", "This account is being deleted.");
@@ -1296,7 +1284,7 @@ export const revokeRepoSetup = authMutation
     .use(rateLimit("chat/update"))
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await requireOwnSignIn(ctx);
+        await requireOwnSignIn(ctx, APPROVAL_WORDS);
 
         // A malformed id is refused, not answered as a revocation that changed nothing.
         if (!isSetupSha(args.setupSha)) {

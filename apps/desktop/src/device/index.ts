@@ -45,13 +45,14 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
-import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal } from "../acp/origin-prompts";
+import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunEvent, RunRules } from "../acp/origin-prompts";
 import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
+import { QuietRuns } from "../acp/quiet-runs";
 import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
@@ -59,6 +60,7 @@ import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import { KeptChats, retireWorktree } from "../acp/retire";
+import { RunPrograms } from "../acp/run-programs";
 import { RunRulesOfCore } from "../acp/run-rules";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
@@ -1019,6 +1021,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             sign: (payload) => core.signTurn(payload),
         });
 
+    /** The threads somebody wrote in while that could not be written down: their worktrees stay while the app runs. */
+    const takenUnwritten = new Set<string>();
+
+    /** Notes on the worktree made for a run what became of the run. A note that cannot be written costs neither the message nor the run anything. */
+    const noteRun = (threadId: string, event: RunEvent): void => {
+        try {
+            requireCore().acpWorktreeRun(threadId, event);
+        } catch (error) {
+            if (event === "taken") {
+                takenUnwritten.add(threadId);
+            }
+
+            console.error(`[neore-desktop] what became of a run could not be noted: ${(error as Error).message}`);
+        }
+    };
+
     const requireAcp = (): AcpManager => {
         const core = requireCore();
 
@@ -1033,6 +1051,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
             connectedServers: connectedServers(core),
+            endQuietRun: async (isFull) => await quietRuns.makeRoom(isFull),
             freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
@@ -1056,6 +1075,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 sessionsChanged();
             },
             onQuota: (source, pools) => options.quotas?.note(source, pools),
+            onRun: noteRun,
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
             originSessionOpened: (nativeSessionId, { byOrigin, from, isFork }) => core.originSessionOpened(nativeSessionId, byOrigin, from, isFork),
@@ -1122,6 +1142,31 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         console.error(`[neore-desktop] ${message}`);
     });
 
+    /** The programs of agents that work on a run nobody is there for, by their session. */
+    const runPrograms = new RunPrograms(programs?.table);
+
+    /** The person's rules for a run, and what runs of its agent before it begins. */
+    const runRulesOf = (sessionId: string, origin: OriginCall): RunRules | undefined => {
+        const rules = runRules.of(sessionId, origin);
+
+        return (
+            rules && {
+                ...rules,
+                prepare: async (folder) => {
+                    await rules.prepare(folder);
+                    await runPrograms.note(sessionId, state.acp?.pidsOf(sessionId) ?? []);
+                },
+            }
+        );
+    };
+
+    const quietRuns = new QuietRuns({
+        log: (message) => console.error(message),
+        programs: runPrograms,
+        rest: async (run) => (await state.acp?.restQuiet(run)) === true,
+        runs: () => state.acp?.quietRuns() ?? [],
+    });
+
     /** Such a prompt as its session judges it once more, right before the agent gets it. */
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
@@ -1136,7 +1181,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             name: origin.name,
             project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
             refusal: (place) => originRefusalNow(origin, place),
-            rules: runRules.of(sessionId, origin),
+            rules: runRulesOf(sessionId, origin),
             ...origin.source !== undefined && { source: origin.source },
         };
     };
@@ -1389,7 +1434,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         // Before a checkout and its branch are made. Not a Stop: a message sent since may want the start again, which is asked after it.
                         assertPaired();
 
+                        const isUnattended = call.origin?.kind === "unattended" && call.origin.startsChat;
+
+                        if (!isUnattended) {
+                            noteRun(start.threadId, "taken");
+                        }
+
                         return await startFolderOf(start, requireCore(), {
+                            isUnattended,
                             onNewCheckout,
                             // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.
                             onStartNote: (note) => requireAcp().tellThread(start.threadId, note, { isForAgent: false }),
@@ -1467,7 +1519,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             forgetCheckpoints: async ({ folderId, id }) => {
                 await requireCheckpoints().forget({ folderId, worktreeId: id });
             },
+            holdsNothingElse: async ({ folderId, id, path: root }) => await requireCheckpoints().holdsOnlyWhatIsThere({ folderId, path: root, worktreeId: id }),
             inUse: worktreeInUse,
+            isTaken: ({ threadId }) => takenUnwritten.has(threadId),
             keeps: new WorktreeKeeps(path.join(userData, "worktree-keeps.json"), log),
             locks: worktreeLocks,
             log: (message) => console.error(message),
@@ -2196,6 +2250,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // Before the worktrees: it only lists what is there, and works through it by itself.
         requireCheckpoints().start();
+        quietRuns.start();
 
         try {
             requireSweep().start();

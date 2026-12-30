@@ -17,12 +17,15 @@ import { settleHostGuide } from "../../source-control/guide-host-end";
 import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
+import type { RunCounts } from "../validators";
 import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
 import { HOST_STOP_TEXT, type HostStop, turnFailureOf } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
+import { runEndOf } from "./run-end";
+import { settleRun } from "./run-origin";
 import {
     addMediaToTranscript,
     addSteerToTranscript,
@@ -165,6 +168,8 @@ interface HostTurnEnd {
     reason: HostReplyReason;
     /** Why a prompt that nobody typed was refused, or its turn cut (`origin.ts`). */
     refusal?: OriginRefusal;
+    /** Of a run nobody was there for: what the computer counted in its own record. */
+    run?: RunCounts;
     stop?: HostStop;
     usageLimit?: HostUsageLimit;
 }
@@ -301,9 +306,9 @@ const workerOutcomeOf = (end: HostTurnEnd, text: string, hostStop: HostStop | un
  * or why the prompt was refused. Never the computer's words, which can name its folders and its user. A turn taken up again after a timeout ends twice, and the
  * later end counts.
  */
-const noteKeyRunEnd = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, hostStop: HostStop | undefined): Promise<void> => {
+const noteOriginEnd = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, hostStop: HostStop | undefined): Promise<Stream["hostKeyFailure"]> => {
     if (stream.hostOrigin === undefined) {
-        return;
+        return undefined;
     }
 
     // A refusal says whether the agent had the prompt, so one that says it had not counts only where that is known.
@@ -311,7 +316,11 @@ const noteKeyRunEnd = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd,
     const code = refusal ?? turnFailureOf(end, hostStop)?.code;
     const mode = refusal === "agent_mode" ? end.askingMode : undefined;
 
-    await patchRow(ctx.db, "persistentStreams", stream, { hostKeyFailure: code && { code, ...(mode !== undefined && { mode }) } });
+    const failure = code === undefined ? undefined : { code, ...(mode !== undefined && { mode }) };
+
+    await patchRow(ctx.db, "persistentStreams", stream, { hostKeyFailure: failure });
+
+    return failure;
 };
 
 /**
@@ -358,7 +367,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
         return false;
     }
 
-    await noteKeyRunEnd(ctx, stream, end, hostStop);
+    const failure = await noteOriginEnd(ctx, stream, end, hostStop);
 
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
@@ -389,6 +398,12 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
     }
 
     await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text, hostStop));
+
+    if (stream.hostOrigin?.kind === "unattended") {
+        const isStopped = end.reason === "stopped" || end.reason === "cancelled";
+
+        await settleRun(ctx, stream, await runEndOf(ctx, stream, { counts: end.run, failure, isStopped, neverSent, text }));
+    }
 
     return true;
 };

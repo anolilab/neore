@@ -19,6 +19,12 @@ export const MAX_HOST_REPLY_CHARS = 256_000;
  */
 export const HOST_STREAM_IDLE_MS = 3 * 60_000;
 
+/** How long the computer waits for the person's answer to a request (`WAIT` in `device-core/src/acp_permission.rs`): then it stops a run nobody is there for. */
+export const HOST_ANSWER_WAIT_MS = 30 * 60_000;
+
+/** The same in minutes, for whoever is told of it. */
+export const ANSWER_MINUTES = HOST_ANSWER_WAIT_MS / 60_000;
+
 /**
  * A stream waiting on a permission answer is not silent, so the reaper skips it (`acp/lib/reap.ts`). A turn
  * older than this is timed out whatever it is waiting on, so a host that never returns cannot hold one forever.

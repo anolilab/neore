@@ -8,6 +8,7 @@ const RUN = { callId: "call-1", kind: "unattended" as const };
 const world = () => {
     const core = {
         unattendedAllowsAsync: vi.fn(async (_sessionId: string, _callId: string, _params: string): Promise<string | null> => null),
+        unattendedCounts: vi.fn((_callId: string): string | null => null),
         unattendedGitAsync: vi.fn(async (_sessionId: string, _callId: string | null, _git: unknown) => {}),
         unattendedGitPathAsync: vi.fn(async (_sessionId: string): Promise<string | null> => "/person/bin"),
         unattendedGrantStands: vi.fn((_sessionId: string, _callId: string) => true),
@@ -52,6 +53,21 @@ describe("the person's rules for a run", () => {
         core.unattendedAllowsAsync.mockResolvedValueOnce("{");
         await expect(run?.allows({})).resolves.toBeUndefined();
         expect(log).toHaveBeenCalledTimes(2);
+    });
+
+    it("tell what they allowed by the core's own count, and nothing where there is none", () => {
+        const { core, log, rules } = world();
+        const run = rules.of("s1", RUN);
+
+        expect(run?.counts()).toBeUndefined();
+        core.unattendedCounts.mockReturnValue('{"changed":4,"placesLeft":2,"runLater":1}');
+        expect(run?.counts()).toEqual({ changed: 4, placesLeft: 2, runLater: 1 });
+        expect(core.unattendedCounts).toHaveBeenLastCalledWith("call-1");
+        core.unattendedCounts.mockImplementation(() => {
+            throw new Error("gone");
+        });
+        expect(run?.counts()).toBeUndefined();
+        expect(log).toHaveBeenCalledOnce();
     });
 
     it("stand by the core's word, and not where it gives none", () => {

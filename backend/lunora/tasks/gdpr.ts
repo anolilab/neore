@@ -42,6 +42,9 @@ const SUGGESTIONS_PAGE_MAX_BYTES = 4 * 1024 * 1024;
 const withoutCheckState = ({
     activeCycle: _cycle,
     checksFirst: _marker,
+    computerAgent,
+    computerWait: _wait,
+    cycleBegunBy: _begunBy,
     cycleOrigin: _origin,
     precheckGiven: _given,
     precheckLook: _look,
@@ -50,7 +53,15 @@ const withoutCheckState = ({
     precheckThreadId: _thread,
     precheckUnreadable: _unreadable,
     ...task
-}: Doc<"tasks">) => task;
+}: Doc<"tasks">) => {
+    return {
+        ...task,
+        // By the names the person knows. The ids are the computer's own.
+        ...(computerAgent && {
+            computerAgent: { agent: computerAgent.agentLabel, computer: computerAgent.deviceName, folder: computerAgent.folderLabel },
+        }),
+    };
+};
 
 export const collectTasksForExport = internalQuery
     .input({ userId: v.string() })
@@ -83,7 +94,19 @@ export const collectTasksForExport = internalQuery
 
                 return {
                     ...task,
-                    runs: runs.map(({ cycle: _runCycle, ...run }) => run),
+                    runs: runs.map(({ computer, cycle: _runCycle, ...run }) => {
+                        return {
+                            ...run,
+                            ...(computer && {
+                                computer: {
+                                    agent: computer.agentLabel,
+                                    computer: computer.deviceName,
+                                    folder: computer.folderLabel,
+                                    ...(computer.counts && { counts: computer.counts }),
+                                },
+                            }),
+                        };
+                    }),
                 };
             }),
         );

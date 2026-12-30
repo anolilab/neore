@@ -3,6 +3,7 @@
  * with no earlier turns sent ("fresh context"); and the task's reasoning effort reaching the run. The
  * claim, the agent run and the verifier are faked; which thread is decided by `pickRunThread`.
  */
+import { LunoraError } from "lunorash/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mappedReferences } from "../../test/registered-api";
@@ -16,6 +17,7 @@ const state = vi.hoisted(() => {
         mutations: [] as { args: Record<string, unknown>; name: string }[],
         runProject: null as Record<string, unknown> | null,
         runs: [] as Record<string, unknown>[],
+        startFails: undefined as Error | undefined,
         threadProblem: null as string | null,
     };
 });
@@ -101,6 +103,10 @@ const ctx = () =>
 
             if (name === "claimRound") {
                 return state.claim;
+            }
+
+            if (name === "startComputerRound" && state.startFails !== undefined) {
+                throw state.startFails;
             }
 
             if (name === "appendContextReset") {
@@ -322,5 +328,21 @@ describe("runTaskRound destination", () => {
         await (state.runs[0]!.onToolsUnavailable as (tools: string[]) => Promise<void>)(["Mail: send_email"]);
 
         expect(state.mutations.at(-1)).toMatchObject({ args: { runId: "run-2", tools: ["Mail: send_email"] }, name: "recordUnavailableTools" });
+    });
+});
+
+describe("a round on the person's own computer", () => {
+    it("is started there with the cycle alone, and a refusal is told with its code", async () => {
+        state.claim = { onComputer: true };
+        await runRound();
+        expect(state.mutations.map(({ name }) => name)).toEqual(["claimRound", "startComputerRound"]);
+        expect(state.runs).toHaveLength(0);
+
+        const asked = { cycle: "c2", origin: "schedule", taskId: "task-1" };
+
+        state.mutations.length = 0;
+        state.startFails = new LunoraError("BAD_REQUEST", "That computer is busy.", { data: { code: "HOST_START_BUSY" } });
+        await runRound();
+        expect(state.mutations.at(-1)).toEqual({ args: { ...asked, code: "HOST_START_BUSY", error: "That computer is busy." }, name: "refuseComputerRound" });
     });
 });

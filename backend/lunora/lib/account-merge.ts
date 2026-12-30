@@ -386,6 +386,7 @@ export const NOT_USER_REFERENCE_FIELDS: Readonly<Record<string, string>> = {
     actor: "a kind (`owner` or `collaborator`), never an id",
     authorizationResponseIssParameterSupported: "a flag of the OAuth authorization server's metadata",
     authorName: "a display name",
+    cycleBegunBy: "a kind (`owner` or `other`), never an id",
     dispatchedBy: "a dispatch source",
     isAdvancedUser: "a flag",
     lastUserMessageAt: "a time",

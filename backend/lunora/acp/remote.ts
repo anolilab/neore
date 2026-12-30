@@ -102,6 +102,8 @@ export interface StartHostSessionInput {
     forkSessionId?: string;
     /** The model the chat is started for, by the ids its agent reported on this computer; any other is refused (`lib/start-model.ts`). */
     model?: Pick<StartModel, "optionId" | "valueId">;
+    /** A worktree of its own or no start at all, whatever the project's option says: the agent never opens in the shared folder. */
+    onlyInWorktree?: boolean;
     /** The caller's verified active organization (`ctx.user.activeOrganization`), unset in the personal space. */
     organizationId?: string;
     /** An API key asks for the start (`lib/origin.ts`): signed as its own, and the chat is one the key made. */
@@ -112,6 +114,8 @@ export interface StartHostSessionInput {
     taintedBy?: ReadonlyArray<DeviceTaintSource>;
     /** The team a forked chat belongs to (`threads.teamId`), carried from its source as a switch and a side chat do; no client names it. */
     teamId?: string;
+    /** What the chat is called, in place of the agent and the folder. */
+    title?: string;
     /**
      * Run the new thread in a worktree of its own. Unset, the project's option decides (`lib/worktree-option.ts`, read here for the caller); `true`
      * asks for one whatever it says and `false` asks for none (a start that must work on a branch already checked out in the folder, like the
@@ -299,7 +303,7 @@ export const startHostSessionFor = async (
         tags: ["chat", "host"],
         // With its model the title is told from the default one, so no local model's title replaces it (`chat/local-titles.ts`): the chats of one send have one
         // prompt, and would all be called the same.
-        title: `${offer.agentLabel}${model === undefined ? "" : ` (${model.name})`} · ${offer.folderLabel}`.slice(0, MAX_LENGTH.short),
+        title: (args.title ?? `${offer.agentLabel}${model === undefined ? "" : ` (${model.name})`} · ${offer.folderLabel}`).slice(0, MAX_LENGTH.short),
         updatedAt: ctx.now,
         userId,
     });
@@ -311,7 +315,8 @@ export const startHostSessionFor = async (
     }
 
     // The project's option, for the caller, when the caller did not say. (A fork returned above, and asks through its source chat.)
-    const inOwnWorktree = args.fanOutId !== undefined || (args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId))));
+    const inOwnWorktree =
+        args.fanOutId !== undefined || args.onlyInWorktree === true || (args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId))));
     const call = await openHostSession(
         ctx,
         {
@@ -324,6 +329,7 @@ export const startHostSessionFor = async (
             originPrompted: false,
             ...(model !== undefined && { model }),
             offer,
+            ...(args.onlyInWorktree === true && { onlyInWorktree: true }),
             ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
             threadId,
             userId,

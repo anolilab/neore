@@ -7,6 +7,7 @@
  * Recognised by the label each shape opens with (so history saved before this existed is covered) and, for a page,
  * by its structural marker. A person typing a label by hand is refused too, which only ever asks them.
  */
+import { storedOrigin } from "../../acp/lib/stored-origin";
 import type { PromptOrigin } from "../../acp/validators";
 import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } from "../../lib/attached-parts";
 import { hasLiveDocumentJob } from "../../lib/document-job-id";
@@ -363,11 +364,6 @@ export const originTextPart = (
     origin: PromptOrigin,
 ): { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin; outsideAgent: true } }; text: string; type: "text" } => {
     return { providerOptions: { neore: { notTyped: { draft: "extension" }, origin: storedOrigin(origin), outsideAgent: true } }, text, type: "text" };
-};
-
-/** An origin without what belongs to one call alone. */
-const storedOrigin = ({ id, kind, name }: PromptOrigin): PromptOrigin => {
-    return { id, kind, name };
 };
 
 /** What sent a stored message, or undefined for one the person sent: the one question whether nobody typed it. A kind this build does not know counts too. */

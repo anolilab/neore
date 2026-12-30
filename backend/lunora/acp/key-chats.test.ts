@@ -967,6 +967,7 @@ describe("whether the agent ever had a key's prompt", () => {
         expect(Object.entries(ORIGIN_REFUSALS).flatMap(([word, { reachedAgent }]) => (reachedAgent ? [word] : []))).toStrictEqual([
             "agent_mode_left",
             "already_sent",
+            "unattended_unanswered",
         ]);
     });
 });

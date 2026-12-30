@@ -415,6 +415,10 @@ export declare class DeviceCore {
    * (JSON), or nothing when it waits. Off the calling thread: it reads the disk, and writes the change down first.
    */
   unattendedAllowsAsync(sessionId: string, callId: string, params: string): Promise<string | undefined | null>
+  /** Notes what the run of this chat did on the worktree made for it: `begins`, `rests`, or `taken` by somebody who wrote in the chat. */
+  acpWorktreeRun(threadId: string, event: 'begins' | 'rests' | 'taken'): boolean
+  /** What the run of this call left, in numbers (JSON `{ changed, placesLeft, placesTaken, runLater }`), or nothing when its prompt never left. */
+  unattendedCounts(callId: string): string | null
   /** No rule answers for the turn of this session any more. */
   unattendedRulesEnd(sessionId: string): void
   /** Why each rule would answer nothing for this agent, in words for the person (JSON). `agentName` is what it called itself, if it has started. */
