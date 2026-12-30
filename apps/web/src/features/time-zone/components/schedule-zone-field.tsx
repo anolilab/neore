@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { FC } from "react";
 import { useId } from "react";
 
-import { formatMoment } from "@/features/chat/thread/follow-up-schedule";
+import { formatScheduledMoment } from "@/features/chat/thread/follow-up-schedule";
 
 import type { TimeZoneMode } from "../lib/zones";
 import { isKnownTimeZone } from "../lib/zones";
@@ -31,7 +31,7 @@ const ScheduleZoneField: FC<ScheduleZoneFieldProps> = ({ mode, nextRunIn, onChan
     const zone = isFollowing ? personZone : timezone.trim();
     const isKnown = isKnownTimeZone(zone);
     const nextRun = isKnown ? nextRunIn(zone) : undefined;
-    const moment = nextRun === null || nextRun === undefined ? "" : formatMoment(nextRun, i18n.locale, zone);
+    const moment = nextRun === null || nextRun === undefined ? "" : formatScheduledMoment(nextRun, i18n.locale, zone);
     const labels: Record<TimeZoneMode, string> = {
         fixed: t`A fixed time zone`,
         follow: t`My time zone, wherever I am (${personZone})`,

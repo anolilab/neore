@@ -11,6 +11,7 @@ import { patchById } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { notifyQuietly } from "../notifications/notify";
 import type { TaskStatus } from "./logic";
+import { taskLink } from "./link";
 import { canTransition, findUnblockedDependents, firstStuckCheckAt, initialRunStatus, MAX_TASKS_PER_USER } from "./logic";
 import type { TaskBegunBy, TaskRunOrigin } from "./validators";
 import { startsBehind } from "./worker";
@@ -34,13 +35,14 @@ export interface CycleCause {
 export const BY_SCHEDULE: CycleCause = { begunBy: "owner", origin: "schedule" };
 
 /** Mints a new cycle and schedules its first round. The caller has checked the transition. */
-export const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, { begunBy, origin }: CycleCause, now: number): Promise<void> => {
+const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, { begunBy, origin }: CycleCause, now: number): Promise<void> => {
     const cycle = crypto.randomUUID();
 
     await patchById(ctx.db, "tasks", task._id, {
         activeCycle: cycle,
         cycleBegunBy: begunBy,
         cycleOrigin: origin,
+        lastEnd: undefined,
         lastError: undefined,
         status: "queued",
         updatedAt: now,
@@ -81,6 +83,8 @@ export const startTask = async (
     if (target === "blocked") {
         await patchById(ctx.db, "tasks", task._id, {
             activeCycle: undefined,
+            lastEnd: undefined,
+            lastError: undefined,
             status: "blocked",
             stuckCheckAt: firstStuckCheckAt(now),
             updatedAt: now,
@@ -104,8 +108,8 @@ const holdForPerson = async (ctx: MutationCtx, task: Doc<"tasks">, now: number):
     await notifyQuietly(ctx, {
         body: "Nothing holds this task back any more. Start it yourself: it works on your computer, and what it waited for was started, approved or deleted from another sign-in than your own.",
         dedupeKey: `task-held:${task._id}:${String(now)}`,
-        link: "/tasks",
-        outcome: "failure",
+        link: taskLink(task._id),
+        outcome: "waiting",
         title: task.title,
         type: "task",
         userId: task.userId,

@@ -78,6 +78,7 @@ import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard
 import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard";
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import type { TaskScope } from "../tasks/scope";
+import type { TaskLastEnd } from "../tasks/validators";
 import type { PrecheckConfig } from "../triggers/validators";
 import { collectUnlockedThreads } from "./thread-page";
 import { readUsage } from "./usage";
@@ -462,6 +463,7 @@ interface BoardTask {
     dependsOn: unknown[];
     goalId: unknown;
     instructions: string;
+    lastEnd: TaskLastEnd | null;
     lastError: string | null;
     lastRunThreadId: unknown;
     lastSkippedAt: number | null;
@@ -498,6 +500,7 @@ const toPublicTask = (task: BoardTask) => {
         goalId: task.goalId as string | null,
         id: task._id as string,
         instructions: task.instructions,
+        lastEnd: task.lastEnd,
         lastError: task.lastError,
         lastRunThreadId: task.lastRunThreadId as string | null,
         lastSkippedAt: task.lastSkippedAt,

@@ -14,9 +14,7 @@ import type { PrecheckConfig } from "../triggers/validators";
 import { refuseUnsendable, resolveComputerAgent } from "./computer-agent";
 import type { TaskRunDestination } from "./logic";
 import type { TaskScope } from "./scope";
-import type { TaskBegunBy, TaskComputerAgent } from "./validators";
-
-type WorkerKind = "chat" | "cloud" | "computer";
+import type { TaskBegunBy, TaskComputerAgent, TaskWorker } from "./validators";
 
 type Assignment = Pick<Doc<"tasks">, "codingAgent" | "computerAgent">;
 
@@ -40,7 +38,7 @@ interface Worker {
 
 const onComputer = (what: string): string => `A task for an agent on your computer cannot also have ${what}`;
 
-export const WORKERS: Readonly<Record<WorkerKind, Worker>> = {
+export const WORKERS: Readonly<Record<TaskWorker, Worker>> = {
     chat: { isUnattended: false, needsOwnSignIn: false, refuses: {} },
     cloud: {
         isUnattended: true,
@@ -70,7 +68,7 @@ export const WORKERS: Readonly<Record<WorkerKind, Worker>> = {
     },
 };
 
-export const workerOf = ({ codingAgent, computerAgent }: Worked): WorkerKind => {
+export const workerOf = ({ codingAgent, computerAgent }: Worked): TaskWorker => {
     if (computerAgent) {
         return "computer";
     }

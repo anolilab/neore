@@ -58,6 +58,7 @@ const en = {
     runStopWentOn: "{names} had already begun something else. Press Stop all again to stop that too.",
     runTitle: "Agents of this message",
     sending: "Sending to your computer",
+    sentByTask: "Sent by your task “{name}”",
     sentWithKey: "Sent with the API key “{name}”",
     session_ended: "This session has ended. Start a new one to go on.",
     session_starting: "The agent is still opening its session. Try again in a moment.",
@@ -138,6 +139,7 @@ const de: HostRunText = {
     runStopWentOn: "{names} hatte schon etwas anderes begonnen. Drücke erneut „Alle stoppen“, um auch das zu stoppen.",
     runTitle: "Agenten dieser Nachricht",
     sending: "Wird an deinen Computer gesendet",
+    sentByTask: "Von deiner Aufgabe „{name}“ gesendet",
     sentWithKey: "Mit dem API-Schlüssel „{name}“ gesendet",
     session_ended: "Diese Sitzung ist beendet. Starte eine neue, um weiterzumachen.",
     session_starting: "Der Agent öffnet seine Sitzung noch. Versuche es gleich noch einmal.",
@@ -216,6 +218,7 @@ const es: HostRunText = {
     runStopWentOn: "{names} ya había empezado otra cosa. Pulsa de nuevo «Detener todo» para detener eso también.",
     runTitle: "Agentes de este mensaje",
     sending: "Enviando a tu ordenador",
+    sentByTask: "Enviado por tu tarea «{name}»",
     sentWithKey: "Enviado con la clave de API «{name}»",
     session_ended: "Esta sesión ha terminado. Inicia una nueva para continuar.",
     session_starting: "El agente todavía está abriendo su sesión. Inténtalo de nuevo en un momento.",
@@ -294,6 +297,7 @@ const fr: HostRunText = {
     runStopWentOn: "{names} avait déjà commencé autre chose. Appuyez de nouveau sur « Tout arrêter » pour l’arrêter aussi.",
     runTitle: "Agents de ce message",
     sending: "Envoi à votre ordinateur",
+    sentByTask: "Envoyé par votre tâche « {name} »",
     sentWithKey: "Envoyé avec la clé API « {name} »",
     session_ended: "Cette session est terminée. Démarrez-en une nouvelle pour continuer.",
     session_starting: "L’agent ouvre encore sa session. Réessayez dans un instant.",
@@ -372,6 +376,7 @@ const it: HostRunText = {
     runStopWentOn: "{names} aveva già iniziato qualcos’altro. Premi di nuovo «Ferma tutto» per fermare anche quello.",
     runTitle: "Agenti di questo messaggio",
     sending: "Invio al computer",
+    sentByTask: "Inviato dalla tua attività “{name}”",
     sentWithKey: "Inviato con la chiave API “{name}”",
     session_ended: "Questa sessione è terminata. Avviane una nuova per continuare.",
     session_starting: "L’agente sta ancora aprendo la sessione. Riprova tra un momento.",
@@ -450,6 +455,7 @@ const ja: HostRunText = {
     runStopWentOn: "{names} はすでに別の作業を始めていました。それも停止するには、もう一度「すべて停止」を押してください。",
     runTitle: "このメッセージのエージェント",
     sending: "コンピューターに送信中",
+    sentByTask: "タスク「{name}」が送信",
     sentWithKey: "APIキー「{name}」で送信",
     session_ended: "このセッションは終了しました。続けるには新しいセッションを開始してください。",
     session_starting: "エージェントがセッションを開いている途中です。しばらくしてからもう一度お試しください。",
@@ -528,6 +534,7 @@ const pl: HostRunText = {
     runStopWentOn: "{names}: zaczęto już coś innego. Naciśnij ponownie „Zatrzymaj wszystko”, aby zatrzymać także to.",
     runTitle: "Agenci tej wiadomości",
     sending: "Wysyłanie do komputera",
+    sentByTask: "Wysłane przez Twoje zadanie „{name}”",
     sentWithKey: "Wysłano kluczem API „{name}”",
     session_ended: "Ta sesja się zakończyła. Rozpocznij nową, aby kontynuować.",
     session_starting: "Agent nadal otwiera sesję. Spróbuj ponownie za chwilę.",
@@ -606,6 +613,7 @@ const pt: HostRunText = {
     runStopWentOn: "{names} já tinha começado outra coisa. Prima «Parar tudo» de novo para parar isso também.",
     runTitle: "Agentes desta mensagem",
     sending: "A enviar para o computador",
+    sentByTask: "Enviado pela tua tarefa “{name}”",
     sentWithKey: "Enviado com a chave de API “{name}”",
     session_ended: "Esta sessão terminou. Inicie uma nova para continuar.",
     session_starting: "O agente ainda está a abrir a sessão. Tente novamente daqui a pouco.",
@@ -684,6 +692,7 @@ const zh: HostRunText = {
     runStopWentOn: "{names} 已开始了其他工作。再次按“全部停止”可将其一并停止。",
     runTitle: "此消息的代理",
     sending: "正在发送到你的电脑",
+    sentByTask: "由你的任务“{name}”发送",
     sentWithKey: "使用 API 密钥“{name}”发送",
     session_ended: "此会话已结束。请开始新的会话以继续。",
     session_starting: "代理仍在打开会话。请稍后重试。",
@@ -719,9 +728,13 @@ export const hostRunText = (locale: string | undefined = new Intl.DateTimeFormat
 
 /** Under a prompt that nobody typed: what sent it. */
 export const sentByText = (origin: PromptOrigin): string => {
-    const { notTyped, sentWithKey } = hostRunText();
+    const { notTyped, sentByTask, sentWithKey } = hostRunText();
 
-    return origin.kind === "api_key" ? sentWithKey.replace("{name}", () => origin.name) : notTyped;
+    if (origin.kind === "other") {
+        return notTyped;
+    }
+
+    return (origin.kind === "api_key" ? sentWithKey : sentByTask).replace("{name}", () => origin.name);
 };
 
 /** Why a turn left no whole answer (`HostStop`), or undefined for a word this app is too old to know. */

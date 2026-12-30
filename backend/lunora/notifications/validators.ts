@@ -1,3 +1,4 @@
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 /**
@@ -30,7 +31,13 @@ export const vNotificationType = v.union(
     v.literal("teammate_message"),
 );
 
-export const vNotificationOutcome = v.union(v.literal("success"), v.literal("failure"));
+/**
+ * How what a notification tells of ended. `skipped`: it never ran. `stopped`: it was ended before it was done, and nothing is broken. `waiting`: nothing ran, and it is the
+ * person's to start. A client that knows only the first two gets its words from the server (`push-text.ts`).
+ */
+export const vNotificationOutcome = v.union(v.literal("success"), v.literal("failure"), v.literal("skipped"), v.literal("stopped"), v.literal("waiting"));
+
+export type NotificationOutcome = Infer<typeof vNotificationOutcome>;
 
 /** Rows one `createNotifications` call writes in a single transaction; the gateway sends larger sets in slices of this size. */
 export const MAX_NOTIFICATIONS_PER_BATCH = 50;

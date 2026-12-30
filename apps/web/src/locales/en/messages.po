@@ -147,6 +147,10 @@ msgstr "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do s
 msgid "“Clause 14b: after the first year, with four weeks’ notice.” Now you know which page to read again."
 msgstr "“Clause 14b: after the first year, with four weeks’ notice.” Now you know which page to read again."
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents."
+msgstr "“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents."
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "\"v1\" for the current Azure OpenAI API. A dated version such as 2024-10-21 uses the older per-deployment URLs."
 msgstr "\"v1\" for the current Azure OpenAI API. A dated version such as 2024-10-21 uses the older per-deployment URLs."
@@ -584,6 +588,11 @@ msgstr "{0, plural, one {# slide} other {# slides}}"
 msgid "{0, plural, one {# thread} other {# threads}}"
 msgstr "{0, plural, one {# thread} other {# threads}}"
 
+#. placeholder {0}: run.skipped.count
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "{0, plural, one {# time in a row} other {# times in a row}}"
+msgstr "{0, plural, one {# time in a row} other {# times in a row}}"
+
 #. placeholder {0}: stats.estimatedTokens
 #. placeholder {0}: step.usage.totalTokens
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
@@ -792,6 +801,11 @@ msgstr "{0} eligible · {1} deleted · {2}ms"
 #: src/features/tasks/components/goal-list.tsx
 msgid "{0} failed"
 msgstr "{0} failed"
+
+#. placeholder {0}: progress.unchecked
+#: src/features/tasks/components/goal-list.tsx
+msgid "{0} finished, not checked"
+msgstr "{0} finished, not checked"
 
 #. placeholder {0}: modeLabels[mode]
 #. placeholder {1}: tool.name
@@ -1308,6 +1322,10 @@ msgstr "{cellsUpdated, plural, one {# cell pasted, {cellsSkipped} skipped} other
 #: ../../packages/ui/src/hooks/use-data-grid.ts
 msgid "{cellsUpdated, plural, one {# cell pasted} other {# cells pasted}}"
 msgstr "{cellsUpdated, plural, one {# cell pasted} other {# cells pasted}}"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "{changed, plural, one {Changed # file by your rules.} other {Changed # files by your rules.}}"
+msgstr "{changed, plural, one {Changed # file by your rules.} other {Changed # files by your rules.}}"
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "{changesRequested, plural, one {# reviewer asks for changes.} other {# reviewers ask for changes.}}"
@@ -1977,6 +1995,10 @@ msgstr "{left, plural, one {# chat has no open {requestNoun} and was left as it 
 msgid "{left, plural, one {# reset left} other {# resets left}}"
 msgstr "{left, plural, one {# reset left} other {# resets left}}"
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "{left, plural, one {Room for # more run.} other {Room for # more runs.}}"
+msgstr "{left, plural, one {Room for # more run.} other {Room for # more runs.}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} more"
@@ -2468,6 +2490,10 @@ msgstr "{rowsNeeded, plural, one {Add # new row to the table and paste all data}
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "{rowsNeeded, plural, one {We need # additional row to paste everything from your clipboard.} other {We need # additional rows to paste everything from your clipboard.}}"
 msgstr "{rowsNeeded, plural, one {We need # additional row to paste everything from your clipboard.} other {We need # additional rows to paste everything from your clipboard.}}"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
+msgstr "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
@@ -3287,6 +3313,10 @@ msgstr "A coding agent on your computer gets them too, if you let Neore share th
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
+msgstr "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "A coding-agent chat runs on your computer and cannot be shared."
@@ -3887,6 +3917,10 @@ msgstr "A task needs an account."
 #: src/features/marketing/components/landing-chat-provider.tsx
 msgid "A task needs words and cannot take files. Pick “Now” to send a file."
 msgstr "A task needs words and cannot take files. Pick “Now” to send a file."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A task waits for you"
+msgstr "A task waits for you"
 
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
@@ -5089,6 +5123,10 @@ msgstr "Agent options"
 msgid "Agent settings updated"
 msgstr "Agent settings updated"
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "Agent, computer and folder"
+msgstr "Agent, computer and folder"
+
 #: src/features/marketing/data/models-data.ts
 msgid "agentic"
 msgstr "agentic"
@@ -5113,13 +5151,21 @@ msgstr "Agents of this message"
 msgid "Agents on your other computers"
 msgstr "Agents on your other computers"
 
+#: src/features/devices/components/device-unattended.tsx
+msgid "Agents that may be started without you on {name}"
+msgstr "Agents that may be started without you on {name}"
+
 #: src/features/chat/fan-out/fan-out-bar.tsx
 msgid "Agents this message goes to"
 msgstr "Agents this message goes to"
 
 #: src/features/tasks/components/tasks-page.tsx
-msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
-msgstr "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
+#~ msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
+#~ msgstr "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you. What an agent did on your own computer, you check yourself."
+msgstr "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you. What an agent did on your own computer, you check yourself."
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 #~ msgid "Agents, two or three"
@@ -5823,8 +5869,16 @@ msgid "An agent (skill)"
 msgstr "An agent (skill)"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "An agent on my computer"
+msgstr "An agent on my computer"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent works the task on its own, then a verifier checks the result against your success criteria."
 msgstr "An agent works the task on its own, then a verifier checks the result against your success criteria."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "An agent works the task on your computer. You look at the result yourself."
+msgstr "An agent works the task on your computer. You look at the result yourself."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "An AGENTS.md, CLAUDE.md or GEMINI.md file, or other Markdown files"
@@ -7029,6 +7083,7 @@ msgid "Assertion consumer service (ACS) address"
 msgstr "Assertion consumer service (ACS) address"
 
 #: src/features/tasks/components/task-changed-note.tsx
+#: src/features/tasks/components/task-computer.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -7106,6 +7161,10 @@ msgstr "At this pace, empty by {at}"
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "At this pace, it lasts until the reset"
 msgstr "At this pace, it lasts until the reset"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "At work on {deviceName}"
+msgstr "At work on {deviceName}"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -9842,6 +9901,10 @@ msgstr "Choose a Token, generate an EncodingAESKey, and set the message encrypti
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "Choose a unique username"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Choose an agent on one of your computers"
+msgstr "Choose an agent on one of your computers"
 
 #: src/features/chat/collections/collection-form-dialog.tsx
 msgid "Choose an icon"
@@ -13407,7 +13470,7 @@ msgstr "Could not switch the model. Please try again."
 msgid "Could not try reading this document again. Try again in a moment."
 msgstr "Could not try reading this document again. Try again in a moment."
 
-#: src/features/devices/components/device-key-starts.tsx
+#: src/features/devices/components/switch-off-row.tsx
 msgid "Could not turn it off. Try again."
 msgstr "Could not turn it off. Try again."
 
@@ -15461,6 +15524,10 @@ msgstr "Dictation language updated"
 msgid "Did not pass"
 msgstr "Did not pass"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Did not start"
+msgstr "Did not start"
+
 #: src/features/chat/thread/widgets/wolfram-widget.tsx
 msgid "Did you mean: {suggestion}?"
 msgstr "Did you mean: {suggestion}?"
@@ -16347,6 +16414,10 @@ msgstr "Each run is added to the last run's chat, and the agent sees the earlier
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 msgstr "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
+
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "Each run starts a new chat and does not know the earlier ones. Write what it needs into the instructions."
+msgstr "Each run starts a new chat and does not know the earlier ones. Write what it needs into the instructions."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Each run starts its own chat."
@@ -20093,13 +20164,17 @@ msgstr "Finish review"
 msgid "Finish setting up \"{0}\""
 msgstr "Finish setting up \"{0}\""
 
+#: src/features/tasks/components/task-status.tsx
+msgid "Finished"
+msgstr "Finished"
+
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 
 #: src/features/tasks/components/task-detail-dialog.tsx
-msgid "Finished, not checked"
-msgstr "Finished, not checked"
+#~ msgid "Finished, not checked"
+#~ msgstr "Finished, not checked"
 
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
@@ -21984,6 +22059,10 @@ msgstr "Has a computer. It starts with the bot's first command."
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a home project"
 msgstr "Has a home project"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
+msgstr "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "has a value"
@@ -24263,6 +24342,10 @@ msgstr "It will be visible once approved by a moderator"
 msgid "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
 msgstr "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
 
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "It works in its own copy of the project (a git worktree), without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+msgstr "It works in its own copy of the project (a git worktree), without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "It works only in this browser, on this computer, while the server is running."
 msgstr "It works only in this browser, on this computer, while the server is running."
@@ -24993,6 +25076,7 @@ msgid "Last month"
 msgstr "Last month"
 
 #: src/features/tasks/components/schedule-fields.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "Last run"
@@ -25447,8 +25531,8 @@ msgid "Let replies use tools"
 msgstr "Let replies use tools"
 
 #: src/features/devices/components/devices-settings.tsx
-msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and nothing runs from shared chats or background tasks."
-msgstr "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and nothing runs from shared chats or background tasks."
+msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
+msgstr "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -26245,6 +26329,10 @@ msgstr "Loading what you share"
 msgid "Loading workflow..."
 msgstr "Loading workflow..."
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "Loading your computers…"
+msgstr "Loading your computers…"
+
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Loading your items…"
 msgstr "Loading your items…"
@@ -26574,6 +26662,10 @@ msgstr "Longest the answer may take, in milliseconds"
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look again"
 msgstr "Look again"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Look at the changes in the chat before you build or run anything there."
+msgstr "Look at the changes in the chat before you build or run anything there."
 
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Look at the prices of three other bakeries and tell me what changed"
@@ -29854,6 +29946,10 @@ msgstr "No active session found. Please sign in again."
 msgid "No additional users have access to this chat."
 msgstr "No additional users have access to this chat."
 
+#: src/features/devices/components/computer-obstacle-note.tsx
+msgid "No agent on your computers can be started without you yet. What is missing is said under “Agent, computer and folder”."
+msgstr "No agent on your computers can be started without you yet. What is missing is said under “Agent, computer and folder”."
+
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
 msgstr "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
@@ -30027,6 +30123,10 @@ msgstr "No cleanup runs yet"
 #: src/features/chat/thread/copy-last-code-block.tsx
 msgid "No code block in the latest reply"
 msgstr "No code block in the latest reply"
+
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents → Agents, approve a folder for an agent, and tick “May be started without me” beside it."
+msgstr "No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents → Agents, approve a folder for an agent, and tick “May be started without me” beside it."
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 msgid "No coding agent is approved on an online computer. Approve one in the Neore desktop app."
@@ -30638,6 +30738,10 @@ msgstr "No results found."
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "No retired memories."
 msgstr "No retired memories."
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "No room for another run."
+msgstr "No room for another run."
 
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
@@ -31407,6 +31511,10 @@ msgstr "Nothing to stop: that run had already ended."
 msgid "Nothing was archived. Try again."
 msgstr "Nothing was archived. Try again."
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "Nothing was changed by your rules."
+msgstr "Nothing was changed by your rules."
+
 #: src/features/develop/components/approve-action.tsx
 msgid "Nothing was posted. Try again in a moment."
 msgstr "Nothing was posted. Try again in a moment."
@@ -31583,6 +31691,10 @@ msgstr "Off by default. When a chat's context fills this much of the model's win
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "Off or not connected right now. A run waits a while for it and is skipped then."
+msgstr "Off or not connected right now. A run waits a while for it and is skipped then."
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Off unless you turn it on. You get a notice a week before any chat is deleted, and can keep each one."
 msgstr "Off unless you turn it on. You get a notice a week before any chat is deleted, and can keep each one."
@@ -31606,6 +31718,10 @@ msgstr "Off: no tool calls"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Off: none of your domains is verified."
 msgstr "Off: none of your domains is verified."
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off. A run that is already at work goes on until you stop it in its chat."
+msgstr "Off. A run that is already at work goes on until you stop it in its chat."
 
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Off. What an API key already started goes on until you stop it in its chat."
@@ -32216,6 +32332,10 @@ msgstr "Only you can read it, until {until}. It is not in the chat."
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only you can see and use it."
 msgstr "Only you can see and use it."
+
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "Only you can set up, change or start such a task, signed in to the Neore app."
+msgstr "Only you can set up, change or start such a task, signed in to the Neore app."
 
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
@@ -39898,6 +40018,10 @@ msgstr "See what's new →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "See your devices"
+msgstr "See your devices"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "See your usage over time"
 msgstr "See your usage over time"
@@ -40465,6 +40589,10 @@ msgstr "Sent by the owner"
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Sent by you"
 msgstr "Sent by you"
+
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your task “{name}”"
+msgstr "Sent by your task “{name}”"
 
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -41946,11 +42074,11 @@ msgstr "Skipped {tooLarge} document(s) over {REQUEST_DOCUMENT_KB} KB once encode
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "Skipped files that are not chat exports: {0}"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: “May be started without me” is off on the computer"
 msgstr "skipped: “May be started without me” is off on the computer"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: a change it had nothing to do for"
 msgstr "skipped: a change it had nothing to do for"
 
@@ -41958,19 +42086,19 @@ msgstr "skipped: a change it had nothing to do for"
 msgid "Skipped: another server has this name"
 msgstr "Skipped: another server has this name"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: its sources could not be checked, it looks again at the next run"
 msgstr "skipped: its sources could not be checked, it looks again at the next run"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: nothing new in what it checks first"
 msgstr "skipped: nothing new in what it checks first"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: paused"
 msgstr "skipped: paused"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: still running"
 msgstr "skipped: still running"
 
@@ -41982,59 +42110,63 @@ msgstr "Skipped: still running"
 msgid "Skipped: the address may carry a key"
 msgstr "Skipped: the address may carry a key"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the agent is not approved for the folder any more"
 msgstr "skipped: the agent is not approved for the folder any more"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer already had as many runs at work as it takes"
 msgstr "skipped: the computer already had as many runs at work as it takes"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer could not start the agent in time"
 msgstr "skipped: the computer could not start the agent in time"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer had started as many runs as it takes in one day"
 msgstr "skipped: the computer had started as many runs as it takes in one day"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer may only be used in some projects"
 msgstr "skipped: the computer may only be used in some projects"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer was off or not connected"
 msgstr "skipped: the computer was off or not connected"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer was removed"
 msgstr "skipped: the computer was removed"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: the folder has no room for another worktree"
-msgstr "skipped: the folder has no room for another worktree"
+#: src/features/tasks/hooks/use-skip-reasons.ts
+msgid "skipped: the folder has no room for another run"
+msgstr "skipped: the folder has no room for another run"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
+#~ msgid "skipped: the folder has no room for another worktree"
+#~ msgstr "skipped: the folder has no room for another worktree"
+
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the Neore app on the computer is too old"
 msgstr "skipped: the Neore app on the computer is too old"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the task was edited while it was being checked"
 msgstr "skipped: the task was edited while it was being checked"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: waiting for your review"
 msgstr "skipped: waiting for your review"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: waiting on its dependencies"
 msgstr "skipped: waiting on its dependencies"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: worktrees are off for the folder"
 msgstr "skipped: worktrees are off for the folder"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: your account was suspended"
 msgstr "skipped: your account was suspended"
 
@@ -43462,6 +43594,7 @@ msgstr "Stop what “{name}” left running?"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
+#: src/features/tasks/components/task-status.tsx
 msgid "Stopped"
 msgstr "Stopped"
 
@@ -44638,6 +44771,10 @@ msgstr "Task failed"
 msgid "Task finished"
 msgstr "Task finished"
 
+#: src/features/tasks/hooks/use-task-notifications.ts
+msgid "Task finished: {title}"
+msgstr "Task finished: {title}"
+
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 msgid "Task for the coding agent"
 msgstr "Task for the coding agent"
@@ -44675,6 +44812,14 @@ msgstr "Task rounds"
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Task runs"
 msgstr "Task runs"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task skipped"
+msgstr "Task skipped"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task stopped"
+msgstr "Task stopped"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Task views"
@@ -45641,6 +45786,10 @@ msgstr "The agent is still opening its session. Try again in a moment."
 msgid "The agent is still working on the last message."
 msgstr "The agent is still working on the last message."
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "The agent is told them. Nothing checks that they are met."
+msgstr "The agent is told them. Nothing checks that they are met."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is using a browser"
 msgstr "The agent is using a browser"
@@ -45721,6 +45870,14 @@ msgstr "The agent was told that earlier skills and rules no longer apply. They a
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
 msgstr "The agent was working on a message."
+
+#: src/features/devices/components/computer-obstacle-note.tsx
+msgid "The agent you chose cannot be started without you any more. Why is said under “Agent, computer and folder”."
+msgstr "The agent you chose cannot be started without you any more. Why is said under “Agent, computer and folder”."
+
+#: src/features/devices/components/computer-obstacle-note.tsx
+msgid "The agent you chose is not there any more. Choose another one under “Agent, computer and folder”."
+msgstr "The agent you chose is not there any more. Choose another one under “Agent, computer and folder”."
 
 #: src/features/chat/thread/host-stop-note.tsx
 msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
@@ -46211,6 +46368,10 @@ msgstr "The computer that saved the work is not online. Open Neore on it to dele
 msgid "The computer this chat runs on cannot save its files. A server, or a computer paired by code, cannot."
 msgstr "The computer this chat runs on cannot save its files. A server, or a computer paired by code, cannot."
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "The computer was removed, or the agent is not approved for this folder any more. Choose another one."
+msgstr "The computer was removed, or the agent is not approved for this folder any more. Choose another one."
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer's answer could not be read."
 msgstr "The computer's answer could not be read."
@@ -46551,6 +46712,10 @@ msgstr "The folder for worktrees could not be made."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder for worktrees is not one this app made."
 msgstr "The folder for worktrees is not one this app made."
+
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "The folder has no room for another run. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+msgstr "The folder has no room for another run. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "The folder has no supported documents."
@@ -47088,6 +47253,10 @@ msgstr "The Neore app on that computer is out of date. Update it, then try again
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "The Neore app on that computer is too old for this."
 msgstr "The Neore app on that computer is too old for this."
+
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "The Neore app on that computer is too old for this. Update it there."
+msgstr "The Neore app on that computer is too old for this. Update it there."
 
 #. placeholder {0}: data.user.email
 #: src/routes/auth/extension.tsx
@@ -48891,6 +49060,10 @@ msgstr "This computer may only be used in some projects, and none of them is ava
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "This computer may only be used in some projects. Choose the project to start the agent in."
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "This computer may only be used in some projects. Let it be used everywhere in its settings under Devices."
+msgstr "This computer may only be used in some projects. Let it be used everywhere in its settings under Devices."
+
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer may only work on other projects, so its agent is told nothing here."
 msgstr "This computer may only work on other projects, so its agent is told nothing here."
@@ -50105,6 +50278,10 @@ msgstr "To do"
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "To make room, open the chats of the runs below and commit or discard what they changed, or delete the chats you do not need."
+msgstr "To make room, open the chats of the runs below and commit or discard what they changed, or delete the chats you do not need."
+
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"
 msgstr "To review"
@@ -50992,7 +51169,7 @@ msgid "Turn it on"
 msgstr "Turn it on"
 
 #: src/features/develop/components/merge-panel.tsx
-#: src/features/devices/components/device-key-starts.tsx
+#: src/features/devices/components/switch-off-row.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "Turn off"
@@ -51021,6 +51198,10 @@ msgstr "Turn off for this chat"
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Turn off starts from API keys on {name}"
 msgstr "Turn off starts from API keys on {name}"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
+msgstr "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
@@ -53390,10 +53571,22 @@ msgstr "Waiting for your approval"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "Waiting for your model server, place {0} in line"
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
+msgstr "Waits for your answer in the Neore window on {deviceName}, until {until}"
+
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
 msgid "Waits on: {0}"
 msgstr "Waits on: {0}"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Waits until {until} for {deviceName} to come online"
+msgstr "Waits until {until} for {deviceName} to come online"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Waits until {until} for the other runs on {deviceName}"
+msgstr "Waits until {until} for the other runs on {deviceName}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Waits until you add it."
@@ -53766,6 +53959,10 @@ msgstr "What is left of your limits, and when each one resets"
 msgid "What is the canvas?"
 msgstr "What is the canvas?"
 
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What it asks for waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
+msgstr "What it asks for waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
+
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "What it can do"
 msgstr "What it can do"
@@ -53847,6 +54044,10 @@ msgstr "What the agent's browser sees"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees on {site}"
 msgstr "What the agent's browser sees on {site}"
+
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
+msgstr "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
 
 #: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "What the field is (optional)"
@@ -54531,6 +54732,10 @@ msgstr "Worktrees are off for this folder."
 #: src/features/chat/move/move-copy.ts
 msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
 msgstr "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
+
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents → Folder features."
+msgstr "Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents → Folder features."
 
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Worktrees are switched off for that folder."
@@ -55569,6 +55774,10 @@ msgstr "Your computer went offline."
 msgid "Your computers could not be loaded."
 msgstr "Your computers could not be loaded."
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "Your computers could not be loaded. Close the form and open it again."
+msgstr "Your computers could not be loaded. Close the form and open it again."
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Your connected accounts could not be loaded."
 msgstr "Your connected accounts could not be loaded."
@@ -56099,6 +56308,10 @@ msgstr "Your tags"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Your task is waiting"
 msgstr "Your task is waiting"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Your tasks can start these agents on this computer while you are away. To turn one on again later, use the Neore app there."
+msgstr "Your tasks can start these agents on this computer while you are away. To turn one on again later, use the Neore app there."
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Your team note is still saving."

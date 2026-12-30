@@ -188,7 +188,7 @@ export const refuseComputerRound = internalMutation
         const run = await ctx.db.get("taskRuns", runId);
 
         if (run !== null) {
-            await failTask(ctx, { run, task, taskPatch: { computerWait: undefined }, threadId: undefined }, { error, outcome: "transient" });
+            await failTask(ctx, { run, task, taskPatch: { computerWait: undefined }, threadId: undefined }, { error, leaves: "failed", outcome: "transient" });
         }
 
         return null;

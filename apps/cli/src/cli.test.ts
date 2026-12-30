@@ -368,6 +368,22 @@ describe("chat end to end against a fake API", () => {
         expect(await run(["tasks", "ls", "--timezone", "follow"], context)).toBe(EXIT.usage);
     });
 
+    it.each([
+        [{ by: "computer", how: "stopped" }, "todo", "last run  stopped by an agent on your computer\nreason    Nobody answered.\n"],
+        [{ by: "computer", how: "done" }, "completed", "last run  finished by an agent on your computer, not checked\nreason    Nobody answered.\n"],
+        [{ by: "chat", how: "failed" }, "failed", "last run  failed\nerror     Nobody answered.\n"],
+        [null, "failed", "error     Nobody answered.\n"],
+    ])("says how the last run of a task ended: %j", async (lastEnd, status, words) => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const context = contextWith((async () =>
+            Response.json({ id: "t1", lastEnd, lastError: "Nobody answered.", status, title: "News" })) as unknown as typeof fetch);
+
+        expect(await run(["tasks", "status", "t1"], context)).toBe(EXIT.ok);
+        expect(context.io.stdout.text()).toContain(words);
+        expect(context.io.stdout.text().includes("last run")).toBe(lastEnd !== null);
+    });
+
     it("creates a task limited to the tools, files and skills it names, where an empty list allows none", async () => {
         await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
 

@@ -177,6 +177,14 @@ describe("the pages of the device window", () => {
         expect(document.body.dataset.page).toBe("home");
     });
 
+    it.each(["without me", "schedule", "task", "unattended"])("finds the switch for runs without the person by “%s”", async (words) => {
+        await open(false);
+        find(words);
+
+        expect(foundLabels()).toContain("Agents");
+        expect(isShown("#acp-agents")).toBe(true);
+    });
+
     it("keeps the search, and the way out of it, when the window gets narrow under it", async () => {
         await open(true);
         click("#nav-folders");

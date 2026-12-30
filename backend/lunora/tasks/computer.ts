@@ -7,11 +7,11 @@ import type { MutationCtx } from "../_generated/server";
 import type { livePlaceOfRun, RunEnd } from "../acp/lib/run-origin";
 import type { AgentPlace } from "../devices/lib/state";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
-import { RELEASED_CHECK } from "./check-state";
-import { finishedText } from "./computer-agent";
+import { noteShardDue } from "../lib/shard-housekeeping";
+import { changesText, finishedText } from "./computer-agent";
 import { skipComputerRound } from "./computer-rounds";
-import { FINAL_ANSWER_MAX } from "./logic";
-import { failTask, finishTask, nextWait } from "./round-end";
+import { FINAL_ANSWER_MAX, firstStuckCheckAt } from "./logic";
+import { failTask, finishTask, nextWait, stoppedTaskPatch } from "./round-end";
 
 type Round = Doc<"taskRuns">;
 type Stream = Doc<"persistentStreams">;
@@ -62,11 +62,11 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
             break;
         }
         case "failed": {
-            // One that ran out of time waiting for the person was stopped, and nothing about the task is broken.
-            const status = end.code === "unattended_unanswered" ? "cancelled" : "error";
+            // One that ran out of time waiting for the person was stopped, and nothing about the task is broken: it is told, and free for its next run.
+            const isStopped = end.code === "unattended_unanswered";
 
-            await ctx.db.patch("taskRuns", run._id, { ...result, error: end.message, status });
-            await failTask(ctx, ended, { error: end.message, outcome: end.outcome });
+            await ctx.db.patch("taskRuns", run._id, { ...result, error: end.message, status: isStopped ? "cancelled" : "error" });
+            await failTask(ctx, ended, { error: end.message, leaves: isStopped ? "free" : "failed", left: changesText(end.counts), outcome: end.outcome });
             break;
         }
         case "left_out": {
@@ -76,13 +76,8 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
         default: {
             // Stopped: the person ended it, so nobody is told.
             await ctx.db.patch("taskRuns", run._id, { ...result, status: "cancelled" });
-            await patchById(ctx.db, "tasks", task._id, {
-                ...RELEASED_CHECK,
-                ...(await nextWait(ctx, task, now)),
-                activeCycle: undefined,
-                status: "todo",
-                updatedAt: now,
-            });
+            await patchById(ctx.db, "tasks", task._id, { ...stoppedTaskPatch(task, undefined, now), ...(await nextWait(ctx, task, now)) });
+            await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
             break;
         }
     }
@@ -116,6 +111,7 @@ const reopen = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
     await patchRow(ctx.db, "taskRuns", round, { completedAt: undefined, error: undefined, finalAnswer: undefined, status: "running" });
     await patchById(ctx.db, "tasks", task._id, {
         activeCycle: round.cycle,
+        lastEnd: undefined,
         lastError: undefined,
         status: "running",
         stuckCheckAt: undefined,

@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { ScrollArea } from "@ui/components/scroll-area";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import { useComposedRefs } from "@ui/lib/compose-refs";
 import cn from "@ui/utils/cn";
 import dialogInitialFocus from "@ui/utils/dialog-initial-focus";
@@ -34,7 +35,7 @@ const DialogRoot = ({ onOpenChange, onOpenChangeWithDetails, open, ...props }: D
 
 const Dialog = DialogRoot;
 
-const DialogPortal = DialogPrimitive.Portal;
+const DialogPortal = (props: DialogPrimitive.Portal.Props) => <DialogPrimitive.Portal container={usePopupContainer()} {...props} />;
 
 const DialogTrigger = (props: DialogPrimitive.Trigger.Props) => <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 

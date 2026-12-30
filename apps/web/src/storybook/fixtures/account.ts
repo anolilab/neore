@@ -225,6 +225,10 @@ export const deviceFixtures = (): LunoraFixture[] => [
     lunora(api.devices.functions.listDevices, [
         {
             _id: "device_laptop",
+            acpOffers: [
+                { agentKey: "claude", agentLabel: "Claude Code", folderId: "storefront", folderLabel: "storefront", unattended: true },
+                { agentKey: "codex", agentLabel: "Codex", folderId: "storefront", folderLabel: "storefront", unattended: false },
+            ],
             appVersion: "1.14.2",
             createdAt: ago(60 * DAY),
             lastSeenAt: ago(2 * 60 * 1000),

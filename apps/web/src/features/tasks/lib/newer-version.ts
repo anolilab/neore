@@ -3,7 +3,7 @@ import type { TaskFormValues } from "./task-board";
 
 /** Fields of a task that only mean something together: who changes one of them keeps all of them. A goal has none. */
 const GROUPS: ReadonlyArray<ReadonlyArray<PropertyKey>> = [
-    ["assignee", "branch", "openPr", "repoUrl"],
+    ["assignee", "branch", "computer", "openPr", "repoUrl"],
     ["model", "reasoningEffort"],
     ["cronExpression", "timezone", "timezoneMode", "waitAfterRunMinutes"],
 ] satisfies ReadonlyArray<ReadonlyArray<keyof TaskFormValues>>;

@@ -167,6 +167,13 @@ export const zTaskSchema = z.object({
     goalId: z.string().nullable(),
     id: z.string(),
     instructions: z.string(),
+    lastEnd: z
+        .object({ by: z.enum(["chat", "cloud", "computer"]), how: z.enum(["done", "failed", "stopped"]) })
+        .nullable()
+        .meta({
+            description:
+                "Who worked the last run and how it ended, whoever has the task now. `done` by `computer` was checked by nobody. `stopped` was ended before it was done: the task is `todo` again and nothing about it failed. `null` before the first run, while one is asked for, and after the owner decided on a result.",
+        }),
     lastError: z.string().nullable(),
     lastRunThreadId: z.string().nullable(),
     lastSkippedAt: z.number().nullable().meta({ description: "The last slot of a recurring task that passed without a run." }),

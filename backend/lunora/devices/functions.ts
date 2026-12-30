@@ -23,6 +23,7 @@ import { carryCallOf } from "../acp/lib/carry-calls";
 import { MOVE_BUSY_WORD, MOVE_GONE_WORD, MOVE_OUTDATED_WORD } from "../acp/lib/move-result";
 import { activeMove } from "../acp/lib/move-marker";
 import { sessionOfThread } from "../acp/lib/sessions";
+import { placeRefusal } from "../acp/lib/run-place";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
 import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
 import { liveHostStream } from "../acp/lib/waiting-requests";
@@ -245,11 +246,13 @@ export const listDevices = authQuery
                         acpOffers: device.acpOffers.map((offer) => {
                             const { repoKey, worktreesLeft } = folderFactsOf(device, offer.folderId);
                             const worktreeRefusal = worktreeRefusalOf(device, offer.folderId);
+                            const unattendedRefusal = placeRefusal(device, offer);
 
                             return {
                                 ...offer,
                                 ...(repoKey !== undefined && { repoKey }),
                                 ...(isUnattendedCapable(device) && { unattended: unattendedSwitchOf(device, offer) !== undefined }),
+                                ...(unattendedRefusal !== undefined && { unattendedRefusal }),
                                 ...(worktreeRefusal !== undefined && { worktreeRefusal }),
                                 ...(worktreesLeft !== undefined && { worktreesLeft }),
                             };

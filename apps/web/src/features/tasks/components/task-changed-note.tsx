@@ -30,6 +30,7 @@ const TaskChangedNote = ({ changed, isDeleted = false, onShowNewer, onSwitch, pa
     const names: Record<Field, string> = {
         assignee: t`Assigned to`,
         branch: t`Assigned to`,
+        computer: t`Assigned to`,
         cronExpression: t`Repeat`,
         dependsOn: t`Depends on`,
         description: t`Description`,

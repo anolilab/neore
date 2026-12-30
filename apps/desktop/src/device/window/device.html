@@ -188,7 +188,7 @@
                             <h3 id="acp-sessions-heading">Sessions</h3>
                             <ul id="acp-sessions" aria-labelledby="acp-sessions-heading"></ul>
                         </div>
-                        <div class="block">
+                        <div class="block" data-also="Unattended runs">
                             <h3 id="acp-heading">Agents</h3>
                             <ul id="acp-agents" aria-labelledby="acp-heading"></ul>
                             <div class="setup">
@@ -197,16 +197,22 @@
                                     <p class="muted">
                                         Agents that speak the Agent Client Protocol run on this computer with your rights, outside the shell sandbox. Each one
                                         signs in with its own tool; Neore stores no login for it. An agent starts only in a folder you approved for it here.
-                                        Anything it asks to change prompts you first, once per request; there is no "always allow". macOS and Linux only for
-                                        now.
+                                        Anything it asks to change prompts you first, once per request; there is no "always allow", but for the rules you tick
+                                        for runs that start without you. On Windows only Neore's own agent runs for now.
                                     </p>
                                 </details>
-                                <p id="acp-unattended-help" class="muted" hidden>
-                                    May be started without me: schedules, webhooks and pull request watches of yours can start that agent in that folder while
-                                    you are away, at most 24 times in 24 hours on this computer. What it asks waits for you in this window, unless a rule you
-                                    ticked below it answers. What the agent's own settings allow, it does without asking, and Neore cannot see those rules. Off
-                                    by default. Pairing or unpairing turns this off.
-                                </p>
+                                <details>
+                                    <summary>What “May be started without me” allows</summary>
+                                    <p id="acp-unattended-help" class="muted">
+                                        Off by default. When on, a task of yours that names that agent and folder can start it while you are away: by its
+                                        schedule, when the tasks it waited for are done, or when you press Run, at most 24 times in 24 hours on this computer. It
+                                        works in a worktree of its own, so Worktrees has to be on for the folder too, under Folder features. What it asks waits
+                                        for you in this window, unless a rule you ticked under the switch answers. What the agent's own settings allow, it does
+                                        without asking, and Neore cannot see those rules. Pairing or unpairing turns this off.
+                                    </p>
+                                    <!-- Why something waits whatever is ticked, in the core's own words, for the agents that may be started. -->
+                                    <ul id="acp-unattended-why" class="muted" aria-label="Why some things always wait for you" hidden></ul>
+                                </details>
                             </div>
                             <button type="button" id="open-agents" class="at-home-only">Add or set up coding agents</button>
                         </div>

@@ -1261,6 +1261,7 @@ describe("claim refusals", () => {
 describe("stuck blocked tasks", () => {
     const DAY = 24 * 60 * 60_000;
     const T0 = Date.UTC(2026, 10, 6, 12, 30);
+    const STOPPED = { by: "computer", how: "stopped" };
 
     beforeEach(() => {
         vi.useFakeTimers({ now: T0, toFake: ["Date"] });
@@ -1411,6 +1412,63 @@ describe("stuck blocked tasks", () => {
         await sweepAt(T0 + 2 * DAY);
 
         expect(await stuckNotices()).toStrictEqual([{ outcome: undefined, title: "Broken", type: "task_stuck" }]);
+    });
+
+    it.each([
+        ["nothing starts it again: looks daily", {}, T0 + 3 * DAY],
+        ["it repeats: looks after its next slot", { nextRunAt: T0 + 5 * DAY, recurring: true }, T0 + 6 * DAY],
+    ])("does not notify a task behind one that was stopped, and %s", async (_what, more, next) => {
+        const stopped = await insertTask({ lastEnd: STOPPED, status: "todo", stuckCheckAt: T0 + 4 * DAY, title: "Stopped", updatedAt: T0, ...more });
+        const taskId = await insertTask({ dependsOn: [stopped], status: "blocked", stuckCheckAt: T0 + 2 * DAY, title: "Waiting", updatedAt: T0 });
+
+        await sweepAt(T0 + 2 * DAY);
+
+        expect(await stuckNotices()).toStrictEqual([]);
+        await expect(getTask(taskId)).resolves.toMatchObject({ stuckCheckAt: next });
+    });
+
+    it.each([
+        ["nobody answered it", { lastError: "It was stopped: nobody answered." }],
+        ["the owner stopped it themselves", {}],
+    ])("asks about a stopped task after 2 and 7 days and never about the one behind it: %s", async (_what, more) => {
+        const stopped = await insertTask({ lastEnd: STOPPED, status: "todo", stuckCheckAt: T0 + 2 * DAY, title: "Stopped", updatedAt: T0, ...more });
+
+        await insertTask({ dependsOn: [stopped], status: "blocked", stuckCheckAt: T0 + 2 * DAY, title: "Behind", updatedAt: T0 });
+
+        for (const [day, sent] of [
+            [2, 1],
+            [3, 1],
+            [7, 2],
+            [8, 2],
+            [9, 2],
+        ] as const) {
+            await sweepAt(T0 + day * DAY);
+
+            const told = await stuckNotices();
+
+            expect(told.map(({ title }) => title)).toStrictEqual(["Stopped", "Stopped"].slice(0, sent));
+        }
+    });
+
+    it("leaves a task alone that the owner stopped and nothing waits behind, and asks about one that comes to wait for it later", async () => {
+        const stopped = await insertTask({ lastEnd: STOPPED, status: "todo", stuckCheckAt: T0 + 2 * DAY, title: "Stopped", updatedAt: T0 });
+
+        await sweepAt(T0 + 2 * DAY);
+        await expect(getTask(stopped)).resolves.not.toHaveProperty("stuckCheckAt");
+        await insertTask({ dependsOn: [stopped], status: "blocked", stuckCheckAt: T0 + 5 * DAY, title: "Later", updatedAt: T0 + 3 * DAY });
+        await sweepAt(T0 + 5 * DAY);
+
+        expect(await stuckNotices()).toStrictEqual([{ outcome: undefined, title: "Later", type: "task_stuck" }]);
+    });
+
+    it("never asks about a task that is only not started", async () => {
+        const taskId = await insertTask({ status: "todo", stuckCheckAt: T0 + 2 * DAY, title: "Idea", updatedAt: T0 });
+
+        await insertTask({ dependsOn: [taskId], status: "todo", title: "Next", updatedAt: T0 });
+        await sweepAt(T0 + 2 * DAY);
+
+        expect(await stuckNotices()).toStrictEqual([]);
+        await expect(getTask(taskId)).resolves.not.toHaveProperty("stuckCheckAt");
     });
 
     it("asks once more at 7 idle days, and not again within that episode", async () => {

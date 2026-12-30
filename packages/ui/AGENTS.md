@@ -1,7 +1,5 @@
 # UI PACKAGE KNOWLEDGE BASE
 
-**Parent:** ../../AGENTS.md
-
 ## OVERVIEW
 
 Base UI component library with form elements, data grid, and AI-specific components.
@@ -34,13 +32,6 @@ packages/ui/src/
 | Hooks           | hooks/                  | Reusable logic                                |
 | Icons           | icons/                  | Icon system                                   |
 
-## CONVENTIONS
-
-- **Component-driven**: Reusable, composable components
-- **Type-safe**: Full TypeScript coverage
-- **Design system**: Consistent styling and patterns
-- **Form ready**: Built-in validation and handling
-
 ## DIALOG ACTIONS
 
 - The primary button of a dialog is `DialogAction` (`components/dialog-action.tsx`; `AlertDialogAction` and `ConfirmDialog` use it),
@@ -48,6 +39,12 @@ packages/ui/src/
   step that is hard to take back, or a dialog that opens by itself (`shortcut="mod-enter"`). A second action takes `shortcut="none"`.
 - A dialog's `<form>` goes inside `DialogContent` (`className="contents"`), never around it: the popup is portalled, so around it the
   submit button has no form in the DOM and saves nothing.
+
+## POPUPS
+
+- Every popup gives its `Portal` the `container` of `usePopupContainer()` (`hooks/use-popup-container.ts`). A modal drawer keeps the focus and
+  the pointer to what is inside it, so a popup in the body closes at once there or cannot be used, and Escape closes the drawer with what was typed.
+  A new popup component does the same and gets a story in `popup-container.stories.tsx`.
 
 ## DATA GRID LAYOUT
 
@@ -98,10 +95,3 @@ const { downloadAsXlsx, xlsxFileToCSV } = await import("@neore/ui/components/spr
 
 - `components/cached-markdown-block.tsx` re-runs Streamdown's block pipeline (`utils/markdown-block-cache.ts`) to keep
   finished replies' parsed trees across mounts. Bumping `streamdown`: diff its `Markdown` renderer against that pipeline.
-
-## ANTI-PATTERNS
-
-- Don't create components without proper TypeScript types
-- Don't hardcode styles - use design tokens
-- Don't bypass form validation patterns
-- Don't mix presentation with business logic

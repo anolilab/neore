@@ -1,8 +1,11 @@
 "use client";
 
+import { holdsOpenPopup } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
+
+import PopupContainer from "./popup-container";
 
 const Drawer = ({ ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) => <DrawerPrimitive.Root data-slot="drawer" {...props} />;
 
@@ -32,29 +35,40 @@ const focusSheet = (event: Event): void => {
     (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
 };
 
-const DrawerContent = ({ children, className, onOpenAutoFocus, ...props }: React.ComponentProps<typeof DrawerPrimitive.Content>) => (
-    <DrawerPortal data-slot="drawer-portal">
-        <DrawerOverlay />
-        <DrawerPrimitive.Content
-            className={cn(
-                "before:bg-popover before:surface-edge group/drawer-content fixed z-50 flex h-auto flex-col bg-transparent p-2 text-xs/relaxed before:absolute before:inset-2 before:-z-10 before:rounded-2xl data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm",
-                className,
-            )}
-            data-slot="drawer-content"
-            onOpenAutoFocus={(event) => {
-                onOpenAutoFocus?.(event);
+const DrawerContent = ({ children, className, onEscapeKeyDown, onOpenAutoFocus, ...props }: React.ComponentProps<typeof DrawerPrimitive.Content>) => {
+    const popups = React.useRef<HTMLElement>(null);
 
-                if (!event.defaultPrevented) {
-                    focusSheet(event);
-                }
-            }}
-            {...props}
-        >
-            <div className="bg-muted bg-muted mx-auto mt-4 hidden h-1.5 w-[100px] shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
-            {children}
-        </DrawerPrimitive.Content>
-    </DrawerPortal>
-);
+    return (
+        <DrawerPortal data-slot="drawer-portal">
+            <DrawerOverlay />
+            <DrawerPrimitive.Content
+                className={cn(
+                    "before:bg-popover before:surface-edge group/drawer-content fixed z-50 flex h-auto flex-col bg-transparent p-2 text-xs/relaxed before:absolute before:inset-2 before:-z-10 before:rounded-2xl data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm",
+                    className,
+                )}
+                data-slot="drawer-content"
+                onEscapeKeyDown={(event) => {
+                    onEscapeKeyDown?.(event);
+
+                    if (holdsOpenPopup(popups.current)) {
+                        event.preventDefault();
+                    }
+                }}
+                onOpenAutoFocus={(event) => {
+                    onOpenAutoFocus?.(event);
+
+                    if (!event.defaultPrevented) {
+                        focusSheet(event);
+                    }
+                }}
+                {...props}
+            >
+                <div className="bg-muted bg-muted mx-auto mt-4 hidden h-1.5 w-[100px] shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
+                <PopupContainer ref={popups}>{children}</PopupContainer>
+            </DrawerPrimitive.Content>
+        </DrawerPortal>
+    );
+};
 
 const DrawerHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
     <div

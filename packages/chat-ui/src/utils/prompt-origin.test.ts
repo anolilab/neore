@@ -14,6 +14,14 @@ describe(promptOriginOf, () => {
         expect(promptOriginOf([])).toBeUndefined();
     });
 
+    it.each(["dependency", "manual", "schedule"])("names the task whose run it was (%s)", (source) => {
+        expect(promptOriginOf([sentBy({ id: "r1", kind: "unattended", name: "Nightly", source })])).toStrictEqual({ kind: "task", name: "Nightly" });
+    });
+
+    it.each([{ source: "webhook" }, { source: "pull_request" }, { source: "constructor" }, {}])("calls no other run a task of the person's: %j", (more) => {
+        expect(promptOriginOf([sentBy({ id: "r1", kind: "unattended", name: "Nightly", ...more })])).toStrictEqual({ kind: "other" });
+    });
+
     it.each([{ kind: "schedule", name: "Every day" }, { kind: "schedule" }, { kind: "constructor", name: "x" }, { kind: "api_key", name: 1 }, {}])(
         "still says that nobody typed it when this app does not know what sent it: %j",
         (origin) => {

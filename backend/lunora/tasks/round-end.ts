@@ -11,8 +11,10 @@ import { notifyQuietly } from "../notifications/notify";
 import type { RunOutcome } from "../triggers/failure-streak";
 import { committedCheck, RELEASED_CHECK } from "./check-state";
 import { promoteDependents } from "./cycle";
+import { taskLink } from "./link";
 import { firstStuckCheckAt, waitEndsAt } from "./logic";
 import { isByPerson, judgeRun } from "./schedule-pause";
+import { workerOf } from "./worker";
 
 const RESULT_SUMMARY_MAX = 600;
 
@@ -63,6 +65,19 @@ export const failedTaskPatch = (lastError: string, now: number) => {
 };
 
 /**
+ * A run ended before it was done, and nothing about the task is broken: it is free for its next one. The stuck sweep watches it as a failed one, so what waits behind it is not
+ * forgotten. `lastError`: why, where nobody stopped it themselves.
+ */
+export const stoppedTaskPatch = (task: Doc<"tasks">, lastError: string | undefined, now: number) => {
+    return {
+        ...failedTaskPatch("", now),
+        lastEnd: { by: workerOf(task), how: "stopped" as const },
+        lastError,
+        status: "todo" as const,
+    };
+};
+
+/**
  * The inbox entry for a round that ended: done (success), failed, or waiting
  * for review (a failure the user decides on). Deduped per run, since a queue
  * redelivery can reach `completeRound` twice — its status check stops the
@@ -72,7 +87,7 @@ export const notifyTaskRound = async (
     ctx: MutationCtx,
     task: Doc<"tasks">,
     run: Doc<"taskRuns">,
-    outcome: "failure" | "success",
+    outcome: "failure" | "stopped" | "success",
     detail: string | undefined,
     threadId: string | undefined,
     {
@@ -91,7 +106,7 @@ export const notifyTaskRound = async (
     await notifyQuietly(ctx, {
         dedupeKey: ["task", run._id, news].filter(Boolean).join(":"),
         emailOutcome: Boolean(detail),
-        link: opensChat && threadId ? `/chat/${threadId}` : "/tasks",
+        link: opensChat && threadId ? `/chat/${threadId}` : taskLink(task._id),
         outcome,
         title: task.title,
         type: "task",
@@ -128,11 +143,14 @@ interface EndedRound {
     threadId: string | undefined;
 }
 
-/** A round failed, whoever worked it: the task fails with it, a cause that only the person can cure counts toward the pause of the schedule, and they are told. */
+/**
+ * A round came to no result, whoever worked it: a cause that only the person can cure counts toward the pause of the schedule, and they are told. `leaves`: the task failed
+ * with it, or is free again. `left`: what the run did until then, for the notice.
+ */
 export const failTask = async (
     ctx: MutationCtx,
     { news, opensChat, run, task, taskPatch, threadId }: EndedRound,
-    { error, outcome }: { error: string; outcome: RunOutcome },
+    { error, leaves, left, outcome }: { error: string; leaves: "failed" | "free"; left?: string; outcome: RunOutcome },
 ): Promise<void> => {
     const { now } = ctx;
     const { count, pause } = judgeRun({
@@ -145,13 +163,20 @@ export const failTask = async (
     });
 
     await patchById(ctx.db, "tasks", task._id, {
-        ...failedTaskPatch(error, now),
+        ...(leaves === "free"
+            ? stoppedTaskPatch(task, error, now)
+            : { ...failedTaskPatch(error, now), lastEnd: { by: workerOf(task), how: "failed" as const } }),
         ...taskPatch,
         ...(pause?.patch ?? (await nextWait(ctx, task, now))),
         runStreak: count > 0 ? { count } : undefined,
     });
+
     await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-    await notifyTaskRound(ctx, task, run, "failure", pause?.notice ?? error, threadId, { news, opensChat });
+
+    await notifyTaskRound(ctx, task, run, leaves === "free" ? "stopped" : "failure", [pause?.notice ?? error, left].filter(Boolean).join(" "), threadId, {
+        news,
+        opensChat,
+    });
 };
 
 /** A round reached the end of the task, whoever worked it: what waits for the task goes on, and the person is told. `detail`: in place of the answer's first words. */
@@ -167,6 +192,7 @@ export const finishTask = async (
         ...taskPatch,
         ...(await nextWait(ctx, task, now)),
         activeCycle: undefined,
+        lastEnd: { by: workerOf(task), how: "done" },
         lastError: undefined,
         resultSummary: summarise(answer),
         reviewNote: undefined,

@@ -620,6 +620,23 @@ li > span:first-child {
     border-top: 1px solid var(--border);
 }
 
+/* A rule of the switch above it, or what waits all the same. */
+#acp-agents li.rule {
+    padding-inline-start: 24px;
+}
+
+#acp-agents .rule > span {
+    color: var(--muted);
+}
+
+/* Lines of a text, not rows with something to press. */
+#acp-unattended-why li {
+    display: list-item;
+    list-style: disc inside;
+    padding: 2px 0;
+    border: 0;
+}
+
 .at-home #acp-agents .titled small {
     display: none;
 }

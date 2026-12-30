@@ -5,8 +5,9 @@
  * language (`features/notifications/lib/notification-labels.ts`).
  */
 import { REASON_TEXT, watchReasonsOf } from "../source-control/pr-watch-logic";
+import type { NotificationOutcome } from "./validators";
 
-const HEADLINES: Record<string, { failure?: string; success: string }> = {
+const HEADLINES: Record<string, Partial<Record<NotificationOutcome, string>> & { success: string }> = {
     archived_chats: { success: "Archived chats will be deleted in a week" },
     ask_user: { success: "A question is waiting for you" },
     chat_import: { failure: "Chat import failed", success: "Chat import finished" },
@@ -21,7 +22,7 @@ const HEADLINES: Record<string, { failure?: string; success: string }> = {
     review_request: { success: "Your review was requested" },
     secret_request: { success: "The assistant is asking for a secret" },
     sub_agent: { failure: "Sub-agent failed", success: "Sub-agent finished" },
-    task: { failure: "Task failed", success: "Task finished" },
+    task: { failure: "Task failed", skipped: "Task skipped", stopped: "Task stopped", success: "Task finished", waiting: "A task waits for you" },
     task_stuck: { success: "A task is stuck" },
     teammate_message: { success: "Someone wants to add to your reply" },
     tool_approval: { success: "A tool call needs your approval" },
@@ -29,14 +30,14 @@ const HEADLINES: Record<string, { failure?: string; success: string }> = {
     usage_alert: { success: "A usage alert was triggered" },
 };
 
-export const pushTitle = (type: string, outcome: "failure" | "success" | undefined): string => {
+export const pushTitle = (type: string, outcome: NotificationOutcome | undefined): string => {
     const headline = HEADLINES[type];
 
     if (!headline) {
         return "Neore";
     }
 
-    return outcome === "failure" ? (headline.failure ?? headline.success) : headline.success;
+    return (outcome && headline[outcome]) ?? headline.success;
 };
 
 /**
@@ -51,12 +52,7 @@ const PUSH_BODY_MAX = 300;
  * The headline and text of a push, the same for a browser (Web Push) and for the text a phone fetches
  * (`phone-content.ts`): the type's headline, then the subject and its body, capped.
  */
-export const pushHeadline = (notification: {
-    body?: string;
-    outcome?: "failure" | "success";
-    title: string;
-    type: string;
-}): { body: string; title: string } => {
+export const pushHeadline = (notification: { body?: string; outcome?: NotificationOutcome; title: string; type: string }): { body: string; title: string } => {
     // A watch notice's body is its reason keys: worded here in English, as the headlines are.
     const text =
         notification.type === "pull_request_watch"

@@ -577,6 +577,16 @@ describe("a usage report the agent sends before its session answers", () => {
             expect(reported.at(-1)).toEqual({ usage: { cost: { amount: 0.25, currency: "USD", estimated: true }, size: 200_000, used: 1000 } });
         });
 
+        it("that cannot be made ends nothing and shows nothing", async () => {
+            const { estimateCost, reported, session } = await answered([usageUpdate()], () => {
+                throw new Error("no prices");
+            });
+
+            expect(estimateCost).toHaveBeenCalledOnce();
+            expect(reported).toEqual([{ usage: { size: 200_000, used: 1000 } }]);
+            expect(session.snapshot().status).toBe("idle");
+        });
+
         it("is not made for an agent that names its cost", async () => {
             const { estimateCost, reported } = await answered([usageUpdate(OWN)], () => 0.25);
 

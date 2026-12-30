@@ -11,11 +11,15 @@ import {
     presetForCron,
     reviewReason,
     selectableRelatives,
+    shownStatusOf,
+    shownStatusOfRun,
     STATUS_ORDER,
     TITLE_MAX,
     titleFromText,
     toTaskPayload,
     validateTaskForm,
+    workerOf,
+    workerOfAssignee,
 } from "./task-board";
 import { waitParts } from "./wait-after-run";
 
@@ -37,6 +41,7 @@ const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
         dependsOn: [],
         goalId: null,
         instructions: "Do it",
+        lastEnd: null,
         lastError: null,
         lastRunNotice: null,
         lastRunThreadId: null,
@@ -83,16 +88,63 @@ describe(findAnnounceableTransitions, () => {
             ["c", "done"],
             ["d", "queued"],
         ]);
-        const next = [task("a", { status: "done" }), task("b", { status: "needs_review" }), task("c", { status: "done" }), task("d", { status: "running" })];
+        const next = [
+            task("a", { lastEnd: { by: "computer", how: "done" }, status: "done" }),
+            task("b", { status: "needs_review" }),
+            task("c", { status: "done" }),
+            task("d", { status: "running" }),
+        ];
 
         expect(findAnnounceableTransitions(previous, next)).toStrictEqual([
-            { status: "done", taskId: "a", title: "a" },
+            { status: "finished", taskId: "a", title: "a" },
             { status: "needs_review", taskId: "b", title: "b" },
         ]);
     });
 
     it("does not announce a task that is new since the last snapshot", () => {
         expect(findAnnounceableTransitions(new Map(), [task("fresh", { status: "done" })])).toStrictEqual([]);
+    });
+});
+
+describe(shownStatusOf, () => {
+    const computerAgent = { agentKey: "claude" } as never;
+
+    it.each<[string, Partial<BoardTask>, string]>([
+        ["a result nobody checked", { computerAgent, lastEnd: { by: "computer", how: "done" }, status: "done" }, "finished"],
+        ["the same, of a task that went to the chat agent since", { lastEnd: { by: "computer", how: "done" }, status: "done" }, "finished"],
+        ["a checked result, of a task that went to a computer since", { computerAgent, lastEnd: { by: "chat", how: "done" }, status: "done" }, "done"],
+        ["one a person approved", { computerAgent, status: "done" }, "done"],
+        ["a task that is free after a run that was stopped", { lastEnd: { by: "computer", how: "stopped" }, status: "todo" }, "stopped"],
+        ["one that failed", { lastEnd: { by: "computer", how: "failed" }, status: "failed" }, "failed"],
+    ])("shows %s", (_what, overrides, shown) => {
+        expect(shownStatusOf(task("a", overrides))).toBe(shown);
+    });
+
+    it("shows a run of the history by the same words", () => {
+        const computer = {} as never;
+
+        expect(shownStatusOfRun({ computer, status: "finished" })).toBe("finished");
+        expect(shownStatusOfRun({ computer, status: "cancelled" })).toBe("stopped");
+        expect(shownStatusOfRun({ computer: null, status: "cancelled" })).toBeUndefined();
+        expect(shownStatusOfRun({ computer, status: "error" })).toBeUndefined();
+    });
+});
+
+describe(workerOf, () => {
+    it("names the worker of a task as the form that opens on it does", () => {
+        const codingAgent = { agent: "codex", repoUrl: "a/b" } as const;
+        const computerAgent = { agentKey: "claude", deviceId: "d1", folderId: "f1" } as never;
+
+        for (const [overrides, worker] of [
+            [{}, "chat"],
+            [{ codingAgent }, "cloud"],
+            [{ computerAgent }, "computer"],
+        ] as const) {
+            const saved = task("a", overrides);
+
+            expect(workerOf(saved)).toBe(worker);
+            expect(workerOfAssignee(getTaskFormDefaults(saved, ZONE).assignee)).toBe(worker);
+        }
     });
 });
 
@@ -124,6 +176,7 @@ describe("task form", () => {
 
         expect(payload).toStrictEqual({
             codingAgent: undefined,
+            computerAgent: undefined,
             cronExpression: undefined,
             dependsOn: [],
             goalId: undefined,
@@ -141,6 +194,28 @@ describe("task form", () => {
             title: "T",
             waitAfterRunMinutes: null,
         });
+    });
+
+    it("sends a task to the chosen agent on a computer without what only our own runs know, and takes a saved one away again", () => {
+        const computer = { agentKey: "claude", deviceId: "d1", folderId: "f1" };
+        const names = { agentLabel: "Claude Code", deviceName: "Laptop", folderLabel: "neore" };
+        const saved = task("a", { computerAgent: { ...computer, ...names } as never, model: "m", scope: { tools: [] } });
+        const values = getTaskFormDefaults(saved, ZONE);
+
+        expect(values).toMatchObject({ assignee: "computer", computer });
+        expect(toTaskPayload({ ...values, projectId: "p1" as Id<"projects">, repoUrl: "a/b" }, { saved })).toMatchObject({
+            codingAgent: undefined,
+            computerAgent: computer,
+            model: undefined,
+            precheck: null,
+            projectId: undefined,
+            scope: null,
+        });
+        expect(toTaskPayload({ ...values, assignee: "chat" }, { saved }).computerAgent).toBeNull();
+        expect(toTaskPayload({ ...values, assignee: "chat" }, {}).computerAgent).toBeUndefined();
+        // No repository is asked for, and an agent has to be chosen.
+        expect(validateTaskForm(values)).toStrictEqual({});
+        expect(validateTaskForm({ ...values, computer: undefined })).toStrictEqual({ computer: "computerRequired" });
     });
 
     it("keeps a wait after each run through an edit, removes it with the repeat, and refuses one out of range", () => {

@@ -66,6 +66,18 @@ export const vUnattendedSwitch = v.object({ agentKey: v.string().max(128), folde
 
 export type UnattendedSwitch = Infer<typeof vUnattendedSwitch>;
 
+/** Why an agent cannot be started in a folder while nobody is there, whatever the time (`acp/lib/run-place.ts#placeRefusal`): what the person has to change first. */
+export const vPlaceRefusal = v.union(
+    v.literal("limited"),
+    v.literal("not_approved"),
+    v.literal("outdated"),
+    v.literal("removed"),
+    v.literal("switch_off"),
+    v.literal("worktrees_off"),
+);
+
+export type PlaceRefusal = Infer<typeof vPlaceRefusal>;
+
 /** An offer as the owner's clients see it, with what the computer reported about its folder. */
 const vAcpOfferView = v.object({
     agentKey: v.string(),
@@ -76,6 +88,8 @@ const vAcpOfferView = v.object({
     repoKey: v.optional(v.string()),
     /** Whether the agent may be started there while nobody is at the computer. Unset where the app is too old, or is not the desktop app. */
     unattended: v.optional(v.boolean()),
+    /** Why nothing can start it there while nobody is, as a start would be judged. Unset: it can. */
+    unattendedRefusal: v.optional(vPlaceRefusal),
     /** Why several agents with one task cannot be started in this folder, each in a worktree of its own (`lib/state.ts#worktreeRefusalOf`). Unset: they can. */
     worktreeRefusal: v.optional(v.union(v.literal("outdated"), v.literal("unsupported"), v.literal("worktrees_off"))),
     /** How many more worktrees the folder takes, as the computer last reported it. Unset when it has not. */

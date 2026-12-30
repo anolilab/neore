@@ -1,5 +1,6 @@
 import type { PushEventSettings } from "@neore/backend/notifications/push-events";
 import { isPushEventOn, pushEventOf } from "@neore/backend/notifications/push-events";
+import type { NotificationOutcome } from "@neore/backend/notifications/validators";
 
 import { threadIdFromLink } from "@/features/chat/core/stores/thread-path";
 
@@ -28,7 +29,7 @@ const WAITING_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
  * {@link pickAlertArrival}: a switched-off newest row must not hide an older one that was wanted. Settings that have not
  * loaded count as on, since a missed approval costs more than an alert the person turned off.
  */
-export const wantedArrivals = <T extends { outcome?: "failure" | "success"; type: NotificationType; waitsForPerson?: boolean }>(
+export const wantedArrivals = <T extends { outcome?: NotificationOutcome; type: NotificationType; waitsForPerson?: boolean }>(
     arrivals: ReadonlyArray<T>,
     settings: PushEventSettings | null | undefined,
 ): T[] =>

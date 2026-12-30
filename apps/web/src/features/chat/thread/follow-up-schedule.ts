@@ -31,3 +31,16 @@ export const usableTimeZone = (zone: string | null | undefined): string => {
 /** A moment in a zone with its weekday, date, zone name and offset, e.g. "Tuesday, December 15, 2026 at 12:00:00 AM GMT+1". */
 export const formatMoment = (at: number, locale: string, timeZone: string): string =>
     new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "long", timeZone }).format(new Date(at));
+
+/** The same to the minute, e.g. "Tuesday, December 15, 2026 at 12:00 AM GMT+1": for a schedule, which has no seconds. An approval shows the exact instant instead. */
+export const formatScheduledMoment = (at: number, locale: string, timeZone: string): string =>
+    new Intl.DateTimeFormat(locale, {
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        month: "long",
+        timeZone,
+        timeZoneName: "short",
+        weekday: "long",
+        year: "numeric",
+    }).format(new Date(at));

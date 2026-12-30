@@ -54,6 +54,7 @@ import {
 import { withholdOrganizationContent } from "./daily-brief-organizations";
 import { toRedactedNotificationViews } from "./functions";
 import { notify } from "./notify";
+import { vNotificationOutcome } from "./validators";
 import { sumMessageCosts } from "../agent/message-cost";
 import { DAILY_BRIEF_SKILL_KEY, reasoningOfUsage } from "../usage/activity-logic";
 import { reportRunEnd } from "../usage/run-analytics";
@@ -249,7 +250,7 @@ export const loadDailyBriefInputs = internalQuery
     .input({ since: v.number(), userId: v.string() })
     .output(
         v.object({
-            events: v.array(v.object({ outcome: v.optional(v.union(v.literal("success"), v.literal("failure"))), title: v.string(), type: v.string() })),
+            events: v.array(v.object({ outcome: v.optional(vNotificationOutcome), title: v.string(), type: v.string() })),
             needsYou: v.array(v.object({ kind: v.string(), title: v.string() })),
             running: v.array(v.object({ kind: v.string(), title: v.string() })),
             threads: v.array(v.string()),

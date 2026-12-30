@@ -19,6 +19,19 @@ describe(withOwnChanges, () => {
         expect(withOwnChanges(newer, opened, own)).toMatchObject({ cronExpression: "0 7 * * *", model: "one", reasoningEffort: 25, timezone: "Europe/Berlin" });
     });
 
+    it("never puts a task on another computer than the person chose, nor on one with the agent of the newer version", () => {
+        const computer = { agentKey: "claude", deviceId: "d1", folderId: "f1" };
+        const onComputer = { ...opened, assignee: "computer" as const, computer };
+        const newer = { ...onComputer, computer: { ...computer, deviceId: "d2" } };
+
+        expect(withOwnChanges(newer, onComputer, { ...onComputer, assignee: "chat" })).toMatchObject({ assignee: "chat", computer });
+        expect(withOwnChanges({ ...opened, assignee: "codex", repoUrl: "a/b" }, opened, onComputer)).toMatchObject({
+            assignee: "computer",
+            computer,
+            repoUrl: "",
+        });
+    });
+
     it("keeps a field the person cleared", () => {
         expect(withOwnChanges({ ...opened, title: "Newer" }, opened, { ...opened, model: undefined }).model).toBeUndefined();
     });

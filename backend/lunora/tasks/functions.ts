@@ -80,6 +80,7 @@ import {
     vTaskComputerAgent,
     vTaskComputerAgentInput,
     vTaskComputerRun,
+    vTaskLastEnd,
     vTaskRunDestination,
     vTaskRunNoticeReason,
     vTaskRunOrigin,
@@ -125,6 +126,8 @@ const vTaskBoard = v.object({
                 needsReview: v.number(),
                 percent: v.number(),
                 total: v.number(),
+                // Of `done`: those an agent on the person's computer finished, which nobody checked.
+                unchecked: v.number(),
             }),
             // What an edit sends back, so one made on an older version is refused (`tasks/revision.ts`).
             revision: v.string(),
@@ -150,6 +153,7 @@ const vTaskBoard = v.object({
             dependsOn: v.array(v.id("tasks")),
             goalId: v.union(v.id("goals"), v.null()),
             instructions: v.string(),
+            lastEnd: v.union(vTaskLastEnd, v.null()),
             lastError: v.union(v.string(), v.null()),
             lastRunNotice: v.union(v.object({ at: v.number(), reason: vTaskRunNoticeReason }), v.null()),
             lastRunThreadId: v.union(v.string(), v.null()),
@@ -650,7 +654,7 @@ export const getTaskBoard = authQuery
                     _id: goal._id,
                     createdAt: goal.createdAt,
                     description: goal.description ?? null,
-                    progress: computeGoalProgress(tasks.filter((task) => task.goalId === goal._id).map((task) => task.status)),
+                    progress: computeGoalProgress(tasks.filter((task) => task.goalId === goal._id)),
                     revision: goalRevisions[index] ?? "",
                     status: goal.status,
                     successCriteria: goal.successCriteria ?? null,
@@ -672,6 +676,7 @@ export const getTaskBoard = authQuery
                     dependsOn: task.dependsOn,
                     goalId: task.goalId ?? null,
                     instructions: task.instructions,
+                    lastEnd: task.lastEnd ?? null,
                     lastError: task.lastError ?? null,
                     lastRunNotice: task.lastRunNotice ?? null,
                     lastRunThreadId: task.lastRunThreadId ?? null,
@@ -1188,13 +1193,23 @@ export const cancelTask = authMutation
             throw new LunoraError("CONFLICT", "Only a queued, blocked or running task can be cancelled");
         }
 
+        const isStopped = task.status === "running" && task.computerAgent !== undefined;
+
         await patchById(ctx.db, "tasks", task._id, {
             ...RELEASED_CHECK,
             ...(await nextWait(ctx, task, ctx.now)),
             activeCycle: undefined,
+            // The agent was at work there, and may have changed files.
+            ...(isStopped && { lastEnd: { by: "computer" as const, how: "stopped" as const } }),
             status: "todo",
+            stuckCheckAt: isStopped ? firstStuckCheckAt(ctx.now) : undefined,
             updatedAt: ctx.now,
         });
+
+        if (isStopped) {
+            await noteShardDue(ctx, firstStuckCheckAt(ctx.now), task.userId);
+        }
+
         // After the task let go of the round, which then ends as cancelled and changes nothing more about it.
         await stopComputerRound(ctx, task);
 

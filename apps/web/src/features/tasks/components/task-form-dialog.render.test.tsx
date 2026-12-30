@@ -52,6 +52,13 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
+vi.mock("@/features/devices/hooks/use-computer-places", () => {
+    return {
+        useComputerPlaces: () => {
+            return { hasFailed: false, isLoading: true, obstacle: undefined, places: [] };
+        },
+    };
+});
 vi.mock("../hooks/use-task-projects", () => {
     return {
         default: () => {
@@ -218,10 +225,10 @@ describe("the time zone of a repeating task", () => {
     it("shows the next run in the zone the schedule is read in, and in another one once it is typed", async () => {
         mountRepeating();
 
-        expect(await screen.findByText("Next run: Thursday, December 3, 2026 at 9:00:00 AM GMT+1")).toBeTruthy();
+        expect(await screen.findByText("Next run: Thursday, December 3, 2026 at 9:00 AM GMT+1")).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText("Name of the time zone"), { target: { value: "America/New_York" } });
-        expect(screen.getByText("Next run: Wednesday, December 2, 2026 at 9:00:00 AM EST")).toBeTruthy();
+        expect(screen.getByText("Next run: Wednesday, December 2, 2026 at 9:00 AM EST")).toBeTruthy();
 
         const zone = screen.getByLabelText("Name of the time zone");
 
@@ -318,6 +325,7 @@ describe("the messenger destination of a task", () => {
             codingAgent: null,
             computerAgent: null,
             computerRun: null,
+            lastEnd: null,
             createdAt: 1,
             cronExpression: null,
             deliverTo: null,

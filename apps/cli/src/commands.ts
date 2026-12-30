@@ -689,6 +689,7 @@ export const skillsRun = async (context: Context, { args, flags }: ParsedCommand
 interface Task {
     cronExpression: string | null;
     id: string;
+    lastEnd?: { by: string; how: string } | null;
     lastError: string | null;
     lastRunThreadId: string | null;
     lastSkippedAt?: number | null;
@@ -712,6 +713,17 @@ const formatMinutes = (minutes: number): string => {
     }
 
     return minutes % 60 === 0 ? `${String(minutes / 60)}h` : `${String(minutes)}m`;
+};
+
+/** How the last run ended. Nobody checks what an agent on the person's computer did. */
+const endOf = ({ by, how }: NonNullable<Task["lastEnd"]>): string => {
+    const word = how === "done" ? "finished" : how;
+
+    if (by !== "computer") {
+        return word;
+    }
+
+    return `${word} by an agent on your computer${how === "done" ? ", not checked" : ""}`;
 };
 
 /** A task's cron with the zone it is read in, or its wait after each run. */
@@ -803,6 +815,7 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
         return;
     }
 
+    const reasonWord = (task.status === "failed" ? "error" : "reason").padEnd(10);
     const lines = [
         `${task.title}  (${task.status})`,
         task.cronExpression ? `schedule  ${scheduleOf(task)}, next ${formatDate(task.nextRunAt)}` : undefined,
@@ -811,7 +824,8 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
         task.precheckLookedAt ? `looked    ${formatDate(task.precheckLookedAt)}` : undefined,
         task.lastSkippedAt && task.lastSkipReason ? `skipped   ${formatDate(task.lastSkippedAt)}: ${task.lastSkipReason.replaceAll("_", " ")}` : undefined,
         task.lastRunThreadId ? `thread    ${task.lastRunThreadId}` : undefined,
-        task.lastError ? `error     ${task.lastError}` : undefined,
+        task.lastEnd ? `last run  ${endOf(task.lastEnd)}` : undefined,
+        task.lastError ? `${reasonWord}${task.lastError}` : undefined,
         task.resultSummary ? `\n${task.resultSummary}` : undefined,
     ].filter(Boolean);
 

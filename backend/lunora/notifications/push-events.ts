@@ -7,6 +7,7 @@
  * task, an export) is always pushed. Absent means on, so an account keeps the pushes it had before the switches.
  */
 import type { QueryCtx } from "../_generated/server";
+import type { NotificationOutcome } from "./validators";
 
 export type PushEvent = "failed" | "finished" | "input";
 
@@ -22,10 +23,11 @@ const RUN_RESULTS: ReadonlySet<string> = new Set(["coding_agent", "eval", "sub_a
 /**
  * The event a notification belongs to, or `undefined` when it belongs to none and must always be pushed. A run that
  * waits is classified first, by its type or by the writer saying so (`waitsForPerson`, for a round whose outcome reads
- * `failure` but which needs the person), so no outcome can turn it into a "finished" or "failed" one.
+ * `failure` but which needs the person), so no outcome can turn it into a "finished" or "failed" one. One that was stopped is so too: nobody answered
+ * what it asked. One that was skipped is over and has not failed.
  */
-export const pushEventOf = (type: string, outcome: "failure" | "success" | undefined, waitsForPerson?: boolean): PushEvent | undefined => {
-    if (waitsForPerson === true || WAITING_ON_A_PERSON.has(type)) {
+export const pushEventOf = (type: string, outcome: NotificationOutcome | undefined, waitsForPerson?: boolean): PushEvent | undefined => {
+    if (waitsForPerson === true || outcome === "stopped" || outcome === "waiting" || WAITING_ON_A_PERSON.has(type)) {
         return "input";
     }
 
@@ -37,7 +39,7 @@ export const pushEventOf = (type: string, outcome: "failure" | "success" | undef
         return "failed";
     }
 
-    return outcome === "success" ? "finished" : undefined;
+    return outcome === "success" || outcome === "skipped" ? "finished" : undefined;
 };
 
 /** The `userSettings` columns that gate each event (`auth/fields.ts`). */
@@ -63,7 +65,7 @@ export const isPushEventOn = (settings: PushEventSettings | null | undefined, ev
  */
 export const isPushWanted = async (
     ctx: Pick<QueryCtx, "db">,
-    notification: { outcome?: "failure" | "success"; type: string; waitsForPerson?: boolean },
+    notification: { outcome?: NotificationOutcome; type: string; waitsForPerson?: boolean },
     userId: string,
 ): Promise<boolean> => {
     const event = pushEventOf(notification.type, notification.outcome, notification.waitsForPerson);

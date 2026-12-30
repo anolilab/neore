@@ -25,7 +25,7 @@ export interface QuietRun {
     since: number;
 }
 
-export interface QuietRunsOptions {
+interface QuietRunsOptions {
     log?: (message: string) => void;
     now?: () => number;
     programs: Pick<RunPrograms, "hasNew">;

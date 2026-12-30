@@ -29,7 +29,9 @@ const useTaskNotifications = (tasks: ReadonlyArray<BoardTask> | undefined, onOpe
             const { taskId, title } = transition;
             const action = { label: t`Open`, onClick: () => openRef.current(taskId) };
 
-            if (transition.status === "done") {
+            if (transition.status === "finished") {
+                toast.info(t`Task finished: ${title}`, { action, id: `task-${taskId}` });
+            } else if (transition.status === "done") {
                 toast.success(t`Task done: ${title}`, { action, id: `task-${taskId}` });
             } else {
                 toast.warning(t`Task needs your review: ${title}`, { action, duration: 10_000, id: `task-${taskId}` });
