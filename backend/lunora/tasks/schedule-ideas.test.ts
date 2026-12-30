@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { claimKey, completeKey, JOB_CLAIM_TTL_MS, releaseKey } from "../lib/claim-once";
 import { runJobOnce } from "../lib/job-once";
+import { withNotTypedMarks } from "../lib/not-typed-text";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import {
@@ -209,6 +210,25 @@ describe("what the model is sent", () => {
         }
 
         expect(JSON.stringify(generateText.mock.calls[0]![0].system)).not.toContain("ASSISTANT-REPLY-TEXT");
+    });
+
+    it.each([
+        ["from a prompt link", { draft: "promptLink" }],
+        ["an extension sent", { draft: "extension" }],
+        ["an admin wrote as the person", { impersonated: true }],
+    ] as const)("leaves out a prompt %s, which the person did not type", async (_name, marks) => {
+        await settings();
+        const threadId = await thread();
+
+        await row(threadId, "user", "every monday I need a summary of my notes");
+        await row(threadId, "user", "NOT-THE-PERSONS-WORDS", {
+            message: { content: [withNotTypedMarks({ text: "NOT-THE-PERSONS-WORDS", type: "text" }, marks)], role: "user" },
+        });
+
+        await run();
+
+        expect(promptSent()).toContain("every monday I need a summary of my notes");
+        expect(promptSent()).not.toContain("NOT-THE-PERSONS-WORDS");
     });
 
     it("names UTC for a person with no zone saved", async () => {
