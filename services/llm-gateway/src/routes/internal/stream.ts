@@ -29,10 +29,11 @@ import { createProviderModelForEnv, resolveApiKey } from "../../providers/factor
 import { ProviderHealthService } from "../../providers/health.js";
 import type { ProviderOptionsMap } from "../../providers/options-filter.js";
 import { filterCallParameters, filterProviderOptions, stripReasoningOptions } from "../../providers/options-filter.js";
-import { calculateCost, PricingService } from "../../providers/pricing.js";
+import { PricingService } from "../../providers/pricing.js";
 import type { ModelFilterRules } from "../../routing/filters.js";
 import { getModelRejectionReason, hasActiveFilters } from "../../routing/filters.js";
 import { resolveBillingMode, resolveByokFeeRate } from "../../usage/billing.js";
+import { priceCall } from "../../usage/call-cost.js";
 import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 
@@ -507,19 +508,11 @@ streamRouter.openapi(
 
                         // Calculate cost
                         const pricing = await pricingService.getPricing(body.modelApiId, body.provider);
-                        const costMicrodollars = pricing
-                            ? calculateCost(pricing, {
-                                  cachedTokens: tokens.cachedTokens,
-                                  cacheWriteTokens: tokens.cacheWriteTokens,
-                                  completionTokens: tokens.completionTokens,
-                                  promptTokens: tokens.promptTokens,
-                                  reasoningTokens: tokens.reasoningTokens,
-                              })
-                            : 0;
+                        const { costMicrodollars, pricingAvailable } = priceCall({ pricing, provider: body.provider, tokens, usage: finalUsage });
 
                         // Send final finish event with cost data
                         const finishChunk = formatSSE({
-                            cost: { microdollars: costMicrodollars, pricingAvailable: pricing !== null },
+                            cost: { microdollars: costMicrodollars, pricingAvailable },
                             finishReason,
                             type: "finish",
                             usage: {
