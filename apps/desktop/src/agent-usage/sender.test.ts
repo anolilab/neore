@@ -49,6 +49,8 @@ class FakeCore implements AgentUsageCore {
 
     public pisReadings: string[][] = [];
 
+    public openCodesReadings: string[][] = [];
+
     /** The source whose reading waits now. */
     public reading: UsageSource | undefined;
 
@@ -77,11 +79,8 @@ class FakeCore implements AgentUsageCore {
             throw new Error("off");
         }
 
-        const [logs, readings] = {
-            claude_codex: [this.logs, this.readings] as const,
-            opencode: [this.openCodesDatabase, []] as const,
-            pi: [this.pisLogs, this.pisReadings] as const,
-        }[source];
+        const logs = { claude_codex: this.logs, opencode: this.openCodesDatabase, pi: this.pisLogs }[source];
+        const readings = { claude_codex: this.readings, opencode: this.openCodesReadings, pi: this.pisReadings }[source];
 
         readings.push(days.map(({ key }) => key));
 
