@@ -157,6 +157,7 @@ pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
                     cpu: (entry.user + entry.kernel) as f64 / UNITS_PER_SECOND,
                     reaped: None,
                     memory_kb: u64::try_from(entry.private_working_set / 1024).unwrap_or(0),
+                    disk: None,
                 },
             ),
         );

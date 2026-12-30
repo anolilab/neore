@@ -145,6 +145,8 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     "chat_sharing:listOrganizationSharedThreads",
     "chat_sharing:listThreadsSharedWithMe",
     "connectors_user_connectors:listConnectorCatalog",
+    // As for the sidebar's filter: a session row is written on every report of a running agent.
+    "devices_usage_chats:listUsageChats",
     "evals_functions:compareRuns",
     // `.global()` rows written from the senders' shards never reach the admin's subscription: refetch instead.
     "feedback_admin:listFeedback",

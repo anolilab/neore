@@ -52,9 +52,9 @@ export interface ProcessReader {
 
     /**
      * The processes in `roots`, everything below them, and those in `known` that still run, wherever they stand now. On macOS also
-     * the members of the process groups in `groups`.
+     * the members of the process groups in `groups`. With `disk`, also what each read from and wrote to disks.
      */
-    table: (roots: number[], known: ProcessIdentity[], groups: number[]) => Promise<ProcessUsage[]>;
+    table: (roots: number[], known: ProcessIdentity[], groups: number[], disk?: boolean) => Promise<ProcessUsage[]>;
     totalMemoryKb: number;
 }
 

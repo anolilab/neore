@@ -4,7 +4,7 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::sync::OnceLock;
 
-use super::{select, Figures, Identity, Listed, Request, Usage};
+use super::{select, Disk, Figures, Identity, Listed, Request, Usage};
 
 /// `struct kinfo_proc` of `<sys/sysctl.h>`, which the `libc` crate has no type for: its size, and where the fields we read begin.
 const ENTRY: usize = 648;
@@ -126,6 +126,10 @@ fn figures(pid: u32) -> Option<Figures> {
         cpu: (info.ri_user_time + info.ri_system_time) as f64 * tick(),
         reaped: Some((info.ri_child_user_time + info.ri_child_system_time) as f64 * tick()),
         memory_kb: info.ri_phys_footprint / 1024,
+        disk: Some(Disk {
+            read: info.ri_diskio_bytesread,
+            written: info.ri_diskio_byteswritten,
+        }),
     })
 }
 

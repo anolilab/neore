@@ -11,6 +11,9 @@ export interface ProcessIdentity {
 export interface ProcessUsage extends ProcessIdentity {
     /** Seconds of processor time it has used itself. It only grows, so a share needs two readings. */
     cpu?: number;
+    /** Bytes since its start, where it was asked for and the system tells. */
+    diskRead?: number;
+    diskWritten?: number;
     /** Its process group; 0 on Windows, which has none. */
     group: number;
     memoryKb?: number;

@@ -11,6 +11,7 @@ fn read(roots: &[u32], known: &[Identity]) -> std::io::Result<Vec<Usage>> {
         roots,
         known,
         groups: &[],
+        disk: true,
     })
 }
 
@@ -172,6 +173,9 @@ fn reads_a_tree_and_what_is_left_of_it() {
     } else {
         assert!((0.02..1.0).contains(&reaped.unwrap()), "{reaped:?}");
     }
+
+    // Every process tells what it read of a disk but on Windows; none of these has to have read any.
+    assert_eq!(held.disk.is_some(), !cfg!(windows), "{held:?}");
 
     // The root goes, and its child stays: only who knows the child finds it, by pid and start.
     let known = row(&rows, holder).id;

@@ -64,6 +64,10 @@ msgstr "“{0}”将被永久删除。"
 msgid "\"{0}\" will start once its dependencies are done"
 msgstr "“{0}” 将在其依赖项完成后开始"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "“{cause}” used the most."
+msgstr "“{cause}”占用最多。"
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" cannot be attached: this file type is not supported."
 msgstr "无法附加“{fileName}”：不支持此文件类型。"
@@ -111,6 +115,14 @@ msgstr "“{name}”的文件模式超过 {limit} 个。请删除一些，或移
 #: src/features/projects/components/project-rule-files.tsx
 msgid "\"{name}\" is longer than {limit} characters. Shorten it or split it into several files."
 msgstr "“{name}”超过 {limit} 个字符。请缩短，或拆分为多个文件。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "“{name}” uses the most: {amount} of {total}."
+msgstr "“{name}”占用最多：{total} 中的 {amount}。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "“{name}” uses the most."
+msgstr "“{name}”占用最多。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" and {moreCount} more rejected"
@@ -177,6 +189,10 @@ msgstr "（预期）"
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 msgid "(filtered from {allRows})"
 msgstr "（从 {allRows} 行中筛选）"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "(left over)"
+msgstr "（残留）"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(link not followed: this repository holds more links than one search follows)"
@@ -1114,6 +1130,14 @@ msgstr "{address}/group/name"
 msgid "{agent} has a question"
 msgstr "{agent}有一个问题"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "{agent}, idle"
+msgstr "{agent}，空闲"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "{agent}, working"
+msgstr "{agent}，工作中"
+
 #: src/features/chat/thread/own-turn-divider.tsx
 msgid "{agentLabel} continued on its own"
 msgstr "{agentLabel} 自行继续了工作"
@@ -1388,6 +1412,10 @@ msgstr "{count, plural, other {已附加 #/{maxReferenceImages} 张参考图}}"
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
 msgstr "{count, plural, other {# 个正在运行的命令将停止。}}"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "{count, plural, one {# slow time} other {# slow times}}"
+msgstr "{count, plural, other {# 次变慢}}"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, other {# 条引导——回复会在下一步读取}}"
@@ -1459,6 +1487,14 @@ msgstr "{date}：{replies}，{cost}"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{date}: no replies"
 msgstr "{date}：无回复"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to {end}"
+msgstr "{day} {start} 至 {end}"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to now"
+msgstr "{day} {start} 至今"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "{days} days"
@@ -2270,6 +2306,10 @@ msgstr "{pool}（一次一个）"
 msgid "{prefixed}, selected"
 msgstr "{prefixed}，已选择"
 
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "{program}, {count, plural, one {# time} other {# times}}"
+msgstr "{program}，{count, plural, other {# 个}}"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "{project}: {spendShare} of spend"
 msgstr "{project}：支出的 {spendShare}"
@@ -2421,6 +2461,10 @@ msgstr "{serverName}（{0}）要求你在 {trustHosts} 登录，这是另一个�
 #: src/features/chat/thread/use-connector-sign-in.tsx
 msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
 msgstr "{serverName} 需要你自己的 OAuth 客户端。请从此列表登录以进行设置。"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "{share}, slow"
+msgstr "{share}，变慢"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
@@ -2792,6 +2836,7 @@ msgstr "1 天"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "1 hour"
 msgstr "1 小时"
 
@@ -2991,6 +3036,7 @@ msgstr "52 周区间"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "7 days"
 msgstr "7 天"
 
@@ -3137,6 +3183,10 @@ msgstr "聊天回复已完成"
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "A chat that is no longer available"
 msgstr "已不可用的对话"
+
+#: src/features/diagnostics/components/chat-name.tsx
+msgid "A chat that is no longer here"
+msgstr "已不存在的对话"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
@@ -6191,6 +6241,10 @@ msgstr "同一页面中的 App Secret"
 msgid "App Secret from your Meta app's App settings > Basic, used to verify X-Hub-Signature-256"
 msgstr "Meta 应用“应用设置 > 基本”中的 App Secret，用于验证 X-Hub-Signature-256"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "App window, helpers and terminals"
+msgstr "应用窗口、辅助程序和终端"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/account/account-settings.tsx
@@ -8117,6 +8171,10 @@ msgstr "浏览器错误"
 msgid "browser extension"
 msgstr "浏览器扩展"
 
+#: src/features/diagnostics/lib/programs.ts
+msgid "Browser for tests"
+msgstr "测试用浏览器"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Browser notes"
 msgstr "浏览器说明"
@@ -9075,6 +9133,7 @@ msgstr "聊天"
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
@@ -9332,6 +9391,7 @@ msgstr "chatgpt"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Chats"
 msgstr "聊天"
@@ -10609,6 +10669,10 @@ msgstr "命令"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Command is required"
 msgstr "请输入命令"
+
+#: src/features/diagnostics/lib/programs.ts
+msgid "Command line"
+msgstr "命令行"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Command must be {SKILL_SLUG_MAX} characters or less"
@@ -12142,6 +12206,10 @@ msgstr "复制公开链接"
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Copy reasoning"
 msgstr "复制推理过程"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "Copy report"
+msgstr "复制报告"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Copy selected"
@@ -15160,6 +15228,11 @@ msgstr "设备已移除"
 msgid "Devices"
 msgstr "设备"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Diagnostics"
+msgstr "诊断"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Diagnostics copied"
 msgstr "诊断信息已复制"
@@ -15340,6 +15413,14 @@ msgstr "Discord 机器人 token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Discord Public Key"
 msgstr "Discord 公钥"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Disk read"
+msgstr "磁盘读取"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Disk written"
+msgstr "磁盘写入"
 
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
 #: src/features/changelog/components/changelog-card.tsx
@@ -20259,6 +20340,10 @@ msgstr "法国"
 msgid "Free"
 msgstr "免费"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Free {unused}"
+msgstr "可用 {unused}"
+
 #: src/features/prompts/components/prompt-list.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Free accounts are limited to 3 prompts. Upgrade to Pro for unlimited prompts."
@@ -21997,6 +22082,8 @@ msgstr "印地语"
 msgid "Hindi (India)"
 msgstr "印地语（印度）"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 #: src/features/workflow/components/version-history.tsx
 msgid "History"
 msgstr "历史"
@@ -24953,6 +25040,10 @@ msgstr "已略过：其文件匹配模式看起来像密钥"
 msgid "left out: too large to send"
 msgstr "已略过：太大，无法发送"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Left over from ended chats"
+msgstr "已结束对话的残留程序"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "从左到右（LTR）"
@@ -25916,6 +26007,7 @@ msgstr "正在加载..."
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
@@ -26008,6 +26100,7 @@ msgstr "已锁定"
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -26861,7 +26954,13 @@ msgstr "我"
 msgid "Measure more shards"
 msgstr "测量更多分片"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Measured once a minute while an agent runs. Kept on this computer for 7 days."
+msgstr "代理运行时每分钟测量一次。在这台电脑上保留 7 天。"
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
+#: src/features/diagnostics/components/copy-report.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 msgid "Measuring…"
 msgstr "正在测量…"
 
@@ -27128,12 +27227,24 @@ msgstr "已使用的记忆（2）"
 msgid "Memories used for this reply ({0})"
 msgstr "此回复使用的记忆（{0}）"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "memory"
+msgstr "内存"
+
 #: src/features/marketing/data/tutorials.ts
 #: src/features/marketing/use-cases/use-case-data.ts
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Memory"
 msgstr "记忆"
+
+#: src/features/diagnostics/components/process-details.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+#: src/features/diagnostics/components/usage-table.tsx
+msgctxt "computer"
+msgid "Memory"
+msgstr "内存"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Memory — what the agent keeps across chats"
@@ -27171,6 +27282,11 @@ msgstr "记忆导入已停止"
 msgid "Memory in Neore: the agent keeps useful facts about you across chats, you can review and edit them in settings, and it is off until you turn it on."
 msgstr "Neore 中的记忆：智能体会跨聊天保留关于你的有用事实，你可以在设置中查看和编辑，且在你开启前默认关闭。"
 
+#: src/features/diagnostics/components/slow-text.ts
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Memory is almost full"
+msgstr "内存几乎已满"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Memory is off until you turn it on. Temporary chats and locked chats are never mined for memories."
 msgstr "记忆在你开启前处于关闭状态。临时聊天和已锁定的聊天绝不会被用于提取记忆。"
@@ -27190,6 +27306,15 @@ msgstr "智能体跨聊天保留的记忆"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Memory type"
 msgstr "记忆类型"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "Memory was almost full for {duration}"
+msgstr "内存几乎已满，持续 {duration}"
+
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Memory: Neore and its agents {ours}, other apps {theirs}, free {unused}"
+msgstr "内存：Neore 及其代理 {ours}，其他应用 {theirs}，可用 {unused}"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Memory. A new preference is saved as a memory, then a later question uses two saved memories, which are listed as memories used."
@@ -28405,6 +28530,7 @@ msgstr "名称"
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/project-update-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/organization-security/components/domains-card.tsx
@@ -28660,6 +28786,14 @@ msgstr "Neore 智能体"
 msgid "Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
 msgstr "Neore 还能撰写文档，制作幻灯片、表格和音乐。<0>查看所有工具</0>"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore and its agents {ours}"
+msgstr "Neore 及其代理 {ours}"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore and its agents use {used} of {total}."
+msgstr "Neore 及其代理占用 {total} 中的 {used}。"
+
 #: src/routes/(public)/developers/index.tsx
 msgid "Neore API for your own code"
 msgstr "用在你自己代码里的 Neore API"
@@ -28696,6 +28830,14 @@ msgstr "Neore Chat 教程"
 msgid "Neore could not open it"
 msgstr "Neore 无法打开它"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Neore could not read the history of this computer."
+msgstr "Neore 无法读取这台电脑的历史记录。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore could not read what the programs on this computer use."
+msgstr "Neore 无法读取这台电脑上程序的占用情况。"
+
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Neore forgets the token, and Develop no longer reads {removingAddress}. The token stays valid there until you revoke it on the server."
 msgstr "Neore 将丢弃该令牌，Develop 不再读取 {removingAddress}。在你于服务器上撤销之前，该令牌在那里仍然有效。"
@@ -28720,6 +28862,10 @@ msgstr "Neore 将丢弃该令牌，Develop 不再读取 {removingAddress}。在�
 #~ msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral), and more via OpenRouter. New providers are added regularly."
 #~ msgstr "Neore Gateway 支持 OpenAI（GPT-4o、o1、o3、DALL-E）、Google（Gemini 2.5、Imagen、Veo）、Anthropic（Claude 4）、xAI（Grok 3）、Groq（LLaMA、Mixtral）、Mistral（Large、Codestral），并可通过 OpenRouter 使用更多模型。我们会定期添加新的提供商。"
 
+#: src/features/diagnostics/lib/programs.ts
+msgid "Neore helper"
+msgstr "Neore 辅助程序"
+
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Neore in your own code"
@@ -28736,6 +28882,11 @@ msgstr "Neore 已安装在此设备上。"
 #: src/features/marketing/landing-chat/made-by.tsx
 msgid "Neore is made by Anolilab in Regensburg, Germany. You can <0>read its source code</0> on GitHub."
 msgstr "Neore 由位于德国雷根斯堡的 Anolilab 开发。你可以在 GitHub 上<0>阅读源代码</0>。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Neore itself"
+msgstr "Neore 自身"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
@@ -29451,6 +29602,14 @@ msgstr "还没有聊天处理过此 Issue。"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "No chat used enough to be the cause."
+msgstr "没有对话的占用高到足以成为原因。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "No chat uses enough to be the cause."
+msgstr "没有对话的占用高到足以成为原因。"
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #~ msgid "No chats found for"
 #~ msgstr "未找到聊天："
@@ -29508,6 +29667,10 @@ msgstr "你的在线电脑上没有已批准的编程代理。请在 Neore 桌�
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "No coding agent run yet."
 msgstr "还没有编程智能体运行记录。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "No coding agent runs on this computer now."
+msgstr "这台电脑上目前没有编程智能体在运行。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "No columns found."
@@ -30197,6 +30360,10 @@ msgstr "未找到幻灯片"
 msgid "No slides found in this presentation."
 msgstr "此演示文稿中未找到幻灯片。"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "No slow time"
+msgstr "没有变慢"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "No sorting applied"
 msgstr "未应用排序"
@@ -30616,6 +30783,10 @@ msgstr "不管理"
 msgid "not measured"
 msgstr "未测量"
 
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Not measured"
+msgstr "未测量"
+
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "Not merged"
@@ -30787,6 +30958,10 @@ msgstr "此合集中没有被搁置的对话。"
 msgid "Nothing is deleted. You can undo each of these in the sidebar."
 msgstr "不会删除任何内容。你可以在侧边栏撤销每项更改。"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Nothing is kept on this computer"
+msgstr "这台电脑上没有保留任何记录"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "该地址上没有服务在监听。请启动 Ollama 或 LM Studio 的服务器，检查端口，并确保 URL 以 /v1 结尾。"
@@ -30806,6 +30981,10 @@ msgstr "没有等待你处理的事项。"
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "Nothing left to remember."
 msgstr "没有需要记住的内容了。"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Nothing measured in this time"
+msgstr "这段时间没有测量数据"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
@@ -30906,6 +31085,7 @@ msgstr "新颖的基于扩散的语言模型架构"
 msgid "now"
 msgstr "刚刚"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
 #: src/features/marketing/landing-chat/when-control.tsx
 msgid "Now"
 msgstr "现在"
@@ -31727,6 +31907,7 @@ msgid "Open current URL"
 msgstr "打开当前 URL"
 
 #: src/features/devices/components/open-device-settings.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "Open device settings"
 msgstr "打开设备设置"
 
@@ -32667,6 +32848,18 @@ msgstr "原始系统提示词"
 msgid "Other"
 msgstr "其他"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Other apps {theirs}"
+msgstr "其他应用 {theirs}"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Other apps use more than Neore."
+msgstr "其他应用的占用超过 Neore。"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Other apps used more than Neore."
+msgstr "其他应用当时的占用超过 Neore。"
+
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
 msgid "Other clients (JSON)"
 msgstr "其他客户端（JSON）"
@@ -33434,6 +33627,7 @@ msgstr "性能可与 Mistral Small 24B 媲美"
 msgid "Performance Reviewer"
 msgstr "性能审查员"
 
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -34597,6 +34791,10 @@ msgstr "用 AI 处理文本文件提取要点，再根据摘要生成图像"
 msgid "Process each message independently with only the system prompt and current input. No chat history context."
 msgstr "仅使用系统提示词和当前输入独立处理每条消息，不带聊天历史上下文。"
 
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Process ID"
+msgstr "进程 ID"
+
 #: src/features/workflow/templates/index.ts
 msgid "Process text through an AI language model"
 msgstr "通过 AI 语言模型处理文本"
@@ -34618,6 +34816,22 @@ msgstr "正在处理语音输入"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Processing..."
 msgstr "正在处理..."
+
+#: src/features/diagnostics/components/process-details.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+#: src/features/diagnostics/components/usage-table.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Processor"
+msgstr "处理器"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Processor or memory in use, whichever was higher"
+msgstr "处理器或内存占用，取较高者"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Processor or memory, whichever was higher"
+msgstr "处理器或内存，取较高者"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Produces a standard Role / Profile / Skills / Rules / Workflows scaffold."
@@ -34727,6 +34941,26 @@ msgstr "个人资料"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Profile Information"
 msgstr "个人资料信息"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Program"
+msgstr "程序"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "programs"
+msgstr "程序"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Programs and what started them"
+msgstr "程序及其启动来源"
+
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "Programs of {name}"
+msgstr "{name} 的程序"
+
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "Programs that have ended"
+msgstr "已结束的程序"
 
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Progress"
@@ -35894,6 +36128,10 @@ msgstr "最近的对话"
 msgid "Recent messages"
 msgstr "最近的消息"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Recent problems"
+msgstr "最近的问题"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Recent Registrations"
 msgstr "最近注册"
@@ -36934,6 +37172,10 @@ msgstr "正在回复"
 #: src/features/chat/thread/composer-tray.tsx
 msgid "Replying. Open the message box"
 msgstr "正在回复。打开消息框"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "Report copied. It holds no chat titles and no paths."
+msgstr "报告已复制。其中不含对话标题和路径。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Repos, issues, PRs, and code search"
@@ -37984,6 +38226,7 @@ msgid "Run your workflow to see execution history here."
 msgstr "运行你的工作流后，可在此查看执行历史。"
 
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/evals/components/run-status.tsx
 #: src/features/home/components/home-page.tsx
@@ -39143,6 +39386,14 @@ msgstr "查看下载"
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "See what fits in a day"
 msgstr "看看一天能做多少"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "See what happened"
+msgstr "查看当时情况"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "See what happened: {title}, {when}"
+msgstr "查看当时情况：{title}，{when}"
 
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
@@ -41326,6 +41577,14 @@ msgstr "斯洛文尼亚语"
 msgid "Slovenian (Slovenia)"
 msgstr "斯洛文尼亚语（斯洛文尼亚）"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "slow"
+msgstr "慢"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Slow"
+msgstr "变慢"
+
 #: src/lib/model-descriptions.ts
 msgid "Slow cinematic model with realistic textures"
 msgstr "质感写实的慢速电影感模型"
@@ -41661,6 +41920,7 @@ msgid "Sort asc"
 msgstr "升序"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/prompts/components/prompt-list.tsx
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Sort by"
@@ -43982,6 +44242,10 @@ msgstr "需要 Google 最新旗舰模型及前沿级高级推理的团队"
 msgid "Teams who want Z.AI's latest GLM capabilities with improved reasoning"
 msgstr "想要 Z.AI 最新 GLM 能力及更强推理的团队"
 
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Technical details"
+msgstr "技术细节"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "telegram"
 msgstr "telegram"
@@ -45186,6 +45450,10 @@ msgstr "已复刻该聊天。"
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "对话将不再置顶。你可以在列表中重新置顶。"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "The chat's agent has ended, and these still run"
+msgstr "该对话的代理已结束，但这些程序仍在运行"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "The chat's owner did not add your message to their reply, so it was not sent."
 msgstr "聊天所有者未将您的消息加入其回复，因此未发送。"
@@ -45789,6 +46057,10 @@ msgstr "指南未安排这些文件。它们被列出，以免遗漏。"
 msgid "The hardest reasoning and long-running agent work, where Anthropic's most capable model pays off"
 msgstr "最难的推理和长时间智能体工作，正是 Anthropic 最强模型的用武之地"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "The heaviest programs were {list}."
+msgstr "占用最高的程序是 {list}。"
+
 #: src/features/marketing/data/models-data.ts
 msgid "The highest-quality AI video model available"
 msgstr "目前质量最高的 AI 视频模型"
@@ -46381,9 +46653,18 @@ msgstr ""
 msgid "The previous secret is still accepted until {0}."
 msgstr "在 {0} 之前，仍会接受之前的密钥。"
 
+#: src/features/diagnostics/components/slow-text.ts
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "The processor is busy"
+msgstr "处理器负载很高"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
 msgstr "这台电脑的处理器已持续高负载一段时间。代理运行可能会变慢。"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "The processor was busy for {duration}"
+msgstr "处理器高负载，持续 {duration}"
 
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The project no longer takes this suggestion."
@@ -46539,6 +46820,10 @@ msgstr "回复仍在运行。请在其完成后重试。"
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "回复已停止，但停止指令未能到达电脑，代理可能仍在运行。它停止后，请点击“发送下一条”。"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "The report could not be copied"
+msgstr "无法复制报告"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository could not be read."
@@ -47912,6 +48197,10 @@ msgstr "这台电脑不会与其智能体共享你的技能和规则文件。要
 msgid "This computer has no settings file for the agents you picked."
 msgstr "这台电脑上没有你所选智能体的设置文件。"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This computer has room to spare"
+msgstr "这台电脑还有余量"
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."
 msgstr "这台电脑正忙。请稍后再试。"
@@ -47973,6 +48262,10 @@ msgstr "此计算机只能在部分项目中使用。请选择要启动代理的
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer may only work on other projects, so its agent is told nothing here."
 msgstr "这台电脑只能处理其他项目，因此不会在此告知其智能体任何内容。"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "This computer measures once a minute while a coding agent runs."
+msgstr "编程智能体运行时，这台电脑每分钟测量一次。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -49187,6 +49480,7 @@ msgstr "今天"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/usage/components/limits-window.tsx
 msgid "Today"
@@ -49924,6 +50218,8 @@ msgstr "尝试调整搜索词。"
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-list.tsx
@@ -50073,6 +50369,10 @@ msgstr "要先查看，请关闭机器人的计算机：来自页面或共享对
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
 msgstr "开启"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Turn on “Keep 7 days of what the coding agents use” in the device settings to see later when this computer was slow, and why."
+msgstr "在设备设置中打开“Keep 7 days of what the coding agents use”，以后就能查看这台电脑何时变慢以及原因。"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Turn on memory"
@@ -50730,6 +51030,7 @@ msgstr "无标题"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
@@ -51289,6 +51590,7 @@ msgstr "使用身份验证器应用"
 msgid "Use the latest text"
 msgstr "使用最新文本"
 
+#: src/features/diagnostics/components/past-chart.tsx
 #: src/features/usage/components/usage-chart.tsx
 msgid "Use the left and right arrow keys to move through the columns."
 msgstr "用左右方向键在各柱之间移动。"
@@ -52901,6 +53203,10 @@ msgstr "用户从应用发送的内容，最新的在前"
 msgid "What was decided"
 msgstr "决定内容"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "What was running"
+msgstr "当时在运行的程序"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "what we store"
 msgstr "我们存储的内容"
@@ -53138,6 +53444,10 @@ msgstr "无法确认浏览器是否仍处于打开状态。"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "无法确认此验证是否仍然开放。"
+
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+msgid "Which chat slows this computer down, and when it was slow"
+msgstr "哪个对话拖慢了这台电脑，以及何时变慢"
 
 #: src/features/chat/thread/reply-file-link.tsx
 msgid "Which file?"

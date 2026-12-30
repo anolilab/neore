@@ -64,6 +64,10 @@ msgstr "„{0}“ wird endgültig gelöscht."
 msgid "\"{0}\" will start once its dependencies are done"
 msgstr "\"{0}\" startet, sobald seine Abhängigkeiten erledigt sind"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "“{cause}” used the most."
+msgstr "„{cause}“ hat am meisten verbraucht."
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" cannot be attached: this file type is not supported."
 msgstr "„{fileName}“ kann nicht angehängt werden: Dieser Dateityp wird nicht unterstützt."
@@ -111,6 +115,14 @@ msgstr "„{name}“ hat mehr als {limit} Dateimuster. Entferne einige oder vers
 #: src/features/projects/components/project-rule-files.tsx
 msgid "\"{name}\" is longer than {limit} characters. Shorten it or split it into several files."
 msgstr "„{name}“ ist länger als {limit} Zeichen. Kürze die Datei oder teile sie auf mehrere Dateien auf."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "“{name}” uses the most: {amount} of {total}."
+msgstr "„{name}“ verbraucht am meisten: {amount} von {total}."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "“{name}” uses the most."
+msgstr "„{name}“ verbraucht am meisten."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" and {moreCount} more rejected"
@@ -177,6 +189,10 @@ msgstr "(erwartet)"
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 msgid "(filtered from {allRows})"
 msgstr "(gefiltert aus {allRows})"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "(left over)"
+msgstr "(übrig geblieben)"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(link not followed: this repository holds more links than one search follows)"
@@ -1114,6 +1130,14 @@ msgstr "{address}/gruppe/name"
 msgid "{agent} has a question"
 msgstr "{agent} hat eine Frage"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "{agent}, idle"
+msgstr "{agent}, inaktiv"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "{agent}, working"
+msgstr "{agent}, arbeitet"
+
 #: src/features/chat/thread/own-turn-divider.tsx
 msgid "{agentLabel} continued on its own"
 msgstr "{agentLabel} hat von selbst weitergemacht"
@@ -1388,6 +1412,10 @@ msgstr "{count, plural, one {# von {maxReferenceImages} Referenz angehängt} oth
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
 msgstr "{count, plural, one {# laufender Befehl wird beendet.} other {# laufende Befehle werden beendet.}}"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "{count, plural, one {# slow time} other {# slow times}}"
+msgstr "{count, plural, one {# langsame Phase} other {# langsame Phasen}}"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, one {# Steuerhinweis – die Antwort liest ihn bei ihrem nächsten Schritt} other {# Steuerhinweise – die Antwort liest sie bei ihrem nächsten Schritt}}"
@@ -1459,6 +1487,14 @@ msgstr "{date}: {replies}, {cost}"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{date}: no replies"
 msgstr "{date}: keine Antworten"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to {end}"
+msgstr "{day}, {start} bis {end}"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to now"
+msgstr "{day}, {start} bis jetzt"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "{days} days"
@@ -2270,6 +2306,10 @@ msgstr "{pool} (einer nach dem anderen)"
 msgid "{prefixed}, selected"
 msgstr "{prefixed}, ausgewählt"
 
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "{program}, {count, plural, one {# time} other {# times}}"
+msgstr "{program}, {count, plural, one {#-mal} other {#-mal}}"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "{project}: {spendShare} of spend"
 msgstr "{project}: {spendShare} der Ausgaben"
@@ -2421,6 +2461,10 @@ msgstr "{serverName} ({0}) bittet dich, dich bei {trustHosts} anzumelden – das
 #: src/features/chat/thread/use-connector-sign-in.tsx
 msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
 msgstr "{serverName} braucht einen eigenen OAuth-Client. Melde dich aus dieser Liste an, um einen einzurichten."
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "{share}, slow"
+msgstr "{share}, langsam"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
@@ -2792,6 +2836,7 @@ msgstr "1 Tag"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "1 hour"
 msgstr "1 Stunde"
 
@@ -2991,6 +3036,7 @@ msgstr "52-Wochen-Spanne"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "7 days"
 msgstr "7 Tage"
 
@@ -3137,6 +3183,10 @@ msgstr "Eine Chat-Antwort ist fertig"
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "A chat that is no longer available"
 msgstr "Ein Chat, der nicht mehr verfügbar ist"
+
+#: src/features/diagnostics/components/chat-name.tsx
+msgid "A chat that is no longer here"
+msgstr "Ein Chat, den es nicht mehr gibt"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
@@ -6191,6 +6241,10 @@ msgstr "App Secret von derselben Seite"
 msgid "App Secret from your Meta app's App settings > Basic, used to verify X-Hub-Signature-256"
 msgstr "App Secret aus \"App settings > Basic\" deiner Meta-App, wird zur Prüfung von X-Hub-Signature-256 verwendet"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "App window, helpers and terminals"
+msgstr "App-Fenster, Hilfsprogramme und Terminals"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/account/account-settings.tsx
@@ -8117,6 +8171,10 @@ msgstr "Browser-Fehler"
 msgid "browser extension"
 msgstr "Browsererweiterung"
 
+#: src/features/diagnostics/lib/programs.ts
+msgid "Browser for tests"
+msgstr "Browser für Tests"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Browser notes"
 msgstr "Browser-Hinweise"
@@ -9075,6 +9133,7 @@ msgstr "Chat"
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
@@ -9332,6 +9391,7 @@ msgstr "chatgpt"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Chats"
 msgstr "Chats"
@@ -10609,6 +10669,10 @@ msgstr "Befehl"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Command is required"
 msgstr "Befehl ist erforderlich"
+
+#: src/features/diagnostics/lib/programs.ts
+msgid "Command line"
+msgstr "Befehlszeile"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Command must be {SKILL_SLUG_MAX} characters or less"
@@ -12142,6 +12206,10 @@ msgstr "Öffentlichen Link kopieren"
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Copy reasoning"
 msgstr "Begründung kopieren"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "Copy report"
+msgstr "Bericht kopieren"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Copy selected"
@@ -15160,6 +15228,11 @@ msgstr "Gerät entfernt"
 msgid "Devices"
 msgstr "Geräte"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Diagnostics"
+msgstr "Diagnose"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Diagnostics copied"
 msgstr "Diagnose kopiert"
@@ -15340,6 +15413,14 @@ msgstr "Discord Bot Token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Discord Public Key"
 msgstr "Discord Public Key"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Disk read"
+msgstr "Vom Datenträger gelesen"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Disk written"
+msgstr "Auf Datenträger geschrieben"
 
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
 #: src/features/changelog/components/changelog-card.tsx
@@ -20259,6 +20340,10 @@ msgstr "Frankreich"
 msgid "Free"
 msgstr "Kostenlos"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Free {unused}"
+msgstr "Frei {unused}"
+
 #: src/features/prompts/components/prompt-list.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Free accounts are limited to 3 prompts. Upgrade to Pro for unlimited prompts."
@@ -21997,6 +22082,8 @@ msgstr "Hindi"
 msgid "Hindi (India)"
 msgstr "Hindi (Indien)"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 #: src/features/workflow/components/version-history.tsx
 msgid "History"
 msgstr "Verlauf"
@@ -24953,6 +25040,10 @@ msgstr "ausgelassen: Das Dateimuster sieht wie ein Geheimnis aus"
 msgid "left out: too large to send"
 msgstr "ausgelassen: zu groß zum Senden"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Left over from ended chats"
+msgstr "Übrig aus beendeten Chats"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "Von links nach rechts (LTR)"
@@ -25916,6 +26007,7 @@ msgstr "Wird geladen..."
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
@@ -26008,6 +26100,7 @@ msgstr "Gesperrt"
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -26861,7 +26954,13 @@ msgstr "Ich"
 msgid "Measure more shards"
 msgstr "Weitere Shards messen"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Measured once a minute while an agent runs. Kept on this computer for 7 days."
+msgstr "Wird einmal pro Minute gemessen, solange ein Agent läuft. Bleibt 7 Tage auf diesem Computer."
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
+#: src/features/diagnostics/components/copy-report.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 msgid "Measuring…"
 msgstr "Wird gemessen…"
 
@@ -27128,12 +27227,24 @@ msgstr "Verwendete Erinnerungen (2)"
 msgid "Memories used for this reply ({0})"
 msgstr "Für diese Antwort verwendete Erinnerungen ({0})"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "memory"
+msgstr "arbeitsspeicher"
+
 #: src/features/marketing/data/tutorials.ts
 #: src/features/marketing/use-cases/use-case-data.ts
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Memory"
 msgstr "Erinnerungen"
+
+#: src/features/diagnostics/components/process-details.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+#: src/features/diagnostics/components/usage-table.tsx
+msgctxt "computer"
+msgid "Memory"
+msgstr "Arbeitsspeicher"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Memory — what the agent keeps across chats"
@@ -27171,6 +27282,11 @@ msgstr "Erinnerungsimport gestoppt"
 msgid "Memory in Neore: the agent keeps useful facts about you across chats, you can review and edit them in settings, and it is off until you turn it on."
 msgstr "Erinnerung in Neore: Der Agent behält nützliche Fakten über dich chatübergreifend, du kannst sie in den Einstellungen prüfen und bearbeiten, und sie ist aus, bis du sie einschaltest."
 
+#: src/features/diagnostics/components/slow-text.ts
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Memory is almost full"
+msgstr "Der Arbeitsspeicher ist fast voll"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Memory is off until you turn it on. Temporary chats and locked chats are never mined for memories."
 msgstr "Erinnerung ist aus, bis du sie einschaltest. Temporäre und gesperrte Chats werden nie nach Erinnerungen durchsucht."
@@ -27190,6 +27306,15 @@ msgstr "Erinnerung, die der Agent chatübergreifend behält"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Memory type"
 msgstr "Art der Erinnerung"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "Memory was almost full for {duration}"
+msgstr "Der Arbeitsspeicher war {duration} lang fast voll"
+
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Memory: Neore and its agents {ours}, other apps {theirs}, free {unused}"
+msgstr "Arbeitsspeicher: Neore und seine Agenten {ours}, andere Apps {theirs}, frei {unused}"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Memory. A new preference is saved as a memory, then a later question uses two saved memories, which are listed as memories used."
@@ -28405,6 +28530,7 @@ msgstr "Name"
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/project-update-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/organization-security/components/domains-card.tsx
@@ -28660,6 +28786,14 @@ msgstr "Neore-Agent"
 msgid "Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
 msgstr "Neore schreibt auch Dokumente und erstellt Folien, Tabellen und Musik. <0>Alle Werkzeuge ansehen</0>"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore and its agents {ours}"
+msgstr "Neore und seine Agenten {ours}"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore and its agents use {used} of {total}."
+msgstr "Neore und seine Agenten verbrauchen {used} von {total}."
+
 #: src/routes/(public)/developers/index.tsx
 msgid "Neore API for your own code"
 msgstr "Die Neore-API für deinen eigenen Code"
@@ -28696,6 +28830,14 @@ msgstr "Neore Chat Tutorials"
 msgid "Neore could not open it"
 msgstr "Neore konnte es nicht öffnen"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Neore could not read the history of this computer."
+msgstr "Neore konnte den Verlauf dieses Computers nicht lesen."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore could not read what the programs on this computer use."
+msgstr "Neore konnte nicht lesen, was die Programme auf diesem Computer verbrauchen."
+
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Neore forgets the token, and Develop no longer reads {removingAddress}. The token stays valid there until you revoke it on the server."
 msgstr "Neore vergisst das Token, und Develop liest {removingAddress} nicht mehr. Das Token bleibt dort gültig, bis du es auf dem Server widerrufst."
@@ -28720,6 +28862,10 @@ msgstr "Neore vergisst das Token, und Develop liest {removingAddress} nicht mehr
 #~ msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral), and more via OpenRouter. New providers are added regularly."
 #~ msgstr "Neore Gateway unterstützt OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral) und weitere über OpenRouter. Neue Anbieter kommen regelmäßig hinzu."
 
+#: src/features/diagnostics/lib/programs.ts
+msgid "Neore helper"
+msgstr "Neore-Hilfsprogramm"
+
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Neore in your own code"
@@ -28736,6 +28882,11 @@ msgstr "Neore ist auf diesem Gerät installiert."
 #: src/features/marketing/landing-chat/made-by.tsx
 msgid "Neore is made by Anolilab in Regensburg, Germany. You can <0>read its source code</0> on GitHub."
 msgstr "Neore wird von Anolilab in Regensburg entwickelt. Den <0>Quellcode</0> kannst du auf GitHub lesen."
+
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Neore itself"
+msgstr "Neore selbst"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
@@ -29451,6 +29602,14 @@ msgstr "An diesem Issue hat noch kein Chat gearbeitet."
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Kein Chat-Modell wäre nutzbar: Keine ID auf den Listen ist ein Chat-Modell eines erlaubten Anbieters, Mitglieder könnten also nicht chatten."
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "No chat used enough to be the cause."
+msgstr "Kein Chat hat genug verbraucht, um die Ursache zu sein."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "No chat uses enough to be the cause."
+msgstr "Kein Chat verbraucht genug, um die Ursache zu sein."
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #~ msgid "No chats found for"
 #~ msgstr "Keine Chats gefunden für"
@@ -29508,6 +29667,10 @@ msgstr "Auf deinen Computern, die online sind, ist kein Coding-Agent freigegeben
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "No coding agent run yet."
 msgstr "Noch kein Durchlauf des Coding-Agents."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "No coding agent runs on this computer now."
+msgstr "Auf diesem Computer läuft gerade kein Coding-Agent."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "No columns found."
@@ -30197,6 +30360,10 @@ msgstr "Keine Folien gefunden"
 msgid "No slides found in this presentation."
 msgstr "In dieser Präsentation wurden keine Folien gefunden."
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "No slow time"
+msgstr "Keine langsame Phase"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "No sorting applied"
 msgstr "Keine Sortierung angewendet"
@@ -30616,6 +30783,10 @@ msgstr "Nicht verwaltet"
 msgid "not measured"
 msgstr "nicht gemessen"
 
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Not measured"
+msgstr "Nicht gemessen"
+
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "Not merged"
@@ -30787,6 +30958,10 @@ msgstr "In dieser Sammlung ist nichts zurückgestellt."
 msgid "Nothing is deleted. You can undo each of these in the sidebar."
 msgstr "Es wird nichts gelöscht. Du kannst jede Änderung in der Seitenleiste rückgängig machen."
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Nothing is kept on this computer"
+msgstr "Auf diesem Computer wird nichts aufbewahrt"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "An dieser Adresse lauscht nichts. Starte Ollama oder den Server von LM Studio, prüfe den Port und stell sicher, dass die URL auf /v1 endet."
@@ -30806,6 +30981,10 @@ msgstr "Nichts wartet auf dich."
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "Nothing left to remember."
 msgstr "Nichts mehr zu merken."
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Nothing measured in this time"
+msgstr "In dieser Zeit wurde nichts gemessen"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
@@ -30906,6 +31085,7 @@ msgstr "Neuartige diffusionsbasierte Sprachmodell-Architektur"
 msgid "now"
 msgstr "jetzt"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
 #: src/features/marketing/landing-chat/when-control.tsx
 msgid "Now"
 msgstr "Jetzt"
@@ -31727,6 +31907,7 @@ msgid "Open current URL"
 msgstr "Aktuelle URL öffnen"
 
 #: src/features/devices/components/open-device-settings.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "Open device settings"
 msgstr "Geräteeinstellungen öffnen"
 
@@ -32667,6 +32848,18 @@ msgstr "Ursprünglicher System-Prompt"
 msgid "Other"
 msgstr "Sonstiges"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Other apps {theirs}"
+msgstr "Andere Apps {theirs}"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Other apps use more than Neore."
+msgstr "Andere Apps verbrauchen mehr als Neore."
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Other apps used more than Neore."
+msgstr "Andere Apps haben mehr verbraucht als Neore."
+
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
 msgid "Other clients (JSON)"
 msgstr "Andere Clients (JSON)"
@@ -33434,6 +33627,7 @@ msgstr "Leistung vergleichbar mit Mistral Small 24B"
 msgid "Performance Reviewer"
 msgstr "Performance-Prüfer"
 
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -34597,6 +34791,10 @@ msgstr "Eine Textdatei mit KI verarbeiten, um Kernpunkte zu extrahieren, und dan
 msgid "Process each message independently with only the system prompt and current input. No chat history context."
 msgstr "Jede Nachricht unabhängig verarbeiten, nur mit dem System-Prompt und der aktuellen Eingabe. Ohne Kontext aus dem Chatverlauf."
 
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Process ID"
+msgstr "Prozess-ID"
+
 #: src/features/workflow/templates/index.ts
 msgid "Process text through an AI language model"
 msgstr "Text mit einem KI-Sprachmodell verarbeiten"
@@ -34618,6 +34816,22 @@ msgstr "Spracheingabe wird verarbeitet"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Processing..."
 msgstr "Wird verarbeitet..."
+
+#: src/features/diagnostics/components/process-details.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+#: src/features/diagnostics/components/usage-table.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Processor"
+msgstr "Prozessor"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Processor or memory in use, whichever was higher"
+msgstr "Prozessor oder Arbeitsspeicher in Benutzung, je nachdem, was höher war"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Processor or memory, whichever was higher"
+msgstr "Prozessor oder Arbeitsspeicher, je nachdem, was höher war"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Produces a standard Role / Profile / Skills / Rules / Workflows scaffold."
@@ -34727,6 +34941,26 @@ msgstr "Profil"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Profile Information"
 msgstr "Profilinformationen"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Program"
+msgstr "Programm"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "programs"
+msgstr "Programme"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Programs and what started them"
+msgstr "Programme und was sie gestartet hat"
+
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "Programs of {name}"
+msgstr "Programme von {name}"
+
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "Programs that have ended"
+msgstr "Beendete Programme"
 
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Progress"
@@ -35894,6 +36128,10 @@ msgstr "Letzte Chats"
 msgid "Recent messages"
 msgstr "Letzte Nachrichten"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Recent problems"
+msgstr "Letzte Probleme"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Recent Registrations"
 msgstr "Neueste Registrierungen"
@@ -36934,6 +37172,10 @@ msgstr "Antwortet"
 #: src/features/chat/thread/composer-tray.tsx
 msgid "Replying. Open the message box"
 msgstr "Antwortet. Eingabefeld öffnen"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "Report copied. It holds no chat titles and no paths."
+msgstr "Bericht kopiert. Er enthält keine Chat-Titel und keine Pfade."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Repos, issues, PRs, and code search"
@@ -37984,6 +38226,7 @@ msgid "Run your workflow to see execution history here."
 msgstr "Führe deinen Workflow aus, um hier den Ausführungsverlauf zu sehen."
 
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/evals/components/run-status.tsx
 #: src/features/home/components/home-page.tsx
@@ -39143,6 +39386,14 @@ msgstr "Zu den Downloads"
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "See what fits in a day"
 msgstr "Sieh, was in einen Tag passt"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "See what happened"
+msgstr "Ansehen, was los war"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "See what happened: {title}, {when}"
+msgstr "Ansehen, was los war: {title}, {when}"
 
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
@@ -41326,6 +41577,14 @@ msgstr "Slowenisch"
 msgid "Slovenian (Slovenia)"
 msgstr "Slowenisch (Slowenien)"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "slow"
+msgstr "langsam"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Slow"
+msgstr "Langsam"
+
 #: src/lib/model-descriptions.ts
 msgid "Slow cinematic model with realistic textures"
 msgstr "Langsames cineastisches Modell mit realistischen Texturen"
@@ -41661,6 +41920,7 @@ msgid "Sort asc"
 msgstr "Aufsteigend sortieren"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/prompts/components/prompt-list.tsx
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Sort by"
@@ -43982,6 +44242,10 @@ msgstr "Teams, die Googles neuestes Flaggschiff mit fortschrittlichem Reasoning 
 msgid "Teams who want Z.AI's latest GLM capabilities with improved reasoning"
 msgstr "Teams, die die neuesten GLM-Fähigkeiten von Z.AI mit verbessertem Reasoning wollen"
 
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Technical details"
+msgstr "Technische Details"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "telegram"
 msgstr "telegram"
@@ -45186,6 +45450,10 @@ msgstr "Der Chat wurde geforkt."
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "Der Chat ist nicht mehr angeheftet. Du kannst ihn in der Liste wieder anheften."
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "The chat's agent has ended, and these still run"
+msgstr "Der Agent des Chats ist beendet, und diese laufen noch"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "The chat's owner did not add your message to their reply, so it was not sent."
 msgstr "Der Besitzer des Chats hat deine Nachricht nicht in seine Antwort übernommen, daher wurde sie nicht gesendet."
@@ -45789,6 +46057,10 @@ msgstr "Der Leitfaden hat diese Dateien nicht eingeordnet. Sie sind aufgelistet,
 msgid "The hardest reasoning and long-running agent work, where Anthropic's most capable model pays off"
 msgstr "Das schwierigste Reasoning und lang laufende Agentenarbeit, bei denen sich Anthropics leistungsfähigstes Modell auszahlt"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "The heaviest programs were {list}."
+msgstr "Am meisten verbraucht haben diese Programme: {list}."
+
 #: src/features/marketing/data/models-data.ts
 msgid "The highest-quality AI video model available"
 msgstr "Das hochwertigste verfügbare KI-Videomodell"
@@ -46381,9 +46653,18 @@ msgstr ""
 msgid "The previous secret is still accepted until {0}."
 msgstr "Das vorherige Secret wird noch bis {0} akzeptiert."
 
+#: src/features/diagnostics/components/slow-text.ts
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "The processor is busy"
+msgstr "Der Prozessor ist stark ausgelastet"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
 msgstr "Der Prozessor dieses Computers ist seit einiger Zeit stark ausgelastet. Agentenläufe können langsam sein."
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "The processor was busy for {duration}"
+msgstr "Der Prozessor war {duration} lang stark ausgelastet"
 
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The project no longer takes this suggestion."
@@ -46539,6 +46820,10 @@ msgstr "Die Antwort läuft noch. Versuche es erneut, wenn sie fertig ist."
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "Die Antwort wurde gestoppt, der Stopp hat den Computer aber nicht erreicht, daher läuft der Agent womöglich noch. Sende als Nächstes, sobald er gestoppt ist."
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "The report could not be copied"
+msgstr "Der Bericht konnte nicht kopiert werden"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository could not be read."
@@ -47912,6 +48197,10 @@ msgstr "Dieser Computer teilt deine Skills und Regeldateien nicht mit seinen Age
 msgid "This computer has no settings file for the agents you picked."
 msgstr "Dieser Computer hat keine Einstellungsdatei für die gewählten Agenten."
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This computer has room to spare"
+msgstr "Dieser Computer hat noch Reserven"
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."
 msgstr "Dieser Computer ist beschäftigt. Versuche es gleich noch einmal."
@@ -47973,6 +48262,10 @@ msgstr "Dieser Computer darf nur in einigen Projekten genutzt werden. Wähle das
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer may only work on other projects, so its agent is told nothing here."
 msgstr "Dieser Computer darf nur an anderen Projekten arbeiten, deshalb wird seinem Agenten hier nichts mitgeteilt."
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "This computer measures once a minute while a coding agent runs."
+msgstr "Dieser Computer misst einmal pro Minute, solange ein Coding-Agent läuft."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -49187,6 +49480,7 @@ msgstr "heute"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/usage/components/limits-window.tsx
 msgid "Today"
@@ -49924,6 +50218,8 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-list.tsx
@@ -50073,6 +50369,10 @@ msgstr "Schalten Sie den Computer des Bots aus, um zuerst zu prüfen: Text von e
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
 msgstr "Einschalten"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Turn on “Keep 7 days of what the coding agents use” in the device settings to see later when this computer was slow, and why."
+msgstr "Schalte in den Geräteeinstellungen „Keep 7 days of what the coding agents use“ ein, um später zu sehen, wann und warum dieser Computer langsam war."
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Turn on memory"
@@ -50730,6 +51030,7 @@ msgstr "Unbenannt"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
@@ -51289,6 +51590,7 @@ msgstr "Authentifikator-App verwenden"
 msgid "Use the latest text"
 msgstr "Neuesten Text verwenden"
 
+#: src/features/diagnostics/components/past-chart.tsx
 #: src/features/usage/components/usage-chart.tsx
 msgid "Use the left and right arrow keys to move through the columns."
 msgstr "Mit den Pfeiltasten nach links und rechts wechselst du zwischen den Säulen."
@@ -52901,6 +53203,10 @@ msgstr "Was Benutzer aus der App gesendet haben, neueste zuerst"
 msgid "What was decided"
 msgstr "Was entschieden wurde"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "What was running"
+msgstr "Was lief"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "what we store"
 msgstr "was wir speichern"
@@ -53138,6 +53444,10 @@ msgstr "Ob der Browser noch geöffnet ist, konnte nicht geprüft werden."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "Ob diese Prüfung noch offen ist, konnte nicht geprüft werden."
+
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+msgid "Which chat slows this computer down, and when it was slow"
+msgstr "Welcher Chat diesen Computer bremst und wann er langsam war"
 
 #: src/features/chat/thread/reply-file-link.tsx
 msgid "Which file?"

@@ -18,6 +18,7 @@ import {
     LockIcon,
     PlugIcon,
     PlugsIcon,
+    PulseIcon,
     RobotIcon,
     ShareNetworkIcon,
     ShieldCheckIcon,
@@ -46,6 +47,7 @@ export const SETTINGS_TABS = [
     "chat-bots",
     "chat-triggers",
     "chat-devices",
+    "chat-diagnostics",
     "chat-usage",
     "connectors",
     "connectors-messenger",
@@ -66,7 +68,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const isSettingsTab = (value: unknown): value is SettingsTab => (SETTINGS_TABS as ReadonlyArray<unknown>).includes(value);
 
 /** What the signed-in session must offer for a tab to be listed. */
-export type SettingsNavCondition = "activeOrganization" | "apiKey" | "organization";
+export type SettingsNavCondition = "activeOrganization" | "apiKey" | "diagnostics" | "organization";
 
 export type SettingsNavFlags = Record<SettingsNavCondition, boolean>;
 
@@ -120,6 +122,7 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
             { icon: UsersIcon, label: msg`Sub-agent roles`, requiresAuth: true, tab: "chat-sub-agent-roles" },
             { icon: KeyIcon, label: msg`API Keys`, requiresAuth: true, tab: "chat-api-keys" },
             { icon: LaptopIcon, label: msg`Devices`, requiresAuth: true, tab: "chat-devices" },
+            { icon: PulseIcon, label: msg`Diagnostics`, requiresAuth: true, tab: "chat-diagnostics", when: "diagnostics" },
             { icon: ChartBarIcon, label: msg`Usage`, requiresAuth: true, tab: "chat-usage" },
         ],
         label: msg`Chat`,

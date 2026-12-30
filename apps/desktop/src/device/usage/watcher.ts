@@ -42,7 +42,14 @@ const HALF_A_HEARTBEAT_MS = 15_000;
 const WRITE_EVERY_MS = 10 * 60_000;
 const HEAVIEST_PROGRAMS = 3;
 
-interface Reading {
+/** How long a page is taken to be open after it last asked. */
+const WATCHED_FOR_MS = 15_000;
+/** The pace of a page when there is no other. */
+const LOOK_MS = 2000;
+/** Between the two readings that a first answer needs. */
+const FIRST_LOOK_MS = 1100;
+
+export interface Reading {
     at: number;
     /** By session: {@link LiveSession.commandsEnded}. */
     commandsEnded: Map<string, number>;
@@ -52,8 +59,14 @@ interface Reading {
     table: Map<string, ProcessUsage>;
 }
 
+export interface Compared {
+    before: Reading;
+    reading: Reading;
+    span: UsageSpan;
+}
+
 /** Those within a Linux scope are in the figures of its root. */
-const isCounted = ({ within }: ProcessUsage): boolean => within === undefined;
+export const isCounted = ({ within }: ProcessUsage): boolean => within === undefined;
 
 /** What each program of ours used by itself since `before`. */
 const programsOf = (before: Reading, reading: Reading, available: number): ProgramShare[] => {
@@ -152,6 +165,11 @@ export class UsageWatcher {
 
     #last: Reading | undefined;
 
+    /** The newest span with the readings it lies between, for a page. */
+    #latest: Compared | undefined;
+
+    #lookedAt: ReturnType<typeof setTimeout> | undefined;
+
     readonly #options: UsageWatcherOptions;
 
     /** Counts up when what is measured is thrown away, so that a reading under way is too. */
@@ -191,6 +209,42 @@ export class UsageWatcher {
         }
     }
 
+    /**
+     * The newest figures, for a page that asks again while it can be seen: measuring stays fast until {@link WATCHED_FOR_MS} after the last
+     * ask. Throws when the system cannot be read.
+     */
+    public async look(): Promise<Compared> {
+        clearTimeout(this.#lookedAt);
+        this.#lookedAt = setTimeout(() => {
+            this.setWatched(false);
+        }, WATCHED_FOR_MS);
+        this.#lookedAt.unref();
+
+        if (!this.#isWatched) {
+            this.setWatched(true);
+        }
+
+        // Behind a locked screen nothing has a pace, and whoever asks is answered all the same.
+        const { everyMs = LOOK_MS } = this.#pace();
+
+        if (!this.#isFresh(everyMs)) {
+            await this.#take(everyMs);
+        }
+
+        if (!this.#isFresh(everyMs) && !this.#hasFailed) {
+            await new Promise((resolve) => {
+                setTimeout(resolve, FIRST_LOOK_MS);
+            });
+            await this.#take(everyMs);
+        }
+
+        if (this.#latest === undefined || this.#hasFailed) {
+            throw new Error("what the programs use could not be read");
+        }
+
+        return this.#latest;
+    }
+
     /** A page that shows the figures can be seen, or no longer. */
     public setWatched(isWatched: boolean): void {
         this.#isWatched = isWatched;
@@ -222,6 +276,7 @@ export class UsageWatcher {
     public forget(): void {
         this.#run += 1;
         this.#last = undefined;
+        this.#latest = undefined;
         this.#kept = this.#fresh();
         this.#schedule();
         this.#delete();
@@ -230,6 +285,7 @@ export class UsageWatcher {
     /** The app quits, where nothing can be awaited. */
     public close(): void {
         clearTimeout(this.#timer);
+        clearTimeout(this.#lookedAt);
 
         // A reading or a write that is still to come is not waited for.
         this.#run += 1;
@@ -292,8 +348,16 @@ export class UsageWatcher {
         return age >= 0 && age < ms;
     }
 
+    /** Whether the newest span ended no longer ago than two of the pace's steps, and is no longer than one of them. */
+    #isFresh(everyMs: number): boolean {
+        const { before, reading } = this.#latest ?? {};
+
+        return before !== undefined && reading !== undefined && this.#isWithin(2 * everyMs) && reading === this.#last && reading.at - before.at <= 2 * everyMs;
+    }
+
     #pace(): ReturnType<typeof paceOf> {
-        if (!this.#isOn || this.#options.read === undefined) {
+        // With the week switched off there are still the figures of now, for a page that shows them.
+        if (this.#options.read === undefined || !(this.#isOn || this.#isWatched)) {
             return { everyMs: undefined, hasTimer: false };
         }
 
@@ -371,7 +435,8 @@ export class UsageWatcher {
         const run = this.#run;
         const { history, owners } = this.#keep();
         const sessions = readSessions();
-        const table = await read(...owners.request(sessions));
+        const [roots, known, groups] = owners.request(sessions);
+        const table = await read(roots, known, groups, this.#isWatched);
 
         if (run !== this.#run) {
             return;
@@ -400,6 +465,13 @@ export class UsageWatcher {
 
         const available = (elapsed / 1000) * this.#options.cores;
         const span = spanOf(this.#options.appPid, before, reading, available);
+
+        this.#latest = { before, reading, span };
+
+        if (!this.#isOn) {
+            return;
+        }
+
         const { highCpu, lowMemory } = this.#options.warnings();
         const short = new Map<SlowKind, SlowTime["worst"]>();
 
@@ -441,6 +513,10 @@ export class UsageWatcher {
     }
 
     #write(): void {
+        if (!this.#isOn) {
+            return;
+        }
+
         this.#writtenAt = this.#options.now();
 
         const run = this.#run;

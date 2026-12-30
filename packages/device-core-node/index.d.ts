@@ -576,7 +576,7 @@ export interface ProcessIdentity {
  * now, and on macOS of the members of the process groups in `groups`. On Linux the row of an agent in a scope of its own has the
  * figures of the whole scope, and those with `within` are not to be added to it.
  */
-export declare function processUsage(roots: Array<number>, known: Array<ProcessIdentity>, groups: Array<number>): Promise<Array<ProcessUsage>>
+export declare function processUsage(roots: Array<number>, known: Array<ProcessIdentity>, groups: Array<number>, disk?: boolean | undefined | null): Promise<Array<ProcessUsage>>
 
 /**
  * What one process uses (`device_core::usage`), times in seconds and memory in KiB. The three figures are missing where the system
@@ -597,6 +597,9 @@ export interface ProcessUsage {
   cpu?: number
   reaped?: number
   memoryKb?: number
+  /** Bytes read from and written to disks since its start, where the system tells. */
+  diskRead?: number
+  diskWritten?: number
 }
 
 /**

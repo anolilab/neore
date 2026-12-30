@@ -9,7 +9,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::{Figures, Identity, Request, Usage};
+use super::{Disk, Figures, Identity, Request, Usage};
 
 /// The names of the scopes the desktop starts its agents in (`apps/desktop/src/acp/agent-scope.ts`).
 const SCOPE_PREFIX: &str = "neore-agent-";
@@ -120,7 +120,18 @@ impl Process {
         Some(resident.saturating_sub(shared) * units().1 / 1024)
     }
 
-    fn usage(&self, buffer: &mut Buffer) -> Option<Usage> {
+    /// What really reached a disk or came from one. Only the person's own processes tell.
+    fn disk(&self, buffer: &mut Buffer) -> Option<Disk> {
+        let file = open(Some(&self.folder), c"io", libc::O_RDONLY)?;
+        let io = std::str::from_utf8(read_into(&file, buffer)?).ok()?;
+
+        Some(Disk {
+            read: counter(io, "read_bytes:")?,
+            written: counter(io, "write_bytes:")?,
+        })
+    }
+
+    fn usage(&self, buffer: &mut Buffer, with_disk: bool) -> Option<Usage> {
         let stat = self.stat(buffer)?;
         Some(Usage {
             id: Identity {
@@ -135,6 +146,7 @@ impl Process {
                 cpu: stat.cpu,
                 reaped: Some(stat.reaped),
                 memory_kb,
+                disk: with_disk.then(|| self.disk(buffer)).flatten(),
             }),
         })
     }
@@ -204,6 +216,7 @@ fn group_figures(group: &Path) -> Option<Figures> {
         cpu: counter(&cpu, "usage_usec")? as f64 / 1e6,
         reaped: Some(0.0),
         memory_kb: counter(&memory, "anon")? / 1024,
+        disk: None,
     })
 }
 
@@ -212,6 +225,7 @@ fn read_scope(
     root: Usage,
     scope: &Path,
     whole: Figures,
+    with_disk: bool,
     buffer: &mut Buffer,
     seen: &mut HashSet<u32>,
     found: &mut Vec<Usage>,
@@ -223,7 +237,10 @@ fn read_scope(
     }
 
     found.push(Usage {
-        figures: Some(whole),
+        figures: Some(Figures {
+            disk: root.figures.and_then(|figures| figures.disk),
+            ..whole
+        }),
         ..root
     });
 
@@ -233,7 +250,9 @@ fn read_scope(
         .filter_map(|member| member.parse().ok())
     {
         if !seen.contains(&member) {
-            if let Some(row) = Process::open(member).and_then(|process| process.usage(buffer)) {
+            if let Some(row) =
+                Process::open(member).and_then(|process| process.usage(buffer, with_disk))
+            {
                 seen.insert(member);
                 found.push(Usage {
                     within: Some(pid),
@@ -252,10 +271,18 @@ pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
 
     for &root in request.roots {
         let whole = scope(root).and_then(|scope| Some((group_figures(&scope)?, scope)));
-        let row = Process::open(root).and_then(|process| process.usage(&mut buffer));
+        let row = Process::open(root).and_then(|process| process.usage(&mut buffer, request.disk));
 
         if let (Some((whole, scope)), Some(row)) = (whole, row) {
-            read_scope(row, &scope, whole, &mut buffer, &mut seen, &mut found);
+            read_scope(
+                row,
+                &scope,
+                whole,
+                request.disk,
+                &mut buffer,
+                &mut seen,
+                &mut found,
+            );
         } else {
             queue.push(root);
         }
@@ -285,7 +312,7 @@ pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
             continue;
         };
 
-        if let Some(row) = process.usage(&mut buffer) {
+        if let Some(row) = process.usage(&mut buffer, request.disk) {
             process.children(&mut buffer, &mut queue);
             found.push(row);
         }

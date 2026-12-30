@@ -163,6 +163,9 @@ pub struct ProcessUsage {
     pub cpu: Option<f64>,
     pub reaped: Option<f64>,
     pub memory_kb: Option<f64>,
+    /// Bytes read from and written to disks since its start, where the system tells.
+    pub disk_read: Option<f64>,
+    pub disk_written: Option<f64>,
 }
 
 /// One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
@@ -174,6 +177,7 @@ pub fn process_usage<'env>(
     roots: Vec<u32>,
     known: Vec<ProcessIdentity>,
     groups: Vec<u32>,
+    disk: Option<bool>,
 ) -> Result<PromiseRaw<'env, Vec<ProcessUsage>>> {
     blocking(env, move || {
         let known: Vec<Identity> = known
@@ -187,22 +191,29 @@ pub fn process_usage<'env>(
             roots: &roots,
             known: &known,
             groups: &groups,
+            disk: disk.unwrap_or(false),
         })
         .map_err(|error| error.to_string())?;
 
         Ok(rows
             .into_iter()
-            .map(|row| ProcessUsage {
-                pid: row.id.pid,
-                ppid: row.parent,
-                started: row.id.started as f64,
-                group: row.group,
-                serves_everyone: row.serves_everyone(),
-                within: row.within,
-                name: row.name,
-                cpu: row.figures.as_ref().map(|figures| figures.cpu),
-                reaped: row.figures.as_ref().and_then(|figures| figures.reaped),
-                memory_kb: row.figures.map(|figures| figures.memory_kb as f64),
+            .map(|row| {
+                let disk = row.figures.as_ref().and_then(|figures| figures.disk);
+
+                ProcessUsage {
+                    pid: row.id.pid,
+                    ppid: row.parent,
+                    started: row.id.started as f64,
+                    group: row.group,
+                    serves_everyone: row.serves_everyone(),
+                    within: row.within,
+                    name: row.name,
+                    cpu: row.figures.as_ref().map(|figures| figures.cpu),
+                    reaped: row.figures.as_ref().and_then(|figures| figures.reaped),
+                    memory_kb: row.figures.map(|figures| figures.memory_kb as f64),
+                    disk_read: disk.map(|disk| disk.read as f64),
+                    disk_written: disk.map(|disk| disk.written as f64),
+                }
             })
             .collect())
     })
