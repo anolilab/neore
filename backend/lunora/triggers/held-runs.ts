@@ -29,6 +29,8 @@ const RELEASE_SPACING_MS = 2000;
 
 const BACKLOG_FULL = `Skipped: paused, and ${String(MAX_HELD_RUNS_PER_TRIGGER)} runs were already waiting.`;
 
+const PAUSED = "Skipped: paused. A delivery for an agent on your computer is not kept.";
+
 /** The run log's own retention (`RUN_PROMPT_RETENTION_MS` in `functions.ts`). */
 const HELD_RUN_RETENTION_MS = 28 * 24 * 60 * 60 * 1000;
 
@@ -68,6 +70,15 @@ export const holdTriggerRun = internalMutation
         // A directory's closure is held by its own pause, which ends when the account opens again.
         if ((await accountClosure(ctx, trigger.userId)) === "suspension") {
             return "suspended" as const;
+        }
+
+        // What starts on the person's computer belongs to its moment: it is left out, and the sender can deliver it again.
+        if (trigger.computerAgent) {
+            const { recordFiltered } = await import("./functions");
+
+            await recordFiltered(ctx, triggerId, PAUSED, firing);
+
+            return await drop();
         }
 
         // The delivery as it arrived, before any cut; the replay claim tells two bodiless deliveries apart. The rendered prompt

@@ -1963,11 +1963,11 @@ describe("coding agents on a server", () => {
             const PAIR = ["claude", "0123456789abcdef"] as const;
             const nightly = { kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
 
-            const starts = async (id: string, plan: Promise<string> = new Promise(() => {})): Promise<void> => {
+            const starts = async (id: string, plan: Promise<string> = new Promise(() => {}), origin: object = nightly): Promise<void> => {
                 const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}` };
 
                 core.acpSpawnPlanAsync.mockReturnValue(plan);
-                core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: nightly, refusal: null, server: null }));
+                core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin, refusal: null, server: null }));
                 await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_start" }), signature: ACP_SIGNATURE });
             };
 
@@ -2050,6 +2050,21 @@ describe("coding agents on a server", () => {
                 core.originRefusal.mockReturnValue("unattended_late");
                 go(JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} }));
                 await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
+            });
+
+            it("takes one with text of others at a time, and the person's own beside it", async () => {
+                const plan = new Promise<string>(() => {});
+                const hook = { ...nightly, name: "Deploys", source: "webhook", switchId: "on-3" };
+                const answer = (): unknown => core.acpSign.mock.lastCall?.[2];
+
+                await starts("w1", plan, hook);
+                core.acpSign.mockClear();
+                await starts("w2", plan, hook);
+                expect(answer()).toBe("unattended_turns_full");
+
+                core.acpSign.mockClear();
+                await starts("r1", plan);
+                expect(answer()).not.toBe("unattended_turns_full");
             });
 
             it("is stopped in the sessions that are open too, in the folder and in its worktrees", async () => {

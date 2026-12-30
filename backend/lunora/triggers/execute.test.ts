@@ -1360,3 +1360,21 @@ describe("a run queued before its owner paused", () => {
         expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({ error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
     });
 });
+
+describe("a webhook that starts an agent on the person's computer", () => {
+    it("hands the delivery to that computer with its claim and its body, and runs no agent of ours", async () => {
+        const claim = { claimedAt: 1, key: "delivery-1", scope: "trigger-webhook" };
+
+        state.trigger = { ...state.trigger, botId: undefined, computerAgent: { agentKey: "claude" }, type: "webhook" };
+        await run({ claim, payload: '{"title":"x"}' });
+
+        expect(state.mutations.find(({ name }) => name === "createExecution")?.args).toMatchObject({ payload: '{"title":"x"}' });
+        expect(state.mutations.find(({ name }) => name === "startDelivery")?.args).toMatchObject({
+            claim,
+            executionId: "execution-1",
+            filterPayload: '{"title":"x"}',
+        });
+        expect(names()).not.toContain("admitTriggerRun");
+        expect(state.runs).toHaveLength(0);
+    });
+});

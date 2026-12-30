@@ -17,6 +17,7 @@ const LEFT_OUT: Readonly<Partial<Record<string, RunRefusal>>> = {
     unattended_day_full: "day_full",
     unattended_late: "late",
     unattended_off: "switch_off",
+    unattended_others_full: "day_full",
     unattended_turns_full: "busy",
 };
 

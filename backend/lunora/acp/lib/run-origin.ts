@@ -44,7 +44,13 @@ const loadTasks = async (): Promise<RunOwner> => {
     return roundOwner;
 };
 
-const SOURCES: Readonly<Record<RunSource, () => Promise<RunOwner>>> = { dependency: loadTasks, manual: loadTasks, schedule: loadTasks };
+const loadTriggers = async (): Promise<RunOwner> => {
+    const { deliveryOwner } = await import("../../triggers/computer");
+
+    return deliveryOwner;
+};
+
+const SOURCES: Readonly<Record<RunSource, () => Promise<RunOwner>>> = { dependency: loadTasks, manual: loadTasks, schedule: loadTasks, webhook: loadTriggers };
 
 const ownerOf = async (origin: PromptOrigin | undefined): Promise<RunOwner | undefined> =>
     origin?.kind === "unattended" && origin.source !== undefined ? await SOURCES[origin.source]() : undefined;

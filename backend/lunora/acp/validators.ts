@@ -241,8 +241,8 @@ export const vRunCounts = v.object({
 
 export type RunCounts = Infer<typeof vRunCounts>;
 
-/** What started a run nobody is there for (`RunSource` in `envelope.rs`, which knows more: a webhook, an event and a pull request watch start none yet). */
-export const vRunSource = v.union(v.literal("dependency"), v.literal("manual"), v.literal("schedule"));
+/** What started a run nobody is there for (`RunSource` in `envelope.rs`, which knows more: an event and a pull request watch start none yet). */
+export const vRunSource = v.union(v.literal("dependency"), v.literal("manual"), v.literal("schedule"), v.literal("webhook"));
 
 export type RunSource = Infer<typeof vRunSource>;
 
@@ -278,6 +278,7 @@ export const vOriginRefusal = v.union(
     v.literal("unattended_late"),
     v.literal("unattended_not_here"),
     v.literal("unattended_off"),
+    v.literal("unattended_others_full"),
     v.literal("unattended_turns_full"),
     v.literal("unattended_unanswered"),
 );

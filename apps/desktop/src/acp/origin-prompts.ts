@@ -14,6 +14,17 @@ export type OriginKind = "api_key" | "unattended";
 /** What started a run nobody is there for (`envelope.rs#RunSource`). */
 export type RunSource = "dependency" | "event" | "manual" | "pull_request" | "schedule" | "webhook";
 
+/**
+ * Those that bring text somebody else can have written (`RunSource::brings_others_text` in `envelope.rs`): the person switches them on apart, and the core lets no rule
+ * answer in one.
+ */
+const OTHERS_SOURCES: ReadonlySet<RunSource> = new Set(["event", "pull_request", "webhook"]);
+
+/** The most runs with such text that work or wait on this computer at once, of the three. The backend holds the same number (`acp/lib/run-facts.ts`, whose test reads this). */
+export const MAX_OTHERS_TURNS = 1;
+
+export const bringsOthersText = ({ source }: { source?: RunSource }): boolean => source !== undefined && OTHERS_SOURCES.has(source);
+
 /** What sent a prompt, as the person is told. */
 export interface OriginSender {
     kind: OriginKind;
@@ -68,6 +79,7 @@ export const ORIGIN_REFUSALS = [
     "unattended_late",
     "unattended_not_here",
     "unattended_off",
+    "unattended_others_full",
     "unattended_turns_full",
     "unattended_unanswered",
 ] as const;
@@ -217,7 +229,8 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
     unattended_day_full: () => "As many runs as may start on this computer within 24 hours have started, so this one was left out.",
     unattended_late: () => "The computer could not give the agent the message in time, so this run was left out.",
     unattended_not_here: () => "Agents on that machine cannot be started while nobody is there.",
-    unattended_off: ({ agentLabel }) => `“May be started without me” is switched off for ${agentLabel} in this folder, so the message was not sent.`,
+    unattended_off: ({ agentLabel }) => `“May be started without me”, or its part for webhooks, is switched off for ${agentLabel} in this folder, so the message was not sent.`,
+    unattended_others_full: () => "As many runs from webhooks as may start on this computer within 24 hours have started, so this one was left out.",
     unattended_turns_full: () => `At most ${String(ORIGINS.unattended.maxTurns)} runs nobody is there for work on one computer at once.`,
     unattended_unanswered: ({ agentLabel }) =>
         `${agentLabel} asked something and nobody answered for ${String(ANSWER_MINUTES)} minutes, so this run was stopped. What it did until then stays, and the chat can go on.`,

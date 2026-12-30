@@ -32,6 +32,9 @@ pub const LATE: &str = "unattended_late";
 /// [`runs::MAX_A_DAY`] left in the last 24 hours, or nobody can say how many did.
 pub const DAY_FULL: &str = "unattended_day_full";
 
+/// [`runs::MAX_OTHERS_A_DAY`] of those that bring what others wrote left in the last 24 hours.
+pub const OTHERS_FULL: &str = "unattended_others_full";
+
 /// Where a call that nobody typed is to run, as far as is known when it is judged.
 pub enum OriginPlace<'a> {
     /// A send names its session alone.
@@ -74,6 +77,8 @@ pub struct UnattendedUpdate {
     pub agent_name: Option<String>,
     /// All three as they are to be, for a switch that is on already; left out, they stay as they are.
     pub rules: Option<Rules>,
+    /// Whether what brings text of others may start it too, for a switch that is on already; left out, that stays as it is.
+    pub from_others: Option<bool>,
 }
 
 impl UnattendedUpdate {
@@ -99,12 +104,22 @@ impl UnattendedUpdate {
 
         let consent = consent.ok_or("that agent is not approved for that folder")?;
 
-        if let Some(rules) = self.rules {
-            // A yes to one rule is not a yes to being started.
-            if consent.starts_unattended.is_none() {
-                return Err("let the agent be started without you first".into());
-            }
+        // A yes to what stands under the switch is not a yes to being started.
+        if (self.rules.is_some() || self.from_others.is_some())
+            && consent.starts_unattended.is_none()
+        {
+            return Err("let the agent be started without you first".into());
+        }
 
+        if let Some(from_others) = self.from_others {
+            consent.starts_from_others = match (from_others, consent.starts_from_others.take()) {
+                (false, _) => None,
+                (true, Some(id)) => Some(id),
+                (true, None) => Some(crate::envelope::new_switch_id()?),
+            };
+        }
+
+        if let Some(rules) = self.rules {
             // A yes to it would promise what does not happen. One that is on already stays: it answers nothing.
             if let Some(reason) =
                 Unavailable::of(agent).refusal(rules.without(consent.unattended_rules))
@@ -142,6 +157,7 @@ fn agent_known(settings: &Settings, agent_key: &str, name: Option<&str>) -> Opti
 impl AcpConsent {
     /// Nothing starts the agent here without the person any more, and nothing is allowed in advance.
     pub(crate) fn end_unattended(&mut self) {
+        self.starts_from_others = None;
         self.starts_unattended = None;
         self.unattended_rules = Rules::default();
     }
@@ -168,17 +184,33 @@ pub(crate) fn reported(settings: &Settings) -> Vec<Value> {
         .iter()
         .filter_map(|consent| {
             let switch_id = consent.starts_unattended.as_ref()?;
-
-            Some(json!({
+            let mut entry = json!({
                 "agentKey": consent.agent_key, "folderId": consent.folder_id, "switchId": switch_id,
-            }))
+            });
+
+            if let Some(others) = &consent.starts_from_others {
+                entry["othersSwitchId"] = json!(others);
+            }
+
+            Some(entry)
         })
         .collect()
 }
 
 /// The approval whose switch the call was signed under, when it is still on and covers that place.
-fn approval(settings: &Settings, switch_id: &str, at: &OriginPlace) -> Option<AcpConsent> {
-    let is_on = |consent: &AcpConsent| consent.starts_unattended.as_deref() == Some(switch_id);
+fn approval(settings: &Settings, origin: &CallOrigin, at: &OriginPlace) -> Option<AcpConsent> {
+    let is_on = |consent: &AcpConsent| {
+        // Never without the first switch, whatever the file says.
+        let switch = consent.starts_unattended.as_ref().and_then(|own| {
+            if origin.brings_others_text() {
+                consent.starts_from_others.as_ref()
+            } else {
+                Some(own)
+            }
+        });
+
+        switch.is_some_and(|id| *id == origin.switch_id)
+    };
 
     match at {
         OriginPlace::Any => settings
@@ -256,7 +288,7 @@ impl DeviceState {
     ) -> Option<&'static str> {
         let clock = Clock::read();
 
-        if approval(settings, &origin.switch_id, at).is_none() {
+        if approval(settings, origin, at).is_none() {
             return Some(OFF);
         }
 
@@ -268,7 +300,8 @@ impl DeviceState {
             return Some(LATE);
         }
 
-        self.unattended_runs.refusal(clock)
+        self.unattended_runs
+            .refusal(origin.brings_others_text(), clock)
     }
 
     /// What the backend is told of a run as its turn ends: numbers alone, since the names of files stay here. `None` for one whose prompt never left.
@@ -304,8 +337,8 @@ impl DeviceState {
         native_session_id: &str,
     ) -> Result<(), String> {
         let settings = self.settings();
-        let approval = approval(&settings, &origin.switch_id, at)
-            .ok_or("the approval of its folder is gone")?;
+        let approval =
+            approval(&settings, origin, at).ok_or("the approval of its folder is gone")?;
         let pairing = settings.pairing.ok_or("this computer is not paired")?;
         let source = origin
             .source

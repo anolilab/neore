@@ -10,6 +10,16 @@ export const SWITCH_NAME = "May be started without me";
 export const AGENTS_PLACE = "Coding agents → Agents";
 export const FOLDERS_PLACE = "Coding agents → Folder features";
 
+/** The switch under it, for runs that bring text others wrote. */
+export const OTHERS_SWITCH_NAME = "Also by webhooks, with text others wrote";
+
+/** The most of the day's runs that may bring such text (`MAX_OTHERS_A_DAY` in `unattended/runs.rs`), and the most at once (`MAX_OTHERS_TURNS` in `origin-prompts.ts`). */
+export const MAX_OTHERS_RUNS_A_DAY = 8;
+export const MAX_OTHERS_TURNS = 1;
+
+/** Whether what starts a run brings text somebody else can have written (`RunSource::brings_others_text` in `envelope.rs`). No rule of the person's answers in such a run. */
+export const bringsOthersText = (source: string | undefined): boolean => source === "webhook";
+
 /** How long a run waits for a computer that is off, or has as many at work as it takes. */
 export const RUN_WAIT_MINUTES = 15;
 

@@ -28,6 +28,7 @@ import {
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_UNATTENDED_PROTOCOL,
+    MIN_WEBHOOK_RUN_PROTOCOL,
     MIN_USAGE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
@@ -131,6 +132,9 @@ export const isKeyStartCapable = (device: DeviceKind): boolean =>
 export const isUnattendedCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_UNATTENDED_PROTOCOL;
 
+/** Whether the computer takes one that brings what others wrote, and holds it apart: the desktop app itself, with a protocol that knows the second switch. Unreported is NOT capable. */
+export const isWebhookRunCapable = (device: DeviceKind): boolean => isUnattendedCapable(device) && (device.hostProtocol ?? 0) >= MIN_WEBHOOK_RUN_PROTOCOL;
+
 /** The id of the switch-on that lets API keys start agents on this computer, or undefined while it is off, there or by the web. */
 export const keySwitchOf = (device: Pick<Doc<"devices">, "keyStarts" | "keyStartsOffFor">): string | undefined =>
     device.keyStarts === device.keyStartsOffFor ? undefined : device.keyStarts;
@@ -144,6 +148,17 @@ export interface AgentPlace {
 /** The id of the switch-on that lets this agent be started in this folder while nobody is there, or undefined while it is off, there or by the web. */
 export const unattendedSwitchOf = (device: Pick<Doc<"devices">, "unattended" | "unattendedOffFor">, { agentKey, folderId }: AgentPlace): string | undefined => {
     const switchId = device.unattended?.find((entry) => entry.agentKey === agentKey && entry.folderId === folderId)?.switchId;
+
+    return switchId === undefined || device.unattendedOffFor?.includes(switchId) === true ? undefined : switchId;
+};
+
+/** The same of the switch under it, for runs that bring what others wrote. Never on without the first. */
+export const othersSwitchOf = (device: Pick<Doc<"devices">, "unattended" | "unattendedOffFor">, place: AgentPlace): string | undefined => {
+    if (unattendedSwitchOf(device, place) === undefined) {
+        return undefined;
+    }
+
+    const switchId = device.unattended?.find((entry) => entry.agentKey === place.agentKey && entry.folderId === place.folderId)?.othersSwitchId;
 
     return switchId === undefined || device.unattendedOffFor?.includes(switchId) === true ? undefined : switchId;
 };

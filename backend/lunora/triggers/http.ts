@@ -100,6 +100,7 @@ const MAX_SCHEDULED_ARGS_BYTES = 1024 * 1024 - 64 * 1024;
  */
 type WebhookTrigger = Pick<
     Doc<"triggers">,
+    | "computerAgent"
     | "enabled"
     | "filters"
     | "inputTemplate"
@@ -305,7 +306,8 @@ const handleTriggerWebhook = async (context: HttpActionCtx, request: Request, tr
         // credential-looking header or query value never leaves this request. An empty body with no template keeps the
         // trigger's own fallback text, so nothing is rendered for it.
         const webhookPrompt =
-            body || trigger.inputTemplate
+            // One for the person's computer keeps their words and the sender's apart, and is written when it goes there (`computer-target.ts`).
+            !trigger.computerAgent && (body || trigger.inputTemplate)
                 ? renderWebhookPrompt(
                       trigger.inputTemplate,
                       {
@@ -330,7 +332,7 @@ const handleTriggerWebhook = async (context: HttpActionCtx, request: Request, tr
                 });
         };
 
-        if (webhookPrompt === undefined && (body || trigger.inputTemplate)) {
+        if (webhookPrompt === undefined && !trigger.computerAgent && (body || trigger.inputTemplate)) {
             const refusedAt = Date.now();
 
             await taken.giveBack();

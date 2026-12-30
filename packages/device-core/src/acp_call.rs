@@ -656,7 +656,7 @@ impl DeviceState {
         let marked = self.acp_permissions.mark_tainted(session_id);
 
         if origin.kind == OriginKind::Unattended {
-            self.unattended_grant(session, &origin.switch_id);
+            self.unattended_grant(session, origin);
         }
 
         drop(held);
@@ -1385,6 +1385,7 @@ mod tests {
                 folder_id: "f1".into(),
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
+                starts_from_others: None,
                 starts_unattended: None,
                 unattended_rules: crate::request_rules::Rules::default(),
             }],

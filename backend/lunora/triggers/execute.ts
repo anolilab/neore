@@ -17,6 +17,7 @@ import { agentPromptText } from "../chat/lib/agent-prompt";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import { MAX_LENGTH } from "../lib/validators";
 import { toUserFacingError } from "../chat/lib/user-facing-error";
+import { sendToComputer } from "./computer-start";
 import { isLeftOrganizationRefusal, isModelUnavailableRefusal, PERMANENT_RUN_ERRORS, USER_FIXABLE_RUN_ERRORS } from "./failure-streak";
 import { releaseRetryDelayMs } from "../lib/claim-once";
 import { filterTextOf } from "./filters";
@@ -375,6 +376,19 @@ export const executeTrigger = internalAction
                 await releaseFiring("was skipped because the trigger was deleted");
                 await giveBack();
                 await releaseWindow();
+
+                return;
+            }
+
+            // An agent on the person's own computer works on it: judged, charged and sent there in one transaction, or left waiting for that computer.
+            if (trigger.computerAgent) {
+                await sendToComputer(ctx, {
+                    claim,
+                    executionId,
+                    filterPayload: ignoreDisabled !== true && filtersChecked !== true ? filterTextOf(payload, invalidUtf8) : undefined,
+                    ...(manual === true && { manual }),
+                    releaseUnlessRun,
+                });
 
                 return;
             }

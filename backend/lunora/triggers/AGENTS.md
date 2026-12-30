@@ -44,6 +44,10 @@
   search past its budgets is a failed check, never "nothing new"; a refusal only the owner can cure (4xx, JSON-RPC protocol error) counts toward the pause (`refusedByGmail`), an outage backs off. A hold older than `CONNECTOR_HOLD_TTL_MS` is kept while its run waits for the queue, was taken by it and not started (`eventState.acceptedFiring`) or runs (`isEventRunOutstanding`, by `by_triggerId_firing`); switching the watcher back on keeps `seen` and the hold, and a delivery that finds the watcher off or paused lets go of its firing (`executeTrigger` → `switchOffConsumedMoment`); the release when the queue gives up invalidates stale checks like the commit (`withChecksInvalidated`). The run sees sender, subject and a short excerpt
   (redacted) only inside `<event-data>`, never the body, kept in the run log 28 days (not in `triggerExecutions.payload`: the firing carries `sensitive` to `createExecution`) and in the run's chat until the owner deletes it; event runs have `tools: "none"` and `botComputer` is for schedules only.
 
+- **A webhook that starts an agent on the person's computer** (`computerAgent`; `computer-target.ts`, `computer-start.ts`, `computer.ts`; reasoning in
+  [docs/agents/unattended-runs.md](../../../docs/agents/unattended-runs.md)): only the person's own sign-in makes, changes, switches on, re-keys or runs one (`requireMayUse`); switching off and deleting stay open. The body is one
+  escaped JSON string apart from the person's words, and never in a title, a notice or a log line. A change that takes the trust from what came before (off, new secret, other filters, another pair) calls
+  `endUnsent`, which also sets `computerFrom` for what is still in a queue. No bot, workflow, check first, quiet mode, messenger or held run.
 - A public route reads its body through `lib/read-body.ts#readBodyWithin` / `readTextWithin`, never `request.text()`,
   `.json()` or `.arrayBuffer()`: a chunked body names no length and would be buffered whole before any cap.
 - **Zone**: a schedule's `timezone` is fixed, or the person's own with `timezoneMode: "follow"`; how it moves is in `tasks/AGENTS.md`.

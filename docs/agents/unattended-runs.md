@@ -114,6 +114,26 @@ its saved session, as after a restart of the app.
 - Measured with Claude Code's published adapter (0.120.1): its program is there before the first prompt, and nothing is left of a file it read or a command it ran.
 - **Not covered:** a computer that does not tell which programs run, and an agent that starts a server of the person's only after the prompt. Neither is ever quiet, so its place is free once the app quits.
 
+## Runs that bring text of others
+
+A webhook's delivery holds words anybody who can send to it wrote (`RunSource::brings_others_text` in `envelope.rs`, `bringsOthersText` in the app and the backend; a test compares the three). What differs:
+
+- **A switch of its own**, "Also by webhooks, with text others wrote", under the first one and never on without it (`AcpConsent.starts_from_others`, the manifest's `othersSwitchId`). The yes to one's own tasks does not
+  cover a stranger's text, and its question says so. Such a call is signed under that id, so the first switch's id does not start one, nor the other way round.
+- **No rule answers** (`grants.rs#unattended_grant`): "change files" and a stranger's text together would let the stranger write into the worktree. What the agent's own settings allow is out of our reach; window, form and docs say it.
+- **8 of the 24 a day and 1 of the 3 at once** (`MAX_OTHERS_A_DAY`, `MAX_OTHERS_TURNS`), so that a sender cannot use up the person's own runs. The computer counts them itself (`unattended_others_full`).
+- A computer below protocol 25 (`MIN_WEBHOOK_RUN_PROTOCOL`) gets none: it would let a rule answer.
+
+**On the backend** (`triggers/computer-target.ts`, `computer-start.ts`, `computer.ts`; the owner of the source `webhook`). `triggers.computerAgent` names the pair, `triggerExecutions.computer` where a delivery went or how it waits.
+
+- **The text.** The person's words go in as written. The body follows as one JSON string in which `/` and `$` are escaped, so nothing in it is the name of a command or a skill, and it cannot end its own quote. A chat and a
+  notice are named after the trigger, never after the body.
+- **One transaction** judges, charges and sends (`startDelivery`), as a task's round. A wait or a skip costs nothing, and a skip gives the replay claim back, so the sender can deliver again.
+- **What ends what waits:** the trigger switched off, its secret replaced without the day's overlap, other filters, another pair (`endUnsent`). A delivery that is still in a queue has no row to end, so the trigger keeps
+  since when it takes any (`computerFrom`), and each start compares it with when the delivery was accepted. That also stops deliveries that were meant for an agent of ours, or kept through a pause.
+- **Who.** Making, changing, switching on, a new secret, "Run now": the person's own sign-in alone (`requireMayUse`). Switching off and deleting stay open. An update of a plugin leaves such a trigger as it is (`entry-hash.ts`).
+- **A pause** keeps none: what starts on the computer belongs to its moment.
+
 ## The tasks that start one
 
 `tasks.computerAgent` names an agent, a computer and a folder, with the names they had. What every source of a run needs lies in `acp/`: `lib/run-place.ts` judges the place, the day and the wait, `run-start.ts`
