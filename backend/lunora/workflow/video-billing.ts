@@ -90,7 +90,13 @@ const beginVideoRun = async (
 
     if (calls.length > 0 && run.orgId) {
         const { creditsLeft } = await context.runQuery(internal.auth.billing.creditsLeftQuery, { orgId: run.orgId, userId });
-        const credits = calls.reduce((sum, cost) => sum + creditsOf(cost), 0);
+        let costMicrodollars = 0;
+
+        for (const cost of calls) {
+            costMicrodollars += cost;
+        }
+
+        const credits = creditsOf(costMicrodollars);
 
         if (creditsLeft !== null && credits > creditsLeft) {
             throw new Error(

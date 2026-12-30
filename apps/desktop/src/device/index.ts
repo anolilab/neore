@@ -39,7 +39,6 @@ import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
-import { SleepLock } from "../acp/keep-awake";
 import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
@@ -76,7 +75,7 @@ import { WorktreeReports } from "../acp/worktree-reports";
 import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { NativeQuestion } from "../ask-native";
-import { askOn } from "../ask-native";
+import { askOn, showNative } from "../ask-native";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import { HostFiles } from "../host-files";
@@ -88,6 +87,7 @@ import { RequestLog } from "../inference/log";
 import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
+import { createSleepLock } from "../keep-awake";
 import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
 import { revealFolder } from "../open-targets";
@@ -820,16 +820,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** One sleep lock for every manager on this computer and its servers: a turn anywhere keeps the computer awake. */
-    const sleepLock = new SleepLock(
-        {
-            isStarted: (id) => powerSaveBlocker.isStarted(id),
-            start: () => powerSaveBlocker.start("prevent-app-suspension"),
-            stop: (id) => {
-                powerSaveBlocker.stop(id);
-            },
-        },
-        (message) => console.error(message),
-    );
+    const sleepLock = createSleepLock(powerSaveBlocker, "prevent-app-suspension", (message) => console.error(message));
 
     /** Switches a folder's checkpoints off after what is kept went over its size budget with nothing older left to drop: switching off needs no pairing epoch. Never throws. */
     const switchCheckpointsOff = (folderId: string): void => {
@@ -2021,7 +2012,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 const panelNote = await state.panelCleared;
 
                 if (panelNote !== undefined) {
-                    const shown = dialog.showMessageBox({
+                    const shown = showNative(undefined, {
                         detail: panelNote,
                         message: "This computer is paired, but the browser panel was not signed out",
                         type: "error",
@@ -2084,13 +2075,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // The add-project picker: this computer and the ssh hosts of ~/.ssh/config. The page asks; a connection, a folder
     // created on a server and a folder shared from one each need a native confirmation (`machines.ts`).
     const machines = createAddProjectMachines({
-        confirm: async ({ detail, message }) => {
-            const dialogOptions = { buttons: ["Cancel", "OK"], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
-            const parent = liveLocal();
-            const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
-
-            return result.response === 1;
-        },
+        confirm: async ({ detail, message }) => await askNative({ accept: "OK", detail, message }),
         home: () => homedir(),
         hostBrowse: async (deviceId, folder, after) => requireTransport().hostBrowse(deviceId, folder, after),
         hostConnect: async (deviceId) => requireTransport().hostConnect(deviceId, false),
@@ -2625,8 +2610,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         const dialogOptions = { buttons: ["Cancel", "OK"], cancelId: 0, defaultId: 1, message, type: "question" as const };
-        const parent = liveLocal();
-        const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
+        const result = await showNative(liveLocal(), dialogOptions);
 
         return result.response === 1;
     });
@@ -2640,8 +2624,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The person's word on a project, or `false` when they declined. `files` is what the core found; "" where only a server could know. */
     const askToTrust = async (folder: string, files: string, server?: string): Promise<boolean> => {
         const question = trustQuestion(folder, files, server);
-        const parent = liveLocal();
-        const { response } = parent === undefined ? await dialog.showMessageBox(question) : await dialog.showMessageBox(parent, question);
+        const { response } = await showNative(liveLocal(), question);
 
         return response === 1;
     };
@@ -2827,8 +2810,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             noLink: true,
             type: "question" as const,
         };
-        const parent = liveLocal();
-        const answered = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
+        const answered = await showNative(liveLocal(), dialogOptions);
 
         return answered.response === 1 ? await requireSweep().commitAndRemove(wanted.folderId, wanted.id) : { message: "Cancelled.", status: "refused" };
     });
@@ -2857,13 +2839,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpRegistryInstall, async (id, version) => {
         state.installer ??= new AgentInstaller({
             // A native dialog worded here from the registry entry, not by the window.
-            confirm: async ({ detail, message }) => {
-                const dialogOptions = { buttons: ["Cancel", "Install"], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
-                const parent = liveLocal();
-                const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
-
-                return result.response === 1;
-            },
+            confirm: async ({ detail, message }) => await askNative({ accept: "Install", detail, message }),
             core: requireCore,
             fetch: options.fetch,
             registry: requireRegistry(),

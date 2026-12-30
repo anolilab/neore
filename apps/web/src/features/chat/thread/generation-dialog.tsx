@@ -4,10 +4,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogPopup } from "@neore/ui/components/dialog";
 import { Separator } from "@neore/ui/components/separator";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import cn from "@neore/ui/utils/cn";
 import { CircleNotchIcon, MagicWandIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
 import { memo, useCallback, useMemo, useState } from "react";
 
 import { ModelPicker } from "@/components/model-picker";
@@ -23,7 +20,7 @@ import ComposerAudioSettings from "./composer-audio-settings";
 import ComposerImageSettings from "./composer-image-settings";
 import ComposerVideoSettings from "./composer-video-settings";
 
-type GenerationMode = "image" | "video" | "speech-to-text";
+export type GenerationMode = "image" | "video" | "speech-to-text";
 
 const COMPOSER_MODE: Record<GenerationMode, ComposerMode> = {
     image: "image",
@@ -31,18 +28,17 @@ const COMPOSER_MODE: Record<GenerationMode, ComposerMode> = {
     video: "video",
 };
 
-interface GenerationModelMenuProps {
-    disabled?: boolean;
-    icon: ReactNode;
+interface GenerationDialogProps {
     messageText: string;
     mode: GenerationMode;
+    onOpenChange: (open: boolean) => void;
+    open: boolean;
     threadId: string | null | undefined;
-    tooltip: string;
 }
 
-const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId, tooltip }: GenerationModelMenuProps) => {
+/** Makes an image, a video or a voice from a reply's text: the model, its settings, and Generate. Opened from the reply's menu. */
+const GenerationDialog = memo(({ messageText, mode, onOpenChange, open, threadId }: GenerationDialogProps) => {
     const { t } = useLingui();
-    const [open, setOpen] = useState(false);
     const [isGenerating, setIsGenerating] = useState(false);
 
     const flaggedModels = useFeatureFlaggedModels();
@@ -74,7 +70,7 @@ const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId,
         setIsGenerating(true);
         setSelectedModel(selectedModelId, threadId || undefined);
         setComposerMode(COMPOSER_MODE[mode], threadId || undefined);
-        setOpen(false);
+        onOpenChange(false);
 
         // `.catch(rethrow)` rather than `try/finally` so the React Compiler can
         // still optimize this component (it bails on `finally` clauses).
@@ -86,7 +82,7 @@ const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId,
         });
 
         setIsGenerating(false);
-    }, [messageText, selectedModelId, mode, threadId, setSelectedModel, setComposerMode, sendMessage]);
+    }, [messageText, selectedModelId, mode, threadId, setSelectedModel, setComposerMode, sendMessage, onOpenChange]);
 
     // Cinema value + handler for image/video modes
     let cinemaValue;
@@ -110,29 +106,7 @@ const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId,
     }
 
     return (
-        <Dialog onOpenChange={setOpen} open={open}>
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <Button
-                            aria-haspopup="dialog"
-                            className={cn(open && "bg-accent")}
-                            disabled={disabled || isGenerating}
-                            onClick={() => setOpen(true)}
-                            size="icon-sm"
-                            type="button"
-                            variant="ghost"
-                        >
-                            {isGenerating ? <CircleNotchIcon className="size-4 animate-spin" /> : icon}
-                            <span className="sr-only">{tooltip}</span>
-                        </Button>
-                    }
-                />
-                <TooltipContent>
-                    <p>{tooltip}</p>
-                </TooltipContent>
-            </Tooltip>
-
+        <Dialog onOpenChange={onOpenChange} open={open}>
             <DialogPopup bottomStickOnMobile={false} className="w-full max-w-3xl overflow-hidden p-0" showCloseButton={false}>
                 <div className="flex min-h-0">
                     {/* ── Left column: ModelPicker (filtered to mode) ── */}
@@ -159,7 +133,7 @@ const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId,
 
                         {/* Footer: Cancel + Generate */}
                         <div className="flex items-center justify-end gap-2 p-3">
-                            <Button onClick={() => setOpen(false)} size="sm" variant="ghost">
+                            <Button onClick={() => onOpenChange(false)} size="sm" variant="ghost">
                                 <Trans>Cancel</Trans>
                             </Button>
                             <Button className="gap-1.5" disabled={isGenerating || !selectedModelId || !messageText} onClick={handleGenerate} size="sm">
@@ -174,5 +148,5 @@ const GenerationModelMenu = memo(({ disabled, icon, messageText, mode, threadId,
     );
 });
 
-GenerationModelMenu.displayName = "GenerationModelMenu";
-export default GenerationModelMenu;
+GenerationDialog.displayName = "GenerationDialog";
+export default GenerationDialog;

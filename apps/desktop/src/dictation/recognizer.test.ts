@@ -1,11 +1,14 @@
+import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseTranscript, RecognizerError, startRecognizer, sweepLeftoverFiles } from "./recognizer.js";
 
@@ -195,6 +198,61 @@ describe("startRecognizer", () => {
         await expect(recognizer.transcribe(pcm(100))).rejects.toMatchObject({ code: "timeout" });
     });
 
+    describe("how long it waits for the text", () => {
+        /** A helper that takes the audio and never answers. */
+        const silentHelper = () => {
+            // eslint-disable-next-line unicorn/prefer-event-target -- stands in for `ChildProcess`, which is an EventEmitter
+            const child = Object.assign(new EventEmitter(), {
+                kill: vi.fn(),
+                stderr: new PassThrough(),
+                stdin: new PassThrough().resume(),
+                stdout: new PassThrough(),
+            });
+
+            return { child, spawn: () => child as unknown as ChildProcess };
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it.each([
+            ["two minutes for a minute of audio", 60, 120],
+            ["38 minutes for ten minutes of audio", 600, 2280],
+        ])("%s", async (_name, audioSeconds, waitSeconds) => {
+            const { child, spawn } = silentHelper();
+            const result = startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, spawn }).transcribe(pcm(audioSeconds * 16_000));
+            const timedOut = expect(result).rejects.toMatchObject({ code: "timeout" });
+
+            await vi.advanceTimersByTimeAsync((waitSeconds - 1) * 1000);
+            expect(child.kill).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1000);
+            await timedOut;
+            expect(child.kill).toHaveBeenCalledOnce();
+        });
+    });
+
+    it("takes ten minutes of audio and gives back all of its text", async () => {
+        const script = path.join(directory, "long.mjs");
+
+        // A segment a second, each as long as fast speech gets.
+        await writeFile(
+            script,
+            String.raw`let bytes = 0;
+for await (const chunk of process.stdin) bytes += chunk.length;
+for (let second = 0; second < (bytes - 44) / 32000; second += 1) process.stdout.write("[00:00:00.000 --> 00:00:01.000]   " + "word ".repeat(8) + "\n");
+`,
+        );
+
+        const result = await startRecognizer({ cwd: directory, helper: { args: [script], command: process.execPath }, language: "auto", modelPath: model }).transcribe(pcm(600 * 16_000));
+
+        expect(result.segments).toHaveLength(600);
+    });
+
     it("gives the helper only the environment it needs", async () => {
         const script = path.join(directory, "env.mjs");
 
@@ -376,10 +434,14 @@ describe("startRecognizer", () => {
             expect(spoken.segments).toContain("Hello from the fake recogniser, 100 samples.");
         });
 
-        it("keeps a segment that is only one of the words when somebody spoke it", async () => {
+        it.each([
+            ["in a short clip", loud(8000)],
+            // Two seconds of normal speech after almost ten minutes of silence.
+            ["at the end of a long one", Buffer.concat([Buffer.alloc(590 * 32_000), Buffer.alloc(2 * 32_000, 0x0c)])],
+        ])("keeps a segment that is only one of the words when somebody spoke it %s", async (_name, clip) => {
             await writeFile(model, "echo");
 
-            const spoken = await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Kubernetes"] }).transcribe(loud(8000));
+            const spoken = await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Kubernetes"] }).transcribe(clip);
 
             expect(spoken.segments).toStrictEqual(["Kubernetes"]);
         });

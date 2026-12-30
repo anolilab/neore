@@ -9,8 +9,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SleepLock } from "../keep-awake";
 import { UNSUPPORTED_ON_WINDOWS } from "./agent-platform";
-import { SleepLock } from "./keep-awake";
 import type { ManagerOptions } from "./manager";
 import { AcpManager } from "./manager";
 import { firstExisting, portsSupported } from "./ports/system";

@@ -15,8 +15,8 @@ pub(super) struct ModelEntry {
     pub(super) name: String,
     pub(super) context: Option<u64>,
     pub(super) price: Option<(f64, f64)>,
-    /// What the provider's prompt cache charges for a read and a write, from the catalog (arm `s3a`).
-    pub(super) cache_price: Option<(f64, f64)>,
+    /// What the provider's prompt cache charges, from the list `price` came from.
+    pub(super) cache_price: CachePrice,
 }
 
 pub(super) struct Session {
@@ -34,7 +34,7 @@ pub(super) struct Session {
     pub(super) models: Arc<Vec<ModelEntry>>,
     /// The agent's own tools and those of the person's MCP servers this session was opened with (`connected.rs`).
     pub(super) tools: Tools,
-    pub(super) cost: f64,
+    pub(super) cost: Tally,
     /// What the arm `s3a` folded and when it gave up (empty without the arm).
     pub(super) fold: FoldState,
     /// Whether this session is being saved (see `saved.rs`).
@@ -67,7 +67,7 @@ impl Session {
             history: Vec::new(),
             models,
             tools,
-            cost: 0.0,
+            cost: Tally::default(),
             fold: FoldState::default(),
             saving,
             join_next_prompt: false,
@@ -203,7 +203,7 @@ impl Agent {
                     name: info.name,
                     context: info.context,
                     price: info.price,
-                    cache_price: None,
+                    cache_price: info.cache_price,
                 });
             }
         }
@@ -246,17 +246,18 @@ impl Agent {
                 .map(|at| entries.remove(at))
                 .filter(|_| self.cfg.context_policy.is_some());
 
+            let priced = listed
+                .as_ref()
+                .filter(|entry| entry.price.is_some() && self.cfg.price.is_none());
+
             entries.insert(
                 0,
                 ModelEntry {
                     name: value.clone(),
                     value,
                     context: listed.as_ref().and_then(|entry| entry.context),
-                    price: listed
-                        .as_ref()
-                        .and_then(|entry| entry.price)
-                        .filter(|_| self.cfg.price.is_none()),
-                    cache_price: None,
+                    price: priced.and_then(|entry| entry.price),
+                    cache_price: priced.map(|entry| entry.cache_price).unwrap_or_default(),
                 },
             );
         }

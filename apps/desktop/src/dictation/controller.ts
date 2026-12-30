@@ -1,7 +1,8 @@
 import { guarded } from "../guarded.js";
 import type { ModelSpec } from "./catalog.js";
 import type { CaptureFailure } from "./channels.js";
-import { SAMPLE_RATE } from "./channels.js";
+import { LIMIT_WARNING_MS, LOCKED_RECORDING_MS, RELEASE_GRACE_MS, SAMPLE_RATE } from "./channels.js";
+import { createShortcutKeys, SECOND_TAP_MS, TAP_MS } from "./hold.js";
 import type { ModelStore } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { Recognizer } from "./recognizer.js";
@@ -9,11 +10,16 @@ import { RecognizerError } from "./recognizer.js";
 
 /** Holding longer than this ends the dictation as if the key had been released. */
 export const MAX_RECORDING_MS = 60_000;
-/** A second press this soon after the last one is the keyboard repeating (Windows repeats a held global shortcut), not a deliberate stop. */
-export const REPEAT_GUARD_MS = 700;
+
+/** A locked recording that gets no audio for this long has lost its microphone. */
+export const NO_AUDIO_MS = 10_000;
+/** Text that is ready later than this after the person ended the recording no longer takes the focus: they went on with something else. */
+export const FOCUS_WITHIN_MS = 10_000;
+
+const audioBytes = (milliseconds: number): number => SAMPLE_RATE * 2 * (milliseconds / 1000);
+
 /** Under 0.4 s of audio is a tap, not speech. */
-const MIN_AUDIO_BYTES = Math.floor(SAMPLE_RATE * 2 * 0.4);
-const MAX_AUDIO_BYTES = SAMPLE_RATE * 2 * (MAX_RECORDING_MS / 1000);
+const MIN_AUDIO_BYTES = audioBytes(400);
 
 export type DictationState = "idle" | "preparing" | "recording" | "transcribing";
 
@@ -30,11 +36,25 @@ export type DictationOutcome
         | "no-microphone"
         | "too-short";
 
+/** What a locked recording is doing, for a sign outside its window. */
+export type DictationActivity = "recording" | "transcribing";
+
 /** The dictation window, as the controller sees it. */
 export interface CaptureWindow {
     close: () => void;
-    /** Asks the page to stop its microphone and send what is left. Resolves once it has (or gives up waiting). */
-    stop: () => Promise<void>;
+    /** Shows that the recording goes on without the keys, and keeps the window in sight. */
+    lock: () => void;
+    /** Asks the page to stop its microphone and send what is left. Resolves with whether it has: `false` when it did not answer in time. */
+    stop: () => Promise<boolean>;
+    /** Shows that the text is being made. */
+    transcribing: () => void;
+}
+
+export interface InsertHow {
+    /** The person ended the recording just now. Else they may be typing somewhere, and Neore stays where it is. */
+    mayFocus: boolean;
+    /** Typing in Neore from this time on is something else than waiting for the text: since the recording ended, or since it began when it ended by itself. */
+    typingSince: number;
 }
 
 export interface ControllerDependencies {
@@ -44,7 +64,7 @@ export interface ControllerDependencies {
     enabled: () => boolean;
     /** Whether the helper binary exists in this build: dictation refuses cleanly where it was not built. */
     hasHelper: () => boolean;
-    insert: (text: string) => void;
+    insert: (text: string, how: InsertHow) => void;
     log: (message: string) => void;
 
     /**
@@ -60,6 +80,10 @@ export interface ControllerDependencies {
     notify: (title: string, body: string) => void;
     now: () => number;
     openWindow: () => CaptureWindow;
+    /** How soon a held shortcut can fire again (`hold.ts#shortestRepeatDelay`). */
+    repeatDelayMs: number;
+    /** A locked recording began, went on to its text, or ended (`undefined`). */
+    showActivity: (activity: DictationActivity | undefined) => void;
     startRecognizer: (modelPath: string) => Recognizer;
 }
 
@@ -69,17 +93,35 @@ export interface DictationController {
     cancel: () => void;
     /** The page reported a capture failure. */
     captureFailed: (failure: CaptureFailure) => void;
+    /** The person ends the recording: its text is inserted. */
+    finish: () => void;
+    /** Focus left the dictation window: a release can no longer be seen, so it ends a held recording. A locked one goes on. */
+    focusLost: () => void;
+
+    /**
+     * Ends the recording for a reason that is not the person's own press: sleep, a locked screen, dictation switched off, a question that would stop
+     * this process. Resolves once the microphone is off; what was said is still inserted. A dictation that has not opened its window yet opens none.
+     */
+    interrupt: () => Promise<void>;
+    /** The keys were up at some time since the last press, though nobody saw them come up. */
+    keysWereUp: () => void;
     lastOutcome: () => DictationOutcome | undefined;
     /** The shortcut was pressed. */
     press: () => void;
-    /** The key was released, or focus left the dictation window. */
+    /** The key was released. */
     release: () => void;
+
+    /**
+     * Cancels a dictation that uses this model, whose file is about to be deleted. `false`, and nothing is cancelled, when that would lose words
+     * nobody wants to say again: a locked recording, or audio whose text is being made. A dictation with another model goes on.
+     */
+    releaseModel: (id: string) => boolean;
     state: () => DictationState;
     /** The window went away on its own. */
     windowClosed: () => void;
 }
 
-const captureMessages = (settings: string): Record<CaptureFailure, string> => {
+const captureMessages = (settings: string): Record<Exclude<CaptureFailure, "lost">, string> => {
     return {
         denied: `Neore can't use the microphone. Allow it in ${settings} and try again.`,
         error: "The microphone could not be opened.",
@@ -88,6 +130,9 @@ const captureMessages = (settings: string): Record<CaptureFailure, string> => {
 };
 
 const TITLE = "Dictation";
+
+/** The helper ran and ended badly; one that cannot be started, or takes too long, would do so again. */
+const isCrash = (error: unknown): error is RecognizerError => error instanceof RecognizerError && (error.code === "crashed" || error.code === "failed");
 
 /** Stops the helper once it exists; a helper that never started has nothing to stop. */
 const killWhenStarted = async (pending: Promise<Recognizer>): Promise<void> => {
@@ -102,26 +147,56 @@ const killWhenStarted = async (pending: Promise<Recognizer>): Promise<void> => {
 
 export const createDictationController = (dependencies: ControllerDependencies): DictationController => {
     const captureText = captureMessages(dependencies.microphoneSettings ?? "your system's privacy settings");
+    const keys = createShortcutKeys(dependencies);
     let state: DictationState = "idle";
     let outcome: DictationOutcome | undefined;
     /** Bumped when a dictation ends, so a step that was awaiting for an older one drops its result. */
     let generation = 0;
-    let lastPress = -Infinity;
     let window: CaptureWindow | undefined;
     let chunks: Buffer[] = [];
     let bytes = 0;
     /** The key is up and the page is flushing its last chunk: audio still counts until `stop()` resolves. */
     let draining = false;
     let recognizer: Promise<Recognizer> | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** The page letting go of the microphone; the last one, once it has. */
+    let stopping: Promise<boolean> | undefined;
+    /** The end of this recording, and the notice before it. */
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    /** Counts the seconds a locked recording got no audio. */
+    let audioWatch: ReturnType<typeof setInterval> | undefined;
+    let secondsWithoutAudio = 0;
+    /** The one the current dictation began with. */
+    let dictationModel: ModelSpec | undefined;
+    let openedAt = 0;
+    /** Tapped twice: the recording goes on without the keys. Set while preparing too, for the window that opens next. */
+    let locked = false;
+    /** After a short tap, while the second one may still come: where the audio of the tap ends. */
+    let tapEnd: number | undefined;
+    let interrupted = false;
+
+    const clearTimers = (): void => {
+        for (const timer of timers) {
+            clearTimeout(timer);
+        }
+
+        clearInterval(audioWatch);
+        timers = [];
+    };
 
     const settle = (result: DictationOutcome): void => {
         generation += 1;
         outcome = result;
         state = "idle";
         draining = false;
-        clearTimeout(timer);
-        timer = undefined;
+
+        if (locked) {
+            dependencies.showActivity(undefined);
+        }
+
+        locked = false;
+        tapEnd = undefined;
+        interrupted = false;
+        clearTimers();
         // The audio lives only in this array: dropping it is the whole of "released".
         chunks = [];
         bytes = 0;
@@ -158,7 +233,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
 
         try {
             await dependencies.models.download(spec);
-            dependencies.notify(TITLE, "The speech model is ready. Hold the shortcut to dictate.");
+            dependencies.notify(TITLE, "The speech model is ready. Hold the shortcut to dictate, or tap it twice to dictate without holding.");
         } catch (error) {
             // The user turned dictation off or deleted the model: they know, and a notice would only be noise.
             if (error instanceof ModelError && error.code === "cancelled") {
@@ -219,9 +294,15 @@ export const createDictationController = (dependencies: ControllerDependencies):
 
         const { state: modelState } = await dependencies.models.status(model);
 
-        // Turned off, or pressed again, while the status was read: neither a download notice nor the system's
+        // Ended, or turned off, while the status was read: neither a download notice nor the system's
         // microphone prompt belongs to this attempt any more.
-        if (mine !== generation || !dependencies.enabled()) {
+        if (mine !== generation) {
+            return false;
+        }
+
+        if (!dependencies.enabled()) {
+            settle("disabled");
+
             return false;
         }
 
@@ -239,7 +320,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
 
         if (allowed === "prompted") {
             settle("no-microphone");
-            dependencies.notify(TITLE, "Microphone access is on. Hold the shortcut again to dictate.");
+            dependencies.notify(TITLE, "Microphone access is on. Hold the shortcut again to dictate, or tap it twice.");
 
             return false;
         }
@@ -259,7 +340,14 @@ export const createDictationController = (dependencies: ControllerDependencies):
         const started = dependencies.startRecognizer(modelPath);
 
         started.onEarlyExit((error) => {
-            if (mine === generation) {
+            if (mine !== generation) {
+                return;
+            }
+
+            // What was said so far is worth another helper, started once the recording is over (`recognise`).
+            if (locked && isCrash(error)) {
+                dependencies.log(`dictation: the speech engine stopped during a recording that goes on (${error.detail})`);
+            } else {
                 failFrom(error);
             }
         });
@@ -278,12 +366,59 @@ export const createDictationController = (dependencies: ControllerDependencies):
         }
     };
 
+    const microphoneLost = (): void => {
+        dependencies.notify(TITLE, "The microphone stopped. Neore uses what it heard until then.");
+        void finish();
+    };
+
+    const lock = (): void => {
+        const left = LOCKED_RECORDING_MS - (dependencies.now() - openedAt);
+
+        locked = true;
+        tapEnd = undefined;
+        clearTimers();
+        timers = [
+            setTimeout(guarded(finish), left),
+            setTimeout(() => dependencies.notify(TITLE, "One minute left. Then Neore stops listening and turns what you said into text."), left - LIMIT_WARNING_MS),
+        ];
+        secondsWithoutAudio = 0;
+        // Counted, not timed: when this process itself stood still, one tick comes and then the audio that waited.
+        audioWatch = setInterval(() => {
+            secondsWithoutAudio += 1;
+
+            if (secondsWithoutAudio * 1000 >= NO_AUDIO_MS) {
+                microphoneLost();
+            }
+        }, 1000);
+        window?.lock();
+        dependencies.showActivity("recording");
+    };
+
+    /** `byHand`: the person let go of the keys, rather than the focus leaving the window. */
+    const endHold = (byHand: boolean): void => {
+        if (state !== "recording" || locked || tapEnd !== undefined) {
+            return;
+        }
+
+        if (keys.heldFor() >= TAP_MS) {
+            void finish(byHand);
+
+            return;
+        }
+
+        tapEnd = bytes + audioBytes(RELEASE_GRACE_MS);
+        clearTimers();
+        timers = [setTimeout(guarded(finish), SECOND_TAP_MS, byHand)];
+    };
+
     const begin = async (): Promise<void> => {
         state = "preparing";
 
         const mine = generation;
         // One model for this whole dictation: a change in settings applies to the next one.
         const model = dependencies.model();
+
+        dictationModel = model;
 
         try {
             if (!await prepare(mine, model)) {
@@ -302,54 +437,109 @@ export const createDictationController = (dependencies: ControllerDependencies):
             return;
         }
 
+        if (interrupted) {
+            settle("cancelled");
+
+            return;
+        }
+
         window = dependencies.openWindow();
+        openedAt = dependencies.now();
         state = "recording";
-        timer = setTimeout(guarded(finish), MAX_RECORDING_MS);
+
+        if (locked) {
+            lock();
+        } else {
+            // The keys are still held: the person is there and waits, as after a release.
+            timers = [setTimeout(guarded(finish), MAX_RECORDING_MS, true)];
+        }
 
         // The model is checked while the user speaks; the helper starts as soon as it passes, so it is loading by the time the key is up.
         recognizer = startHelper(mine, model);
         void watchStart(recognizer, mine);
     };
 
-    const finish = async (): Promise<void> => {
+    /** The text of the audio. A helper that crashes on a locked recording, before or during this, is replaced once. */
+    const recognise = async (mine: number, audio: Buffer): Promise<string> => {
+        const transcribe = async (): Promise<string> => {
+            const helper = await recognizer;
+            const { text } = await helper?.transcribe(audio) ?? { text: "" };
+
+            return text;
+        };
+
+        try {
+            return await transcribe();
+        } catch (error) {
+            if (!locked || dictationModel === undefined || mine !== generation || !isCrash(error)) {
+                throw error;
+            }
+
+            dependencies.log(`dictation: starting the speech engine again (${error.message}, ${error.detail})`);
+            recognizer = startHelper(mine, dictationModel);
+
+            return await transcribe();
+        }
+    };
+
+    /** Whether the page confirmed that its microphone is off. */
+    const stopMicrophone = async (): Promise<boolean> => {
+        stopping = window?.stop();
+
+        try {
+            return await stopping ?? false;
+        } catch {
+            // The page is gone; what arrived is what there is.
+            return false;
+        }
+    };
+
+    const howToInsert = (byHand: boolean, endedAt: number): InsertHow => byHand ? { mayFocus: dependencies.now() - endedAt <= FOCUS_WITHIN_MS, typingSince: endedAt } : { mayFocus: false, typingSince: openedAt };
+
+    const finish = async (byHand = false): Promise<void> => {
         if (state !== "recording") {
             return;
         }
 
+        if (tapEnd !== undefined && Math.min(bytes, tapEnd) < MIN_AUDIO_BYTES) {
+            settle("too-short");
+
+            return;
+        }
+
         state = "transcribing";
-        clearTimeout(timer);
+        clearTimers();
 
         const mine = generation;
-        const pending = recognizer;
-        const mineWindow = window;
+        const endedAt = dependencies.now();
+
+        if (locked) {
+            dependencies.showActivity("transcribing");
+        }
 
         draining = true;
 
-        try {
-            await mineWindow?.stop();
-        } catch {
-            // The page is gone; what arrived is what there is.
-        }
+        const stopped = await stopMicrophone();
 
-        // A newer dictation may have started since; its flag and window are not ours to clear.
-        if (mine === generation) {
-            draining = false;
-        }
-
-        // Closed on release: the microphone is off and the page, with any audio it held, is destroyed.
-        mineWindow?.close();
-
-        if (window === mineWindow) {
-            window = undefined;
-        }
-
+        // Settled meanwhile, which closed our window; a newer dictation may have started since, and its flag and window are not ours to clear.
         if (mine !== generation) {
             return;
         }
 
-        const audio = Buffer.concat(chunks);
+        draining = false;
+
+        const audio = Buffer.concat(chunks).subarray(0, tapEnd);
 
         chunks = [];
+
+        // Making the text of a long recording can take minutes, so its window stays to say so, but only once its microphone is known to be off.
+        // Else it is closed: the page, with its microphone and any audio it held, is destroyed.
+        if (locked && stopped) {
+            window?.transcribing();
+        } else {
+            window?.close();
+            window = undefined;
+        }
 
         if (audio.length < MIN_AUDIO_BYTES) {
             settle("too-short");
@@ -358,8 +548,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
         }
 
         try {
-            const helper = await pending;
-            const { text } = await helper?.transcribe(audio) ?? { text: "" };
+            const text = await recognise(mine, audio);
 
             if (mine !== generation) {
                 return;
@@ -372,8 +561,9 @@ export const createDictationController = (dependencies: ControllerDependencies):
                 return;
             }
 
+            // Before the window closes: it still tells whether the person is in Neore's main window.
+            dependencies.insert(text, howToInsert(byHand, endedAt));
             settle("inserted");
-            dependencies.insert(text);
         } catch (error) {
             if (mine === generation) {
                 failFrom(error);
@@ -383,7 +573,13 @@ export const createDictationController = (dependencies: ControllerDependencies):
 
     return {
         addAudio: (chunk) => {
-            if ((state !== "recording" && !draining) || bytes + chunk.length > MAX_AUDIO_BYTES) {
+            if (state !== "recording" && !draining) {
+                return false;
+            }
+
+            secondsWithoutAudio = 0;
+
+            if (bytes + chunk.length > audioBytes(locked ? LOCKED_RECORDING_MS : MAX_RECORDING_MS)) {
                 return false;
             }
 
@@ -399,30 +595,66 @@ export const createDictationController = (dependencies: ControllerDependencies):
             }
         },
         captureFailed: (failure) => {
-            if (state === "recording") {
+            if (state !== "recording") {
+                return;
+            }
+
+            if (failure === "lost") {
+                microphoneLost();
+            } else {
                 fail(captureText[failure]);
             }
         },
+        finish: () => {
+            void finish(true);
+        },
+        focusLost: () => endHold(false),
+        interrupt: async () => {
+            interrupted = state === "preparing";
+            void finish();
+            await Promise.allSettled([stopping]);
+        },
+        keysWereUp: keys.wereUp,
         lastOutcome: () => outcome,
         press: () => {
-            const now = dependencies.now();
-            const sincePrevious = now - lastPress;
+            const press = keys.press();
 
-            lastPress = now;
+            if (press === "repeat") {
+                return;
+            }
+
+            const isSecondTap = press === "again" || tapEnd !== undefined;
 
             if (state === "idle") {
                 void begin();
-            } else if (state === "recording" && sincePrevious > REPEAT_GUARD_MS) {
-                void finish();
+            } else if (state === "preparing") {
+                locked ||= isSecondTap;
+            } else if (state === "recording" && isSecondTap && !locked) {
+                lock();
+            } else {
+                void finish(true);
             }
         },
         release: () => {
-            void finish();
+            keys.wereUp();
+            endHold(true);
+        },
+        releaseModel: (id) => {
+            if (state === "idle" || dictationModel?.id !== id) {
+                return true;
+            }
+
+            if (state === "transcribing" || (state === "recording" && locked)) {
+                return false;
+            }
+
+            settle("cancelled");
+
+            return true;
         },
         state: () => state,
         windowClosed: () => {
-            // Our own close during `finish` or `settle` arrives here too, with the window already forgotten.
-            if (window !== undefined && state === "recording") {
+            if (state === "recording" || (state === "transcribing" && locked)) {
                 settle("cancelled");
             }
         },

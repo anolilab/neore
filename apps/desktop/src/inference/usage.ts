@@ -3,8 +3,10 @@
  * or keeping its text. Covers the three APIs coding agents speak: Chat Completions, Responses and Messages.
  */
 export interface TokenCounts {
+    /** Of `promptTokens`, those the server read from its cache. */
     cachedTokens?: number;
     completionTokens?: number;
+    /** The whole prompt, what was read from the cache and written to it included. */
     promptTokens?: number;
 }
 
@@ -12,9 +14,13 @@ export interface TokenCounts {
 const MAX_LINE = 256 * 1024;
 const TAIL = 16 * 1024;
 
+/** Between one `data:` line of a stream and the next; an answer that is not streamed has none, however it is laid out. */
+const EVENT_START = /\n(?=data:)/u;
+
 const count = (value: unknown): number | undefined => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined);
 
 interface UsageFields {
+    cache_creation_input_tokens?: unknown;
     cache_read_input_tokens?: unknown;
     completion_tokens?: unknown;
     input_tokens?: unknown;
@@ -24,21 +30,55 @@ interface UsageFields {
     prompt_tokens_details?: { cached_tokens?: unknown } | null;
 }
 
-const readCounts = (usage: UsageFields): TokenCounts => {
-    const cachedTokens =
-        count(usage.prompt_tokens_details?.cached_tokens) ?? count(usage.input_tokens_details?.cached_tokens) ?? count(usage.cache_read_input_tokens);
-    const completionTokens = count(usage.completion_tokens) ?? count(usage.output_tokens);
-    const promptTokens = count(usage.prompt_tokens) ?? count(usage.input_tokens);
+/** The counts one usage object states. The three APIs share names, so what a name means is only settled in {@link countsOf}. */
+interface Stated {
+    /** What a server that counts it inside the prompt read from the cache: both OpenAI shapes. */
+    cachedInside?: number;
+    /** Messages counts what it read from the cache and wrote to it beside `input_tokens`, not inside it. */
+    cacheRead?: number;
+    cacheWritten?: number;
+    completion?: number;
+    input?: number;
+    prompt?: number;
+}
+
+const statedIn = (usage: UsageFields): Stated => {
+    const stated: Stated = {
+        cachedInside: count(usage.prompt_tokens_details?.cached_tokens) ?? count(usage.input_tokens_details?.cached_tokens),
+        cacheRead: count(usage.cache_read_input_tokens),
+        cacheWritten: count(usage.cache_creation_input_tokens),
+        completion: count(usage.completion_tokens) ?? count(usage.output_tokens),
+        input: count(usage.input_tokens),
+        prompt: count(usage.prompt_tokens),
+    };
+
+    return Object.fromEntries(Object.entries(stated).filter(([, value]) => value !== undefined));
+};
+
+const hasPrompt = ({ cacheRead = 0, cacheWritten = 0, input = 0, prompt = 0 }: Stated): boolean => cacheRead + cacheWritten + input + prompt > 0;
+
+/**
+ * Messages states the prompt at the start of a stream and may state it again at its end: the later figure stands for the earlier one,
+ * field by field. An end that states an empty prompt has only left it out.
+ */
+const merge = (earlier: Stated, later: Stated): Stated =>
+    hasPrompt(earlier) && !hasPrompt(later) ? { ...earlier, ...(later.completion !== undefined && { completion: later.completion }) } : { ...earlier, ...later };
+
+const countsOf = ({ cachedInside, cacheRead, cacheWritten = 0, completion, input, prompt }: Stated): TokenCounts => {
+    const cachedTokens = cachedInside ?? cacheRead;
+    // The Responses API names its whole prompt `input_tokens` too, and says what was cached in the details beside it.
+    const whole = input === undefined || cachedInside !== undefined ? input : input + (cacheRead ?? 0) + cacheWritten;
+    const promptTokens = prompt ?? whole;
 
     return {
         ...(cachedTokens !== undefined && { cachedTokens }),
-        ...(completionTokens !== undefined && { completionTokens }),
+        ...(completion !== undefined && { completionTokens: completion }),
         ...(promptTokens !== undefined && { promptTokens }),
     };
 };
 
 /** The object after the last `"usage":` in `text`, by its balanced braces. A usage object holds numbers and objects, no text with braces. */
-const lastUsage = (text: string): TokenCounts | undefined => {
+const lastUsage = (text: string): Stated | undefined => {
     const start = text.lastIndexOf('"usage"');
     const open = start === -1 ? -1 : text.indexOf("{", start);
 
@@ -57,7 +97,7 @@ const lastUsage = (text: string): TokenCounts | undefined => {
 
             if (depth === 0) {
                 try {
-                    return readCounts(JSON.parse(text.slice(open, index + 1)) as UsageFields);
+                    return statedIn(JSON.parse(text.slice(open, index + 1)) as UsageFields);
                 } catch {
                     return undefined;
                 }
@@ -75,13 +115,17 @@ export interface UsageReader {
 
 export const createUsageReader = (): UsageReader => {
     let line = "";
-    let counts: TokenCounts = {};
+    let stated: Stated = {};
     const decoder = new TextDecoder();
 
     const read = (text: string): void => {
-        if (text.includes('"usage"')) {
-            // Messages sends the prompt's count at the start and the reply's at the end.
-            counts = { ...counts, ...lastUsage(text) };
+        if (!text.includes('"usage"')) {
+            return;
+        }
+
+        // One piece of a short stream can hold both its start and its end, each with a usage of its own.
+        for (const event of text.split(EVENT_START)) {
+            stated = merge(stated, lastUsage(event) ?? {});
         }
     };
 
@@ -90,7 +134,7 @@ export const createUsageReader = (): UsageReader => {
             read(line);
             line = "";
 
-            return counts;
+            return countsOf(stated);
         },
         push: (chunk) => {
             line += decoder.decode(chunk, { stream: true });

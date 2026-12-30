@@ -18,7 +18,6 @@ import {
     BrowserWindow,
     clipboard,
     ClipboardItem,
-    dialog,
     globalShortcut,
     ipcMain,
     Menu,
@@ -57,7 +56,7 @@ import {
     windowBackground,
     writeAppearance,
 } from "./appearance.js";
-import { askOn } from "./ask-native.js";
+import { askOn, guardRecording, showNative } from "./ask-native.js";
 import { createSetBadgeHandler } from "./badge.js";
 import type { Browser } from "./browser/index.js";
 import { createBrowser } from "./browser/index.js";
@@ -65,8 +64,12 @@ import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
 import { buildContextMenuTemplate } from "./context-menu.js";
 import { createCopyFileHandler, createFileCopier, markAsDownloaded, supportsFileCopy } from "./copy-file.js";
 import { registerDeviceIpc } from "./device/index.js";
+import type { DictationActivity } from "./dictation/controller.js";
+import { isTyping } from "./dictation/hold.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
+import type { DictationTray } from "./dictation/tray.js";
+import { dictationTray } from "./dictation/tray.js";
 import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { surviveGpuCrashes } from "./gpu-crashes.js";
@@ -83,7 +86,7 @@ import { nodeEnvironment, nodeSpawner, openAddress, openFolderPath } from "./ope
 import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
-import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
+import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback, signedInSession } from "./sign-in.js";
 import type { SimulatorPanel } from "./simulator/index.js";
 import { createSimulatorPanel } from "./simulator/index.js";
 import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
@@ -114,6 +117,8 @@ interface ShellState {
     deviceReady: boolean;
     /** Set in `start`: the tray's "Dictation settings…" opens its local window. */
     dictation?: Dictation;
+    /** What a locked recording is doing now, for the tray and the quit question. */
+    dictationActivity?: DictationActivity;
     /** What the shell knows of this computer's shared folders; set once the device core loaded (`open-folder.ts`). */
     folders?: LocalFolders;
     isQuitting: boolean;
@@ -137,6 +142,8 @@ interface ShellState {
     simulators?: SimulatorPanel;
     terminals?: TerminalController;
     tray?: Tray;
+    /** When the person last typed in the main window. Which key it was is not kept. */
+    typedAt: number;
 }
 
 const origin = siteOrigin();
@@ -194,7 +201,7 @@ const hiddenMenuBar: BrowserWindowConstructorOptions = process.platform === "dar
 // URL schemes are case-insensitive and the parser lowercases them, so the command-line filters compare case-insensitively too.
 const SCHEME_PREFIX = `${SCHEME}://`;
 
-const state: ShellState = { deviceReady: false, isQuitting: false };
+const state: ShellState = { deviceReady: false, isQuitting: false, typedAt: -Infinity };
 const pendingDeepLinks: string[] = [];
 
 /**
@@ -1026,6 +1033,11 @@ const createMainWindow = (): BrowserWindow => {
     win.on("resize", () => stateSaver.call());
 
     guardSiteWindow(win, reveal);
+    win.webContents.on("before-input-event", (_event, input) => {
+        if (isTyping(input)) {
+            state.typedAt = Date.now();
+        }
+    });
 
     win.on("close", (event) => {
         // Saved here too: a hide keeps the window alive, but the next launch should still start where it was left.
@@ -1172,9 +1184,13 @@ const handOffNavigate = (target: string): void => {
 };
 
 /** A deep link's text goes into the composer for the user to read and send. The shell never sends it. */
-const handOffDraft = (text: string): void => {
+const handOffDraft = (text: string, focus = true): void => {
     state.pendingDraft = text;
-    focusMain();
+
+    if (focus) {
+        focusMain();
+    }
+
     state.mainWindow?.webContents.send(CHANNEL.draft);
 };
 
@@ -1408,6 +1424,11 @@ const openTerminalFromTray = async (): Promise<void> => {
     }
 };
 
+const trayNow = (): DictationTray =>
+    dictationTray(state.dictationActivity, { cancel: () => state.dictation?.cancel(), finish: () => state.dictation?.finish() });
+
+const trayIcon = (file: string) => nativeImage.createFromPath(path.join(__dirname, file)).resize({ height: 18 });
+
 const buildTrayMenu = (): Menu => {
     const login = loginItemMenuState({
         isPackaged: app.isPackaged,
@@ -1416,6 +1437,7 @@ const buildTrayMenu = (): Menu => {
     });
 
     return Menu.buildFromTemplate([
+        ...trayNow().items,
         { click: () => focusMain(), label: "Open Neore" },
         { accelerator: QUICK_COMPOSER_SHORTCUT, click: () => toggleQuickComposer(), label: "Quick Composer" },
         { click: () => startBrowserSignIn(), label: "Sign in with browser" },
@@ -1440,12 +1462,22 @@ const toggleLoginItem = (): void => {
     state.tray?.setContextMenu(buildTrayMenu());
 };
 
+const showDictationActivity = (activity: DictationActivity | undefined): void => {
+    state.dictationActivity = activity;
+
+    const { icon, toolTip } = trayNow();
+
+    state.tray?.setImage(trayIcon(icon));
+    state.tray?.setToolTip(toolTip);
+    state.tray?.setContextMenu(buildTrayMenu());
+};
+
 const createTray = (): void => {
     try {
-        const icon = nativeImage.createFromPath(path.join(__dirname, "icon.png")).resize({ height: 18 });
-        const tray = new Tray(icon);
+        const { icon, toolTip } = trayNow();
+        const tray = new Tray(trayIcon(icon));
 
-        tray.setToolTip("Neore");
+        tray.setToolTip(toolTip);
         tray.setContextMenu(buildTrayMenu());
         tray.on("click", () => focusMain());
 
@@ -1910,10 +1942,14 @@ const start = (): void => {
     // Electron grants every permission unless told otherwise. Only the site gets any, and the dictation window its microphone:
     // one policy answers for both sessions (`dictation/permissions.ts`), so they cannot drift apart.
     const dictation = createDictation({
+        account: async () => await signedInSession(session.defaultSession.cookies, origin),
         canTakeDraft: () => state.mainWindow !== undefined && !state.mainWindow.isDestroyed() && isDraftTarget(origin, state.mainWindow.webContents.getURL()),
         handOffDraft,
         isSiteUrl: (url) => isTrustedUrl(origin, url),
+        isTypingInNeore: (since) => state.mainWindow?.isFocused() === true && state.typedAt >= since,
         log,
+        notify: notifier.system,
+        onActivity: showDictationActivity,
         sitePermissions: ALLOWED_PERMISSIONS,
     });
     const ses = session.defaultSession;
@@ -1922,13 +1958,10 @@ const start = (): void => {
     ses.setPermissionCheckHandler(dictation.policy.check);
     shellProbe.dictation = dictation.probe;
     state.dictation = dictation;
+    guardRecording({ interrupt: dictation.interrupt, isRecording: dictation.isRecording, mainWindow: () => state.mainWindow });
 
     state.browser = createBrowser({
-        confirm: async ({ accept, detail, message }) => {
-            const { response } = await dialog.showMessageBox({ buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" });
-
-            return response === 1;
-        },
+        confirm: async (question) => await askOn(undefined, question),
         focusMain,
         log,
         mainWindow: () => state.mainWindow,
@@ -2043,8 +2076,12 @@ const COMMAND_IN_TERMINAL = "A command is running in a terminal.";
 
 /** `undefined` when nothing could be lost, so the quit is not delayed at all. A shell at its prompt is only found out by asking the system. */
 const runningWork = (): Promise<string[]> | string[] | undefined => {
-    const work = state.runningWork?.() ?? [];
+    const work = [...state.runningWork?.() ?? []];
     const terminal = state.terminals?.runningCommand();
+
+    if (state.dictationActivity !== undefined) {
+        work.push("A dictation is not finished yet.");
+    }
 
     if (terminal === undefined) {
         return work.length === 0 ? undefined : work;
@@ -2069,8 +2106,10 @@ const askToQuit = async (work: string[]): Promise<boolean> => {
     // Asked from the tray or the dock the app may be behind others. A sheet on a hidden window would not be seen.
     app.focus({ steal: true });
 
-    const parent = BrowserWindow.getFocusedWindow();
-    const result = parent === null || parent === state.composer ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
+    const focused = BrowserWindow.getFocusedWindow();
+    // The dictation window can close while the question is open, and would take a sheet on it along.
+    const isPassing = focused === state.composer || (focused !== null && state.dictation?.isWindow(focused.webContents, focused.webContents.getURL()) === true);
+    const result = await showNative(isPassing ? undefined : focused, options);
 
     return result.response === 1;
 };

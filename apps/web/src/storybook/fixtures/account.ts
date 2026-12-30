@@ -50,7 +50,16 @@ export const usageFixtures = (): LunoraFixture[] => {
         lunora(api.saas.usage_functions.getMyUsageByDay, (args) => {
             const days = args.days ?? 30;
 
-            return { days, rows: usageByDayRows(days) };
+            const rows = usageByDayRows(days);
+            const used = { costMicrodollars: 0, tokens: 0 };
+
+            for (const row of rows) {
+                used.costMicrodollars += row.costMicrodollars;
+                used.tokens += row.promptTokens + row.completionTokens;
+            }
+
+            // A little less than now, so the page says how the two periods compare.
+            return { before: { costMicrodollars: used.costMicrodollars * 0.9, tokens: used.tokens * 0.9 }, days, rows, today: day(0) };
         }),
         lunora(api.saas.usage_functions.listMyNotificationRules, [
             {
@@ -112,7 +121,7 @@ export const usageFixtures = (): LunoraFixture[] => {
     ];
 };
 
-/** What the usage page reads: cost and tokens per UTC day and model for the last `days` days, a few makers' worth. */
+/** What the usage page reads: cost and tokens per day and model for the last `days` days, a few makers' worth. */
 export const usageByDayRows = (days: number): ReturnType<typeof usageByDayRow>[] => {
     const models = [
         { id: "anthropic/claude-opus-5.6", cost: 5200, tokens: 160_000, calls: 3 },
@@ -122,7 +131,7 @@ export const usageByDayRows = (days: number): ReturnType<typeof usageByDayRow>[]
         { id: "moonshotai/kimi-k2-thinking", cost: 250, tokens: 40_000, calls: 2 },
     ];
 
-    return Array.from({ length: days + 1 }, (_, back) => back)
+    return Array.from({ length: days }, (_, back) => back)
         .toReversed()
         .flatMap((back) => {
             const date = day(back);

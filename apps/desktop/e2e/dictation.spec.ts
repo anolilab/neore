@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { ElectronApplication, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 
+import { DICTATION_LETTER, DICTATION_SHORTCUT, FIRST_REPEAT_MS } from "../src/dictation/hold";
 import { wavBytes } from "../src/dictation/wav";
 
 /** The probe the main process publishes in an unpackaged build (`src/dictation/index.ts`). */
@@ -148,16 +149,26 @@ const findPage = async (app: ElectronApplication, isMatch: (url: string) => bool
 
 const siteWindow = (app: ElectronApplication): Promise<Page> => findPage(app, (url) => url.startsWith(SITE));
 
+/** Takes what the shell holds for the composer, which comes a moment after the outcome. */
+const takeDraft = (site: Page): Promise<string | undefined> => site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft());
+
 /** The samples of a 16 kHz mono 16-bit WAV, without its header. */
 const pcmOf = (wav: Buffer): Buffer => wav.subarray(wav.indexOf("data") + 8);
 
-/**
- * Starts a dictation and gets `pcm` (two seconds of a tone by default) to the main process. The audio is sent through the capture
- * page's real preload bridge, the channel its microphone code uses, so the suite does not depend on an audio device; with
- * `NEORE_E2E_MICROPHONE=1` the page captures the (fake) microphone itself.
- */
-const dictate = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
-    await call(app, "begin");
+/** Sends `pcm` through the capture page's bridge, 1024 samples at a time, as the page's own capture does. */
+const sendAudio = async (page: Page, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
+    await page.evaluate((encoded) => {
+        const bridge = (globalThis as unknown as { neoreDictation: { audio: (chunk: ArrayBuffer) => void } }).neoreDictation;
+        const bytes = Uint8Array.from(atob(encoded), (character) => character.codePointAt(0) ?? 0);
+
+        for (let offset = 0; offset < bytes.length; offset += 2048) {
+            bridge.audio(bytes.slice(offset, offset + 2048).buffer);
+        }
+    }, pcm.toString("base64"));
+};
+
+/** Waits for the dictation that was started to record, and gets `pcm` to the main process. */
+const speakInto = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
     // A dictation that ends before it records says why (its outcome), instead of only "idle".
     await expect
         .poll(
@@ -175,20 +186,20 @@ const dictate = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav()))
         .toBe("recording");
 
     if (!USE_MICROPHONE) {
-        const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
-
-        await page.evaluate((encoded) => {
-            const bridge = (globalThis as unknown as { neoreDictation: { audio: (chunk: ArrayBuffer) => void } }).neoreDictation;
-            const bytes = Uint8Array.from(atob(encoded), (character) => character.codePointAt(0) ?? 0);
-
-            // 1024 samples at a time, as the page's own capture sends them.
-            for (let offset = 0; offset < bytes.length; offset += 2048) {
-                bridge.audio(bytes.slice(offset, offset + 2048).buffer);
-            }
-        }, pcm.toString("base64"));
+        await sendAudio(await findPage(app, (url) => DICTATION_PAGE.test(url)), pcm);
     }
 
     await expect.poll(() => audioBytes(app), { timeout: 15_000 }).toBeGreaterThan(48_000);
+};
+
+/**
+ * Starts a dictation and gets `pcm` (two seconds of a tone by default) to the main process. The audio is sent through the capture
+ * page's real preload bridge, the channel its microphone code uses, so the suite does not depend on an audio device; with
+ * `NEORE_E2E_MICROPHONE=1` the page captures the (fake) microphone itself.
+ */
+const dictate = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
+    await call(app, "begin");
+    await speakInto(app, pcm);
 };
 
 const walk = async (directory: string): Promise<string[]> => {
@@ -290,16 +301,14 @@ test("with the network blocked, a dictation completes and inserts its text as a 
             expect(result).toContain("ERR_BLOCKED_BY_CLIENT");
         }
 
-        // Its bridge is the preload's four functions, nothing of the site's, and no Node.
-        expect(new Set(await page.evaluate(() => Object.keys((globalThis as { neoreDictation?: object }).neoreDictation ?? {})))).toStrictEqual(new Set(["audio", "ended", "failed", "onStop"]));
+        // Its bridge is the preload's functions, nothing of the site's, and no Node.
+        expect(new Set(await page.evaluate(() => Object.keys((globalThis as { neoreDictation?: object }).neoreDictation ?? {})))).toStrictEqual(new Set(["audio", "cancel", "ended", "failed", "finish", "onLocked", "onStop", "onTranscribing"]));
         expect(await page.evaluate(() => [typeof (globalThis as { neoreNative?: unknown }).neoreNative, typeof (globalThis as { require?: unknown }).require])).toStrictEqual(["undefined", "undefined"]);
 
         await call(app, "end");
         await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("inserted");
 
-        const draft = await site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft());
-
-        expect(draft).toMatch(FAKE_TRANSCRIPT);
+        await expect.poll(() => takeDraft(site)).toMatch(FAKE_TRANSCRIPT);
         // The window closed on release, and nothing recorded stayed on disk.
         await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
     } finally {
@@ -327,8 +336,12 @@ test("killing the helper shows an error and does not take the app down", async (
         expect(await call<string>(app, "state")).toBe("idle");
         await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
 
-        // The app is alive and the next dictation works.
-        await dictate(app);
+        // The app is alive and the next dictation works. No key-up was seen, so where a held shortcut repeats a press at once counts as one.
+        await expect(async () => {
+            await call(app, "begin");
+            expect(await call<string>(app, "state")).not.toBe("idle");
+        }).toPass({ intervals: [FIRST_REPEAT_MS + 100], timeout: 10_000 });
+        await speakInto(app);
         await call(app, "end");
         await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("inserted");
     } finally {
@@ -362,6 +375,146 @@ test("Escape cancels: nothing is recognised and the window closes", async () => 
         await call(app, "cancel");
 
         await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("cancelled");
+        await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
+    } finally {
+        await app.close();
+    }
+});
+
+/** Whether the app holds the dictation shortcut with the OS right now. */
+const shortcutHeld = (app: ElectronApplication): Promise<boolean> => app.evaluate(({ globalShortcut }, accelerator) => globalShortcut.isRegistered(accelerator), DICTATION_SHORTCUT);
+
+/** Only this runner's OS has been seen refusing the shortcut for a process that is not ours. */
+const OS_MAY_REFUSE_SHORTCUT = process.platform === "win32" && process.arch === "arm64";
+
+const shortcutState = (app: ElectronApplication): Promise<ReturnType<Probe["shortcut"]>> =>
+    app.evaluate(() => (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell.dictation.shortcut());
+
+/** macOS lets a program press keys only with a permission a person grants, so there the test calls what the shortcut calls. */
+const HAS_REAL_KEYS = process.platform !== "darwin";
+
+/**
+ * Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". The first tap is an unhurried one, so that the
+ * window has the focus in time to see it end. PowerShell runs without a window of its own, which would take that focus. It prints the window that
+ * Windows itself has in front before the taps and at the end of each: Electron calls its window focused also when another one keeps the keyboard.
+ */
+const windowsTaps = (appPid: number): string => `
+Add-Type -Namespace Test -Name Keys -MemberDefinition '
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int length);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(System.IntPtr window, System.Text.StringBuilder text, int length);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);'
+function Show-Front($when) {
+    $window = [Test.Keys]::GetForegroundWindow()
+    $title = New-Object System.Text.StringBuilder 200
+    $class = New-Object System.Text.StringBuilder 200
+    [uint32]$owner = 0
+    [void][Test.Keys]::GetWindowText($window, $title, 200)
+    [void][Test.Keys]::GetClassName($window, $class, 200)
+    [void][Test.Keys]::GetWindowThreadProcessId($window, [ref]$owner)
+    $whose = if ($owner -eq ${appPid}) { 'ours' } else { 'not ours' }
+    Write-Output ('{0}: {1} [{2}, {3}], {4}' -f $when, $title, $class, (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName, $whose)
+}
+$chord = 0x11, 0x10, [byte][char]'${DICTATION_LETTER}'
+Show-Front 'before the taps'
+foreach ($held in 250, 60) {
+    foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 0, [System.UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds $held
+    Show-Front 'at the end of a tap'
+    foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 2, [System.UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 200
+}`;
+const LINUX_LETTER = DICTATION_LETTER.toLowerCase();
+const LINUX_TAP = ["keydown", "ctrl", "keydown", "shift", "keydown", LINUX_LETTER, "sleep", "0.06", "keyup", LINUX_LETTER, "keyup", "shift", "keyup", "ctrl", "sleep", "0.2"];
+
+/** Notes what each window that opens from now on sees of the focus and the keys: why a pair of taps was not taken cannot be seen from outside. */
+const watchWindows = (app: ElectronApplication): Promise<void> =>
+    app.evaluate(({ app: electronApp }) => {
+        const seen: string[] = [];
+        const note = (what: string): void => {
+            seen.push(what);
+        };
+
+        Object.assign(globalThis, { seenByWindows: seen });
+        electronApp.on("browser-window-created", (_event, window) => {
+            note("opened");
+            window.on("focus", () => note("focus"));
+            window.on("blur", () => note("blur"));
+            window.on("closed", () => note("closed"));
+            window.webContents.on("before-input-event", (_inputEvent, { key, type }) => note(`${type} ${key}`));
+        });
+    });
+
+const seenByWindows = (app: ElectronApplication): Promise<string> => app.evaluate(() => (globalThis as unknown as { seenByWindows: string[] }).seenByWindows.join(", "));
+
+/** Presses the shortcut twice, letting go of all of its keys each time. Resolves with what Windows had in front meanwhile. */
+const tapTwice = async (app: ElectronApplication): Promise<string> => {
+    if (process.platform === "linux") {
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a test, on the machine's own tools
+        execFileSync("xdotool", [...LINUX_TAP, ...LINUX_TAP]);
+    } else if (process.platform === "win32") {
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a test, on the machine's own tools
+        return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", windowsTaps(await app.evaluate(() => process.pid))], { encoding: "utf8", windowsHide: true });
+    } else {
+        await call(app, "begin");
+        await call(app, "begin");
+    }
+
+    return "";
+};
+
+test(`two quick ${HAS_REAL_KEYS ? "taps on the keyboard" : "presses"} lock the recording: it goes on when the main window takes the focus, and Finish inserts the text`, async () => {
+    const { app } = await launch();
+
+    try {
+        const site = await siteWindow(app);
+
+        await useFakeRecogniser(app);
+
+        if (HAS_REAL_KEYS) {
+            const { held, refused } = await shortcutState(app);
+
+            // Without the shortcut there is nothing to tap: only a system that refused it, or a computer without a speech helper, may be left out.
+            test.skip(OS_MAY_REFUSE_SHORTCUT && refused, "Windows arm64 refused the shortcut: another process holds it");
+            // The CI jobs build the helper first, so there it is a failure.
+            test.skip(process.env.CI === undefined && !held && !refused, "no speech helper was built on this computer, so the app did not take the shortcut");
+            expect(held).toBe(true);
+        }
+
+        // The window of a pair that was not taken closes again, maybe while it is asked.
+        const isLocked = async (): Promise<boolean> => {
+            try {
+                return (await app.windows().find((window) => DICTATION_PAGE.test(window.url()))?.getByRole("button", { name: "Finish" }).isVisible()) ?? false;
+            } catch {
+                return false;
+            }
+        };
+
+        await watchWindows(app);
+
+        // As a person would, again when the first pair was not taken: the keys of a first tap can be up before the window sees them.
+        await expect(async () => {
+            const inFront = await tapTwice(app);
+
+            await expect.poll(async () => await isLocked() ? "locked" : `our windows saw: ${await seenByWindows(app)}\n${inFront}`, { timeout: 3000 }).toBe("locked");
+        }).toPass({ timeout: 40_000 });
+
+        const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
+
+        await expect(page.getByRole("status")).toContainText("Recording");
+        await app.evaluate(({ BrowserWindow }) => {
+            BrowserWindow.getAllWindows()
+                .find((window) => !window.webContents.getURL().startsWith("file:"))
+                ?.focus();
+        });
+        await sendAudio(page);
+        await expect.poll(() => audioBytes(app)).toBeGreaterThan(48_000);
+        expect(await call<string>(app, "state")).toBe("recording");
+
+        await page.getByRole("button", { name: "Finish" }).click();
+        await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("inserted");
+        await expect.poll(() => takeDraft(site)).toMatch(FAKE_TRANSCRIPT);
         await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
     } finally {
         await app.close();
@@ -415,15 +568,7 @@ test("only the dictation window is given the microphone", async () => {
 
 const SETTINGS_PAGE = /\/dictation-settings-window\/settings\.html$/u;
 const DICTATION_KEY = /dictation|settings/iu;
-const SHORTCUT = process.platform === "win32" && process.arch === "arm64" ? "CommandOrControl+Shift+Y" : "CommandOrControl+Shift+D";
 
-/** Only this runner's OS has been seen refusing the shortcut for a process that is not ours. */
-const OS_MAY_REFUSE_SHORTCUT = process.platform === "win32" && process.arch === "arm64";
-
-/** Whether the app holds the dictation shortcut with the OS right now. */
-const shortcutHeld = (app: ElectronApplication): Promise<boolean> => app.evaluate(({ globalShortcut }, accelerator) => globalShortcut.isRegistered(accelerator), SHORTCUT);
-const shortcutState = (app: ElectronApplication): Promise<ReturnType<Probe["shortcut"]>> =>
-    app.evaluate(() => (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell.dictation.shortcut());
 const MODEL_FILES = ["ggml-small.bin", "ggml-large-v3-turbo-q5_0.bin"];
 
 test("on a first run the switch is off: a press opens no window and downloads nothing", async () => {
@@ -580,9 +725,7 @@ if (REAL.cli !== undefined && REAL.model !== undefined && REAL.clip !== undefine
             await call(app, "end");
             await expect.poll(() => call<string | undefined>(app, "outcome"), { timeout: 60_000 }).toBe("inserted");
 
-            const draft = await site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft());
-
-            expect(draft?.toLowerCase()).toContain(REAL.expect);
+            await expect.poll(async () => (await takeDraft(site))?.toLowerCase()).toContain(REAL.expect);
         } finally {
             await app.close();
         }

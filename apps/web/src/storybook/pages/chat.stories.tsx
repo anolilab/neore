@@ -68,6 +68,13 @@ const settle = async (canvas: { findByRole: (role: string, options: { name: stri
     }, STATE_WAIT);
 };
 
+/** Opens the menu under a message. */
+const openMessageMenu = async (message: HTMLElement): Promise<void> => {
+    await userEvent.hover(message);
+    await userEvent.click(within(message).getByRole("button", { name: "Message actions" }));
+    await animationsEnded(await within(document.body).findByRole("menu"));
+};
+
 /** The chat: the real `(chat)` layout (sidebar, header, command palette) and the thread page. */
 const meta = {
     args: {
@@ -112,6 +119,63 @@ export const Thread: Story = {
         await animationsEnded(dialog);
         await expect(await within(dialog).findByRole("combobox", { name: "Response language: English (US)" })).toBeVisible();
         await expect(await within(dialog).findByRole("button", { name: /tokens used/ })).toBeVisible();
+    },
+};
+
+/** Under a reply stand copy, regenerate and one menu, which holds everything else. */
+export const ReplyMenu: Story = {
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const text = await canvas.findByText(/^Done: each track has an owner/u, undefined, STATE_WAIT);
+        const reply = text.closest<HTMLElement>("[data-message-id]");
+
+        if (reply === null) {
+            throw new Error("the reply is not in a message row");
+        }
+
+        await openMessageMenu(reply);
+
+        const names = within(reply)
+            .getAllByRole("button", { hidden: true })
+            .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+
+        await expect(names).toStrictEqual(["Copy", "Regenerate", "Message actions"]);
+
+        for (const name of ["Copy as plain text", "Pin message", "Fork conversation", "Translate", "Save as eval case"]) {
+            await expect(within(document.body).getByRole("menuitem", { name })).toBeVisible();
+        }
+    },
+};
+
+/** The person chose what stands under a reply beside the two that always do; what they chose is no longer in the menu. */
+export const ReplyQuickButtons: Story = {
+    beforeEach: () => {
+        useUIStateStore.getState().setUserPreferences({ quickEntries: { reply: ["pin", "fork", "readAloud", "translate"] } });
+
+        return () => {
+            useUIStateStore.getState().setUserPreferences({ quickEntries: undefined });
+        };
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const text = await canvas.findByText("Want me to turn this into tasks?", undefined, STATE_WAIT);
+        const reply = text.closest<HTMLElement>("[data-message-id]");
+
+        if (reply === null) {
+            throw new Error("the reply is not in a message row");
+        }
+
+        await openMessageMenu(reply);
+        await expect(within(document.body).queryByRole("menuitem", { name: "Translate" })).not.toBeInTheDocument();
+        await userEvent.click(within(document.body).getByRole("menuitem", { name: "Choose quick buttons…" }));
+
+        const dialog = await within(document.body).findByRole("dialog", { name: "Buttons under a reply" });
+
+        await animationsEnded(dialog);
+        await expect(within(dialog).getByRole("checkbox", { name: "Translate" })).toBeChecked();
+        await expect(within(dialog).getByText("4 of 4 picked")).toBeVisible();
     },
 };
 
@@ -604,9 +668,13 @@ export const HostThreadFileQuote: Story = {
         await expect(plain).not.toHaveClass("ph-no-capture");
         await expect(plain).not.toHaveAttribute("data-file-quote");
 
-        // The row's own pin action: offered for the plain prompt, not for the one that quotes a file.
-        await expect(within(plain as HTMLElement).queryAllByRole("button", { name: "Pin message" })).not.toHaveLength(0);
-        await expect(within(quoted as HTMLElement).queryAllByRole("button", { name: "Pin message" })).toHaveLength(0);
+        // The row's own menu: Pin is offered for the plain prompt, not for the one that quotes a file.
+        await openMessageMenu(plain as HTMLElement);
+        await expect(within(document.body).getByRole("menuitem", { name: "Pin message" })).toBeVisible();
+        await userEvent.keyboard("{Escape}");
+        await openMessageMenu(quoted as HTMLElement);
+        await expect(within(document.body).queryByRole("menuitem", { name: "Pin message" })).not.toBeInTheDocument();
+        await userEvent.keyboard("{Escape}");
 
         // The selection menu: Quote and Copy for both, Pin only for the plain one.
         const menu = within(document.body);

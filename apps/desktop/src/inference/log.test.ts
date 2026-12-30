@@ -31,6 +31,13 @@ describe(statsOf, () => {
         });
         expect(statsOf([])).toStrictEqual({ failed: 0, requests: 0, tokens: 0 });
     });
+
+    it("leaves a prompt with more cached than it holds out of the cache rate", () => {
+        const wrong = entry({ cachedTokens: 9000, promptTokens: 1000 });
+
+        expect(statsOf([wrong, entry({ cachedTokens: 9000, promptTokens: 10_000 })]).cacheRate).toBeCloseTo(0.9);
+        expect(statsOf([wrong])).not.toHaveProperty("cacheRate");
+    });
 });
 
 describe(RequestLog, () => {

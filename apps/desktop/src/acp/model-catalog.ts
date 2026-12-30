@@ -14,7 +14,11 @@ import type { GatewayModel } from "@neore/ai/models";
 export const CATALOG_PATH = path.resolve(fileURLToPath(new URL("../../../../packages/device-core/model-catalog.json", import.meta.url)));
 
 /** One entry of the list, as the gateway writes it (`GatewayModel`), with the fields the agent reads; a catalog entry always has a window. */
-export type CatalogModel = Pick<GatewayModel, "id" | "modelApiId" | "name" | "pricing" | "provider"> & Required<Pick<GatewayModel, "context_window">>;
+export type CatalogModel = Pick<GatewayModel, "id" | "modelApiId" | "name" | "provider"> &
+    Required<Pick<GatewayModel, "context_window">> & {
+        /** `cache_write_per_million`: what a token written to the provider's prompt cache costs, where the gateway lists it. */
+        pricing?: NonNullable<GatewayModel["pricing"]> & { cache_write_per_million?: number };
+    };
 
 /** The smallest context window an entry may state (`agent/catalog.rs` holds the same rule): below it the entry is a typing mistake. */
 const MIN_WINDOW = 1000;
@@ -33,6 +37,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const positive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
 
+/** A cache price of zero is a price: some providers charge nothing for a cached token. */
+const isCachePrice = (value: unknown): value is number => value === 0 || positive(value);
+
 const isWindow = (value: unknown): value is number => positive(value) && value >= MIN_WINDOW;
 
 /** A price only when both halves are there: a half price, or a zero, is no price. */
@@ -42,7 +49,8 @@ const pricingOf = (value: unknown): CatalogModel["pricing"] => {
     }
 
     return {
-        ...(positive(value.cached_input_per_million) && { cached_input_per_million: value.cached_input_per_million }),
+        ...(isCachePrice(value.cache_write_per_million) && { cache_write_per_million: value.cache_write_per_million }),
+        ...(isCachePrice(value.cached_input_per_million) && { cached_input_per_million: value.cached_input_per_million }),
         input_per_million: value.input_per_million,
         output_per_million: value.output_per_million,
     };
@@ -120,10 +128,12 @@ const problemsOfModel = (model: unknown, seen: Set<string>, seed: boolean): stri
         problems.push(`${id}: context_window is not a window`);
     }
 
-    const cached = isRecord(model.pricing) ? model.pricing.cached_input_per_million : undefined;
+    const cachePrices = isRecord(model.pricing) ? [model.pricing.cached_input_per_million, model.pricing.cache_write_per_million] : [];
 
-    if (model.pricing !== undefined && (pricingOf(model.pricing) === undefined || (cached !== undefined && !positive(cached)))) {
-        problems.push(`${id}: pricing needs both input_per_million and output_per_million above zero (and cached_input_per_million, when given), or no pricing at all`);
+    if (model.pricing !== undefined && (pricingOf(model.pricing) === undefined || cachePrices.some((price) => price !== undefined && !isCachePrice(price)))) {
+        problems.push(
+            `${id}: pricing needs both input_per_million and output_per_million above zero (and cached_input_per_million and cache_write_per_million, when given, not below it), or no pricing at all`,
+        );
     }
 
     if (seed && model.pricing !== undefined) {

@@ -158,6 +158,37 @@ describe("UsageAggregator.getUserUsage", () => {
     });
 });
 
+describe("UsageAggregator.getUserUsageInRanges", () => {
+    const berlin = (day: number) => {
+        return { from: Date.UTC(2026, 9, day - 1, 22), name: `2026-10-${String(day)}`, to: Date.UTC(2026, 9, day, 22) };
+    };
+
+    it("files a call under the range it falls in, from its first second to its last", async () => {
+        log(
+            { cost: 1, createdAt: "2026-10-17 21:59:59" },
+            { cost: 2, createdAt: "2026-10-17 22:00:00" },
+            { cost: 4, createdAt: "2026-10-18 21:59:59", prompt: 10 },
+            { cost: 8, createdAt: "2026-10-18 22:00:00", model: "model-b" },
+            { cost: 16, createdAt: "2026-10-18 23:00:00", user: "user-2" },
+        );
+
+        expect(await t.aggregator.getUserUsageInRanges("user-1", [berlin(18), berlin(19)])).toEqual([
+            { completionTokens: 0, costMicrodollars: 6, date: "2026-10-18", modelId: "model-a", promptTokens: 10, requestCount: 2 },
+            { completionTokens: 0, costMicrodollars: 8, date: "2026-10-19", modelId: "model-b", promptTokens: 0, requestCount: 1 },
+        ]);
+    });
+
+    it("answers 91 ranges in one read", async () => {
+        log({ cost: 5, createdAt: at(1) });
+
+        const ranges = Array.from({ length: 91 }, (_, index) => {
+            return { from: NOW - (index + 1) * 86_400_000, name: `r${String(index)}`, to: NOW - index * 86_400_000 };
+        });
+
+        expect(await t.aggregator.getUserUsageInRanges("user-1", ranges)).toMatchObject([{ costMicrodollars: 5, date: "r0" }]);
+    });
+});
+
 describe("UsageAggregator.materializeDailyAggregates", () => {
     it("rolls one day's calls up per user, org and model", async () => {
         const day = dayOf(1);

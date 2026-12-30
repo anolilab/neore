@@ -1,5 +1,4 @@
 import { v } from "lunorash/server";
-
 /**
  * User-facing usage and budget alert functions.
  *
@@ -9,9 +8,13 @@ import { v } from "lunorash/server";
  * All actions call the gateway via HMAC-signed internal endpoints.
  * Auth: `authAction` — any authenticated user can view their own data.
  */
+import { internal } from "../_generated/internal";
+import type { ActionCtx } from "../_generated/server";
 import { createNotificationRule, deleteNotificationRule, getUserUsageFromGateway, listNotificationRules } from "../chat/lib/gateway-client";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
+import { usageDayOf } from "../usage/activity-logic";
+import { BEFORE_RANGE, dayRangesOf, MAX_USAGE_DAYS, rangeBefore } from "./usage-ranges";
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -63,9 +66,19 @@ const vUserUsageSummary = v.object({
  * Fetch the authenticated user's LLM usage summary from the gateway.
  * Returns token counts, cost per model, and daily breakdown.
  */
-/** Default window for `getMyUsage`, previously a zod `.default(30)` that never ran. */
+/** Default window of both reads. */
 const DEFAULT_USAGE_DAYS = 30;
 
+const usageDaysOf = (days: number | undefined): number => Math.min(MAX_USAGE_DAYS, Math.max(1, Math.trunc(days ?? DEFAULT_USAGE_DAYS)));
+
+/** The zone the caller's days are cut in, as the usage rollup's are. */
+const readTimeZone = async (ctx: Pick<ActionCtx, "runQuery">, userId: string): Promise<string | undefined> => {
+    const { timezone } = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+
+    return timezone;
+};
+
+/** The caller's usage over the last `days` days of their own time zone, today's included: cost per model, and tokens and cost per day. */
 export const getMyUsage = authAction
     .use(rateLimit("library/read"))
     // Native validator + explicit clamp, not `v.from(z.number()…default(30))`.
@@ -77,10 +90,11 @@ export const getMyUsage = authAction
     })
     .output(v.from(vUserUsageSummary))
     .action(async ({ args: input, ctx }) => {
-        const days = Math.min(90, Math.max(1, Math.trunc(input.days ?? DEFAULT_USAGE_DAYS)));
+        const days = usageDaysOf(input.days);
+        const zone = await readTimeZone(ctx, ctx.user.userId);
 
         // The per-model-and-day rows are `getMyUsageByDay`'s; this answer keeps its shape.
-        const usage = await getUserUsageFromGateway(ctx, ctx.user.userId, days);
+        const usage = await getUserUsageFromGateway(ctx, ctx.user.userId, days, dayRangesOf(Date.now(), days, zone));
 
         ctx.log.event("saas.get_my_usage", { days });
 
@@ -96,24 +110,46 @@ export const getMyUsage = authAction
     });
 
 /**
- * The same window as `getMyUsage`, per UTC day and model, for the usage page: cost, input and
- * output tokens and requests. It reads the same gateway answer, so its totals equal `getMyUsage`'s
- * for the same `days`. Same access rule (the caller's own usage) and rate limit.
+ * The same days as `getMyUsage`, per day and model, for the usage page: cost, input and output tokens and requests. `before` is what
+ * the days before them used up to the same time of day; absent when they reach back further than the gateway keeps. Same access rule
+ * (the caller's own usage) and rate limit.
  */
 export const getMyUsageByDay = authAction
     .use(rateLimit("library/read"))
     .input({
         days: v.optional(v.number()),
     })
-    .output(v.object({ days: v.number(), rows: v.array(vUserUsageDayModel) }))
+    .output(
+        v.object({
+            before: v.optional(v.object({ costMicrodollars: v.number(), tokens: v.number() })),
+            days: v.number(),
+            rows: v.array(vUserUsageDayModel),
+            /** The day the window ends with, in the zone its days are cut in. */
+            today: v.string(),
+        }),
+    )
     .action(async ({ args: input, ctx }) => {
-        const days = Math.min(90, Math.max(1, Math.trunc(input.days ?? DEFAULT_USAGE_DAYS)));
+        const days = usageDaysOf(input.days);
+        const now = Date.now();
+        const zone = await readTimeZone(ctx, ctx.user.userId);
+        const earlier = rangeBefore(now, days, zone);
+        const { byDayModel } = await getUserUsageFromGateway(ctx, ctx.user.userId, days, [...dayRangesOf(now, days, zone), ...(earlier ? [earlier] : [])]);
+        const before = { costMicrodollars: 0, tokens: 0 };
+        const rows: typeof byDayModel = [];
 
-        const { byDayModel } = await getUserUsageFromGateway(ctx, ctx.user.userId, days);
+        for (const row of byDayModel) {
+            if (row.date !== BEFORE_RANGE) {
+                rows.push(row);
+                continue;
+            }
+
+            before.costMicrodollars += row.costMicrodollars;
+            before.tokens += row.promptTokens + row.completionTokens;
+        }
 
         ctx.log.event("saas.get_my_usage_by_day", { days });
 
-        return { days, rows: byDayModel };
+        return { days, rows, today: usageDayOf(now, zone), ...(earlier && { before }) };
     });
 
 // ── Notification Rules ────────────────────────────────────────────────────────
