@@ -31233,6 +31233,10 @@ msgstr "Sin enviar"
 msgid "Not these"
 msgstr "Estas no"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Not typed by you"
+msgstr "No lo escribiste tú"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "Sin escribir en un campo"

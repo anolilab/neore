@@ -31232,6 +31232,10 @@ msgstr "Not submitted"
 msgid "Not these"
 msgstr "Not these"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Not typed by you"
+msgstr "Not typed by you"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "Not typing in a field"

@@ -193,6 +193,30 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
                 },
             ],
             [
+                "the key's start is called off on the computer",
+                async (threadId: string) => {
+                    const { hostSessionId } = await newestSession(threadId);
+
+                    await internally(applyHostEvents, { close: true, deviceId: state.deviceId, events: [], sessionId: hostSessionId } as never);
+                },
+            ],
+            [
+                "the computer took the key's start once and refuses it on a second look",
+                async () => {
+                    const call = await firstCall("acp_start");
+
+                    await run(
+                        async (ctx) =>
+                            await onAcpCallEnded(
+                                { ...ctx, now: Date.now() } as never,
+                                { ...call, claimedAt: 1 } as never,
+                                { error: "key_revoked", status: "failed" } as never,
+                                Date.now(),
+                            ),
+                    );
+                },
+            ],
+            [
                 "the key's start finds a project nobody trusts",
                 async (threadId: string) => {
                     const { hostSessionId } = await newestSession(threadId);
@@ -203,7 +227,6 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
                         firstSeq: 0,
                         sessionId: hostSessionId,
                     } as never);
-                    await patchNewest(threadId, { updatedAt: 1 });
                 },
             ],
         ])("is asked for again by the person's own message when %s", async (_case, happen) => {
@@ -218,6 +241,34 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
             await typed(threadId);
 
             expect(envelopeOf(await firstCall("acp_start")).input).toMatchObject({ nativeSessionId: "native-1" });
+
+            // Once: a start of the person's own that ends so gives the saved session up.
+            const own = await firstCall("acp_start");
+
+            await run(async (ctx) => await onAcpCallEnded({ ...ctx, now: Date.now() } as never, own as never, { status: "expired" } as never, Date.now()));
+            await clear("deviceCalls");
+            await clear("rateLimits");
+            await typed(threadId);
+            expect(envelopeOf(await firstCall("acp_start")).input).not.toHaveProperty("nativeSessionId");
+        });
+
+        it("holds back a second message of the person's right after their own start found a project nobody trusts", async () => {
+            const threadId = await stoppedChat(DONE);
+
+            await typed(threadId);
+
+            const { hostSessionId } = await newestSession(threadId);
+
+            await internally(applyHostEvents, {
+                deviceId: state.deviceId,
+                events: [{ code: "project_untrusted", kind: "start_failed" }],
+                firstSeq: 0,
+                sessionId: hostSessionId,
+            } as never);
+            await clear("deviceCalls");
+
+            await expect(typed(threadId)).resolves.toMatchObject({ outcome: "busy" });
+            await expect(callsOf("acp_start")).resolves.toHaveLength(0);
         });
 
         it.each([

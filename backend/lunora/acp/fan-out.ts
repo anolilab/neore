@@ -149,7 +149,7 @@ const stateOf = async (ctx: Pick<QueryCtx, "db">, session: Doc<"acpSessions">, l
     }
 
     // As the chat's own bar says it: the next message opens a fresh session, so the chat is not over, unless a person has to mend something first.
-    if ((session.startFailure === undefined || session.startFailure === "origin_refused") && (await reopenableSession(ctx, session))) {
+    if (session.startFailure === undefined && (await reopenableSession(ctx, session))) {
         return "ready";
     }
 

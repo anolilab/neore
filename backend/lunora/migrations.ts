@@ -1018,17 +1018,6 @@ export const widenEstimatedCostChunks = defineMigration({
 });
 
 /**
- * Why a session never opened (`acpSessions.startFailure`) gained `origin_refused`: the computer refused a start that nobody typed (`acp/lib/origin.ts`). Only the
- * union widened, so every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
- */
-export const widenStartFailureOrigin = defineMigration({
-    id: "widen-start-failure-origin-refused",
-    table: "acpSessions",
-    // `undefined` leaves every row untouched (`MigrationTransform`).
-    up: () => undefined,
-});
-
-/**
  * A chat on a paired computer names the agent and the computer of its newest session on its own row (`threads.hostDeviceId`), for the list. A chat
  * begun before that has them only on its session: this copies them from the newest one, as `sessionOfThread` reads it. A chat without a session (its
  * computer's sessions were erased) is left as it is, and its row says only that it runs on a computer.

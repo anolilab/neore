@@ -107,10 +107,10 @@ export const reopenEndedSession = async (
     }
 
     const keepsSaved = session.nativeSessionId !== undefined && leavesSavedSession(session) && (await awaitsSavedSession(ctx, thread._id));
-    // What refused a start nobody typed does not refuse the person's own.
-    const isOthersRefusal = session.startFailure === "origin_refused" && origin === undefined;
+    // How a start for something nobody typed ended does not hold back the person's own.
+    const isOthersStart = session.startedForOrigin === true && origin === undefined;
 
-    if (keepsSaved && !isOthersRefusal && now - session.updatedAt < MODEL_RETRY_PAUSE_MS) {
+    if (keepsSaved && !isOthersStart && now - session.updatedAt < MODEL_RETRY_PAUSE_MS) {
         return { outcome: "busy" };
     }
 

@@ -31233,6 +31233,10 @@ msgstr "未送信"
 msgid "Not these"
 msgstr "これらは除外"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Not typed by you"
+msgstr "あなたが入力したものではありません"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "入力欄に入力していないとき"

@@ -40,7 +40,8 @@ a key could hold every idle chat at the computer's window. The mark holds until 
   backend signs. The record is on disk before the prompt leaves, or the prompt stays (`not_recorded`). A record that is damaged or unreadable counts every saved
   session as written to by a key. It keeps 10,000 sessions; past that the ones unused the longest go.
 
-A start refused for what asked for it (`startFailure: "origin_refused"`) says nothing of the agent's saved session: the person's next message loads it (`leavesSavedSession`).
+A start made for such a prompt (`acpSessions.startedForOrigin`) can be refused or called off at any point, so however it ends it says nothing of the agent's saved session: the
+person's next message asks for it once more, at once (`leavesSavedSession`).
 
 **Whether the agent had the prompt** is one fact, `neverSent` on the end of a turn (`finish.ts#endHostTurn`), and never a guess. It is so when the computer says it: a refusal
 it signed (`AcpCallEnd.signed`), a turn it ended with the word `not_sent` or a refusal that names no agent that had it (`ORIGIN_REFUSALS`), a session it says did not open.

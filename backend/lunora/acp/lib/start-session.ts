@@ -104,6 +104,7 @@ export const openHostSession = async (
         // A chat that goes on in its own session is told apart, on both sides: its requests may be allowed from another device too.
         ...((forkSessionId !== undefined || nativeSessionId !== undefined) && (resumed ? { resumed: true } : { restored: true })),
         ...(restoreNoticeOwed && { restoreNoticePending: true }),
+        ...(args.origin !== undefined && { startedForOrigin: true }),
         status: "starting",
         ...(taintedBy.length > 0 && { taintedBy }),
         taintVersion: TAINT_VERSION,

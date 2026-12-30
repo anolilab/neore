@@ -41,6 +41,7 @@ const en = {
     notAdded: "Your message was not added to the turn.",
     notStarted: "Not started",
     notTaken: "Your computer did not take your message.",
+    notTyped: "Not typed by you",
     notTypedWords: "Words you did not type cannot be added to a running turn. Send them as a message.",
     offline: "Your computer is offline. Open Neore on it and try again.",
     offlineStatus: "Offline",
@@ -119,6 +120,7 @@ const de: HostRunText = {
     notAdded: "Deine Nachricht wurde nicht zum Durchlauf hinzugefügt.",
     notStarted: "Nicht gestartet",
     notTaken: "Dein Computer hat deine Nachricht nicht angenommen.",
+    notTyped: "Nicht von dir getippt",
     notTypedWords: "Wörter, die du nicht selbst getippt hast, lassen sich nicht zu einem laufenden Durchlauf hinzufügen. Sende sie als Nachricht.",
     offline: "Dein Computer ist offline. Öffne Neore dort und versuche es noch einmal.",
     offlineStatus: "Offline",
@@ -195,6 +197,7 @@ const es: HostRunText = {
     notAdded: "Tu mensaje no se añadió al turno.",
     notStarted: "No iniciado",
     notTaken: "Tu ordenador no aceptó tu mensaje.",
+    notTyped: "No lo escribiste tú",
     notTypedWords: "Las palabras que no escribiste tú no se pueden añadir a un turno en curso. Envíalas como mensaje.",
     offline: "Tu ordenador está sin conexión. Abre Neore en él e inténtalo de nuevo.",
     offlineStatus: "Sin conexión",
@@ -271,6 +274,7 @@ const fr: HostRunText = {
     notAdded: "Votre message n’a pas été ajouté au tour.",
     notStarted: "Non démarré",
     notTaken: "Votre ordinateur n’a pas pris votre message.",
+    notTyped: "Non saisi par vous",
     notTypedWords: "Les mots que vous n’avez pas saisis ne peuvent pas être ajoutés à un tour en cours. Envoyez-les comme message.",
     offline: "Votre ordinateur est hors ligne. Ouvrez-y Neore et réessayez.",
     offlineStatus: "Hors ligne",
@@ -347,6 +351,7 @@ const it: HostRunText = {
     notAdded: "Il tuo messaggio non è stato aggiunto al turno.",
     notStarted: "Non avviato",
     notTaken: "Il tuo computer non ha preso il tuo messaggio.",
+    notTyped: "Non scritto da te",
     notTypedWords: "Le parole che non hai scritto tu non si possono aggiungere a un turno in corso. Inviale come messaggio.",
     offline: "Il computer è offline. Apri Neore sul computer e riprova.",
     offlineStatus: "Offline",
@@ -423,6 +428,7 @@ const ja: HostRunText = {
     notAdded: "メッセージはターンに追加されませんでした。",
     notStarted: "未起動",
     notTaken: "お使いのコンピューターがメッセージを受け取りませんでした。",
+    notTyped: "あなたが入力したものではありません",
     notTypedWords: "自分で入力していない文は、実行中のターンに追加できません。メッセージとして送信してください。",
     offline: "コンピューターがオフラインです。コンピューターで Neore を開いて、もう一度お試しください。",
     offlineStatus: "オフライン",
@@ -499,6 +505,7 @@ const pl: HostRunText = {
     notAdded: "Twoja wiadomość nie została dodana do tury.",
     notStarted: "Nie uruchomiono",
     notTaken: "Twój komputer nie przyjął wiadomości.",
+    notTyped: "Nie wpisane przez Ciebie",
     notTypedWords: "Słów, których nie wpisałeś, nie można dodać do trwającej tury. Wyślij je jako wiadomość.",
     offline: "Komputer jest offline. Otwórz na nim Neore i spróbuj ponownie.",
     offlineStatus: "Offline",
@@ -575,6 +582,7 @@ const pt: HostRunText = {
     notAdded: "A tua mensagem não foi adicionada ao turno.",
     notStarted: "Não iniciado",
     notTaken: "O teu computador não aceitou a tua mensagem.",
+    notTyped: "Não escrito por ti",
     notTypedWords: "As palavras que não escreveste não podem ser adicionadas a um turno em curso. Envia-as como mensagem.",
     offline: "O computador está offline. Abra o Neore no computador e tente novamente.",
     offlineStatus: "Offline",
@@ -651,6 +659,7 @@ const zh: HostRunText = {
     notAdded: "你的消息未添加到本轮。",
     notStarted: "未启动",
     notTaken: "你的电脑没有收到你的消息。",
+    notTyped: "不是你输入的",
     notTypedWords: "你没有亲自输入的文字无法添加到正在进行的本轮中。请作为消息发送。",
     offline: "你的电脑处于离线状态。请在电脑上打开 Neore 后重试。",
     offlineStatus: "离线",
@@ -699,10 +708,12 @@ const TEXT: Readonly<Record<string, HostRunText>> & { en: HostRunText } = { de, 
 
 export const hostRunText = (locale: string | undefined = new Intl.DateTimeFormat().resolvedOptions().locale): HostRunText => pickByLocale(TEXT, locale);
 
-const SENT_BY: Readonly<Record<PromptOrigin["kind"], (text: HostRunText) => string>> = { api_key: ({ sentWithKey }) => sentWithKey };
-
 /** Under a prompt that nobody typed: what sent it. */
-export const sentByText = ({ kind, name }: PromptOrigin): string => SENT_BY[kind](hostRunText()).replace("{name}", () => name);
+export const sentByText = (origin: PromptOrigin): string => {
+    const { notTyped, sentWithKey } = hostRunText();
+
+    return origin.kind === "api_key" ? sentWithKey.replace("{name}", () => origin.name) : notTyped;
+};
 
 /** Why a turn left no whole answer (`HostStop`), or undefined for a word this app is too old to know. */
 export const hostStopText = (stop: string): string | undefined => {

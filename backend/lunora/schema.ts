@@ -476,9 +476,10 @@ export const schema = defineSchema({
         resumed: v.optional(v.boolean()),
         // The person kept another chat of this one's run (`acp/keep-one.ts`): how giving this one up stands, on the session it ended.
         retire: v.optional(vRetireMarker),
+        // Its start was made for something nobody typed (`acp/lib/origin.ts`): how that start ends says nothing of the chat to the person's own next message.
+        startedForOrigin: v.optional(v.literal(true)),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
-        // Why the session never opened, in the computer's code. `origin_refused`: the start was refused for what asked for it (`acp/lib/origin.ts`), with no word on the chat.
-        startFailure: v.optional(v.union(vStartFailure, v.literal("origin_refused"))),
+        startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,
         // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
         // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same

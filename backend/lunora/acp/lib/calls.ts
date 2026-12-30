@@ -27,7 +27,6 @@ import type { MutationCtx } from "../../_generated/server";
 import { isForwardHostState, updateHostStream } from "../../chat/streaming/persistent/host";
 import { onAuthCallEnded } from "../../devices/lib/auth-end";
 import { onUsageCallEnded } from "../../devices/lib/usage-end";
-import { patchRow } from "../../lib/patch";
 import { isRecord } from "../../lib/storage-sign";
 import { carriesContext, clearContextPush, isAcpAuthTool, isAcpTool, isAcpUsageTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
 import { HANDOFF_START_GRACE_MS, START_GRACE_MS, WORKTREE_SETUP_MS } from "./constants";
@@ -117,10 +116,8 @@ export const endStartingSession = async (
 
     await endSessionRow(ctx, session, now);
 
-    const ended = { ...session, ...(refusal !== undefined && session.startFailure === undefined && { startFailure: "origin_refused" as const }) };
-
     // The agent never opened: the chat can go on with a fresh session on the next message (`canReopenSession`).
-    await patchRow(ctx.db, "acpSessions", session, { openFailed: true, startFailure: ended.startFailure });
+    await ctx.db.patch("acpSessions", session._id, { openFailed: true });
 
     // A moved session that never opened: the chat did not move, and the next message starts in the project folder (`move-end.ts#settleFailedMove`).
     await settleFailedMove(ctx, session._id);
@@ -133,7 +130,7 @@ export const endStartingSession = async (
 
     // A session that was to load its saved one never did: the divider that asked is no longer a resumed session. One that ended before the agent was asked for it
     // says nothing of the saved session: the next start asks for it again (`session-reopen.ts`).
-    if (session.nativeSessionId !== undefined && !leavesSavedSession(ended)) {
+    if (session.nativeSessionId !== undefined && !leavesSavedSession(session)) {
         await markReattachFailed(ctx, session.threadId, "load_failed");
     }
 
