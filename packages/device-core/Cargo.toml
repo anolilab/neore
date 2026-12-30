@@ -131,6 +131,11 @@ required-features = ["agent"]
 name = "agent_session"
 required-features = ["agent"]
 
+# What the agent sends when it asks, as the rules for permission requests read it.
+[[test]]
+name = "agent_permission_requests"
+required-features = ["agent"]
+
 # The `s3a` arm over ACP: a long session against a model that refuses a prompt over its window, and the history sent
 # with no arm.
 [[test]]

@@ -154,6 +154,13 @@ mod tests {
     use crate::test_dir::TestDir;
 
     #[test]
+    fn the_instructions_are_kept_from_a_change_nobody_was_asked_about() {
+        for name in NAMES {
+            assert!(crate::request_rules::is_kept_out(name), "{name}");
+        }
+    }
+
+    #[test]
     fn agents_md_wins_over_claude_md_and_the_chain_stays_inside_the_approved_folder() {
         let dir = TestDir::new("agent-context").canonical();
         let root = dir.join("proj");

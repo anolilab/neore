@@ -64,6 +64,9 @@ pub mod envelope;
 pub mod folder_view;
 pub mod frame;
 pub mod fs;
+// The globs of a model are the agent's alone.
+#[cfg_attr(not(feature = "agent"), allow(dead_code))]
+mod gitignore;
 pub mod global_instructions;
 #[cfg(feature = "headless")]
 pub mod headless;
@@ -91,6 +94,7 @@ pub mod powershell;
 pub mod project_settings;
 pub mod protect;
 pub mod reads;
+pub mod request_rules;
 pub mod sandbox;
 pub(crate) mod seccomp;
 pub mod secret_names;
