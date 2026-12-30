@@ -132,7 +132,7 @@ const Description: FC<{ hasAgents: boolean; view: UsageView | undefined }> = ({ 
         );
     }
 
-    return t`What Claude Code and Codex used on your computers, in Neore and outside it`;
+    return t`What Claude Code, Codex and Pi used on your computers, in Neore and outside it`;
 };
 
 /** The usage page: what was spent and used over 7, 30 or 90 days, who it went to, and where. */

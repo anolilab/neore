@@ -3,11 +3,11 @@
  * the post as a whole; nothing is stripped, so a sender that says too much is noticed and never half believed.
  */
 import { isDayKey } from "../usage/activity-logic";
-import { type UsageDay, type UsageRow, usageRowFields } from "./validators";
+import { USAGE_AGENTS, type UsageAgent, type UsageDay, type UsageRow, usageRowFields } from "./validators";
 
 /** A month: a first report of 400 days takes 13 posts. */
 export const MAX_DAYS_PER_POST = 31;
-/** Two agents, two origins and fifty models. */
+/** A post is of one or two agents: two origins and fifty models of each. */
 export const MAX_ROWS_PER_DAY = 200;
 export const MAX_ROWS_PER_POST = 500;
 /** {@link MAX_ROWS_PER_POST} rows of the longest names and numbers, escaped inside the signed body. */
@@ -28,16 +28,29 @@ const MAX_TIME_ZONE = 64;
 const ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(usageRowFields));
 const DAY_KEYS: ReadonlySet<string> = new Set(["date", "rows"]);
 const ENVELOPE = ["deviceId", "issuedAt", "kind", "op", "v"];
-const CLEAR_KEYS: ReadonlySet<string> = new Set(ENVELOPE);
-const DAYS_KEYS: ReadonlySet<string> = new Set([...ENVELOPE, "days", "timeZone"]);
+const CLEAR_KEYS: ReadonlySet<string> = new Set([...ENVELOPE, "agents"]);
+const DAYS_KEYS: ReadonlySet<string> = new Set([...ENVELOPE, "agents", "days", "timeZone"]);
 
-type AgentUsagePost = { days: UsageDay[]; issuedAt: number; op: "days"; timeZone: string } | { issuedAt: number; op: "clear" };
+/** What a report without `agents` is about: it is what the desktop app sent before there were others, and still sends for these two. */
+const FIRST_AGENTS: UsageAgent[] = ["claude", "codex"];
+
+type AgentUsagePost =
+    /** `agents`: whose rows the days replace. The rows of any other agent stay. */
+    | { agents: UsageAgent[]; days: UsageDay[]; issuedAt: number; op: "days"; timeZone: string }
+    /** Without `agents` everything the computer sent. */
+    | { agents?: UsageAgent[]; issuedAt: number; op: "clear" };
 
 /** `value` as an object with no other key than `keys`, or `null`. */
 const recordOf = (value: unknown, keys: ReadonlySet<string>): Record<string, unknown> | null =>
     typeof value === "object" && value !== null && !Array.isArray(value) && Object.keys(value).every((key) => keys.has(key))
         ? (value as Record<string, unknown>)
         : null;
+
+const isAgent = (value: unknown): value is UsageAgent => (USAGE_AGENTS as ReadonlyArray<unknown>).includes(value);
+
+/** The agents a post names, each once, or `null`. */
+const agentsOf = (value: unknown): UsageAgent[] | null =>
+    Array.isArray(value) && value.length > 0 && value.every(isAgent) && new Set(value).size === value.length ? value : null;
 
 const isCount = (value: unknown, most: number): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= most;
 
@@ -52,7 +65,7 @@ export const modelIdOf = (value: unknown): string | null => {
     return MODEL.test(model) && !model.startsWith("arn:") && !LONG_NUMBER.test(model) ? model : null;
 };
 
-const rowOf = (value: unknown): UsageRow | null => {
+const rowOf = (value: unknown, agents: ReadonlyArray<UsageAgent>): UsageRow | null => {
     const {
         agent,
         answers,
@@ -71,7 +84,8 @@ const rowOf = (value: unknown): UsageRow | null => {
 
     if (
         model === null ||
-        (agent !== "claude" && agent !== "codex") ||
+        !isAgent(agent) ||
+        !agents.includes(agent) ||
         (origin !== "neore" && origin !== "outside") ||
         typeof checkCode !== "string" ||
         !CHECK_CODE.test(checkCode) ||
@@ -104,7 +118,7 @@ const rowOf = (value: unknown): UsageRow | null => {
     };
 };
 
-const dayOf = (value: unknown): UsageDay | null => {
+const dayOf = (value: unknown, agents: ReadonlyArray<UsageAgent>): UsageDay | null => {
     const { date, rows: said } = recordOf(value, DAY_KEYS) ?? {};
 
     if (typeof date !== "string" || !isDayKey(date) || !Array.isArray(said) || said.length > MAX_ROWS_PER_DAY) {
@@ -115,7 +129,7 @@ const dayOf = (value: unknown): UsageDay | null => {
     const seen = new Set<string>();
 
     for (const raw of said) {
-        const row = rowOf(raw);
+        const row = rowOf(raw, agents);
 
         if (row === null) {
             return null;
@@ -131,14 +145,15 @@ const dayOf = (value: unknown): UsageDay | null => {
 
 /** The signed payload as a post, or `null` when any part of it is not of the form. The signature, the device and the time are checked before this. */
 export const readAgentUsagePost = (claimed: Record<string, unknown>): AgentUsagePost | null => {
-    const { days: raw, issuedAt, op, timeZone } = claimed;
+    const { agents: said, days: raw, issuedAt, op, timeZone } = claimed;
+    const named = said === undefined ? undefined : agentsOf(said);
 
-    if (typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt)) {
+    if (typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || named === null) {
         return null;
     }
 
     if (op === "clear") {
-        return recordOf(claimed, CLEAR_KEYS) && { issuedAt, op };
+        return recordOf(claimed, CLEAR_KEYS) && { issuedAt, op, ...(named !== undefined && { agents: named }) };
     }
 
     if (
@@ -154,11 +169,12 @@ export const readAgentUsagePost = (claimed: Record<string, unknown>): AgentUsage
         return null;
     }
 
+    const agents = named ?? FIRST_AGENTS;
     const days: UsageDay[] = [];
     let rows = 0;
 
     for (const value of raw) {
-        const day = dayOf(value);
+        const day = dayOf(value, agents);
 
         rows += day?.rows.length ?? 0;
 
@@ -169,5 +185,5 @@ export const readAgentUsagePost = (claimed: Record<string, unknown>): AgentUsage
         days.push(day);
     }
 
-    return new Set(days.map((day) => day.date)).size === days.length ? { days, issuedAt, op, timeZone } : null;
+    return new Set(days.map((day) => day.date)).size === days.length ? { agents, days, issuedAt, op, timeZone } : null;
 };

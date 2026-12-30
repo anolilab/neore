@@ -1,6 +1,6 @@
 # AGENT USAGE — AGENT NOTES
 
-What Claude Code and Codex used on a person's own computers, also outside Neore: numbers per day, counted on each computer from the agents' own
+What Claude Code, Codex and Pi used on a person's own computers, also outside Neore: numbers per day, counted on each computer from the agents' own
 logs (`packages/device-core/src/token_usage/`) and posted to `POST /hosts/agent-usage` (`http.ts`).
 
 ## CONSENT AND PRIVACY
@@ -27,13 +27,15 @@ logs (`packages/device-core/src/token_usage/`) and posted to `POST /hosts/agent-
   itself may post (`isDesktopApp`). A report writes nothing once the account's deletion has begun, or after one that failed.
 - **A switch-off is always taken from a live, paired computer**, also while the account's deletion is open or has failed: ask no such question in `clearAgentUsage`. Only
   the access check that every signed post of a computer passes (`acp/http.ts#deviceAccessRefusal`) can hold it up.
+- **A post is about the agents it names** (`agents`): it replaces, or takes back, their rows alone, and one with a row of another agent is refused. Without the key a report is about Claude Code and Codex, which is what the desktop app sent before there were others and
+  still sends for these two; a deletion without it is of everything. Never read a missing key as "all" in a report: it would delete the days of agents it does not speak of.
 - **Posts are ordered by their signed time** (`devices.agentUsage.issuedAt`). An older one is answered 409 `stale`: a delayed report must never bring rows
-  back after a switch-off. `clearedUpTo` is the time of the last switch-off; those rows may wait for a
+  back after a switch-off. `clearedUpTo` is the time of the last switch-off, `agentsClearedUpTo` the same for one agent; those rows may wait for a
   job (`erase.ts`), and so may a removed computer's. Every reader, the export too, takes only what `current-rows.ts` lets through.
 
 ## DAYS
 
-- A post replaces whole days of that computer, so a repeat never adds; an empty day is cleared.
+- A post replaces whole days of that computer and its agents, so a repeat never adds; an empty day is cleared.
 - **The agents delete their old logs** (Claude Code after 30 days unless told otherwise), so "nothing found" of an old day does not mean that nothing was used. A computer sends a
   day it has no rows for only when it is today, yesterday or, after `time_zone`, one of the last 14 days. An empty day further back is refused (`out_of_range`, the whole post).
 - Days are cut in the account's time zone (`readPersonTimeZone`, else UTC), as the rest of the usage page. A post cut in another zone is answered 409 with the right
@@ -47,7 +49,7 @@ logs (`packages/device-core/src/token_usage/`) and posted to `POST /hosts/agent-
 | Post                                                           | `usage::Row`                                          |
 | -------------------------------------------------------------- | ----------------------------------------------------- |
 | a day's `date`                                                 | `day`                                                 |
-| `agent`: `claude`, `codex`                                     | `Agent::ClaudeCode`, `Agent::Codex`                   |
+| `agent`: `claude`, `codex`, `pi`                               | `Agent::ClaudeCode`, `Agent::Codex`, `Agent::Pi`      |
 | `origin`: `neore`, `outside`                                   | `Origin`                                              |
 | `model`, `answers`                                             | the same                                              |
 | `input`, `cacheRead`, `cacheWrite5m`, `cacheWrite1h`, `output` | `tokens`, the same names                              |

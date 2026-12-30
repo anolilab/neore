@@ -1,46 +1,37 @@
 /**
- * Tells the account this computer is paired with what Claude Code and Codex used here, while the person has that switched on in the device window
+ * Tells the account this computer is paired with what coding agents used here, while the person has that switched on in the device window
  * (`docs/agents/agent-usage.md`; the backend's half: `backend/lunora/agent-usage/AGENTS.md`).
  *
- * The consent is the core's: `since` is there only while the switch is on, and the core refuses to read a log or to sign a row without it. This file says
- * when to read and which days, and passes on what the core counted. Nothing here words a row, and no log line names more than a fixed word or a status.
+ * The consent is the core's: `sources` holds what is ticked while the switch is on, and the core refuses to read a log or to sign a row of anything else. This
+ * file says when to read and which days, and passes on what the core counted. Nothing here words a row, and no log line names more than a fixed word or a status.
+ *
+ * **Each source is told of on its own**, in posts, days and waits of its own. So a new tick sends its 90 days and no old day of the others, and a backend that
+ * does not know an agent yet refuses that agent's posts alone; they are tried again later.
  *
  * **A switch-off always reaches the backend.** The core keeps each deletion the backend has not confirmed (`owed`), under this pairing or an earlier one,
  * over restarts. It is asked for until the backend says `cleared: true` or proves that the computer was removed, and nothing is told meanwhile.
+ *
+ * **Deletions and reports have a lane each**, since the first reading of an agent's logs can take 20 minutes and no deletion waits for that. Only their posts go
+ * one after the other: the backend orders them by the time they were signed.
  */
 import { answerFields, postSigned, provesRemoval } from "../acp/signed-post";
 import type { DeviceCore } from "../device/types";
-import type { CutDay } from "./days";
-import { cutDays, dayOf, isZone } from "./days";
 import { Due } from "./due";
-import type { Progress, SwitchedOn } from "./progress";
-import type { Status } from "./status";
-import { keyOf, statusOf } from "./status";
-import type { AgentUsageTrouble } from "./trouble";
+import { Lane } from "./lane";
+import type { Progress } from "./progress";
+import type { Answer, Claims, SourceReportOptions, SourceView } from "./source-report";
+import { SourceReport } from "./source-report";
+import type { UsageSource } from "./sources";
+import { SOURCE_AGENTS, USAGE_SOURCES } from "./sources";
+import type { Owed, Status } from "./status";
+import { statusOf } from "./status";
 import { ReportFailedError } from "./trouble";
 import { ReportWithdrawnError } from "./withdrawn";
 
 const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
 /** After the app started: a person who just opened it wants to work with it. */
 const START_MS = 2 * MINUTE_MS;
 const POST_MS = 60_000;
-
-/** The backend's limits for one post (`agent-usage/post.ts`). */
-const DAYS_PER_POST = 31;
-const ROWS_PER_POST = 500;
-
-/** A day as the core counted it. Its rows are the core's and pass through unread. */
-interface CountedDay {
-    date: string;
-    rows: unknown[];
-}
-
-interface Counted {
-    days: CountedDay[];
-    unreadFiles: number;
-    unreadLines: number;
-}
 
 export type AgentUsageCore = Pick<
     DeviceCore,
@@ -54,124 +45,131 @@ export interface AgentUsageView {
     /** The switch, as the core has it. */
     isOn: boolean;
     isRunning: boolean;
-    sentAt?: number;
-    trouble?: AgentUsageTrouble;
-    unreadFiles: number;
-    unreadLines: number;
+    sources: SourceView[];
 }
 
-interface AgentUsageSenderOptions {
+interface AgentUsageSenderOptions extends Omit<SourceReportOptions, "core" | "post" | "refusalOf"> {
     /** The backend's origin. */
     backend: URL;
     core: AgentUsageCore;
     fetch?: typeof fetch;
-    /** The pairing was removed from the account, or nobody can say whether it was: nothing is read. */
-    isRemoved: () => boolean;
-    log: (message: string) => void;
-    /** The window should read the view again. */
-    onChange: () => void;
     /** The backend proved that `deviceId`, this computer under this pairing or an earlier one, was removed from the account. Settles what the core owes for it. */
     onRemoved: (deviceId: string) => void;
-    /** The makers' price list, or undefined while there is none: every model would be nameless then. */
-    prices: () => Promise<string | undefined>;
-    progress: Progress;
-    /** The agents' own ids of the sessions Neore opened. */
-    sessions: () => string[];
+    progress: Readonly<Record<UsageSource, Progress>>;
 }
 
-type Answer = { body: Record<string, unknown>; status: number };
-
-/** What an account without a time zone has. The first post asks in it, as this computer's own zone is nobody's business; the answer names the account's. */
-const FIRST_ZONE = "UTC";
-
-/** One of the core's fixed words (`agent_usage_read`). */
-const FIXED_WORD = /^[a-z_]{1,20}$/u;
-
 export class AgentUsageSender {
-    /** Ends the requests of the report under way. */
-    private abort = new AbortController();
-
     private readonly clearing = new Due(30_000);
+
+    private readonly deletions = new Lane({
+        // What was owed may have been all that held a report up.
+        onEnd: () => this.ended(),
+        wait: () => this.clearingWait(),
+        work: async () => await this.attempt(async () => await this.clearOwed(), () => this.clearing.failed()),
+    });
 
     private isRefused = false;
 
-    private isStopped = false;
-
     private readonly issued = new Map<string, number>();
 
-    private readonly reporting = new Due(5 * MINUTE_MS);
+    /** The post under way, or the last one. */
+    private posting: Promise<unknown> = Promise.resolve();
 
-    private running: Promise<void> | undefined;
+    private readonly reports: SourceReport[];
 
-    /** What was told of each day in this run: a day whose logs did not change is not sent again. */
-    private readonly told = new Map<string, string>();
+    private readonly telling = new Lane({
+        onEnd: () => this.ended(),
+        wait: () => {
+            const status = this.status();
 
-    private timer: ReturnType<typeof setTimeout> | undefined;
+            return this.isRefused ? Infinity : Math.min(...this.reports.map((report) => report.waitOf(status)));
+        },
+        work: async () => {
+            this.options.onChange();
 
-    private trouble: AgentUsageTrouble | undefined;
+            for (const report of this.reports) {
+                if (!this.isRefused) {
+                    // eslint-disable-next-line no-await-in-loop -- one reading of the disk at a time
+                    await this.attempt(async () => await report.run(), () => report.failed());
+                }
+            }
+        },
+    });
 
-    /** The switching on the waits and the trouble above are about. */
-    private under: string | undefined;
+    public constructor(private readonly options: AgentUsageSenderOptions) {
+        const shared: SourceReportOptions = {
+            ...options,
+            post: async (...post) => await this.post(...post),
+            refusalOf: (...answer) => this.refusalOf(...answer),
+        };
 
-    public constructor(private readonly options: AgentUsageSenderOptions) {}
+        this.reports = USAGE_SOURCES.map((source) => new SourceReport(source, options.progress[source], shared));
+    }
 
-    /** The app started. What is owed goes at once, the first report a little later. */
+    /** The app started. What is owed goes at once, the first reports a little later. */
     public start(): void {
-        this.under = keyOf(this.status());
+        const status = this.status();
+
+        for (const report of this.reports) {
+            report.restart(status, START_MS);
+        }
+
         this.clearing.worked(0);
-        this.reporting.worked(START_MS);
-        this.schedule();
+        this.plan();
     }
 
     /** The settings or the pairing changed. */
     public changed(): void {
-        const key = keyOf(this.status());
+        const status = this.status();
+        const moved = this.reports.filter((report) => report.isMoved(status));
 
-        if (key === this.under) {
+        if (moved.length === 0) {
             return;
         }
 
-        this.under = key;
-        this.abort.abort();
-        this.abort = new AbortController();
+        for (const report of moved) {
+            report.restart(status, 0);
+        }
+
         this.isRefused = false;
-        this.told.clear();
-        this.trouble = undefined;
         this.clearing.worked(0);
-        this.reporting.worked(0);
         this.options.onChange();
-        this.schedule();
+        this.plan();
     }
 
     /** The person pressed "now". */
     public async sendNow(): Promise<void> {
         this.isRefused = false;
-        this.told.clear();
         this.clearing.worked(0);
-        this.reporting.worked(0);
-        await this.run();
+
+        for (const report of this.reports) {
+            report.again(0);
+        }
+
+        await this.deletions.run();
+        await this.telling.run();
     }
 
     public view(): AgentUsageView {
-        const { deviceId, owed, since } = this.status();
-        const told = deviceId !== null && since !== null ? this.options.progress.of({ deviceId, since }) : undefined;
+        const status = this.status();
 
         return {
-            isDeleting: owed.length > 0,
-            isOn: since !== null,
-            isRunning: this.running !== undefined && since !== null,
-            unreadFiles: told?.unreadFiles ?? 0,
-            unreadLines: told?.unreadLines ?? 0,
-            ...told?.sentAt !== undefined && { sentAt: told.sentAt },
-            ...since !== null && this.trouble !== undefined && { trouble: this.trouble },
+            isDeleting: status.owed.length > 0,
+            isOn: status.since !== null,
+            isRunning: this.telling.isRunning && status.since !== null,
+            sources: this.reports.map((report) => report.view(status)).filter((view) => view !== undefined),
         };
     }
 
     /** The app quits. What is owed is in the core's settings. */
     public stop(): void {
-        this.isStopped = true;
-        clearTimeout(this.timer);
-        this.abort.abort();
+        this.deletions.stop();
+        this.telling.stop();
+
+        for (const report of this.reports) {
+            report.stop();
+        }
+
         this.options.core.agentUsageCancel();
     }
 
@@ -179,63 +177,32 @@ export class AgentUsageSender {
         return statusOf(this.options.core);
     }
 
-    private schedule(): void {
-        clearTimeout(this.timer);
+    private ended(): void {
+        this.options.onChange();
+        this.plan();
+    }
 
-        if (this.isStopped) {
-            return;
+    private plan(): void {
+        this.deletions.plan();
+        this.telling.plan();
+    }
+
+    private clearingWait(): number {
+        if (this.status().owed.length === 0) {
+            return Infinity;
         }
-
-        const { deviceId, owed, since } = this.status();
 
         // Owed since the last one was confirmed, which may have been under way.
-        if (owed.length > 0 && this.clearing.wait === Infinity) {
-            this.clearing.worked(0);
-        }
-
-        // Nothing is told of a computer that owes a deletion, so its report does not come due before that is confirmed.
-        const isTelling = since !== null && deviceId !== null && !owed.includes(deviceId) && !this.isRefused;
-        const wait = Math.min(owed.length > 0 ? this.clearing.wait : Infinity, isTelling ? this.reporting.wait : Infinity);
-
-        if (wait === Infinity) {
-            return;
-        }
-
-        this.timer = setTimeout(async () => await this.run(), Math.ceil(wait));
-        this.timer.unref();
+        return this.clearing.wait === Infinity ? 0 : this.clearing.wait;
     }
 
-    /** One run at a time. A change that comes while one goes on is seen as it ends. */
-    private async run(): Promise<void> {
-        if (this.running !== undefined) {
-            await this.running;
-
-            return;
-        }
-
-        this.running = this.work();
-
+    /** Whatever goes wrong in one part is no reason to leave the others out. */
+    private async attempt(work: () => Promise<void>, onFailed: () => void): Promise<void> {
         try {
-            await this.running;
-        } finally {
-            this.running = undefined;
-            this.options.onChange();
-            this.schedule();
-        }
-    }
-
-    private async work(): Promise<void> {
-        clearTimeout(this.timer);
-        this.options.onChange();
-
-        try {
-            await this.clearOwed();
-            await this.report();
+            await work();
         } catch (error) {
-            // Whatever it is, it is no reason to leave a deletion unsent.
             this.options.log(`agent usage: failed (${error instanceof Error ? error.name : "unknown"})`);
-            this.clearing.failed();
-            this.reporting.failed();
+            onFailed();
         }
     }
 
@@ -243,15 +210,11 @@ export class AgentUsageSender {
     private async clearOwed(): Promise<void> {
         const { owed } = this.status();
 
-        if (owed.length === 0 || this.clearing.wait > 0) {
-            return;
-        }
-
         let isLeft = false;
 
-        for (const deviceId of owed) {
+        for (const one of owed) {
             // eslint-disable-next-line no-await-in-loop -- one request after the other
-            isLeft = !await this.clear(deviceId) || isLeft;
+            isLeft = !await this.clear(one) || isLeft;
         }
 
         if (isLeft) {
@@ -261,18 +224,29 @@ export class AgentUsageSender {
         }
     }
 
-    /** Whether nothing is owed for `deviceId` any more. */
-    private async clear(deviceId: string): Promise<boolean> {
+    private isOwed({ deviceId, source }: Owed): boolean {
+        return this.status().owed.some((one) => one.deviceId === deviceId && one.source === source);
+    }
+
+    /** Whether `owed` is owed no more. */
+    private async clear(owed: Owed): Promise<boolean> {
         const { core, log, onRemoved } = this.options;
+        const { deviceId, source } = owed;
+
+        // The answer to another one of this computer may have ended this one too.
+        if (!this.isOwed(owed)) {
+            return true;
+        }
+
         /** Whether the backend answered as for a computer it does not know; undefined for no answer. */
         let isUnknown: boolean | undefined;
 
         try {
             // Not ended by a change of the switch: a deletion is wanted whatever comes after it.
-            const { body, status } = await this.post(deviceId, { op: "clear" });
+            const { body, status } = await this.post(deviceId, { op: "clear", ...source !== null && { agents: SOURCE_AGENTS[source] } });
 
             if (status === 200 && body.cleared === true) {
-                core.agentUsageSettled(deviceId, false);
+                core.agentUsageSettled(deviceId, source, false);
 
                 return true;
             }
@@ -280,7 +254,7 @@ export class AgentUsageSender {
             if (this.isRemovalOf(deviceId, body)) {
                 onRemoved(deviceId);
 
-                return !this.status().owed.includes(deviceId);
+                return !this.isOwed(owed);
             }
 
             isUnknown = status === 401 && body.error !== "device_removed";
@@ -290,7 +264,7 @@ export class AgentUsageSender {
         }
 
         try {
-            const isGivenUp = core.agentUsageUnsettled(deviceId, isUnknown);
+            const isGivenUp = core.agentUsageUnsettled(deviceId, source, isUnknown);
 
             if (isGivenUp) {
                 log("agent usage: the deletion was given up");
@@ -301,106 +275,6 @@ export class AgentUsageSender {
             // The core's settings could not be written: it is still owed, and so are the others in the list.
             return false;
         }
-    }
-
-    private async report(): Promise<void> {
-        const { deviceId, owed, since } = this.status();
-
-        // What is told while a deletion is owed would go with it.
-        if (since === null || deviceId === null || owed.includes(deviceId) || this.isRefused || this.isStopped || this.reporting.wait > 0) {
-            return;
-        }
-
-        if (this.options.isRemoved()) {
-            this.reporting.failed();
-
-            return;
-        }
-
-        const { signal } = this.abort;
-
-        try {
-            await this.tell({ deviceId, since }, signal);
-            this.trouble = undefined;
-            this.reporting.worked(HOUR_MS);
-        } catch (error) {
-            // Switched off or paired anew meanwhile: what comes next is due already.
-            if (error instanceof ReportWithdrawnError || signal.aborted) {
-                return;
-            }
-
-            this.trouble = error instanceof ReportFailedError ? error.kind : "send";
-            this.reporting.failed();
-            this.options.log(`agent usage: not told (${error instanceof ReportFailedError ? error.message : "no answer"})`);
-        }
-    }
-
-    /** Reads what is due and tells of it. The time zone of the account is learned from the answers, and then the days are cut anew. */
-    private async tell(on: SwitchedOn, signal: AbortSignal): Promise<void> {
-        const { progress } = this.options;
-        /** The zone was asked for, months were read, and the zone may change once more. */
-        const MOST_READINGS = 4;
-
-        for (let reading = 0; reading < MOST_READINGS; reading += 1) {
-            const { zone: known } = progress.of(on);
-            const zone = known ?? FIRST_ZONE;
-            const today = dayOf(Date.now(), zone);
-
-            progress.open(on, today);
-
-            // eslint-disable-next-line no-await-in-loop -- each reading depends on the answer to the last
-            const outcome = await this.tellDays(on, { days: cutDays(progress.plan(on, today), zone), today, zone }, signal);
-
-            if (outcome === "done" && known !== undefined) {
-                return;
-            }
-        }
-
-        throw new ReportFailedError("send", "the time zone did not settle");
-    }
-
-    private async tellDays(on: SwitchedOn, { days, today, zone }: { days: CutDay[]; today: string; zone: string }, signal: AbortSignal): Promise<"cut anew" | "done"> {
-        const { progress } = this.options;
-        const counted = await this.count(on, days, signal);
-        const news = counted.days.filter(
-            ({ date, rows }) => (rows.length > 0 || progress.tellsEmpty(on, date, today)) && this.told.get(date) !== JSON.stringify(rows),
-        );
-        const settled = counted.days.filter((day) => !news.includes(day));
-
-        progress.settled(on, settled.map(({ date }) => date), counted);
-
-        // The newest first: that is what the person looks for.
-        const parts = partsOf(news.toReversed());
-
-        for (const [index, part] of parts.entries()) {
-            // eslint-disable-next-line no-await-in-loop -- signed one after the other, each after the answer to the last
-            const { body, status } = await this.post(on.deviceId, { days: part, op: "days", timeZone: zone }, signal);
-
-            this.assertWanted(on, signal);
-
-            if (status === 409 && body.error === "time_zone" && isZone(body.timeZone) && body.timeZone !== zone) {
-                this.told.clear();
-                progress.moved(on, body.timeZone, dayOf(Date.now(), body.timeZone));
-
-                return "cut anew";
-            }
-
-            if (status !== 200 || body.stored !== true) {
-                throw this.refusalOf(on.deviceId, status, body);
-            }
-
-            const left = parts.slice(index + 1).flat();
-
-            progress.accepted(on, { days: part.map(({ date }) => date), left: left.map(({ date }) => date), today, zone }, Date.now());
-
-            for (const { date, rows } of part) {
-                this.told.set(date, JSON.stringify(rows));
-            }
-
-            this.options.onChange();
-        }
-
-        return "done";
     }
 
     private refusalOf(deviceId: string, status: number, body: Record<string, unknown>): Error {
@@ -420,37 +294,22 @@ export class AgentUsageSender {
         return new ReportFailedError("send", String(status));
     }
 
-    private async count(on: SwitchedOn, days: CutDay[], signal: AbortSignal): Promise<Counted> {
-        const prices = await this.options.prices();
+    /** Sends one post once the last has its answer, and signs it only then. */
+    private async post(deviceId: string, claims: Claims, signal?: AbortSignal): Promise<Answer> {
+        const last = this.posting;
+        const answer = (async () => {
+            await last;
 
-        if (prices === undefined) {
-            throw new ReportFailedError("prices", "no price list");
-        }
+            return await this.postNow(deviceId, claims, signal);
+        })();
 
-        this.assertWanted(on, signal);
+        // The next one waits for it, whatever becomes of it.
+        this.posting = Promise.allSettled([answer]);
 
-        try {
-            const request = JSON.stringify({ days, neoreSessions: this.options.sessions(), prices });
-
-            return JSON.parse(await this.options.core.agentUsageRead(request)) as Counted;
-        } catch (error) {
-            this.assertWanted(on, signal);
-
-            // One of the core's fixed words (`agent_usage_read`).
-            throw new ReportFailedError("read", error instanceof Error && FIXED_WORD.test(error.message) ? error.message : "failed");
-        }
+        return await answer;
     }
 
-    /** Asked again after every wait: the switch or the pairing may be another by now. */
-    private assertWanted({ deviceId, since }: SwitchedOn, signal: AbortSignal): void {
-        const now = this.status();
-
-        if (signal.aborted || this.isStopped || now.since !== since || now.deviceId !== deviceId) {
-            throw new ReportWithdrawnError();
-        }
-    }
-
-    private async post(deviceId: string, claims: { days: CountedDay[]; op: "days"; timeZone: string } | { op: "clear" }, signal?: AbortSignal): Promise<Answer> {
+    private async postNow(deviceId: string, claims: Claims, signal: AbortSignal | undefined): Promise<Answer> {
         // The backend orders the posts of a computer by this, and two in one millisecond are two.
         const issuedAt = Math.max(Date.now(), (this.issued.get(deviceId) ?? 0) + 1);
         const payload = JSON.stringify({ ...claims, deviceId, issuedAt, kind: "agent_usage", v: 1 });
@@ -486,23 +345,3 @@ export class AgentUsageSender {
         return provesRemoval(answer, deviceId, (...notice) => this.options.core.removalNoticeHolds(...notice));
     }
 }
-
-/** `days` in posts the backend takes. */
-const partsOf = (days: ReadonlyArray<CountedDay>): CountedDay[][] => {
-    const parts: CountedDay[][] = [];
-    let rows = 0;
-
-    for (const day of days) {
-        const last = parts.at(-1);
-
-        if (last === undefined || last.length === DAYS_PER_POST || rows + day.rows.length > ROWS_PER_POST) {
-            parts.push([day]);
-            rows = day.rows.length;
-        } else {
-            last.push(day);
-            rows += day.rows.length;
-        }
-    }
-
-    return parts;
-};

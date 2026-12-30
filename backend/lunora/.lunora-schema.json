@@ -18,6 +18,7 @@
     "add-approval-tool-origins",
     "add-connector-delivery-marks",
     "add-connector-event-cursor",
+    "add-device-agents-cleared-up-to",
     "add-group-pause-file-ids",
     "add-headless-approved",
     "add-headless-resume-bounds",
@@ -52,6 +53,7 @@
     "drop-agent-option-fields",
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
+    "widen-agent-usage-agents",
     "widen-estimated-cost-persistent-chunks",
     "widen-handoff-reasons-target-model",
     "widen-input-needed-notifications",
@@ -6462,6 +6464,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"codex\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"pi\""
             }
           ]
         },
@@ -6584,6 +6593,15 @@
           "fields": [
             "userId",
             "date"
+          ],
+          "unique": false
+        },
+        "by_user_device_agent_issued": {
+          "fields": [
+            "userId",
+            "deviceId",
+            "agent",
+            "issuedAt"
           ],
           "unique": false
         },
@@ -11704,6 +11722,32 @@
           "optional": true,
           "unique": false,
           "fields": {
+            "agentsClearedUpTo": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "claude": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "codex": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "pi": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                }
+              }
+            },
             "clearedUpTo": {
               "kind": "number",
               "nullable": false,

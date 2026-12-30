@@ -1,13 +1,16 @@
-//! What Claude Code and Codex used on this computer, for its owner's usage page (`token_usage/`): the person's switch, the one reading at a
+//! What coding agents used on this computer, for its owner's usage page (`token_usage/`): the person's switch, the one reading at a
 //! time, and the signature of a post to `/hosts/agent-usage`.
 //!
 //! - Off unless the person switched it on in the local window. While it is off nothing is read and no row is signed: both are asked here,
 //!   of the saved settings, whatever the caller believes.
+//! - Under the switch each [`Source`] has a tick of its own. Claude Code and Codex come with the switch; any other is off until the person ticks it, and only
+//!   what is ticked is read or signed.
+//! - Taking a tick off ends the reading of that agent and owes the deletion of its rows alone.
 //! - Switching it off, an unpair and another pairing end a reading at once and leave a deletion **owed**: the one key that can still sign it
 //!   is kept until the backend confirms ([`DeviceState::agent_usage_settled`]). It is written in the same save as the switch, so none can be
 //!   without the other after a crash. It is given up only when nobody can confirm it any more ([`DeviceState::agent_usage_unsettled`]).
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -19,7 +22,9 @@ use super::{now_ms, usable_pairing, DeviceState};
 use crate::config_dir::Platform;
 use crate::envelope::{self, Domain};
 use crate::store::{OwedErasure, Settings};
-use crate::token_usage::{self, wire, Agent, Folders, Limits, Prices, Stopped, WindowRequest};
+use crate::token_usage::{
+    self, wire, Agent, Folders, Limits, Prices, Source, Stopped, WindowRequest,
+};
 
 /// The first reading looks through months of logs at a low priority.
 const LONGEST_READING: Duration = Duration::from_secs(20 * 60);
@@ -50,13 +55,13 @@ pub(super) struct Reading {
 struct Turn {
     /// How often a reading was cancelled, which also ends the wait for a turn.
     cancels: u64,
-    /// The cancel flag of the reading under way.
-    running: Option<Arc<AtomicBool>>,
+    /// Whose logs the reading under way reads, and its cancel flag.
+    running: Option<(Source, Arc<AtomicBool>)>,
 }
 
 impl Reading {
     /// Waits for its turn, `patience` at most.
-    fn begin(&self, patience: Duration) -> Result<Arc<AtomicBool>, String> {
+    fn begin(&self, source: Source, patience: Duration) -> Result<Arc<AtomicBool>, String> {
         let turn = self.turn.lock().unwrap();
         let cancels = turn.cancels;
 
@@ -81,7 +86,18 @@ impl Reading {
             return Err("busy".into());
         }
 
-        Ok(Arc::clone(turn.running.insert(Arc::default())))
+        let (_, flag) = turn.running.insert((source, Arc::default()));
+
+        Ok(Arc::clone(flag))
+    }
+
+    /// Ends the reading under way if it is not of one of `sources`. Who waits for a turn goes on waiting.
+    fn end_unless(&self, sources: &BTreeMap<Source, u64>) {
+        if let Some((source, flag)) = &self.turn.lock().unwrap().running {
+            if !sources.contains_key(source) {
+                flag.store(true, Ordering::Relaxed);
+            }
+        }
     }
 
     fn cancel(&self) {
@@ -89,7 +105,7 @@ impl Reading {
 
         turn.cancels += 1;
 
-        if let Some(flag) = &turn.running {
+        if let Some((_, flag)) = &turn.running {
             flag.store(true, Ordering::Relaxed);
         }
 
@@ -117,8 +133,19 @@ pub struct AgentUsageStatus {
     pub device_id: Option<String>,
     /// When it was switched on, in milliseconds since 1970; also what tells one switching on from another. `None` while it is off.
     pub since: Option<u64>,
-    /// The computers (this one, under this pairing or an earlier one) whose rows the backend still has to delete.
-    pub owed: Vec<String>,
+    /// What is ticked under it, each with when it was, which tells one ticking from another. Empty while it is off.
+    pub sources: BTreeMap<Source, u64>,
+    pub owed: Vec<Owed>,
+}
+
+/// Rows the backend still has to delete.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Owed {
+    /// This computer, under this pairing or an earlier one.
+    pub device_id: String,
+    /// `None`: all of them.
+    pub source: Option<Source>,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +156,8 @@ struct ReadRequest {
     neore_sessions: HashSet<String>,
     /// The body of the gateway's `GET /v1/agent-prices`.
     prices: String,
+    /// Whose logs.
+    source: Source,
 }
 
 #[derive(Deserialize)]
@@ -198,34 +227,120 @@ pub(super) fn switch(settings: &mut Settings, on: bool, names_pairing: bool) -> 
         );
     }
 
-    settings.agent_usage_since.get_or_insert_with(now_ms);
+    if settings.agent_usage_since.is_none() {
+        let now = now_ms();
+
+        settings.agent_usage_since = Some(now);
+        settings.agent_usage_sources = Some(asked_by_the_switch(now));
+    }
+
+    Ok(())
+}
+
+/// What the switch turns on by itself.
+fn asked_by_the_switch(since: u64) -> BTreeMap<String, u64> {
+    BTreeMap::from([(Source::ClaudeAndCodex.name().to_owned(), since)])
+}
+
+/// The ticks as they are saved. A file from before there were any has what its switch asked for.
+fn saved_ticks(settings: &Settings) -> BTreeMap<String, u64> {
+    let Some(since) = settings.agent_usage_since else {
+        return BTreeMap::new();
+    };
+
+    settings
+        .agent_usage_sources
+        .clone()
+        .unwrap_or_else(|| asked_by_the_switch(since))
+}
+
+/// Whose logs may be read and told of, each with when the person ticked it. Nothing while the switch is off.
+pub(super) fn ticked(settings: &Settings) -> BTreeMap<Source, u64> {
+    saved_ticks(settings)
+        .into_iter()
+        .filter_map(|(name, since)| Some((Source::named(&name)?, since)))
+        .collect()
+}
+
+/// Changes the tick of one source. On is refused while the switch is off, and names the pairing as the switch does. Off owes the deletion of its rows, and the last one off that of
+/// everything, as the switch does: the computer then reports nothing. The switch itself stays on.
+pub(super) fn tick(
+    settings: &mut Settings,
+    source: Source,
+    on: bool,
+    names_pairing: bool,
+) -> Result<(), String> {
+    let mut ticks = saved_ticks(settings);
+
+    if on {
+        if settings.agent_usage_since.is_none() {
+            return Err("showing what coding agents used is off".into());
+        }
+
+        if !names_pairing {
+            return Err(
+                "an agent is added from the device window, which names the pairing it read".into(),
+            );
+        }
+
+        ticks.entry(source.name().to_owned()).or_insert_with(now_ms);
+    } else if ticks.remove(source.name()).is_some() {
+        owe(settings, (!ticks.is_empty()).then_some(source));
+    } else {
+        return Ok(());
+    }
+
+    settings.agent_usage_sources = Some(ticks);
 
     Ok(())
 }
 
 /// Switches it off, and owes the deletion under the pairing that sent the rows. Call it while that pairing is still in `settings`.
 pub(super) fn end(settings: &mut Settings) {
-    let Some(pairing) = settings
-        .agent_usage_since
-        .take()
-        .and(settings.pairing.as_ref())
-    else {
+    settings.agent_usage_sources = None;
+
+    if settings.agent_usage_since.take().is_some() {
+        owe(settings, None);
+    }
+}
+
+/// Whether `owed` is the deletion of `source`, or of everything for `None`.
+fn is_of(owed: &OwedErasure, device_id: &str, source: Option<Source>) -> bool {
+    owed.device_id == device_id && owed.source.as_deref() == source.map(Source::name)
+}
+
+/// Whether `owed` keeps rows of `source` from being told: its own deletion, or that of everything, would take them.
+fn covers(owed: &OwedErasure, device_id: &str, source: Option<Source>) -> bool {
+    is_of(owed, device_id, None) || is_of(owed, device_id, source)
+}
+
+/// The backend has to delete what the pairing in force sent: the rows of `source`, or all of them.
+fn owe(settings: &mut Settings, source: Option<Source>) {
+    let Some(pairing) = settings.pairing.clone() else {
         return;
     };
 
-    // Switched on and off again before the first deletion was confirmed: no row was signed meanwhile, so it is the same one.
+    // On and off again before the first deletion was confirmed: no row was signed meanwhile, so it is the same one.
     if settings
         .agent_usage_owed
         .iter()
-        .any(|owed| owed.device_id == pairing.device_id)
+        .any(|owed| covers(owed, &pairing.device_id, source))
     {
         return;
     }
 
+    // The deletion of everything holds that of each source.
+    if source.is_none() {
+        settings
+            .agent_usage_owed
+            .retain(|owed| owed.device_id != pairing.device_id);
+    }
+
     settings.agent_usage_owed.push(OwedErasure {
-        device_id: pairing.device_id.clone(),
-        secret: pairing.secret.clone(),
+        device_id: pairing.device_id,
+        secret: pairing.secret,
         since: now_ms(),
+        source: source.map(|source| source.name().to_owned()),
         unknown_since: None,
     });
 }
@@ -247,12 +362,24 @@ impl DeviceState {
         let settings = self.settings();
 
         AgentUsageStatus {
+            sources: ticked(&settings),
             device_id: settings.pairing.map(|pairing| pairing.device_id),
             since: settings.agent_usage_since,
             owed: settings
                 .agent_usage_owed
                 .into_iter()
-                .map(|owed| owed.device_id)
+                .filter_map(|owed| {
+                    let source = match owed.source {
+                        // One a newer version wrote waits for that version: nothing here could word it.
+                        Some(name) => Some(Source::named(&name)?),
+                        None => None,
+                    };
+
+                    Some(Owed {
+                        device_id: owed.device_id,
+                        source,
+                    })
+                })
                 .collect(),
         }
     }
@@ -262,20 +389,29 @@ impl DeviceState {
         self.agent_usage_reading.cancel();
     }
 
-    /// After a change of the settings: a reading does not go on once the switch is off.
+    /// After a change of the settings: a reading does not go on once the switch or its tick is off.
     pub(super) fn agent_usage_changed(&self) {
-        if self.settings().agent_usage_since.is_none() {
+        let settings = self.settings();
+
+        if settings.agent_usage_since.is_none() {
             self.agent_usage_cancel();
+        } else {
+            self.agent_usage_reading.end_unless(&ticked(&settings));
         }
     }
 
-    /// The backend holds nothing of `device_id` any more: it confirmed the deletion, or (`removed`) the computer was removed from the account and
-    /// its rows went with it. A removed computer reports nothing further, so its switch goes off too, with nothing owed.
-    pub fn agent_usage_settled(&self, device_id: &str, removed: bool) -> Result<(), String> {
+    /// The backend holds nothing of `device_id` any more: it confirmed the deletion of `source` (`None`: of everything), or (`removed`) the computer was
+    /// removed from the account and all its rows went with it. A removed computer reports nothing further, so its switch goes off too, with nothing owed.
+    pub fn agent_usage_settled(
+        &self,
+        device_id: &str,
+        source: Option<Source>,
+        removed: bool,
+    ) -> Result<(), String> {
         self.change_settings(|settings| {
-            settings
-                .agent_usage_owed
-                .retain(|owed| owed.device_id != device_id);
+            settings.agent_usage_owed.retain(|owed| {
+                !(is_of(owed, device_id, source) || (removed && owed.device_id == device_id))
+            });
 
             if removed
                 && settings
@@ -284,6 +420,7 @@ impl DeviceState {
                     .is_some_and(|pairing| pairing.device_id == device_id)
             {
                 settings.agent_usage_since = None;
+                settings.agent_usage_sources = None;
             }
 
             Ok(())
@@ -293,28 +430,26 @@ impl DeviceState {
         Ok(())
     }
 
-    /// The deletion of what `device_id` sent was asked for and is still owed. `unknown` is whether the backend answered as for a computer it does not
+    /// The deletion of what `device_id` sent of `source` was asked for and is still owed. `unknown` is whether the backend answered as for a computer it does not
     /// know (a bare 401), `None` when there was no answer. True when it is given up now, and its key with it: see [`UNKNOWN_FOR`] and [`ROWS_LAST`].
     pub fn agent_usage_unsettled(
         &self,
         device_id: &str,
+        source: Option<Source>,
         unknown: Option<bool>,
     ) -> Result<bool, String> {
-        self.agent_usage_unsettled_at(device_id, unknown, now_ms())
+        self.agent_usage_unsettled_at(device_id, source, unknown, now_ms())
     }
 
     fn agent_usage_unsettled_at(
         &self,
         device_id: &str,
+        source: Option<Source>,
         unknown: Option<bool>,
         now: u64,
     ) -> Result<bool, String> {
-        let Some(mut owed) = self
-            .settings()
-            .agent_usage_owed
-            .into_iter()
-            .find(|owed| owed.device_id == device_id)
-        else {
+        let is_this = |owed: &OwedErasure| is_of(owed, device_id, source);
+        let Some(mut owed) = self.settings().agent_usage_owed.into_iter().find(is_this) else {
             return Ok(false);
         };
         let lasted = |since, limit| Duration::from_millis(now.saturating_sub(since)) >= limit;
@@ -336,7 +471,7 @@ impl DeviceState {
 
         self.change_settings(|settings| {
             settings.agent_usage_owed.retain_mut(|kept| {
-                if kept.device_id != device_id {
+                if !is_this(kept) {
                     return true;
                 }
 
@@ -350,19 +485,24 @@ impl DeviceState {
         Ok(given_up)
     }
 
-    /// Signs one post to the backend's usage route (hex HMAC under the `agent_usage` domain), and nothing else ([`wire::judge`]). Rows only while
-    /// the switch is on and no deletion is owed, since a deletion that comes later would take them; a deletion only while one is owed.
+    /// Signs one post to the backend's usage route (hex HMAC under the `agent_usage` domain), and nothing else ([`wire::judge`]). Rows only of
+    /// what is ticked and while no deletion of them is owed, since one that comes later would take them; a deletion only while that very one is owed.
     pub fn sign_agent_usage(&self, payload: &str) -> Result<String, String> {
         let settings = self.settings();
-        let (op, device_id) = wire::judge(payload)
+        let wire::Asked {
+            op,
+            device_id,
+            source,
+        } = wire::judge(payload)
             .ok_or("the request is not one about what coding agents used on this computer")?;
         let owed = settings
             .agent_usage_owed
             .iter()
-            .find(|owed| owed.device_id == device_id);
+            .find(|owed| covers(owed, &device_id, source));
+        let is_ticked = source.is_some_and(|source| ticked(&settings).contains_key(&source));
         let secret = match (op, owed) {
-            (wire::Op::Clear, Some(owed)) => owed.secret.clone(),
-            (wire::Op::Days, None) if settings.agent_usage_since.is_some() => {
+            (wire::Op::Clear, Some(owed)) if is_of(owed, &device_id, source) => owed.secret.clone(),
+            (wire::Op::Days, None) if is_ticked => {
                 let pairing = usable_pairing(&settings)?;
 
                 if pairing.device_id != device_id {
@@ -395,8 +535,11 @@ impl DeviceState {
         request: &str,
         folders: impl FnOnce(&Settings) -> Folders,
     ) -> Result<String, String> {
-        self.while_switched_on(REPORT_WAITS, |settings, cancel| {
-            read_days(request, || folders(settings), cancel)
+        let request: ReadRequest = serde_json::from_str(request).map_err(|_| "invalid")?;
+        let source = request.source;
+
+        self.while_ticked(source, REPORT_WAITS, |settings, cancel| {
+            read_days(request, || folders(settings).only(source.agents()), cancel)
         })
     }
 
@@ -414,25 +557,26 @@ impl DeviceState {
         request: &str,
         folders: impl FnOnce(&Settings) -> Folders,
     ) -> Result<String, String> {
-        self.while_switched_on(WINDOW_WAITS, |settings, cancel| {
+        self.while_ticked(Source::ClaudeAndCodex, WINDOW_WAITS, |settings, cancel| {
             read_windows(request, || folders(settings), cancel)
         })
     }
 
-    /// Runs `read` in its turn, and gives its answer only if the switch was on all the while.
-    fn while_switched_on(
+    /// Runs `read` in its turn, and gives its answer only if `source` was ticked all the while.
+    fn while_ticked(
         &self,
+        source: Source,
         patience: Duration,
         read: impl FnOnce(&Settings, &AtomicBool) -> Result<String, String>,
     ) -> Result<String, String> {
-        let cancel = self.agent_usage_reading.begin(patience)?;
+        let cancel = self.agent_usage_reading.begin(source, patience)?;
         let _running = Running(&self.agent_usage_reading);
-        // Asked with the flag in place: a switch that goes off from here on ends the reading.
+        // Asked with the flag in place: a switch or a tick that goes off from here on ends the reading.
         let settings = self.settings();
-        let since = settings.agent_usage_since.ok_or("off")?;
+        let since = *ticked(&settings).get(&source).ok_or("off")?;
         let answer = read(&settings, &cancel)?;
 
-        if self.settings().agent_usage_since != Some(since) {
+        if ticked(&self.settings()).get(&source) != Some(&since) {
             return Err("off".into());
         }
 
@@ -441,11 +585,10 @@ impl DeviceState {
 }
 
 fn read_days(
-    request: &str,
+    request: ReadRequest,
     folders: impl FnOnce() -> Folders,
     cancel: &AtomicBool,
 ) -> Result<String, String> {
-    let request: ReadRequest = serde_json::from_str(request).map_err(|_| "invalid")?;
     let days: Vec<token_usage::Day> = request
         .days
         .into_iter()
@@ -558,6 +701,7 @@ fn agent_folders(settings: &Settings, own: impl Fn(&str) -> Option<OsString>) ->
 
             folders.claude.extend(found.claude);
             folders.codex.extend(found.codex);
+            folders.pi.extend(found.pi);
         }
     }
 

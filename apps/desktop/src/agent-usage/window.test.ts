@@ -24,7 +24,7 @@ const used = (more: object = {}) => {
 };
 
 const setup = () => {
-    const status = { deviceId: "dev1", owed: [], since: 1 as number | null };
+    const status = { deviceId: "dev1", owed: [], since: 1, sources: { claude_codex: 1, pi: 1 } as { claude_codex?: number; pi?: number } };
     const core = {
         agentUsageStatus: vi.fn(() => JSON.stringify(status)),
         agentUsageWindows: vi.fn(async (_request: string) => JSON.stringify({ claude: used(), codex: null })),
@@ -57,10 +57,11 @@ describe("what the agents used in their five hours", () => {
     it("asks nothing while the switch is off, or once the computer was removed", async () => {
         const { core, options, status, window } = setup();
 
-        status.since = null;
+        // Pi has a tick of its own and no plan: these two are not read for it.
+        delete status.sources.claude_codex;
         await expect(window.read()).resolves.toEqual([]);
 
-        status.since = 1;
+        status.sources.claude_codex = 1;
         options.isRemoved.mockReturnValue(true);
         await expect(window.read()).resolves.toEqual([]);
 
@@ -165,7 +166,7 @@ describe("what the agents used in their five hours", () => {
         await window.read();
         expect(core.agentUsageWindows).toHaveBeenCalledTimes(2);
 
-        status.since = 2;
+        status.sources.claude_codex = 2;
         await window.read();
         expect(core.agentUsageWindows).toHaveBeenCalledTimes(3);
     });
@@ -186,7 +187,7 @@ describe("what the agents used in their five hours", () => {
         const { core, status, window } = setup();
 
         core.agentUsageWindows.mockImplementation(async () => {
-            status.since = null;
+            delete status.sources.claude_codex;
 
             return JSON.stringify({ claude: used(), codex: null });
         });

@@ -3,6 +3,7 @@
 
 mod claude;
 mod codex;
+mod pi;
 mod walk;
 mod window;
 
@@ -91,6 +92,7 @@ impl Logs {
                 self.dir.join("sessions"),
                 self.dir.join("archived_sessions"),
             ],
+            pi: vec![self.dir.join("pi")],
         }
     }
 

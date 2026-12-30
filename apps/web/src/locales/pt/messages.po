@@ -53628,8 +53628,12 @@ msgid "What changed is given to the run as data, ahead of the task. Starting the
 msgstr "O que mudou é entregue à execução como dados, antes da tarefa. Iniciar a tarefa você mesmo ou devolver um resultado nunca faz a verificação."
 
 #: src/features/usage/components/usage-page.tsx
-msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
-msgstr "O que o Claude Code e o Codex usaram nos seus computadores, dentro e fora do Neore"
+#~ msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
+#~ msgstr "O que o Claude Code e o Codex usaram nos seus computadores, dentro e fora do Neore"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
+msgstr "O que o Claude Code, o Codex e o Pi usaram nos seus computadores, dentro e fora do Neore"
 
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"

@@ -348,23 +348,24 @@
                 <h2 id="agent-usage-heading">Coding agents on your usage page</h2>
                 <div id="agent-usage-help" class="muted">
                     <p>
-                        Off by default. When on, Neore counts what Claude Code and Codex used on this computer, also outside Neore: the last 90 days once, then every hour while the
-                        app runs.
+                        Off by default. When on, Neore counts what the coding agents you tick below used on this computer, also outside Neore: the last 90 days once, then every hour
+                        while the app runs. Claude Code and Codex are ticked when you turn it on; every other agent stays off until you tick it.
                     </p>
                     <p>
-                        It reads the usage lines of the logs these two keep in their own folders (<code>.claude</code> and <code>.codex</code> in your home folder, or where you
-                        set them to be). It sends your account numbers for each day and model: tokens, answers, an estimated cost, whether it was used in Neore or outside it,
-                        and a check code that finds the same logs on two of your computers. What you or an agent wrote, file names, folders and projects never leave this
-                        computer, and a model that is not on the public price list is sent as "other". Nothing is read while this is off.
+                        It reads the usage lines of the logs those agents keep in their own folders. It sends your account numbers for each day and model: tokens, answers, an
+                        estimated cost, whether it was used in Neore or outside it, and a check code that finds the same logs on two of your computers. What you or an agent wrote,
+                        file names, folders and projects never leave this computer, and a model that is not on the public price list is sent as "other". Nothing is read while this
+                        is off, and nothing of an agent that is not ticked.
                     </p>
-                    <p>Turning this off, or unpairing here, deletes what this computer sent.</p>
+                    <p>Turning this off, or unpairing here, deletes what this computer sent. Taking one tick off deletes that agent's numbers and leaves the others.</p>
                 </div>
                 <label class="check touch">
                     <input type="checkbox" id="agent-usage" aria-describedby="agent-usage-help" disabled />
-                    Show what Claude Code and Codex used on this computer
+                    Show what coding agents used on this computer
                 </label>
                 <p id="agent-usage-error" class="error" hidden></p>
-                <p id="agent-usage-status" class="muted" role="status" hidden></p>
+                <div id="agent-usage-sources" role="group" aria-label="Coding agents to show"></div>
+                <div id="agent-usage-status" class="muted" role="status" hidden></div>
                 <button type="button" id="agent-usage-now" hidden>Count and send now</button>
                 <p id="agent-usage-now-error" class="error" role="alert"></p>
 

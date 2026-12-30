@@ -78,6 +78,12 @@ const report = async (device: Paired, days: Row[], extra: Row = {}) => await pos
 
 const clear = async (device: Paired, extra: Row = {}) => await post(device, { op: "clear", ...extra });
 
+/** The agents of rows, in their order. */
+const agentsOf = (rows: Row[]): unknown[] => rows.map(({ agent }) => agent);
+
+/** What the computer says of Pi, which it reports and takes back on its own. */
+const PI: Row = { agents: ["pi"] };
+
 const today = (...rows: Row[]): Row[] => [{ date: TODAY, rows }];
 
 const stored = async (where: Row = {}): Promise<Row[]> =>
@@ -261,7 +267,10 @@ describe("a computer's report", () => {
         await report(device, today(usage()));
 
         for (let count = 1; count < 60; count += 1) {
-            await run(async (ctx) => await ctx.runMutation(ingest.recordAgentUsage, { days: [], deviceId: device.deviceId, issuedAt: clock, timeZone: "UTC" }));
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(ingest.recordAgentUsage, { agents: ["pi"], days: [], deviceId: device.deviceId, issuedAt: clock, timeZone: "UTC" }),
+            );
         }
 
         await expect(report(device, today())).resolves.toStrictEqual({ json: { error: "rate_limited" }, status: 429 });
@@ -323,6 +332,86 @@ describe("switching the reporting off at the computer", () => {
         await run(async (ctx) => await ctx.runMutation(erase.eraseComputerRowsJob, { deviceId: device.deviceId, upTo: cleared, userId: state.owner }));
 
         expect(await stored()).toMatchObject([{ date: addDays(TODAY, -1) }]);
+    });
+});
+
+describe("one agent among others", () => {
+    it("is reported on its own: its days and those of the others leave each other alone", async () => {
+        const device = await pair(state.owner);
+
+        await expect(report(device, today(usage()))).resolves.toStrictEqual(STORED);
+        await expect(report(device, today(usage({ agent: "pi" })), PI)).resolves.toStrictEqual(STORED);
+        expect(agentsOf(await stored())).toStrictEqual(["claude", "pi"]);
+
+        await expect(report(device, today())).resolves.toStrictEqual(STORED);
+        await expect(page()).resolves.toMatchObject({ rows: [{ agent: "pi" }] });
+        await expect(report(device, today(), PI)).resolves.toStrictEqual(STORED);
+        expect(await stored()).toHaveLength(0);
+    });
+
+    it("is taken back with its rows alone, whatever their age, and a report of it signed before that brings nothing back", async () => {
+        const [device, desk] = [await pair(state.owner), await pair(state.owner)];
+        const old = { date: addDays(TODAY, -80) };
+
+        await report(desk, today(usage({ agent: "pi" })), PI);
+        await report(device, [{ ...old, rows: [usage({ agent: "codex" })] }, ...today(usage())]);
+        await report(device, [{ ...old, rows: [usage({ agent: "pi" })] }, ...today(usage({ agent: "pi" }))], PI);
+
+        const late = clock + 500;
+
+        await expect(clear(device, PI)).resolves.toStrictEqual(CLEARED);
+        await expect(report(device, today(usage({ agent: "pi" })), { ...PI, issuedAt: late })).resolves.toStrictEqual(STALE);
+
+        const left = await stored({ deviceId: device.deviceId });
+
+        expect(left.map(({ agent, date }) => [agent, date])).toStrictEqual([
+            ["codex", old.date],
+            ["claude", TODAY],
+        ]);
+        expect(await stored({ deviceId: desk.deviceId })).toHaveLength(1);
+        await expect(page()).resolves.toMatchObject({ computers: [{}, {}] });
+
+        // Ticked again, it is told of anew, also after the others' next report.
+        await expect(report(device, today(usage()))).resolves.toStrictEqual(STORED);
+        await expect(report(device, today(usage({ agent: "pi" })), PI)).resolves.toStrictEqual(STORED);
+        await expect(page(state.owner, { deviceId: device.deviceId })).resolves.toMatchObject({
+            rows: [{ agent: "claude" }, { agent: "pi" }, { agent: "codex" }],
+        });
+    });
+
+    it("shows none of its rows that still wait for their deletion, and the job leaves the others'", async () => {
+        const device = await pair(state.owner);
+        const row = { ...usage(), date: TODAY, deviceId: device.deviceId, issuedAt: 1, userId: state.owner };
+
+        await run(async (ctx) => {
+            await ctx.db.insert("agentUsageDaily", row);
+
+            for (let index = 0; index < erase.COMPUTER_ERASE_BATCH + 5; index += 1) {
+                await ctx.db.insert("agentUsageDaily", { ...row, agent: "pi" });
+            }
+        });
+        await clear(device, PI);
+        expect(await stored({ agent: "pi" })).toHaveLength(5);
+
+        // The next report of another agent must not forget that they were taken back.
+        await report(device, [{ date: addDays(TODAY, -1), rows: [usage()] }]);
+        await expect(exported()).resolves.toMatchObject({ rows: [{ agent: "claude" }, { agent: "claude" }] });
+        await expect(page()).resolves.toMatchObject({ rows: [{ agent: "claude" }, { agent: "claude" }] });
+
+        await run(
+            async (ctx) => await ctx.runMutation(erase.eraseComputerRowsJob, { agents: ["pi"], deviceId: device.deviceId, upTo: clock, userId: state.owner }),
+        );
+
+        expect(agentsOf(await stored())).toStrictEqual(["claude", "claude"]);
+    });
+
+    it("goes with the switch-off, which names no agent", async () => {
+        const device = await pair(state.owner);
+
+        await report(device, today(usage()));
+        await report(device, today(usage({ agent: "pi" })), PI);
+        await expect(clear(device)).resolves.toStrictEqual(CLEARED);
+        expect(await stored()).toHaveLength(0);
     });
 });
 

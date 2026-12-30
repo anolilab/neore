@@ -33,6 +33,7 @@ use device_core::fs::MediaRead;
 use device_core::install::{Bundle, Root};
 use device_core::media::Kind;
 use device_core::shell::{self, Terminal};
+use device_core::token_usage::Source;
 use device_core::usage::{self, Identity};
 use device_core::{DeviceState, Event};
 use napi::bindgen_prelude::{
@@ -66,6 +67,12 @@ where
             .map_err(|error| Error::from_reason(format!("device task failed: {error}")))?
             .map_err(Error::from_reason)
     })
+}
+
+/// The source the desktop names; none for everything.
+fn usage_source(name: Option<String>) -> Result<Option<Source>> {
+    name.map(|name| Source::try_from(name).map_err(Error::from_reason))
+        .transpose()
 }
 
 /// Runs a reading of the coding agents' logs on a thread of its own, whose priority it lowers, and settles the promise with its answer.
@@ -661,16 +668,16 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
-    /// The switch that lets this computer tell the account what Claude Code and Codex used here, and what it owes the backend:
-    /// `{ deviceId, since, owed }`, JSON.
+    /// The switch that lets this computer tell the account what coding agents used here, what is ticked under it, and what it owes the
+    /// backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex` or `pi`; null is all.
     #[napi]
     pub fn agent_usage_status(&self) -> Result<String> {
         to_json(&self.state.agent_usage_status())
     }
 
-    /// Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices }`) and
+    /// Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices, source }`) and
     /// resolves with the rows as the backend takes them (`{ days, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
-    /// while the switch is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
+    /// while the switch or the source is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
     #[napi]
     pub fn agent_usage_read<'env>(
         &self,
@@ -703,25 +710,36 @@ impl DeviceCore {
         self.state.agent_usage_cancel();
     }
 
-    /// The backend holds nothing of `device_id` any more: it confirmed the deletion, or (`removed`) the computer was removed from the account.
+    /// The backend holds nothing of `device_id` any more: it confirmed the deletion of `source` (null: of everything), or (`removed`) the computer was removed
+    /// from the account.
     #[napi]
-    pub fn agent_usage_settled(&self, device_id: String, removed: bool) -> Result<()> {
+    pub fn agent_usage_settled(
+        &self,
+        device_id: String,
+        source: Option<String>,
+        removed: bool,
+    ) -> Result<()> {
         self.state
-            .agent_usage_settled(&device_id, removed)
+            .agent_usage_settled(&device_id, usage_source(source)?, removed)
             .map_err(Error::from_reason)
     }
 
-    /// The deletion of what `device_id` sent was asked for and is still owed. `unknown`: whether the backend answered as for a computer it does not
+    /// The deletion of what `device_id` sent of `source` (null: everything) was asked for and is still owed. `unknown`: whether the backend answered as for a computer it does not
     /// know (a bare 401); absent for no answer. True when the deletion is given up now, and its key with it.
     #[napi]
-    pub fn agent_usage_unsettled(&self, device_id: String, unknown: Option<bool>) -> Result<bool> {
+    pub fn agent_usage_unsettled(
+        &self,
+        device_id: String,
+        source: Option<String>,
+        unknown: Option<bool>,
+    ) -> Result<bool> {
         self.state
-            .agent_usage_unsettled(&device_id, unknown)
+            .agent_usage_unsettled(&device_id, usage_source(source)?, unknown)
             .map_err(Error::from_reason)
     }
 
     /// Signs one post to the backend's usage route (hex HMAC under the `agent_usage` domain). Refuses everything but rows of numbers of this
-    /// computer while the switch is on, and a deletion while one is owed.
+    /// computer of what is ticked, and a deletion while that very one is owed.
     #[napi]
     pub fn sign_agent_usage(&self, payload: String) -> Result<String> {
         self.state

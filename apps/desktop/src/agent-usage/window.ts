@@ -2,7 +2,7 @@
  * What Claude Code and Codex used on this computer in the five hours their plan's limit is counted over, for the Limits tab of the usage page
  * (capability `agent-usage-window`).
  *
- * The consent and the reading are the core's (`engine/agent_usage.rs`): while the switch is off no log is opened, here or there. The page asks and names
+ * The consent and the reading are the core's (`engine/agent_usage.rs`): while the switch or the tick of these two is off no log is opened, here or there. The page asks and names
  * nothing. It gets numbers, the price list's names of models and two times; nothing of it is kept in a file or sent to the backend.
  */
 import type { AgentQuota, QuotaMeter } from "../acp/quota";
@@ -18,7 +18,7 @@ const WEEK_MS = 7 * 24 * HOUR_MS;
 /** Shorter than the minute after which a page asks again: no page gets the same answer twice for a few milliseconds. */
 const KEPT_MS = 50_000;
 
-/** The agents whose logs the core reads. */
+/** The agents with a plan of five hours, which have one tick (`claude_codex`). */
 const PROGRAMS = ["claude", "codex"] as const;
 
 type Program = (typeof PROGRAMS)[number];
@@ -118,7 +118,7 @@ export class AgentUsageWindow {
     private switchedOn(): string | undefined {
         const status = statusOf(this.options.core);
 
-        return status.since === null || this.options.isRemoved() ? undefined : keyOf(status);
+        return status.sources.claude_codex === undefined || this.options.isRemoved() ? undefined : keyOf(status, "claude_codex");
     }
 
     private async count(): Promise<AgentWindowUse[]> {

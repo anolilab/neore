@@ -53628,8 +53628,12 @@ msgid "What changed is given to the run as data, ahead of the task. Starting the
 msgstr "发生的变化会作为数据放在任务之前交给运行。您自己启动任务或退回结果时，绝不会先查看。"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
-msgstr "Claude Code 和 Codex 在你电脑上的用量，包括在 Neore 中和 Neore 之外"
+#~ msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
+#~ msgstr "Claude Code 和 Codex 在你电脑上的用量，包括在 Neore 中和 Neore 之外"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
+msgstr "Claude Code、Codex 和 Pi 在你电脑上的用量，包括在 Neore 中和 Neore 之外"
 
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"

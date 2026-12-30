@@ -3,11 +3,12 @@
  * payload signed under the `agent_usage` domain, never `turn`:
  *
  *   { v: 1, kind: "agent_usage", op: "days", deviceId, issuedAt, timeZone, days: [{ date, rows: [{ agent, model, origin, input, cacheRead, cacheWrite5m,
- *     cacheWrite1h, output, reasoning, answers, costMicrodollars?, checkCode }] }] }
- *   { v: 1, kind: "agent_usage", op: "clear", deviceId, issuedAt }
+ *     cacheWrite1h, output, reasoning, answers, costMicrodollars?, checkCode }] }], agents? }
+ *   { v: 1, kind: "agent_usage", op: "clear", deviceId, issuedAt, agents? }
  *
- * - `days` replaces each named day whole for this computer: 200 `{ stored: true }`.
- * - `clear` deletes all this computer sent, when its owner switches the reporting off there: 200 `{ cleared: true }`. The computer repeats it until it reads that.
+ * - `days` replaces each named day whole for this computer and `agents` (absent: `["claude", "codex"]`), and holds no row of another: 200 `{ stored: true }`.
+ * - `clear` deletes what this computer sent of `agents`, or all of it without them, when its owner takes an agent off or switches the reporting off there: 200
+ *   `{ cleared: true }`. The computer repeats it until it reads that.
  * - 409 `{ error: "stale" }`: signed before the last accepted post. Sign a new one.
  * - 409 `{ error: "time_zone", timeZone }`: the account's days are cut in that zone. Count again in it, and send the last 14 days again, the empty ones too.
  * - 400 `{ error: "malformed" }` or `{ error: "out_of_range" }` (a day more than 400 days back or after tomorrow, or an empty one more than 14 days back):
@@ -43,8 +44,13 @@ export const hostAgentUsageHttpAction = async (context: HttpActionCtx, request: 
 
     const result = await inSystemShard(context, ownerId, async (shardContext) =>
         post.op === "clear"
-            ? await shardContext.runMutation(internal.agent_usage.ingest.clearAgentUsage, { deviceId, issuedAt: post.issuedAt })
+            ? await shardContext.runMutation(internal.agent_usage.ingest.clearAgentUsage, {
+                  deviceId,
+                  issuedAt: post.issuedAt,
+                  ...(post.agents !== undefined && { agents: post.agents }),
+              })
             : await shardContext.runMutation(internal.agent_usage.ingest.recordAgentUsage, {
+                  agents: post.agents,
                   days: post.days,
                   deviceId,
                   issuedAt: post.issuedAt,

@@ -1,7 +1,8 @@
-/** How it goes with showing what Claude Code and Codex used on this computer. Only what was sent is asked for here, never a log. */
+/** How it goes with showing what coding agents used on this computer. Only what was sent is asked for here, never a log. */
 import type { AgentUsageView } from "../../agent-usage/sender";
 import type { AgentUsageTrouble } from "../../agent-usage/trouble";
-import { $, ipcMessage } from "./dom";
+import { SOURCE_TEXT } from "./agent-usage-sources";
+import { $, element, ipcMessage } from "./dom";
 
 const TROUBLE: Record<AgentUsageTrouble, string> = {
     prices: "Neore has no price list yet, so nothing was read. It tries again by itself.",
@@ -12,8 +13,8 @@ const TROUBLE: Record<AgentUsageTrouble, string> = {
 
 const counted = (count: number, one: string, many: string): string => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
-/** What is said beside the switch, one paragraph. */
-export const agentUsageStatus = (view: AgentUsageView, timeOf: (at: number) => string): string => {
+/** What is said below the ticks: a paragraph for the whole, then one for each source that is ticked. */
+export const agentUsageStatus = (view: AgentUsageView, timeOf: (at: number) => string): string[] => {
     const said: string[] = [];
 
     if (view.isDeleting) {
@@ -21,33 +22,35 @@ export const agentUsageStatus = (view: AgentUsageView, timeOf: (at: number) => s
     }
 
     if (!view.isOn) {
-        return said.join(" ");
+        return said;
     }
 
-    if (view.isRunning) {
+    if (view.sources.length === 0) {
+        said.push("No agent is ticked, so nothing is read.");
+    } else if (view.isRunning) {
         said.push("Counting and sending…");
-    } else if (view.sentAt === undefined) {
-        said.push("Nothing was sent yet.");
     }
 
-    if (view.sentAt !== undefined) {
-        said.push(`Last sent: ${timeOf(view.sentAt)}.`);
+    for (const { sentAt, source, trouble, unreadFiles, unreadLines } of view.sources) {
+        const parts = [`${SOURCE_TEXT[source].name}: ${sentAt === undefined ? "nothing was sent yet" : `last sent ${timeOf(sentAt)}`}.`];
+
+        if (trouble !== undefined && !view.isRunning) {
+            parts.push(TROUBLE[trouble]);
+        }
+
+        if (unreadFiles + unreadLines > 0) {
+            parts.push(
+                `${counted(unreadFiles, "file", "files")} and ${counted(unreadLines, "line", "lines")} of the logs could not be read, so the numbers may be too low.`,
+            );
+        }
+
+        said.push(parts.join(" "));
     }
 
-    if (view.trouble !== undefined && !view.isRunning) {
-        said.push(TROUBLE[view.trouble]);
-    }
-
-    if (view.unreadFiles + view.unreadLines > 0) {
-        said.push(
-            `${counted(view.unreadFiles, "file", "files")} and ${counted(view.unreadLines, "line", "lines")} of the logs could not be read, so the numbers may be too low.`,
-        );
-    }
-
-    return said.join(" ");
+    return said;
 };
 
-/** The state below the switch, and the button that sends now. The switch itself is one of `AGENT_SWITCHES` (`device.ts`). Returns what draws them again. */
+/** The state below the ticks, and the button that sends now. The switch itself is one of `AGENT_SWITCHES` (`device.ts`). Returns what draws them again. */
 export const initAgentUsage = (): (() => Promise<void>) => {
     const now = $<HTMLButtonElement>("agent-usage-now");
     const status = $("agent-usage-status");
@@ -55,15 +58,15 @@ export const initAgentUsage = (): (() => Promise<void>) => {
 
     const render = async (): Promise<void> => {
         const view = await globalThis.neoreDevice.agentUsageGet();
-        const text = agentUsageStatus(view, (at) => new Date(at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }));
+        const said = agentUsageStatus(view, (at) => new Date(at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }));
 
-        now.hidden = !view.isOn;
+        now.hidden = view.sources.length === 0;
         now.disabled = view.isRunning;
-        status.hidden = text === "";
+        status.hidden = said.length === 0;
 
         // Written only when it changed, so nothing is announced twice.
-        if (status.textContent !== text) {
-            status.textContent = text;
+        if (status.textContent !== said.join("")) {
+            status.replaceChildren(...said.map((text) => element("p", text)));
         }
     };
 

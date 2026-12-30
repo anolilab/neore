@@ -20,8 +20,9 @@ import { noteRetentionWake } from "../lib/shard-housekeeping";
 import { MAX_LENGTH } from "../lib/validators";
 import { addDays, usageDayOf } from "../usage/activity-logic";
 import { deletionUnderwayOnPrimary } from "../usage/gdpr";
+import { clearedUpToOf } from "./current-rows";
 import { eraseComputerRows } from "./erase";
-import { vUsageDay } from "./validators";
+import { vUsageAgent, vUsageDay } from "./validators";
 
 /** Verifies a signed post: the device is live and the payload names it, under the `agent_usage` domain and a fresh time. */
 export const verifyAgentUsagePost = internalQuery
@@ -70,11 +71,17 @@ const vRecorded = v.union(
     vRefused,
 );
 
-/** Replaces each day of the post whole for this computer: a repeat never adds, and a day without rows is cleared. All of the post or nothing. */
+/** Replaces each day of the post whole for this computer and `agents`: a repeat never adds, and a day without rows is cleared. All of the post or nothing. */
 export const recordAgentUsage = internalMutation
-    .input({ days: v.array(vUsageDay), deviceId: v.string().max(MAX_LENGTH.id), issuedAt: v.number(), timeZone: v.string().max(MAX_LENGTH.id) })
+    .input({
+        agents: v.array(vUsageAgent),
+        days: v.array(vUsageDay),
+        deviceId: v.string().max(MAX_LENGTH.id),
+        issuedAt: v.number(),
+        timeZone: v.string().max(MAX_LENGTH.id),
+    })
     .output(vRecorded)
-    .mutation(async ({ args: { days, deviceId, issuedAt, timeZone }, ctx }): Promise<Infer<typeof vRecorded>> => {
+    .mutation(async ({ args: { agents, days, deviceId, issuedAt, timeZone }, ctx }): Promise<Infer<typeof vRecorded>> => {
         const device = await admit(ctx, deviceId, "hosts/agent-usage");
 
         if ("outcome" in device) {
@@ -88,7 +95,7 @@ export const recordAgentUsage = internalMutation
             return { outcome: "refused" };
         }
 
-        if (last !== undefined && (issuedAt < last.issuedAt || issuedAt <= (last.clearedUpTo ?? 0))) {
+        if (last !== undefined && (issuedAt < last.issuedAt || agents.some((agent) => issuedAt <= clearedUpToOf(last, agent)))) {
             return { outcome: "stale" };
         }
 
@@ -115,7 +122,9 @@ export const recordAgentUsage = internalMutation
                 .collect();
 
             for (const row of before) {
-                await ctx.db.delete("agentUsageDaily", row._id);
+                if (agents.includes(row.agent)) {
+                    await ctx.db.delete("agentUsageDaily", row._id);
+                }
             }
 
             for (const row of rows) {
@@ -124,7 +133,7 @@ export const recordAgentUsage = internalMutation
         }
 
         await ctx.db.patch("devices", _id, {
-            agentUsage: { issuedAt, reportedAt: ctx.now, ...(last?.clearedUpTo !== undefined && { clearedUpTo: last.clearedUpTo }) },
+            agentUsage: { ...last, issuedAt, reportedAt: ctx.now },
         });
 
         const [usageDate] = days
@@ -140,11 +149,11 @@ export const recordAgentUsage = internalMutation
         return { outcome: "stored" };
     });
 
-/** The person switched the reporting off at the computer: its rows go, and no reader shows them from here on. */
+/** The person switched the reporting off at the computer, or took `agents` off it: those rows go, and no reader shows them from here on. */
 export const clearAgentUsage = internalMutation
-    .input({ deviceId: v.string().max(MAX_LENGTH.id), issuedAt: v.number() })
+    .input({ agents: v.optional(v.array(vUsageAgent)), deviceId: v.string().max(MAX_LENGTH.id), issuedAt: v.number() })
     .output(v.union(v.object({ outcome: v.literal("cleared") }), vRefused))
-    .mutation(async ({ args: { deviceId, issuedAt }, ctx }) => {
+    .mutation(async ({ args: { agents, deviceId, issuedAt }, ctx }) => {
         // A limit of its own: a computer that has spent its reports can still take them back.
         const device = await admit(ctx, deviceId, "hosts/agent-usage-clear");
 
@@ -156,8 +165,17 @@ export const clearAgentUsage = internalMutation
             return { outcome: "stale" as const };
         }
 
-        await ctx.db.patch("devices", device._id, { agentUsage: { clearedUpTo: issuedAt, issuedAt } });
-        await eraseComputerRows(ctx, { deviceId: device._id, upTo: issuedAt, userId: device.userId });
+        await ctx.db.patch("devices", device._id, {
+            agentUsage:
+                agents === undefined
+                    ? { clearedUpTo: issuedAt, issuedAt }
+                    : {
+                          ...device.agentUsage,
+                          agentsClearedUpTo: { ...device.agentUsage?.agentsClearedUpTo, ...Object.fromEntries(agents.map((agent) => [agent, issuedAt])) },
+                          issuedAt,
+                      },
+        });
+        await eraseComputerRows(ctx, { deviceId: device._id, upTo: issuedAt, userId: device.userId, ...(agents !== undefined && { agents }) });
 
         return { outcome: "cleared" as const };
     });

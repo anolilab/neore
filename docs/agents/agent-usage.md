@@ -1,7 +1,7 @@
 # USE OF THE CODING AGENTS, FROM THEIR OWN LOGS — REFERENCE
 
 The rules are in `packages/device-core/src/token_usage/AGENTS.md`; this file holds the reasons. `token_usage::read` is the reader behind the
-switch that shows Claude Code and Codex use on the usage page, also use outside Neore. Its one caller is `engine/agent_usage.rs`.
+switch that shows the use of Claude Code, Codex and Pi on the usage page, also use outside Neore. Its one caller is `engine/agent_usage.rs`.
 
 ## Why a sum of the lines is wrong
 
@@ -54,6 +54,30 @@ A sub-agent of a Codex session has a session id of its own, which the caller doe
 it is Neore's when that one is, at any depth. A person who forks a Neore session goes on outside Neore, so a fork is not. Claude Code's
 sub-agents carry the id of their conversation and follow it.
 
+## Pi
+
+Pi's entries have ids, and a fork keeps them with the time, the model and the counts, so equal entries are one wherever they are. That needs no search for the parent's log and no comparison from the start of the file, and it also counts two
+forks of a deleted session once. An id is eight hex digits, which alone could meet by chance or be tried out, hence the time and counts in the key, and the session's id in what goes into the check code.
+
+**Whose an entry is** cannot be read from a fork, except by time: an entry older than the session's header was copied. Its maker is the session made first among those that hold it. With that log gone it is the one the header names by its file,
+`<time>_<id>.jsonl`; for a fork of a fork that can be the one in between, and then only the origin and the check code can differ from another computer's.
+
+**A sub-agent is told of twice.** The extension most people use for them keeps a session for each, and also writes what it used into the parent's session, so that Pi's own total holds it. The child's session is the better one: it has each answer, its time and its
+model. Two things show that a child's session is there: it lies in the folder named
+after the parent's file, which is where the extension puts it, or, where the person set another folder for them, in one named after the run, whose id the parent's entry has in its `note`. Such a session is Neore's when its parent's entry is, at any depth. Only a file with a
+session's header counts as one.
+
+What stays open:
+
+- In the parent's own folder one child's session is enough to leave out all the parent says of its sub-agents. Those that kept none are then missing: too low, and never counted twice.
+- Use that the extension cannot put down to one model stands on the tool's result, without a note. With the sessions in another folder it is counted twice, and until the parent's entry is written (when the sub-agent ends) such a session counts as outside Neore.
+- A sub-agent that ran another program (Claude Code) may be in that one's logs as well, and with no other sub-agent there it counts for both.
+
+**What the log does not say**: the speed a request was asked for, so it has the standard price; and the requests of an extension that records none. Sessions from before January 2026 have entries without ids: those are told apart by time, model and counts alone.
+
+**Where the sessions are**: `PI_CODING_AGENT_DIR` (its `sessions`) and `PI_CODING_AGENT_SESSION_DIR` (the folder itself, read beside the first, which keeps what is older). Pi's `sessionDir` setting and its command line can name others. They are not found, as the settings
+file is not read: the person agreed to the sessions' folder. A `PI_CODING_AGENT_SESSION_DIR` that is the home folder or one around it is not read either.
+
 ## Which files can be skipped
 
 A line is written after the time it names, so a file that last changed before the first day holds nothing for it. The modified date does not
@@ -99,6 +123,19 @@ switched on, which tells one switching on from another: what the desktop noted o
 (a plain JSON value would keep the last one and sign both) and any value that is not of its form refuse it. A model's name and the time zone are the only texts with room
 in them, and both have a narrow form.
 
+## A tick for each agent
+
+Consent is to a folder, so a further agent cannot come with a switch that was turned on before it. Each `Source` has a tick with the time it was set; the switch sets that of Claude Code and Codex, as it always asked for these two, and a settings file from before the
+ticks counts as that. The reading and the signature ask for the tick of the source, and a post about one source with a row of another is not signed.
+
+- **A post names its agents** (`agents`), and replaces the days of those alone. So each source has its own posts, days and waits: a new tick sends its 90 days and no old day of the others, whose logs may be gone. Posts about Claude Code and Codex go without the
+  key, as before: a backend that knows no other agent takes them, and refuses only Pi's, which are tried again.
+- **Taking a tick off is a deletion that names the agents**, not days sent anew without them: that would need the others' old days, which nobody can count again. It is owed, signed, repeated and given up as the switch-off's is, beside it: rows of that source are not
+  signed meanwhile, those of the others are. The switch-off's deletion takes the place of those of single sources.
+- **The last tick that goes off owes the deletion of everything**, as the switch does, so the backend no longer takes the computer for one that reports. The switch stays on, with nothing ticked, and nothing is read.
+- **Deletions do not wait for readings.** The first reading of an agent's logs can take 20 minutes, so deletions have a lane of their own (`lane.ts`) with their own retries. Only the posts go one after the other, each signed after the answer to the last: the
+  backend refuses one signed before another it took.
+
 ## A switch-off that always arrives
 
 - **Switching off and owing the deletion are one save** (`agent_usage::end`), so no crash leaves rows on the backend that nobody will ask to delete.
@@ -114,7 +151,7 @@ in them, and both have a narrow form.
 
 ## Which days are told
 
-`agent-usage/progress.ts` keeps it. The agents delete their logs, so a day read again later has lower numbers, never better ones.
+`agent-usage/progress.ts` keeps it, in a file for each source. The agents delete their logs, so a day read again later has lower numbers, never better ones.
 
 - The first report asks for the time zone with one day, today, since months of logs would otherwise be read twice. It asks in `UTC`: this computer's own zone is nothing the person was told of.
 - After that: today and yesterday, the days the app was closed on, and what the last run could not send. The last day told of was not over, so it is told of once more, unless it is

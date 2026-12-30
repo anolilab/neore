@@ -56,10 +56,10 @@ describe("toUsageRows", () => {
     });
 
     it("takes a dated id for the model it is a version of, and keeps the agents apart", () => {
-        const ids = toUsageRows([row(), row({ model: "claude-a-4-5-20251001" }), row({ agent: "codex" })]).map((entry) => entry.modelId);
+        const ids = toUsageRows([row(), row({ model: "claude-a-4-5-20251001" }), row({ agent: "codex" }), row({ agent: "pi" })]).map((entry) => entry.modelId);
 
-        expect(ids).toEqual(["claude claude-a-4.5", "claude claude-a-4.5", "codex claude-a-4.5"]);
-        expect(ids.map((id) => agentNameOf(id))).toEqual(["Claude Code", "Claude Code", "Codex"]);
+        expect(ids).toEqual(["claude claude-a-4.5", "claude claude-a-4.5", "codex claude-a-4.5", "pi claude-a-4.5"]);
+        expect(ids.map((id) => agentNameOf(id))).toEqual(["Claude Code", "Claude Code", "Codex", "Pi"]);
     });
 });
 
