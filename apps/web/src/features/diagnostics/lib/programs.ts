@@ -12,7 +12,7 @@ const LABELS: ReadonlyArray<readonly [RegExp, MessageDescriptor]> = [
 
 export const programLabel = (name: string): MessageDescriptor | undefined => LABELS.find(([pattern]) => pattern.test(name))?.[1];
 
-export interface ProgramGroup {
+interface ProgramGroup {
     count: number;
     cpu: number;
     memoryKb: number;
@@ -40,7 +40,7 @@ export const groupPrograms = (programs: ReadonlyArray<UsageProgram>, by: "cpu" |
     return Array.from(groups, ([, group]) => group).toSorted((left, right) => right[by] - left[by]);
 };
 
-export interface TreeRow {
+interface TreeRow {
     depth: number;
     program: UsageProgram;
 }

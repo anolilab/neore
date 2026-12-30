@@ -16,6 +16,7 @@ import { APP_COLOR, causeOfNow, chatColor, chatsOf, LEFT_COLOR, memorySegments }
 import { ChatName, useChatName } from "./chat-name";
 import { MemoryBar } from "./memory-bar";
 import ProcessDetails from "./process-details";
+import ReadError from "./read-error";
 import { useSlowText } from "./slow-text";
 import { slowKey } from "./usage-past";
 import { UsageRow, UsageTable } from "./usage-table";
@@ -245,21 +246,7 @@ const UsageNow: FC<{ onOpen: (slow: SlowTime) => void }> = ({ onOpen }) => {
             <p className="sr-only" role="status">
                 {now === undefined && !isError && t`Measuring…`}
             </p>
-            {isError && (
-                <div className="flex flex-wrap items-center gap-3" role="alert">
-                    <p className="text-destructive text-sm">{t`Neore could not read what the programs on this computer use.`}</p>
-                    <Button
-                        disabled={isFetching}
-                        onClick={() => {
-                            void refetch();
-                        }}
-                        size="sm"
-                        variant="outline"
-                    >
-                        {t`Try again`}
-                    </Button>
-                </div>
-            )}
+            {isError && <ReadError isFetching={isFetching} message={t`Neore could not read what the programs on this computer use.`} onRetry={refetch} />}
             {now === undefined && !isError && (
                 <div aria-hidden="true" className="space-y-4">
                     <Skeleton className="h-10 w-2/3" />

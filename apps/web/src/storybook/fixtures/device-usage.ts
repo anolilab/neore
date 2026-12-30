@@ -119,7 +119,7 @@ const pastOf = (period: Period, more: Partial<UsagePast> = {}): UsagePast => {
     return { bars: barsOf(period, slow), isKept: true, kind: "past", period, totalMemoryKb: 32 * GIB, ...more, slow };
 };
 
-export const pastWithSlowTimes = async (period: Period): Promise<UsagePast> => pastOf(period);
+const pastWithSlowTimes = async (period: Period): Promise<UsagePast> => pastOf(period);
 export const pastWithoutSlowTimes = async (period: Period): Promise<UsagePast> => pastOf(period, { slow: [] });
 export const pastSwitchedOff = async (period: Period): Promise<UsagePast> => pastOf(period, { bars: [], isKept: false, slow: [] });
 

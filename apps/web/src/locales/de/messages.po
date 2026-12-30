@@ -50218,8 +50218,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
-#: src/features/diagnostics/components/usage-now.tsx
-#: src/features/diagnostics/components/usage-past.tsx
+#: src/features/diagnostics/components/read-error.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-list.tsx

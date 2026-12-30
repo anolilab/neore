@@ -8,7 +8,7 @@ import type { ProcessUsage } from "./spent";
 import { identity } from "./spent";
 import type { Compared } from "./watcher";
 
-export interface ProgramView extends Share {
+interface ProgramView extends Share {
     name: string;
     pid: number;
     ppid: number;
@@ -18,7 +18,7 @@ export interface ProgramView extends Share {
     writeRate?: number;
 }
 
-export interface SessionView extends Share {
+interface SessionView extends Share {
     /** Absent for a leftover. */
     agentName?: string;
     id: string;

@@ -20,6 +20,7 @@ import { APP_COLOR, chatColor, LEFT_COLOR, memorySegments } from "../lib/segment
 import { ChatName, useChatName } from "./chat-name";
 import { MemoryBar, Swatch } from "./memory-bar";
 import PastChart from "./past-chart";
+import ReadError from "./read-error";
 import { useSlowText } from "./slow-text";
 
 export interface PastView {
@@ -234,19 +235,7 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
                 {past === undefined && !isError && t`Loading…`}
             </p>
             {isError && past === undefined && (
-                <div className="flex flex-wrap items-center gap-3" role="alert">
-                    <p className="text-destructive text-sm">{t`Neore could not read the history of this computer.`}</p>
-                    <Button
-                        disabled={isFetching}
-                        onClick={() => {
-                            void refetch();
-                        }}
-                        size="sm"
-                        variant="outline"
-                    >
-                        {t`Try again`}
-                    </Button>
-                </div>
+                <ReadError isFetching={isFetching} message={t`Neore could not read the history of this computer.`} onRetry={refetch} />
             )}
             {past === undefined && !isError && <Skeleton aria-hidden="true" className="h-48 w-full" />}
             {isEmpty && (
