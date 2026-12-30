@@ -197,19 +197,24 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
     const { data: past, isError, isFetching, refetch } = useUsagePast(view.period);
     const isEmpty = past !== undefined && past.slow.length === 0 && past.bars.every(({ used }) => used === undefined);
 
-    if (past?.isKept === false && !isError) {
+    const failed = isError && <ReadError isFetching={isFetching} message={t`Neore could not read the history of this computer.`} onRetry={refetch} />;
+
+    if (past?.isKept === false) {
         return (
-            <Empty>
-                <EmptyHeader>
-                    <EmptyTitle>{t`Nothing is kept on this computer`}</EmptyTitle>
-                    <EmptyDescription>
-                        {t`Turn on “Keep 7 days of what the coding agents use” in the device settings to see later when this computer was slow, and why.`}
-                    </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                    <SettingsButton />
-                </EmptyContent>
-            </Empty>
+            <div className="space-y-5">
+                {failed}
+                <Empty>
+                    <EmptyHeader>
+                        <EmptyTitle>{t`Nothing is kept on this computer`}</EmptyTitle>
+                        <EmptyDescription>
+                            {t`Turn on “Keep 7 days of what the coding agents use” in the device settings to see later when this computer was slow, and why.`}
+                        </EmptyDescription>
+                    </EmptyHeader>
+                    <EmptyContent>
+                        <SettingsButton />
+                    </EmptyContent>
+                </Empty>
+            </div>
         );
     }
 
@@ -236,9 +241,9 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
             <p className="sr-only" role="status">
                 {past === undefined && !isError && t`Loading…`}
             </p>
-            {isError && <ReadError isFetching={isFetching} message={t`Neore could not read the history of this computer.`} onRetry={refetch} />}
+            {failed}
             {past === undefined && !isError && <Skeleton aria-hidden="true" className="h-48 w-full" />}
-            {past?.isKept === true && isEmpty && (
+            {isEmpty && (
                 <Empty>
                     <EmptyHeader>
                         <EmptyTitle>{t`Nothing measured in this time`}</EmptyTitle>
@@ -246,7 +251,7 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
                     </EmptyHeader>
                 </Empty>
             )}
-            {past?.isKept === true && !isEmpty && <Shown onView={onView} past={past} view={view} />}
+            {past !== undefined && !isEmpty && <Shown onView={onView} past={past} view={view} />}
             <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span>{t`Measured once a minute while an agent runs. Kept on this computer for 7 days.`}</span>
                 <SettingsButton />

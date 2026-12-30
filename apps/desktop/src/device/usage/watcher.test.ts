@@ -398,8 +398,6 @@ describe(UsageWatcher, () => {
     });
 
     it("writes every ten minutes and as a slow time begins, not with each reading", async () => {
-        vi.useRealTimers();
-
         let now = START;
         const usage = watcher({ now: () => now, uptime: () => now - START });
         const step = async (minutes: number): Promise<void> => {
