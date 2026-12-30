@@ -7,7 +7,7 @@
  * mock model, which is the real factory's answer under MOCK_LLM.
  */
 import type { LanguageModelV3, LanguageModelV3CallOptions } from "@ai-sdk/provider";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MODEL_MAP } from "../../models.js";
 import { ProviderHealthService } from "../../providers/health.js";
@@ -119,17 +119,20 @@ const framesOf = async (res: Response): Promise<string[]> => {
 const toolPrompt = { content: 'Weather? [[tool:get_weather {"city":"Oslo"}]]', role: "user" };
 
 describe("chat fallback: cost", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it.each([
         ["whole", false],
         ["streamed", true],
     ])("charges once, what the fallback model costs, and nothing for the model that failed: %s", async (_name, isStream) => {
         const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
         const primaryApiId = MODEL_MAP.get(MODEL)?.modelApiId;
-        const pricing = vi
-            .spyOn(PricingService.prototype, "getPricing")
-            .mockImplementation(async (apiId) =>
-                apiId === primaryApiId ? { inputPerMillion: 1, outputPerMillion: 2 } : { inputPerMillion: 30, outputPerMillion: 70 },
-            );
+
+        vi.spyOn(PricingService.prototype, "getPricing").mockImplementation(async (apiId) =>
+            apiId === primaryApiId ? { inputPerMillion: 1, outputPerMillion: 2 } : { inputPerMillion: 30, outputPerMillion: 70 },
+        );
 
         state.failNextModel = true;
 
@@ -162,9 +165,6 @@ describe("chat fallback: cost", () => {
             },
         ]);
         expect(res.headers.get("X-Gateway-Fallback-Model")).not.toBe(MODEL);
-
-        pricing.mockRestore();
-        report.mockRestore();
     });
 
     it.each([
@@ -190,7 +190,6 @@ describe("chat fallback: cost", () => {
         const next = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }] }), fixture);
 
         expect(report.mock.calls.map(([sent]) => sent.requestId)).toEqual([next.headers.get("X-Request-Id")]);
-        report.mockRestore();
     });
 });
 

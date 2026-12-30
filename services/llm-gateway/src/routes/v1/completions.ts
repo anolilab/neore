@@ -38,6 +38,7 @@ import { listPriceOf, priceCall } from "../../usage/call-cost.js";
 import type { BudgetedCall, CallCharge } from "../../usage/key-budget.js";
 import { startBudgetedCall } from "../../usage/key-budget.js";
 import { UsageReporter } from "../../usage/reporter.js";
+import type { UsageLogEntry } from "../../usage/tracker.js";
 import { UsageTracker } from "../../usage/tracker.js";
 
 const completionsRouter = new OpenAPIHono<HonoEnv>();
@@ -69,6 +70,15 @@ export interface ChatUsage {
     /** Both counts are part of `prompt_tokens`, not on top of it. */
     prompt_tokens_details: { cache_write_tokens: number; cached_tokens: number };
     total_tokens: number;
+}
+
+/** A call a model answered, as `recordUsage` takes it: what differs from one way out of the route to the next. */
+interface AnsweredCall extends Pick<UsageLogEntry, "fallbackReason" | "finishReason" | "guardrailViolations" | "healed" | "isStreaming" | "latencyMs"> {
+    answeredBy: Pick<UsageLogEntry, "modelApiId" | "modelId" | "provider">;
+    costMicrodollars: number;
+    /** The provider failed inside the stream. */
+    isError?: boolean;
+    tokens: TokenCounts;
 }
 
 /** A tool call as the AI SDK returns it, before it is written in the chat wire shape. */
@@ -485,22 +495,46 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
     const usageReporter = new UsageReporter(c.env);
 
     /**
-     * Reports the call to the backend, which deducts its credits once per request id. Sent for the model that answered, the
-     * fallback included: a first model that failed is never reported, so a request is one charge.
+     * The two records the model that answered leaves, the fallback included: its usage row and its report to the backend, which
+     * deducts credits once per request id. They go together, so no recorded call is free. A first model that failed over to a
+     * fallback leaves neither, so a request is one charge.
      */
-    const reportUsage = async (answeredBy: string, tokens: TokenCounts, costMicrodollars: number): Promise<boolean> =>
-        await usageReporter.report({
+    const recordUsage = ({ answeredBy, costMicrodollars, isError = false, tokens, ...entry }: AnsweredCall): Promise<unknown>[] => [
+        usageTracker.recordAndEvaluate(
+            {
+                ...entry,
+                apiKeyId,
+                cachedTokens: tokens.cachedTokens,
+                completionTokens: tokens.completionTokens,
+                costMicrodollars,
+                // A provider error inside the stream is a failed call, so its GenAI span must not export as OK.
+                ...(isError && { errorCode: "PROVIDER_ERROR" }),
+                modelApiId: answeredBy.modelApiId,
+                modelId: answeredBy.modelId,
+                operation: "chat",
+                orgId,
+                promptTokens: tokens.promptTokens,
+                provider: answeredBy.provider,
+                reasoningTokens: tokens.reasoningTokens,
+                requestId,
+                source: "saas_api",
+                userId,
+            },
+            c.var.telemetry,
+        ),
+        usageReporter.report({
             // Platform env keys only on this route, the fallback's included — never BYOK.
             billingMode: "platform",
             completionTokens: tokens.completionTokens,
             costMicrodollars,
-            modelId: answeredBy,
+            modelId: answeredBy.modelId,
             orgId,
             promptTokens: tokens.promptTokens,
             requestId,
             tokenRef: c.get("tokenRef"),
             userId,
-        });
+        }),
+    ];
 
     // Resolve model — "auto" triggers smart routing
     let provider: string;
@@ -749,35 +783,6 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     let hasFailed = false;
                     let toolCallCount = 0;
                     let charge: CallCharge | undefined;
-                    // The two records every finished call leaves: its usage row and its report to the backend, which deducts credits.
-                    const recordUsage = (tokens: TokenCounts, costMicrodollars: number, finishReason: string, isError: boolean): Promise<unknown>[] => [
-                        usageTracker.recordAndEvaluate(
-                            {
-                                apiKeyId,
-                                cachedTokens: tokens.cachedTokens,
-                                completionTokens: tokens.completionTokens,
-                                costMicrodollars,
-                                // A provider error inside the stream is a failed call, so its GenAI span must not export as OK.
-                                ...(isError && { errorCode: "PROVIDER_ERROR" }),
-                                finishReason,
-                                guardrailViolations: guardrailViolationsJson,
-                                isStreaming: true,
-                                latencyMs: Date.now() - startTime,
-                                modelApiId,
-                                modelId,
-                                operation: "chat",
-                                orgId,
-                                promptTokens: tokens.promptTokens,
-                                provider,
-                                reasoningTokens: tokens.reasoningTokens,
-                                requestId,
-                                source: "saas_api",
-                                userId,
-                            },
-                            c.var.telemetry,
-                        ),
-                        reportUsage(modelId, tokens, costMicrodollars),
-                    ];
 
                     try {
                         for await (const part of result.fullStream) {
@@ -867,7 +872,16 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                         execContext.waitUntil(
                             Promise.allSettled([
-                                ...recordUsage(tokens, costMicrodollars, finishReason, hasFailed),
+                                ...recordUsage({
+                                    answeredBy: { modelApiId, modelId, provider },
+                                    costMicrodollars,
+                                    finishReason,
+                                    guardrailViolations: guardrailViolationsJson,
+                                    isError: hasFailed,
+                                    isStreaming: true,
+                                    latencyMs: Date.now() - startTime,
+                                    tokens,
+                                }),
                                 ...(isCancelled
                                     ? []
                                     : [
@@ -904,7 +918,18 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                         if (budget && charge === undefined) {
                             charge = budget.finish({ hasFailed: !isCancelled, isCancelled, usage: undefined });
                             execContext.waitUntil(
-                                Promise.allSettled(recordUsage(charge.tokens, charge.costMicrodollars, isCancelled ? "cancelled" : "error", !isCancelled)),
+                                Promise.allSettled(
+                                    recordUsage({
+                                        answeredBy: { modelApiId, modelId, provider },
+                                        costMicrodollars: charge.costMicrodollars,
+                                        finishReason: isCancelled ? "cancelled" : "error",
+                                        guardrailViolations: guardrailViolationsJson,
+                                        isError: !isCancelled,
+                                        isStreaming: true,
+                                        latencyMs: Date.now() - startTime,
+                                        tokens: charge.tokens,
+                                    }),
+                                ),
                             );
                             await charge.settled;
                         }
@@ -1036,32 +1061,17 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         // Record usage
         c.executionCtx.waitUntil(
             Promise.allSettled([
-                usageTracker.recordAndEvaluate(
-                    {
-                        apiKeyId,
-                        cachedTokens: tokens.cachedTokens,
-                        completionTokens: tokens.completionTokens,
-                        costMicrodollars,
-                        finishReason: result.finishReason,
-                        guardrailViolations: allViolationsJson,
-                        healed: isHealed,
-                        isStreaming: false,
-                        latencyMs,
-                        modelApiId,
-                        modelId,
-                        operation: "chat",
-                        orgId,
-                        promptTokens: tokens.promptTokens,
-                        provider,
-                        reasoningTokens: tokens.reasoningTokens,
-                        requestId,
-                        source: "saas_api",
-                        userId,
-                    },
-                    c.var.telemetry,
-                ),
+                ...recordUsage({
+                    answeredBy: { modelApiId, modelId, provider },
+                    costMicrodollars,
+                    finishReason: result.finishReason,
+                    guardrailViolations: allViolationsJson,
+                    healed: isHealed,
+                    isStreaming: false,
+                    latencyMs,
+                    tokens,
+                }),
                 healthService.recordSuccess(provider, modelApiId, latencyMs),
-                reportUsage(modelId, tokens, costMicrodollars),
                 // Fire completion webhook (non-blocking)
                 deliverEvent(
                     c.env.USAGE_DB,
@@ -1236,33 +1246,17 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                                 execContext.waitUntil(
                                     Promise.allSettled([
-                                        usageTracker.recordAndEvaluate(
-                                            {
-                                                apiKeyId,
-                                                cachedTokens: tokens.cachedTokens,
-                                                completionTokens: tokens.completionTokens,
-                                                costMicrodollars,
-                                                fallbackReason,
-                                                // A provider error inside the stream is a failed call, so its GenAI span must not export as OK.
-                                                ...(hasFailed && { errorCode: "PROVIDER_ERROR" }),
-                                                finishReason,
-                                                guardrailViolations: guardrailViolationsJson,
-                                                isStreaming: true,
-                                                latencyMs,
-                                                modelApiId: fallbackCandidate.modelApiId,
-                                                modelId: fallbackCandidate.modelId,
-                                                operation: "chat",
-                                                orgId,
-                                                promptTokens: tokens.promptTokens,
-                                                provider: fallbackCandidate.provider,
-                                                reasoningTokens: tokens.reasoningTokens,
-                                                requestId,
-                                                source: "saas_api",
-                                                userId,
-                                            },
-                                            c.var.telemetry,
-                                        ),
-                                        reportUsage(fallbackCandidate.modelId, tokens, costMicrodollars),
+                                        ...recordUsage({
+                                            answeredBy: fallbackCandidate,
+                                            costMicrodollars,
+                                            fallbackReason,
+                                            finishReason,
+                                            guardrailViolations: guardrailViolationsJson,
+                                            isError: hasFailed,
+                                            isStreaming: true,
+                                            latencyMs,
+                                            tokens,
+                                        }),
                                         // A provider error inside the stream is a failed call: the circuit breaker must see it as one.
                                         ...(isCancelled
                                             ? []
@@ -1318,31 +1312,16 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                 c.executionCtx.waitUntil(
                     Promise.allSettled([
-                        usageTracker.recordAndEvaluate(
-                            {
-                                apiKeyId,
-                                cachedTokens: tokens.cachedTokens,
-                                completionTokens: tokens.completionTokens,
-                                costMicrodollars,
-                                fallbackReason,
-                                finishReason: fbResult.finishReason,
-                                guardrailViolations: allViolationsJson,
-                                isStreaming: false,
-                                latencyMs,
-                                modelApiId: fallbackCandidate.modelApiId,
-                                modelId: fallbackCandidate.modelId,
-                                operation: "chat",
-                                orgId,
-                                promptTokens: tokens.promptTokens,
-                                provider: fallbackCandidate.provider,
-                                reasoningTokens: tokens.reasoningTokens,
-                                requestId,
-                                source: "saas_api",
-                                userId,
-                            },
-                            c.var.telemetry,
-                        ),
-                        reportUsage(fallbackCandidate.modelId, tokens, costMicrodollars),
+                        ...recordUsage({
+                            answeredBy: fallbackCandidate,
+                            costMicrodollars,
+                            fallbackReason,
+                            finishReason: fbResult.finishReason,
+                            guardrailViolations: allViolationsJson,
+                            isStreaming: false,
+                            latencyMs,
+                            tokens,
+                        }),
                         healthService.recordSuccess(fallbackCandidate.provider, fallbackCandidate.modelApiId, latencyMs),
                     ]),
                 );
