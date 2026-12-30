@@ -13,10 +13,15 @@ interface SourceText {
 /** The folders of each source, as every text that asks for them or tells of them has it. */
 const FOLDERS: Readonly<Record<UsageSource, string>> = {
     claude_codex: "the logs in .claude and .codex in your home folder, or where you set them to be",
+    opencode: "its database in .local/share/opencode in your home folder, or where you set it to be, and the message files of older versions beside it",
     pi: "the sessions in .pi/agent/sessions in your home folder, or where you set them to be",
 };
 
 const SENT = "It sends your account numbers for each day and model: tokens, answers and an estimated cost, and whether they were used in Neore or outside it. No text, no file names and no folders.";
+
+/** That database holds the chats too, and OpenCode has it open. */
+const DATABASE =
+    "The database holds your chats as well: Neore takes only times, models, token counts and ids out of it, never their text, and changes nothing in it. What OpenCode ran through Claude Code counts as Claude Code's, only with that tick.";
 
 const questionOf = (source: UsageSource, asked: string, end: string): string => `${asked} Neore then reads ${FOLDERS[source]}. ${SENT} ${end}`;
 
@@ -34,6 +39,15 @@ export const SOURCE_TEXT: Readonly<Record<UsageSource, SourceText>> = {
         help: `Reads ${FOLDERS.claude_codex}.`,
         name: "Claude Code and Codex",
         question: questionOf("claude_codex", FIRST_ASKED, "Taking the tick off deletes what this computer sent of these two."),
+    },
+    opencode: {
+        help: `Reads ${FOLDERS.opencode}. ${DATABASE}`,
+        name: "OpenCode",
+        question: questionOf(
+            "opencode",
+            "Show what OpenCode used on this computer on your usage page too?",
+            `${DATABASE} Taking the tick off deletes what this computer sent of OpenCode.`,
+        ),
     },
     pi: {
         help: `Reads ${FOLDERS.pi}.`,

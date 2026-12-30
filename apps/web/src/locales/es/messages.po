@@ -53632,8 +53632,8 @@ msgstr "Lo que cambió se entrega a la ejecución como datos, antes de la tarea.
 #~ msgstr "Lo que Claude Code y Codex usaron en tus ordenadores, dentro y fuera de Neore"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
-msgstr "Lo que Claude Code, Codex y Pi usaron en tus ordenadores, dentro y fuera de Neore"
+msgid "What Claude Code, Codex, Pi and OpenCode used on your computers, in Neore and outside it"
+msgstr "Lo que Claude Code, Codex, Pi y OpenCode usaron en tus ordenadores, dentro y fuera de Neore"
 
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"

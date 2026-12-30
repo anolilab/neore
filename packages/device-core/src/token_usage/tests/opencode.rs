@@ -629,7 +629,7 @@ fn the_program_that_writes() {
 
             database.run("COMMIT");
 
-            if written % 20 == 0 {
+            if written.is_multiple_of(20) {
                 let checkpoint = "PRAGMA wal_checkpoint(TRUNCATE)";
                 let busy: i64 = database
                     .0

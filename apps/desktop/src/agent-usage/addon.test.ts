@@ -10,6 +10,7 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import type { DeviceCore } from "../device/types";
+import { USAGE_SOURCES } from "./sources";
 
 interface Addon {
     DeviceCore: new (dataFolder: string, onEvent: (event: string) => void) => DeviceCore;
@@ -32,16 +33,21 @@ afterEach(() => {
 
 it.skipIf(addon === undefined)("reads nothing and signs nothing while it is off", async () => {
     const core = new (addon as Addon).DeviceCore(folder, () => {});
-    const request = JSON.stringify({ days: [{ from: 0, key: "2026-03-02", to: 1 }], neoreSessions: [], prices: '{"data":[]}', source: "pi" });
+    const requestOf = (source: string): string => JSON.stringify({ days: [{ from: 0, key: "2026-03-02", to: 1 }], neoreSessions: [], prices: '{"data":[]}', source });
     const post = { deviceId: "dev1", issuedAt: 1, kind: "agent_usage", v: 1 };
 
     expect(JSON.parse(core.agentUsageStatus())).toEqual({ deviceId: null, owed: [], since: null, sources: {} });
-    await expect(core.agentUsageRead(request)).rejects.toThrow("off");
+
+    for (const source of USAGE_SOURCES) {
+        // eslint-disable-next-line no-await-in-loop -- the core reads one at a time
+        await expect(core.agentUsageRead(requestOf(source))).rejects.toThrow("off");
+    }
+
     await expect(core.agentUsageWindows(JSON.stringify({ claude: {}, codex: {}, prices: '{"data":[]}' }))).rejects.toThrow("off");
     expect(() => core.signAgentUsage(JSON.stringify({ ...post, op: "clear" }))).toThrow("does not allow");
     expect(() => core.signAgentUsage(JSON.stringify({ ...post, days: [{ date: "2026-03-02", rows: [] }], op: "days", timeZone: "UTC" }))).toThrow("does not allow");
     expect(() => core.settingsUpdate(JSON.stringify({ agentUsage: true, expectPairingEpoch: core.pairingEpoch() }))).toThrow("not paired");
-    expect(() => core.settingsUpdate(JSON.stringify({ agentUsageSources: { pi: true }, expectPairingEpoch: core.pairingEpoch() }))).toThrow("is off");
+    expect(() => core.settingsUpdate(JSON.stringify({ agentUsageSources: { opencode: true }, expectPairingEpoch: core.pairingEpoch() }))).toThrow("is off");
 
     core.agentUsageCancel();
     core.stop();

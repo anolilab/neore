@@ -53632,8 +53632,8 @@ msgstr "変更点はデータとして、タスクの前に実行へ渡されま
 #~ msgstr "お使いのコンピュータで Claude Code と Codex が使った量（Neore 内と Neore 以外）"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
-msgstr "お使いのコンピュータで Claude Code、Codex、Pi が使った量（Neore 内と Neore 以外）"
+msgid "What Claude Code, Codex, Pi and OpenCode used on your computers, in Neore and outside it"
+msgstr "お使いのコンピュータで Claude Code、Codex、Pi、OpenCode が使った量（Neore 内と Neore 以外）"
 
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"

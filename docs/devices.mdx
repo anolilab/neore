@@ -608,9 +608,9 @@ app's settings window to have your usage page count them, also when you use them
 in a terminal, outside Neore. It is off by default, each computer has its own switch,
 and only that window can turn it on: not the web app and not Neore's servers.
 
-Under the switch are two ticks. **Claude Code and Codex** share one, which is set
-when you turn the switch on. **Pi** stays off until you tick it, also if you turned the
-switch on before Pi was there, and the app asks you first and says which folder it reads.
+Under the switch are three ticks. **Claude Code and Codex** share one, which is set
+when you turn the switch on. **Pi** and **OpenCode** stay off until you tick them, also if you
+turned the switch on before they were there, and the app asks you first and says which folder it reads.
 Only the logs of what is ticked are read. Taking a tick off deletes what this computer sent
 of the agents it stands for and leaves the others' numbers as they are. With no tick left, all it sent is
 deleted and it no longer shows on the usage page.
@@ -623,6 +623,11 @@ While it is on:
   `PI_CODING_AGENT_SESSION_DIR` in your shell, set the same variable for coding agents in
   the settings window too, since the app does not see your shell's. A folder you chose only
   in Pi's own settings (`sessionDir`) or on its command line is not found.
+- **For OpenCode it reads a database**, `opencode.db` (and `opencode-*.db`) in
+  `.local/share/opencode` in your home folder, also on Windows, or where `XDG_DATA_HOME` or
+  `OPENCODE_DB` says, and the message files that versions before 1.2 left beside it. Your
+  chats are in the same database. The app takes only times, models, token counts and ids
+  out of it, never what was written, and it changes nothing there and never keeps OpenCode waiting.
 - **It sends** numbers for each day and model: tokens, answers, an estimated cost at the
   makers' list prices, whether they were used in Neore or outside it, and a check code,
   with which the same logs on two of your computers count once. A model that is not on the public price list is sent as "other".
@@ -640,6 +645,12 @@ when it shortens a chat, and what its tools use, name no model and count as unkn
 sub-agent of Pi is counted from its own session if Pi kept one, else from what the chat that
 started it says.
 
+OpenCode can run Claude Code for you. Those answers are in Claude Code's own logs, so they are
+counted as Claude Code's, outside Neore, if that is ticked, and not at all if it is not. The titles
+OpenCode gives your chats name no model and count as unknown. If a new version of
+OpenCode keeps its numbers in a way the app does not know yet, the window says that the
+database could not be read, and what was sent before stays as it is.
+
 Sessions you started in Neore are counted as Neore's, and so is one you began in a
 terminal and continued in Neore. Sessions from before this version of the app, and from
 before you paired the computer with another account, count as outside Neore.
@@ -650,7 +661,7 @@ about what they cost at list prices, by model when you open the line. Your plan'
 counts every computer and the web, this line only the one you are at, so the limit
 cannot be worked out from it. When the agent has not said when its window ends, the line
 gives the times found in the logs ("since about 14:05, until about 19:05"), and there is none
-when the logs do not settle them, and none for Pi, which has no plan of its own. There is none either for an agent you added twice when the two
+when the logs do not settle them, and none for Pi and OpenCode, which have no plan of their own. There is none either for an agent you added twice when the two
 may use different accounts, since the logs do not say whose they are. The page asks at most once a minute while the tab is on screen, and
 these numbers are not sent to Neore's servers or stored.
 

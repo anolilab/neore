@@ -669,7 +669,7 @@ impl DeviceCore {
     }
 
     /// The switch that lets this computer tell the account what coding agents used here, what is ticked under it, and what it owes the
-    /// backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex` or `pi`; null is all.
+    /// backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex`, `pi` or `opencode`; null is all.
     #[napi]
     pub fn agent_usage_status(&self) -> Result<String> {
         to_json(&self.state.agent_usage_status())

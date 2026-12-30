@@ -396,7 +396,8 @@ describe("UsagePage, coding agents", () => {
                 agentRow(),
                 agentRow({ costMicrodollars: 1_000_000, date: "2026-12-09", origin: "outside" }),
                 agentRow({ agent: "codex", costMicrodollars: 300_000, model: "gpt-a", origin: "outside" }),
-                agentRow({ agent: "pi", costMicrodollars: 200_000, model: "gpt-a", origin: "outside" }),
+                agentRow({ agent: "pi", costMicrodollars: 120_000, model: "gpt-a", origin: "outside" }),
+                agentRow({ agent: "opencode", costMicrodollars: 80_000, model: "gpt-a", origin: "outside" }),
             ],
         );
         render(<Page initialView="agents" />, { wrapper });
@@ -411,6 +412,7 @@ describe("UsagePage, coding agents", () => {
             expect.stringContaining("Claude Code · 20 answers"),
             expect.stringContaining("Codex · 10 answers"),
             expect.stringContaining("Pi · 10 answers"),
+            expect.stringContaining("OpenCode · 10 answers"),
         ]);
 
         // A picked day turns the two totals with everything else.
@@ -419,8 +421,8 @@ describe("UsagePage, coding agents", () => {
         expect(screen.getAllByRole("definition").map((entry) => entry.textContent)).toEqual(["$0.00", "$1.00"]);
 
         await user.click(screen.getByRole("button", { name: "Tokens" }));
-        expect(screen.getByText("tokens in 40 answers")).toBeDefined();
-        expect(screen.getByText("36K of them were read from the cache, which costs little.")).toBeDefined();
+        expect(screen.getByText("tokens in 50 answers")).toBeDefined();
+        expect(screen.getByText("45K of them were read from the cache, which costs little.")).toBeDefined();
     });
 
     it("offers the computers one by one when there are several, and says when each last reported", async () => {

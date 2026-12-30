@@ -349,6 +349,19 @@ describe("one agent among others", () => {
         expect(await stored()).toHaveLength(0);
     });
 
+    it("is OpenCode as well, with a time of its own for what was taken back", async () => {
+        const device = await pair(state.owner);
+        const openCode: Row = { agents: ["opencode"] };
+
+        await expect(report(device, today(usage({ agent: "pi" })), PI)).resolves.toStrictEqual(STORED);
+        await expect(report(device, today(usage({ agent: "opencode" })), openCode)).resolves.toStrictEqual(STORED);
+        expect(agentsOf(await stored())).toStrictEqual(["opencode", "pi"]);
+
+        await expect(clear(device, openCode)).resolves.toStrictEqual(CLEARED);
+        expect(agentsOf(await stored())).toStrictEqual(["pi"]);
+        await expect(page()).resolves.toMatchObject({ rows: [{ agent: "pi" }] });
+    });
+
     it("is taken back with its rows alone, whatever their age, and a report of it signed before that brings nothing back", async () => {
         const [device, desk] = [await pair(state.owner), await pair(state.owner)];
         const old = { date: addDays(TODAY, -80) };

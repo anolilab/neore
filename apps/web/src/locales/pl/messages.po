@@ -53632,8 +53632,8 @@ msgstr "To, co się zmieniło, uruchomienie dostaje jako dane przed zadaniem. Sa
 #~ msgstr "Ile Claude Code i Codex zużyły na Twoich komputerach, w Neore i poza nim"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
-msgstr "Ile Claude Code, Codex i Pi zużyły na Twoich komputerach, w Neore i poza nim"
+msgid "What Claude Code, Codex, Pi and OpenCode used on your computers, in Neore and outside it"
+msgstr "Ile Claude Code, Codex, Pi i OpenCode zużyły na Twoich komputerach, w Neore i poza nim"
 
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"

@@ -137,6 +137,7 @@ export const agentUsageFixtures = ({
         { agent: "claude", cost: 380_000, model: "claude-opus-5-6", on: "device_desktop", origin: "outside", prompt: 900_000 },
         { agent: "claude", cost: 90_000, model: "claude-haiku-4-5-20251001", on: "device_laptop", origin: "outside", prompt: 700_000 },
         { agent: "codex", cost: 420_000, model: "gpt-6.2-sol", on: "device_laptop", origin: "outside", prompt: 1_100_000 },
+        { agent: "opencode", cost: 120_000, model: "gpt-6.2-sol", on: "device_laptop", origin: "outside", prompt: 400_000 },
         { agent: "pi", cost: 150_000, model: "claude-haiku-4-5-20251001", on: "device_laptop", origin: "outside", prompt: 500_000 },
         ...(isUnpriced ? [{ agent: "codex", cost: undefined, model: "other", on: "device_laptop", origin: "outside", prompt: 200_000 } as const] : []),
     ] as const;

@@ -52,7 +52,7 @@ export declare class DeviceCore {
   signWorktreeState(payload: string): string
   /**
    * The switch that lets this computer tell the account what coding agents used here, what is ticked under it, and what it owes the
-   * backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex` or `pi`; null is all.
+   * backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex`, `pi` or `opencode`; null is all.
    */
   agentUsageStatus(): string
   /**

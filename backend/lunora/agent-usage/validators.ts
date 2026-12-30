@@ -2,14 +2,19 @@ import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 /** The coding agents whose own logs a computer counts: a closed list. A new one goes into {@link agentsClearedUpToFields} too. */
-export const USAGE_AGENTS = ["claude", "codex", "pi"] as const;
+export const USAGE_AGENTS = ["claude", "codex", "pi", "opencode"] as const;
 
-export const vUsageAgent = v.union(v.literal("claude"), v.literal("codex"), v.literal("pi"));
+export const vUsageAgent = v.union(v.literal("claude"), v.literal("codex"), v.literal("pi"), v.literal("opencode"));
 
 export type UsageAgent = Infer<typeof vUsageAgent>;
 
 /** By agent, the signed time of the last post that took back that agent's rows alone. */
-export const agentsClearedUpToFields = { claude: v.optional(v.number()), codex: v.optional(v.number()), pi: v.optional(v.number()) };
+export const agentsClearedUpToFields = {
+    claude: v.optional(v.number()),
+    codex: v.optional(v.number()),
+    opencode: v.optional(v.number()),
+    pi: v.optional(v.number()),
+};
 
 /** `neore`: a session Neore started. `outside`: one the person started themselves. */
 export const vUsageOrigin = v.union(v.literal("neore"), v.literal("outside"));

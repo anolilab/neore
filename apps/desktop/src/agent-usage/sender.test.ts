@@ -60,6 +60,9 @@ class FakeCore implements AgentUsageCore {
     /** What each answer to a deletion was told as. */
     public unsettled: [deviceId: string, source: UsageSource | null, isUnknown: boolean | undefined][] = [];
 
+    /** Pi's stands for a database that cannot be read. */
+    public isPisUnreadable = false;
+
     private endReading: (() => void) | undefined;
 
     public constructor(public deviceId: string | null = "dev1") {}
@@ -89,6 +92,10 @@ class FakeCore implements AgentUsageCore {
             } finally {
                 this.reading = undefined;
             }
+        }
+
+        if (source === "pi" && this.isPisUnreadable) {
+            return JSON.stringify({ days: [], unreadFiles: 1, unreadLines: 0 });
         }
 
         return JSON.stringify({
@@ -670,6 +677,27 @@ describe("a tick for each agent", () => {
 
         expect(keptDays("dev1 pi")).toContain("2026-10-02");
         expect(troubleOf("pi")).toBeUndefined();
+    });
+
+    it("tells of no day while the core could not read the database, also the first time, and of all of them once it can", async () => {
+        core.isPisUnreadable = true;
+        await tickPi(true);
+
+        expect(pisPosts()).toEqual([]);
+        expect(sender.view().sources[1]).toEqual({ source: "pi", trouble: "unread", unreadFiles: 1, unreadLines: 0 });
+
+        core.isPisUnreadable = false;
+        await pass(HOUR);
+        expect(keptDays("dev1 pi")).toContain("2026-10-02");
+
+        // Later too: what was told stays as it is.
+        core.isPisUnreadable = true;
+        core.pisLogs.set(TODAY, 9);
+        posts = [];
+        await pass(2 * HOUR);
+        expect(posts).toEqual([]);
+        expect(stored.get("dev1 pi")?.get(TODAY)).toEqual([{ answers: 4 }]);
+        expect(troubleOf("pi")).toBe("unread");
     });
 
     it("asks for the deletion of one that is taken off until it is confirmed, and goes on with the others", async () => {

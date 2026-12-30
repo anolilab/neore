@@ -23,6 +23,12 @@ it("says of each agent when it was sent, what went wrong and how much could not 
     ]);
 });
 
+it("says that nothing new was sent when a database could not be read", () => {
+    expect(said({ sources: [{ sentAt: 1, source: "opencode", trouble: "unread", unreadFiles: 1, unreadLines: 0 }] })).toEqual([
+        expect.stringMatching(/^OpenCode: last sent today\. Its database could not be read, so nothing new was sent\..* 1 file and 0 lines /u),
+    ]);
+});
+
 it("says that nothing is read while no agent is ticked", () => {
     expect(said({ sources: [] })).toEqual(["No agent is ticked, so nothing is read."]);
 });
