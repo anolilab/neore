@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import type { SettingsCardProperties } from "@/components/settings/settings-card";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { useOwnedOrganizationSecurity } from "../hooks/use-organization-security";
@@ -24,6 +25,7 @@ const NAMED_MEMBERS = 5;
  */
 const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
     const { t } = useLingui();
+    const standIn = useStandIn();
     const crpc = useCRPC();
     const switchId = useId();
     const [isTurningOff, setIsTurningOff] = useState(false);
@@ -46,7 +48,7 @@ const SignInRuleCard = ({ className, classNames }: SettingsCardProperties) => {
     const missing = readiness?.members ?? [];
     const named = missing
         .slice(0, NAMED_MEMBERS)
-        .map((member) => member.name || member.email)
+        .map((member) => member.name || standIn(member.email, t`Hidden email address`))
         .join(", ");
     const more = missing.length - NAMED_MEMBERS;
 

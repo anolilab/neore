@@ -5,6 +5,8 @@ import { Label } from "@neore/ui/components/label";
 import type { ChangeEvent, FormEvent, Ref } from "react";
 import { useRef, useState } from "react";
 
+import { Private } from "@/features/hiding/components/private";
+
 import { AUTH_FORM, AUTH_TITLE } from "./auth/auth-styles";
 
 const MAX_CODE_LENGTH = 16;
@@ -77,11 +79,13 @@ export const DeviceCodeDetails = ({ code, hostname }: { code: string; hostname: 
                 <dl className="surface-well flex flex-col gap-1 rounded-lg p-3 text-base">
                     <div className="flex justify-between gap-4">
                         <dt className="text-muted-foreground">{t`Computer`}</dt>
-                        <dd className="font-medium break-all">{hostname ?? t`unknown`}</dd>
+                        <dd className="font-medium break-all">{hostname === undefined ? t`unknown` : <Private label={t`Computer`}>{hostname}</Private>}</dd>
                     </div>
                     <div className="flex justify-between gap-4">
                         <dt className="text-muted-foreground">{t`Code`}</dt>
-                        <dd className="font-mono font-medium">{code}</dd>
+                        <dd className="font-mono font-medium">
+                            <Private label={t`Code`}>{code}</Private>
+                        </dd>
                     </div>
                 </dl>
             </div>
@@ -123,7 +127,7 @@ export const MachineCodeDetails = ({
                 <dl className="surface-well flex flex-col gap-1 rounded-lg p-3 text-base">
                     <div className="flex justify-between gap-4">
                         <dt className="text-muted-foreground">{t`Machine`}</dt>
-                        <dd className="font-medium break-all">{hostname ?? t`unknown`}</dd>
+                        <dd className="font-medium break-all">{hostname === undefined ? t`unknown` : <Private label={t`Computer`}>{hostname}</Private>}</dd>
                     </div>
                     <div className="flex justify-between gap-4">
                         <dt className="text-muted-foreground">{t`System`}</dt>
@@ -135,7 +139,9 @@ export const MachineCodeDetails = ({
                     </div>
                     <div className="flex justify-between gap-4">
                         <dt className="text-muted-foreground">{t`Code`}</dt>
-                        <dd className="font-mono font-medium">{code}</dd>
+                        <dd className="font-mono font-medium">
+                            <Private label={t`Code`}>{code}</Private>
+                        </dd>
                     </div>
                 </dl>
             </div>

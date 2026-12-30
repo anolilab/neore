@@ -21,6 +21,7 @@ import { createLanguageList } from "@/features/chat/core/utils/language-utilitie
 import { DEFAULT_SPEECH_VOICE, SPEECH_VOICES, speechVoiceLabel } from "@/features/chat/voice-mode/tts-availability";
 import { useLayoutState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationSettings from "@/features/notifications/components/notification-settings";
+import HideWhileSharingSetting from "@/features/settings/components/account/hide-while-sharing-setting";
 import ImageResizeSetting from "@/features/settings/components/account/image-resize-setting";
 import OpenAtLastMessageSetting from "@/features/settings/components/account/open-at-last-message-setting";
 import SelectionToolbarSetting from "@/features/settings/components/account/selection-toolbar-setting";
@@ -214,6 +215,7 @@ const AccountSettings: FC = () => {
                         htmlFor="hide-personal-info"
                         title={t`Hide Personal Information`}
                     />
+                    <HideWhileSharingSetting />
                 </CardContent>
             </SettingsCard>
 

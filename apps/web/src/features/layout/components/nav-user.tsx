@@ -42,8 +42,8 @@ import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-sess
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
+import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
 import { useSetAppLanguage } from "@/features/layout/hooks/use-set-app-language";
-import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useReleasePushOnSignOut } from "@/features/notifications/hooks/use-release-push-on-sign-out";
 import { dropTaskHandOff } from "@/features/tasks/lib/task-hand-off";
 import updateLocale, { isSupportedLocale } from "@/functions/update-locale";
@@ -130,7 +130,7 @@ const DeviceSessionItems: FC<{
 
 const NavUser: FC<NavUserProperties> = ({ trigger }) => {
     const { i18n, t } = useLingui();
-    const { hidePersonalInfo } = useUserPreferences();
+    const hidesPersonalInfo = useHidesPersonalInfo();
     const { isAnonymous } = useIsAnonymous();
 
     const {
@@ -394,9 +394,9 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                             ) : (
                                 <SidebarMenuButton className="web:hover:bg-sidebar-accent data-[popup-open]:bg-sidebar-accent" name="login" size="lg">
                                     <div className="grid flex-1 text-left text-sm leading-tight">
-                                        <span className="truncate font-medium">{hidePersonalInfo ? t`User` : user?.name || t`User`}</span>
+                                        <span className="truncate font-medium">{hidesPersonalInfo ? t`User` : user?.name || t`User`}</span>
                                         <span className="text-brand-black/60 dark:text-brand-white/60 truncate text-xs">
-                                            {hidePersonalInfo ? "" : user?.email}
+                                            {hidesPersonalInfo ? "" : user?.email}
                                         </span>
                                     </div>
                                     <CaretUpDownIcon className="text-brand-black/60 dark:text-brand-white/50 ml-auto size-4" />

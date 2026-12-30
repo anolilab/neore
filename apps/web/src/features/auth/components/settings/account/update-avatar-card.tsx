@@ -12,6 +12,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
 
 import { fileToBase64, resizeAndCropImage } from "../../../lib/image-utilities";
 import { getLocalizedError } from "../../../lib/utilities";
@@ -31,6 +32,7 @@ const UpdateAvatarCard = ({ className, classNames, ...properties }: UpdateAvatar
         toast,
     } = useAuth();
     const { t } = useLingui();
+    const hidesPersonalInfo = useHidesPersonalInfo();
 
     const { data: sessionData, isPending, refetch } = useSession(authClient);
     const fileInputReference = useRef<HTMLInputElement | null>(null);
@@ -116,9 +118,14 @@ const UpdateAvatarCard = ({ className, classNames, ...properties }: UpdateAvatar
                                 render={
                                     <Button className="size-fit rounded-full" size="icon" variant="ghost">
                                         <Avatar className="size-20 text-2xl">
-                                            {sessionData?.user.image && <AvatarImage alt={sessionData?.user.name || t`User`} src={sessionData.user.image} />}
-                                            <AvatarFallback className="rounded-lg" name={sessionData?.user.name || sessionData?.user.email || undefined}>
-                                                {sessionData?.user.name?.charAt(0)?.toUpperCase() || "U"}
+                                            {!hidesPersonalInfo && sessionData?.user.image && (
+                                                <AvatarImage alt={sessionData?.user.name || t`User`} src={sessionData.user.image} />
+                                            )}
+                                            <AvatarFallback
+                                                className="rounded-lg"
+                                                name={hidesPersonalInfo ? undefined : sessionData?.user.name || sessionData?.user.email || undefined}
+                                            >
+                                                {(!hidesPersonalInfo && sessionData?.user.name?.charAt(0)?.toUpperCase()) || "U"}
                                             </AvatarFallback>
                                         </Avatar>
                                     </Button>

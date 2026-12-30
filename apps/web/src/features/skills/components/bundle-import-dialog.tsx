@@ -14,6 +14,7 @@ import type { ChangeEvent, FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { Private } from "@/features/hiding/components/private";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 import type { BundleReviewEntry } from "../lib/bundle-review";
@@ -200,7 +201,9 @@ const WebhookSecret: FC<{ secret: string; title: string }> = ({ secret, title })
             <p className="text-sm font-medium">{t`Webhook secret for "${title}"`}</p>
             <p className="text-muted-foreground text-xs">{t`Copy this secret now and store it with your webhook sender. It will not be shown again.`}</p>
             <div className="flex items-center gap-2">
-                <code className="surface-well min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">{secret}</code>
+                <code className="surface-well min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">
+                    <Private label={t`Secret`}>{secret}</Private>
+                </code>
                 <Button
                     onClick={() => {
                         void handleCopy();

@@ -11,6 +11,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import SettingsRow from "@/components/settings/settings-row";
+import { Private } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import env from "@/lib/env";
 
 import {
@@ -49,6 +51,7 @@ interface MessengerPlatformCardProps {
 
 const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connection, description, icon: Icon, iconColor, name, platform }) => {
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
     const [showSetup, setShowSetup] = useState(false);
     const createConnection = useCreateMessengerConnection();
     const updateStatus = useUpdateMessengerConnectionStatus();
@@ -242,8 +245,11 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                     <div className="space-y-1">
                                         <p className="text-muted-foreground text-xs font-medium">{t`Webhook URL`}</p>
                                         <div className="flex items-center gap-1">
-                                            <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs" title={webhookUrl}>
-                                                {webhookUrl}
+                                            <code
+                                                className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs"
+                                                title={standIn(webhookUrl, undefined)}
+                                            >
+                                                <Private label={t`Webhook URL`}>{webhookUrl}</Private>
                                             </code>
                                             <Button
                                                 aria-label={t`Copy webhook URL`}

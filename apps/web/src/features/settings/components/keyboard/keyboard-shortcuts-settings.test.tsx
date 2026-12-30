@@ -112,6 +112,7 @@ describe("KeyboardShortcutsSettings", () => {
             "findInThread",
             "focusSearch",
             "help",
+            "hideWhileSharing",
             "increaseEffort",
             "listNext",
             "listPrevious",

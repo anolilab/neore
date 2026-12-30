@@ -23,6 +23,7 @@ import { useActiveOrganization } from "@/features/auth/hooks/organization-manage
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import useBillingOptions from "@/features/billing/hooks/use-billing-options";
 import useCheckout from "@/features/billing/hooks/use-checkout";
+import { PrivateField } from "@/features/hiding/components/private";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { getLocalizedError } from "../../lib/utilities";
@@ -191,20 +192,22 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
                                     <div className="w-full @lg/settings-row:w-72">
                                         <field.FormItem>
                                             {/* `render` puts the id on the input itself; the default wrapper <div> would leave the label pointing at a non-control. */}
-                                            <field.FormControl
-                                                id={billingEmailId}
-                                                render={
-                                                    <Input
-                                                        className={classNames?.input}
-                                                        disabled={isSubmitting}
-                                                        onBlur={field.handleBlur}
-                                                        onChange={(e) => field.handleChange(e.target.value)}
-                                                        placeholder={t`Enter billing email`}
-                                                        type="email"
-                                                        value={field.state.value}
-                                                    />
-                                                }
-                                            />
+                                            <PrivateField label={t`Billing Email`} value={field.state.value}>
+                                                <field.FormControl
+                                                    id={billingEmailId}
+                                                    render={
+                                                        <Input
+                                                            className={classNames?.input}
+                                                            disabled={isSubmitting}
+                                                            onBlur={field.handleBlur}
+                                                            onChange={(e) => field.handleChange(e.target.value)}
+                                                            placeholder={t`Enter billing email`}
+                                                            type="email"
+                                                            value={field.state.value}
+                                                        />
+                                                    }
+                                                />
+                                            </PrivateField>
                                             <field.FormMessage className={classNames?.error} />
                                         </field.FormItem>
                                     </div>

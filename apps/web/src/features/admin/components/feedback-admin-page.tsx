@@ -12,6 +12,9 @@ import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { ArrowsClockwiseIcon, CaretLeftIcon, CaretRightIcon, ImageBrokenIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
+import { Private } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
+
 import type { AdminFeedbackItem, FeedbackKind } from "../hooks/use-admin";
 import { useAdminFeedback } from "../hooks/use-admin";
 import { FEEDBACK_PAGE_SIZE } from "../lib/feedback-page-size";
@@ -31,8 +34,9 @@ const KIND_VARIANTS: Record<FeedbackKind, "default" | "destructive" | "secondary
 
 const FeedbackRow = ({ item }: { item: AdminFeedbackItem }) => {
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
     const { sender } = item;
-    const senderName = sender.name || sender.email || sender.userId;
+    const senderName = sender.name || standIn(sender.email, null) || sender.userId;
     const sentAt = formatDateTime(item.createdAt, i18n.locale);
 
     return (
@@ -45,7 +49,9 @@ const FeedbackRow = ({ item }: { item: AdminFeedbackItem }) => {
                 <div className="flex min-w-0 flex-col">
                     {/* No email means no user row: the account is gone, and only its id is left to show. */}
                     <span className="truncate text-sm font-medium">{sender.email === null ? t`Deleted user` : sender.name || t`No name`}</span>
-                    <span className="text-muted-foreground truncate text-xs">{sender.email ?? sender.userId}</span>
+                    <span className="text-muted-foreground truncate text-xs">
+                        {sender.email ? <Private label={t`Email Address`}>{sender.email}</Private> : sender.userId}
+                    </span>
                 </div>
                 <Badge variant={KIND_VARIANTS[item.kind]}>{i18n._(KIND_LABELS[item.kind])}</Badge>
                 <time className="text-muted-foreground font-mono text-xs" dateTime={new Date(item.createdAt).toISOString()}>

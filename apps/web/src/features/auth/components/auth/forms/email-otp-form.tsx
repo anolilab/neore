@@ -15,6 +15,7 @@ import * as z from "zod";
 import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { PrivateField } from "@/features/hiding/components/private";
 
 import type { AuthFormClassNames } from "../auth-form";
 import OTPInputGroup from "../otp-input-group";
@@ -216,20 +217,22 @@ const EmailForm = ({
                         <field.FormItem>
                             <field.FormLabel className={classNames?.label}>{t`Email`}</field.FormLabel>
 
-                            <field.FormControl>
-                                <Input
-                                    autoComplete="email"
-                                    className={classNames?.input}
-                                    disabled={isSubmitting}
-                                    onBlur={field.handleBlur}
-                                    onChange={(e) => {
-                                        field.handleChange(e.target.value);
-                                    }}
-                                    placeholder={t`Enter your email address`}
-                                    type="email"
-                                    value={field.state.value}
-                                />
-                            </field.FormControl>
+                            <PrivateField label={t`Email`} value={field.state.value}>
+                                <field.FormControl>
+                                    <Input
+                                        autoComplete="email"
+                                        className={classNames?.input}
+                                        disabled={isSubmitting}
+                                        onBlur={field.handleBlur}
+                                        onChange={(e) => {
+                                            field.handleChange(e.target.value);
+                                        }}
+                                        placeholder={t`Enter your email address`}
+                                        type="email"
+                                        value={field.state.value}
+                                    />
+                                </field.FormControl>
+                            </PrivateField>
 
                             <field.FormMessage className={classNames?.error} />
                         </field.FormItem>

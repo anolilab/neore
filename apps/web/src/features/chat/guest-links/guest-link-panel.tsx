@@ -10,6 +10,7 @@ import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { PrivateField } from "@/features/hiding/components/private";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { errorCode } from "./error-code";
@@ -360,7 +361,9 @@ const GuestLinkPanel: FC<GuestLinkPanelProps> = ({ locked = false, revokeLink, s
             {locked && <p className="text-muted-foreground text-sm">{t`A locked chat cannot have a guest link.`}</p>}
             {linkUrl && (
                 <div className="flex gap-2">
-                    <Input aria-label={t`Guest link`} readOnly value={linkUrl} />
+                    <PrivateField label={t`Guest link`} value={linkUrl}>
+                        <Input aria-label={t`Guest link`} readOnly value={linkUrl} />
+                    </PrivateField>
                     <Button onClick={handleCopy} variant="outline">
                         {t`Copy`}
                     </Button>

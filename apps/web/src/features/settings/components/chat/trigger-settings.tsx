@@ -46,6 +46,7 @@ import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { Private } from "@/features/hiding/components/private";
 import { useShownWebhookSecrets } from "@/features/settings/hooks/use-shown-webhook-secrets";
 import type { FilterOp } from "@/features/settings/lib/trigger-filters";
 import ScheduleFields from "@/features/tasks/components/schedule-fields";
@@ -907,7 +908,9 @@ const TriggerSettings: FC = () => {
                     title={t`Webhook secret for "${shown.name}"`}
                 >
                     <div className="flex items-center gap-2 py-3">
-                        <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">{shown.secret}</code>
+                        <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs select-all">
+                            <Private label={t`Secret`}>{shown.secret}</Private>
+                        </code>
                         <Button
                             onClick={() => {
                                 void handleCopyWebhookSecret(shown.secret);

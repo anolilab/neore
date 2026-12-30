@@ -18,6 +18,7 @@ import * as z from "zod";
 
 import SettingsCard from "@/components/settings/settings-card";
 import { detectPlatform } from "@/features/download/lib/detect-platform";
+import { useHidingOffered } from "@/features/hiding/lib/use-hiding-offered";
 import useShortcutLabels from "@/features/keyboard/hooks/use-shortcut-labels";
 import useShortcutWhen from "@/features/keyboard/hooks/use-shortcut-when";
 import { findEffortConflicts, isListCommand } from "@/features/keyboard/lib/recorded-shortcut-converter";
@@ -53,7 +54,7 @@ const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAl
 
 // The thread actions also run on a chord a fixed binding already answers to (audio recording, list navigation), so both would fire.
 // Only these are checked: other defaults share a chord with a fixed binding (Escape) by design.
-const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "nextTurn", "previousTurn", "readAloud", "toggleThreadRead"] as const;
+const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "hideWhileSharing", "nextTurn", "previousTurn", "readAloud", "toggleThreadRead"] as const;
 
 const CTRL_MODIFIER = /\bctrl\b/u;
 
@@ -69,6 +70,7 @@ const keyboardShortcutSchema = z
         findInThread: shortcutValueSchema,
         focusSearch: shortcutValueSchema,
         help: shortcutValueSchema,
+        hideWhileSharing: shortcutValueSchema,
         increaseEffort: shortcutValueSchema,
         listNext: shortcutValueSchema,
         listPrevious: shortcutValueSchema,
@@ -277,6 +279,7 @@ const KeyboardShortcutsSettings: FC = () => {
         findInThread: t`Find in Chat`,
         focusSearch: t`Focus Search`,
         help: t`Help`,
+        hideWhileSharing: t`Hide Private Details`,
         increaseEffort: t`Increase Reasoning Effort`,
         listNext: t`Next Item in Menus`,
         listPrevious: t`Previous Item in Menus`,
@@ -303,6 +306,7 @@ const KeyboardShortcutsSettings: FC = () => {
         findInThread: t`Search the open chat's messages and highlight the matches. Leave it unbound to keep the browser's find (${defaultShortcut("findInThread")})`,
         focusSearch: t`Open the chat list search and focus it (${defaultShortcut("focusSearch")})`,
         help: t`Show help dialog (${defaultShortcut("help")})`,
+        hideWhileSharing: t`Cover private details on this screen. The key only turns hiding on. Not bound by default.`,
         increaseEffort: t`Raise the composer's reasoning effort by one step. Not bound by default.`,
         listNext: t`Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default.`,
         listPrevious: t`Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default.`,
@@ -447,9 +451,10 @@ const KeyboardShortcutsSettings: FC = () => {
     const when = useShortcutWhen();
     const isMac = getPlatformModifierForEvents() === "cmd";
     const refused = new Set(duplicates.split(" "));
+    const isHidingOffered = useHidingOffered();
 
     const rows = [
-        ...SHORTCUT_ENTRIES.map((entry) => {
+        ...SHORTCUT_ENTRIES.filter(({ id }) => id !== "hideWhileSharing" || isHidingOffered).map((entry) => {
             const editable = "action" in entry && isEditableKey(entry.action) ? entry.action : undefined;
             const bound = "fixed" in entry ? entry.fixed : keyboardShortcuts[entry.action];
 

@@ -13,6 +13,8 @@ import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { Private } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { getLocalizedError } from "../../lib/utilities";
@@ -43,6 +45,8 @@ export interface TeamMemberCellProperties {
 const TeamMemberCell = ({ canManageRoles, className, classNames, isOwner, member, refetchMembers, teamId }: TeamMemberCellProperties) => {
     const { toast } = useAuth();
     const { t } = useLingui();
+    const standIn = useStandIn();
+    const hiddenEmail = t`Hidden email address`;
     const crpc = useCRPC();
 
     const [isRemoving, setIsRemoving] = useState(false);
@@ -117,20 +121,22 @@ const TeamMemberCell = ({ canManageRoles, className, classNames, isOwner, member
               .join("")
               .toUpperCase()
               .slice(0, 2)
-        : (member.user.email[0]?.toUpperCase() ?? "");
+        : (standIn(member.user.email, "")[0]?.toUpperCase() ?? "");
 
     const currentRole = member.role;
 
     return (
         <Card className={cn("surface-row-card rounded-none flex-row items-center gap-3 px-0 py-3", className, classNames?.cell)}>
             <Avatar className="size-8">
-                <AvatarImage alt={member.user.name || member.user.email} src={member.user.image || undefined} />
-                <AvatarFallback name={member.user.name || member.user.email}>{initials}</AvatarFallback>
+                <AvatarImage alt={member.user.name || standIn(member.user.email, hiddenEmail)} src={member.user.image || undefined} />
+                <AvatarFallback name={member.user.name || standIn(member.user.email, undefined)}>{initials}</AvatarFallback>
             </Avatar>
 
             <div className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm font-medium">{member.user.name || t`Unknown`}</span>
-                <span className="text-muted-foreground text-xs">{member.user.email}</span>
+                <span className="text-muted-foreground text-xs">
+                    <Private label={t`Email Address`}>{member.user.email}</Private>
+                </span>
             </div>
 
             {/* Role Badge/Dropdown */}
@@ -173,7 +179,7 @@ const TeamMemberCell = ({ canManageRoles, className, classNames, isOwner, member
 
             {isOwner && (
                 <Button
-                    aria-label={t`Remove member ${member.user.name || member.user.email}`}
+                    aria-label={t`Remove member ${member.user.name || standIn(member.user.email, hiddenEmail)}`}
                     disabled={isRemoving}
                     onClick={handleRemoveMember}
                     size="icon"

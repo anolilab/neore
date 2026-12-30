@@ -21,6 +21,7 @@ import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
 import { clearThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
+import { PrivateField } from "@/features/hiding/components/private";
 import { trackEvent } from "@/lib/analytics";
 
 import { AUTH_FORM, AUTH_TITLE } from "./auth-styles";
@@ -171,20 +172,22 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                             {(field) => (
                                 <field.FormItem>
                                     <field.FormLabel className={cn(AUTH_FORM.label, classNames?.label)}>{t`Email`}</field.FormLabel>
-                                    <field.FormControl>
-                                        <Input
-                                            autoComplete="email"
-                                            className={cn(AUTH_FORM.input, classNames?.input)}
-                                            disabled={isSubmitting}
-                                            onBlur={field.handleBlur}
-                                            onChange={(e) => {
-                                                field.handleChange(e.target.value);
-                                            }}
-                                            placeholder={t`Enter your email`}
-                                            type="email"
-                                            value={field.state.value}
-                                        />
-                                    </field.FormControl>
+                                    <PrivateField label={t`Email`} value={field.state.value}>
+                                        <field.FormControl>
+                                            <Input
+                                                autoComplete="email"
+                                                className={cn(AUTH_FORM.input, classNames?.input)}
+                                                disabled={isSubmitting}
+                                                onBlur={field.handleBlur}
+                                                onChange={(e) => {
+                                                    field.handleChange(e.target.value);
+                                                }}
+                                                placeholder={t`Enter your email`}
+                                                type="email"
+                                                value={field.state.value}
+                                            />
+                                        </field.FormControl>
+                                    </PrivateField>
                                     <field.FormMessage className={cn(AUTH_FORM.error, classNames?.error)} />
                                 </field.FormItem>
                             )}

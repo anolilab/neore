@@ -125,7 +125,7 @@ const OwnedScimCard = ({
                     {(connection !== null || token !== undefined) && (
                         <dl className="flex flex-col gap-3">
                             <CopyField label={t`SCIM address (base URL)`} value={baseUrl} />
-                            {token !== undefined && <CopyField label={t`Token. Copy it now: it is shown only once.`} value={token} />}
+                            {token !== undefined && <CopyField isPrivate label={t`Token. Copy it now: it is shown only once.`} value={token} />}
                         </dl>
                     )}
                 </SettingsRow>

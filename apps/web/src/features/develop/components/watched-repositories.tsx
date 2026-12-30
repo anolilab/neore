@@ -11,6 +11,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
+import { Private } from "@/features/hiding/components/private";
 import env from "@/lib/env";
 
 import { useRefreshWatchedOnOpen, useWatchedRepositories, useWatchMutations } from "../lib/use-watched";
@@ -38,10 +39,13 @@ const WebhookSetup = ({ watched }: { watched: Watched }) => {
                 <div className="surface-well space-y-1 rounded-lg p-2" role="status">
                     <p>{steps[issued.secretUse ?? "signature"]}</p>
                     <p className="break-all">
-                        <span className="font-medium">{t`URL`}:</span> {webhookUrl(issued.id)}
+                        <span className="font-medium">{t`URL`}:</span> <Private label={t`URL`}>{webhookUrl(issued.id)}</Private>
                     </p>
                     <p className="break-all">
-                        <span className="font-medium">{t`Secret`}:</span> <code>{issued.secret}</code>
+                        <span className="font-medium">{t`Secret`}:</span>{" "}
+                        <code>
+                            <Private label={t`Secret`}>{issued.secret}</Private>
+                        </code>
                     </p>
                 </div>
             )}

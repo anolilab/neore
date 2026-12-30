@@ -29,6 +29,8 @@ import {
     ArrowUpIcon,
     ChatCircleIcon,
     ClipboardIcon,
+    EyeIcon,
+    EyeSlashIcon,
     FileIcon,
     FileTextIcon,
     FolderIcon,
@@ -74,6 +76,8 @@ import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { buildMatchSnippet } from "@/features/chat/thread-list/utilities";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
+import { setHiding, useHiding } from "@/features/hiding/lib/hiding";
+import { useHidingOffered } from "@/features/hiding/lib/use-hiding-offered";
 import convertShortcutToHotkeysHook from "@/features/keyboard/lib/shortcut-converter";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
@@ -247,6 +251,8 @@ interface GlobalCommandPaletteContentProps {
 
 const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isMounted }) => {
     const { t } = useLingui();
+    const isHidingOn = useHiding();
+    const isHidingOffered = useHidingOffered();
     const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const navigate = useNavigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard" });
@@ -762,6 +768,19 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 // No "?" hint here: in the palette's search field the key types itself, so it would advertise a key that does not work.
                 value: "nav-keyboard-shortcuts",
             },
+            ...(isHidingOffered
+                ? [
+                      {
+                          icon: isHidingOn ? <EyeIcon className="size-4" /> : <EyeSlashIcon className="size-4" />,
+                          label: isHidingOn ? t`Stop hiding private details` : t`Hide private details while sharing`,
+                          onClick: () => {
+                              close();
+                              setHiding(!isHidingOn);
+                          },
+                          value: "action-hide-while-sharing",
+                      },
+                  ]
+                : []),
         ];
 
         if (unscopedRows && navigationItems.length > 0) {

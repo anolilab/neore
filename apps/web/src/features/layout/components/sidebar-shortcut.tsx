@@ -20,10 +20,11 @@ import useChangelog from "@/features/changelog/hooks/use-changelog";
 import useChangelogStore from "@/features/changelog/stores/changelog-store";
 import UsageCard from "@/features/chat/sidebar/usage-card";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
+import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
 import NavUser from "@/features/layout/components/nav-user";
 import { RAIL_CONTROL, RAIL_ICON, RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
 import { useNavPlaces } from "@/features/layout/hooks/use-nav-places";
-import { useModalState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
+import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import NotificationBell from "@/features/notifications/components/notification-bell";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 
@@ -127,7 +128,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
     const isAdminActive = location.pathname.startsWith("/admin");
     const { t } = useLingui();
     const { isAnonymous } = useIsAnonymous();
-    const { hidePersonalInfo } = useUserPreferences();
+    const hidesPersonalInfo = useHidesPersonalInfo();
     const { authClient } = useAuth();
     const { data: sessionData } = useSession(authClient);
     const user = sessionData?.user;
@@ -143,9 +144,9 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
     const places = useNavPlaces();
 
     const avatarElement = (
-        <Avatar className={cn("size-7", hidePersonalInfo && "blur-sm")}>
-            {user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
-            <AvatarFallback name={user?.name || user?.email || undefined} />
+        <Avatar className="size-7">
+            {!hidesPersonalInfo && user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
+            <AvatarFallback name={hidesPersonalInfo ? undefined : user?.name || user?.email || undefined} />
         </Avatar>
     );
 

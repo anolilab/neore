@@ -10,6 +10,8 @@ import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { KeyIcon, LockOpenIcon, ProhibitIcon, ShieldIcon, ShieldSlashIcon, UserCheckIcon, UserIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
+import { Private } from "@/features/hiding/components/private";
+
 import type { AuditLogAction } from "../hooks/use-admin";
 import { useAuditLogs } from "../hooks/use-admin";
 import { AdminRows, AdminSection } from "./admin-section";
@@ -95,11 +97,15 @@ const AuditLogCard = () => {
                                 </div>
 
                                 <div className="mt-1 text-sm">
-                                    <span className="font-medium">{log.adminEmail}</span>
+                                    <span className="font-medium">
+                                        <Private label={t`Email Address`}>{log.adminEmail}</Private>
+                                    </span>
                                     {log.targetUserEmail && (
                                         <>
                                             <span className="text-muted-foreground"> → </span>
-                                            <span className="font-medium">{log.targetUserEmail}</span>
+                                            <span className="font-medium">
+                                                <Private label={t`Email Address`}>{log.targetUserEmail}</Private>
+                                            </span>
                                         </>
                                     )}
                                 </div>

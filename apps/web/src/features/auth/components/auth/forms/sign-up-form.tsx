@@ -26,6 +26,8 @@ import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
+import { PrivateField } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { trackEvent } from "@/lib/analytics";
 
 import Captcha from "../../captcha/captcha";
@@ -54,6 +56,7 @@ const SignUpForm = ({
     setIsSubmitting,
 }: SignUpFormProperties) => {
     const { t } = useLingui();
+    const standIn = useStandIn();
     const emailSchema = useEmailSchema();
     const isHydrated = useIsHydrated();
     const { captchaRef, getCaptchaHeaders, resetCaptcha } = useCaptcha();
@@ -440,7 +443,7 @@ const SignUpForm = ({
                                                             {({ email, name }) => (
                                                                 <Avatar className="size-16">
                                                                     {avatarImage && <AvatarImage alt={name || t`User`} src={avatarImage} />}
-                                                                    <AvatarFallback className="rounded-lg" name={name || email || undefined}>
+                                                                    <AvatarFallback className="rounded-lg" name={name || standIn(email, "") || undefined}>
                                                                         {name?.charAt(0)?.toUpperCase() || "U"}
                                                                     </AvatarFallback>
                                                                 </Avatar>
@@ -534,20 +537,22 @@ const SignUpForm = ({
                         <field.FormItem>
                             <field.FormLabel className={classNames?.label}>{t`Email`}</field.FormLabel>
 
-                            <field.FormControl>
-                                <Input
-                                    autoComplete="email"
-                                    className={classNames?.input}
-                                    disabled={isSubmitting}
-                                    onBlur={field.handleBlur}
-                                    onChange={(e) => {
-                                        field.handleChange(e.target.value);
-                                    }}
-                                    placeholder={t`Enter your email`}
-                                    type="email"
-                                    value={field.state.value}
-                                />
-                            </field.FormControl>
+                            <PrivateField label={t`Email`} value={field.state.value}>
+                                <field.FormControl>
+                                    <Input
+                                        autoComplete="email"
+                                        className={classNames?.input}
+                                        disabled={isSubmitting}
+                                        onBlur={field.handleBlur}
+                                        onChange={(e) => {
+                                            field.handleChange(e.target.value);
+                                        }}
+                                        placeholder={t`Enter your email`}
+                                        type="email"
+                                        value={field.state.value}
+                                    />
+                                </field.FormControl>
+                            </PrivateField>
 
                             <field.FormMessage className={classNames?.error} />
                         </field.FormItem>

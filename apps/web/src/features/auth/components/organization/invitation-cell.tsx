@@ -14,6 +14,8 @@ import { useState } from "react";
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { Private } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 
 import { getLocalizedError } from "../../lib/utilities";
 
@@ -26,6 +28,7 @@ export interface InvitationCellProperties {
 const InvitationCell = ({ className, classNames, invitation }: InvitationCellProperties) => {
     const { authClient, organization, toast } = useAuth();
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
 
     const [isLoading, setIsLoading] = useState(false);
 
@@ -69,13 +72,15 @@ const InvitationCell = ({ className, classNames, invitation }: InvitationCellPro
         <Card className={cn("surface-row-card rounded-none flex-row items-center gap-3 px-0 py-3", className, classNames?.cell)}>
             <div className="flex flex-1 items-center gap-2">
                 <Avatar className="my-0.5 h-8 w-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg" name={invitation.email || undefined}>
-                        {invitation.email?.charAt(0)?.toUpperCase() || "U"}
+                    <AvatarFallback className="rounded-lg" name={standIn(invitation.email, undefined) || undefined}>
+                        {standIn(invitation.email, undefined)?.charAt(0)?.toUpperCase() || "U"}
                     </AvatarFallback>
                 </Avatar>
 
                 <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-medium">{invitation.email}</span>
+                    <span className="truncate text-sm font-medium">
+                        <Private label={t`Email Address`}>{invitation.email}</Private>
+                    </span>
 
                     <span className="text-muted-foreground truncate text-xs">
                         {t`Expires`} {formatDate(invitation.expiresAt, i18n.locale)}

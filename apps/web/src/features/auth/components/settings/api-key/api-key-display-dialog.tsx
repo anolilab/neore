@@ -9,6 +9,7 @@ import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
+import { Private } from "@/features/hiding/components/private";
 
 import McpConfigSnippet from "./mcp-config-snippet";
 import useCopyToClipboard from "./use-copy-to-clipboard";
@@ -35,7 +36,9 @@ const APIKeyDisplayDialog = ({ apiKey, classNames, onOpenChange, ...properties }
                 </DialogHeader>
 
                 <DialogPanel className="space-y-4">
-                    <div className="bg-muted rounded-md p-4 font-mono text-sm break-all">{apiKey}</div>
+                    <div className="bg-muted rounded-md p-4 font-mono text-sm break-all">
+                        <Private label={t`API key`}>{apiKey}</Private>
+                    </div>
 
                     {apiKey && <McpConfigSnippet apiKey={apiKey} />}
                 </DialogPanel>

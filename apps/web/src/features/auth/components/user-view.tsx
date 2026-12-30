@@ -6,7 +6,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 
 import type { Profile } from "@/features/auth/types/data-structure-types";
-import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
+import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
 
 import AnonymousUserIndicator from "./anonymous/anonymous-user-indicator";
 
@@ -24,14 +24,14 @@ export interface UserViewProperties {
  * - Shows avatar alongside user name and email when available
  * - Shows loading skeletons when isPending is true
  * - Falls back to generic "User" text when neither name nor email is available
- * - Blurs avatar and hides name/email when hidePersonalInfo is enabled.
+ * - Shows neither avatar, name nor email while personal information is hidden.
  */
 const UserView = ({ className, isPending, size, user }: UserViewProperties) => {
     const { t } = useLingui();
-    const { hidePersonalInfo } = useUserPreferences();
+    const hidesPersonalInfo = useHidesPersonalInfo();
 
     const getUserDisplayName = () => {
-        if (hidePersonalInfo) {
+        if (hidesPersonalInfo) {
             return t`User`;
         }
 
@@ -40,9 +40,9 @@ const UserView = ({ className, isPending, size, user }: UserViewProperties) => {
 
     return (
         <div className={cn("flex items-center gap-2", className)}>
-            <Avatar className={cn("h-8 w-8", hidePersonalInfo && "blur-sm")}>
-                {user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
-                <AvatarFallback name={user?.name || user?.email || undefined} />
+            <Avatar className="h-8 w-8">
+                {!hidesPersonalInfo && user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
+                <AvatarFallback name={hidesPersonalInfo ? undefined : user?.name || user?.email || undefined} />
             </Avatar>
             <div className={cn("grid flex-1 text-left leading-tight")}>
                 {isPending ? (
@@ -53,7 +53,7 @@ const UserView = ({ className, isPending, size, user }: UserViewProperties) => {
                 ) : (
                     <>
                         <span className={cn("truncate font-semibold", size === "lg" ? "text-base" : "text-sm")}>{getUserDisplayName()}</span>
-                        {!hidePersonalInfo && !user?.isAnonymous && size !== "sm" && (user?.name || user?.username) && (
+                        {!hidesPersonalInfo && !user?.isAnonymous && size !== "sm" && (user?.name || user?.username) && (
                             <span className={cn("truncate opacity-70", size === "lg" ? "text-sm" : "text-xs")}>{user?.email}</span>
                         )}
                         {user?.isAnonymous && size !== "sm" && <AnonymousUserIndicator size="sm" />}
