@@ -38,7 +38,7 @@ pub enum Domain {
     Service,
     /// A post about a dev server the computer shares with its owner's other devices (`/hosts/preview`).
     Preview,
-    /// What Claude Code and Codex used on this computer, in numbers, or the deletion of it (`/hosts/agent-usage`, `token_usage/wire.rs`).
+    /// What coding agents used on this computer, in numbers, or the deletion of it (`/hosts/agent-usage`, `token_usage/wire.rs`).
     AgentUsage,
     /// The backend's word that this device was removed from the account, signed at the removal (`removal_notice_holds`).
     Removed,

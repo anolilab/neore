@@ -15,6 +15,7 @@ import { deletedNote, removalNote } from "../saved-sessions";
 import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView, TouchIdAnswer } from "../types";
 import { initAcp } from "./acp-page";
 import { initAgentUsage } from "./agent-usage-card";
+import { initUsageSources, SOURCE_TEXT, sourceBoxId, SWITCH_QUESTION } from "./agent-usage-sources";
 import { initBrowser } from "./browser-card";
 import { ipcMessage } from "./dom";
 import type { ConfirmedUnder } from "./guidance-switch";
@@ -1096,8 +1097,7 @@ const AGENT_SWITCHES = [
     },
     {
         id: "agent-usage",
-        question:
-            "Show what Claude Code and Codex used on this computer on your usage page? Neore then reads the logs these two keep here, and sends your account numbers for each day and model: tokens, answers and an estimated cost, and whether they were used in Neore or outside it. No text, no file names and no folders. Switching it off deletes what this computer sent.",
+        question: SWITCH_QUESTION,
         setting: "agentUsage",
     },
     {
@@ -1121,8 +1121,35 @@ const renderAgentSwitches = (view: SettingsView): void => {
     }
 };
 
+/** A box that is agreed to in a question first. `changeOf` is what it saves; its failure is kept under `id`. */
+const changeAfterQuestion = async (event: Event, { changeOf, id, question }: { changeOf: (allowed: boolean) => Record<string, unknown>; id: string; question: string }): Promise<void> => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (allowed && (confirmed === undefined || !(await globalThis.neoreDevice.confirm(question)))) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { ...changeOf(allowed), ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, id);
+};
+
 /** The state below the switch for what coding agents used. */
 const renderAgentUsage = initAgentUsage();
+
+const renderUsageSources = initUsageSources(async (source, event) => {
+    await changeAfterQuestion(event, {
+        changeOf: (allowed) => {
+            return { agentUsageSources: { [source]: allowed } };
+        },
+        id: sourceBoxId(source),
+        question: SOURCE_TEXT[source].question,
+    });
+});
 
 const pairingText = (view: SettingsView): string => {
     if (!view.paired) {
@@ -1176,6 +1203,15 @@ const renderSettings = (): void => {
     renderSudoSwitch(view);
     renderTouchIdSwitch(view);
     renderAgentSwitches(view);
+    renderUsageSources({
+        failureOf: (source) => {
+            const failed = state.guidanceErrors.message(sourceBoxId(source));
+
+            return failed === undefined ? undefined : failureText(failed, state.unverified);
+        },
+        isOn: view.agentUsage,
+        ticked: view.agentUsageSources,
+    });
     void renderAgentUsage();
 
     const shellNetwork = $("shell-network") as HTMLSelectElement;
@@ -1657,21 +1693,18 @@ $("sudo-touch-id-forget").addEventListener("click", () =>
 
 for (const { id, question, setting, ...rest } of AGENT_SWITCHES) {
     $(id).addEventListener("change", async (event) => {
-        const checkbox = event.target as HTMLInputElement;
-        const allowed = checkbox.checked;
-        const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+        // Read first: a question that is declined unticks the box too.
+        const isTakenOff = !(event.target as HTMLInputElement).checked;
 
-        if (allowed && (confirmed === undefined || !(await globalThis.neoreDevice.confirm(question)))) {
-            checkbox.checked = false;
+        await changeAfterQuestion(event, {
+            changeOf: (allowed) => {
+                return { [setting]: allowed };
+            },
+            id,
+            question,
+        });
 
-            return;
-        }
-
-        await update(() => {
-            return { [setting]: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
-        }, id);
-
-        if (!allowed && "afterOff" in rest) {
+        if (isTakenOff && "afterOff" in rest) {
             await rest.afterOff();
         }
     });

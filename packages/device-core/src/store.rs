@@ -43,8 +43,11 @@ pub struct OwedErasure {
     /// Empty once the keychain holds it; present in the file only as a fallback.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub secret: String,
-    /// When the switch went off, in milliseconds since 1970.
+    /// When the switch or the tick went off, in milliseconds since 1970.
     pub since: u64,
+    /// Whose rows are to go ([`crate::token_usage::Source::name`]); absent for all this computer sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// The first of the answers since which the backend has said nothing but that it does not know this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unknown_since: Option<u64>,
@@ -188,10 +191,14 @@ pub struct Settings {
     /// The same for the iOS simulators and Android emulators of this computer.
     #[serde(default)]
     pub simulator_tools: bool,
-    /// When the person switched on, in the local window, that this computer tells their account what Claude Code and Codex used here
+    /// When the person switched on, in the local window, that this computer tells their account what coding agents used here
     /// (`engine/agent_usage.rs`), in milliseconds since 1970. Off unless switched on there, and off again by a pairing or an unpair.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_usage_since: Option<u64>,
+    /// Which agents it tells of ([`crate::token_usage::Source::name`]), each with when the person ticked it. Absent in a file from before there was a choice: what
+    /// the switch asked for then. A name a newer version wrote is kept and means nothing here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_usage_sources: Option<BTreeMap<String, u64>>,
     /// What it told of before it was switched off, which the backend has not confirmed to have deleted yet.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agent_usage_owed: Vec<OwedErasure>,

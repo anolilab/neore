@@ -32,15 +32,16 @@ afterEach(() => {
 
 it.skipIf(addon === undefined)("reads nothing and signs nothing while it is off", async () => {
     const core = new (addon as Addon).DeviceCore(folder, () => {});
-    const request = JSON.stringify({ days: [{ from: 0, key: "2026-03-02", to: 1 }], neoreSessions: [], prices: '{"data":[]}' });
+    const request = JSON.stringify({ days: [{ from: 0, key: "2026-03-02", to: 1 }], neoreSessions: [], prices: '{"data":[]}', source: "pi" });
     const post = { deviceId: "dev1", issuedAt: 1, kind: "agent_usage", v: 1 };
 
-    expect(JSON.parse(core.agentUsageStatus())).toEqual({ deviceId: null, owed: [], since: null });
+    expect(JSON.parse(core.agentUsageStatus())).toEqual({ deviceId: null, owed: [], since: null, sources: {} });
     await expect(core.agentUsageRead(request)).rejects.toThrow("off");
     await expect(core.agentUsageWindows(JSON.stringify({ claude: {}, codex: {}, prices: '{"data":[]}' }))).rejects.toThrow("off");
     expect(() => core.signAgentUsage(JSON.stringify({ ...post, op: "clear" }))).toThrow("does not allow");
     expect(() => core.signAgentUsage(JSON.stringify({ ...post, days: [{ date: "2026-03-02", rows: [] }], op: "days", timeZone: "UTC" }))).toThrow("does not allow");
     expect(() => core.settingsUpdate(JSON.stringify({ agentUsage: true, expectPairingEpoch: core.pairingEpoch() }))).toThrow("not paired");
+    expect(() => core.settingsUpdate(JSON.stringify({ agentUsageSources: { pi: true }, expectPairingEpoch: core.pairingEpoch() }))).toThrow("is off");
 
     core.agentUsageCancel();
     core.stop();

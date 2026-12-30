@@ -371,9 +371,9 @@ const makeCore = () => {
         agentSessionsForgetAll: vi.fn(async () => 0),
         agentUsageCancel: vi.fn(),
         agentUsageRead: vi.fn(async (_request: string) => JSON.stringify({ days: [], unreadFiles: 0, unreadLines: 0 })),
-        agentUsageSettled: vi.fn((_deviceId: string, _removed: boolean) => {}),
-        agentUsageStatus: vi.fn(() => JSON.stringify({ deviceId: null, owed: [] as string[], since: null as number | null })),
-        agentUsageUnsettled: vi.fn((_deviceId: string, _isUnknown?: boolean) => false),
+        agentUsageSettled: vi.fn((_deviceId: string, _source: string | null, _removed: boolean) => {}),
+        agentUsageStatus: vi.fn(() => JSON.stringify({ deviceId: null, owed: [], since: null, sources: {} })),
+        agentUsageUnsettled: vi.fn((_deviceId: string, _source: string | null, _isUnknown?: boolean) => false),
         agentUsageWindows: vi.fn(async (_request: string) => JSON.stringify({ claude: null, codex: null })),
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
@@ -525,15 +525,15 @@ const ACP_ENVELOPE = JSON.stringify({ callId: "c1", tool: "acp_permission_answer
 const ACP_SIGNATURE = "a".repeat(64);
 
 describe("what coding agents used on this computer", () => {
-    const usage = { deviceId: "dev1" as string | null, owed: [] as string[], since: null as number | null };
-    let posted: { deviceId: string; op: string }[];
+    const usage = { deviceId: "dev1" as string | null, owed: [] as { deviceId: string; source: string | null }[], since: null as number | null, sources: {} };
+    let posted: { agents?: string[]; deviceId: string; op: string }[];
 
     beforeEach(() => {
-        Object.assign(usage, { deviceId: "dev1", owed: [], since: null });
+        Object.assign(usage, { deviceId: "dev1", owed: [], since: null, sources: {} });
         posted = [];
         core.agentUsageStatus.mockImplementation(() => JSON.stringify(usage));
         core.agentUsageSettled.mockImplementation((deviceId) => {
-            usage.owed = usage.owed.filter((owed) => owed !== deviceId);
+            usage.owed = usage.owed.filter((owed) => owed.deviceId !== deviceId);
         });
         core.status.mockImplementation(() => JSON.stringify({ accountLabel: "a", deviceId: usage.deviceId, platform: "linux" }));
         vi.stubGlobal(
@@ -545,7 +545,7 @@ describe("what coding agents used on this computer", () => {
 
                 const { payload } = JSON.parse(String(init?.body)) as { payload: string };
 
-                posted.push(JSON.parse(payload) as { deviceId: string; op: string });
+                posted.push(JSON.parse(payload) as (typeof posted)[number]);
 
                 return Response.json({ cleared: true });
             }),
@@ -563,25 +563,28 @@ describe("what coding agents used on this computer", () => {
         expect(core.agentUsageRead).not.toHaveBeenCalled();
     });
 
-    it("tells the backend of a switch-off as soon as it is saved", async () => {
+    it.each([
+        ["a switch-off", { agentUsage: false }, { owed: [{ deviceId: "dev1", source: null }], since: null, sources: {} }, undefined],
+        ["a tick that was taken off", { agentUsageSources: { pi: false } }, { owed: [{ deviceId: "dev1", source: "pi" }], sources: { claude_codex: 1 } }, ["pi"]],
+    ])("tells the backend of %s as soon as it is saved", async (_name, change, after, agents) => {
         core.settingsUpdate.mockImplementation(() => {
-            Object.assign(usage, { owed: ["dev1"], since: null });
+            Object.assign(usage, after);
 
             return JSON.stringify({ acpContext: false, hosts: [], paired: true, roots: [] });
         });
-        usage.since = 1;
+        Object.assign(usage, { since: 1, sources: { claude_codex: 1, pi: 1 } });
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
-        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { agentUsage: false });
-        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev1", false));
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), change);
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev1", agents?.[0] ?? null, false));
 
-        expect(posted).toMatchObject([{ deviceId: "dev1", op: "clear" }]);
+        expect(posted.map((post) => [post.deviceId, post.op, post.agents])).toEqual([["dev1", "clear", agents]]);
     });
 
     it("tells the backend at the next start what an earlier run could not", async () => {
         // An unpair the backend never heard of.
-        Object.assign(usage, { deviceId: null, owed: ["dev0"] });
+        Object.assign(usage, { deviceId: null, owed: [{ deviceId: "dev0", source: null }] });
         registerDeviceIpc(options);
-        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev0", false));
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev0", null, false));
 
         expect(posted).toMatchObject([{ deviceId: "dev0", op: "clear" }]);
         expect(core.agentUsageRead).not.toHaveBeenCalled();
@@ -591,7 +594,7 @@ describe("what coding agents used on this computer", () => {
         ["this one, and ends the pairing", "dev1", true],
         ["an earlier pairing, and leaves this one alone", "dev0", false],
     ])("notes the proven removal of %s, once", async (_name, removedDevice, isRemoved) => {
-        Object.assign(usage, { owed: [removedDevice] });
+        Object.assign(usage, { owed: [{ deviceId: removedDevice, source: null }] });
         core.removalNoticeHolds.mockReturnValue(true);
         core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
         vi.stubGlobal(
@@ -602,7 +605,7 @@ describe("what coding agents used on this computer", () => {
         await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalled());
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
-        expect(core.agentUsageSettled.mock.calls).toEqual([[removedDevice, true]]);
+        expect(core.agentUsageSettled.mock.calls).toEqual([[removedDevice, null, true]]);
         expect(core.stopShellJobs).toHaveBeenCalledTimes(isRemoved ? 1 : 0);
         expect(((await invoke(LOCAL_CHANNEL.settingsGet, localEvent())) as { isRemoved?: boolean }).isRemoved).toBe(isRemoved || undefined);
     });
@@ -1682,7 +1685,7 @@ describe("coding agents on a server", () => {
                         expect(core.acpSessionClosed).toHaveBeenCalledWith("s9");
                         expect(core.acpSessionClosed).toHaveBeenCalledWith("s10");
                     });
-                    expect(core.agentUsageSettled.mock.calls).toEqual([["desk-1", true]]);
+                    expect(core.agentUsageSettled.mock.calls).toEqual([["desk-1", null, true]]);
                     expect(cancelRemote).toHaveBeenCalledOnce();
                     expect(core.stopShellJobs).toHaveBeenCalledOnce();
                     // Nothing of the person's is cleared from afar: the pairing stands until they unpair here.

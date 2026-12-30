@@ -1,4 +1,4 @@
-//! What Claude Code and Codex used on this computer, counted from the logs they keep themselves.
+//! What Claude Code, Codex and Pi used on this computer, counted from the logs they keep themselves.
 //!
 //! [`read`] opens the log files in the agents' own folders, read-only, and gives rows of numbers by day, agent, model and
 //! origin. **Nothing else leaves this module**: no text, path, file name, folder, session id or message id, also not in an
@@ -11,8 +11,10 @@ mod claude;
 mod clock;
 mod codex;
 mod merge;
+mod pi;
 mod prices;
 mod quiet;
+mod source;
 #[cfg(test)]
 mod tests;
 mod walk;
@@ -26,6 +28,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub use merge::{Agent, Origin, Row, Tokens};
 pub use prices::Prices;
 pub use quiet::give_way;
+pub use source::Source;
 pub use walk::Folders;
 pub use window::{read_window, Window, WindowRequest};
 
@@ -180,6 +183,7 @@ fn count(request: &Request, now: i64, changed_at: ChangedAt) -> Result<Counted, 
     let mut answers = seen.claude.settle();
 
     answers.extend(codex);
+    answers.extend(pi::settle(&seen.pi, &context.neore));
 
     Ok(Counted {
         answers,
@@ -229,6 +233,7 @@ struct Context<'a> {
 struct Seen {
     claude: claude::Claude,
     codex: Vec<codex::Session>,
+    pi: Vec<pi::Session>,
     /// Older than the days asked for.
     skipped: Vec<LogFile>,
     unread_files: u64,
@@ -240,6 +245,7 @@ impl Seen {
     fn add(&mut self, other: Seen) {
         self.claude.add(other.claude);
         self.codex.extend(other.codex);
+        self.pi.extend(other.pi);
         self.skipped.extend(other.skipped);
         self.unread_files += other.unread_files;
         self.compressed_files += other.compressed_files;
@@ -306,6 +312,12 @@ impl Context<'_> {
                 let (session, unread) = codex::read(&mut lines, self)?;
 
                 seen.codex.push(session);
+                unread
+            }
+            Agent::Pi => {
+                let (session, unread) = pi::read(file, &mut lines, self)?;
+
+                seen.pi.push(session);
                 unread
             }
         };

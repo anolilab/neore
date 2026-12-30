@@ -39,6 +39,7 @@ use crate::simulator_call;
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::state_file::{Kept, State};
 use crate::store::{self, Host, Pairing, Settings};
+use crate::token_usage::Source;
 use crate::unseen::{self, TextKind};
 
 mod agent_usage;
@@ -869,6 +870,7 @@ impl DeviceState {
             acp_ssh_agent: settings.acp_ssh_agent,
             agent_steering: settings.agent_steering,
             agent_usage: settings.agent_usage_since.is_some(),
+            agent_usage_sources: agent_usage::ticked(&settings).into_keys().collect(),
             key_starts: settings.key_starts.is_some(),
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
@@ -1121,6 +1123,10 @@ impl DeviceState {
 
             if let Some(on) = update.agent_usage {
                 agent_usage::switch(settings, on, update.expect_pairing_epoch.is_some())?;
+            }
+
+            for (source, on) in update.agent_usage_sources.iter().flatten() {
+                agent_usage::tick(settings, *source, *on, update.expect_pairing_epoch.is_some())?;
             }
 
             if let Some(features) = &update.folder_features {
@@ -2365,8 +2371,9 @@ pub struct SettingsView {
     pub acp_ssh_agent: bool,
     /// Whether Neore's own agent on this computer starts with steering (the `s11` arm).
     pub agent_steering: bool,
-    /// Whether this computer tells the person's account what Claude Code and Codex used here.
+    /// Whether this computer tells the person's account what the coding agents of `agent_usage_sources` used here.
     pub agent_usage: bool,
+    pub agent_usage_sources: Vec<Source>,
     /// Whether an API key of the person's may start a coding agent here and send it messages.
     pub key_starts: bool,
     pub allow_rules: Vec<String>,
@@ -2463,9 +2470,11 @@ pub struct SettingsUpdate {
     /// Lets Neore's own agent on this computer take a message while a turn runs (the `s11` arm). Local window only; turning it on names
     /// `expect_pairing_epoch`.
     pub agent_steering: Option<bool>,
-    /// Lets this computer tell the person's account what Claude Code and Codex used here (`engine/agent_usage.rs`). Only the local window sends a
-    /// settings update; turning it on names `expect_pairing_epoch`.
+    /// Lets this computer tell the person's account what coding agents used here (`engine/agent_usage.rs`), Claude Code and Codex unless told otherwise. Only
+    /// the local window sends a settings update; turning it on names `expect_pairing_epoch`.
     pub agent_usage: Option<bool>,
+    /// The agents to add to that or to take off it. Adding one names `expect_pairing_epoch`.
+    pub agent_usage_sources: Option<BTreeMap<Source, bool>>,
     /// Lets an API key of the person's start a coding agent on this computer and send it messages. Local window only; turning it on names
     /// `expect_pairing_epoch`.
     pub key_starts: Option<bool>,
@@ -2534,6 +2543,10 @@ fn are_places(value: &Value) -> bool {
 /// [`revoke_account_consents`].
 fn turned_on(update: &SettingsUpdate) -> Option<&'static str> {
     let on_server = update.host.as_ref().and_then(|host| host.acp_context);
+    let more_agents = update
+        .agent_usage_sources
+        .as_ref()
+        .map(|sources| sources.values().any(|on| *on));
 
     [
         (update.mcp_import, "importing MCP servers"),
@@ -2549,6 +2562,7 @@ fn turned_on(update: &SettingsUpdate) -> Option<&'static str> {
         (update.browser_tools, "the agents' browser"),
         (update.simulator_tools, "the simulators"),
         (update.agent_usage, "showing what coding agents used"),
+        (more_agents, "showing what this agent used"),
         (update.acp_context, "guidance"),
         (on_server, "guidance"),
     ]

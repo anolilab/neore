@@ -1,16 +1,22 @@
 # USE OF THE CODING AGENTS, FROM THEIR OWN LOGS — RULES
 
-`token_usage::read` counts what Claude Code and Codex used on this computer, also outside Neore. Reasons and measurements:
+`token_usage::read` counts what Claude Code, Codex and Pi used on this computer, also outside Neore. Reasons and measurements:
 [docs/agents/agent-usage.md](../../../../docs/agents/agent-usage.md). Each counting rule has a test of the same number in `tests/`.
 
 ## PRIVACY
 
 - **Only numbers, days, agents, model ids and check codes leave the module.** No text, path, file name, folder, session id or message id, also not in an error or a log line: say how many files or lines could not be read, never which.
 - **A model is named only by the price list** (`Prices::name`): a row carries the list's own id, never the log's text. Everything else is `other` (an address, a file and a customer's own model look like ids, so no pattern is tried), no name is `unknown`. A caller without a price list gets nothing but these two.
-- An id is hashed as its line is read (`merge::id`) and dropped. The one exception is the id of a Codex session's parent, kept to find that file.
+- An id is hashed as its line is read (`merge::id`) and dropped. The one exception is the id of a Codex session's parent, kept to find that file. The path a Pi session names its parent by is never opened: only the id in
+  its last name is looked at.
 - **The check code never covers a time.** It leaves the computer, and a code over one answer could be tried out for the time. `Answer::id` holds the log's random ids only; the time may be in the key that counts an answer once, which stays inside.
 - Fixtures are written by hand with invented ids. Never put a line, a name or a total of a real log into a test, a commit or a pull request.
-- Consent is the caller's, and `engine/agent_usage.rs` is the only one: it reads and signs nothing while the switch is off. `wire.rs` turns rows into the backend's words and is the last look at a post before it is signed: a new field goes into its closed types, never past them.
+- Consent is the caller's, and `engine/agent_usage.rs` is the only one: it reads and signs nothing while the switch is off, or of a source (`source.rs`) that is not ticked: the folders of the others are not looked at. `wire.rs` turns rows into the backend's words and is the last look at a post before it is signed: a new field goes into its closed types, never past them.
+
+## A NEW AGENT
+
+A reader file, `Agent` and its folders, and **a `Source` of its own**, off until the person ticks it: nobody agreed to its folder with an earlier tick. Then the backend's closed list
+(`agent-usage/validators.ts`), the desktop's name and question (`agent-usage/sources.ts`, `device/window/agent-usage-sources.ts`), the web's name, and the docs that name the agents.
 
 ## READING (`walk.rs`)
 
@@ -42,11 +48,23 @@ Codex (`codex.rs`):
 
 Whose a session is: Neore's when the caller names its id, or when an agent started it (`source.subagent.thread_spawn`) from a session that is Neore's, at any depth, also when that one's log is gone or older than the days (old logs are read up the line). A session a person forked (`forked_from_id` without a spawn) is outside, with its sub-agents.
 
-Both:
+Pi (`pi.rs`; the form is that of Pi's own source, named there):
+
+16. Every entry with `usage` counts: answers, `usage` entries (requests beside the chat), tool results, compactions and branch summaries. The last three name no model: `unknown`. Compactions add several requests up, and are one answer here.
+17. A fork begins with its parent's entries as they were. An entry with the same id, time, model and counts is one, in any file. It belongs to the session made first, or, with that log gone, to the one the fork's header names: an entry older than its
+    session was copied into it. A fork itself is outside Neore, as with Codex.
+18. The same makes a file that is there twice count once, and two entries of one millisecond two.
+19. A sub-agent's session lies in a folder named after its parent's file, or anywhere in one named after its run, which the parent's entry has in its `note`. It counts, and is Neore's when its parent is. What the parent's session repeats of it (kind
+    `subagent`, a result of a `subagent…` tool) counts only when no such session, a file with a header, is
+    there. `subagent-artifacts/` are debug copies and are not looked into.
+20. The input is without the cached tokens; `cacheWrite1h` is a part of `cacheWrite`, `reasoning` one of `output`. The cost in the log is never read: a subscription's is zero.
+21. The model is the one that answered (`responseModel`), else the one asked. A usage line in a file without a session's header is unread.
+
+All:
 
 13. A line that cannot be right (a count over a billion, a time before 2023 or more than a day after both now and the last day) is unread and makes no row.
 14. The caller cuts the days (`Day`), so the time zone and its clock changes are the caller's.
-15. The five hours that go on (`window.rs`) are the agent's to name: by the plan's answer, else by Codex' own `rate_limits`. For Claude Code they begin with the first answer after the last ones ended, and only a gap
+15. The five hours that go on (`window.rs`), of Claude Code and Codex alone, are the agent's to name: by the plan's answer, else by Codex' own `rate_limits`. For Claude Code they begin with the first answer after the last ones ended, and only a gap
     of five hours settles that; without one in two days, or with anything unread, there is no window. Never a guess (`tests/window.rs`). It is counted from the full hour before: seen, not documented.
 
 ## MONEY (`prices.rs`)

@@ -82,6 +82,7 @@ import { Progress } from "../agent-usage/progress";
 import type { AgentUsageView } from "../agent-usage/sender";
 import { AgentUsageSender } from "../agent-usage/sender";
 import { AgentSessionIds } from "../agent-usage/session-ids";
+import { bySource, progressFileOf } from "../agent-usage/sources";
 import { AgentUsageWindow } from "../agent-usage/window";
 import type { NativeQuestion } from "../ask-native";
 import { askOn, showNative } from "../ask-native";
@@ -733,7 +734,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const noteRemoval = (deviceId: string): void => {
         try {
-            requireCore().agentUsageSettled(deviceId, true);
+            requireCore().agentUsageSettled(deviceId, null, true);
         } catch (error) {
             // Not saved: the next answer to a deletion says it again, and nothing is told of a removed computer.
             console.error(`[neore-desktop] the switch for what coding agents used could not be turned off: ${(error as Error).message}`);
@@ -882,7 +883,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     if (state.core !== undefined) {
         const { core } = state;
-        const progress = new Progress(path.join(app.getPath("userData"), "agent-usage.json"));
+        const progress = bySource((source) => new Progress(path.join(app.getPath("userData"), progressFileOf(source))));
 
         agentUsage = new AgentUsageSender({
             backend: backendOrigin(),
@@ -2653,7 +2654,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         usage.setOn(isOn);
     });
 
-    local(LOCAL_CHANNEL.agentUsageGet, (): AgentUsageView => agentUsage?.view() ?? { isDeleting: false, isOn: false, isRunning: false, unreadFiles: 0, unreadLines: 0 });
+    local(LOCAL_CHANNEL.agentUsageGet, (): AgentUsageView => agentUsage?.view() ?? { isDeleting: false, isOn: false, isRunning: false, sources: [] });
     local(LOCAL_CHANNEL.agentUsageSend, async () => await agentUsage?.sendNow());
 
     local(LOCAL_CHANNEL.settingsGet, () => settingsView());

@@ -179,6 +179,7 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
             at("me").join(".codex").join("sessions"),
             at("me").join(".codex").join("archived_sessions"),
         ],
+        pi: vec![at("me").join(".pi").join("agent").join("sessions")],
     };
 
     assert_eq!(folders(Platform::Mac, &[("HOME", at("me").into())]), home);
@@ -202,6 +203,8 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
                 ("HOME", at("me").into()),
                 ("CLAUDE_CONFIG_DIR", several.into()),
                 ("CODEX_HOME", at("three").into()),
+                ("PI_CODING_AGENT_DIR", "~/own".into()),
+                ("PI_CODING_AGENT_SESSION_DIR", at("four").into()),
             ]
         ),
         Folders {
@@ -210,8 +213,28 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
                 at("three").join("sessions"),
                 at("three").join("archived_sessions")
             ],
+            pi: vec![at("me").join("own").join("sessions"), at("four")],
         }
     );
+
+    // A folder of sessions that is the home folder, or around it, would be a search of everything there.
+    for wide in ["~".into(), base.clone().into_os_string()] {
+        let found = folders(
+            Platform::Other,
+            &[
+                ("HOME", at("me").into()),
+                ("PI_CODING_AGENT_SESSION_DIR", wide),
+            ],
+        );
+
+        assert_eq!(found.pi, home.pi);
+    }
+
+    assert_eq!(
+        home.clone().only(&[Agent::Pi]).claude,
+        Vec::<PathBuf>::new()
+    );
+    assert_eq!(home.clone().only(&[Agent::Pi]).pi, home.pi);
     assert_eq!(folders(Platform::Other, &[]), Folders::default());
 }
 

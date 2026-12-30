@@ -14,11 +14,13 @@ use memchr::memmem;
 
 use super::clock::{DAY, SECOND};
 use super::merge::Agent;
+use super::pi;
 use super::{Limits, Stop, Stopped};
 use crate::config_dir::{self, Platform};
 
-/// How deep a log lies below its folder at most (Codex: year, month, day; Claude Code: project, session, `subagents`, a workflow).
-const MAX_DEPTH: usize = 8;
+/// How deep a log lies below its folder at most (Codex: year, month, day; Claude Code: project, session, `subagents`, a workflow; Pi: project, and three
+/// more for each sub-agent of a sub-agent).
+const MAX_DEPTH: usize = 32;
 /// Read from the disk at a time.
 const CHUNK: usize = 256 << 10;
 
@@ -29,11 +31,14 @@ pub struct Folders {
     pub claude: Vec<PathBuf>,
     /// Codex' `sessions` and `archived_sessions`.
     pub codex: Vec<PathBuf>,
+    /// Pi's `sessions`, and the folder a person set for them.
+    pub pi: Vec<PathBuf>,
 }
 
 impl Folders {
     /// Where the agents keep their logs for the environment `get` answers for: `CLAUDE_CONFIG_DIR` (several, with commas) and
-    /// `CODEX_HOME`, else their folders below the person's home. A path that is not absolute is left out.
+    /// `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR`, else their folders below the person's home. A path that is not absolute is
+    /// left out.
     pub fn of(platform: Platform, get: impl Fn(&str) -> Option<OsString>) -> Folders {
         let home = config_dir::home(platform, &get);
         let below_home = |parts: &[&str]| {
@@ -63,13 +68,51 @@ impl Folders {
             None => below_home(&[".codex"]),
         };
 
+        // Pi takes `~` for the home folder in both. The second is the folder of the sessions itself, and what is there from before it was set stays in the first.
+        let expanded = |path: OsString| {
+            let path = PathBuf::from(path);
+
+            match path.strip_prefix("~") {
+                Ok(rest) => home.as_ref().map(|home| home.join(rest)),
+                Err(_) => Some(path).filter(|path| path.is_absolute()),
+            }
+        };
+        let agent = match set("PI_CODING_AGENT_DIR") {
+            Some(one) => expanded(one),
+            None => below_home(&[".pi", "agent"]).pop(),
+        };
+        let own_sessions = set("PI_CODING_AGENT_SESSION_DIR")
+            .and_then(expanded)
+            // Not the home folder or one around it: that would be a search of everything the person has.
+            .filter(|path| home.as_ref().is_none_or(|home| !home.starts_with(path)));
+
         Folders {
             claude: claude.iter().map(|path| path.join("projects")).collect(),
             codex: codex
                 .iter()
                 .flat_map(|path| [path.join("sessions"), path.join("archived_sessions")])
                 .collect(),
+            pi: agent
+                .map(|path| path.join("sessions"))
+                .into_iter()
+                .chain(own_sessions)
+                .collect(),
         }
+    }
+
+    /// The folders of `agents` alone: those of the others are not looked at.
+    pub fn only(mut self, agents: &[Agent]) -> Folders {
+        for (agent, folders) in [
+            (Agent::ClaudeCode, &mut self.claude),
+            (Agent::Codex, &mut self.codex),
+            (Agent::Pi, &mut self.pi),
+        ] {
+            if !agents.contains(&agent) {
+                folders.clear();
+            }
+        }
+
+        self
     }
 }
 
@@ -83,6 +126,19 @@ pub(super) struct LogFile {
     /// The real path of the known folder it lies in.
     root: PathBuf,
     size: u64,
+}
+
+impl LogFile {
+    /// The names of the folders it lies in, below the known one.
+    pub(super) fn folders(&self) -> impl Iterator<Item = &str> {
+        self.path
+            .strip_prefix(&self.root)
+            .ok()
+            .and_then(Path::parent)
+            .into_iter()
+            .flatten()
+            .filter_map(|name| name.to_str())
+    }
 }
 
 /// What the folders hold.
@@ -101,6 +157,7 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
     let known = [
         (Agent::ClaudeCode, &folders.claude),
         (Agent::Codex, &folders.codex),
+        (Agent::Pi, &folders.pi),
     ];
 
     for (agent, folder) in known
@@ -142,7 +199,7 @@ fn walk(
     found: &mut Found,
     stop: &Stop,
 ) -> Result<(), Stopped> {
-    /// Far more than either agent puts in one folder.
+    /// Far more than any agent puts in one folder.
     const MAX_ENTRIES: usize = 200_000;
 
     stop.check()?;
@@ -157,6 +214,10 @@ fn walk(
 
     for (name, kind, size) in &entries {
         let path = folder.join(name);
+
+        if agent == Agent::Pi && name == pi::DEBUG_COPIES {
+            continue;
+        }
 
         match *kind {
             "dir" if depth == MAX_DEPTH => found.unread += 1,

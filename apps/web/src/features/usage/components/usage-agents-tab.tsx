@@ -8,6 +8,8 @@ import formatTimeAgo from "@neore/ui/utils/relative-time";
 import type { FC } from "react";
 import { useCallback, useMemo, useState } from "react";
 
+import AgentMark from "@/features/chat/thread-list/agent-mark";
+
 import type { useAgentUsage } from "../hooks/use-agent-usage";
 import { useAmount } from "../hooks/use-amount";
 import { usePickedUsage } from "../hooks/use-picked-usage";
@@ -74,6 +76,7 @@ const Figures: FC<FiguresProps> = ({ days, metric, today, usage }) => {
 
         return (
             <>
+                <AgentMark agentKey={agent} className="me-1 align-[-2px]" isNamed label={agent} />
                 {agent}
                 {" · "}
                 {answers}
@@ -115,7 +118,7 @@ const Figures: FC<FiguresProps> = ({ days, metric, today, usage }) => {
     );
 };
 
-/** What Claude Code and Codex used on the person's own computers, also outside Neore: an estimate that is charged to nobody. */
+/** What Claude Code, Codex and Pi used on the person's own computers, also outside Neore: an estimate that is charged to nobody. */
 const UsageAgentsTab: FC<{ days: number; usage: ReturnType<typeof useAgentUsage> }> = ({ days, usage }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";

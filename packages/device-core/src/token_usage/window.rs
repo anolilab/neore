@@ -48,16 +48,7 @@ pub(super) fn read_window_at(
     let ending = |end: i64| (end > now).then_some((end - WINDOW, end));
     let told = request.ends_at.and_then(ending);
     let (since, until) = told.unwrap_or((now - LOOK_BACK, now + WINDOW));
-    let folders = match request.agent {
-        Agent::ClaudeCode => Folders {
-            claude: request.folders.claude.clone(),
-            codex: Vec::new(),
-        },
-        Agent::Codex => Folders {
-            claude: Vec::new(),
-            codex: request.folders.codex.clone(),
-        },
-    };
+    let folders = request.folders.clone().only(&[request.agent]);
     let span = |from, to| Day {
         from,
         to,
@@ -89,6 +80,8 @@ pub(super) fn read_window_at(
 
             settled(times.filter(|time| *time >= since).collect(), since, now)
         }
+        // It asks many makers, and has no plan of its own.
+        Agent::Pi => None,
     });
 
     Ok(found.map(|(from, to)| Window {

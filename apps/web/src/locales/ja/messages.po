@@ -53624,8 +53624,12 @@ msgid "What changed is given to the run as data, ahead of the task. Starting the
 msgstr "変更点はデータとして、タスクの前に実行へ渡されます。自分でタスクを開始したときや結果を差し戻したときは確認しません。"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
-msgstr "お使いのコンピュータで Claude Code と Codex が使った量（Neore 内と Neore 以外）"
+#~ msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
+#~ msgstr "お使いのコンピュータで Claude Code と Codex が使った量（Neore 内と Neore 以外）"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
+msgstr "お使いのコンピュータで Claude Code、Codex、Pi が使った量（Neore 内と Neore 以外）"
 
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"

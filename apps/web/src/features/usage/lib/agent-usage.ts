@@ -10,7 +10,7 @@ export type AgentUsage = ReturnOf<typeof api.agent_usage.functions.getAgentUsage
 /** One day of one agent and model, in Neore or outside it. */
 export type AgentUsageRow = AgentUsage["rows"][number];
 
-export const AGENT_NAMES: Record<AgentUsageRow["agent"], string> = { claude: "Claude Code", codex: "Codex" };
+export const AGENT_NAMES: Record<AgentUsageRow["agent"], string> = { claude: "Claude Code", codex: "Codex", pi: "Pi" };
 
 /** The date some ids end with: `claude-haiku-4-5-20251001`, `gpt-4o-2024-11-20`. */
 const DATE_SUFFIX = /-\d{4}-?\d{2}-?\d{2}$/;
@@ -60,8 +60,12 @@ export const toUsageRows = (rows: AgentUsageRow[]): UsageDayModel[] =>
         };
     });
 
-/** The agent a `modelId` of {@link toUsageRows} is of. */
-export const agentNameOf = (modelId: string): string => (modelId.startsWith("claude ") ? AGENT_NAMES.claude : AGENT_NAMES.codex);
+/** The name of the agent a `modelId` of {@link toUsageRows} is of. An agent this page does not know yet keeps the backend's name for it. */
+export const agentNameOf = (modelId: string): string => {
+    const agent = modelId.slice(0, modelId.indexOf(" "));
+
+    return Object.hasOwn(AGENT_NAMES, agent) ? AGENT_NAMES[agent as AgentUsageRow["agent"]] : agent;
+};
 
 /** The name and maker of a `modelId` of {@link toUsageRows}. `words` name what a computer could not: a model that is not on the price list, and none at all. */
 export const agentModelInfo = (modelId: string, words: { other: string; unknown: string }): ModelInfo => {

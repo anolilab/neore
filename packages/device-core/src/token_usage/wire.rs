@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::{Agent, Day, Origin, Row};
+use super::{Agent, Day, Origin, Row, Source};
 use crate::hmac::to_hex;
 
 const MOST_DAYS: usize = 31;
@@ -23,13 +23,6 @@ const OTHER: &str = "other";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
-enum WireAgent {
-    Claude,
-    Codex,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[serde(rename_all = "lowercase")]
 enum WireOrigin {
     Neore,
     Outside,
@@ -38,7 +31,7 @@ enum WireOrigin {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WireRow {
-    agent: WireAgent,
+    agent: Agent,
     answers: u64,
     cache_read: u64,
     cache_write_1h: u64,
@@ -75,10 +68,7 @@ pub fn days(rows: &[Row], days: &[Day]) -> Vec<WireDay> {
 /// take is `other`.
 fn rows_of_day<'a>(rows: impl Iterator<Item = &'a Row>) -> Vec<WireRow> {
     let named = rows.map(|row| WireRow {
-        agent: match row.agent {
-            Agent::ClaudeCode => WireAgent::Claude,
-            Agent::Codex => WireAgent::Codex,
-        },
+        agent: row.agent,
         answers: row.answers,
         cache_read: row.tokens.cache_read,
         cache_write_1h: row.tokens.cache_write_1h,
@@ -97,10 +87,13 @@ fn rows_of_day<'a>(rows: impl Iterator<Item = &'a Row>) -> Vec<WireRow> {
     let mut merged = merge(named);
 
     if merged.len() > MOST_ROWS_PER_DAY {
-        // Four rows of `other` at most: two agents, two origins.
+        // A post is of one source, so this many rows of `other` at most: one for each of its agents and origins.
+        let agents = Source::ALL.iter().map(|source| source.agents().len()).max();
+        let others = agents.unwrap_or(1) * [WireOrigin::Neore, WireOrigin::Outside].len();
+
         merged.sort_by_key(|row| std::cmp::Reverse(row.tokens()));
 
-        for row in &mut merged[MOST_ROWS_PER_DAY - 4..] {
+        for row in &mut merged[MOST_ROWS_PER_DAY - others..] {
             OTHER.clone_into(&mut row.model);
         }
 
@@ -165,7 +158,7 @@ fn microdollars(pico: u64) -> u64 {
 
 /// One row for each agent, model and origin.
 fn merge(rows: impl Iterator<Item = WireRow>) -> Vec<WireRow> {
-    let mut merged: BTreeMap<(WireAgent, String, WireOrigin), Vec<WireRow>> = BTreeMap::new();
+    let mut merged: BTreeMap<(Agent, String, WireOrigin), Vec<WireRow>> = BTreeMap::new();
 
     for row in rows {
         merged
@@ -268,32 +261,57 @@ struct Post {
     _issued_at: u64,
     time_zone: Option<String>,
     days: Option<Vec<WireDay>>,
+    /// Whose rows it is about. A backend from before Pi knows no such key, so a post about Claude Code and Codex goes without it.
+    agents: Option<Vec<Agent>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Op {
-    /// Forget everything this computer sent.
+    /// Forget what this computer sent.
     Clear,
     /// These days, whole.
     Days,
 }
 
-/// What `payload` asks of the backend for the computer it names, `(op, device id)`. `None` when any part of it is not of the form:
+/// A post of the form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub op: Op,
+    pub device_id: String,
+    /// Whose rows it replaces or deletes; `None` for a deletion of all of them.
+    pub source: Option<Source>,
+}
+
+/// What `payload` asks of the backend for the computer it names. `None` when any part of it is not of the form:
 /// this is the last look at what leaves the computer.
-pub fn judge(payload: &str) -> Option<(Op, String)> {
+pub fn judge(payload: &str) -> Option<Asked> {
     // Typed, so a key that is not known or is there twice refuses the post. A parsed `Value` would keep the last of two and sign both.
     let post: Post = serde_json::from_str(payload).ok()?;
-    let is_whole = match (post.op, &post.time_zone, &post.days) {
-        (Op::Clear, None, None) => true,
-        (Op::Days, Some(zone), Some(days)) => is_time_zone(zone) && are_days(days),
+    let source = match &post.agents {
+        Some(agents) => Some(
+            Source::ALL
+                .into_iter()
+                .find(|source| source.agents() == agents)?,
+        ),
+        None => (post.op == Op::Days).then_some(Source::ClaudeAndCodex),
+    };
+    let is_whole = match (post.op, source, &post.time_zone, &post.days) {
+        (Op::Clear, _, None, None) => true,
+        (Op::Days, Some(source), Some(zone), Some(days)) => {
+            is_time_zone(zone) && are_days(days, source.agents())
+        }
         _ => false,
     };
 
-    (post.v == 1 && post.kind == "agent_usage" && is_whole).then_some((post.op, post.device_id))
+    (post.v == 1 && post.kind == "agent_usage" && is_whole).then_some(Asked {
+        op: post.op,
+        device_id: post.device_id,
+        source,
+    })
 }
 
-fn are_days(days: &[WireDay]) -> bool {
+fn are_days(days: &[WireDay], agents: &[Agent]) -> bool {
     let dates: HashSet<&str> = days.iter().map(|day| day.date.as_str()).collect();
 
     (1..=MOST_DAYS).contains(&days.len())
@@ -309,7 +327,10 @@ fn are_days(days: &[WireDay]) -> bool {
             is_date(&day.date)
                 && day.rows.len() <= MOST_ROWS_PER_DAY
                 && names.len() == day.rows.len()
-                && day.rows.iter().all(WireRow::is_valid)
+                && day
+                    .rows
+                    .iter()
+                    .all(|row| agents.contains(&row.agent) && row.is_valid())
         })
 }
 
@@ -518,7 +539,7 @@ mod tests {
         let said = days(&rows, &monday());
 
         assert!(said[0].rows.len() <= MOST_ROWS_PER_DAY);
-        assert!(are_days(&said));
+        assert!(are_days(&said, Source::ClaudeAndCodex.agents()));
         assert_eq!(
             said[0].rows.iter().map(|row| row.answers).max(),
             Some(MOST_ANSWERS)
@@ -533,11 +554,29 @@ mod tests {
     fn a_post_of_the_form_is_taken() {
         let clear = r#"{"v":1,"kind":"agent_usage","op":"clear","deviceId":"dev1","issuedAt":1}"#;
 
-        assert_eq!(judge(clear), Some((Op::Clear, "dev1".to_owned())));
+        let asked = |op, source| {
+            Some(Asked {
+                op,
+                device_id: "dev1".to_owned(),
+                source,
+            })
+        };
+
+        assert_eq!(judge(clear), asked(Op::Clear, None));
+        assert_eq!(
+            judge(&clear.replace("}", r#","agents":["pi"]}"#)),
+            asked(Op::Clear, Some(Source::Pi))
+        );
         assert_eq!(
             judge(&post().to_string()),
-            Some((Op::Days, "dev1".to_owned()))
+            asked(Op::Days, Some(Source::ClaudeAndCodex))
         );
+
+        let mut pis = post();
+
+        pis["agents"] = json!(["pi"]);
+        pis["days"][0]["rows"][0]["agent"] = json!("pi");
+        assert_eq!(judge(&pis.to_string()), asked(Op::Days, Some(Source::Pi)));
 
         for zone in ["UTC", "America/Argentina/Buenos_Aires", "Etc/GMT+5"] {
             assert!(
@@ -581,6 +620,12 @@ mod tests {
             with("/days/0", "rows", json!([wire_row(), wire_row()])),
             with(row, "path", json!("/Users/me/project")),
             with(row, "agent", json!("gemini")),
+            // Rows of an agent the post is not about: who ticked one did not tick the other.
+            with(row, "agent", json!("pi")),
+            with("", "agents", json!(["pi"])),
+            with("", "agents", json!(["claude"])),
+            with("", "agents", json!(["claude", "codex", "pi"])),
+            with("", "agents", json!([])),
             with(row, "origin", json!("home")),
             with(row, "model", json!("/Users/me/model")),
             with(row, "model", json!("me@example.com")),

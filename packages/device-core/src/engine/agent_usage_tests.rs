@@ -40,6 +40,35 @@ fn switch_on(state: &DeviceState) {
     .unwrap();
 }
 
+fn owed(device: &str, source: Option<Source>) -> Owed {
+    Owed {
+        device_id: device.into(),
+        source,
+    }
+}
+
+/// Ticks Pi on, as the window does, or off.
+fn tick_pi(state: &DeviceState, on: bool) -> Result<(), String> {
+    tick(state, "pi", on)
+}
+
+fn tick(state: &DeviceState, source: &str, on: bool) -> Result<(), String> {
+    let epoch = state.pairing_epoch();
+
+    update(
+        state,
+        json!({ "agentUsageSources": { source: on }, "expectPairingEpoch": epoch }),
+    )
+}
+
+/// [`days`] or [`clear`] about Pi alone.
+fn of_pi(post: &str) -> String {
+    let mut post: Value = serde_json::from_str(post).unwrap();
+
+    post["agents"] = json!(["pi"]);
+    post.to_string()
+}
+
 fn days(device: &str) -> String {
     json!({ "v": 1, "kind": "agent_usage", "op": "days", "deviceId": device, "issuedAt": 1, "timeZone": "UTC", "days": [{ "date": "2026-03-02", "rows": [] }] })
         .to_string()
@@ -51,7 +80,11 @@ fn clear(device: &str) -> String {
 }
 
 fn request() -> String {
-    json!({ "days": [{ "from": MONDAY, "to": MONDAY + 86_400_000, "key": "2026-03-02" }], "neoreSessions": [], "prices": PRICES }).to_string()
+    request_of("claude_codex")
+}
+
+fn request_of(source: &str) -> String {
+    json!({ "days": [{ "from": MONDAY, "to": MONDAY + 86_400_000, "key": "2026-03-02" }], "neoreSessions": [], "prices": PRICES, "source": source }).to_string()
 }
 
 /// A folder with one answer of Claude Code on the day of [`request`].
@@ -73,7 +106,7 @@ fn logs(dir: &TestDir) -> Folders {
 
     Folders {
         claude: vec![projects],
-        codex: vec![],
+        ..Folders::default()
     }
 }
 
@@ -189,7 +222,7 @@ fn one_reading_waits_for_the_other_a_while() {
         let (done, outcome) = std::sync::mpsc::channel();
         let waiter = Arc::clone(&reading);
 
-        std::thread::spawn(move || done.send(waiter.begin(PATIENCE).map(|_| ())));
+        std::thread::spawn(move || done.send(waiter.begin(Source::Pi, PATIENCE).map(|_| ())));
 
         while reading.waited.load(Ordering::Relaxed) < nth {
             std::thread::yield_now();
@@ -197,9 +230,14 @@ fn one_reading_waits_for_the_other_a_while() {
 
         outcome
     };
-    let first = reading.begin(Duration::ZERO).unwrap();
+    let first = reading
+        .begin(Source::ClaudeAndCodex, Duration::ZERO)
+        .unwrap();
 
-    assert_eq!(reading.begin(Duration::ZERO).err(), Some("busy".into()));
+    assert_eq!(
+        reading.begin(Source::Pi, Duration::ZERO).err(),
+        Some("busy".into())
+    );
 
     let waiting = wait(2);
 
@@ -291,7 +329,7 @@ fn a_reading_ends_with_the_switch() {
     // The next one starts afresh.
     switch_on(&state);
     state
-        .agent_usage_settled("dev-usage-cancel", false)
+        .agent_usage_settled("dev-usage-cancel", None, false)
         .unwrap();
     assert!(state
         .agent_usage_read_in(&request(), |_| logs(&dir))
@@ -310,7 +348,10 @@ fn switching_off_owes_a_deletion_that_outlives_a_restart_and_ends_with_the_backe
 
     let state = DeviceState::new(&dir, Box::new(|_| {}));
 
-    assert_eq!(state.agent_usage_status().owed, ["dev-usage-owed"]);
+    assert_eq!(
+        state.agent_usage_status().owed,
+        [owed("dev-usage-owed", None)]
+    );
     assert_eq!(
         state.sign_agent_usage(&clear).unwrap(),
         envelope::sign(&secret(), Domain::AgentUsage, &clear)
@@ -320,7 +361,9 @@ fn switching_off_owes_a_deletion_that_outlives_a_restart_and_ends_with_the_backe
     switch_on(&state);
     assert!(state.sign_agent_usage(&days("dev-usage-owed")).is_err());
 
-    state.agent_usage_settled("dev-usage-owed", false).unwrap();
+    state
+        .agent_usage_settled("dev-usage-owed", None, false)
+        .unwrap();
     assert!(state.agent_usage_status().owed.is_empty());
     assert!(state.agent_usage_status().since.is_some());
     assert!(state.sign_agent_usage(&days("dev-usage-owed")).is_ok());
@@ -355,7 +398,9 @@ fn an_unpair_leaves_the_key_for_the_deletion_alone_and_takes_it_once_that_is_don
 
     assert!(state.removal_notice_holds("dev-usage-unpair", notice, &signature));
 
-    state.agent_usage_settled("dev-usage-unpair", true).unwrap();
+    state
+        .agent_usage_settled("dev-usage-unpair", None, true)
+        .unwrap();
     assert!(state.sign_agent_usage(&clear).is_err());
     drop(state);
 
@@ -376,7 +421,7 @@ fn a_pairing_switches_it_off_and_owes_what_the_last_one_sent() {
 
     assert_eq!(
         (status.since, status.owed),
-        (None, vec!["dev-usage-pair-1".to_owned()])
+        (None, vec![owed("dev-usage-pair-1", None)])
     );
     assert_eq!(
         state.sign_agent_usage(&clear("dev-usage-pair-1")).unwrap(),
@@ -402,7 +447,7 @@ fn a_removed_computer_is_switched_off_and_owes_nothing() {
 
     switch_on(&state);
     state
-        .agent_usage_settled("dev-usage-removed", true)
+        .agent_usage_settled("dev-usage-removed", None, true)
         .unwrap();
 
     let status = state.agent_usage_status();
@@ -429,7 +474,7 @@ fn a_request_that_is_not_one_is_refused_before_a_folder_is_opened() {
         state.agent_usage_read_in(&request.to_string(), |_| panic!("a folder was asked for"))
     };
     let day = |from: i64, to: i64, key: &str| json!({ "from": from, "to": to, "key": key });
-    let of = |days: Value| json!({ "days": days, "neoreSessions": [], "prices": PRICES });
+    let of = |days: Value| json!({ "days": days, "neoreSessions": [], "prices": PRICES, "source": "claude_codex" });
 
     switch_on(&state);
 
@@ -460,7 +505,14 @@ fn the_folders_are_the_apps_own_and_those_the_person_set_for_the_agents() {
         here("all").to_string_lossy().into_owned(),
     );
 
+    settings.acp_env.0.insert(
+        "PI_CODING_AGENT_DIR".into(),
+        here("pi").to_string_lossy().into_owned(),
+    );
+
     let folders = agent_folders(&settings, own);
+
+    assert!(folders.pi.contains(&here("pi").join("sessions")));
 
     assert!(folders.codex.contains(&here("own").join("sessions")));
     assert!(folders.claude.contains(&here("all").join("projects")));
@@ -486,7 +538,7 @@ fn a_deletion_is_given_up_after_thirty_days_of_nothing_but_not_known_also_over_a
     let device = "dev-usage-unknown";
     let answered = |state: &DeviceState, unknown, day: u64| {
         state
-            .agent_usage_unsettled_at(device, unknown, off + day * DAY_MS)
+            .agent_usage_unsettled_at(device, None, unknown, off + day * DAY_MS)
             .unwrap()
     };
 
@@ -525,7 +577,7 @@ fn a_deletion_is_given_up_once_the_backend_has_dropped_the_rows_by_itself() {
         (None, 400, true),
     ] {
         assert_eq!(
-            state.agent_usage_unsettled_at(device, unknown, off + day * DAY_MS),
+            state.agent_usage_unsettled_at(device, None, unknown, off + day * DAY_MS),
             Ok(given_up)
         );
     }
@@ -541,7 +593,7 @@ fn switching_on_and_off_again_does_not_start_the_limits_of_a_deletion_anew() {
     let (state, _dir, off) = owing("usage-toggled");
 
     state
-        .agent_usage_unsettled_at("dev-usage-toggled", Some(true), off + DAY_MS)
+        .agent_usage_unsettled_at("dev-usage-toggled", None, Some(true), off + DAY_MS)
         .unwrap();
     switch_on(&state);
     update(&state, json!({ "agentUsage": false })).unwrap();
@@ -553,4 +605,169 @@ fn switching_on_and_off_again_does_not_start_the_limits_of_a_deletion_anew() {
         (owed[0].since, owed[0].unknown_since),
         (off, Some(off + DAY_MS))
     );
+}
+
+/// [`logs`], and one answer of Pi on the same day.
+fn logs_with_pi(dir: &TestDir) -> Folders {
+    let sessions: PathBuf = dir.join("pi-sessions");
+
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("a_private.jsonl"),
+        format!(
+            "{}\n{}\n",
+            json!({ "type": "session", "id": "private", "timestamp": "2026-03-02T09:00:00Z", "cwd": "/a/private/folder" }),
+            json!({ "type": "message", "id": "e1", "timestamp": "2026-03-02T10:00:00Z",
+                "message": { "role": "assistant", "model": "claude-a", "usage": { "input": 5, "output": 2 } } }),
+        ),
+    )
+    .unwrap();
+
+    Folders {
+        pi: vec![sessions],
+        ..logs(dir)
+    }
+}
+
+fn sources(state: &DeviceState) -> Vec<Source> {
+    state.agent_usage_status().sources.into_keys().collect()
+}
+
+#[test]
+fn another_agent_is_off_until_it_is_ticked_also_where_the_switch_was_on_before_there_were_ticks() {
+    let device = "dev-usage-ticks";
+    let (state, dir, _) = paired_state_as("usage-ticks", device);
+    // The agents of the rows a reading gives.
+    let read = |state: &DeviceState, source: &str| {
+        state
+            .agent_usage_read_in(&request_of(source), |_| logs_with_pi(&dir))
+            .map(|read| {
+                let answer: Value = serde_json::from_str(&read).unwrap();
+                let rows = answer["days"][0]["rows"].as_array().unwrap();
+
+                rows.iter()
+                    .map(|row| row["agent"].as_str().unwrap().to_owned())
+                    .collect::<Vec<_>>()
+            })
+    };
+
+    assert!(tick_pi(&state, true).is_err());
+    switch_on(&state);
+    // As the version before this one saved it.
+    state
+        .change_settings(|settings| {
+            settings.agent_usage_sources = None;
+
+            Ok(())
+        })
+        .unwrap();
+    drop(state);
+
+    let state = DeviceState::new(&dir, Box::new(|_| {}));
+
+    assert_eq!(sources(&state), [Source::ClaudeAndCodex]);
+    assert_eq!(read(&state, "pi"), Err("off".into()));
+    assert!(state.sign_agent_usage(&of_pi(&days(device))).is_err());
+    assert!(state.sign_agent_usage(&days(device)).is_ok());
+
+    // Only for the pairing the person was asked under.
+    let on = json!({ "pi": true });
+
+    assert!(update(&state, json!({ "agentUsageSources": on })).is_err());
+    assert!(update(
+        &state,
+        json!({ "agentUsageSources": on, "expectPairingEpoch": state.pairing_epoch() + 1 })
+    )
+    .is_err());
+    assert_eq!(sources(&state), [Source::ClaudeAndCodex]);
+
+    tick_pi(&state, true).unwrap();
+    assert_eq!(state.settings_view().agent_usage_sources, Source::ALL);
+    assert!(state.sign_agent_usage(&of_pi(&days(device))).is_ok());
+    assert_eq!(read(&state, "pi"), Ok(vec!["pi".into()]));
+    assert_eq!(read(&state, "claude_codex"), Ok(vec!["claude".into()]));
+
+    // The switch, and a pairing, take every tick with them.
+    update(&state, json!({ "agentUsage": false })).unwrap();
+    assert_eq!(sources(&state), []);
+    switch_on(&state);
+    assert_eq!(sources(&state), [Source::ClaudeAndCodex]);
+    tick_pi(&state, true).unwrap();
+    pair(&state, device, &other_secret());
+    assert_eq!(sources(&state), []);
+    switch_on(&state);
+    assert_eq!(sources(&state), [Source::ClaudeAndCodex]);
+}
+
+#[test]
+fn taking_a_tick_off_ends_its_reading_and_owes_the_deletion_of_its_rows_alone() {
+    let device = "dev-usage-untick";
+    let (state, dir, _) = paired_state_as("usage-untick", device);
+    // Pi is taken off while the logs of `source` are read.
+    let read = |source| {
+        tick_pi(&state, true).unwrap();
+        state.agent_usage_read_in(&request_of(source), |_| {
+            tick_pi(&state, false).unwrap();
+            logs_with_pi(&dir)
+        })
+    };
+
+    switch_on(&state);
+    assert_eq!(read("pi"), Err("cancelled".into()));
+    assert!(read("claude_codex").is_ok());
+    drop(state);
+
+    let state = DeviceState::new(&dir, Box::new(|_| {}));
+    let pis = Some(Source::Pi);
+
+    assert_eq!(state.agent_usage_status().owed, [owed(device, pis)]);
+    // Only the deletion that is owed is signed, and the others' rows are told on.
+    assert!(state.sign_agent_usage(&of_pi(&clear(device))).is_ok());
+    assert!(state.sign_agent_usage(&clear(device)).is_err());
+    assert!(state.sign_agent_usage(&days(device)).is_ok());
+
+    // Ticked again before that: its rows would go with the deletion.
+    tick_pi(&state, true).unwrap();
+    assert!(state.sign_agent_usage(&of_pi(&days(device))).is_err());
+    // The confirmation of another deletion does not end this one.
+    state.agent_usage_settled(device, None, false).unwrap();
+    assert!(state.sign_agent_usage(&of_pi(&days(device))).is_err());
+    state.agent_usage_settled(device, pis, false).unwrap();
+    assert!(state.sign_agent_usage(&of_pi(&days(device))).is_ok());
+
+    // The switch goes off while one is owed: the deletion of everything holds it.
+    tick_pi(&state, false).unwrap();
+    update(&state, json!({ "agentUsage": false })).unwrap();
+    assert_eq!(state.agent_usage_status().owed, [owed(device, None)]);
+    assert!(state.sign_agent_usage(&clear(device)).is_ok());
+    assert!(state.sign_agent_usage(&of_pi(&clear(device))).is_err());
+}
+
+#[test]
+fn taking_the_last_tick_off_owes_the_deletion_of_everything_and_leaves_the_switch_on() {
+    let device = "dev-usage-last";
+    let (state, _dir, _) = paired_state_as("usage-last", device);
+
+    switch_on(&state);
+    tick_pi(&state, true).unwrap();
+    tick_pi(&state, false).unwrap();
+    assert_eq!(
+        state.agent_usage_status().owed,
+        [owed(device, Some(Source::Pi))]
+    );
+
+    tick(&state, "claude_codex", false).unwrap();
+
+    let status = state.agent_usage_status();
+
+    assert_eq!(status.owed, [owed(device, None)]);
+    assert!(status.since.is_some() && status.sources.is_empty());
+    assert!(state.settings_view().agent_usage);
+    assert!(state.sign_agent_usage(&clear(device)).is_ok());
+
+    // One ticked again waits for it.
+    tick_pi(&state, true).unwrap();
+    assert!(state.sign_agent_usage(&of_pi(&days(device))).is_err());
+    state.agent_usage_settled(device, None, false).unwrap();
+    assert!(state.sign_agent_usage(&of_pi(&days(device))).is_ok());
 }

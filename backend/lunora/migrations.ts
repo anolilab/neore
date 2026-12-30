@@ -1042,3 +1042,21 @@ export const backfillThreadHost = defineMigration({
         return { ...document, hostAgentKey: session.agentKey, hostAgentLabel: session.agentLabel, hostDeviceId: session.deviceId };
     },
 });
+
+/**
+ * A computer may count what Pi used too: `agentUsageDaily.agent` gained `pi`, and a computer's `agentUsage` the optional times single agents were taken off
+ * (`agent-usage/ingest.ts`). Every stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const widenUsageAgents = defineMigration({
+    id: "widen-agent-usage-agents",
+    table: "agentUsageDaily",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const addAgentsClearedUpTo = defineMigration({
+    id: "add-device-agents-cleared-up-to",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

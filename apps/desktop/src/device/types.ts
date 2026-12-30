@@ -6,6 +6,7 @@
 import type { MediaRead } from "../acp/media";
 import type { OriginKind } from "../acp/origin-prompts";
 import type { AgentProgram } from "../acp/types";
+import type { UsageSource } from "../agent-usage/sources";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import type { HeaviestAgent } from "./load-agents";
@@ -237,8 +238,10 @@ export interface SettingsView {
     acpSshAgent: boolean;
     /** Whether Neore's own agent on this computer starts with steering: a message sent while a turn runs reaches it at its next safe point. Off until the person turns it on here. */
     agentSteering: boolean;
-    /** Whether this computer tells the person's account what Claude Code and Codex used here (`agent-usage/sender.ts`). Off until the person turns it on here. */
+    /** Whether this computer tells the person's account what coding agents used here (`agent-usage/sender.ts`). Off until the person turns it on here. */
     agentUsage: boolean;
+    /** What is ticked under it; empty while it is off. */
+    agentUsageSources: UsageSource[];
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -402,14 +405,14 @@ export interface DeviceCore {
     agentSessionsForgetAll: () => Promise<number>;
     /** Ends the reading under way, if any. */
     agentUsageCancel: () => void;
-    /** Counts what the agents' logs hold for the days of `request` (JSON), on a thread of its own. Rejects with a fixed word, `off` while the switch is off. */
+    /** Counts what the agents' logs hold for the days of `request` (JSON), on a thread of its own. Rejects with a fixed word, `off` while the switch or its `source` is off. */
     agentUsageRead: (request: string) => Promise<string>;
-    /** The backend confirmed the deletion of what `deviceId` sent, or (`removed`) proved that the computer was removed from the account. */
-    agentUsageSettled: (deviceId: string, removed: boolean) => void;
-    /** The switch, and the deletions still owed to the backend (JSON `{ deviceId, since, owed }`). */
+    /** The backend confirmed the deletion of what `deviceId` sent of `source` (null: of everything), or (`removed`) proved that the computer was removed from the account. */
+    agentUsageSettled: (deviceId: string, source: UsageSource | null, removed: boolean) => void;
+    /** The switch, its ticks and the deletions still owed to the backend (JSON, `Status` in `agent-usage/status.ts`). */
     agentUsageStatus: () => string;
-    /** `deviceId`'s deletion was asked for and is still owed: `isUnknown` for the bare 401 of a computer the backend does not know, absent for no answer. Whether it was given up. */
-    agentUsageUnsettled: (deviceId: string, isUnknown?: boolean) => boolean;
+    /** `deviceId`'s deletion of `source` (null: of everything) was asked for and is still owed: `isUnknown` for the bare 401 of a computer the backend does not know, absent for no answer. Whether it was given up. */
+    agentUsageUnsettled: (deviceId: string, source: UsageSource | null, isUnknown?: boolean) => boolean;
     /** Counts what each agent used in the five-hour window that goes on now (JSON). Rejects as `agentUsageRead`, and with `busy` when another reading goes on. */
     agentUsageWindows: (request: string) => Promise<string>;
     auditTail: () => string[];
@@ -503,7 +506,7 @@ export interface DeviceCore {
     /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
     shellServers: () => string;
 
-    /** Signs one post to the backend's usage route; refuses anything but numbers of this computer while the switch is on, and a deletion while one is owed. */
+    /** Signs one post to the backend's usage route; refuses anything but numbers of this computer of what is ticked, and a deletion while that very one is owed. */
     signAgentUsage: (payload: string) => string;
 
     /**

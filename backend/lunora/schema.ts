@@ -36,7 +36,7 @@ import {
     vStoppedBy,
     vWorktreeState,
 } from "./acp/validators";
-import { usageRowFields } from "./agent-usage/validators";
+import { agentsClearedUpToFields, usageRowFields } from "./agent-usage/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
 import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
 import { othersWordsMessageTriggers, othersWordsThreadTriggers } from "./agent/others-words";
@@ -578,6 +578,8 @@ export const schema = defineSchema({
         .index("by_user_device_date", ["userId", "deviceId", "date"])
         // What a computer sent up to its switch-off.
         .index("by_user_device_issued", ["userId", "deviceId", "issuedAt"])
+        // The same of one agent, up to when that was taken off.
+        .index("by_user_device_agent_issued", ["userId", "deviceId", "agent", "issuedAt"])
         // The retention sweep (`gdpr/retention.ts`), which serves a whole shard.
         .index("by_date", ["date"]),
 
@@ -1573,8 +1575,16 @@ export const schema = defineSchema({
         // What each coding agent last said about its account (`devices/lib/auth-end.ts`): state, methods and when, no token or link.
         agentAuth: v.optional(v.array(vAgentAuth).max(50)),
         // The computer's reports of what its coding agents used (`agent-usage/ingest.ts`): the signed time of the last accepted post, which orders
-        // them; that of the last switch-off, up to which nothing it sent counts; and when it last reported, unset while it is switched off.
-        agentUsage: v.optional(v.object({ clearedUpTo: v.optional(v.number()), issuedAt: v.number(), reportedAt: v.optional(v.number()) })),
+        // them; that of the last switch-off, up to which nothing it sent counts; the same for a single agent that was taken off since; and when it last
+        // reported, unset while it is switched off.
+        agentUsage: v.optional(
+            v.object({
+                agentsClearedUpTo: v.optional(v.object(agentsClearedUpToFields)),
+                clearedUpTo: v.optional(v.number()),
+                issuedAt: v.number(),
+                reportedAt: v.optional(v.number()),
+            }),
+        ),
         // Set by the registration that creates the row, cleared once its owner alert is written (`devices/lib/register.ts`).
         // The housekeeping sweep announces any still set, so an alert never depends on the caller staying around to make it.
         alertPending: v.optional(v.boolean()),

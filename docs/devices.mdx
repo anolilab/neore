@@ -601,47 +601,63 @@ On a Mac with Touch ID you can save the password and give it with your finger. T
 
 ### Show what your agents used on your usage page
 
-Turn on **Show what Claude Code and Codex used on this computer** in the desktop
-app's settings window to have your usage page count these two, also when you use them
+Turn on **Show what coding agents used on this computer** in the desktop
+app's settings window to have your usage page count them, also when you use them
 in a terminal, outside Neore. It is off by default, each computer has its own switch,
 and only that window can turn it on: not the web app and not Neore's servers.
 
+Under the switch each agent has a tick of its own. **Claude Code and Codex** are ticked
+when you turn the switch on. **Pi** stays off until you tick it, also if you turned the
+switch on before Pi was there, and the app asks you first and says which folder it reads.
+Only the logs of what is ticked are read. Taking a tick off deletes what this computer sent
+of that agent and leaves the others' numbers as they are. With no tick left, all it sent is
+deleted and it no longer shows on the usage page.
+
 While it is on:
 
-- **It reads** the usage lines of the logs the two agents keep themselves, in `.claude`
-  and `.codex` in your home folder. If you moved those folders with `CLAUDE_CONFIG_DIR`
-  or `CODEX_HOME` in your shell, set the same variable for coding agents in the settings
-  window too, since the app does not see your shell's.
+- **It reads** the usage lines of the logs the ticked agents keep themselves: `.claude`
+  and `.codex` in your home folder, and `.pi/agent/sessions` for Pi. If you moved those
+  folders with `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` or
+  `PI_CODING_AGENT_SESSION_DIR` in your shell, set the same variable for coding agents in
+  the settings window too, since the app does not see your shell's. A folder you chose only
+  in Pi's own settings (`sessionDir`) or on its command line is not found.
 - **It sends** numbers for each day and model: tokens, answers, an estimated cost at the
   makers' list prices, whether they were used in Neore or outside it, and a check code,
   with which the same logs on two of your computers count once. A model that is not on the public price list is sent as "other".
 - **It never sends** what you or an agent wrote, file names, folders, projects or the ids
   of sessions.
 
-The first time it goes back 90 days, and then it looks every hour while the app runs. The
+The first time an agent is ticked it goes back 90 days, and then it looks every hour while the app runs. The
 agents delete their old logs (Claude Code after 30 days, unless you changed that), so
 older days may be missing. The window shows when it last sent, and how many files and lines
 could not be read; **Count and send now** does it at once.
+
+Pi can ask models of many makers and your own. One under a name that is not on the price list, as
+most of a reseller's and your own have, is counted as "other", without a cost. The summaries Pi writes
+when it shortens a chat, and what its tools use, name no model and count as unknown. A
+sub-agent of Pi is counted from its own session if Pi kept one, else from what the chat that
+started it says.
 
 Sessions you started in Neore are counted as Neore's, and so is one you began in a
 terminal and continued in Neore. Sessions from before this version of the app, and from
 before you paired the computer with another account, count as outside Neore.
 
 The **Limits** tab of the usage page, opened in the desktop app on that computer, then also
-says what each of the two used there in the 5-hour window that is running: the tokens and
+says what Claude Code and Codex each used there in the 5-hour window that is running: the tokens and
 about what they cost at list prices, by model when you open the line. Your plan's percentage
 counts every computer and the web, this line only the one you are at, so the limit
 cannot be worked out from it. When the agent has not said when its window ends, the line
 gives the times found in the logs ("since about 14:05, until about 19:05"), and there is none
-when the logs do not settle them. There is none either for an agent you added twice when the two
+when the logs do not settle them, and none for Pi, which has no plan of its own. There is none either for an agent you added twice when the two
 may use different accounts, since the logs do not say whose they are. The page asks at most once a minute while the tab is on screen, and
 these numbers are not sent to Neore's servers or stored.
 
-Turning the switch off stops a count that is running and deletes what this computer sent.
+Turning the switch off, or a tick, stops a count that is running and deletes what this computer
+sent, of every agent or of that one.
 If the computer is offline, the app asks again until your account confirms it, also after a
 restart, and the window says so meanwhile. It stops asking after 30 days in which your
 account only answered that it does not know this computer, and at the latest 400 days
-after you turned the switch off, when the numbers are deleted by themselves. Pairing or unpairing turns it off as well.
+after you turned it off, when the numbers are deleted by themselves. Pairing or unpairing turns it off as well.
 
 ## Approving actions
 

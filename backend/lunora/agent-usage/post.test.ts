@@ -55,11 +55,29 @@ describe("readAgentUsagePost", () => {
         ];
 
         expect(costMicrodollars).toBe(500);
-        expect(readAgentUsagePost(post({ days }))).toStrictEqual({ days, issuedAt: 1, op: "days", timeZone: "Europe/Berlin" });
+        // The desktop app from before Pi names no agents: its report is about the two there were.
+        expect(readAgentUsagePost(post({ days }))).toStrictEqual({
+            agents: ["claude", "codex"],
+            days,
+            issuedAt: 1,
+            op: "days",
+            timeZone: "Europe/Berlin",
+        });
+    });
+
+    it("reads a report about the agents it names", () => {
+        const days = [{ date: "2026-12-30", rows: [{ ...ROW, agent: "pi" }] }];
+
+        expect(readAgentUsagePost(post({ agents: ["pi"], days }))).toMatchObject({ agents: ["pi"], days });
     });
 
     it("reads a switch-off", () => {
         expect(readAgentUsagePost({ deviceId: "d1", issuedAt: 1, kind: "agent_usage", op: "clear", v: 1 })).toStrictEqual({ issuedAt: 1, op: "clear" });
+        expect(readAgentUsagePost({ agents: ["pi"], deviceId: "d1", issuedAt: 1, kind: "agent_usage", op: "clear", v: 1 })).toStrictEqual({
+            agents: ["pi"],
+            issuedAt: 1,
+            op: "clear",
+        });
     });
 
     it.each<[string, Row]>([
@@ -74,6 +92,12 @@ describe("readAgentUsagePost", () => {
         ["a day that does not exist", post({ days: [{ date: "2026-02-30", rows: [] }] })],
         ["one agent, model and origin twice in a day", post({ days: [{ date: "2026-12-30", rows: [ROW, { ...ROW, model: "Claude-Opus-5" }] }] })],
         ["another agent", withRow({ agent: "somebody" })],
+        ["a row of an agent it is not about", withRow({ agent: "pi" })],
+        ["a row of an agent it does not name", post({ agents: ["pi"] })],
+        ["an agent it does not know", post({ agents: ["claude", "somebody"] })],
+        ["no agent", post({ agents: [], days: [{ date: "2026-12-30", rows: [] }] })],
+        ["an agent twice", post({ agents: ["claude", "claude"] })],
+        ["agents that are no list", post({ agents: "claude" })],
         ["another origin", withRow({ origin: "/Users/me" })],
         ["a number below zero", withRow({ input: -1 })],
         ["a part of a number", withRow({ output: 1.5 })],
