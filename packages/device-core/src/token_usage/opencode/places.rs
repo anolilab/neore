@@ -44,21 +44,52 @@ pub(in super::super) fn find(
 
     // The folders of the JSON files, each with its root, and the links by their names.
     let mut storages = Vec::new();
-    let mut stores = Vec::new();
     let mut links = Vec::new();
 
     for root in &roots {
         for (name, kind) in listed(root, root, found) {
             match kind {
                 _ if is_database(&name) => database(root, root.join(name), found, &mut linked),
-                "dir" if name == STORAGE => storages.push((root, root.join(name))),
+                "dir" if name == STORAGE => storages.push((root.as_path(), root.join(name))),
                 "symlink" if name == STORAGE => links.push(root.join(name)),
                 _ => {}
             }
         }
     }
 
-    for (root, storage) in &storages {
+    files(&storages, links, found, stop)?;
+
+    for path in &folders.opencode_databases {
+        if let Some((folder, name)) = path.parent().zip(path.file_name()) {
+            match std::fs::canonicalize(folder) {
+                Ok(root) => database(&root, root.join(name), found, &mut linked),
+                Err(error) => {
+                    found.unread_databases += u64::from(error.kind() != ErrorKind::NotFound);
+                }
+            }
+        }
+    }
+
+    let is_read = |real: &Option<PathBuf>| {
+        real.as_ref()
+            .is_some_and(|real| found.databases.iter().any(|known| known.path == *real))
+    };
+
+    found.unread_databases += linked.iter().filter(|real| !is_read(real)).count() as u64;
+
+    Ok(())
+}
+
+/// Notes the JSON files in `storages`, each with its root. `links` lead elsewhere under the name of one.
+fn files(
+    storages: &[(&Path, PathBuf)],
+    mut links: Vec<PathBuf>,
+    found: &mut Found,
+    stop: &Stop,
+) -> Result<(), Stopped> {
+    let mut stores = Vec::new();
+
+    for (root, storage) in storages {
         for (name, kind) in listed(root, storage, found) {
             match kind {
                 _ if name != MESSAGES && name != SESSIONS => {}
@@ -79,7 +110,6 @@ pub(in super::super) fn find(
         std::fs::canonicalize(link).is_ok_and(|real| real.is_dir() && !is_searched(&real))
     };
 
-    // They are not followed either.
     found.unread += links.iter().filter(|link| may_hide_files(link)).count() as u64;
 
     for (root, store) in &stores {
@@ -93,24 +123,6 @@ pub(in super::super) fn find(
 
         search.walk(store, 2, found)?;
     }
-
-    for path in &folders.opencode_databases {
-        if let Some((folder, name)) = path.parent().zip(path.file_name()) {
-            match std::fs::canonicalize(folder) {
-                Ok(root) => database(&root, root.join(name), found, &mut linked),
-                Err(error) => {
-                    found.unread_databases += u64::from(error.kind() != ErrorKind::NotFound);
-                }
-            }
-        }
-    }
-
-    let is_read = |real: &Option<PathBuf>| {
-        real.as_ref()
-            .is_some_and(|real| found.databases.iter().any(|known| known.path == *real))
-    };
-
-    found.unread_databases += linked.iter().filter(|real| !is_read(real)).count() as u64;
 
     Ok(())
 }
