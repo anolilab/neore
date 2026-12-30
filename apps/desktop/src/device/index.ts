@@ -45,7 +45,7 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
-import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunRules } from "../acp/origin-prompts";
+import type { AllowedRequest, OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunRules } from "../acp/origin-prompts";
 import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
@@ -1137,7 +1137,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return {
             allows: async (params) => {
                 try {
-                    return (JSON.parse(await requireCore().unattendedAllowsAsync(sessionId, callId, JSON.stringify(params)) ?? "null") as Awaited<ReturnType<RunRules["allows"]>> | null) ?? undefined;
+                    const allowed = await requireCore().unattendedAllowsAsync(sessionId, callId, JSON.stringify(params));
+
+                    return allowed === null ? undefined : (JSON.parse(allowed) as AllowedRequest);
                 } catch (error) {
                     console.error("[neore-desktop] a request was not judged by the person's rules, so it waits:", (error as Error).message);
 

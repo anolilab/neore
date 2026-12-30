@@ -5,6 +5,7 @@
 
 import type { MediaRead } from "../acp/media";
 import type { AgentProgram, UnattendedRules } from "../acp/types";
+import type { WorktreeGit } from "../acp/worktree-git";
 import type { UsageSource } from "../agent-usage/sources";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
@@ -543,7 +544,7 @@ export interface DeviceCore {
     /** Whether a rule of the person's answers this request of the turn that came with this call (JSON `{ change, optionId }`, or null): `unattended/grants.rs`. */
     unattendedAllowsAsync: (sessionId: string, callId: string, params: string) => Promise<string | null>;
     /** Takes what git says of a session's worktree: before its agent starts, and again (with the call) before a run's prompt leaves. */
-    unattendedGitAsync: (sessionId: string, callId: string | null, git: { config: string; folders: string; index: string }) => Promise<void>;
+    unattendedGitAsync: (sessionId: string, callId: string | null, git: WorktreeGit) => Promise<void>;
     /** Whether a rule is on for this session, which needs that. */
     unattendedReadsGit: (sessionId: string) => boolean;
     /** No rule answers for the turn of this session any more. */

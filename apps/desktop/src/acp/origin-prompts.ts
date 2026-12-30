@@ -124,10 +124,17 @@ export interface AllowedChange {
     runsLater?: boolean;
 }
 
+/** A request a rule answered (`Allowed` in `unattended/grants.rs`). */
+export interface AllowedRequest {
+    change: AllowedChange;
+    /** The agent's own option for "yes, this once". */
+    optionId: string;
+}
+
 /** The person's rules for one run (`unattended/grants.rs`). The core judges every request; this only asks it. */
 export interface RunRules {
     /** Whether a rule answers a request of this turn, given as the agent sent it. Never rejects: what cannot be asked waits for the person. */
-    allows: (params: Record<string, unknown>) => Promise<{ change: AllowedChange; optionId: string } | undefined>;
+    allows: (params: Record<string, unknown>) => Promise<AllowedRequest | undefined>;
     /** No rule answers any more, though the turn goes on. */
     end: () => void;
     /** Reads what they need to know of the worktree, before the prompt leaves. Never rejects. */

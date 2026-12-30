@@ -14,7 +14,7 @@ const RULES = ["changeFiles", "runCommands", "readPullRequest"] as const;
 const NO_RULES: UnattendedRules = { changeFiles: false, readPullRequest: false, runCommands: false };
 const NEEDS_WORKTREES = "Switch on Worktrees for this folder first: a rule answers only in a worktree of its own.";
 
-export interface RuleRow {
+interface RuleRow {
     isOn: boolean;
     label: string;
     /** Why it cannot be ticked. One that is on can always be switched off. */

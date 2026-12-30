@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostSessionInfo } from "./host-events";
-import type { OriginPrompt, RunRules } from "./origin-prompts";
+import type { AllowedRequest, OriginPrompt, RunRules } from "./origin-prompts";
 import type { SessionOptions } from "./session";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
@@ -1300,7 +1300,7 @@ describe("the rules of a run nobody is there for", () => {
 
     it("allow nothing any more once the turn was stopped while they were asked", async () => {
         const rig = await opened(asking);
-        let answer: (allowed: Awaited<ReturnType<RunRules["allows"]>>) => void = () => {};
+        let answer: (allowed: AllowedRequest | undefined) => void = () => {};
         const rules = rulesOf(
             async () =>
                 // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
