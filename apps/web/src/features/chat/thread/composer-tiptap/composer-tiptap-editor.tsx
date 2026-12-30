@@ -574,34 +574,28 @@ const ComposerTiptapEditor = ({
 
     // Sync placeholder ref + trigger a decoration re-render (with a brief fade) when placeholder changes.
     useEffect(() => {
-        if (!editor) {
+        const container = editorContainerRef.current;
+
+        // The editor starts with the current text, so a composer that just mounted has nothing to fade.
+        if (!editor || !container || placeholderRef.current === placeholder) {
             return undefined;
         }
 
-        const container = editorContainerRef.current;
+        container.classList.add("placeholder-changing");
+        const timer = setTimeout(() => {
+            placeholderRef.current = placeholder;
 
-        if (container) {
-            container.classList.add("placeholder-changing");
-            const timer = setTimeout(() => {
-                placeholderRef.current = placeholder;
+            if (editor.isEmpty) {
+                editor.view.dispatch(editor.state.tr);
+            }
 
-                if (editor.isEmpty) {
-                    editor.view.dispatch(editor.state.tr);
-                }
+            container.classList.remove("placeholder-changing");
+        }, 180);
 
-                container.classList.remove("placeholder-changing");
-            }, 180);
-
-            return () => clearTimeout(timer);
-        }
-
-        placeholderRef.current = placeholder;
-
-        if (editor.isEmpty) {
-            editor.view.dispatch(editor.state.tr);
-        }
-
-        return undefined;
+        return () => {
+            clearTimeout(timer);
+            container.classList.remove("placeholder-changing");
+        };
     }, [placeholder, editor]);
 
     // Expose ref methods
