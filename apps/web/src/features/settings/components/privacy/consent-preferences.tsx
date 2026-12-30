@@ -14,13 +14,13 @@ const ConsentPreferences: FC = () => {
     const setActiveUI = useSetActiveUI();
 
     return (
-        <SettingsCard description={t`Manage your consent preferences for cookies and data processing`} title={t`Consent Preferences`}>
+        <SettingsCard description={t`Manage your consent preferences for cookies and data processing`} title={t`Consent preferences`}>
             <CardContent className="space-y-4">
                 <p className="text-muted-foreground text-sm">
                     {t`You can manage your consent preferences for different types of data processing, including analytics, marketing, and AI features.`}
                 </p>
                 <Button onClick={() => setActiveUI("dialog")} variant="outline">
-                    {t`Manage Consent Preferences`}
+                    {t`Manage consent preferences`}
                 </Button>
             </CardContent>
         </SettingsCard>

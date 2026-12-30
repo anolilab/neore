@@ -120,7 +120,7 @@ const reply = async (author: string, order: number): Promise<void> => {
             result(`app-${String(order)}`, "mcp_Google_Drive__list", { type: "json", value: { content: [] } }),
             result(`old-${String(order)}`, "mcp_anna_gmail__send", {
                 type: "error-text",
-                value: "Sign in to anna-gmail again in Settings → MCP Servers",
+                value: "Sign in to anna-gmail again in Settings → MCP servers",
             }),
             result(`find-${String(order)}`, "findTools", {
                 type: "json",

@@ -128,7 +128,7 @@ const SignedOutRail: FC = () => {
                 </div>
 
                 <div className="mt-auto mb-2 flex flex-col items-center gap-1">
-                    <button aria-label={t`Open Settings`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_IDLE)} onClick={askToSignIn} type="button">
+                    <button aria-label={t`Open settings`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_IDLE)} onClick={askToSignIn} type="button">
                         <GearIcon className={RAIL_ICON} />
                     </button>
                     <button aria-label={t`Help`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_IDLE)} onClick={askToSignIn} type="button">
@@ -210,7 +210,7 @@ const SignedOutComposerToolbar: FC = () => {
             </Button>
             <ComposerSearchMode mode="chat" onModeChange={() => openLoginPrompt()} />
             <div className="grow" />
-            <div aria-label={t`Context Usage`} className="text-muted-foreground flex items-center gap-1.5 px-2 text-xs" role="img">
+            <div aria-label={t`Context usage`} className="text-muted-foreground flex items-center gap-1.5 px-2 text-xs" role="img">
                 <div className="flex size-4 items-center justify-center">
                     <svg aria-hidden="true" className="-rotate-90 transform" height={16} width={16}>
                         <circle cx={8} cy={8} fill="none" r={6.75} stroke="var(--muted)" strokeWidth={2.5} />
@@ -317,14 +317,14 @@ const SignedOutChat: FC = () => {
                         }
                         themeToggle={
                             <>
-                                <Button aria-label={t`Temporary Chat`} className="text-foreground" onClick={askToSignIn} size="icon" variant="ghost">
+                                <Button aria-label={t`Temporary chat`} className="text-foreground" onClick={askToSignIn} size="icon" variant="ghost">
                                     <HourglassIcon aria-hidden="true" className="size-4" />
                                 </Button>
                                 <ModeToggle className="text-foreground" />
                             </>
                         }
-                        title={t`New Chat`}
-                        trigger={<SidebarTrigger className="ml-2" name="left" />}
+                        title={t`New chat`}
+                        trigger={<SidebarTrigger className="ml-2" name="left" side="left" />}
                         workspaceSwitch
                     />
                     <div className="relative h-[calc(100%-40px)]" style={THREAD_MAX_WIDTH}>

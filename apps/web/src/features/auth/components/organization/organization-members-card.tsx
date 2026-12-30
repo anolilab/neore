@@ -49,7 +49,7 @@ const OrganizationMembersContent = ({ className, classNames, ...properties }: Se
     // Members join only by accepting an invitation, so there is no direct add.
     const addMemberButton = canAddMembers ? (
         <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={isPending} onClick={() => setInviteDialogOpen(true)}>
-            {t`Send Invitation`}
+            {t`Send invitation`}
         </Button>
     ) : null;
 
@@ -115,7 +115,7 @@ const OrganizationMembersCard = ({ className, classNames, ...properties }: Setti
     if (!activeOrganization) {
         return (
             <SettingsCard
-                actionLabel={t`Invite Member`}
+                actionLabel={t`Invite member`}
                 className={className}
                 classNames={classNames}
                 description={t`Manage organization members and their roles`}

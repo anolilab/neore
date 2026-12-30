@@ -29,7 +29,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
     discord: {
         note: msg`Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel.`,
         steps: [
-            msg`Go to Settings > API Keys and add your Discord Bot Token and Public Key under "Messenger Bot Keys".`,
+            msg`Go to Settings > Provider keys and add your Discord Bot Token and Public Key under "Messenger bot keys".`,
             msg`Create a Discord Application at discord.com/developers/applications.`,
             msg`After activating the connection here, you'll get a webhook URL to set as the Interactions Endpoint URL in your Discord App settings.`,
         ],
@@ -40,7 +40,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         steps: [
             msg`Create a custom app at open.feishu.cn/app (or open.larksuite.com/app for Lark) and enable its Bot feature.`,
             msg`Grant the im:message and im:message:send_as_bot permissions, then under Events & Callbacks set an Encrypt Key and note the Verification Token.`,
-            msg`In Settings > API Keys add the App ID, App Secret, Verification Token and Encrypt Key under "Messenger Bot Keys". For Lark, also set the Feishu domain key to "lark".`,
+            msg`In Settings > Provider keys add the App ID, App Secret, Verification Token and Encrypt Key under "Messenger bot keys". For Lark, also set the Feishu domain key to "lark".`,
             msg`After activating the connection here, paste the webhook URL as the event Request URL, subscribe to "Receive messages" (im.message.receive_v1) and publish a new app version.`,
         ],
         title: msg`Connect Feishu / Lark`,
@@ -50,7 +50,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         steps: [
             msg`Create a Messaging API channel in the LINE Developers Console (developers.line.biz/console).`,
             msg`Copy the Channel secret (Basic settings) and issue a long-lived Channel access token (Messaging API tab).`,
-            msg`In Settings > API Keys add both under "Messenger Bot Keys".`,
+            msg`In Settings > Provider keys add both under "Messenger bot keys".`,
             msg`After activating the connection here, paste the webhook URL as the Webhook URL, turn on "Use webhook", and turn off the auto-reply messages in the LINE Official Account Manager.`,
         ],
         title: msg`Connect LINE`,
@@ -58,7 +58,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
     slack: {
         note: msg`Slack threads are preserved — replies in a Slack thread stay in the same Neore chat.`,
         steps: [
-            msg`Go to Settings > API Keys and add your Slack Bot Token and Signing Secret under "Messenger Bot Keys".`,
+            msg`Go to Settings > Provider keys and add your Slack Bot Token and Signing Secret under "Messenger bot keys".`,
             msg`Create a Slack App at api.slack.com/apps with Events API enabled.`,
             msg`After activating the connection here, you'll get a webhook URL to set as the Request URL in your Slack App's Event Subscriptions.`,
         ],
@@ -68,7 +68,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         note: msg`New Azure Bots are single-tenant: set the Teams Tenant ID key, or replies cannot authenticate.`,
         steps: [
             msg`Create an Azure Bot resource in the Azure portal and note its Microsoft App ID, a client secret (App password) and, for single-tenant bots, the Tenant ID.`,
-            msg`In Settings > API Keys add the App ID, App password and Tenant ID under "Messenger Bot Keys".`,
+            msg`In Settings > Provider keys add the App ID, App password and Tenant ID under "Messenger bot keys".`,
             msg`After activating the connection here, paste the webhook URL as the bot's Messaging endpoint, then add the Microsoft Teams channel to the bot.`,
             msg`Install the bot in Teams (via a Teams app manifest or the Developer Portal) and send it a message.`,
         ],
@@ -77,7 +77,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
     telegram: {
         note: msg`Messages sent to your bot will create new chats tagged with "telegram". The AI will auto-respond on Telegram.`,
         steps: [
-            msg`Go to Settings > API Keys and add your Telegram Bot Token and Webhook Secret under "Messenger Bot Keys".`,
+            msg`Go to Settings > Provider keys and add your Telegram Bot Token and Webhook Secret under "Messenger bot keys".`,
             msg`Create a bot via @BotFather on Telegram if you haven't already.`,
             msg`After activating the connection here, you'll get a webhook URL to register with BotFather using /setwebhook.`,
         ],
@@ -88,7 +88,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         steps: [
             msg`In the WeChat Official Account admin (mp.weixin.qq.com), open Settings and Development > Basic configuration and note the AppID and AppSecret.`,
             msg`Choose a Token, generate an EncodingAESKey, and set the message encryption mode to "Safe mode".`,
-            msg`In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under "Messenger Bot Keys".`,
+            msg`In Settings > Provider keys add the AppID, AppSecret, Token and EncodingAESKey under "Messenger bot keys".`,
             msg`After activating the connection here, paste the webhook URL as the server URL and enable the server configuration.`,
         ],
         title: msg`Connect WeChat Official Account`,
@@ -98,7 +98,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         steps: [
             msg`Create a Meta app with the WhatsApp product at developers.facebook.com and add a business phone number.`,
             msg`Copy the Phone number ID, a permanent (System User) access token, and the App Secret (App settings > Basic). Choose any Verify token.`,
-            msg`In Settings > API Keys add all four under "Messenger Bot Keys".`,
+            msg`In Settings > Provider keys add all four under "Messenger bot keys".`,
             msg`After activating the connection here, paste the webhook URL as the Callback URL with the same Verify token, then subscribe to the "messages" webhook field.`,
         ],
         title: msg`Connect WhatsApp`,
@@ -157,7 +157,7 @@ const MessengerSetupDialog: FC<MessengerSetupDialogProps> = ({ isOpen, isPending
                         {t`Cancel`}
                     </Button>
                     <DialogAction disabled={isPending} onClick={onConfirm}>
-                        {isPending ? t`Activating...` : t`Activate Connection`}
+                        {isPending ? t`Activating...` : t`Activate connection`}
                     </DialogAction>
                 </DialogFooter>
             </DialogContent>

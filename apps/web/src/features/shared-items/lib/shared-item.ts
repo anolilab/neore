@@ -54,8 +54,8 @@ export const REVOKE_EFFECTS: Record<SharedItemKind, MessageDescriptor> = {
 export const PERMISSION_LABELS: Readonly<Record<string, MessageDescriptor>> = {
     admin: msg`Admin`,
     comment: msg`Can comment`,
-    read: msg`Read Only`,
-    write: msg`Read & Write`,
+    read: msg`Read only`,
+    write: msg`Read & write`,
 };
 
 const PEOPLE: ReadonlySet<SharedItemKind> = new Set<SharedItemKind>(["chat_person", "page_person"]);

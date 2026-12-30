@@ -267,29 +267,29 @@ const KeyboardShortcutsSettings: FC = () => {
     const { t } = useLingui();
 
     const shortcutLabels: Record<keyof KeyboardShortcutForm, string> = {
-        archiveThread: t`Archive Open Chat`,
-        askAside: t`Ask a Side Question`,
-        commandPalette: t`Command Palette`,
-        copyLastCodeBlock: t`Copy Last Code Block`,
-        decreaseEffort: t`Decrease Reasoning Effort`,
-        deleteThread: t`Delete Open Chat`,
+        archiveThread: t`Archive open chat`,
+        askAside: t`Ask a side question`,
+        commandPalette: t`Command palette`,
+        copyLastCodeBlock: t`Copy last code block`,
+        decreaseEffort: t`Decrease reasoning effort`,
+        deleteThread: t`Delete open chat`,
         escape: t`Escape`,
-        findInThread: t`Find in Chat`,
-        focusSearch: t`Focus Search`,
+        findInThread: t`Find in chat`,
+        focusSearch: t`Focus search`,
         help: t`Help`,
-        increaseEffort: t`Increase Reasoning Effort`,
-        listNext: t`Next Item in Menus`,
-        listPrevious: t`Previous Item in Menus`,
-        newChat: t`New Chat`,
-        newTemporaryChat: t`New Temporary Chat`,
-        nextTurn: t`Next Prompt`,
-        openModelPicker: t`Open Model Picker`,
-        previousTurn: t`Previous Prompt`,
-        readAloud: t`Read Latest Reply Aloud`,
-        sendAndNextThread: t`Send and Open Next Chat`,
-        sidebarLeft: t`Sidebar Left`,
-        sidebarRight: t`Sidebar Right`,
-        toggleThreadRead: t`Mark Open Chat as Unread or Read`,
+        increaseEffort: t`Increase reasoning effort`,
+        listNext: t`Next item in menus`,
+        listPrevious: t`Previous item in menus`,
+        newChat: t`New chat`,
+        newTemporaryChat: t`New temporary chat`,
+        nextTurn: t`Next prompt`,
+        openModelPicker: t`Open model picker`,
+        previousTurn: t`Previous prompt`,
+        readAloud: t`Read latest reply aloud`,
+        sendAndNextThread: t`Send and open next chat`,
+        sidebarLeft: t`Sidebar left`,
+        sidebarRight: t`Sidebar right`,
+        toggleThreadRead: t`Mark open chat as unread or read`,
     };
 
     const shortcutDescriptions: Record<keyof KeyboardShortcutForm, string> = {
@@ -616,7 +616,7 @@ const KeyboardShortcutsSettings: FC = () => {
     return (
         <SettingsCard
             description={t`Customize keyboard shortcuts for common actions. Click "Record" and press your desired key combination.`}
-            title={t`Keyboard Shortcuts`}
+            title={t`Keyboard shortcuts`}
         >
             <form.AppForm>
                 <form
@@ -692,14 +692,14 @@ const KeyboardShortcutsSettings: FC = () => {
                         <form.Subscribe selector={(state) => state.isSubmitting}>
                             {(isSubmitting) => (
                                 <Button disabled={isSubmitting || isResetting} onClick={handleReset} type="button" variant="outline">
-                                    {t`Reset to Defaults`}
+                                    {t`Reset to defaults`}
                                 </Button>
                             )}
                         </form.Subscribe>
                         <form.Subscribe selector={saveStatus}>
                             {(status) => (
                                 <Button disabled={status !== "ready" || isResetting} type="submit">
-                                    {status === "saving" ? t`Saving...` : t`Save Shortcuts`}
+                                    {status === "saving" ? t`Saving...` : t`Save shortcuts`}
                                 </Button>
                             )}
                         </form.Subscribe>

@@ -102,7 +102,7 @@ const CreateAPIKeyDialog = ({ classNames, onOpenChange, onSuccess, refetch, ...p
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Create API Key`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Create API key`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Create a new API key for programmatic access to your account`}
@@ -185,7 +185,7 @@ const CreateAPIKeyDialog = ({ classNames, onOpenChange, onSuccess, refetch, ...p
                                 {({ canSubmit, isSubmitting }) => (
                                     <DialogAction className={classNames?.button} disabled={!canSubmit} type="submit">
                                         {isSubmitting && <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" />}
-                                        {t`Create API Key`}
+                                        {t`Create API key`}
                                     </DialogAction>
                                 )}
                             </form.Subscribe>

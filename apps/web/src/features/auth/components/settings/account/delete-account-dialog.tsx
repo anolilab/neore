@@ -96,7 +96,7 @@ const DeleteAccountDialog = ({ classNames, onOpenChange, ...properties }: Delete
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={cn("sm:max-w-md", classNames?.dialog?.content)}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete Account`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete account`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {isFresh
@@ -151,7 +151,7 @@ const DeleteAccountDialog = ({ classNames, onOpenChange, ...properties }: Delete
                                         variant="destructive"
                                     >
                                         {isSubmitting && <CircleNotchIcon className="animate-spin" />}
-                                        {isFresh ? t`Delete Account` : t`Sign Out`}
+                                        {isFresh ? t`Delete account` : t`Sign out`}
                                     </DialogAction>
                                 )}
                             </form.Subscribe>

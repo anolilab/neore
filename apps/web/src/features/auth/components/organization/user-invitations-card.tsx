@@ -151,7 +151,7 @@ const UserInvitationsCard = ({ className, classNames, ...properties }: SettingsC
             description={t`View and respond to organization invitations`}
             instructions={t`Accept or reject invitations to join organizations`}
             isPending={isPending}
-            title={t`Pending Invitations`}
+            title={t`Pending invitations`}
             {...properties}
         >
             {!isPending && pendingInvitations.length > 0 && (

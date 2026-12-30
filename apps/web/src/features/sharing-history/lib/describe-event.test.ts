@@ -41,8 +41,8 @@ describe("the words of a history row", () => {
         expect(say(itemLine({ itemKind: "thread" }))).toBe("A chat");
         expect(say(itemLine({ itemKind: "thread", itemTitle: "Plan" }))).toBe("Chat: Plan");
         expect(say(itemLine({ itemKind: "skill" }))).toBe("A skill");
-        expect(levelChange({ levelFrom: "read", levelTo: "admin" }, say)).toBe("Read Only → Admin");
-        expect(levelChange({ levelTo: "write" }, say)).toBe("Read & Write");
+        expect(levelChange({ levelFrom: "read", levelTo: "admin" }, say)).toBe("Read only → Admin");
+        expect(levelChange({ levelTo: "write" }, say)).toBe("Read & write");
         expect(levelChange({}, say)).toBeUndefined();
     });
 });

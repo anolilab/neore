@@ -213,7 +213,7 @@ const SelectionToolbar: FC<{
                     onConfirm={handleConfirmDelete}
                     onOpenChange={setShowDeleteDialog}
                     open={showDeleteDialog}
-                    title={t`Delete Chats`}
+                    title={t`Delete chats`}
                 />
             </>
         );
@@ -1460,7 +1460,7 @@ const HierarchicalThreadList: FC<
                                     }
                                 }}
                                 open={!!projectToDelete}
-                                title={t`Delete Project`}
+                                title={t`Delete project`}
                             />
                             {threadHandlers.confirmDialog}
                             <CollectionDialogs groups={collectionGroups} />
