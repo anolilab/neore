@@ -156,7 +156,7 @@ const SignedOutThreadListDock: FC = () => {
         <div className="bg-card border-border flex w-full items-center gap-0.5 rounded-[14px] border p-1">
             <button
                 aria-label={t`Search chats`}
-                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 text-[13.5px] focus-visible:ring-2 focus-visible:outline-none"
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 text-sm focus-visible:ring-2 focus-visible:outline-none"
                 onClick={askToSignIn}
                 type="button"
             >

@@ -200,7 +200,9 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                 {t`Paused`}
                             </Badge>
                         )}
-                        {isConnected && <CheckCircleIcon aria-hidden={false} aria-label={t`Connected`} className="size-4 shrink-0 text-green-500" role="img" />}
+                        {isConnected && (
+                            <CheckCircleIcon aria-hidden={false} aria-label={t`Connected`} className="text-success-foreground size-4 shrink-0" role="img" />
+                        )}
                     </span>
                 }
             >

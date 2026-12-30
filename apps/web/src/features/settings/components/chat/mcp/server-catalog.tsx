@@ -54,18 +54,19 @@ const CatalogCard: FC<{ disabled: boolean; isAdded: boolean; onInstall: (server:
         <li className="border-border/50 flex items-start gap-3 py-3 not-first:border-t">
             <Avatar className="mt-0.5 size-8 shrink-0" size="sm">
                 {icon && <AvatarImage alt="" src={icon} />}
+                {/* repo-rule-disable-next-line pixel-text-size -- initials inside a picture that stands in for a logo */}
                 <AvatarFallback className="text-[8px]">{getServerInitials(server.title)}</AvatarFallback>
             </Avatar>
             <div className="flex min-w-0 grow flex-col gap-0.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-sm font-medium">{server.title}</span>
                     {remote && (
-                        <Badge className="px-1.5 py-0 text-[10px]" variant="outline">
+                        <Badge className="px-1.5 py-0 text-xs" variant="outline">
                             {remote.protocol.toUpperCase()}
                         </Badge>
                     )}
                     {needsSetup(server) && (
-                        <Badge className="px-1.5 py-0 text-[10px]" variant="outline">
+                        <Badge className="px-1.5 py-0 text-xs" variant="outline">
                             {server.authRequired ? t`API key` : t`Setup required`}
                         </Badge>
                     )}

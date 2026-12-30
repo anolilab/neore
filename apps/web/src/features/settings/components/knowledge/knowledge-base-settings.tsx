@@ -42,10 +42,10 @@ const CollectionDialog = lazy(() => import("@/features/knowledge/components/coll
 type KnowledgeFile = Doc<"knowledgeFiles">;
 
 const STATUS_COLORS: Record<string, string> = {
-    failed: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
-    indexed: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-    pending: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200",
-    processing: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
+    failed: "bg-destructive/10 text-destructive",
+    indexed: "bg-success/10 text-success-foreground",
+    pending: "bg-warning/10 text-warning-foreground",
+    processing: "bg-info/10 text-info-foreground",
 };
 
 /** What a row shows: the stored fields both an own file and a shared collection's file carry. */
@@ -337,7 +337,7 @@ const KnowledgeBaseSettings: FC = () => {
                                         <span className="truncate text-sm font-medium" title={file.sourceUrl ?? file.relativePath ?? file.name}>
                                             {file.name}
                                         </span>
-                                        <Badge className={`px-1.5 py-0 text-[10px] ${STATUS_COLORS[file.status] ?? STATUS_COLORS.pending}`} variant="secondary">
+                                        <Badge className={`px-1.5 py-0 text-xs ${STATUS_COLORS[file.status] ?? STATUS_COLORS.pending}`} variant="secondary">
                                             {file.status}
                                         </Badge>
                                     </div>

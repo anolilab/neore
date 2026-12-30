@@ -95,16 +95,16 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                 )}
                 <span className={`shrink-0 ${config.color}`}>{config.icon}</span>
                 <span className="min-w-0 flex-1 truncate text-xs">{formatExecutionTime(execution.startedAt ?? execution._creationTime, i18n.locale)}</span>
-                <Badge className="text-[10px]" variant={STATUS_BADGE_VARIANTS[execution.status] ?? "secondary"}>
+                <Badge className="text-xs" variant={STATUS_BADGE_VARIANTS[execution.status] ?? "secondary"}>
                     {i18n._(config.label)}
                 </Badge>
-                <span className="text-muted-foreground shrink-0 text-[10px]">{formatDuration(execution.startedAt, execution.completedAt)}</span>
+                <span className="text-muted-foreground shrink-0 text-xs">{formatDuration(execution.startedAt, execution.completedAt)}</span>
             </button>
 
             {expanded && (
                 <div className="border-border/50 border-t px-3 py-2">
                     {execution.error && (
-                        <div className="text-destructive mb-2 rounded-lg bg-red-500/10 p-2 text-xs" role="alert">
+                        <div className="text-destructive bg-destructive/10 mb-2 rounded-lg p-2 text-xs" role="alert">
                             {execution.error}
                         </div>
                     )}
@@ -131,7 +131,9 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                                         <span className="text-muted-foreground">{formatDuration(ne.startedAt, ne.completedAt)}</span>
                                         {ne.error && (
                                             <Tooltip>
-                                                <TooltipTrigger render={<WarningCircleIcon aria-hidden="true" className="size-3 shrink-0 text-red-500" />} />
+                                                <TooltipTrigger
+                                                    render={<WarningCircleIcon aria-hidden="true" className="text-destructive size-3 shrink-0" />}
+                                                />
                                                 <TooltipContent>
                                                     <p className="max-w-[200px] text-xs">{ne.error}</p>
                                                 </TooltipContent>
@@ -143,13 +145,13 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                         </div>
                     )}
                     {!nodeExecutions && expanded && (
-                        <div className="text-muted-foreground flex items-center gap-1.5 py-2 text-[11px]" role="status">
+                        <div className="text-muted-foreground flex items-center gap-1.5 py-2 text-xs" role="status">
                             <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                             <Trans>Loading node details...</Trans>
                         </div>
                     )}
                     {!(Array.isArray(nodeExecutions) && nodeExecutions.length > 0) && !(!nodeExecutions && expanded) && (
-                        <p className="text-muted-foreground py-1 text-[11px]">
+                        <p className="text-muted-foreground py-1 text-xs">
                             <Trans>No node execution data available.</Trans>
                         </p>
                     )}

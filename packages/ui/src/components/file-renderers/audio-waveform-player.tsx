@@ -118,7 +118,7 @@ const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, dur
             <div className="min-w-0 flex-1">
                 {filename && <div className="mb-1 truncate text-xs font-medium">{filename}</div>}
                 <div ref={containerRef} />
-                <div className="text-muted-foreground mt-1 flex justify-between text-[10px] tabular-nums">
+                <div className="text-muted-foreground mt-1 flex justify-between text-xs tabular-nums">
                     <span>{formatTime(currentTime)}</span>
                     <span>{duration > 0 ? formatTime(duration) : "--:--"}</span>
                 </div>

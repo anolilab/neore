@@ -277,7 +277,7 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
                                 render={
                                     <Button
                                         aria-label={getAriaLabel()}
-                                        className={cn(className, (isTemporary || nextChatTemporary) && "text-orange-500 hover:text-orange-600")}
+                                        className={cn(className, (isTemporary || nextChatTemporary) && "text-warning-foreground hover:text-warning-foreground")}
                                         size="icon"
                                         variant="ghost"
                                     >

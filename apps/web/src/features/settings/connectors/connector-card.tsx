@@ -214,7 +214,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                                         <ul aria-labelledby={scopesId} className="mt-1 flex flex-wrap gap-1">
                                             {scopes.map((scope) => (
                                                 <li key={scope}>
-                                                    <code className="bg-muted rounded px-1.5 py-0.5 text-[11px] break-all">
+                                                    <code className="bg-muted rounded px-1.5 py-0.5 text-xs break-all">
                                                         {scope.replace("https://www.googleapis.com/auth/", "")}
                                                     </code>
                                                 </li>

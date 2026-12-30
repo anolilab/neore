@@ -93,8 +93,8 @@ const ErrorContent: FC<{
         <div className="flex min-h-screen w-full items-center justify-center">
             <Card className="w-full max-w-lg">
                 <CardHeader className="text-center">
-                    <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-900">
-                        <WarningIcon className="h-8 w-8 text-red-600 dark:text-red-400" />
+                    <div className="bg-destructive/10 mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full">
+                        <WarningIcon className="text-destructive h-8 w-8" />
                     </div>
                     <CardTitle className="text-xl">{title}</CardTitle>
                     <CardDescription className="text-base">{userMessage}</CardDescription>

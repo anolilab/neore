@@ -169,7 +169,7 @@ const NodeConnectButton = ({ disabled, nodeId, selected = false, side }: NodeCon
                                 }
                             />
                             <PopoverContent align="center" className="w-auto p-2" side={side === "right" ? "right" : "left"} sideOffset={8}>
-                                <p className="text-muted-foreground mb-2 px-1 text-[10px] font-medium tracking-wide uppercase">
+                                <p className="text-muted-foreground mb-2 px-1 text-xs font-medium tracking-wide uppercase">
                                     {side === "right" ? <Trans>Add output node</Trans> : <Trans>Add input node</Trans>}
                                 </p>
                                 <div className="grid grid-cols-4 gap-1">
@@ -194,7 +194,7 @@ const NodeConnectButton = ({ disabled, nodeId, selected = false, side }: NodeCon
                                                 >
                                                     {Icon ? <Icon className="size-4" /> : <span className="text-xs font-bold">{label[0]}</span>}
                                                 </div>
-                                                <span className="text-muted-foreground text-[10px] leading-tight">{label}</span>
+                                                <span className="text-muted-foreground text-xs leading-tight">{label}</span>
                                             </button>
                                         );
                                     })}

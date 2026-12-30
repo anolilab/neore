@@ -42,12 +42,12 @@ export interface FlightData {
 }
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
-    active: { bg: "bg-green-100 dark:bg-green-900/40", text: "text-green-700 dark:text-green-300" },
-    cancelled: { bg: "bg-red-100 dark:bg-red-900/40", text: "text-red-700 dark:text-red-300" },
-    delayed: { bg: "bg-yellow-100 dark:bg-yellow-900/40", text: "text-yellow-700 dark:text-yellow-300" },
-    diverted: { bg: "bg-orange-100 dark:bg-orange-900/40", text: "text-orange-700 dark:text-orange-300" },
-    landed: { bg: "bg-green-100 dark:bg-green-900/40", text: "text-green-700 dark:text-green-300" },
-    scheduled: { bg: "bg-blue-100 dark:bg-blue-900/40", text: "text-blue-700 dark:text-blue-300" },
+    active: { bg: "bg-success/10", text: "text-success-foreground" },
+    cancelled: { bg: "bg-destructive/10", text: "text-destructive" },
+    delayed: { bg: "bg-warning/10", text: "text-warning-foreground" },
+    diverted: { bg: "bg-warning/10", text: "text-warning-foreground" },
+    landed: { bg: "bg-success/10", text: "text-success-foreground" },
+    scheduled: { bg: "bg-info/10", text: "text-info-foreground" },
 };
 
 /** Display labels for the flight statuses the tool reports; unknown statuses show as sent. */
@@ -83,8 +83,8 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
 
     if (!output.success || !output.flight) {
         return (
-            <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-red-50 p-4 dark:bg-red-950/20">
-                <p className="text-sm text-red-600 dark:text-red-400">{output.error ?? t`Failed to fetch flight data.`}</p>
+            <div className="border-destructive/30 bg-destructive/10 my-2 w-full max-w-sm overflow-hidden rounded-xl border p-4">
+                <p className="text-destructive text-sm">{output.error ?? t`Failed to fetch flight data.`}</p>
             </div>
         );
     }
@@ -92,17 +92,17 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
     const { flight } = output;
     const statusLower = flight.status.toLowerCase();
     const statusLabel = STATUS_LABELS[statusLower];
-    const statusStyle = STATUS_STYLES[statusLower] ?? { bg: "bg-gray-100 dark:bg-gray-800", text: "text-gray-600 dark:text-gray-300" };
+    const statusStyle = STATUS_STYLES[statusLower] ?? { bg: "bg-muted", text: "text-muted-foreground" };
 
     return (
         <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border">
             {/* Header */}
-            <div className="flex items-center justify-between bg-gradient-to-r from-blue-50 to-indigo-50 p-3 dark:from-blue-950/20 dark:to-indigo-950/20">
+            <div className="bg-muted/50 flex items-center justify-between p-3">
                 <div className="flex items-center gap-2">
-                    <AirplaneTiltIcon aria-hidden="true" className="size-4 text-blue-600 dark:text-blue-400" />
+                    <AirplaneTiltIcon aria-hidden="true" className="text-muted-foreground size-4" />
                     <span className="text-sm font-bold">{flight.flightNumber}</span>
                 </div>
-                <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize", statusStyle.bg, statusStyle.text)}>
+                <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold capitalize", statusStyle.bg, statusStyle.text)}>
                     {statusLabel ? i18n._(statusLabel) : flight.status}
                 </span>
             </div>
@@ -118,12 +118,12 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
                         <div className="flex items-center justify-between">
                             <div className="text-center">
                                 <div className="text-lg font-bold">{leg.departure.airport}</div>
-                                <div className="text-muted-foreground text-[10px]">{leg.departure.airportName ?? ""}</div>
+                                <div className="text-muted-foreground text-xs">{leg.departure.airportName ?? ""}</div>
                             </div>
                             <div className="flex flex-col items-center gap-0.5 px-3">
                                 <ArrowRightIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                 {leg.duration && (
-                                    <span className="text-muted-foreground flex items-center gap-0.5 text-[10px]">
+                                    <span className="text-muted-foreground flex items-center gap-0.5 text-xs">
                                         <ClockIcon aria-hidden="true" className="size-2.5" />
                                         {leg.duration}
                                     </span>
@@ -131,7 +131,7 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
                             </div>
                             <div className="text-center">
                                 <div className="text-lg font-bold">{leg.arrival.airport}</div>
-                                <div className="text-muted-foreground text-[10px]">{leg.arrival.airportName ?? ""}</div>
+                                <div className="text-muted-foreground text-xs">{leg.arrival.airportName ?? ""}</div>
                             </div>
                         </div>
 
@@ -158,7 +158,7 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
                         </div>
 
                         {/* Airline + Aircraft */}
-                        <div className="text-muted-foreground mt-1.5 flex items-center gap-3 text-[11px]">
+                        <div className="text-muted-foreground mt-1.5 flex items-center gap-3 text-xs">
                             {leg.airline.name && <span>{leg.airline.name}</span>}
                             {leg.aircraft?.name && <span>{leg.aircraft.name}</span>}
                             <span suppressHydrationWarning>{formatLegDate(flight.date, i18n.locale)}</span>

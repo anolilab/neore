@@ -183,6 +183,7 @@ const Composer = memo(
                             <textarea
                                 aria-label={t`Message input`}
                                 className={cn(
+                                    // repo-rule-disable-next-line pixel-text-size -- the message field; no token or shared class has this size
                                     "text-foreground placeholder:text-muted-foreground flex-1 resize-none bg-transparent text-[15px] focus:outline-none",
                                     "max-h-[200px] min-h-[56px] px-1 py-2 leading-6",
                                     "disabled:cursor-not-allowed disabled:opacity-50",

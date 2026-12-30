@@ -227,33 +227,31 @@ const ModelDetailPanel = memo<{ displayName: string; model: GatewayModel }>(({ d
             <div className="flex items-center gap-3 p-4 pb-3">
                 <ProviderIcon className="size-8 shrink-0" provider={model.provider || model.displayProvider || ""} providerIcon={creatorSlug} />
                 <div className="min-w-0">
-                    <p className="text-foreground truncate text-[13px] leading-snug font-semibold">{displayName}</p>
-                    <p className="text-muted-foreground text-[11px]">{developerDisplay}</p>
+                    <p className="text-foreground truncate text-sm leading-snug font-semibold">{displayName}</p>
+                    <p className="text-muted-foreground text-xs">{developerDisplay}</p>
                 </div>
             </div>
 
             {/* Description */}
             {model.desc ? (
                 <div className="border-border/40 border-t px-4 py-3">
-                    <p className="text-muted-foreground mb-1.5 font-mono text-[11px]">
+                    <p className="text-muted-foreground mb-1.5 font-mono text-xs">
                         <Trans>Description</Trans>
                     </p>
-                    <p className="text-muted-foreground text-[11.5px] leading-relaxed">
-                        {localizeModelDescription(model.desc, (descriptor) => i18n._(descriptor))}
-                    </p>
+                    <p className="text-muted-foreground text-xs leading-relaxed">{localizeModelDescription(model.desc, (descriptor) => i18n._(descriptor))}</p>
                 </div>
             ) : null}
 
             {/* Features */}
             {capabilities.length > 0 ? (
                 <div className="border-border/40 border-t px-4 py-3">
-                    <p className="text-muted-foreground mb-1.5 font-mono text-[11px]">
+                    <p className="text-muted-foreground mb-1.5 font-mono text-xs">
                         <Trans>Features</Trans>
                     </p>
                     <div className="flex flex-wrap gap-1">
                         {capabilities.map((cap) => (
                             <span
-                                className="surface-well text-muted-foreground inline-flex h-5 items-center rounded-md px-1.5 text-[10px] font-medium"
+                                className="surface-well text-muted-foreground inline-flex h-5 items-center rounded-md px-1.5 text-xs font-medium"
                                 key={cap.label}
                             >
                                 {displayCapability(cap.label)}
@@ -266,10 +264,10 @@ const ModelDetailPanel = memo<{ displayName: string; model: GatewayModel }>(({ d
             {/* Pricing — absent means unknown, not free */}
             {model.pricing ? (
                 <div className="border-border/40 border-t px-4 py-3">
-                    <p className="text-muted-foreground mb-1.5 font-mono text-[11px]">
+                    <p className="text-muted-foreground mb-1.5 font-mono text-xs">
                         <Trans>Price per 1M tokens</Trans>
                     </p>
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11.5px]">
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                         <dt className="text-muted-foreground">
                             <Trans>Input</Trans>
                         </dt>
@@ -296,16 +294,16 @@ const ModelDetailPanel = memo<{ displayName: string; model: GatewayModel }>(({ d
             <div className="border-border/40 border-t px-4 py-3">
                 <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                     <div>
-                        <p className="text-muted-foreground mb-0.5 font-mono text-[11px]">
+                        <p className="text-muted-foreground mb-0.5 font-mono text-xs">
                             <Trans>Provider</Trans>
                         </p>
-                        <p className="text-foreground text-[11.5px] font-medium">{providerDisplay}</p>
+                        <p className="text-foreground text-xs font-medium">{providerDisplay}</p>
                     </div>
                     <div>
-                        <p className="text-muted-foreground mb-0.5 font-mono text-[11px]">
+                        <p className="text-muted-foreground mb-0.5 font-mono text-xs">
                             <Trans>Developer</Trans>
                         </p>
-                        <p className="text-foreground text-[11.5px] font-medium">{developerDisplay}</p>
+                        <p className="text-foreground text-xs font-medium">{developerDisplay}</p>
                     </div>
                 </div>
             </div>
@@ -336,7 +334,7 @@ const ProviderSidebarButton = memo<{
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
             {icon}
         </span>
-        <span className={cn("truncate text-[12px]", isSelected ? "font-medium" : "font-normal")}>{label}</span>
+        <span className={cn("truncate text-xs", isSelected ? "font-medium" : "font-normal")}>{label}</span>
     </button>
 ));
 
@@ -373,28 +371,28 @@ const ModelItemContent = memo<{
             {/* Name + badges */}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="truncate text-[13px] leading-none font-medium">{label}</span>
+                    <span className="truncate text-sm leading-none font-medium">{label}</span>
                     {model.isPremium ? (
-                        <span className="shrink-0 rounded-[3px] bg-amber-500/15 px-1 py-0 text-[9px] font-semibold tracking-wide text-amber-800 uppercase dark:bg-amber-400/15 dark:text-amber-400">
+                        <span className="border-border text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-xs font-semibold tracking-wide uppercase">
                             <Trans>Pro</Trans>
                         </span>
                     ) : null}
                     {costMultiplier && model.pricing ? (
                         <span
-                            className="text-muted-foreground shrink-0 text-[10px] tabular-nums"
+                            className="text-muted-foreground shrink-0 text-xs tabular-nums"
                             title={t`${formatPricePerMillion(model.pricing.input_per_million)} input, ${formatPricePerMillion(model.pricing.output_per_million)} output per 1M tokens`}
                         >
                             {costMultiplier}
                         </span>
                     ) : null}
                     {model.isNew ? (
-                        <span className="shrink-0 rounded-[3px] bg-emerald-500/12 px-1 py-0 text-[9px] font-semibold tracking-wide text-emerald-800 uppercase dark:bg-emerald-400/15 dark:text-emerald-400">
+                        <span className="bg-muted text-foreground shrink-0 rounded-[3px] px-1 py-0 text-xs font-semibold tracking-wide uppercase">
                             <Trans>New</Trans>
                         </span>
                     ) : null}
                 </div>
                 {model.desc ? (
-                    <span className="text-muted-foreground truncate text-[11px] leading-none">
+                    <span className="text-muted-foreground truncate text-xs leading-none">
                         {localizeModelDescription(model.desc, (descriptor) => i18n._(descriptor))}
                     </span>
                 ) : null}
@@ -435,7 +433,7 @@ const ModelItemActions = memo<{
                 aria-label={isFavorite ? t`Remove from starred` : t`Add to starred`}
                 className={cn(
                     "rounded p-1 transition-all duration-100",
-                    isFavorite ? "text-amber-400 opacity-100" : "text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-amber-400",
+                    isFavorite ? "text-foreground opacity-100" : "text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground",
                 )}
                 onClick={() => onToggleFavorite(modelId, !isFavorite)}
                 tabIndex={-1}
@@ -1175,9 +1173,9 @@ const ModelPicker: FC<ModelPickerProps> = ({
                 </span>
                 <Command filter={() => true} items={filteredGroupedItems} onValueChange={setSearchQuery} value={searchQuery}>
                     {isAnonymous && (
-                        <div className="flex items-center gap-2.5 border-b bg-amber-50 px-3 py-2.5 dark:bg-amber-950/20">
-                            <LockIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                            <p className="text-[12px] leading-snug text-amber-700 dark:text-amber-300">
+                        <div className="bg-warning/10 flex items-center gap-2.5 border-b px-3 py-2.5">
+                            <LockIcon className="text-warning-foreground size-3.5 shrink-0" />
+                            <p className="text-warning-foreground text-xs leading-snug">
                                 {t`Guest accounts use free models only.`}{" "}
                                 {canSignUp ? (
                                     <a className="font-semibold underline underline-offset-2" href={signUpHref}>
@@ -1202,7 +1200,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                         <div className="flex">
                             <button
                                 className={cn(
-                                    "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[12.5px] font-medium transition-colors duration-150",
+                                    "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors duration-150",
                                     activeTab === "starred"
                                         ? "text-foreground border-foreground -mb-px"
                                         : "text-muted-foreground hover:text-foreground border-transparent",
@@ -1211,14 +1209,14 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 type="button"
                             >
                                 <StarIcon
-                                    className={cn("size-3", activeTab === "starred" ? "text-amber-400" : "opacity-50")}
+                                    className={cn("size-3", activeTab === "starred" ? "text-foreground" : "opacity-50")}
                                     weight={activeTab === "starred" ? "fill" : "regular"}
                                 />
                                 {t`Starred`}
                             </button>
                             <button
                                 className={cn(
-                                    "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[12.5px] font-medium transition-colors duration-150",
+                                    "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors duration-150",
                                     activeTab === "all"
                                         ? "text-foreground border-foreground -mb-px"
                                         : "text-muted-foreground hover:text-foreground border-transparent",
@@ -1237,7 +1235,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 <div className="surface-well flex items-center rounded-lg p-0.5">
                                     <button
                                         className={cn(
-                                            "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-[color,background-color,box-shadow] duration-150",
+                                            "rounded-md px-2.5 py-1 text-xs font-medium transition-[color,background-color,box-shadow] duration-150",
                                             selectionMode === "single"
                                                 ? "bg-surface-row-active surface-edge text-foreground"
                                                 : "text-muted-foreground hover:text-muted-foreground",
@@ -1249,7 +1247,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                     </button>
                                     <button
                                         className={cn(
-                                            "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-[color,background-color,box-shadow] duration-150",
+                                            "rounded-md px-2.5 py-1 text-xs font-medium transition-[color,background-color,box-shadow] duration-150",
                                             selectionMode === "parallel"
                                                 ? "bg-surface-row-active surface-edge text-foreground"
                                                 : "text-muted-foreground hover:text-muted-foreground",
@@ -1268,10 +1266,10 @@ const ModelPicker: FC<ModelPickerProps> = ({
                     <div className="flex items-center gap-1 border-t px-2 py-1.5">
                         {!hideModeFilter && (
                             <>
-                                <span className="text-muted-foreground mr-1 font-mono text-[11px]">{t`Type`}</span>
+                                <span className="text-muted-foreground mr-1 font-mono text-xs">{t`Type`}</span>
                                 <button
                                     className={cn(
-                                        "rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                        "rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                         modeFilter === null
                                             ? "bg-primary/10 text-primary-text"
                                             : "text-muted-foreground hover:text-foreground hover:bg-surface-row-hover",
@@ -1283,7 +1281,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 </button>
                                 <button
                                     className={cn(
-                                        "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                        "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                         modeFilter === "text"
                                             ? "bg-primary/10 text-primary-text"
                                             : "text-muted-foreground hover:text-foreground hover:bg-surface-row-hover",
@@ -1296,7 +1294,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 </button>
                                 <button
                                     className={cn(
-                                        "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                        "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                         modeFilter === "image"
                                             ? "bg-primary/10 text-primary-text"
                                             : "text-muted-foreground hover:text-foreground hover:bg-surface-row-hover",
@@ -1309,7 +1307,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 </button>
                                 <button
                                     className={cn(
-                                        "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                        "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                         modeFilter === "video"
                                             ? "bg-primary/10 text-primary-text"
                                             : "text-muted-foreground hover:text-foreground hover:bg-surface-row-hover",
@@ -1322,7 +1320,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 </button>
                                 <button
                                     className={cn(
-                                        "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                        "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                         modeFilter === "speech-to-text"
                                             ? "bg-primary/10 text-primary-text"
                                             : "text-muted-foreground hover:text-foreground hover:bg-surface-row-hover",
@@ -1337,7 +1335,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                         )}
                         <select
                             aria-label={t`Sort models`}
-                            className="text-muted-foreground hover:text-foreground focus-visible:outline-ring surface-well ml-auto rounded-lg px-1.5 py-1 text-[11px] font-medium focus-visible:outline-2"
+                            className="text-muted-foreground hover:text-foreground focus-visible:outline-ring surface-well ml-auto rounded-lg px-1.5 py-1 text-xs font-medium focus-visible:outline-2"
                             onChange={(event) => setSort(event.target.value as ModelSort)}
                             onKeyDown={(event) => event.stopPropagation()}
                             value={sort}
@@ -1389,7 +1387,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                         </div>
                                         <div>
                                             <p className="text-foreground/80 text-sm font-medium">{t`No starred models`}</p>
-                                            <p className="text-muted-foreground mt-1 text-[11.5px] leading-relaxed">
+                                            <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
                                                 {t`Click ★ on any model in All models to add it here.`}
                                             </p>
                                         </div>
@@ -1429,13 +1427,13 @@ const ModelPicker: FC<ModelPickerProps> = ({
                     {selectionMode === "parallel" ? (
                         <div className="border-border/40 flex items-center justify-between border-t px-3 py-2">
                             <div className="flex flex-col gap-0.5">
-                                <span className={cn("text-[11.5px]", isParallelMaxReached ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
+                                <span className={cn("text-xs", isParallelMaxReached ? "text-warning-foreground" : "text-muted-foreground")}>
                                     {isParallelMaxReached
                                         ? t`Maximum ${MAX_PARALLEL} models reached`
                                         : t`${parallelSelectedIds.size} of ${MAX_PARALLEL} selected`}
                                 </span>
                                 {anchorMode ? (
-                                    <span className="text-muted-foreground flex items-center gap-1 text-[10px]">
+                                    <span className="text-muted-foreground flex items-center gap-1 text-xs">
                                         <LockIcon className="size-2.5" />
                                         {t`Locked to ${getModelModeName(anchorMode)} models`}
                                     </span>
@@ -1443,7 +1441,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                             </div>
                             <button
                                 className={cn(
-                                    "rounded-md px-3 py-1 text-[12px] font-medium transition-colors duration-100",
+                                    "rounded-md px-3 py-1 text-xs font-medium transition-colors duration-100",
                                     parallelSelectedIds.size > 0
                                         ? "bg-primary text-primary-foreground hover:bg-primary/90"
                                         : "text-muted-foreground cursor-not-allowed",

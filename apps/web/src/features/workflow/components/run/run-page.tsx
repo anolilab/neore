@@ -90,7 +90,7 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
     if (isError && !run) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-3" role="alert">
-                <h1 className="text-[15px] font-semibold">
+                <h1 className="text-sm font-semibold">
                     <Trans>The run could not be loaded</Trans>
                 </h1>
                 <Button
@@ -109,7 +109,7 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
     if (!run) {
         return (
             <div className="flex h-full items-center justify-center">
-                <h1 className="text-[15px] font-semibold">
+                <h1 className="text-sm font-semibold">
                     <Trans>Run not found</Trans>
                 </h1>
             </div>
@@ -136,7 +136,7 @@ const RunPage = ({ runId, workflowId }: { runId: string; workflowId: string }) =
                 <Button aria-label={t`Back to the workflow`} render={<Link params={{ workflowId }} to="/workflow/$workflowId" />} size="icon" variant="ghost">
                     <ArrowLeftIcon aria-hidden="true" className="size-4" />
                 </Button>
-                <h1 className="text-[15px] font-semibold">
+                <h1 className="text-sm font-semibold">
                     <Trans>Workflow run</Trans>
                 </h1>
                 <span className="flex items-center gap-1.5 text-sm" role="status">

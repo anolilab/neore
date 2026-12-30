@@ -12,8 +12,8 @@ export interface ReviewDiffPart {
 }
 
 const LINE_STYLES = {
-    added: "bg-emerald-500/10 px-3 whitespace-pre-wrap break-words",
-    removed: "bg-red-500/10 px-3 whitespace-pre-wrap break-words line-through decoration-red-500/40",
+    added: "bg-success/10 px-3 whitespace-pre-wrap break-words",
+    removed: "bg-destructive/10 px-3 whitespace-pre-wrap break-words line-through decoration-destructive/40",
     same: "text-muted-foreground px-3 whitespace-pre-wrap break-words",
 } as const;
 

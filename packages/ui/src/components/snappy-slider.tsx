@@ -360,7 +360,7 @@ const SnappySlider = ({
                     {/* Zero marker */}
                     {sliderValues.includes(0) && (
                         <div className="absolute top-1/2 z-20 -translate-y-1/2" style={{ left: `${((0 - sliderMin) / (sliderMax - sliderMin)) * 100}%` }}>
-                            <div className="h-3 w-[var(--mark-slider-marker-width)] -translate-x-[calc(var(--mark-slider-marker-width)/2)] bg-red-600" />
+                            <div className="bg-foreground h-3 w-[var(--mark-slider-marker-width)] -translate-x-[calc(var(--mark-slider-marker-width)/2)]" />
                         </div>
                     )}
 

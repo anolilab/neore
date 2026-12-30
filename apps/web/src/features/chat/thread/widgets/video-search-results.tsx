@@ -1,7 +1,6 @@
 "use client";
 
 import { Plural, Trans } from "@lingui/react/macro";
-import cn from "@neore/ui/utils/cn";
 import { ArrowSquareOutIcon, PlayIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
@@ -30,11 +29,8 @@ const extractDomain = (url: string): string => {
     }
 };
 
-const PLATFORM_COLORS: Record<string, string> = {
-    dailymotion: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300",
-    vimeo: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
-    youtube: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
-};
+/** The platforms whose name the row says. */
+const PLATFORMS = new Set(["dailymotion", "vimeo", "youtube"]);
 
 const MAX_VISIBLE = 4;
 
@@ -57,18 +53,17 @@ const VideoSearchResults: FC<VideoSearchResultsProps> = ({ output }) => {
             <div className="divide-y">
                 {visibleResults.map((result) => {
                     const domain = extractDomain(result.url);
-                    const platformStyle = result.platform ? PLATFORM_COLORS[result.platform] : undefined;
 
                     return (
                         <a
-                            className="group flex gap-3 p-2.5 transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                            className="group hover:bg-muted/50 flex gap-3 p-2.5 transition-colors"
                             href={result.url}
                             key={result.url}
                             rel="noopener noreferrer"
                             target="_blank"
                         >
                             {/* Thumbnail */}
-                            <div className="relative size-20 shrink-0 overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800">
+                            <div className="bg-muted relative size-20 shrink-0 overflow-hidden rounded-md">
                                 {result.thumbnailUrl ? (
                                     <img
                                         alt=""
@@ -96,10 +91,12 @@ const VideoSearchResults: FC<VideoSearchResultsProps> = ({ output }) => {
                                 </h4>
                                 {result.description && <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">{result.description}</p>}
                                 <div className="mt-1 flex items-center gap-2">
-                                    {result.platform && platformStyle && (
-                                        <span className={cn("rounded px-1 py-0.5 text-[10px] font-medium capitalize", platformStyle)}>{result.platform}</span>
+                                    {result.platform && PLATFORMS.has(result.platform) && (
+                                        <span className="bg-muted text-muted-foreground rounded px-1 py-0.5 text-xs font-medium capitalize">
+                                            {result.platform}
+                                        </span>
                                     )}
-                                    <span className="text-muted-foreground text-[10px]">{domain}</span>
+                                    <span className="text-muted-foreground text-xs">{domain}</span>
                                 </div>
                             </div>
                         </a>

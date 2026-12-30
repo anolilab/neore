@@ -157,7 +157,7 @@ const ProviderSidebarButton = memo<{
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
             {icon}
         </span>
-        <span className={cn("truncate text-[12px]", isSelected ? "font-medium" : "font-normal")}>{label}</span>
+        <span className={cn("truncate text-xs", isSelected ? "font-medium" : "font-normal")}>{label}</span>
     </button>
 ));
 
@@ -194,14 +194,14 @@ const ModelItemContent = memo<{
             {/* Name + badges */}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="truncate text-[13px] leading-none font-medium">{stripProviderPrefix(model.name ?? model.id)}</span>
+                    <span className="truncate text-sm leading-none font-medium">{stripProviderPrefix(model.name ?? model.id)}</span>
                     {requiresPaidPlan(model) ? (
-                        <span className="border-attention text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-[9px] font-semibold tracking-wide uppercase">
+                        <span className="border-border text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-xs font-semibold tracking-wide uppercase">
                             {t`Pro`}
                         </span>
                     ) : null}
                     {(model as any).isNew ? (
-                        <span className="border-success text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-[9px] font-semibold tracking-wide uppercase">
+                        <span className="bg-muted text-foreground shrink-0 rounded-[3px] border border-transparent px-1 py-0 text-xs font-semibold tracking-wide uppercase">
                             {t`New`}
                         </span>
                     ) : null}
@@ -210,7 +210,7 @@ const ModelItemContent = memo<{
                     <div className="mt-0.5 flex flex-wrap gap-1">
                         {capabilities.slice(0, 3).map((cap) => (
                             <span
-                                className="border-border/40 text-muted-foreground bg-muted/50 inline-flex h-4 items-center rounded px-1 text-[9px] font-medium"
+                                className="border-border/40 text-muted-foreground bg-muted/50 inline-flex h-4 items-center rounded px-1 text-xs font-medium"
                                 key={cap.id}
                             >
                                 {i18n._(cap.label)}
@@ -402,7 +402,7 @@ const ModelGroupRenderer = memo<{
     }) => (
         <CommandGroup items={group.items}>
             {showGroupLabel ? (
-                <CommandGroupLabel className="text-muted-foreground px-3 pt-3 pb-0.5 text-[10px] font-semibold tracking-widest uppercase">
+                <CommandGroupLabel className="text-muted-foreground px-3 pt-3 pb-0.5 text-xs font-semibold tracking-widest uppercase">
                     {group.value}
                 </CommandGroupLabel>
             ) : null}
@@ -661,7 +661,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 {isAnonymous ? (
                     <div className="bg-attention/10 flex items-center gap-2.5 border-b px-3 py-2.5" role="status">
                         <LockIcon aria-hidden="true" className="text-attention size-3.5 shrink-0" />
-                        <p className="text-attention text-[12px] leading-snug">{t`Guest accounts use free models only. Sign up to unlock all models.`}</p>
+                        <p className="text-attention text-xs leading-snug">{t`Guest accounts use free models only. Sign up to unlock all models.`}</p>
                     </div>
                 ) : null}
 
@@ -674,7 +674,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             <button
                                 aria-selected={activeTab === "starred"}
                                 className={cn(
-                                    "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[12.5px] font-medium transition-colors duration-150",
+                                    "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors duration-150",
                                     activeTab === "starred"
                                         ? "text-foreground border-foreground -mb-px"
                                         : "text-muted-foreground hover:text-foreground border-transparent",
@@ -694,7 +694,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                         <button
                             aria-selected={activeTab === "all"}
                             className={cn(
-                                "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[12.5px] font-medium transition-colors duration-150",
+                                "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors duration-150",
                                 activeTab === "all"
                                     ? "text-foreground border-foreground -mb-px"
                                     : "text-muted-foreground hover:text-foreground border-transparent",
@@ -715,7 +715,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                                 <button
                                     aria-pressed={selectionMode === "single"}
                                     className={cn(
-                                        "rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium transition-all duration-150",
+                                        "rounded-[5px] px-2.5 py-1 text-xs font-medium transition-all duration-150",
                                         selectionMode === "single"
                                             ? "bg-background text-foreground shadow-sm"
                                             : "text-muted-foreground hover:text-muted-foreground",
@@ -728,7 +728,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                                 <button
                                     aria-pressed={selectionMode === "parallel"}
                                     className={cn(
-                                        "rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium transition-all duration-150",
+                                        "rounded-[5px] px-2.5 py-1 text-xs font-medium transition-all duration-150",
                                         selectionMode === "parallel"
                                             ? "bg-background text-foreground shadow-sm"
                                             : "text-muted-foreground hover:text-muted-foreground",
@@ -746,13 +746,13 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 {/* Mode filter row */}
                 {hideModeFilter ? null : (
                     <div aria-label={t`Filter by mode`} className="flex items-center gap-1 border-t px-2 py-1.5" role="group">
-                        <span className="text-muted-foreground mr-1 text-[10px] font-medium tracking-wider uppercase" id="mode-filter-label">
+                        <span className="text-muted-foreground mr-1 text-xs font-medium tracking-wider uppercase" id="mode-filter-label">
                             {t`Type`}
                         </span>
                         <button
                             aria-pressed={modeFilter === null}
                             className={cn(
-                                "rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                "rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                 modeFilter === null ? "bg-primary/10 text-primary-text" : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
                             )}
                             onClick={() => setModeFilter(null)}
@@ -763,7 +763,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                         <button
                             aria-pressed={modeFilter === "text"}
                             className={cn(
-                                "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                 modeFilter === "text" ? "bg-primary/10 text-primary-text" : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
                             )}
                             onClick={() => setModeFilter("text")}
@@ -775,7 +775,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                         <button
                             aria-pressed={modeFilter === "image"}
                             className={cn(
-                                "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                 modeFilter === "image" ? "bg-primary/10 text-primary-text" : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
                             )}
                             onClick={() => setModeFilter("image")}
@@ -787,7 +787,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                         <button
                             aria-pressed={modeFilter === "video"}
                             className={cn(
-                                "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                 modeFilter === "video" ? "bg-primary/10 text-primary-text" : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
                             )}
                             onClick={() => setModeFilter("video")}
@@ -799,7 +799,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                         <button
                             aria-pressed={modeFilter === "speech-to-text"}
                             className={cn(
-                                "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-150",
+                                "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-all duration-150",
                                 modeFilter === "speech-to-text"
                                     ? "bg-primary/10 text-primary-text"
                                     : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
@@ -846,7 +846,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                                     </div>
                                     <div>
                                         <p className="text-foreground/80 text-sm font-medium">{t`No starred models`}</p>
-                                        <p className="text-muted-foreground mt-1 text-[11.5px] leading-relaxed">
+                                        <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
                                             {t`Click the star on any model in All models to add it here.`}
                                         </p>
                                     </div>
@@ -881,15 +881,11 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 {isShowParallelFooter ? (
                     <div className="border-border/40 flex items-center justify-between border-t px-3 py-2">
                         <div className="flex flex-col gap-0.5">
-                            <span
-                                aria-live="polite"
-                                className={cn("text-[11.5px]", isParallelMaxReached ? "text-attention" : "text-muted-foreground")}
-                                role="status"
-                            >
+                            <span aria-live="polite" className={cn("text-xs", isParallelMaxReached ? "text-attention" : "text-muted-foreground")} role="status">
                                 {isParallelMaxReached ? t`Maximum ${MAX_PARALLEL} models reached` : t`${selectedCount} of ${MAX_PARALLEL} selected`}
                             </span>
                             {anchorMode ? (
-                                <span className="text-muted-foreground flex items-center gap-1 text-[10px]">
+                                <span className="text-muted-foreground flex items-center gap-1 text-xs">
                                     <LockIcon aria-hidden="true" className="size-2.5" />
                                     {t`Locked to ${anchorModeName} models`}
                                 </span>
@@ -898,7 +894,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                         <button
                             aria-disabled={parallelSelectedIds.size === 0}
                             className={cn(
-                                "rounded-md px-3 py-1 text-[12px] font-medium transition-colors duration-100",
+                                "rounded-md px-3 py-1 text-xs font-medium transition-colors duration-100",
                                 parallelSelectedIds.size > 0
                                     ? "bg-primary text-primary-foreground hover:bg-primary/90"
                                     : "text-muted-foreground cursor-not-allowed",

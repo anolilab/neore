@@ -530,7 +530,7 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                                 buttonVariants({ size: "icon", variant: isListening ? "default" : "ghost" }),
                                 compact ? "my-1.5 size-[30px]" : "size-9 rounded-full max-sm:size-11",
                                 isBlocked && "cursor-not-allowed opacity-50",
-                                status === "listening" && "animate-pulse bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700",
+                                status === "listening" && "bg-destructive text-background hover:bg-destructive/90 animate-pulse",
                             )}
                             // A live microphone stays in view with its Stop (`composer-fold.tsx`).
                             data-keeps-open={status === "idle" ? undefined : true}

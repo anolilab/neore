@@ -132,7 +132,7 @@ const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false, unavailab
                                 "gap-1.5 rounded-full",
                                 !isActive && "size-9 max-sm:size-11",
                                 isUnavailable && "cursor-default opacity-50",
-                                indicator === "listening" && "bg-red-500 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700",
+                                indicator === "listening" && "bg-destructive text-background hover:bg-destructive/90",
                             )}
                             data-keeps-open={isActive || undefined}
                             data-state={indicator}

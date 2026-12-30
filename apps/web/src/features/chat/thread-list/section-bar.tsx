@@ -126,7 +126,7 @@ const SectionBar: FC = () => {
                                         aria-label={count === undefined ? label : t`${label}, ${count}`}
                                         aria-pressed={isPressed}
                                         className={cn(
-                                            "@container/section text-muted-foreground hover:text-foreground focus-visible:ring-ring any-pointer-coarse:min-h-11 flex h-[30px] min-w-0 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-medium tabular-nums focus-visible:ring-2 focus-visible:outline-none",
+                                            "@container/section text-muted-foreground hover:text-foreground focus-visible:ring-ring any-pointer-coarse:min-h-11 flex h-[30px] min-w-0 items-center justify-center gap-1.5 rounded-lg text-xs font-medium tabular-nums focus-visible:ring-2 focus-visible:outline-none",
                                             isPressed ? "bg-surface-row-active surface-hairline text-foreground flex-[2_1_0%] px-1.5" : "flex-1",
                                         )}
                                         onClick={(event) => handleClick(key, event)}

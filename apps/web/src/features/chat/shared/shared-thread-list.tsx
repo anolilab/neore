@@ -99,7 +99,7 @@ const GoneRow: FC<{ onFocused: () => void; row: SharedThreadRow; shouldFocus: bo
     return (
         <li
             {...{ [SHARED_ROW_ATTRIBUTE]: threadId, [SHARED_GONE_ATTRIBUTE]: "" }}
-            className="text-muted-foreground flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+            className="text-muted-foreground flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:outline-none"
             ref={reference}
             tabIndex={-1}
         >
@@ -152,7 +152,7 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
                     <AvatarFallback name={row.owner.name || row.ownerId} />
                 </Avatar>
                 <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-[13px] font-medium">{title}</span>
+                    <span className="truncate text-sm font-medium">{title}</span>
                     <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
                         <SourceIcon aria-hidden={false} aria-label={source} className="size-3 shrink-0" role="img" />
                         <span className="truncate">{row.owner.name}</span>

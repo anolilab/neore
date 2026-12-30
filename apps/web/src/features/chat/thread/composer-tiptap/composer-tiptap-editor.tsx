@@ -1065,7 +1065,7 @@ const ComposerTiptapEditor = ({
                 <EditorContent
                     className={clsx(
                         "[&_.tiptap]:min-h-10 [&_.tiptap]:w-full [&_.tiptap]:border-none [&_.tiptap]:bg-transparent [&_.tiptap]:py-2.5 [&_.tiptap]:text-base [&_.tiptap]:outline-none",
-                        "[&_.tiptap]:text-gray-900 dark:[&_.tiptap]:text-gray-100",
+                        "[&_.tiptap]:text-foreground",
                         "[&_.tiptap_p]:m-0",
                         // Vim normal mode: a block cursor on the character the next command acts on, instead of the caret.
                         "[&_.vim-cursor]:bg-primary/50 [&_.tiptap.vim-normal]:caret-transparent",
@@ -1078,7 +1078,7 @@ const ComposerTiptapEditor = ({
             </div>
 
             {isVimEnabled && (
-                <span aria-live="polite" className="text-muted-foreground pointer-events-none absolute right-1 bottom-0 font-mono text-[10px]" role="status">
+                <span aria-live="polite" className="text-muted-foreground pointer-events-none absolute right-1 bottom-0 font-mono text-xs" role="status">
                     {vimMode === "normal" ? t`-- NORMAL --` : t`-- INSERT --`}
                 </span>
             )}

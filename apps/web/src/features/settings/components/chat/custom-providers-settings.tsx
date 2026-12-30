@@ -739,7 +739,7 @@ const CustomProvidersSettings: FC = () => {
 
                         <div aria-live="polite" role="status">
                             {probeState.status === "ok" && (
-                                <p className="flex items-center gap-2 text-xs text-green-700 dark:text-green-400">
+                                <p className="text-success-foreground flex items-center gap-2 text-xs">
                                     <CheckCircleIcon aria-hidden="true" className="size-3.5" />
                                     {t`Connected — ${probeState.modelCount} models listed (${probeState.latencyMs}ms)`}
                                 </p>

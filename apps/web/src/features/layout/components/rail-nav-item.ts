@@ -15,4 +15,4 @@ export const RAIL_CONTROL = "size-8 rounded-lg any-pointer-coarse:size-11";
 export const RAIL_ICON = "size-4.5 shrink-0";
 
 /** The name under a page icon: one line, at least 11px, cut with an ellipsis when it is too long (the tooltip holds the full name). */
-export const RAIL_NAV_NAME = "w-full truncate px-0.5 text-center text-[11px] leading-[13px] font-medium not-rail-names:sr-only";
+export const RAIL_NAV_NAME = "w-full truncate px-0.5 text-center text-xs leading-[13px] font-medium not-rail-names:sr-only";

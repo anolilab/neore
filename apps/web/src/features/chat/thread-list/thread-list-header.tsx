@@ -12,7 +12,7 @@ import { useAuthActiveOrganization, useAuthOrganizationList } from "@/features/a
 import SheetSearch from "./sheet-search";
 
 const SWITCHER_CLASS =
-    "text-foreground hover:bg-surface-row-hover data-[active]:bg-surface-row-hover h-8 w-full justify-start gap-2 rounded-lg px-2 text-[13px] font-medium";
+    "text-foreground hover:bg-surface-row-hover data-[active]:bg-surface-row-hover h-8 w-full justify-start gap-2 rounded-lg px-2 text-sm font-medium";
 
 /**
  * The top of the thread sidebar: the organization and team switchers, for those who have more than one.

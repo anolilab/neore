@@ -96,7 +96,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
                         ))}
                     </ul>
                     {!composed.ok && composed.reason === "too_long" && (
-                        <p className="text-xs text-amber-700 dark:text-amber-300" role="alert">
+                        <p className="text-warning-foreground text-xs" role="alert">
                             <Trans>These comments are too long to send as one message. Remove or shorten some.</Trans>
                         </p>
                     )}

@@ -446,7 +446,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                         <ul aria-label={t`Also viewing`} className="flex -space-x-1">
                             {presence.others.map((other, index) => (
                                 <li
-                                    className="ring-background flex size-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2"
+                                    className="ring-background flex size-6 items-center justify-center rounded-full text-xs font-semibold text-white ring-2"
                                     key={`${other.userName}-${String(index)}`}
                                     style={{ backgroundColor: other.userColor }}
                                     title={other.userName}
@@ -467,7 +467,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                             size="icon-sm"
                             variant="ghost"
                         >
-                            <StarIcon aria-hidden="true" className={cn(page.isFavorite && "text-amber-500")} weight={page.isFavorite ? "fill" : "regular"} />
+                            <StarIcon aria-hidden="true" className={cn(page.isFavorite && "text-foreground")} weight={page.isFavorite ? "fill" : "regular"} />
                         </Button>
                         {canComment && (
                             <Button onClick={handleStartComment} size="sm" variant="ghost">

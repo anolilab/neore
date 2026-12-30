@@ -110,7 +110,7 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
                     <DropdownMenu>
                         <DropdownMenuTrigger
                             aria-label={t`Choose prompt improvement style`}
-                            className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring -ms-1 flex items-center rounded p-1 text-[10px] focus-visible:ring-1 focus-visible:outline-none"
+                            className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring -ms-1 flex items-center rounded p-1 text-xs focus-visible:ring-1 focus-visible:outline-none"
                             disabled={isImproving}
                             type="button"
                         >

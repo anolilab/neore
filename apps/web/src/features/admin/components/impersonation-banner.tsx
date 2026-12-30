@@ -48,21 +48,15 @@ const ImpersonationBanner = () => {
     };
 
     return (
-        <div className="bg-amber-500 px-4 py-2 text-sm text-amber-950">
+        <div className="border-warning/30 bg-warning/10 text-foreground border-b px-4 py-2 text-sm">
             <div className="container mx-auto flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <WarningIcon className="size-4" />
+                    <WarningIcon className="text-warning-foreground size-4" />
                     <span className="font-medium">{t`You are currently impersonating a user`}</span>
-                    <span className="text-amber-800">{t`All actions are being logged.`}</span>
+                    <span className="text-muted-foreground">{t`All actions are being logged.`}</span>
                 </div>
 
-                <Button
-                    className="h-7 bg-amber-600 px-3 text-xs text-amber-50 hover:bg-amber-700"
-                    disabled={isStoppingImpersonation}
-                    onClick={handleStopImpersonating}
-                    size="sm"
-                    variant="secondary"
-                >
+                <Button className="h-7 px-3 text-xs" disabled={isStoppingImpersonation} onClick={handleStopImpersonating} size="sm" variant="outline">
                     {isStoppingImpersonation ? <CircleNotchIcon className="mr-1 size-3 animate-spin" /> : <XIcon className="mr-1 size-3" />}
                     {t`Stop Impersonating`}
                 </Button>

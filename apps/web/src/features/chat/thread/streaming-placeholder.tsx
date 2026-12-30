@@ -577,8 +577,8 @@ const StreamingMetricsBar: FC<StreamingMetricsBarProps> = ({ firstTokenTimeRef, 
 
     if (isReconnecting) {
         return (
-            <div aria-live="polite" className="mt-1 flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400" role="status">
-                <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-amber-500" />
+            <div aria-live="polite" className="text-warning-foreground mt-1 flex items-center gap-2 text-xs" role="status">
+                <span aria-hidden="true" className="bg-warning size-2 animate-pulse rounded-full" />
                 <span>{t`Reconnecting…`}</span>
             </div>
         );
@@ -839,7 +839,7 @@ export const ThinkingPlaceholder: FC<ThinkingPlaceholderProps> = memo(({ classNa
                 <Trans>Assistant Reply:</Trans>{" "}
             </span>
             <MessageContentWrapper className="message-text text-foreground col-span-2 col-start-2 row-start-1 text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading) wrap-break-word dark:text-white">
-                <span className="animate-pulse text-gray-400">
+                <span className="text-muted-foreground animate-pulse">
                     <Trans>Thinking...</Trans>
                 </span>
             </MessageContentWrapper>

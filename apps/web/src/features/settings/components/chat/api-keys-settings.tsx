@@ -402,7 +402,7 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                     {name}
                     {isSet && (
                         <Badge className="gap-1 text-xs" variant="secondary">
-                            <CheckCircleIcon aria-hidden="true" className="h-3 w-3 text-green-500" />
+                            <CheckCircleIcon aria-hidden="true" className="text-success-foreground h-3 w-3" />
                             {t`Configured`}
                         </Badge>
                     )}

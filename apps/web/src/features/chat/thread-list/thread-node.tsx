@@ -1007,7 +1007,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <Tooltip>
                     <TooltipTrigger
                         render={
-                            <span className="text-foreground flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-[13.5px]">
+                            <span className="text-foreground flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-sm">
                                 {isStreaming && <ThreadStatusIcon status="running" threadId={node.threadId} />}
                                 {needsYou !== undefined && <ThreadStatusIcon status={needsYou} threadId={node.threadId} />}
                                 {isFailed && <ThreadStatusIcon status="error" threadId={node.threadId} />}
@@ -1116,7 +1116,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     )}
                     {hasTags && node.tags && <ThreadTagChips tags={node.tags} />}
                     {hasCategory && (
-                        <Badge className="h-4 px-1.5 text-[10px] capitalize" variant="secondary">
+                        <Badge className="h-4 px-1.5 text-xs capitalize" variant="secondary">
                             {categoryLabel ? i18n._(categoryLabel) : node.category}
                         </Badge>
                     )}
@@ -1150,7 +1150,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                         <span
                                             aria-label={t`Messages from ${sourceName}`}
                                             className={cn(
-                                                "flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium",
+                                                "flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs leading-none font-medium",
                                                 MESSENGER_BADGES[node.source]?.className ?? "bg-muted text-muted-foreground",
                                             )}
                                             role="img"

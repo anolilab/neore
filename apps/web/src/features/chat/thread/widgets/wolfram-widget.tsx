@@ -30,8 +30,8 @@ const WolframWidget: FC<WolframWidgetProps> = ({ output }) => {
 
     if (!output.success || (!output.shortAnswer && output.pods.length === 0)) {
         return (
-            <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-red-50 p-4 dark:bg-red-950/20">
-                <p className="text-sm text-red-600 dark:text-red-400">{suggestion ? t`Did you mean: ${suggestion}?` : t`No results found.`}</p>
+            <div className="border-destructive/30 bg-destructive/10 my-2 w-full max-w-sm overflow-hidden rounded-xl border p-4">
+                <p className="text-destructive text-sm">{suggestion ? t`Did you mean: ${suggestion}?` : t`No results found.`}</p>
             </div>
         );
     }
@@ -42,10 +42,10 @@ const WolframWidget: FC<WolframWidgetProps> = ({ output }) => {
     const hasMore = otherPods.length > MAX_PODS;
 
     return (
-        <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-gradient-to-br from-orange-50/50 to-amber-50/50 dark:from-orange-950/10 dark:to-amber-950/10">
+        <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border">
             {/* Header */}
             <div className="flex items-center gap-2 p-3 pb-2">
-                <CalculatorIcon aria-hidden="true" className="size-4 text-orange-600 dark:text-orange-400" />
+                <CalculatorIcon aria-hidden="true" className="text-muted-foreground size-4" />
                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{output.query}</span>
             </div>
 
@@ -64,7 +64,7 @@ const WolframWidget: FC<WolframWidgetProps> = ({ output }) => {
                 <div className="divide-y border-t">
                     {visiblePods.map((pod) => (
                         <div className="px-3 py-2" key={pod.title}>
-                            <div className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">{pod.title}</div>
+                            <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{pod.title}</div>
                             <div className="mt-0.5 text-xs whitespace-pre-wrap">{pod.text}</div>
                         </div>
                     ))}

@@ -16,7 +16,7 @@ const GatewayLayoutPage = () => {
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-[15px] font-semibold">
+                <h2 className="text-sm font-semibold">
                     <Trans>LLM Gateway</Trans>
                 </h2>
                 <p className="text-muted-foreground mt-1 text-sm">

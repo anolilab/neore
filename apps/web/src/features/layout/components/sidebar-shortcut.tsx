@@ -402,7 +402,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                                 <SparkleIcon className="size-3.5 shrink-0 opacity-70" />
                                 <span className="flex-1 text-left">{t`What's New`}</span>
                                 {unreadCount > 0 && (
-                                    <span className="bg-destructive text-destructive-foreground flex size-4 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums">
+                                    <span className="bg-destructive text-destructive-foreground flex size-4 items-center justify-center rounded-full text-xs font-semibold tabular-nums">
                                         {unreadCount > 9 ? "9+" : unreadCount}
                                     </span>
                                 )}
@@ -419,7 +419,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                             >
                                 <KeyboardIcon className="size-3.5 shrink-0 opacity-70" />
                                 <span className="flex-1 text-left">{t`Keyboard shortcuts`}</span>
-                                <kbd className="surface-edge rounded px-1.5 py-px font-mono text-[10px] font-medium">?</kbd>
+                                <kbd className="surface-edge rounded px-1.5 py-px font-mono text-xs font-medium">?</kbd>
                             </button>
                         </HoverCardContent>
                     </HoverCard>

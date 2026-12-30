@@ -86,7 +86,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                 <p className="font-medium">
                     <Plural one="# file changed" other="# files changed" value={files.length} />{" "}
                     <span dir="ltr">
-                        <span className="text-green-700 dark:text-green-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span>
+                        <span className="text-success-foreground">+{added}</span> <span className="text-destructive">−{removed}</span>
                     </span>
                 </p>
                 {typeof patch === "string" && (
@@ -111,8 +111,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                             <ReviewPath path={file.path} />
                             <span className="flex shrink-0 items-center gap-2 font-mono">
                                 <span dir="ltr">
-                                    <span className="text-green-700 dark:text-green-400">+{file.added}</span>{" "}
-                                    <span className="text-red-700 dark:text-red-400">−{file.removed}</span>
+                                    <span className="text-success-foreground">+{file.added}</span> <span className="text-destructive">−{file.removed}</span>
                                 </span>
                                 {commentable && (
                                     <Button

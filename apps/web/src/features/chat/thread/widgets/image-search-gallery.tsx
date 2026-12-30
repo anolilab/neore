@@ -55,7 +55,7 @@ const ImageSearchGallery: FC<ImageSearchGalleryProps> = ({ output }) => {
 
                     return (
                         <a
-                            className="group relative aspect-square overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800"
+                            className="group bg-muted relative aspect-square overflow-hidden rounded-md"
                             href={linkUrl}
                             key={result.url}
                             rel="noopener noreferrer"
@@ -72,8 +72,8 @@ const ImageSearchGallery: FC<ImageSearchGalleryProps> = ({ output }) => {
                                 src={result.url}
                             />
                             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100">
-                                <p className="line-clamp-1 text-[10px] font-medium text-white">{result.title}</p>
-                                {domain && <p className="text-[9px] text-white/70">{domain}</p>}
+                                <p className="line-clamp-1 text-xs font-medium text-white">{result.title}</p>
+                                {domain && <p className="text-xs text-white/70">{domain}</p>}
                             </div>
                         </a>
                     );

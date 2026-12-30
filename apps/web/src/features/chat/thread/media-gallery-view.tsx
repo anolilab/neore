@@ -516,14 +516,14 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             {showPending && (
                 <div className="space-y-1" ref={pendingRef}>
                     <div className="grid gap-1" style={{ gridTemplateColumns: "240px 1fr" }}>
-                        <div className="flex min-h-[260px] flex-col gap-2 rounded-lg border border-black/[0.08] bg-zinc-100 p-4 dark:border-white/[0.05] dark:bg-[#161616]">
+                        <div className="border-border bg-muted/50 flex min-h-[260px] flex-col gap-2 rounded-lg border p-4">
                             {pendingPrompt && <p className="line-clamp-6 text-sm break-words">{pendingPrompt}</p>}
                             {pendingModelName && <p className="text-muted-foreground mt-auto truncate text-xs">{pendingModelName}</p>}
                         </div>
                         <div className="grid grid-cols-2 gap-1">
                             {pendingCells.map((i) => (
                                 <div
-                                    className="aspect-[4/3] animate-pulse rounded-lg bg-zinc-200 dark:bg-white/[0.04]"
+                                    className="bg-muted aspect-[4/3] animate-pulse rounded-lg"
                                     data-testid="pending-cell"
                                     key={i}
                                     style={{ animationDelay: `${i * 80}ms` }}
@@ -581,10 +581,9 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                 // Empty state - only show when not generating
                 <div className="flex flex-1 flex-col items-center justify-center">
                     <div className="relative flex flex-col items-center py-24">
-                        <div className="absolute -inset-16 rounded-full bg-zinc-100 blur-3xl dark:bg-white/[0.02]" />
-                        <Icon className="relative size-14 text-zinc-300 dark:text-white/10" />
-                        <p className="relative mt-6 text-base font-light text-zinc-400 dark:text-white/25">{emptyTitle}</p>
-                        <p className="relative mt-2 max-w-xs text-center text-sm text-zinc-300 dark:text-white/15">{emptyDescription}</p>
+                        <Icon className="text-muted-foreground relative size-14" />
+                        <p className="text-muted-foreground relative mt-6 text-base font-light">{emptyTitle}</p>
+                        <p className="text-muted-foreground relative mt-2 max-w-xs text-center text-sm">{emptyDescription}</p>
                     </div>
                 </div>
             )}

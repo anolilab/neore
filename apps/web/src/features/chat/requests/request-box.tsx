@@ -113,7 +113,7 @@ export const RequestBox: FC<RequestBoxProps> = ({ children, className, text, ...
                 <div ref={contentRef}>{children}</div>
             </div>
             {isCut && (
-                <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" id={noteId}>
+                <p className="text-warning-foreground mt-1 text-xs" id={noteId}>
                     {lines > 1
                         ? // eslint-disable-next-line no-restricted-syntax -- the macro compiles this to a message, not a string conversion
                           t`${plural(lines, { one: "# line. Scroll to read all of it.", other: "# lines. Scroll to read all of it." })}`

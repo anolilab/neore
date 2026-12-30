@@ -31,7 +31,7 @@ const ThreadTagChips: FC<ThreadTagChipsProperties> = ({ className, tags }) => {
             {visible.map((tag) => (
                 <span
                     aria-hidden="true"
-                    className={cn("max-w-20 truncate rounded px-1.5 py-0.5 text-[10px] leading-none font-medium", THREAD_TAG_CHIP_CLASSES[tag.color])}
+                    className={cn("max-w-20 truncate rounded px-1.5 py-0.5 text-xs leading-none font-medium", THREAD_TAG_CHIP_CLASSES[tag.color])}
                     key={tag._id}
                     title={tag.name}
                 >
@@ -39,7 +39,7 @@ const ThreadTagChips: FC<ThreadTagChipsProperties> = ({ className, tags }) => {
                 </span>
             ))}
             {hiddenCount > 0 && (
-                <span aria-hidden="true" className="text-muted-foreground text-[10px] leading-none" title={allNames}>
+                <span aria-hidden="true" className="text-muted-foreground text-xs leading-none" title={allNames}>
                     +{hiddenCount}
                 </span>
             )}

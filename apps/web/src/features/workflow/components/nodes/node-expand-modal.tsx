@@ -334,7 +334,7 @@ const NodeExpandModal = ({ data, nodeId, nodeType, onClose, open }: NodeExpandMo
                         <div className="flex flex-col divide-y divide-white/5">
                             {metadata.map((field) => (
                                 <div className="px-6 py-4" key={field.label.id}>
-                                    <p className="mb-1 text-[11px] tracking-wider text-white/40 uppercase">{i18n._(field.label)}</p>
+                                    <p className="mb-1 text-xs tracking-wider text-white/40 uppercase">{i18n._(field.label)}</p>
                                     <p className="text-sm font-medium break-words text-white/85">{field.value}</p>
                                 </div>
                             ))}

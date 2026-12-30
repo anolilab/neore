@@ -5,6 +5,7 @@
 
 "use client";
 
+import cn from "@ui/utils/cn";
 import { useLingui } from "@lingui/react/macro";
 import type { Canvas, FabricObject } from "fabric";
 import type { FC } from "react";
@@ -208,9 +209,7 @@ const CanvasPropertyPanel: FC<CanvasPropertyPanelProps> = memo(({ canvas, darkMo
 
     if (!props || !selected) {
         return (
-            <div
-                className={`flex w-56 flex-col border-l p-3 ${darkMode ? "border-white/10 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-900"}`}
-            >
+            <div className={cn("border-border bg-card text-card-foreground flex w-56 flex-col border-l p-3", darkMode && "dark")}>
                 <p className="text-center text-xs opacity-70">{t`Select an object to edit its properties`}</p>
             </div>
         );
@@ -221,9 +220,7 @@ const CanvasPropertyPanel: FC<CanvasPropertyPanelProps> = memo(({ canvas, darkMo
     const isRect = props.type === "Rect";
 
     return (
-        <div
-            className={`flex w-56 flex-col gap-3 overflow-y-auto border-l p-3 ${darkMode ? "border-white/10 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-900"}`}
-        >
+        <div className={cn("border-border bg-card text-card-foreground flex w-56 flex-col gap-3 overflow-y-auto border-l p-3", darkMode && "dark")}>
             {/* Object type label */}
             <div className="border-b pb-2">
                 <span className="text-xs font-medium tracking-wider uppercase">{props.type}</span>

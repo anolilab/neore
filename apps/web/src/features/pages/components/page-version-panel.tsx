@@ -79,7 +79,7 @@ const PageVersionPanel: FC<PageVersionPanelProps> = ({ canRestore, currentJson, 
     return (
         <section aria-label={t`Version history`} className="flex h-full flex-col">
             <div className="border-border/50 flex min-h-[49px] items-center border-b px-3 py-2">
-                <h2 className="text-[15px] font-semibold">{t`Version history`}</h2>
+                <h2 className="text-sm font-semibold">{t`Version history`}</h2>
             </div>
             {selected ? (
                 <div className="flex min-h-0 flex-1 flex-col">

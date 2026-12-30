@@ -216,7 +216,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                 {retryCount > 0 && (
                                     <motion.div
                                         animate={{ opacity: 1 }}
-                                        className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300"
+                                        className="border-info/30 bg-info/10 text-info-foreground rounded-md border px-3 py-2 text-sm"
                                         initial={{ opacity: 0 }}
                                         transition={{ duration: 0.2 }}
                                     >

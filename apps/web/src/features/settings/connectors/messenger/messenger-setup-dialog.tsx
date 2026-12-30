@@ -146,7 +146,7 @@ const MessengerSetupDialog: FC<MessengerSetupDialogProps> = ({ isOpen, isPending
                         ))}
                     </ol>
 
-                    <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
+                    <div className="border-info/30 bg-info/10 text-info-foreground flex items-start gap-2 rounded-lg border px-3 py-2 text-xs">
                         <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                         <p>{i18n._(instructions.note)}</p>
                     </div>

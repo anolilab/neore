@@ -54,20 +54,11 @@ const PresentationSlideSkeleton = ({ className = "", isGenerating = false, slide
     const hasContent = !!streamingContent && streamingContent.trim().length > 0;
 
     return (
-        <div
-            className={cn(
-                "group bg-background relative overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800",
-                isGenerating && "ring-2 ring-blue-500/30",
-                className,
-            )}
-        >
+        <div className={cn("group bg-background relative overflow-hidden rounded-xl border", isGenerating && "ring-info/30 ring-2", className)}>
             {/* Slide header */}
             <div className="border-border/40 bg-muted/20 flex items-center justify-between border-b px-3 py-2">
                 <div className="flex items-center gap-2">
-                    <Badge
-                        className={cn("h-6 px-2 font-mono text-xs", isGenerating && "border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20")}
-                        variant="outline"
-                    >
+                    <Badge className={cn("h-6 px-2 font-mono text-xs", isGenerating && "border-info/30 bg-info/10")} variant="outline">
                         #{slideNumber}
                     </Badge>
                     {slideTitle ? (
@@ -78,20 +69,14 @@ const PresentationSlideSkeleton = ({ className = "", isGenerating = false, slide
                 </div>
                 {isGenerating && (
                     <div className="flex items-center gap-1.5">
-                        <div className="h-3 w-3 animate-spin rounded-full border border-blue-300 border-t-blue-500" />
+                        <div className="border-info/30 border-t-info h-3 w-3 animate-spin rounded-full border" />
                     </div>
                 )}
             </div>
 
             {/* Slide Preview */}
             <div className="relative aspect-video">
-                <div
-                    className={cn(
-                        "relative h-full w-full overflow-hidden",
-                        !hasContent && "bg-gradient-to-br from-zinc-100 to-zinc-200 dark:from-zinc-800 dark:to-zinc-900",
-                    )}
-                    ref={setContainerRef}
-                >
+                <div className={cn("relative h-full w-full overflow-hidden", !hasContent && "bg-muted")} ref={setContainerRef}>
                     {hasContent && streamingHtmlDocument ? (
                         <iframe
                             className="border-0"
@@ -113,7 +98,7 @@ const PresentationSlideSkeleton = ({ className = "", isGenerating = false, slide
                     ) : (
                         <div className="absolute inset-0 flex items-center justify-center">
                             <div className="text-center opacity-20">
-                                <span className="text-6xl font-bold text-zinc-400 dark:text-zinc-600">{slideNumber}</span>
+                                <span className="text-muted-foreground text-6xl font-bold">{slideNumber}</span>
                             </div>
                         </div>
                     )}

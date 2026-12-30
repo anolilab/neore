@@ -16,7 +16,7 @@ const LimitsWindow: FC<Pick<ReturnType<typeof useUsageLimits>, "errors" | "group
     const locale = i18n.locale || "en";
 
     return (
-        <div className="divide-border grid divide-y text-[13px] *:py-3 *:first:pt-0 *:last:pb-0">
+        <div className="divide-border grid divide-y text-sm *:py-3 *:first:pt-0 *:last:pb-0">
             {errors.length > 0 && (
                 <div className="text-destructive">
                     {errors.map((error) => (

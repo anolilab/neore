@@ -63,7 +63,7 @@ const hostOf = (url: string | undefined): string | undefined => {
  * The ring of an element the card moves focus to when an answer button goes: on `:focus`, not `:focus-visible`, which
  * not every browser applies to focus a script moved.
  */
-const MOVED_FOCUS = "rounded-sm outline-none focus:outline-2 focus:outline-solid focus:outline-offset-2 focus:outline-amber-700 dark:focus:outline-amber-400";
+const MOVED_FOCUS = "rounded-sm outline-none focus:outline-2 focus:outline-solid focus:outline-offset-2 focus:outline-ring";
 
 interface HumanCheckOutput {
     /**
@@ -481,27 +481,24 @@ const HumanCheckCardBody: FC<HumanCheckCardProps> = ({ liveViewHere = true, part
     }
 
     return (
-        <section
-            aria-labelledby={headingId}
-            className="mb-4 overflow-hidden rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40"
-        >
+        <section aria-labelledby={headingId} className="border-warning/30 bg-warning/10 mb-4 overflow-hidden rounded-lg border">
             <div className="flex flex-wrap items-start gap-2 px-3 py-2">
-                <ShieldWarningIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                <ShieldWarningIcon aria-hidden="true" className="text-warning-foreground mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <h3
-                        className={`text-sm font-medium text-amber-900 dark:text-amber-200 ${MOVED_FOCUS}`}
+                        className={`text-warning-foreground text-sm font-medium ${MOVED_FOCUS}`}
                         id={headingId}
                         ref={headingRef}
                         tabIndex={-1}
                     >{t`Needs you`}</h3>
-                    <p className="text-xs text-amber-900 dark:text-amber-200">
+                    <p className="text-foreground text-xs">
                         {site === undefined
                             ? t`The agent's browser reached a page only a person can clear. The agent waits and will not try to get around it.`
                             : t`The agent's browser reached a page on ${site} only a person can clear. The agent waits and will not try to get around it.`}
                     </p>
-                    {hint !== undefined && <p className="text-xs text-amber-800 dark:text-amber-300">{hint}</p>}
+                    {hint !== undefined && <p className="text-foreground text-xs">{hint}</p>}
                     {/* Mounted throughout, so a screen reader announces the text when it changes. */}
-                    <p className={`mt-1 text-xs text-amber-800 empty:mt-0 dark:text-amber-300 ${MOVED_FOCUS}`} ref={statusRef} role="status" tabIndex={-1}>
+                    <p className={`text-foreground mt-1 text-xs empty:mt-0 ${MOVED_FOCUS}`} ref={statusRef} role="status" tabIndex={-1}>
                         {state}
                     </p>
                 </div>
@@ -591,7 +588,7 @@ const HumanCheckCardBody: FC<HumanCheckCardProps> = ({ liveViewHere = true, part
             </div>
             {shown &&
                 (screenshot === undefined ? (
-                    <p className="border-t border-amber-200 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:text-amber-300">
+                    <p className="border-warning/30 text-foreground border-t px-3 py-2 text-xs">
                         {/* Take control is offered only while the card can ask: an answered or settled ask has no button to point at. */}
                         {canAsk
                             ? t`No picture of the page could be taken. Take control to see it in the live view.`
@@ -600,7 +597,7 @@ const HumanCheckCardBody: FC<HumanCheckCardProps> = ({ liveViewHere = true, part
                 ) : (
                     <img
                         alt={site === undefined ? t`What the agent's browser sees` : t`What the agent's browser sees on ${site}`}
-                        className="ph-no-capture w-full border-t border-amber-200 dark:border-amber-800"
+                        className="ph-no-capture border-warning/30 w-full border-t"
                         src={screenshot}
                     />
                 ))}

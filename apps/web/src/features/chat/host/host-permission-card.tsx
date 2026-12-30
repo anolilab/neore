@@ -112,33 +112,33 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                 )}
                 {request.folder !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`In ${spelled(request.folder, REQUEST_KINDS.folder)}`}</p>}
                 {request.incomplete === true && (
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
+                    <p className="text-warning-foreground mt-1 text-xs" role="note">
                         {t`This request was too long to show whole. You can decline it here; to allow it, answer on your computer.`}
                     </p>
                 )}
                 {request.planMissing === true && (
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
+                    <p className="text-warning-foreground mt-1 text-xs" role="note">
                         {t`The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer.`}
                     </p>
                 )}
                 {request.tainted === true && (
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
+                    <p className="text-warning-foreground mt-1 text-xs" role="note">
                         {t`This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer.`}
                     </p>
                 )}
                 {request.tainted !== true && request.restored === true && (
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
+                    <p className="text-warning-foreground mt-1 text-xs" role="note">
                         {t`This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer.`}
                     </p>
                 )}
                 {request.resumed === true && (
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" id={resumedId} role="note">
+                    <p className="text-warning-foreground mt-1 text-xs" id={resumedId} role="note">
                         {t`This session was resumed on your computer. Neore does not know everything it read before.`}
                     </p>
                 )}
                 {allowName !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`Allowing it means, in the agent's words: ${allowName}`}</p>}
                 {isBypassOnly && (
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
+                    <p className="text-warning-foreground mt-1 text-xs" role="note">
                         {t`This agent offers no safe way to accept the plan once. You can only decline it.`}
                     </p>
                 )}

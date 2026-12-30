@@ -41,7 +41,7 @@ const SharedWorkflowPage = () => {
             <RouteErrorBoundary routeName={route}>
                 <div className="flex h-full flex-col items-center justify-center gap-4">
                     <FlowArrowIcon className="text-muted-foreground size-12" />
-                    <h2 className="text-[15px] font-semibold">
+                    <h2 className="text-sm font-semibold">
                         <Trans>Workflow not found</Trans>
                     </h2>
                     <p className="text-muted-foreground">
@@ -108,7 +108,7 @@ const SharedWorkflowPage = () => {
                     <div className="flex items-center gap-3">
                         <div className="text-muted-foreground flex items-center gap-2 text-xs">
                             {workflow.galleryCategory && (
-                                <Badge className="text-[10px]" variant="secondary">
+                                <Badge className="text-xs" variant="secondary">
                                     {categoryLabel ? i18n._(categoryLabel) : workflow.galleryCategory}
                                 </Badge>
                             )}

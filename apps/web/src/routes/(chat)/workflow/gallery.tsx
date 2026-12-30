@@ -80,7 +80,7 @@ const GalleryPage = () => {
                 <div aria-hidden="true" className="surface-well text-muted-foreground mb-4 flex size-12 items-center justify-center rounded-xl">
                     <FlowArrowIcon className="size-6" />
                 </div>
-                <h2 className="mb-1 text-[15px] font-semibold">
+                <h2 className="mb-1 text-sm font-semibold">
                     <Trans>No workflows found</Trans>
                 </h2>
                 <p className="text-muted-foreground text-sm">
@@ -119,7 +119,7 @@ const GalleryPage = () => {
                         <div className="mb-8">
                             <div className="mb-4 flex items-center gap-2">
                                 <SparkleIcon aria-hidden="true" className="text-warning size-4" />
-                                <h2 className="text-[15px] font-semibold">
+                                <h2 className="text-sm font-semibold">
                                     <Trans>Featured</Trans>
                                 </h2>
                             </div>

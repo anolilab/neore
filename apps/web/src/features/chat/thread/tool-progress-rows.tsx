@@ -45,7 +45,7 @@ const useAnnouncedMessage = (message: string | undefined): string | undefined =>
     return announced;
 };
 
-const SERVER_BADGE_CLASS = "rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-900/50 dark:text-purple-300";
+const SERVER_BADGE_CLASS = "bg-muted text-muted-foreground rounded-full px-1.5 py-0.5 text-xs font-medium";
 
 /** A call that is written or runs, and reports nothing more than that. */
 const ToolCallPhaseRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
@@ -63,7 +63,7 @@ const ToolCallPhaseRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
 
     return (
         <div className="surface-raised mb-4 rounded-xl p-3" data-phase={phase} data-testid="tool-call-phase-row">
-            <div className="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200">
+            <div className="text-foreground flex items-center gap-2 text-sm font-medium">
                 <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 <span className="font-mono">{toolName}</span>
                 {serverName !== "" && <span className={SERVER_BADGE_CLASS}>{serverName}</span>}
@@ -87,7 +87,7 @@ const ToolProgressRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
 
     return (
         <div className="surface-raised mb-4 rounded-xl" data-testid="tool-progress-row">
-            <div className="flex items-center gap-2 p-3 pb-2 text-sm font-medium text-gray-800 dark:text-gray-200">
+            <div className="text-foreground flex items-center gap-2 p-3 pb-2 text-sm font-medium">
                 <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 <span className="font-mono">{toolName}</span>
                 {serverName !== "" && <span className={SERVER_BADGE_CLASS}>{serverName}</span>}

@@ -94,7 +94,7 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                         {/* Label */}
                         <span
                             className={cn(
-                                menu ? "text-xs" : "text-[11px] font-semibold tracking-wider uppercase",
+                                menu ? "text-xs" : "text-xs font-semibold tracking-wider uppercase",
                                 "transition-colors duration-150",
                                 cinemaPanelOpen && "text-foreground",
                             )}
@@ -113,25 +113,22 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                             >
                                 {[
                                     cameraLabel && (
-                                        <span className="text-muted-foreground max-w-[56px] truncate text-[10px] font-medium whitespace-nowrap" key="camera">
+                                        <span className="text-muted-foreground max-w-[56px] truncate text-xs font-medium whitespace-nowrap" key="camera">
                                             {cameraLabel}
                                         </span>
                                     ),
                                     lensLabel && (
-                                        <span className="text-muted-foreground max-w-[56px] truncate text-[10px] font-medium whitespace-nowrap" key="lens">
+                                        <span className="text-muted-foreground max-w-[56px] truncate text-xs font-medium whitespace-nowrap" key="lens">
                                             {lensLabel}
                                         </span>
                                     ),
                                     focalLabel && (
-                                        <span className="text-muted-foreground font-mono text-[10px] font-semibold whitespace-nowrap tabular-nums" key="focal">
+                                        <span className="text-muted-foreground font-mono text-xs font-semibold whitespace-nowrap tabular-nums" key="focal">
                                             {focalLabel}
                                         </span>
                                     ),
                                     apertureLabel && (
-                                        <span
-                                            className="text-muted-foreground font-mono text-[10px] font-semibold whitespace-nowrap tabular-nums"
-                                            key="aperture"
-                                        >
+                                        <span className="text-muted-foreground font-mono text-xs font-semibold whitespace-nowrap tabular-nums" key="aperture">
                                             {apertureLabel}
                                         </span>
                                     ),
@@ -141,7 +138,7 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                                         i < array.length - 1
                                             ? [
                                                   element,
-                                                  <span className="text-muted-foreground/30 shrink-0 text-[9px] select-none" key={`dot-${i}`}>
+                                                  <span className="text-muted-foreground/30 shrink-0 text-xs select-none" key={`dot-${i}`}>
                                                       ·
                                                   </span>,
                                               ]
@@ -169,7 +166,7 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                 <TooltipContent className="flex min-w-[140px] flex-col gap-1.5" side="top">
                     {cameraLabel && (
                         <div className="flex items-center justify-between gap-3">
-                            <span className="text-background/50 text-[10px] tracking-wide uppercase">
+                            <span className="text-background/50 text-xs tracking-wide uppercase">
                                 <Trans>Camera</Trans>
                             </span>
                             <span className="font-medium">{cameraLabel}</span>
@@ -177,7 +174,7 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                     )}
                     {lensLabel && (
                         <div className="flex items-center justify-between gap-3">
-                            <span className="text-background/50 text-[10px] tracking-wide uppercase">
+                            <span className="text-background/50 text-xs tracking-wide uppercase">
                                 <Trans>Lens</Trans>
                             </span>
                             <span className="font-medium">{lensLabel}</span>
@@ -185,7 +182,7 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                     )}
                     {focalLabel && (
                         <div className="flex items-center justify-between gap-3">
-                            <span className="text-background/50 text-[10px] tracking-wide uppercase">
+                            <span className="text-background/50 text-xs tracking-wide uppercase">
                                 <Trans>Focal</Trans>
                             </span>
                             <span className="font-mono font-semibold tabular-nums">{focalLabel}</span>
@@ -193,7 +190,7 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                     )}
                     {apertureLabel && (
                         <div className="flex items-center justify-between gap-3">
-                            <span className="text-background/50 text-[10px] tracking-wide uppercase">
+                            <span className="text-background/50 text-xs tracking-wide uppercase">
                                 <Trans>Aperture</Trans>
                             </span>
                             <span className="font-mono font-semibold tabular-nums">{apertureLabel}</span>

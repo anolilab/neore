@@ -66,7 +66,7 @@ const CommentNodeComponent = ({ data, id, selected }: NodeProps<Node<CommentNode
                 <div className="mb-2 flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                         <ChatCircleIcon aria-hidden="true" className="size-3.5" style={{ color }} />
-                        <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+                        <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                             <Trans>Note</Trans>
                         </span>
                     </div>

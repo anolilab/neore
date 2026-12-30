@@ -41,13 +41,13 @@ const ChangelogEntryView: FC<ChangelogEntryViewProps> = ({ entry, isUnread, onVi
                     <div className="flex flex-wrap items-center gap-1.5">
                         {isUnread && <span className="bg-primary size-1.5 rounded-full" />}
                         {entry.categories.map((cat) => (
-                            <Badge className="h-4 px-1.5 text-[10px]" key={cat.name} variant="secondary">
+                            <Badge className="h-4 px-1.5 text-xs" key={cat.name} variant="secondary">
                                 {cat.name}
                             </Badge>
                         ))}
                     </div>
                     <h3 className="text-foreground text-sm leading-snug font-medium">{entry.title}</h3>
-                    <time className="text-muted-foreground text-[11px]" dateTime={entry.date}>
+                    <time className="text-muted-foreground text-xs" dateTime={entry.date}>
                         {formatDate(entry.date, i18n.locale, DATE_OPTIONS)}
                     </time>
                 </div>

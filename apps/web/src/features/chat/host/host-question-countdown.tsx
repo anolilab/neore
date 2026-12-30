@@ -29,7 +29,7 @@ const HostQuestionCountdown: FC<{ until: number }> = ({ until }) => {
 
     if (step === "over") {
         return (
-            <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
+            <p className="text-warning-foreground mt-1 text-xs font-medium" role="status">
                 {spoken}
             </p>
         );
@@ -39,7 +39,7 @@ const HostQuestionCountdown: FC<{ until: number }> = ({ until }) => {
         <>
             <p
                 aria-hidden="true"
-                className={cn("mt-1 text-xs tabular-nums", step === "plenty" ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300 font-medium")}
+                className={cn("mt-1 text-xs tabular-nums", step === "plenty" ? "text-muted-foreground" : "text-warning-foreground font-medium")}
             >
                 {step === "plenty" ? t`Expires in ${time}` : t`Answer soon: expires in ${time}`}
             </p>
