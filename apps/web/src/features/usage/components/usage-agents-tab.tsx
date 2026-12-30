@@ -118,7 +118,7 @@ const Figures: FC<FiguresProps> = ({ days, metric, today, usage }) => {
     );
 };
 
-/** What Claude Code, Codex and Pi used on the person's own computers, also outside Neore: an estimate that is charged to nobody. */
+/** What Claude Code, Codex, Pi and OpenCode used on the person's own computers, also outside Neore: an estimate that is charged to nobody. */
 const UsageAgentsTab: FC<{ days: number; usage: ReturnType<typeof useAgentUsage> }> = ({ days, usage }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";

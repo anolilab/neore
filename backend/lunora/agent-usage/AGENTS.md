@@ -1,6 +1,6 @@
 # AGENT USAGE — AGENT NOTES
 
-What Claude Code, Codex and Pi used on a person's own computers, also outside Neore: numbers per day, counted on each computer from the agents' own
+What Claude Code, Codex, Pi and OpenCode used on a person's own computers, also outside Neore: numbers per day, counted on each computer from the agents' own
 logs (`packages/device-core/src/token_usage/`) and posted to `POST /hosts/agent-usage` (`http.ts`).
 
 ## CONSENT AND PRIVACY
@@ -49,7 +49,7 @@ logs (`packages/device-core/src/token_usage/`) and posted to `POST /hosts/agent-
 | Post                                                           | `usage::Row`                                          |
 | -------------------------------------------------------------- | ----------------------------------------------------- |
 | a day's `date`                                                 | `day`                                                 |
-| `agent`: `claude`, `codex`, `pi`                               | `Agent::ClaudeCode`, `Agent::Codex`, `Agent::Pi`      |
+| `agent`: `claude`, `codex`, `pi`, `opencode`                   | `Agent::{ClaudeCode, Codex, Pi, OpenCode}`            |
 | `origin`: `neore`, `outside`                                   | `Origin`                                              |
 | `model`, `answers`                                             | the same                                              |
 | `input`, `cacheRead`, `cacheWrite5m`, `cacheWrite1h`, `output` | `tokens`, the same names                              |

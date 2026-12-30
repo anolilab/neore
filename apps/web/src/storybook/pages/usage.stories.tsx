@@ -194,6 +194,7 @@ export const CodingAgents: Story = {
         // The same model of two agents has a row for each.
         await expect(canvas.getAllByText("Claude Haiku 4.5")).toHaveLength(2);
         await expect(canvas.getByText(/^Pi · /)).toBeVisible();
+        await expect(canvas.getByText(/^OpenCode · /)).toBeVisible();
 
         // On a phone too, every tab is inside the page and none is cut off.
         for (const tab of canvas.getAllByRole("tab")) {

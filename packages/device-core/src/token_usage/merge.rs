@@ -17,6 +17,7 @@ pub enum Agent {
     ClaudeCode,
     Codex,
     Pi,
+    OpenCode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

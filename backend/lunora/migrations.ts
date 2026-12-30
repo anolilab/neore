@@ -1082,3 +1082,21 @@ export const addAgentsClearedUpTo = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A computer may count what OpenCode used too: `agentUsageDaily.agent` and the times a computer's `agentUsage` keeps of single agents gained `opencode`. Every
+ * stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const widenUsageAgentsOpenCode = defineMigration({
+    id: "widen-agent-usage-agents-opencode",
+    table: "agentUsageDaily",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenAgentsClearedUpToOpenCode = defineMigration({
+    id: "widen-device-agents-cleared-up-to-opencode",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

@@ -14,6 +14,7 @@ use memchr::memmem;
 
 use super::clock::{DAY, SECOND};
 use super::merge::Agent;
+use super::opencode::places;
 use super::pi;
 use super::{Limits, Stop, Stopped};
 use crate::config_dir::{self, Platform};
@@ -33,12 +34,16 @@ pub struct Folders {
     pub codex: Vec<PathBuf>,
     /// Pi's `sessions`, and the folder a person set for them.
     pub pi: Vec<PathBuf>,
+    /// OpenCode's own folder. Only its databases and the two folders of its old JSON files are looked at.
+    pub opencode: Vec<PathBuf>,
+    /// The database a person set for it.
+    pub opencode_databases: Vec<PathBuf>,
 }
 
 impl Folders {
     /// Where the agents keep their logs for the environment `get` answers for: `CLAUDE_CONFIG_DIR` (several, with commas) and
-    /// `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR`, else their folders below the person's home. A path that is not absolute is
-    /// left out.
+    /// `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR`, `XDG_DATA_HOME` and `OPENCODE_DB`, else their folders below the person's home. A path
+    /// that is not absolute is left out.
     pub fn of(platform: Platform, get: impl Fn(&str) -> Option<OsString>) -> Folders {
         let home = config_dir::home(platform, &get);
         let below_home = |parts: &[&str]| {
@@ -90,6 +95,22 @@ impl Folders {
                 })
             });
 
+        // On every system, also on macOS and Windows.
+        let opencode = match set("XDG_DATA_HOME") {
+            Some(one) => Some(PathBuf::from(one)).filter(|path| path.is_absolute()),
+            None => below_home(&[".local", "share"]).pop(),
+        }
+        .map(|path| path.join("opencode"));
+        // A name lies in that folder. A database in memory is no file.
+        let opencode_databases = set("OPENCODE_DB")
+            .filter(|name| name != ":memory:")
+            .and_then(|name| match &opencode {
+                Some(folder) => Some(folder.join(name)),
+                None => Some(PathBuf::from(name)).filter(|path| path.is_absolute()),
+            })
+            .into_iter()
+            .collect();
+
         Folders {
             claude: claude.iter().map(|path| path.join("projects")).collect(),
             codex: codex
@@ -101,7 +122,19 @@ impl Folders {
                 .into_iter()
                 .chain(own_sessions)
                 .collect(),
+            opencode: opencode.into_iter().collect(),
+            opencode_databases,
         }
+    }
+
+    /// These folders and those of `other`. One that is named twice is read once.
+    pub fn and(mut self, other: Folders) -> Folders {
+        self.claude.extend(other.claude);
+        self.codex.extend(other.codex);
+        self.pi.extend(other.pi);
+        self.opencode.extend(other.opencode);
+        self.opencode_databases.extend(other.opencode_databases);
+        self
     }
 
     /// The folders of `agents` alone: those of the others are not looked at.
@@ -110,6 +143,8 @@ impl Folders {
             (Agent::ClaudeCode, &mut self.claude),
             (Agent::Codex, &mut self.codex),
             (Agent::Pi, &mut self.pi),
+            (Agent::OpenCode, &mut self.opencode),
+            (Agent::OpenCode, &mut self.opencode_databases),
         ] {
             if !agents.contains(&agent) {
                 folders.clear();
@@ -133,11 +168,16 @@ pub(super) struct LogFile {
     pub(super) compressed: bool,
     pub(super) path: PathBuf,
     /// The real path of the known folder it lies in.
-    root: PathBuf,
-    size: u64,
+    pub(super) root: PathBuf,
+    pub(super) size: u64,
 }
 
 impl LogFile {
+    /// Opens it, or a file beside it, as [`open`] does.
+    pub(super) fn open_beside(&self, path: &Path) -> io::Result<File> {
+        crate::fs::open_shared(std::slice::from_ref(&self.root), path)
+    }
+
     /// The names of the folders it lies in, below the known one.
     pub(super) fn folders(&self) -> impl Iterator<Item = &str> {
         self.path
@@ -155,6 +195,9 @@ impl LogFile {
 pub(super) struct Found {
     /// Largest first, so that the threads end at about the same time.
     pub(super) files: Vec<LogFile>,
+    pub(super) databases: Vec<LogFile>,
+    /// Databases that are there and are not opened.
+    pub(super) unread_databases: u64,
     /// Folders that could not be listed whole, files over the limit, and names that may be logs and were not looked into.
     pub(super) unread: u64,
 }
@@ -186,10 +229,19 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
             continue;
         }
 
-        walk(agent, &root, &root, 0, &mut found, stop)?;
+        let search = Search {
+            agent,
+            ending: ".jsonl",
+            root: &root,
+            searched: std::slice::from_ref(&root),
+            stop,
+        };
+
+        search.walk(&root, 0, &mut found)?;
         roots.push(root);
     }
 
+    places::find(folders, &mut found, stop)?;
     found.files.sort_by_key(|file| Reverse(file.size));
 
     let over = found.files.len().saturating_sub(limit);
@@ -200,80 +252,97 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
     Ok(found)
 }
 
-fn walk(
-    agent: Agent,
-    root: &Path,
-    folder: &Path,
-    depth: usize,
-    found: &mut Found,
-    stop: &Stop,
-) -> Result<(), Stopped> {
+/// What lies in `folder`, below the real path `root`, and whether that is all of it.
+pub(super) fn list(root: &Path, folder: &Path) -> (Vec<(String, &'static str, u64)>, bool) {
     /// Far more than any agent puts in one folder.
     const MAX_ENTRIES: usize = 200_000;
 
-    stop.check()?;
-
-    let Ok((entries, cut)) = crate::fs::dir_entries(&[root.to_owned()], folder, MAX_ENTRIES) else {
-        found.unread += 1;
-
-        return Ok(());
-    };
-
-    found.unread += u64::from(cut);
-
-    for (name, kind, size) in &entries {
-        let path = folder.join(name);
-
-        if agent == Agent::Pi && name == pi::DEBUG_COPIES {
-            continue;
-        }
-
-        match *kind {
-            "dir" if depth == MAX_DEPTH => found.unread += 1,
-            "dir" => walk(agent, root, &path, depth + 1, found, stop)?,
-            "file" => {
-                let plain = name.strip_suffix(".zst");
-
-                // The agent wrote both while it packed one: the plain one says the same.
-                if plain.is_some_and(|plain| {
-                    entries
-                        .iter()
-                        .any(|(other, kind, _)| other == plain && *kind == "file")
-                }) {
-                    continue;
-                }
-
-                if plain.unwrap_or(name).ends_with(".jsonl") {
-                    found.files.push(LogFile {
-                        agent,
-                        compressed: plain.is_some(),
-                        path,
-                        root: root.to_owned(),
-                        size: *size,
-                    });
-                }
-            }
-            "symlink" if may_hide_logs(&path, name, root) => found.unread += 1,
-            // It could not be looked at (no permission, a read error).
-            "unknown" => found.unread += 1,
-            _ => {}
-        }
-    }
-
-    Ok(())
+    crate::fs::dir_entries(&[root.to_owned()], folder, MAX_ENTRIES)
+        .map_or((Vec::new(), false), |(entries, cut)| (entries, !cut))
 }
 
-/// Whether a link, which is never followed, could lead to logs that are not read otherwise: to a folder, or by a log's name, and not
-/// into the known folder `root`, whose files are all read.
-fn may_hide_logs(link: &Path, name: &str, root: &Path) -> bool {
-    let named = name
-        .strip_suffix(".zst")
-        .unwrap_or(name)
-        .ends_with(".jsonl");
+/// The search of one known folder.
+pub(super) struct Search<'a> {
+    pub(super) agent: Agent,
+    /// How the names of the logs end.
+    pub(super) ending: &'static str,
+    /// The real path of the known folder.
+    pub(super) root: &'a Path,
+    /// The real paths of the folders whose logs are all read, this one's among them.
+    pub(super) searched: &'a [PathBuf],
+    pub(super) stop: &'a Stop<'a>,
+}
 
-    match std::fs::canonicalize(link) {
-        Ok(real) => (named || real.is_dir()) && !real.starts_with(root),
-        Err(_) => named,
+impl Search<'_> {
+    /// Notes the logs in `folder`, which lies `depth` folders below the known one.
+    pub(super) fn walk(
+        &self,
+        folder: &Path,
+        depth: usize,
+        found: &mut Found,
+    ) -> Result<(), Stopped> {
+        self.stop.check()?;
+
+        let (entries, is_all) = list(self.root, folder);
+
+        found.unread += u64::from(!is_all);
+
+        for (name, kind, size) in &entries {
+            let path = folder.join(name);
+
+            if self.agent == Agent::Pi && name == pi::DEBUG_COPIES {
+                continue;
+            }
+
+            match *kind {
+                "dir" if depth == MAX_DEPTH => found.unread += 1,
+                "dir" => self.walk(&path, depth + 1, found)?,
+                "file" => {
+                    let plain = name.strip_suffix(".zst");
+
+                    // The agent wrote both while it packed one: the plain one says the same.
+                    if plain.is_some_and(|plain| {
+                        entries
+                            .iter()
+                            .any(|(other, kind, _)| other == plain && *kind == "file")
+                    }) {
+                        continue;
+                    }
+
+                    if plain.unwrap_or(name).ends_with(self.ending) {
+                        found.files.push(LogFile {
+                            agent: self.agent,
+                            compressed: plain.is_some(),
+                            path,
+                            root: self.root.to_owned(),
+                            size: *size,
+                        });
+                    }
+                }
+                "symlink" if self.may_hide_logs(&path, name) => found.unread += 1,
+                // It could not be looked at (no permission, a read error).
+                "unknown" => found.unread += 1,
+                _ => {}
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Whether a link, which is never followed, could lead to logs that are not read otherwise: to a folder, or by a log's name, and not
+    /// into one that is searched.
+    fn may_hide_logs(&self, link: &Path, name: &str) -> bool {
+        let named = name
+            .strip_suffix(".zst")
+            .unwrap_or(name)
+            .ends_with(self.ending);
+
+        match std::fs::canonicalize(link) {
+            Ok(real) => {
+                (named || real.is_dir()) && !self.searched.iter().any(|root| real.starts_with(root))
+            }
+            Err(_) => named,
+        }
     }
 }
 
@@ -285,6 +354,17 @@ pub(super) enum Opened {
     /// Nothing in it is from `oldest` or later.
     Old,
     Unread,
+}
+
+/// Whether the system may note a change of a file only when the program that writes to it closes it. Windows does.
+pub(super) const IS_NOTED_LATE: bool = cfg!(windows);
+
+/// Whether a file that last changed at `at` can hold nothing from `oldest` or later. A day is left for a clock that was set back, and a week where a change is noted late:
+/// an agent may have had its log open for days, and written to it since.
+pub(super) fn is_before(at: i64, oldest: i64, is_noted_late: bool) -> bool {
+    let left = if is_noted_late { 7 * DAY } else { DAY };
+
+    at < oldest.saturating_sub(left)
 }
 
 /// Opens a log file to read, unless nothing in it can be from `oldest` (milliseconds since 1970) or later.
@@ -301,9 +381,9 @@ pub(super) fn open(file: &LogFile, oldest: i64, limits: &Limits, changed_at: Cha
     }
 
     // A line is written after the time it names. The time a file last *changed* is set by the system at every write, and also when
-    // the file is copied, restored or given another date, so unlike the date a person sees it is never before its newest line. A day
-    // is left for a clock that was set back.
-    if changed_at(file, &handle).is_some_and(|at| at < oldest.saturating_sub(DAY)) {
+    // the file is copied, restored or given another date, so unlike the date a person sees it is never before its newest line, but for
+    // what `is_before` leaves room for.
+    if changed_at(file, &handle).is_some_and(|at| is_before(at, oldest, IS_NOTED_LATE)) {
         return Opened::Old;
     }
 
@@ -385,6 +465,18 @@ pub(super) struct Unread {
 }
 
 impl Lines {
+    /// The whole file, if it is within the limit of a line: for one that is a single record.
+    pub(super) fn whole(&mut self, stop: &Stop) -> Result<Option<&[u8]>, Stopped> {
+        stop.check()?;
+        self.line.clear();
+
+        let read = (&mut self.reader)
+            .take(self.max as u64 + 1)
+            .read_to_end(&mut self.line);
+
+        Ok((read.is_ok() && self.line.len() <= self.max).then_some(&self.line))
+    }
+
     /// Gives `take` every line that holds one of `wanted`.
     pub(super) fn each(
         &mut self,

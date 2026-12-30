@@ -33,6 +33,8 @@ interface CountedDay {
 
 interface Counted {
     days: CountedDay[];
+    /** Then there are no days: without the database they would look empty. */
+    isDatabaseUnread: boolean;
     unreadFiles: number;
     unreadLines: number;
 }
@@ -213,6 +215,13 @@ export class SourceReport {
         const { progress, source, told } = this;
         const { on, signal } = telling;
         const counted = await this.count(telling, days);
+
+        if (counted.isDatabaseUnread) {
+            progress.settled(on, [], counted);
+
+            throw new ReportFailedError("unread", "unread");
+        }
+
         const news = counted.days.filter(({ date, rows }) => (rows.length > 0 || progress.tellsEmpty(on, date, today)) && told.get(date) !== JSON.stringify(rows));
         const settled = counted.days.filter((day) => !news.includes(day));
 

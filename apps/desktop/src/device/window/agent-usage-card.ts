@@ -9,6 +9,7 @@ const TROUBLE: Record<AgentUsageTrouble, string> = {
     read: "The logs could not be read in time. Neore tries again by itself.",
     refused: "Your account does not take this from this computer now. Neore tries again when you start it the next time.",
     send: "The numbers could not be sent. Neore tries again by itself.",
+    unread: "Its database could not be read, so nothing new was sent. It may be of a version Neore does not know yet. Neore tries again by itself.",
 };
 
 const counted = (count: number, one: string, many: string): string => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;

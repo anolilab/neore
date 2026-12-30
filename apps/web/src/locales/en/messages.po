@@ -53635,8 +53635,8 @@ msgstr "What changed is given to the run as data, ahead of the task. Starting th
 #~ msgstr "What Claude Code and Codex used on your computers, in Neore and outside it"
 
 #: src/features/usage/components/usage-page.tsx
-msgid "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
-msgstr "What Claude Code, Codex and Pi used on your computers, in Neore and outside it"
+msgid "What Claude Code, Codex, Pi and OpenCode used on your computers, in Neore and outside it"
+msgstr "What Claude Code, Codex, Pi and OpenCode used on your computers, in Neore and outside it"
 
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"

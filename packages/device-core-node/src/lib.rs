@@ -669,14 +669,14 @@ impl DeviceCore {
     }
 
     /// The switch that lets this computer tell the account what coding agents used here, what is ticked under it, and what it owes the
-    /// backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex` or `pi`; null is all.
+    /// backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex`, `pi` or `opencode`; null is all.
     #[napi]
     pub fn agent_usage_status(&self) -> Result<String> {
         to_json(&self.state.agent_usage_status())
     }
 
     /// Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices, source }`) and
-    /// resolves with the rows as the backend takes them (`{ days, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
+    /// resolves with the rows as the backend takes them (`{ days, isDatabaseUnread, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
     /// while the switch or the source is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
     #[napi]
     pub fn agent_usage_read<'env>(

@@ -577,6 +577,13 @@ mod tests {
         pis["agents"] = json!(["pi"]);
         pis["days"][0]["rows"][0]["agent"] = json!("pi");
         assert_eq!(judge(&pis.to_string()), asked(Op::Days, Some(Source::Pi)));
+        pis["agents"] = json!(["opencode"]);
+        assert_eq!(judge(&pis.to_string()), None);
+        pis["days"][0]["rows"][0]["agent"] = json!("opencode");
+        assert_eq!(
+            judge(&pis.to_string()),
+            asked(Op::Days, Some(Source::OpenCode))
+        );
 
         for zone in ["UTC", "America/Argentina/Buenos_Aires", "Etc/GMT+5"] {
             assert!(

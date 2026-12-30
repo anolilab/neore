@@ -70,10 +70,10 @@ const authenticodeSigningHook = (file) => {
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
-/** Names in `cargo tree` output (`--prefix none`: one `name vX.Y.Z` per line) that a keyless host must not link. */
+/** Names in `cargo tree` output (`--prefix none`: one `name vX.Y.Z` per line) that a keyless host must not link. SQLite is there for the addon's reading of an agent's database. */
 const forbiddenDependencies = (treeOutput) =>
     [...new Set(treeOutput.split("\n").map((line) => line.trim().split(" ")[0]))].filter(
-        (name) => name === "keyring" || name === "dbus" || name === "libdbus-sys" || name === "secret-service",
+        (name) => ["dbus", "keyring", "libdbus-sys", "libsqlite3-sys", "secret-service"].includes(name),
     );
 
 const cargo = (args) => execFileSync("cargo", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });

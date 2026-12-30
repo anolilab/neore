@@ -55,6 +55,8 @@
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
     "widen-agent-usage-agents",
+    "widen-agent-usage-agents-opencode",
+    "widen-device-agents-cleared-up-to-opencode",
     "widen-estimated-cost-persistent-chunks",
     "widen-handoff-reasons-target-model",
     "widen-input-needed-notifications",
@@ -6478,6 +6480,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"opencode\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"pi\""
             }
           ]
@@ -11743,6 +11752,12 @@
                   "unique": false
                 },
                 "codex": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "opencode": {
                   "kind": "number",
                   "nullable": false,
                   "optional": true,

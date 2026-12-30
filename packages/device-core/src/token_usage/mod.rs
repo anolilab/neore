@@ -1,6 +1,6 @@
-//! What Claude Code, Codex and Pi used on this computer, counted from the logs they keep themselves.
+//! What Claude Code, Codex, Pi and OpenCode used on this computer, counted from the logs they keep themselves.
 //!
-//! [`read`] opens the log files in the agents' own folders, read-only, and gives rows of numbers by day, agent, model and
+//! [`read`] opens the log files (for OpenCode a database) in the agents' own folders, read-only, and gives rows of numbers by day, agent, model and
 //! origin. **Nothing else leaves this module**: no text, path, file name, folder, session id or message id, also not in an
 //! error (a file or a line that could not be read is counted, never named). A model is named only by the price list
 //! ([`Usage::rows`]).
@@ -11,6 +11,7 @@ mod claude;
 mod clock;
 mod codex;
 mod merge;
+mod opencode;
 mod pi;
 mod prices;
 mod quiet;
@@ -91,6 +92,8 @@ pub struct Usage {
     pub rows: Vec<Row>,
     /// Files and folders that could not be read, or only in part. With any of them the rows are a floor.
     pub unread_files: u64,
+    /// The databases among them. One holds most of what there is, so with any of them the rows are no floor to tell of: they would replace right numbers.
+    pub unread_databases: u64,
     /// The compressed ones among them: Codex packs old sessions (`.jsonl.zst`) and this reader cannot unpack them.
     pub compressed_files: u64,
     /// Lines that hold usage and could not be read.
@@ -105,6 +108,8 @@ pub struct Usage {
 pub enum Stopped {
     Cancelled,
     OutOfTime,
+    /// An agent went on writing to its database, so that it was never seen whole.
+    Busy,
 }
 
 /// Counts what the agents' logs hold for `request.days`. It blocks, so call it from a thread of its own.
@@ -177,6 +182,10 @@ fn count(request: &Request, now: i64, changed_at: ChangedAt) -> Result<Counted, 
         seen.add(context.scan(&parents, i64::MIN)?);
     }
 
+    for database in &found.databases {
+        context.database(database, (first.from, last.to), &mut seen)?;
+    }
+
     let (codex, forks_without_parent) =
         codex::settle(&seen.codex, first.from..last.to, &context.neore);
     let codex_window_end = codex::window_end(&seen.codex, now);
@@ -185,14 +194,20 @@ fn count(request: &Request, now: i64, changed_at: ChangedAt) -> Result<Counted, 
     answers.extend(codex);
     answers.extend(pi::settle(&seen.pi, &context.neore));
 
+    let unread_lines = seen.unread_lines + seen.opencode.unread();
+    let unread_databases = found.unread_databases + seen.unread_databases;
+
+    answers.extend(seen.opencode.settle(&context.neore));
+
     Ok(Counted {
         answers,
         codex_window_end,
         usage: Usage {
             rows: Vec::new(),
-            unread_files: found.unread + seen.unread_files,
+            unread_files: found.unread + seen.unread_files + unread_databases,
+            unread_databases,
             compressed_files: seen.compressed_files,
-            unread_lines: seen.unread_lines,
+            unread_lines,
             forks_without_parent,
         },
     })
@@ -234,9 +249,12 @@ struct Seen {
     claude: claude::Claude,
     codex: Vec<codex::Session>,
     pi: Vec<pi::Session>,
+    opencode: opencode::Found,
     /// Older than the days asked for.
     skipped: Vec<LogFile>,
+    /// Without the databases.
     unread_files: u64,
+    unread_databases: u64,
     compressed_files: u64,
     unread_lines: u64,
 }
@@ -246,8 +264,10 @@ impl Seen {
         self.claude.add(other.claude);
         self.codex.extend(other.codex);
         self.pi.extend(other.pi);
+        self.opencode.add(other.opencode);
         self.skipped.extend(other.skipped);
         self.unread_files += other.unread_files;
+        self.unread_databases += other.unread_databases;
         self.compressed_files += other.compressed_files;
         self.unread_lines += other.unread_lines;
     }
@@ -292,6 +312,12 @@ impl Context<'_> {
     fn file(&self, file: &LogFile, oldest: i64, seen: &mut Seen) -> Result<(), Stopped> {
         self.stop.check()?;
 
+        // A session names the one it is a sub-agent of, which may go on while its own file stays as it was.
+        let oldest = if file.agent == Agent::OpenCode && opencode::places::is_of_session(file) {
+            i64::MIN
+        } else {
+            oldest
+        };
         let mut lines = match walk::open(file, oldest, &self.limits, self.changed_at) {
             Opened::Lines(lines) => lines,
             Opened::Old => {
@@ -320,10 +346,23 @@ impl Context<'_> {
                 seen.pi.push(session);
                 unread
             }
+            Agent::OpenCode => Unread {
+                lines: 0,
+                rest: !opencode::read_file(file, &mut lines, self, &mut seen.opencode)?,
+            },
         };
 
         seen.unread_lines += lines;
         seen.unread_files += u64::from(rest);
+
+        Ok(())
+    }
+
+    fn database(&self, file: &LogFile, days: (i64, i64), seen: &mut Seen) -> Result<(), Stopped> {
+        match opencode::read_database(file, days, self)? {
+            Some(found) => seen.opencode.add(found),
+            None => seen.unread_databases += 1,
+        }
 
         Ok(())
     }

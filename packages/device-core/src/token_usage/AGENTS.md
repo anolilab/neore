@@ -1,6 +1,6 @@
 # USE OF THE CODING AGENTS, FROM THEIR OWN LOGS — RULES
 
-`token_usage::read` counts what Claude Code, Codex and Pi used on this computer, also outside Neore. Reasons and measurements:
+`token_usage::read` counts what Claude Code, Codex, Pi and OpenCode used on this computer, also outside Neore. Reasons and measurements:
 [docs/agents/agent-usage.md](../../../../docs/agents/agent-usage.md). Each counting rule has a test of the same number in `tests/`.
 
 ## PRIVACY
@@ -15,15 +15,21 @@
 
 ## A NEW AGENT
 
-A reader file, `Agent` and its folders, and **a `Source` of its own**, off until the person ticks it: nobody agreed to its folder with an earlier tick. Then the backend's closed list
-(`agent-usage/validators.ts`), the desktop's name and question (`agent-usage/sources.ts`, `device/window/agent-usage-sources.ts`), the web's name, and the docs that name the agents.
+A reader file, `Agent` and its folders (`walk.rs#Folders`: `of`, `and`, `only`), and **a `Source` of its own**, off until the person ticks it: nobody agreed to its folder with an earlier tick. Then the backend's closed list and the times
+beside it (`agent-usage/validators.ts`), with a migration for each of the two tables and the schema baseline; the desktop's name and question (`agent-usage/sources.ts`, `device/window/agent-usage-sources.ts`); the web's name, icon
+(`agent-mark.tsx`) and the tab's description in all locales; and the docs that name the agents.
 
 ## READING (`walk.rs`)
 
 - Read-only, below the agents' known folders. The known folder itself may be a link; below it none is followed. Open through `fs::open_shared`, then check the handle: a pipe cannot block it, and on Windows the agent can still rename or delete the file.
 - No lock. The cancel flag and the time limit are looked at for every line; a reading that is stopped gives **no** rows, since a part would replace right numbers with lower ones.
-- What is over a limit (files, file size, line length), a name that cannot be looked at, and a link to a folder or by a log's name are counted as unread, never dropped in silence; a link into the same known folder is not, as its files are read anyway. A file that grows past the size limit while it is read is unread from there. A broken last line without a line break is still being written and is not counted.
-- **An old file is skipped only by the time of its last change by the system's record** (`ctime`, `ChangeTime`), never by its modified date. One exception: an old Codex session is read when a newer one was made from it, and so on up the line.
+- What is over a limit (files, file size, line length), a name that cannot be looked at, and a link to a folder or by a log's name are counted as unread, never dropped in silence; a link into a folder that is searched is not, as its files are read anyway (of OpenCode's folder only `storage/message` and `storage/session` are). A file that grows past the size limit while it is read is unread from there. A broken last line without a line break is still being written and is not counted.
+- **An old file is skipped only by the time of its last change by the system's record** (`ctime`, `ChangeTime`), never by its modified date. Where the system notes that time late (Windows, while the file is open) a week is left instead of a day. One exception: an old Codex session is read when a newer one was made from it, and so on up the line.
+- **OpenCode's database** (`opencode/snapshot.rs`; all unsafe code in `opencode/vfs.rs`) is read through a file system of our own for SQLite: read-only by its form, no lock, no `-shm`, its log overlaid in memory. Never open it with SQLite's own, in any mode, and never leave out `is_whole`
+  after the last read. What changed meanwhile is read again, and after six tries nothing is told (`Stopped::Busy`). Frames count by their commit: one that is not committed is neither read nor taken for seen.
+  The places OpenCode writes to are known in `opencode/places.rs` alone. On Windows a database with a `-wal` is never old.
+- A log ends where the file does. Any other fault in reading it makes the database unread, or an older state would pass for the newest.
+- A database that cannot be read, and a folder of OpenCode's that cannot be resolved or listed, is in `unread_databases` (`isDatabaseUnread` for the desktop), and then **no day is told**: they would look empty and replace right numbers.
 - `.jsonl.zst` is unread (`compressed_files`): there is no zstd decoder in the tree.
 
 ## COUNTING
@@ -59,6 +65,19 @@ Pi (`pi.rs`; the form is that of Pi's own source, named there):
     there. `subagent-artifacts/` are debug copies and are not looked into.
 20. The input is without the cached tokens; `cacheWrite1h` is a part of `cacheWrite`, `reasoning` one of `output`. The cost in the log is never read: a subscription's is zero.
 21. The model is the one that answered (`responseModel`), else the one asked. A usage line in a file without a session's header is unread.
+
+OpenCode (`opencode.rs`; the forms and versions are named there):
+
+22. An assistant message with `tokens` is an answer, by the time it began. A compaction is one, and so are the requests beside the chat (`session.usage.recorded`, which names no model: `unknown`). The input is without the cache; the output is without the
+    reasoning since 1.4, and held it before, which the row's own total shows.
+23. The same id in the JSON files, the old tables and the new ones is one answer, and the oldest form is taken: a session that was carried over lost the total.
+24. A copy in another session has the same time, model and counts. It counts once where a session is a fork by its own row (`fork_session_id`), or where the end is the same too (version 1 names no fork). It belongs to the session it was first said in, also when that one
+    is gone. Two in one session are two. The check code takes the first session's id and the counts, never the answer's own id, which each fork changes.
+25. The answers of the provider `claude-agent` are left out: they are in Claude Code's logs, and OpenCode keeps only the last prompt of a turn. Its compactions, titles and tools' questions are in no log of Claude Code's, and count here.
+26. Tables of a newer name, or without the columns read here, make the database unread. An answer that ended and has no counts is an unread line, but for `finish: "error"`: one that was stopped or failed is saved so, and what it used is not known. Nothing is guessed.
+27. A reading sees one moment of the database, the last commit included, while another program writes and empties the log, and that one never waits (`the_program_that_writes`).
+
+SQL selects ids, times and single fields (`json_extract`) alone. A new field goes into `Fields`, never the whole column.
 
 All:
 
