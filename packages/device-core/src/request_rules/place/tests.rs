@@ -185,7 +185,8 @@ fn the_folder_git_takes_its_hooks_from_is_kept_out() {
     // One that cannot be compared: its name has two forms, it steps up, or it starts nowhere. Nothing is allowed.
     for hooks in [
         root_of(&dir).join("cr\u{e9}ation"),
-        root_of(&dir).join("tools").join("..").join("run"),
+        // As text: `join` resolves the step on a verbatim path.
+        PathBuf::from(below(&dir, "tools/../run")),
         PathBuf::from("run"),
     ] {
         assert_eq!(
