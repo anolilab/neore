@@ -580,10 +580,10 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             {filteredItems.length === 0 && !isGenerating && !isStreaming && (
                 // Empty state - only show when not generating
                 <div className="flex flex-1 flex-col items-center justify-center">
-                    <div className="relative flex flex-col items-center py-24">
-                        <Icon className="text-muted-foreground relative size-14" />
-                        <p className="text-muted-foreground relative mt-6 text-base font-light">{emptyTitle}</p>
-                        <p className="text-muted-foreground relative mt-2 max-w-xs text-center text-sm">{emptyDescription}</p>
+                    <div className="flex flex-col items-center py-24">
+                        <Icon className="text-muted-foreground size-14" />
+                        <p className="text-muted-foreground mt-6 text-base font-light">{emptyTitle}</p>
+                        <p className="text-muted-foreground mt-2 max-w-xs text-center text-sm">{emptyDescription}</p>
                     </div>
                 </div>
             )}

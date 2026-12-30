@@ -249,9 +249,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
 
                     <div className="mt-2 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                            <span className={clsx("text-xs font-semibold tracking-widest uppercase", "text-muted-foreground")}>
-                                {isUser ? t`Prompt` : t`AI`}
-                            </span>
+                            <span className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{isUser ? t`Prompt` : t`AI`}</span>
                             <span className="text-muted-foreground/40 text-xs">·</span>
                             <span className="text-muted-foreground/50 text-xs">{i18n._(relativeTime(pin.createdAt))}</span>
                         </div>
