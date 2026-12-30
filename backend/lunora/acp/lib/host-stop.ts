@@ -18,6 +18,67 @@ export const HOST_STOP_TEXT: Readonly<Record<HostStop, string>> = {
 /** What a computer reports of a turn whose prompt its agent never got: dropped while it waited, or its session never opened (`apps/desktop/src/acp/host-events.ts`). */
 export const NOT_SENT = "not_sent";
 
+/** How a turn ended, as `turnFailureOf` needs it (`HostReplyReason`, `reply.ts`). */
+type EndReason = "cancelled" | "failed" | "finished" | "interrupted" | "revoked" | "stopped" | "timeout";
+
+/** Ends that cut a turn off from this side. Nobody can say how far the agent came. */
+export const CUT_TEXT = {
+    interrupted: "The agent was cut off when the computer restarted.",
+    revoked: "The computer was removed, so the agent stopped.",
+    timeout: "The agent stopped reporting and the turn timed out.",
+} as const;
+
+const STOPPED_WITH_ERROR = "The agent stopped with an error.";
+
+/** Why a turn left no whole answer: a fixed word, and words for a reader who has no list of them. */
+interface TurnFailure {
+    /** {@link NOT_SENT} alone says that the agent never got the prompt, so it can be sent again. */
+    code: Exclude<HostStop, "empty"> | keyof typeof CUT_TEXT | typeof NOT_SENT | "failed" | "usage_limit";
+    message: string;
+}
+
+/**
+ * Why a turn did not end with the agent's whole answer, or undefined when it did or the person stopped it. The one place that says it to whoever waits for the turn
+ * and is no reader of the chat: the lead of a worker, with the computer's own words, and the caller with an API key, who gets the code alone. `hostStop` is the
+ * word of the saved reply (`reply.ts#hostStopOf`). A turn that ended without a word (`empty`) did end. `neverSent` is known, never guessed (`finish.ts`).
+ */
+export const turnFailureOf = (
+    { error, neverSent, reason, usageLimit }: { error?: string; neverSent?: boolean; reason: EndReason; usageLimit?: unknown },
+    hostStop: HostStop | undefined,
+): TurnFailure | undefined => {
+    const said = error?.trim();
+
+    switch (reason) {
+        case "cancelled":
+        case "stopped": {
+            return undefined;
+        }
+        case "interrupted":
+        case "revoked":
+        case "timeout": {
+            return { code: neverSent === true ? NOT_SENT : reason, message: CUT_TEXT[reason] };
+        }
+        default: {
+            break;
+        }
+    }
+
+    if (neverSent === true) {
+        return { code: NOT_SENT, message: said || STOPPED_WITH_ERROR };
+    }
+
+    if (hostStop !== undefined && hostStop !== "empty") {
+        // On a turn that finished, `error` is the computer's word about a lost answer and no other.
+        return { code: hostStop, message: (reason === "finished" && hostStop !== "lost" ? undefined : said) || HOST_STOP_TEXT[hostStop] };
+    }
+
+    if (reason === "finished") {
+        return undefined;
+    }
+
+    return { code: usageLimit === undefined ? "failed" : "usage_limit", message: said || STOPPED_WITH_ERROR };
+};
+
 /** The words a computer may report. Any other is read as none: a newer app's word must not cost the turn its end. */
 const REPORTED: ReadonlyArray<HostStop> = ["max_tokens", "max_turn_requests", "refusal"];
 

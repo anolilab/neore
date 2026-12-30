@@ -252,6 +252,60 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
             expect(envelopeOf(await firstCall("acp_start")).input).not.toHaveProperty("nativeSessionId");
         });
 
+        it.each([
+            ["project_untrusted", "project_untrusted"],
+            ["model_gone", "model_unavailable"],
+            ["agent_signed_out", "agent_signed_out"],
+        ])("tells the key once why the agent did not start for its message (%s), and then starts it again", async (code, refused) => {
+            const threadId = await stoppedChat(DONE);
+
+            await expect(send(threadId)).resolves.toMatchObject({ refused: "session_starting" });
+
+            const { hostSessionId } = await newestSession(threadId);
+
+            await internally(applyHostEvents, {
+                deviceId: state.deviceId,
+                events: [{ code, kind: "start_failed" }],
+                firstSeq: 0,
+                sessionId: hostSessionId,
+            } as never);
+            await clear("deviceCalls");
+            await clear("rateLimits");
+
+            await expect(send(threadId)).resolves.toStrictEqual({ refused });
+            // No agent was asked for, and none of the person's starts was spent on it.
+            await expect(callsOf("acp_start")).resolves.toHaveLength(0);
+            const spent = async (): Promise<boolean> => JSON.stringify(await rows("rateLimits")).includes(encodeURIComponent("hosts/start:free"));
+
+            await expect(spent()).resolves.toBe(false);
+
+            // The pause after such a failure is over.
+            await patchNewest(threadId, { updatedAt: 1 });
+            await expect(send(threadId)).resolves.toStrictEqual({ refused: "session_starting" });
+            await expect(callsOf("acp_start")).resolves.toHaveLength(1);
+            await expect(spent()).resolves.toBe(true);
+        });
+
+        it("goes on for the person as if the key had not been told", async () => {
+            const threadId = await stoppedChat(DONE);
+
+            await send(threadId);
+
+            const { hostSessionId } = await newestSession(threadId);
+
+            await internally(applyHostEvents, {
+                deviceId: state.deviceId,
+                events: [{ code: "project_untrusted", kind: "start_failed" }],
+                firstSeq: 0,
+                sessionId: hostSessionId,
+            } as never);
+            await send(threadId);
+            await clear("deviceCalls");
+            await typed(threadId);
+
+            expect(envelopeOf(await firstCall("acp_start")).input).toMatchObject({ nativeSessionId: "native-1" });
+        });
+
         it("holds back a second message of the person's right after their own start found a project nobody trusts", async () => {
             const threadId = await stoppedChat(DONE);
 

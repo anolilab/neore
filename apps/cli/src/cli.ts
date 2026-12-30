@@ -33,6 +33,7 @@ import {
     workflowsShow,
     workflowsStatus,
 } from "./commands";
+import { computersList } from "./computers";
 import usage from "./usage";
 
 export const VERSION = "0.1.0";
@@ -76,6 +77,12 @@ Chat
 
 Threads
   thread start [prompt] [-m MODEL] [--effort 0-100] [--wait]
+  thread start [prompt] --computer ID --folder ID --agent KEY [-m MODEL] [--wait]
+                                      On one of your paired computers, with the coding agent
+                                      and folder you approved there (computers ls). Needs a key
+                                      with computer_chats:write (--wait also :read), and the
+                                      computer's own switch for API keys. What the agent asks is
+                                      answered on that computer only.
   thread send <thread-id> [prompt] [-m MODEL] [--effort 0-100] [--fresh] [--wait]
                                       --fresh: clear the model's context first, as /clear
                                       in the app; the thread keeps its messages.
@@ -85,7 +92,8 @@ Threads
                                       minutes), print the reply (or JSON with --json).
                                       Exit 0 reply, 1 the run failed, 2 usage or other error,
                                       or no finished reply yet (read it later: threads show
-                                      <id>); 3-6 as below.
+                                      <id>); 3-6 as below. Also into a thread on a computer.
+  computers ls                        Your computers, their agents and folders
   threads ls [--limit N] [--cursor C] [--all]
   threads show <thread-id>
   threads rm <thread-id> [--yes]
@@ -158,6 +166,7 @@ const RUN_FAILED_EXIT: ReadonlySet<string> = new Set(["thread send", "thread sta
 const HANDLERS: Record<string, Handler> = {
     chat,
     code: codeCommand,
+    "computers ls": computersList,
     doctor,
     "kb ls": kbList,
     "kb search": kbSearch,

@@ -150,6 +150,7 @@ export const endStartingSession = async (
                 error: refusal === undefined || held.hostOrigin === undefined ? SESSION_NEVER_OPENED : refusalText(refusal, held.hostOrigin.kind),
                 neverSent: neverOpened || withdrawn,
                 reason: "failed",
+                refusal,
             },
             now,
         );
@@ -327,7 +328,7 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
             await finishHostTurn(
                 ctx,
                 stream,
-                { error: (refusedGuidance ? CONTEXT_OFF_NOTICE : refusedAtClaim) ?? reasonOf(end, reason, refusalWords), neverSent, reason: "failed" },
+                { error: (refusedGuidance ? CONTEXT_OFF_NOTICE : refusedAtClaim) ?? reasonOf(end, reason, refusalWords), neverSent, reason: "failed", refusal },
                 now,
             );
         }

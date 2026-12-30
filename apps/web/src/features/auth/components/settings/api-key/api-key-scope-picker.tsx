@@ -13,7 +13,10 @@ export type ScopeSet = ReadonlySet<string>;
 // The server's own default for a key created without scopes, so a resource it holds back (triggers) is not preselected.
 export const READ_ONLY_SCOPES: ScopeSet = new Set(scopesToStrings(DEFAULT_API_SCOPES));
 
-export const ALL_SCOPES: ScopeSet = new Set(API_RESOURCES.flatMap((resource) => API_ACTIONS.map((action) => `${resource}:${action}`)));
+/** What "Full access" ticks: everything but `computer_chats`, which reaches agents on the person's computers and is ticked by hand. */
+export const ALL_SCOPES: ScopeSet = new Set(
+    API_RESOURCES.filter((resource) => resource !== "computer_chats").flatMap((resource) => API_ACTIONS.map((action) => `${resource}:${action}`)),
+);
 
 interface ApiKeyScopePickerProperties {
     onChange: (scopes: ScopeSet) => void;
@@ -27,6 +30,7 @@ const ApiKeyScopePicker = ({ onChange, value }: ApiKeyScopePickerProperties) => 
 
     const resourceLabels: Record<ApiResource, string> = {
         chat: t`Chat`,
+        computer_chats: t`Chats on your computers`,
         knowledge: t`Knowledge base`,
         memories: t`Memories`,
         models: t`Models`,
@@ -128,6 +132,12 @@ const ApiKeyScopePicker = ({ onChange, value }: ApiKeyScopePickerProperties) => 
                     ))}
                 </tbody>
             </table>
+
+            {(value.has("computer_chats:read") || value.has("computer_chats:write")) && (
+                <p className="text-muted-foreground text-xs">
+                    {t`Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there.`}
+                </p>
+            )}
         </div>
     );
 };

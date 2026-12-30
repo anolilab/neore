@@ -874,6 +874,8 @@ export const vHostEvent = v.union(
         uploadId: v.optional(v.string().max(64)),
     }),
     v.object({
+        // Beside the stop `agent_mode`: the name of the mode the person is to choose, from the computer's own table (`apps/desktop/src/acp/asking-mode.ts`).
+        askingMode: v.optional(v.string().max(40)),
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),

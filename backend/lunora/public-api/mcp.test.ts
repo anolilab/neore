@@ -854,7 +854,8 @@ describe("MCP tool table", () => {
     });
 
     it("tags reads, and as writes only the chat tools, never a stream", () => {
-        const writes = tools.filter((tool) => tool.route.method !== "get");
+        // The ones for a computer have a scope of their own (`computer-routes.test.ts`).
+        const writes = tools.filter((tool) => tool.route.method !== "get" && tool.route.tag !== "Computers");
 
         expect(writes.map((tool) => tool.name)).toEqual(["create_thread", "send_message", "stop_run"]);
 

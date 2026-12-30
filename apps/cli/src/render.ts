@@ -47,6 +47,14 @@ const UNSAFE_CHARACTERS = /[\p{Cc}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
 export const terminalText = (text: string): string =>
     text.replaceAll("\r\n", "\n").replaceAll(UNSAFE_CHARACTERS, (character) => (character === "\n" || character === "\t" ? character : ""));
 
+/** Text of a model, an agent or a name somebody gave, as `writer` takes it: made safe for a terminal, and left as it is for a pipe or a file. */
+export const outsideText = (writer: Writer, text: string): string => (writer.isTTY === true ? terminalText(text) : text);
+
+/** Writes a whole reply, ended with a line break. */
+export const writeReply = (writer: Writer, text: string): void => {
+    writer.write(outsideText(writer, text.endsWith("\n") ? text : `${text}\n`));
+};
+
 const UNSAFE_OR_SPACE = /[\p{Cc}\s\u{202A}-\u{202E}\u{2066}-\u{2069}]+/gu;
 
 /** `text` on one line, every run of unsafe characters and spaces made a single space; cut after `limit` characters. */
@@ -65,7 +73,7 @@ export interface RenderedStream {
 /**
  * Render a reply stream as it arrives.
  *
- * Text goes to stdout unmodified (it is Markdown the user may pipe); reasoning
+ * Text goes to stdout, unmodified where it is piped (it is Markdown) and made safe for a terminal; reasoning
  * goes to stderr, dimmed, only with `showReasoning`. An `error` event throws an
  * `ApiError` AFTER the partial text was written, so the user keeps what arrived.
  * A stream that ends with neither `done` nor `error` was cut off — also an error.
@@ -96,7 +104,7 @@ export const renderStream = async (
                 reasoning += event.text ?? "";
 
                 if (options.showReasoning && !options.json) {
-                    io.stderr.write(colors.dim(event.text ?? ""));
+                    io.stderr.write(colors.dim(outsideText(io.stderr, event.text ?? "")));
                     isInReasoning = true;
                 }
 
@@ -104,7 +112,7 @@ export const renderStream = async (
             }
             case "speaker": {
                 if (!options.json) {
-                    io.stdout.write(`${text ? "\n\n" : ""}${colors.bold(`[${event.name ?? "assistant"}]`)}\n`);
+                    io.stdout.write(`${text ? "\n\n" : ""}${colors.bold(`[${outsideText(io.stdout, event.name ?? "assistant")}]`)}\n`);
                 }
 
                 break;
@@ -118,7 +126,7 @@ export const renderStream = async (
                 text += event.text ?? "";
 
                 if (!options.json) {
-                    io.stdout.write(event.text ?? "");
+                    io.stdout.write(outsideText(io.stdout, event.text ?? ""));
                 }
 
                 break;

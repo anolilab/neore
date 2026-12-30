@@ -58,6 +58,7 @@ const { getHostSession } = await import("./functions");
 const { applyHostEvents } = await import("./ingest");
 const remote = await import("./remote");
 const { clearHostSessionHandler } = await import("./switch");
+const { readKeyRun } = await import("./key-runs");
 const { onAcpCallEnded } = await import("./lib/calls");
 const { ORIGIN_REFUSALS, ORIGINS, refusalText } = await import("./lib/origin");
 const { expireHostStream } = await import("./lib/reap");
@@ -754,6 +755,11 @@ describe("whether the agent ever had a key's prompt", () => {
         await internally(endUnopenedSession, { deviceId: state.deviceId, hostSessionId } as never);
     };
     const opened = async (threadId: string): Promise<void> => await patchNewest(threadId, { status: "busy" });
+    const codeOf = async ({ streamId, threadId }: Row): Promise<unknown> => {
+        const told = (await run(async (ctx) => await ctx.runQuery(readKeyRun, { streamId, threadId, userId: state.ownerId }))) as Row;
+
+        return told.error?.code ?? (told.status === "stopped" ? undefined : told.status);
+    };
     const DROPPED = [
         { kind: "turn_start", text: "x" },
         { error: "the agent did not start", kind: "turn_end", reason: "failed", stop: "not_sent" },
@@ -823,6 +829,8 @@ describe("whether the agent ever had a key's prompt", () => {
 
         await expect(newestSession(sent.threadId as string)).resolves.not.toHaveProperty("originPrompted");
         await expect(messageOf(sent.threadId as string, "user")).resolves.toMatchObject({ providerMetadata: { neore: { unreceived: true } } });
+        // A caller is told so too, but of a run that was stopped, which has no error.
+        await expect(codeOf(sent)).resolves.toBeOneOf([undefined, "key_starts_off", "not_sent"]);
         await expect(firstRow("persistentStreams", { _id: sent.streamId })).resolves.toMatchObject({ hostState: "ended" });
     });
 
@@ -899,6 +907,7 @@ describe("whether the agent ever had a key's prompt", () => {
         await happen(sent);
 
         await expect(newestSession(sent.threadId as string)).resolves.toMatchObject({ originPrompted: true });
+        await expect(codeOf(sent)).resolves.toBeOneOf([undefined, "failed"]);
 
         const stream = await firstRow("persistentStreams", { _id: sent.streamId });
 

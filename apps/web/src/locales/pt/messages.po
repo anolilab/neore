@@ -9546,6 +9546,10 @@ msgstr "Conversas"
 msgid "Chats in this project search these collections and cite them."
 msgstr "Os chats deste projeto pesquisam essas coleções e as citam."
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
+msgid "Chats on your computers"
+msgstr "Chats nos teus computadores"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Chats paused by a usage limit will be snoozed"
 msgstr "As conversas com uma resposta pausada por limite de uso serão adiadas"
@@ -54164,6 +54168,10 @@ msgstr "Quem o plano cobre"
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Who works on it"
 msgstr "Quem trabalha nisso"
+
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
+msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
+msgstr "Quem tiver esta chave pode pôr um agente de programação a trabalhar nos teus computadores e, com permissão de leitura, ler as respostas. Só funciona num computador onde tenhas ativado os inícios com chaves de API na aplicação Neore."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"

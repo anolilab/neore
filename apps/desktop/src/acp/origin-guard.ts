@@ -77,7 +77,7 @@ export class OriginGuard {
             return true;
         }
 
-        turn.refuse(refusal);
+        turn.refuse(refusal, refusal === "agent_mode" ? this.mode.label : undefined);
         this.session.failTurn(turn, this.wordsOf(turn, refusal, project));
 
         return false;

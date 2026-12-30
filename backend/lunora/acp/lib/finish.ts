@@ -12,15 +12,16 @@ import { endHostStream, isLiveStream } from "../../chat/streaming/persistent/hos
 import { createAcpCancelCall } from "../../devices/lib/acp-call";
 import { isDeviceOnline } from "../../devices/lib/state";
 import { streamLogger } from "../../lib/logger";
+import { patchRow } from "../../lib/patch";
 import { settleHostGuide } from "../../source-control/guide-host-end";
 import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
-import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
+import { HOST_STOP_TEXT, type HostStop, turnFailureOf } from "./host-stop";
 import { newestHostStream } from "./host-streams";
-import { takeBackUnreached } from "./origin";
+import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
 import {
     addMediaToTranscript,
@@ -152,6 +153,8 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
 
 /** How a host turn ended, as the caller that ends it knows it. */
 interface HostTurnEnd {
+    /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
+    askingMode?: string;
     changes?: HostChanges;
     error?: string;
     /**
@@ -160,6 +163,8 @@ interface HostTurnEnd {
      */
     neverSent?: boolean;
     reason: HostReplyReason;
+    /** Why a prompt that nobody typed was refused, or its turn cut (`origin.ts`). */
+    refusal?: OriginRefusal;
     stop?: HostStop;
     usageLimit?: HostUsageLimit;
 }
@@ -255,12 +260,18 @@ const partialResult = (text: string, changes: HostChanges | undefined): { result
  * words: the reason and the count of changed files are the short `error`, and the words and the files by name ride in `result`, so neither is cut with it. A turn that ended
  * without an answer, or whose answer was lost (the chat's own rule, `hostStopOf`), is told as that, with the files it changed: the lead is never given an empty result.
  */
-const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string, hostStop: HostStop | undefined): SubAgentOutcome => {
-    const stopped = stop && HOST_STOP_TEXT[stop];
+const workerOutcomeOf = (end: HostTurnEnd, text: string, hostStop: HostStop | undefined): SubAgentOutcome => {
+    const { changes, error, reason, stop } = end;
+
+    if (reason === "cancelled" || reason === "stopped") {
+        return { kind: "cancelled" };
+    }
+
+    const failure = turnFailureOf(end, hostStop);
 
     if (reason === "finished") {
-        if (stopped !== undefined) {
-            return { error: [stopped, changesCountText(changes)].filter(Boolean).join(" "), kind: "failed", ...partialResult(text, changes) };
+        if (stop !== undefined && failure !== undefined) {
+            return { error: [failure.message, changesCountText(changes)].filter(Boolean).join(" "), kind: "failed", ...partialResult(text, changes) };
         }
 
         if (hostStop !== undefined) {
@@ -277,22 +288,30 @@ const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: st
         return { kind: "succeeded", result: [told, changesText(changes)].filter(Boolean).join(" ") };
     }
 
-    if (reason === "cancelled" || reason === "stopped") {
-        return { kind: "cancelled" };
-    }
-
-    const failures: Partial<Record<HostReplyReason, string>> = {
-        interrupted: "The agent was cut off when the computer restarted.",
-        revoked: "The computer was removed, so the agent stopped.",
-        timeout: "The agent stopped reporting and the turn timed out.",
-    };
-
     return {
-        error: failures[reason] ?? (error?.trim() || stopped || "The agent stopped with an error."),
+        error: failure?.message ?? "",
         kind: "failed",
         // A limit the computer reported (`failed` with a stop word) leaves what the agent had written: the lead gets it beside the short reason.
         ...(reason === "failed" && stop !== undefined && partialResult(text, changes)),
     };
+};
+
+/**
+ * Keeps on a turn that nobody typed why it left no whole answer, for the caller that asks later (`key-runs.ts`): the code of the judgement a worker's lead is told,
+ * or why the prompt was refused. Never the computer's words, which can name its folders and its user. A turn taken up again after a timeout ends twice, and the
+ * later end counts.
+ */
+const noteKeyRunEnd = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, hostStop: HostStop | undefined): Promise<void> => {
+    if (stream.hostOrigin === undefined) {
+        return;
+    }
+
+    // A refusal says whether the agent had the prompt, so one that says it had not counts only where that is known.
+    const refusal = end.refusal !== undefined && (ORIGIN_REFUSALS[end.refusal].reachedAgent || end.neverSent === true) ? end.refusal : undefined;
+    const code = refusal ?? turnFailureOf(end, hostStop)?.code;
+    const mode = refusal === "agent_mode" ? end.askingMode : undefined;
+
+    await patchRow(ctx.db, "persistentStreams", stream, { hostKeyFailure: code && { code, ...(mode !== undefined && { mode }) } });
 };
 
 /**
@@ -318,10 +337,14 @@ export const settleWorkerRun = async (ctx: MutationCtx, stream: Stream, outcome:
  * session goes idle only when the caller says so (`idle`: a turn's end), not for a revoke, which has ended it. A worker run
  * that sent the turn ends after that, so the line it holds can start the next message on a session that is free.
  */
-export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd & { idle?: boolean }, now: number): Promise<boolean> => {
+export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTurnEnd & { idle?: boolean }, now: number): Promise<boolean> => {
     if (!isLiveStream(stream)) {
         return false;
     }
+
+    // An agent that was heard of in the turn has the prompt, whatever is said of it.
+    const neverSent = told.neverSent === true && stream.hostState !== "running";
+    const end = { ...told, neverSent };
 
     const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end);
 
@@ -335,11 +358,10 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
         return false;
     }
 
+    await noteKeyRunEnd(ctx, stream, end, hostStop);
+
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
-
-    // An agent that was heard of in the turn has the prompt, whatever is said of it.
-    const neverSent = end.neverSent === true && stream.hostState !== "running";
 
     if (neverSent) {
         await takeBackUnreached(ctx, stream);

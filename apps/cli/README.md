@@ -60,6 +60,14 @@ streams).
 | Knowledge | `kb upload <file>`, `kb ls`, `kb search <query>`                                                                                                                         |
 | Policy    | `policy show [--org ID]`, `policy check <file\|->` (offline, no key needed)                                                                                              |
 
+`computers ls` lists your paired computers with the coding agents and folders you
+approved there; `thread start --computer ID --folder ID --agent KEY` starts one
+of them, and `thread send` works for a thread on a computer too (without `-m`,
+`--effort` and `--fresh`). The key needs `computer_chats:write`, `--wait` also
+`computer_chats:read`, and the computer its own switch for API keys. What the
+agent asks is answered at that computer. After an answer that was lost, look for
+the thread before you send again: a second start starts a second agent.
+
 `thread send --fresh` clears the thread's model context before the prompt, as
 `/clear` does in the app: the earlier messages stay in the thread and are not
 sent to the model. Only the thread's owner can, and not while a reply is running;

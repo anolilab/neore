@@ -480,6 +480,8 @@ export const schema = defineSchema({
         startedForOrigin: v.optional(v.literal(true)),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
+        // A caller whose message waited for that start was told why it failed (`acp/key-chats.ts`): the next message starts the agent again.
+        startFailureTold: v.optional(v.literal(true)),
         status: vAcpSessionStatus,
         // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
         // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same
@@ -3466,6 +3468,9 @@ export const schema = defineSchema({
         hostEndReason: v.optional(vHostEndReason),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
+        // Why the turn left the caller behind that origin no whole answer (`acp/lib/finish.ts`), as a code and, for `agent_mode`, the name of the mode to choose; unset
+        // when it did, or was stopped. No text of the computer's: that is the chat's alone.
+        hostKeyFailure: v.optional(v.object({ code: v.string(), mode: v.optional(v.string()) })),
         // What sent this turn's prompt, when nobody typed it (`acp/lib/origin.ts`).
         hostOrigin: v.optional(vPromptOrigin),
         // This prompt is what marked its session (`acpSessions.originPrompted`), so the mark goes again when the agent never got it.
