@@ -475,7 +475,8 @@ const makeCore = () => {
         sudoSessionStarted: vi.fn(),
         unattendedAllowsAsync: vi.fn(async (_sessionId: string, _callId: string, _params: string): Promise<string | null> => null),
         unattendedGitAsync: vi.fn(async (_sessionId: string, _callId: string | null, _git: unknown) => {}),
-        unattendedReadsGit: vi.fn((_sessionId: string) => false),
+        unattendedGitPathAsync: vi.fn(async (_sessionId: string): Promise<string | null> => null),
+        unattendedGrantStands: vi.fn((_sessionId: string, _callId: string) => true),
         unattendedRulesEnd: vi.fn((_sessionId: string) => {}),
         unattendedRulesOf: vi.fn((_agentKey: string, _agentName: string | null) => '{"changeFiles":null,"readPullRequest":"no","runCommands":"no"}'),
     };
@@ -1981,13 +1982,13 @@ describe("coding agents on a server", () => {
                 });
                 await starts("r1", Promise.resolve(plan));
                 await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
-                expect(core.unattendedReadsGit).toHaveBeenCalledWith("s-r1");
+                expect(core.unattendedGitPathAsync).toHaveBeenCalledWith("s-r1");
                 expect(read).not.toHaveBeenCalled();
 
-                core.unattendedReadsGit.mockReturnValue(true);
+                core.unattendedGitPathAsync.mockResolvedValue("/person/bin");
                 await starts("r2", Promise.resolve(plan));
                 await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(2));
-                expect(read).toHaveBeenCalledExactlyOnceWith("/work");
+                expect(read).toHaveBeenCalledExactlyOnceWith("/work", "/person/bin");
                 expect(core.unattendedGitAsync).toHaveBeenCalledExactlyOnceWith("s-r2", null, { config: "c", folders: "f", index: "i" });
                 expect(core.unattendedGitAsync.mock.invocationCallOrder[0]).toBeLessThan(spawnAgent.mock.invocationCallOrder[1] ?? 0);
 

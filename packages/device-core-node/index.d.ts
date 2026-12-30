@@ -398,8 +398,13 @@ export declare class DeviceCore {
    * reads files.
    */
   acpProjectAloneAsync(agentKey: string, folder: string): Promise<string>
-  /** Whether a rule of the person's is on for this session, which needs what git says of its worktree. */
-  unattendedReadsGit(sessionId: string): boolean
+  /**
+   * The `PATH` with the person's own git, where what it says of this session's worktree is needed for a rule of theirs; nothing where it is not, or cannot be told. Off the
+   * calling thread: it may ask the login shell.
+   */
+  unattendedGitPathAsync(sessionId: string): Promise<string | undefined | null>
+  /** Whether the grant of this call still stands: asked right before a rule's yes goes to the agent. */
+  unattendedGrantStands(sessionId: string, callId: string): boolean
   /**
    * Takes what git printed in a session's worktree: before its agent starts (no `callId`), and again before the prompt of a run leaves. Off the calling thread: it
    * walks the worktree.

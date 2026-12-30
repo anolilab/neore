@@ -74,18 +74,28 @@ impl GitSettings {
         }
 
         let index = index(git.index)?;
+        let settings = settings(git.config, root, &common)?;
         let mut found = GitSettings {
             attribute_files: vec![
                 common.join("info/attributes"),
                 home.home.join(".config/git/attributes"),
             ],
+            hides_changes: settings.iter().any(hides_large_files),
             hook_folders: vec![common.join("hooks")],
             ignore_files: vec![
                 common.join("info/exclude"),
                 home.home.join(".config/git/ignore"),
             ],
-            only_shown: None,
+            // Whichever of them git goes by.
+            only_shown: settings
+                .iter()
+                .any(hides_new_files)
+                .then(|| index.paths.clone()),
             runs_programs: false,
+            spelled: settings
+                .iter()
+                .any(takes_letters_alike)
+                .then_some(index.paths),
             unshown: index.unshown,
         };
 
@@ -94,15 +104,8 @@ impl GitSettings {
             found.ignore_files.push(xdg.join("git/ignore"));
         }
 
-        let settings = settings(git.config, root, &common)?;
-
         for setting in &settings {
             found.take(setting, root, &home.home)?;
-        }
-
-        // Whichever of them git goes by.
-        if settings.iter().any(hides_new_files) {
-            found.only_shown = Some(index.paths);
         }
 
         Some(found)
@@ -112,12 +115,17 @@ impl GitSettings {
     #[must_use]
     pub fn join(mut self, later: GitSettings) -> GitSettings {
         self.attribute_files.extend(later.attribute_files);
+        self.hides_changes |= later.hides_changes;
         self.hook_folders.extend(later.hook_folders);
         self.ignore_files.extend(later.ignore_files);
         self.runs_programs |= later.runs_programs;
         self.unshown.extend(later.unshown);
         self.only_shown = match (self.only_shown, later.only_shown) {
             (Some(before), Some(now)) => Some(before.intersection(&now).cloned().collect()),
+            (before, now) => before.or(now),
+        };
+        self.spelled = match (self.spelled, later.spelled) {
+            (Some(before), Some(now)) => Some(before.union(&now).cloned().collect()),
             (before, now) => before.or(now),
         };
 
@@ -167,7 +175,7 @@ impl GitSettings {
 
                 self.runs_programs |= !is_lfs_filter(key, value)
                     && match owner {
-                        Owner::Repository => !is_plain(key) && *key != SHOWS_NEW_FILES,
+                        Owner::Repository => !is_plain(key) && !JUDGED_APART.contains(key),
                         Owner::Person => starts_what_it_should_not(key, value, root, home),
                     };
             }
@@ -197,8 +205,42 @@ fn starts_what_it_should_not(key: &str, value: &str, root: &Path, home: &Path) -
     runs(key).is_some_and(|runs| !command::stays_away(value, runs, root, home))
 }
 
-/// Judged apart, wherever it is set ([`hides_new_files`]).
+const LARGE_FILES: &str = "core.bigfilethreshold";
 const SHOWS_NEW_FILES: &str = "status.showuntrackedfiles";
+/// What says how much of a change is shown, wherever it is set: judged by its value.
+const JUDGED_APART: &[&str] = &[LARGE_FILES, SHOWS_NEW_FILES];
+
+/// Whether a file git shows no text of counts as large sooner than git itself has it (512 MiB).
+fn hides_large_files(setting: &Setting<'_>) -> bool {
+    setting.key == LARGE_FILES
+        && setting
+            .value
+            .and_then(bytes_of)
+            .is_none_or(|bytes| bytes < 512 << 20)
+}
+
+/// A size as git writes it: `512m`.
+fn bytes_of(value: &str) -> Option<u64> {
+    let value = value.trim().to_ascii_lowercase();
+    let (figures, shift) = match value.strip_suffix(['k', 'm', 'g']) {
+        Some(figures) if value.ends_with('k') => (figures, 10),
+        Some(figures) if value.ends_with('m') => (figures, 20),
+        Some(figures) => (figures, 30),
+        None => (value.as_str(), 0),
+    };
+
+    figures.parse::<u64>().ok()?.checked_mul(1 << shift)
+}
+
+/// Whether git takes two names that differ in the case of their letters for one. A value nobody here knows counts as that.
+fn takes_letters_alike(setting: &Setting<'_>) -> bool {
+    setting.key == "core.ignorecase"
+        && setting.value.is_none_or(|value| {
+            !["", "0", "false", "no", "off"]
+                .iter()
+                .any(|off| value.eq_ignore_ascii_case(off))
+        })
+}
 
 /// Whether `git status` leaves files out that are not in the index yet. A value nobody here knows counts as that.
 fn hides_new_files(setting: &Setting<'_>) -> bool {

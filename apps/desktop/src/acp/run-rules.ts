@@ -7,20 +7,22 @@ import type { AllowedRequest, OriginCall, RunRules } from "./origin-prompts";
 import type { WorktreeGit } from "./worktree-git";
 import { readWorktreeGit } from "./worktree-git";
 
-type RulesCore = Pick<DeviceCore, "unattendedAllowsAsync" | "unattendedGitAsync" | "unattendedReadsGit" | "unattendedRulesEnd">;
+type RulesCore = Pick<DeviceCore, "unattendedAllowsAsync" | "unattendedGitAsync" | "unattendedGitPathAsync" | "unattendedGrantStands" | "unattendedRulesEnd">;
 
 export class RunRulesOfCore {
     public constructor(
         private readonly core: () => RulesCore,
         private readonly log: (message: string) => void,
-        private readonly readGit: (folder: string) => Promise<WorktreeGit | undefined> = async (folder) => await readWorktreeGit(folder),
+        private readonly readGit: (folder: string, gitPath: string) => Promise<WorktreeGit | undefined> = async (folder, gitPath) =>
+            await readWorktreeGit(folder, gitPath),
     ) {}
 
     /** Hands the core what git says of a session's worktree, where a rule is on for it: before its agent starts (no call), and before its prompt leaves. Never rejects. */
     public async lookAt(sessionId: string, callId: string | null, folder: string): Promise<void> {
         try {
             const core = this.core();
-            const git = core.unattendedReadsGit(sessionId) ? await this.readGit(folder) : undefined;
+            const gitPath = await core.unattendedGitPathAsync(sessionId);
+            const git = gitPath === null ? undefined : await this.readGit(folder, gitPath);
 
             if (git !== undefined) {
                 await core.unattendedGitAsync(sessionId, callId, git);
@@ -53,6 +55,15 @@ export class RunRulesOfCore {
             },
             prepare: async (folder) => {
                 await this.lookAt(sessionId, callId, folder);
+            },
+            stands: () => {
+                try {
+                    return this.core().unattendedGrantStands(sessionId, callId);
+                } catch (error) {
+                    this.log(`nobody can say whether a rule still answers, so the request waits: ${(error as Error).message}`);
+
+                    return false;
+                }
             },
         };
     }

@@ -31,7 +31,7 @@ pub(super) struct Limits {
 pub(super) const LIMITS: Limits = Limits {
     entries: 200_000,
     imports: 20_000,
-    texts: 2_000,
+    texts: 20_000,
 };
 
 /// Instructions to look through: the file, the folder its imports start from, and the hops that led here.

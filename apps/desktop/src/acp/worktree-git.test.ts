@@ -10,6 +10,8 @@ import { readWorktreeGit } from "./worktree-git";
 const HOOKS_SETTING = /local\0file:[^\0]*\0core\.hookspath\n\.husky\0/u;
 const ONE_ENTRY = /^H 100644 [0-9a-f]{40,64} 0\ta\.txt\0$/u;
 
+const PATH = process.env.PATH ?? "";
+
 let folder: string;
 
 /** Without the settings of whoever runs the test, and without what would keep git from being asked. */
@@ -42,7 +44,7 @@ afterEach(() => {
 
 describe("what git says of a worktree", () => {
     it("is its settings with who chose them, its folders and its index, as git printed it", async () => {
-        const said = await readWorktreeGit(path.join(folder, "work"), undefined, environment());
+        const said = await readWorktreeGit(path.join(folder, "work"), PATH, { base: environment() });
 
         expect(said?.config).toMatch(HOOKS_SETTING);
         // Nothing of our own is listed beside them.
@@ -51,12 +53,28 @@ describe("what git says of a worktree", () => {
         expect(said?.index).toMatch(ONE_ENTRY);
     });
 
+    it("comes from the git of the person's terminal, and no other is left to be found", async () => {
+        const asked: NodeJS.ProcessEnv[] = [];
+
+        await readWorktreeGit(folder, path.resolve("/person/bin"), {
+            base: { PATH: path.resolve("/app/bin"), Path: path.resolve("/app/bin") },
+            git: async (_args, { env }) => {
+                asked.push(env);
+
+                return { code: 0, stdout: "" };
+            },
+        });
+
+        expect(asked).toHaveLength(3);
+        expect(asked.map(({ PATH: own, Path }) => [own, Path])).toEqual(asked.map(() => [path.resolve("/person/bin"), undefined]));
+    });
+
     it("is nothing where git cannot say all of it", async () => {
         const late = async (): Promise<never> => {
             throw new Error("too late");
         };
 
-        await expect(readWorktreeGit(folder, undefined, environment())).resolves.toBeUndefined();
-        await expect(readWorktreeGit(folder, late, environment())).resolves.toBeUndefined();
+        await expect(readWorktreeGit(folder, PATH, { base: environment() })).resolves.toBeUndefined();
+        await expect(readWorktreeGit(folder, PATH, { base: environment(), git: late })).resolves.toBeUndefined();
     });
 });

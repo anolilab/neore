@@ -1920,10 +1920,23 @@ impl DeviceCore {
         })
     }
 
-    /// Whether a rule of the person's is on for this session, which needs what git says of its worktree.
+    /// The `PATH` with the person's own git, where what it says of this session's worktree is needed for a rule of theirs; nothing where it is not, or cannot be told. Off the
+    /// calling thread: it may ask the login shell.
     #[napi]
-    pub fn unattended_reads_git(&self, session_id: String) -> bool {
-        self.state.unattended_reads_git(&session_id)
+    pub fn unattended_git_path_async<'env>(
+        &self,
+        env: &'env Env,
+        session_id: String,
+    ) -> Result<PromiseRaw<'env, Option<String>>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || Ok(state.unattended_git_path(&session_id)))
+    }
+
+    /// Whether the grant of this call still stands: asked right before a rule's yes goes to the agent.
+    #[napi]
+    pub fn unattended_grant_stands(&self, session_id: String, call_id: String) -> bool {
+        self.state.unattended_grant_stands(&session_id, &call_id)
     }
 
     /// Takes what git printed in a session's worktree: before its agent starts (no `callId`), and again before the prompt of a run leaves. Off the calling thread: it

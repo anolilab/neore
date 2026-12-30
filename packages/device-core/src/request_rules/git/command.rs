@@ -110,6 +110,13 @@ const ACT_ON_THE_FOLDER: &[&str] = &[
     "yarn",
 ];
 
+/// A part of a command line, as a shell takes it apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Part {
+    Pipe,
+    Word(String),
+}
+
 /// `home`: what an unquoted `~/` stands for.
 pub(super) fn stays_away(value: &str, runs: Runs, root: &Path, home: &Path) -> bool {
     let command = value.strip_prefix('!').unwrap_or(value).trim();
@@ -118,22 +125,31 @@ pub(super) fn stays_away(value: &str, runs: Runs, root: &Path, home: &Path) -> b
         return true;
     }
 
-    let words = match runs {
-        Runs::Command if is_known(command, root) => return true,
-        Runs::Command => words(command, home),
-        Runs::Program => Some(vec![at_home(command, home)]),
+    let parts = match runs {
+        Runs::Command => parts(command, home),
+        Runs::Program => Some(vec![Part::Word(at_home(command, home))]),
     };
-    let Some((program, arguments)) = words.as_deref().and_then(<[String]>::split_first) else {
+    let Some((Part::Word(program), arguments)) = parts.as_deref().and_then(<[Part]>::split_first)
+    else {
         return false;
     };
     let name = name_of(program);
-    let is_argument = |word: &String| {
-        word.is_empty()
-            || is_option(word, root)
-            || is_outside(word, root)
-            || KNOWN_WORDS.contains(&(name.as_str(), word))
+
+    if is_program(program, root) && is_known(&name, arguments) {
+        return true;
+    }
+
+    let is_argument = |part: &Part| match part {
+        Part::Pipe => false,
+        Part::Word(word) => {
+            word.is_empty()
+                || is_option(word, root)
+                || is_outside(word, root)
+                || KNOWN_WORDS.contains(&(name.as_str(), word))
+        }
     };
-    let has_its_script = || arguments.first().is_some_and(|word| is_outside(word, root));
+    let has_its_script =
+        || matches!(arguments.first(), Some(Part::Word(word)) if is_outside(word, root));
 
     is_program(program, root)
         && !ACT_ON_THE_FOLDER.contains(&name.as_str())
@@ -141,9 +157,19 @@ pub(super) fn stays_away(value: &str, runs: Runs, root: &Path, home: &Path) -> b
         && arguments.iter().all(is_argument)
 }
 
-fn is_known(command: &str, root: &Path) -> bool {
-    command.split_once(' ').is_some_and(|(program, rest)| {
-        is_program(program, root) && KNOWN.contains(&(name_of(program).as_str(), rest))
+fn is_known(name: &str, arguments: &[Part]) -> bool {
+    let is_same = |(part, known): (&Part, &str)| match part {
+        Part::Pipe => known == "|",
+        // One in quotes is a word like any other, and in none of them.
+        Part::Word(word) => word == known && known != "|",
+    };
+
+    KNOWN.iter().any(|(program, rest)| {
+        let known: Vec<&str> = rest.split(' ').collect();
+
+        *program == name
+            && known.len() == arguments.len()
+            && arguments.iter().zip(known).all(is_same)
     })
 }
 
@@ -215,40 +241,49 @@ fn at_home(word: &str, home: &Path) -> String {
     }
 }
 
-/// The words of one command as a shell splits them, or `None` where it would do more than that.
-fn words(command: &str, home: &Path) -> Option<Vec<String>> {
-    let mut words = Vec::new();
+/// A command line taken apart as a shell does, or `None` where it would do more than that.
+fn parts(command: &str, home: &Path) -> Option<Vec<Part>> {
+    let mut parts = Vec::new();
     // The word so far, and whether it began with a quote: a `~` in one is only a letter.
     let mut word: Option<(String, bool)> = None;
     let mut quote = None;
+    let mut rest = command.chars().peekable();
     let end = |word: Option<(String, bool)>| {
         word.map(|(word, is_quoted)| {
-            if is_quoted {
+            Part::Word(if is_quoted {
                 word
             } else {
                 at_home(&word, home)
-            }
+            })
         })
     };
 
-    for c in command.chars() {
+    while let Some(c) = rest.next() {
         match (quote, c) {
             (Some(open), _) if c == open => quote = None,
-            (Some('"'), '$' | '`' | '\\') => return None,
-            (None, c) if "$`\\;&|<>(){}[]*?!#\n\r".contains(c) => return None,
+            (Some('"'), '$' | '`') => return None,
+            // Before any other letter it stays what it is, as in a path of Windows.
+            (Some('"'), '\\') if rest.peek().is_none_or(|next| "$`\"\\\n\r".contains(*next)) => {
+                return None;
+            }
             (Some(_), _) => word.get_or_insert_default().0.push(c),
+            (None, '|') => {
+                parts.extend(end(word.take()));
+                parts.push(Part::Pipe);
+            }
+            (None, c) if "$`\\;&<>(){}[]*?!#\n\r".contains(c) => return None,
             (None, '"' | '\'') => {
                 quote = Some(c);
                 word.get_or_insert_with(|| (String::new(), true));
             }
-            (None, _) if c.is_whitespace() => words.extend(end(word.take())),
+            (None, _) if c.is_whitespace() => parts.extend(end(word.take())),
             (None, _) => word.get_or_insert_default().0.push(c),
         }
     }
 
-    words.extend(end(word));
+    parts.extend(end(word));
 
-    quote.is_none().then_some(words)
+    quote.is_none().then_some(parts)
 }
 
 #[cfg(test)]

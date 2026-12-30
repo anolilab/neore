@@ -32,7 +32,7 @@ mod place;
 mod reader;
 mod targets;
 
-pub use self::environment::{counts, home_folders};
+pub use self::environment::{counts, git_home, git_path, home_folders};
 pub use self::git::{GitOutput, HomeFolders};
 pub use self::kept::{is_kept_out, runs_later};
 pub use self::place::{GitSettings, Place};

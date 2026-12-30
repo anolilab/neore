@@ -91,6 +91,8 @@ it was last started, which the app's main process adds to the change: the window
 - **The second net:** the request has to be about a call that the agent began in this turn after the prompt left (`session.ts#beganIn`). A sub-agent's names the call that started it, which has to
   have begun there. A sub-agent of a sub-agent and a call to one of the person's servers wait.
 - **The worktree** is the one the core has for the session from its signed start, never a folder somebody names. A session without one gets no rule.
+- **Right before the yes goes out** the desktop asks the core in the same tick whether the grant still stands (`unattendedGrantStands`). A request is judged on a thread of its own, and a switch can go
+  off on the main one meanwhile. The record and the log then name one change more than the agent got.
 - **After the change is judged and written down** the switch-on, the rule, the session and the grant are asked for again, last of all. What ended meanwhile keeps the yes back.
 - **A rule that is ticked while a run is starting or at work is for the next one:** what git says before the agent starts is read only where a rule is on by then.
 
@@ -99,12 +101,19 @@ starts the agent and carries the answer to it. So it hands over what git printed
 it to (a session that is open gets no first reading), and again before the prompt. Either finding counts. Where git fails, says less than was asked, or a word nobody here knows,
 there is no grant.
 
-- **The repository's own settings** are held to a list of single names (`git/keys.rs`). No section is taken whole: git puts a program (`gc.recentObjectsHook`) beside plain figures.
+- **The repository's own settings** are held to a list of single names (`git/keys.rs`). No section is taken whole: git puts a program (`gc.recentObjectsHook`) beside plain figures. A note a tool left
+  under a branch passes when its name has a hyphen, since none of git's own has one there. Of a section git does not know only the names that were found are listed.
 - **A program of the person's** (a pager, an editor, a credential helper) may stay when no file of the worktree decides what it does (`git/command.rs`). Listing the bad ones does not work: `python3.12 -m x`,
   `npx x` and `nice sh` all run a file of the folder. So one shape is taken: one command, its program by a bare name or a full path outside the worktree, and behind it only options and full
-  paths outside. A few common commands with a word in them are known by heart. Whatever else a person has set costs them the rule, not their safety, and the log says so.
+  paths outside. A few common commands with a word in them are known word by word. Whatever else a person has set costs them the rule, not their safety, and the log says so.
+- **What git would not show:** a value of `core.bigFileThreshold` below git's own, any new file where `status.showUntrackedFiles` is off, and, where `core.ignoreCase` is on, a file or folder that differs
+  from one git knows in the case of its letters alone.
+- **It is the person's own git** that is asked: the one their terminal finds. An app from the Dock finds another, with another file of settings for the whole computer.
 - **The person's terminal** can tell git more than the app hears (`XDG_CONFIG_HOME`, `GIT_CONFIG_GLOBAL`, `GIT_PAGER`, a folder in `PATH`). The login shell is asked once in a run of the app, as for
-  `PATH` (`login_path.rs`). Where it leads git to other files, or cannot be asked, there is no grant (`request_rules/environment.rs`). What a person changes in their shell's files counts once the app starts again.
+  `PATH` (`login_path.rs`); bash twice, since a login shell and any other read different files. Where one leads git to other files, finds another git, or cannot be asked, there is no grant
+  (`request_rules/environment.rs`). What a person changes in their shell's files counts once the app starts again.
+- **Windows** has no login shell to ask: the app's own variables are the terminal's. Git goes by `HOME`, else by `HOMEDRIVE` and `HOMEPATH`, else by `USERPROFILE`; where the last two do not agree there is no
+  grant.
 
 **Who hears of it.** The decision log says "allowed by your rule" with the file, and so does the window under the turn. Of a request no rule answered the log says why, without what it was
 about. The backend gets the event that ends a request, with `byRule` and nothing of what it was about.

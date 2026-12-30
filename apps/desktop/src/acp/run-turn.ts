@@ -45,7 +45,8 @@ export class RunTurn {
 
         const allowed = await open.rules.allows(params);
 
-        return this.open === open ? allowed : undefined;
+        // The core judged it on a thread of its own. A switch, a rule or an approval that went off here meanwhile takes the yes back: it is asked once more in the same tick.
+        return allowed !== undefined && this.open === open && open.rules.stands() ? allowed : undefined;
     }
 
     /** Whether a rule may answer in this turn: only then is there anything to wait for. */

@@ -30,11 +30,11 @@ use crate::acp_call::OriginSession;
 use crate::acp_sessions::SessionIdentity;
 use crate::acp_worktree::consent_for_id;
 use crate::engine::{now_ms, DeviceState};
+use crate::login_path;
 use crate::request_rules::{
     self, decide, Agent, Change, Decision, GitOutput, GitSettings, HomeFolders, Place, Request,
     Rules, Unavailable,
 };
-use crate::{login_path, sandbox};
 
 /// What a rule may answer in one turn.
 struct Grant {
@@ -166,9 +166,16 @@ impl Grants {
 }
 
 impl DeviceState {
-    /// Whether what git says is to be read for this session: a run began it, it has a worktree of its own, and a rule is on for its agent there. Asked before the agent
-    /// starts, and before its prompt.
-    pub fn unattended_reads_git(&self, session_id: &str) -> bool {
+    /// The `PATH` with the git to ask about this session's worktree, before its agent starts and before its prompt: the person's own. `None` where nothing is to be asked, or
+    /// it cannot be told which git is theirs. May ask the login shell: call it off the app's main thread.
+    pub fn unattended_git_path(&self, session_id: &str) -> Option<String> {
+        self.unattended_reads_git(session_id)
+            .then(login_path::git_environments)?
+            .and_then(|terminals| request_rules::git_path(&terminals))
+    }
+
+    /// Whether a run began the session, it has a worktree of its own, and a rule is on for its agent there.
+    fn unattended_reads_git(&self, session_id: &str) -> bool {
         self.unattended_grants.is_fresh(session_id)
             && self
                 .acp_sessions
@@ -361,6 +368,12 @@ impl DeviceState {
         }
     }
 
+    /// Whether the grant of this call still stands. Asked on the app's main thread, on which every setting is changed, right before a yes goes to the agent: it was judged
+    /// on another one, and may have come to nothing on the way.
+    pub fn unattended_grant_stands(&self, session_id: &str, call_id: &str) -> bool {
+        self.unattended_grants.opened(session_id, call_id).is_some()
+    }
+
     /// No rule answers for the turn any more, though it may go on: the agent answered, or the person put words of their own into it.
     pub fn unattended_rules_end(&self, session_id: &str) {
         self.unattended_grants.end(session_id);
@@ -407,13 +420,13 @@ impl DeviceState {
 
 fn home_folders(root: &Path) -> Option<HomeFolders> {
     let own = HomeFolders {
-        home: sandbox::home()?,
+        home: request_rules::git_home(cfg!(windows), |name| std::env::var_os(name))?,
         xdg_config: std::env::var_os("XDG_CONFIG_HOME")
             .filter(|folder| !folder.is_empty())
             .map(PathBuf::from),
     };
 
-    request_rules::home_folders(&login_path::git_environment()?, &own, root)
+    request_rules::home_folders(&login_path::git_environments()?, &own, root)
 }
 
 #[cfg(test)]

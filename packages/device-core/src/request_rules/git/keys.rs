@@ -9,13 +9,10 @@ const PLAIN: &[&str] = &[
     // An alias is run only when somebody asks for it by its name.
     "alias.*",
     "branch.*.description",
-    "branch.*.gh-merge-base",
-    "branch.*.github-pr-owner-number",
     "branch.*.merge",
     "branch.*.pushremote",
     "branch.*.rebase",
     "branch.*.remote",
-    "branch.*.vscode-merge-base",
     "branch.autosetupmerge",
     "branch.autosetuprebase",
     "branch.sort",
@@ -31,7 +28,6 @@ const PLAIN: &[&str] = &[
     "core.abbrev",
     "core.autocrlf",
     "core.bare",
-    "core.bigfilethreshold",
     "core.checkstat",
     "core.commentchar",
     "core.commentstring",
@@ -191,6 +187,12 @@ const PLAIN: &[&str] = &[
     "user.name",
     "user.signingkey",
     "user.useconfigonly",
+    // Notes of a tool that makes worktrees, in a section git does not know: the ones it was found to write, no more.
+    "worktrunk.default-branch",
+    "worktrunk.hints.worktree-path",
+    "worktrunk.history",
+    "worktrunk.history-path",
+    "worktrunk.state.*.marker",
 ];
 
 /// The settings that name a command git gives to a shell by itself, in the course of an ordinary command of the person's.
@@ -244,7 +246,14 @@ pub(super) enum Runs {
 }
 
 pub(super) fn is_plain(key: &str) -> bool {
-    is_one_of(PLAIN, key)
+    is_one_of(PLAIN, key) || is_note_on_a_branch(key)
+}
+
+/// What a tool wrote down about a branch. None of git's own names there has a hyphen, so git never reads one that has.
+fn is_note_on_a_branch(key: &str) -> bool {
+    key.strip_prefix("branch.")
+        .and_then(|rest| rest.rsplit_once('.'))
+        .is_some_and(|(_, name)| name.contains('-'))
 }
 
 pub(super) fn runs(key: &str) -> Option<Runs> {

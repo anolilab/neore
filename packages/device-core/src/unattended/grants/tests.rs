@@ -672,6 +672,37 @@ fn a_rule_that_was_cleared_and_ticked_again_is_for_the_next_run() {
     assert_eq!(world.allows("src/new.txt"), None);
 }
 
+/// The last word before the yes goes out, on the thread the settings are changed on.
+#[test]
+fn a_grant_stands_for_its_own_call_until_something_takes_it() {
+    let world = world("stands");
+    let stands = |call_id: &str| world.state.unattended_grant_stands(SESSION, call_id);
+
+    assert!(!stands("call-1"));
+    world.run();
+    assert!(stands("call-1"));
+    assert!(!stands("call-2"));
+    // The yes is judged, and on its way.
+    assert!(world.allows("src/new.txt").is_some());
+    world
+        .set(json!({ "allowed": true, "rules": { "changeFiles": false } }))
+        .unwrap();
+    assert!(!stands("call-1"));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_persons_git_is_named_where_a_rule_is_on_and_a_run_began_the_session() {
+    let world = world("git-path");
+
+    assert!(world.state.unattended_git_path(SESSION).is_some());
+    assert_eq!(world.state.unattended_git_path("another"), None);
+    world
+        .set(json!({ "allowed": true, "rules": { "changeFiles": false } }))
+        .unwrap();
+    assert_eq!(world.state.unattended_git_path(SESSION), None);
+}
+
 /// Whatever ends while the file is looked at and written down keeps the yes back.
 #[test]
 fn all_a_yes_rests_on_is_asked_for_again_after_the_record_was_written() {

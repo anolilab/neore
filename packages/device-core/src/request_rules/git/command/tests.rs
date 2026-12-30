@@ -51,6 +51,8 @@ fn one_command_with_options_and_full_paths_outside_leaves_the_worktree_alone() {
         "!gh auth git-credential",
         "git-lfs smudge --skip -- %f",
         "diff-so-fancy | less --tabs=4 -RFX",
+        "diff-so-fancy|less  --tabs=4 -RFX",
+        "'gh' \"auth\" git-credential",
     ] {
         assert!(command(&dir, value), "{value}");
     }
@@ -63,6 +65,7 @@ fn one_command_with_options_and_full_paths_outside_leaves_the_worktree_alone() {
             format!("\"{outside}\""),
             format!("{outside} --config={outside}"),
             "!/opt/homebrew/bin/gh auth git-credential".to_owned(),
+            "!'/Applications/My Tools/gh' auth git-credential".to_owned(),
         ] {
             assert!(command(&dir, &value), "{value}");
         }
@@ -117,6 +120,11 @@ fn whatever_could_be_a_file_of_the_folder_does_not() {
         "delta *",
         "delta 'x",
         "diff-so-fancy | less x",
+        // A known command is known by its words, not by its text.
+        "/nowhere;./scripts/gh auth git-credential",
+        "gh 'auth git-credential'",
+        "diff-so-fancy '|' less --tabs=4 -RFX",
+        "gh  auth",
     ] {
         assert!(!command(&dir, value), "{value}");
     }
@@ -178,4 +186,61 @@ fn a_link_into_the_worktree_is_followed_also_to_what_is_not_there_yet() {
     }
 
     assert!(command(&dir, "~/later/x"));
+}
+
+/// Taken apart alike on every system.
+#[test]
+fn a_program_of_windows_is_read_from_its_quotes() {
+    let of = |command: &str| parts(command, Path::new("/home/a"));
+    let word = |text: &str| Part::Word(text.to_owned());
+    let gh = r"C:\Program Files\GitHub CLI\gh.exe";
+    let editor = r"C:\Users\a\AppData\Local\Editor\bin\editor.cmd";
+
+    for quoted in [format!("'{gh}'"), format!("\"{gh}\"")] {
+        assert_eq!(
+            of(&format!("{quoted} auth git-credential")),
+            Some(vec![word(gh), word("auth"), word("git-credential")])
+        );
+    }
+
+    assert_eq!(name_of(gh), "gh");
+    assert!(is_known(
+        &name_of(gh),
+        &[word("auth"), word("git-credential")]
+    ));
+    assert_eq!(
+        of(&format!("\"{editor}\" --wait")),
+        Some(vec![word(editor), word("--wait")])
+    );
+    assert_eq!(name_of(editor), "editor");
+
+    // Where the shell would take the sign away, and outside of quotes, where it always does.
+    for refused in [
+        r#""C:\\a""#,
+        r#""a\"b""#,
+        r#""a\$b""#,
+        r#""a\`b""#,
+        "\"a\\\nb\"",
+        r#""a\"#,
+        r"C:\a\gh.exe auth git-credential",
+    ] {
+        assert_eq!(of(refused), None, "{refused}");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_program_of_windows_outside_the_worktree_leaves_it_alone() {
+    let dir = world("git-command-windows");
+
+    for value in [
+        r"!'C:\Program Files\GitHub CLI\gh.exe' auth git-credential",
+        r#""C:\Program Files\Editor\bin\editor.cmd" --wait"#,
+    ] {
+        assert!(command(&dir, value), "{value}");
+    }
+
+    let inside = text(&dir, "work/scripts/gh.exe");
+
+    assert!(!command(&dir, &format!("!'{inside}' auth git-credential")));
 }

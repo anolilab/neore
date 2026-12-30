@@ -1210,7 +1210,7 @@ describe("the rules of a run nobody is there for", () => {
     };
 
     const rulesOf = (allows: RunRules["allows"] = async () => YES) => {
-        return { allows: vi.fn(allows), end: vi.fn(), prepare: vi.fn(async (_folder: string) => {}) };
+        return { allows: vi.fn(allows), end: vi.fn(), prepare: vi.fn(async (_folder: string) => {}), stands: vi.fn(() => true) };
     };
     const run = (rules: RunRules | undefined, more: Partial<OriginPrompt> = {}): OriginPrompt => key({ kind: "unattended", rules, source: "schedule", ...more });
 
@@ -1378,6 +1378,20 @@ describe("the rules of a run nobody is there for", () => {
         expect(rules.allows).not.toHaveBeenCalled();
         looked.done("same");
         await expect.poll(() => rig.ended).toHaveLength(1);
+    });
+
+    it("leave a request to the person when a setting took the yes back while it was on its way", async () => {
+        const rig = await opened(asking);
+        const rules = rulesOf();
+
+        rules.stands.mockReturnValue(false);
+        send(rig.session, "u1", run(rules));
+        await settle();
+        rig.say(call("c1"));
+        rig.asks(91, { toolCallId: "c1" });
+        await expect.poll(() => rig.asked).toHaveLength(1);
+        expect(rules.stands.mock.invocationCallOrder[0]).toBeGreaterThan(rules.allows.mock.invocationCallOrder[0] ?? 0);
+        expect(rig.session.snapshot().turns[0]).not.toHaveProperty("allowed");
     });
 
     it("leave a request to the person when they ended while it was judged", async () => {

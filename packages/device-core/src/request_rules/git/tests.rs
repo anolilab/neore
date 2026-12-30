@@ -126,6 +126,71 @@ fn a_program_of_the_persons_counts_when_the_worktree_could_decide_what_it_does()
 }
 
 #[test]
+fn a_file_counts_as_large_no_sooner_than_git_has_it() {
+    let world = World::new("rules-git-large");
+    let hides = |value: Option<&str>| {
+        world
+            .setting("global", "core.bigfilethreshold", value)
+            .unwrap()
+            .hides_changes
+    };
+
+    for value in ["512m", "536870912", "524288K", "1g"] {
+        assert!(!hides(Some(value)), "{value}");
+    }
+
+    for value in [
+        None,
+        Some("1"),
+        Some("511m"),
+        Some("1t"),
+        Some("-1"),
+        Some(""),
+    ] {
+        assert!(hides(value), "{value:?}");
+    }
+
+    assert!(!GitSettings::default().hides_changes);
+    assert!(
+        GitSettings::default()
+            .join(
+                world
+                    .setting("local", "core.bigfilethreshold", Some("1"))
+                    .unwrap()
+            )
+            .hides_changes
+    );
+}
+
+#[test]
+fn the_files_git_knows_are_kept_where_it_takes_letters_alike() {
+    let world = World::new("rules-git-letters");
+    let index = "H 100644 0 0\tsrc/index.ts\0";
+    let read = |scope: &str, value: &str| {
+        let file = world.text("home/.gitconfig");
+
+        world
+            .read(
+                &format!("{scope}\0file:{file}\0core.ignorecase{value}\0"),
+                index,
+            )
+            .unwrap()
+            .spelled
+    };
+
+    for value in ["", "\ntrue", "\n1", "\nwhatever"] {
+        assert_eq!(
+            read("global", value),
+            Some(["src/index.ts".to_owned()].into())
+        );
+    }
+
+    for value in ["\nfalse", "\n0", "\n"] {
+        assert_eq!(read("system", value), None, "{value:?}");
+    }
+}
+
+#[test]
 fn new_files_are_unseen_where_git_is_told_not_to_show_them() {
     let world = World::new("rules-git-untracked");
     let shown = |value: Option<&str>| {

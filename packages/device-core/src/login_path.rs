@@ -78,33 +78,61 @@ pub fn login_path() -> Option<String> {
     login_shell().path
 }
 
-/// What the person's terminal tells git in its variables, or `None` where it could not be asked. The first answer of the run, as every other here: what they change in
-/// their rc files later counts once the app starts again.
+/// What the person's terminals tell git in their variables, one entry for each way a terminal starts their shell, or `None` where one could not be asked. The first answer
+/// of the run, as every other here: what they change in their rc files later counts once the app starts again.
+#[cfg(all(unix, not(any(test, feature = "test-support"))))]
+pub fn git_environments() -> Option<Vec<BTreeMap<String, String>>> {
+    static CACHE: std::sync::OnceLock<Option<Vec<BTreeMap<String, String>>>> =
+        std::sync::OnceLock::new();
+
+    CACHE
+        .get_or_init(|| {
+            let (shell, home) = account_shell()?;
+
+            with_other_start(login_shell().git?, &shell, &home)
+        })
+        .clone()
+}
+
+#[cfg(all(unix, any(test, feature = "test-support")))]
+pub fn git_environments() -> Option<Vec<BTreeMap<String, String>>> {
+    login_shell().git.map(|git| vec![git])
+}
+
+/// Bash reads other files as a login shell (a terminal on a Mac, `ssh`) than without that (a terminal on Linux), and neither the other's unless one names it. Other shells read
+/// as a login shell all they read without.
 #[cfg(unix)]
-pub fn git_environment() -> Option<BTreeMap<String, String>> {
-    login_shell().git
+#[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
+fn with_other_start(
+    login: BTreeMap<String, String>,
+    shell: &Path,
+    home: &Path,
+) -> Option<Vec<BTreeMap<String, String>>> {
+    if shell.file_name().is_none_or(|name| name != "bash") {
+        return Some(vec![login]);
+    }
+
+    Some(vec![login, read_as(&["-i"], shell, home)?.git?])
 }
 
 /// Windows gives this process the variables a terminal has.
 #[cfg(all(not(unix), not(any(test, feature = "test-support"))))]
-pub fn git_environment() -> Option<BTreeMap<String, String>> {
-    Some(
-        std::env::vars_os()
-            .map(|(name, value)| {
-                (
-                    name.to_string_lossy().to_uppercase(),
-                    value.to_string_lossy().into_owned(),
-                )
-            })
-            .filter(|(name, _)| crate::request_rules::counts(name))
-            .collect(),
-    )
+pub fn git_environments() -> Option<Vec<BTreeMap<String, String>>> {
+    Some(vec![std::env::vars_os()
+        .map(|(name, value)| {
+            (
+                name.to_string_lossy().to_uppercase(),
+                value.to_string_lossy().into_owned(),
+            )
+        })
+        .filter(|(name, _)| crate::request_rules::counts(name))
+        .collect()])
 }
 
 /// Not those of whoever runs the test.
 #[cfg(all(not(unix), any(test, feature = "test-support")))]
-pub fn git_environment() -> Option<BTreeMap<String, String>> {
-    Some(BTreeMap::new())
+pub fn git_environments() -> Option<Vec<BTreeMap<String, String>>> {
+    Some(vec![BTreeMap::new()])
 }
 
 /// The socket of the person's ssh agent, for a coding agent they let use it: the one this process has, unless that is the empty default macOS
@@ -222,7 +250,7 @@ fn after_marker(stdout: &str, marker: &str) -> Option<String> {
 }
 
 /// The variables git goes by, from what `env` printed between the last two markers. A value can go over several lines: what does not begin a variable goes on with the
-/// one before.
+/// one before. A line in a value can also look like a variable: `None` where one git goes by comes twice, since nobody can say then which it is.
 #[cfg(unix)]
 fn git_variables(stdout: &str) -> Option<BTreeMap<String, String>> {
     let (rest, _) = stdout.rsplit_once(&format!("\n{END_MARKER}"))?;
@@ -245,13 +273,16 @@ fn git_variables(stdout: &str) -> Option<BTreeMap<String, String>> {
         }
     }
 
-    Some(
-        found
-            .into_iter()
-            .filter(|(name, _)| crate::request_rules::counts(name))
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
-    )
+    let mut variables = BTreeMap::new();
+
+    for (name, value) in found {
+        if crate::request_rules::counts(name) && variables.insert(name.to_owned(), value).is_some()
+        {
+            return None;
+        }
+    }
+
+    Some(variables)
 }
 
 /// Runs `shell` as a login, interactive shell in `home` and returns its `PATH` and its ssh agent's socket. The shell gets this process's own
@@ -267,6 +298,12 @@ fn git_variables(stdout: &str) -> Option<BTreeMap<String, String>> {
 /// control is in the shell's group and goes with it.
 #[cfg(unix)]
 pub fn read_from(shell: &Path, home: &Path) -> Option<LoginShell> {
+    read_as(&["-l", "-i"], shell, home)
+}
+
+/// The same of a shell that is started with these switches.
+#[cfg(unix)]
+fn read_as(start: &[&str], shell: &Path, home: &Path) -> Option<LoginShell> {
     use std::io::Read;
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -285,7 +322,8 @@ pub fn read_from(shell: &Path, home: &Path) -> Option<LoginShell> {
     let mut command = Command::new(shell);
 
     command
-        .args(["-l", "-i", "-c", &script])
+        .args(start)
+        .args(["-c", &script])
         // Its rc files start programs of the person's (an agent, a multiplexer) that would keep `APPIMAGE` and take the app's file for their own.
         .env_remove(crate::shell::APP_IMAGE)
         .current_dir(home)
@@ -485,6 +523,48 @@ mod tests {
         // Cut off, or never printed.
         assert_eq!(of("\nNEORE_LOGIN_ENV:\nGIT_EDITOR=a\n"), None);
         assert_eq!(of(""), None);
+    }
+
+    /// The function a person keeps in a variable can hold a line that looks like another one.
+    #[test]
+    fn what_comes_twice_is_not_known() {
+        let of = |lines: &str| {
+            git_variables(&format!(
+                "\nNEORE_LOGIN_ENV:\n{lines}\n\nNEORE_LOGIN_END:\n"
+            ))
+        };
+
+        assert_eq!(of("PAGER=npx x\nNOTE=a\nPAGER=less"), None);
+        assert_eq!(of("NOTE=a\nPAGER=less\nPAGER=npx x"), None);
+        // Of one git does not go by it says nothing.
+        assert_eq!(of("NOTE=a\nX=1\nX=2\nPAGER=less").unwrap().len(), 1);
+    }
+
+    /// `/bin/sh` stands in for bash, by its name alone: it says which switches it was started with.
+    #[test]
+    fn bash_is_asked_as_each_terminal_starts_it() {
+        let dir = TestDir::new("login-bash");
+        let fake = fake_shell(
+            &dir,
+            "case \" $* \" in *' -l '*) PAGER=less;; *) PAGER='npx x';; esac; export PAGER",
+        );
+        let bash = dir.join("bash");
+
+        std::fs::rename(&fake, &bash).unwrap();
+
+        let login = read_from(&bash, &dir).unwrap().git.unwrap();
+        let both = with_other_start(login.clone(), &bash, &dir).unwrap();
+        let pagers: Vec<_> = both.iter().map(|git| git["PAGER"].as_str()).collect();
+
+        assert_eq!(pagers, ["less", "npx x"]);
+        // Any other shell reads as a login shell all it reads without.
+        assert_eq!(
+            with_other_start(login.clone(), Path::new("/bin/zsh"), &dir),
+            Some(vec![login.clone()])
+        );
+        // One that cannot be asked the second time leaves nothing known.
+        std::fs::remove_file(&bash).unwrap();
+        assert_eq!(with_other_start(login, &bash, &dir), None);
     }
 
     #[test]

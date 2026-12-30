@@ -563,7 +563,7 @@ more; agents' instructions, CI files, git hooks, lock files and patches, folders
 ordinary file that stands for one of them (`targets.rs`): the end of a link with such a name (`CLAUDE.md -> docs/ai/guide.md`), the end of any link in a folder of
 hooks, inside the worktree or not, and what instructions bring in with `@path`, five hops far (Claude Code follows four). `Place::new` walks the worktree for them
 once, so a caller makes one for each turn. What cannot be followed to its end makes every change wait: a link that leads nowhere, a folder that cannot be read, more
-than 200,000 entries, 2,000 texts or 20,000 imports. `package.json`, build
+than 200,000 entries, 20,000 texts or 20,000 imports. `package.json`, build
 files and tests are not kept out, because the rule would be of no use; `runs_later` names them so the person can be told.
 
 **What nobody would see** (`ignored.rs`). A file git ignores shows in no diff, and the next build runs it. The answer comes from the ignore files alone, without git: each

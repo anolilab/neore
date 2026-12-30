@@ -139,6 +139,8 @@ export interface RunRules {
     end: () => void;
     /** Reads what they need to know of the worktree, before the prompt leaves. Never rejects. */
     prepare: (folder: string) => Promise<void>;
+    /** Whether they still answer, by the core's word of this moment. */
+    stands: () => boolean;
 }
 
 /** Such a prompt on its way to the agent. */

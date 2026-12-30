@@ -23,6 +23,8 @@ pub struct GitSettings {
     /// The files that tell git how to treat a path beside every `.gitattributes`, absolute, there or not: `info/attributes`, `core.attributesFile` of each scope, and git's
     /// own default for it. A line there can hide a change (`* -diff`), or hand it to a program.
     pub attribute_files: Vec<PathBuf>,
+    /// Git shows no text of files that are not large (`core.bigFileThreshold`), so nobody would see what a change is.
+    pub hides_changes: bool,
     /// Every folder git runs hooks from, absolute, there or not: `core.hooksPath` of each scope, and the repository's own `hooks`.
     pub hook_folders: Vec<PathBuf>,
     /// The ignore files git reads beside every `.gitignore`, absolute, there or not: `info/exclude` of the repository's common git folder, and
@@ -39,6 +41,9 @@ pub struct GitSettings {
     ///
     /// Not the filter git-lfs itself writes, and not an alias, which git runs only when it is asked for by its name.
     pub runs_programs: bool,
+    /// The files git knows, where it takes `A` and `a` for one letter (`core.ignoreCase`): it does not show a new file beside one that differs from it in that alone, which
+    /// a disk that tells them apart can hold.
+    pub spelled: Option<HashSet<String>>,
     /// What the index holds and git shows no change of, as it writes the paths: a submodule (mode `160000`), set up or not, and each file marked `skip-worktree` or
     /// `assume-unchanged`. All are in one `git ls-files -v -s -z` of the worktree's root: the mode, and a tag that is `S` or a small letter.
     pub unshown: Vec<String>,
@@ -156,7 +161,10 @@ impl Place {
 
         let is_unknown_to_git = |known: &HashSet<String>| !known.contains(&relative);
 
-        if self.is_unshown(&relative) || self.git.only_shown.as_ref().is_some_and(is_unknown_to_git)
+        if self.git.hides_changes
+            || self.is_other_spelling(&relative)
+            || self.is_unshown(&relative)
+            || self.git.only_shown.as_ref().is_some_and(is_unknown_to_git)
         {
             return Err(Why::Unseen);
         }
@@ -219,6 +227,22 @@ impl Place {
             protect::is_below_in_any_case(Path::new(relative), Path::new(entry))
                 || !(entry.is_ascii() || relative.is_ascii())
         })
+    }
+
+    /// Whether git knows the file, or a folder on the way, by the same letters in another case. By ASCII, as git compares them.
+    fn is_other_spelling(&self, relative: &str) -> bool {
+        let is_other = |known: &String| {
+            relative
+                .split('/')
+                .zip(known.split('/'))
+                .find(|(name, known)| name != known)
+                .is_some_and(|(name, known)| name.eq_ignore_ascii_case(known))
+        };
+
+        self.git
+            .spelled
+            .as_ref()
+            .is_some_and(|spelled| !spelled.contains(relative) && spelled.iter().any(is_other))
     }
 
     fn judge_on_disk(&self, names: &[&str]) -> Result<(), Why> {

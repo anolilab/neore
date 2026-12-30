@@ -545,8 +545,10 @@ export interface DeviceCore {
     unattendedAllowsAsync: (sessionId: string, callId: string, params: string) => Promise<string | null>;
     /** Takes what git says of a session's worktree: before its agent starts, and again (with the call) before a run's prompt leaves. */
     unattendedGitAsync: (sessionId: string, callId: string | null, git: WorktreeGit) => Promise<void>;
-    /** Whether a rule is on for this session, which needs that. */
-    unattendedReadsGit: (sessionId: string) => boolean;
+    /** The `PATH` with the person's own git to ask for that, or null where nothing is to be asked. */
+    unattendedGitPathAsync: (sessionId: string) => Promise<string | null>;
+    /** Whether the grant of this call still stands: asked right before a yes goes to the agent. */
+    unattendedGrantStands: (sessionId: string, callId: string) => boolean;
     /** No rule answers for the turn of this session any more. */
     unattendedRulesEnd: (sessionId: string) => void;
     /** Why each rule would answer nothing for an agent, by the name it gave (JSON, `Unavailable` in `request_rules.rs`). */
