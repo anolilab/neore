@@ -21,12 +21,12 @@ const rangesSchema = z
     .regex(/^[\w-]{1,20}:\d{1,13}:\d{1,13}(?:,[\w-]{1,20}:\d{1,13}:\d{1,13})*$/)
     .transform((value) =>
         value.split(",").map((entry): UsageRange => {
-            const [name = "", from, to] = entry.split(":");
+            const [name = "", from, to] = entry.split(":", 3);
 
             return { from: Number(from), name, to: Number(to) };
         }),
     )
-    .refine((ranges) => ranges.length <= MAX_RANGES);
+    .refine((ranges) => ranges.length <= MAX_RANGES, `At most ${MAX_RANGES} ranges`);
 
 const usageRouter = new OpenAPIHono<HonoEnv>();
 

@@ -31,7 +31,9 @@ describe("GET /v1/usage with ranges", () => {
         });
     });
 
-    it.each(["", "a:1", "a:1:b", "a:-1:2", "a:1:99999999999999", Array.from({ length: 92 }, () => "a:1:2").join(",")])("refuses %j", async (ranges) => {
-        expect((await usage(ranges)).status).toBe(400);
+    it.each(["", "a:1", "a:1:b", "a:-1:2", "a:1:99999999999999", `${"a:1:2,".repeat(91)}a:1:2`])("refuses %j", async (ranges) => {
+        const response = await usage(ranges);
+
+        expect(response.status).toBe(400);
     });
 });

@@ -72,8 +72,11 @@ const DEFAULT_USAGE_DAYS = 30;
 const usageDaysOf = (days: number | undefined): number => Math.min(MAX_USAGE_DAYS, Math.max(1, Math.trunc(days ?? DEFAULT_USAGE_DAYS)));
 
 /** The zone the caller's days are cut in, as the usage rollup's are. */
-const readTimeZone = async (ctx: Pick<ActionCtx, "runQuery">, userId: string): Promise<string | undefined> =>
-    (await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId })).timezone;
+const readTimeZone = async (ctx: Pick<ActionCtx, "runQuery">, userId: string): Promise<string | undefined> => {
+    const { timezone } = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+
+    return timezone;
+};
 
 /** The caller's usage over the last `days` days of their own time zone, today's included: cost per model, and tokens and cost per day. */
 export const getMyUsage = authAction
@@ -132,17 +135,21 @@ export const getMyUsageByDay = authAction
         const earlier = rangeBefore(now, days, zone);
         const { byDayModel } = await getUserUsageFromGateway(ctx, ctx.user.userId, days, [...dayRangesOf(now, days, zone), ...(earlier ? [earlier] : [])]);
         const before = { costMicrodollars: 0, tokens: 0 };
+        const rows: typeof byDayModel = [];
 
         for (const row of byDayModel) {
-            if (row.date === BEFORE_RANGE) {
-                before.costMicrodollars += row.costMicrodollars;
-                before.tokens += row.promptTokens + row.completionTokens;
+            if (row.date !== BEFORE_RANGE) {
+                rows.push(row);
+                continue;
             }
+
+            before.costMicrodollars += row.costMicrodollars;
+            before.tokens += row.promptTokens + row.completionTokens;
         }
 
         ctx.log.event("saas.get_my_usage_by_day", { days });
 
-        return { days, rows: byDayModel.filter(({ date }) => date !== BEFORE_RANGE), today: usageDayOf(now, zone), ...(earlier && { before }) };
+        return { days, rows, today: usageDayOf(now, zone), ...(earlier && { before }) };
     });
 
 // ── Notification Rules ────────────────────────────────────────────────────────

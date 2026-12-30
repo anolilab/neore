@@ -154,7 +154,7 @@ export class UsageAggregator {
             .bind(userId, since)
             .all();
 
-        return (result.results ?? []).map(dayModelUsageOf);
+        return (result.results ?? []).map((row) => dayModelUsageOf(row));
     }
 
     /** Usage per range and model. Each range is one read of the index on `(user_id, created_at)`; ranges that overlap each count a call. */
@@ -177,7 +177,7 @@ export class UsageAggregator {
             .bind(userId, JSON.stringify(ranges.map(({ from, name, to }) => [name, sqliteTime(from), sqliteTime(to)])))
             .all();
 
-        return (result.results ?? []).map(dayModelUsageOf);
+        return (result.results ?? []).map((row) => dayModelUsageOf(row));
     }
 
     /**
