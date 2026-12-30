@@ -3889,7 +3889,11 @@ describe("what the agent reports about itself", () => {
     it("drops an estimate the computer takes back, and never a cost the agent named", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
-        const usageOf = async () => (await rowOf(threadId))?.agentState?.usage;
+        const usageOf = async () => {
+            const row = await rowOf(threadId);
+
+            return row?.agentState?.usage;
+        };
 
         await report(device, 1000, { usage: { ...usage(10), cost: { amount: 0.4, currency: "USD", estimated: true } } });
         await report(device, 2000, { usage: { ...usage(12), noEstimate: true } });
