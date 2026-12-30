@@ -12,7 +12,7 @@ import { folderFactsOf, isDeviceOnline, isUnattendedCapable, unattendedSwitchOf,
 import type { PlaceRefusal } from "../../devices/validators";
 import type { RunOutcome } from "../../triggers/failure-streak";
 import { ORIGINS, originTurnsOn, saysUnreached } from "./origin";
-import { MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
+import { AGENTS_PLACE, FOLDERS_PLACE, MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
 import { sessionOfThread } from "./sessions";
 import { offerOf } from "./start";
 
@@ -39,7 +39,7 @@ export type RunRefusal = PlaceRefusal | "busy" | "day_full" | "late" | "no_room"
 /** Those that may pass within {@link RUN_WAIT_MS}. */
 export type RunWait = Extract<RunRefusal, "busy" | "offline">;
 
-const ASK_THERE = "in the Neore window on that computer, under Coding agents";
+const THERE = "in the Neore window on that computer, under";
 
 /** What makes room for another worktree, in one sentence. */
 export const CLEAN_UP = "Open the chats of these runs and commit or discard what they changed, or delete the ones you do not need.";
@@ -57,15 +57,15 @@ export const RUN_REFUSALS: Readonly<Record<RunRefusal, { outcome: RunOutcome; te
         text: "The computer may only be used in some projects. Let it be used everywhere in its settings under Devices, or choose another computer.",
     },
     no_room: { outcome: "transient", text: `The folder has no room for another run. ${CLEAN_UP}` },
-    not_approved: { outcome: "user-fixable", text: `The agent is not approved for this folder any more. Approve it ${ASK_THERE}.` },
+    not_approved: { outcome: "user-fixable", text: `The agent is not approved for this folder any more. Approve it ${THERE} ${AGENTS_PLACE}.` },
     offline: { outcome: "transient", text: `The computer was off or not connected for ${String(RUN_WAIT_MINUTES)} minutes.` },
     outdated: { outcome: "user-fixable", text: "The Neore app on the computer is too old for this. Update it there." },
     removed: { outcome: "permanent", text: "The computer was removed from your account. Choose another one." },
     switch_off: {
         outcome: "user-fixable",
-        text: `“${SWITCH_NAME}” is switched off for this agent and folder. Turn it on ${ASK_THERE}.`,
+        text: `“${SWITCH_NAME}” is switched off for this agent and folder. Turn it on ${THERE} ${AGENTS_PLACE}.`,
     },
-    worktrees_off: { outcome: "user-fixable", text: `Worktrees are off for this folder. Turn them on ${ASK_THERE}.` },
+    worktrees_off: { outcome: "user-fixable", text: `Worktrees are off for this folder. Turn them on ${THERE} ${FOLDERS_PLACE}.` },
 };
 
 /** Why this agent cannot be started in this folder of this computer, whatever the time: what the person has to change there or here first. */

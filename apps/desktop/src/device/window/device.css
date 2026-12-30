@@ -620,6 +620,23 @@ li > span:first-child {
     border-top: 1px solid var(--border);
 }
 
+/* A rule of the switch above it, or what waits all the same. */
+#acp-agents li.rule {
+    padding-inline-start: 24px;
+}
+
+#acp-agents .rule > span {
+    color: var(--muted);
+}
+
+/* Lines of a text, not rows with something to press. */
+#acp-unattended-why li {
+    display: list-item;
+    list-style: disc inside;
+    padding: 2px 0;
+    border: 0;
+}
+
 .at-home #acp-agents .titled small {
     display: none;
 }
@@ -637,41 +654,6 @@ li > span:first-child {
 
 li:last-child {
     border-bottom: 0;
-}
-
-/* A row of switches and buttons breaks between them. Its path, the first of them, may break anywhere. */
-#acp-folders li {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    word-break: normal;
-}
-
-#acp-folders li > span:first-child {
-    flex: 1 1 100%;
-    overflow-wrap: anywhere;
-}
-
-/* A rule of the switch above it. */
-#acp-agents .rule {
-    padding-left: 28px;
-    word-break: normal;
-}
-
-#acp-agents .rule label {
-    flex-shrink: 0;
-}
-
-#acp-agents .rule > span {
-    color: var(--muted);
-}
-
-/* A line of the help above it, not a row with something to press. */
-#acp-unattended-why li {
-    display: list-item;
-    border-bottom: 0;
-    list-style: disc inside;
-    padding: 2px 0;
-    word-break: normal;
 }
 
 .audit li {

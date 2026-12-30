@@ -8,7 +8,7 @@ import type { RunSource } from "../validators";
 import { ANSWER_MINUTES, HOST_TURN_MAX_MS } from "./constants";
 import { ORIGINS } from "./origin";
 import { NO_ROOM_PHRASES } from "./run-end";
-import { FEW_PLACES, MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
+import { AGENTS_PLACE, FEW_PLACES, FOLDERS_PLACE, MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
 import { RUN_REFUSALS } from "./run-place";
 
 /** A new one does not compile until it is here. */
@@ -19,6 +19,9 @@ const CORE_SOURCES = /pub enum RunSource \{(.*?)\n\}/su;
 const DESKTOP_SOURCES = /SOURCE_WORDS[^{]*\{(.*?)\n\};/su;
 
 const CORE_WORKTREES = /const MAX_PER_FOLDER: usize = (\d+);/u;
+
+const WINDOW_PAGE = /<section id="page-agents"(.*?)<\/section>/u;
+const LOCALES = ["de", "es", "fr", "it", "ja", "pl", "pt", "zh"];
 
 const ROOT = join(import.meta.dirname, "../../../..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -54,6 +57,38 @@ describe("the limits of a run nobody is there for", () => {
         expect(FEW_PLACES).toBeLessThan(placesOfAFolder);
     });
 
+    it("say where the window has the switch and the worktrees, by the names it has for them", () => {
+        const window = read("apps/desktop/src/device/window/device.html").replaceAll(/\s+/gu, " ");
+        const page = WINDOW_PAGE.exec(window)?.[1] ?? "";
+
+        for (const [place, list] of [
+            [AGENTS_PLACE, "acp-agents"],
+            [FOLDERS_PLACE, "acp-folders"],
+        ] as const) {
+            const [title = "", heading = ""] = place.split(" → ", 2);
+            const block = page.split('block"').find((part) => part.includes(`id="${list}"`)) ?? "";
+
+            expect(page).toContain(`id="page-agents-heading" class="page-title" tabindex="-1">${title}</h2>`);
+            expect(block).toMatch(new RegExp(`^[^<]*> <h3[^>]*>${heading}</h3>`, "u"));
+            expect(read("docs/devices.mdx").replaceAll(/\s+/gu, " ")).toContain(`**${place}**`);
+            expect(read("apps/web/src/features/devices/components/computer-place-fields.tsx")).toContain(place);
+
+            // The window has one language: a translation names the place as its own text does.
+            for (const locale of LOCALES) {
+                const naming = read(`apps/web/src/locales/${locale}/messages.po`)
+                    .split("\n\n")
+                    .filter((entry) => entry.split("msgstr", 1)[0]?.includes(place));
+
+                expect(naming).not.toHaveLength(0);
+                expect(naming.map((entry) => entry.split("msgstr", 2)[1])).toEqual(naming.map(() => expect.stringContaining(place)));
+            }
+        }
+
+        expect(RUN_REFUSALS.switch_off.text).toContain(`under ${AGENTS_PLACE}.`);
+        expect(RUN_REFUSALS.not_approved.text).toContain(`under ${AGENTS_PLACE}.`);
+        expect(RUN_REFUSALS.worktrees_off.text).toContain(`under ${FOLDERS_PLACE}.`);
+    });
+
     it("call the switch what the window calls it, there, on the web and in the docs", () => {
         const texts = [
             "apps/desktop/src/device/window/acp-page.ts",
@@ -69,7 +104,7 @@ describe("the limits of a run nobody is there for", () => {
         }
 
         // The window has one language, so no translation may change the name.
-        for (const locale of ["de", "es", "fr", "it", "ja", "pl", "pt", "zh"]) {
+        for (const locale of LOCALES) {
             const named = read(`apps/web/src/locales/${locale}/messages.po`)
                 .split("\n\n")
                 .filter((entry) => entry.includes(`“${SWITCH_NAME}”`));

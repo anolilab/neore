@@ -11,17 +11,22 @@ const html = readFileSync(path.join(import.meta.dirname, "device.html"), "utf8")
 const AGENT = { args: ["agent.mjs"], command: "node", envNames: [], firstParty: false, install: null, key: "claude", label: "Claude Code", program: null };
 const SESSION = { agentKey: "claude", agentLabel: "Claude Code", folder: "/work/shop", id: "s1", queued: 0, status: "busy" };
 
+/** As the core words them (`request_rules.rs#Unavailable::of`). */
+const COMMANDS = "This agent runs commands outside Neore's sandbox, so each one waits for you.";
+const PULL_REQUEST = "Neore cannot tell yet which run such a call belongs to, so each one waits for you.";
+
 const answers: Record<string, unknown> = {
     acpPermissions: [],
     acpQuestions: [],
-    acpReports: {},
+    acpReports: { claude: {} },
     acpSessions: [SESSION],
     acpSignInAttempts: [{ agentKey: "claude", link: { host: "claude.example", url: "https://claude.example/login" }, state: "waiting" }],
-    acpView: { agents: [AGENT], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "shop", folderPath: "/work/shop" }], envNames: [] },
+    acpView: { agents: [AGENT], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "shop", folderPath: "/work/shop", startsUnattended: "s1" }], envNames: [] },
     acpWorktreeCleanup: { dev: false, kept: [], unlinked: [] },
     checkpointsInterrupted: {},
     checkpointsTooLarge: {},
     hostFilesLast: {},
+    unattendedRules: { changeFiles: null, readPullRequest: PULL_REQUEST, runCommands: COMMANDS },
 };
 
 const buttons = (list: string, isSetup: boolean): (string | null)[] =>
@@ -48,6 +53,22 @@ describe("the first page of a small window", () => {
         expect(buttons("acp-sessions", false)).toEqual(["Open"]);
         expect(buttons("acp-agents", false)).toEqual(expect.arrayContaining(["Start", "Open in browser", "Copy link"]));
         expect(buttons("acp-agents", true)).toEqual(["Check version", "Check sign-in", "Approve a folder…", "Remove", "Stop approving"]);
+    });
+
+    it("keeps the switch for runs without the person, its rules and what waits off the first page, one after the other below the folder", () => {
+        const rows = [...document.querySelectorAll<HTMLElement>("#acp-agents li")].map(({ textContent }) => textContent.trim());
+        const boxes = [...document.querySelectorAll<HTMLInputElement>("#acp-agents input")];
+
+        expect(boxes.map((box) => box.closest("label")?.textContent.trim())).toEqual(["May be started without me", "Change files without asking"]);
+        expect(boxes.every((box) => box.closest(".setup") !== null)).toBe(true);
+        expect(rows.slice(-2)).toEqual([
+            "Change files without askingSwitch on Worktrees for this folder first: a rule answers only in a worktree of its own.",
+            "Always waits for you: running commands, reading the linked pull request.",
+        ]);
+        expect([...document.querySelectorAll("#acp-unattended-why li")].map(({ textContent }) => textContent)).toEqual([
+            `Running commands (Claude Code): ${COMMANDS}`,
+            `Reading the linked pull request (Claude Code): ${PULL_REQUEST}`,
+        ]);
     });
 
     it("says which agent runs, where, and how it stands", () => {

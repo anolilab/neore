@@ -21,8 +21,8 @@ const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {
         not_approved: gone,
         outdated: t`The Neore app on that computer is too old for this. Update it there.`,
         removed: gone,
-        switch_off: t`“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents.`,
-        worktrees_off: t`Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents.`,
+        switch_off: t`“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents.`,
+        worktrees_off: t`Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents → Folder features.`,
     };
 
     return ({ isOnline, refusal, worktreesLeft }) => {
@@ -67,7 +67,7 @@ const ComputerPlaceFields: FC<ComputerPlaceFieldsProps> = ({ error, listed: { ha
             )}
             {!isLoading && !hasFailed && places.length === 0 && (
                 <p className="text-muted-foreground text-xs">
-                    {t`No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents, approve a folder for an agent, and tick “May be started without me” beside it.`}{" "}
+                    {t`No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents → Agents, approve a folder for an agent, and tick “May be started without me” beside it.`}{" "}
                     <SettingsLink className="text-primary-text hover:underline" tab="chat-devices">
                         {t`See your devices`}
                     </SettingsLink>

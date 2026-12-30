@@ -38,8 +38,8 @@ import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 import { describeWith, scrollBox } from "./scroll-box";
 import { openSetupPanel } from "./setup-panel";
-import { ruleRows, switchRule } from "./unattended-rules";
-import { OFFERS_UNATTENDED, switchUnattended } from "./unattended-switch";
+import { rulesShown, switchRule, whyThingsWait } from "./unattended-rules";
+import { switchUnattended } from "./unattended-switch";
 import { fillUnseen } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
@@ -589,11 +589,9 @@ const signOut = (key: string) =>
 const refreshReports = async (): Promise<void> => {
     state.reports = await globalThis.neoreDevice.acpReports();
 
-    if (OFFERS_UNATTENDED) {
-        const reasons = state.view.agents.map(async ({ key }) => [key, await globalThis.neoreDevice.unattendedRules(key)] as const);
+    const reasons = state.view.agents.map(async ({ key }) => [key, await globalThis.neoreDevice.unattendedRules(key)] as const);
 
-        state.unavailableRules = Object.fromEntries(await Promise.all(reasons));
-    }
+    state.unavailableRules = Object.fromEntries(await Promise.all(reasons));
 
     // An agent that was changed reports nothing until it starts again: its open list goes with the control.
     if (state.importing !== undefined && !canImportSessions(state.reports[state.importing.agentKey])) {
@@ -694,11 +692,34 @@ const setUnattended = (consent: AcpConsent, on: boolean): void => {
     });
 };
 
-/** The rules below that switch, each with why it cannot be ticked where it cannot. */
+/** What the rules of an agent are told by. How Neore's own asks is known before it starts. */
+const agentFacts = (agentKey: string) => {
+    return { agentLabel: agentLabel(agentKey), isKnown: state.reports[agentKey] !== undefined || state.view.agents.some(({ firstParty, key }) => firstParty && key === agentKey), unavailable: state.unavailableRules[agentKey] };
+};
+
+/** Draws why some things always wait, for the agents that may be started without the person. */
+const renderWhyThingsWait = (): void => {
+    const started = new Set(state.view.consents.filter(({ startsUnattended }) => startsUnattended !== undefined).map(({ agentKey }) => agentKey));
+    const reasons = whyThingsWait([...started].map((agentKey) => agentFacts(agentKey)));
+    const list = $("acp-unattended-why");
+
+    list.hidden = reasons.length === 0;
+    list.replaceChildren(...reasons.map((reason) => item(reason)));
+};
+
+/** A row under that switch: one of its rules, or what waits all the same. */
+const ruleRow = (row: HTMLLIElement): HTMLElement => {
+    row.classList.add("rule");
+
+    return setup(row);
+};
+
+/** The rules below that switch, and a line on what waits all the same. */
 const ruleItems = (consent: AcpConsent): HTMLElement[] => {
     const hasWorktrees = state.view.folderFeatures?.[consent.folderId]?.worktrees === true;
 
-    return ruleRows(consent, { hasWorktrees, unavailable: state.unavailableRules[consent.agentKey] }).map(({ isOn, label, reason, rule }) => {
+    const { rows, waits } = rulesShown(consent, { hasWorktrees, ...agentFacts(consent.agentKey) });
+    const items = rows.map(({ isOn, label, reason, rule }) => {
         const box = document.createElement("input");
         const text = document.createElement("label");
 
@@ -722,8 +743,10 @@ const ruleItems = (consent: AcpConsent): HTMLElement[] => {
 
         row.prepend(text);
 
-        return setup(row);
+        return ruleRow(row);
     });
+
+    return waits === undefined ? items : [...items, ruleRow(item(waits))];
 };
 
 /** The switch "May be started without me" beside one approved folder of an agent. */
@@ -1099,7 +1122,6 @@ const renderAgents = (): void => {
     const { view } = state;
 
     renderFolders();
-    $("acp-unattended-help").hidden = !OFFERS_UNATTENDED;
 
     $("acp-agents").replaceChildren(
         ...view.agents.length === 0
@@ -1138,7 +1160,7 @@ const renderAgents = (): void => {
                                 consent.folderPath,
                                 button("Start", `Start ${agent.label} in ${consent.folderPath}`, () => startIn(agent.key, consent.folderPath)),
                             ),
-                            ...OFFERS_UNATTENDED ? [unattendedSwitch(consent)] : [],
+                            unattendedSwitch(consent),
                             // Only for an agent that said it can; a missing, unknown or not-offered answer shows nothing.
                             ...canImportSessions(state.reports[agent.key])
                                 ? [button("Import sessions…", `Import saved sessions of ${agent.label} in ${consent.folderPath}`, () => openImport(agent.key, consent.folderPath))]
@@ -1150,10 +1172,12 @@ const renderAgents = (): void => {
                                 });
                             }),
                         ),
-                        ...OFFERS_UNATTENDED ? ruleItems(consent) : [],
+                        ...ruleItems(consent),
                     ]),
             ]),
     );
+
+    renderWhyThingsWait();
 
     const scope = $<HTMLSelectElement>("acp-env-scope");
     const chosen = scope.value;
@@ -1482,7 +1506,7 @@ const allowedNodes = ({ allowed = [] }: SessionSnapshot["turns"][number]): HTMLE
     const list = document.createElement("ul");
 
     list.className = "tools";
-    list.append(...allowed.map(({ path, runsLater }) => item(`Allowed by your rule: ${path}${runsLater === true ? " (something runs this file later)" : ""}`)));
+    list.append(...allowed.map(({ path, runsLater }) => item(`Allowed by your rule: ${path}${runsLater === true ? " (this file can run by itself later)" : ""}`)));
 
     return [list];
 };

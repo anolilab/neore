@@ -6,6 +6,10 @@
 /** The switch in the computer's own window, which has no other language. */
 export const SWITCH_NAME = "May be started without me";
 
+/** Where that window has the agents with their approved folders, and where it has what a folder allows: the page and the box, as it calls them. */
+export const AGENTS_PLACE = "Coding agents → Agents";
+export const FOLDERS_PLACE = "Coding agents → Folder features";
+
 /** How long a run waits for a computer that is off, or has as many at work as it takes. */
 export const RUN_WAIT_MINUTES = 15;
 

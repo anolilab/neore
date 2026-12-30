@@ -149,8 +149,8 @@ msgid "“Clause 14b: after the first year, with four weeks’ notice.” Now yo
 msgstr "„Klausel 14b: nach dem ersten Jahr, mit vier Wochen Frist.“ Jetzt weißt du, welche Seite du noch einmal lesen musst."
 
 #: src/features/devices/components/computer-place-fields.tsx
-msgid "“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents."
-msgstr "„May be started without me“ ist aus. Schalte es im Neore-Fenster auf dem Computer unter „Coding agents“ ein."
+msgid "“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents."
+msgstr "„May be started without me“ ist aus. Schalte es im Neore-Fenster auf dem Computer unter „Coding agents → Agents“ ein."
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "\"v1\" for the current Azure OpenAI API. A dated version such as 2024-10-21 uses the older per-deployment URLs."
@@ -30126,8 +30126,8 @@ msgid "No code block in the latest reply"
 msgstr "Kein Codeblock in der letzten Antwort"
 
 #: src/features/devices/components/computer-place-fields.tsx
-msgid "No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents, approve a folder for an agent, and tick “May be started without me” beside it."
-msgstr "Auf keinem deiner Computer ist bisher ein Coding-Agent freigegeben. Öffne in der Neore-App auf dem Computer „Coding agents“, gib einem Agenten einen Ordner frei und setze daneben den Haken bei „May be started without me“."
+msgid "No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents → Agents, approve a folder for an agent, and tick “May be started without me” beside it."
+msgstr "Auf keinem deiner Computer ist bisher ein Coding-Agent freigegeben. Öffne in der Neore-App auf dem Computer „Coding agents → Agents“, gib einem Agenten einen Ordner frei und setze daneben den Haken bei „May be started without me“."
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 msgid "No coding agent is approved on an online computer. Approve one in the Neore desktop app."
@@ -54735,8 +54735,8 @@ msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder 
 msgstr "Worktrees sind für diesen Ordner aus. Aktiviere Worktrees dafür unter Ordnerfunktionen in der Neore-Desktop-App auf diesem Computer."
 
 #: src/features/devices/components/computer-place-fields.tsx
-msgid "Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents."
-msgstr "Worktrees sind für diesen Ordner ausgeschaltet. Schalte sie im Neore-Fenster auf dem Computer unter „Coding agents“ ein."
+msgid "Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents → Folder features."
+msgstr "Worktrees sind für diesen Ordner ausgeschaltet. Schalte sie im Neore-Fenster auf dem Computer unter „Coding agents → Folder features“ ein."
 
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Worktrees are switched off for that folder."
