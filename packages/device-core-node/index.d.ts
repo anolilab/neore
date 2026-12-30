@@ -398,6 +398,22 @@ export declare class DeviceCore {
    * reads files.
    */
   acpProjectAloneAsync(agentKey: string, folder: string): Promise<string>
+  /** Whether a rule of the person's is on for this session, which needs what git says of its worktree. */
+  unattendedReadsGit(sessionId: string): boolean
+  /**
+   * Takes what git printed in a session's worktree: before its agent starts (no `callId`), and again before the prompt of a run leaves. Off the calling thread: it
+   * walks the worktree.
+   */
+  unattendedGitAsync(sessionId: string, callId: string | undefined | null, git: WorktreeGit): Promise<undefined>
+  /**
+   * Whether a rule of the person's answers a request (its parameters as the agent sent them, JSON) of the turn that came with this call: `{ change, optionId }`
+   * (JSON), or nothing when it waits. Off the calling thread: it reads the disk, and writes the change down first.
+   */
+  unattendedAllowsAsync(sessionId: string, callId: string, params: string): Promise<string | undefined | null>
+  /** No rule answers for the turn of this session any more. */
+  unattendedRulesEnd(sessionId: string): void
+  /** Why each rule would answer nothing for this agent, in words for the person (JSON). `agentName` is what it called itself, if it has started. */
+  unattendedRulesOf(agentKey: string, agentName?: string | undefined | null): string
   /** Whether the project an agent works in, at `folder`, is what the person accepted of it: a word of `Standing` (`project_settings/files.rs`). Rejects for a folder the agent is not approved for. Off the calling thread: it reads files. */
   acpProjectStandingAsync(agentKey: string, folder: string): Promise<string>
   /**
@@ -632,6 +648,8 @@ export declare function lowPowerMode(): boolean
 /** A running session a prompt nobody typed is about to reach. */
 export interface OriginSession {
   agentKey: string
+  /** What the agent called itself in its handshake. */
+  agentName: string
   /** The id of the call that brought the prompt. */
   callId: string
   /** The folder it runs in. */
@@ -693,3 +711,10 @@ export interface ProcessUsage {
  * longer that file. `null` when the path names no file. The value is opaque.
  */
 export declare function toolIdentity(path: string): string | null
+
+/** What git printed in a session's worktree (`GitOutput` in `request_rules/git.rs`). */
+export interface WorktreeGit {
+  config: string
+  folders: string
+  index: string
+}

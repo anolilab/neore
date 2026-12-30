@@ -473,6 +473,11 @@ const makeCore = () => {
         stopShellJobs: vi.fn(async () => true),
         sudoSessionEnded: vi.fn(),
         sudoSessionStarted: vi.fn(),
+        unattendedAllowsAsync: vi.fn(async (_sessionId: string, _callId: string, _params: string): Promise<string | null> => null),
+        unattendedGitAsync: vi.fn(async (_sessionId: string, _callId: string | null, _git: unknown) => {}),
+        unattendedReadsGit: vi.fn((_sessionId: string) => false),
+        unattendedRulesEnd: vi.fn((_sessionId: string) => {}),
+        unattendedRulesOf: vi.fn((_agentKey: string, _agentName: string | null) => '{"changeFiles":null,"readPullRequest":"no","runCommands":"no"}'),
     };
 };
 
@@ -1964,6 +1969,39 @@ describe("coding agents on a server", () => {
                 core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: nightly, refusal: null, server: null }));
                 await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_start" }), signature: ACP_SIGNATURE });
             };
+
+            it("has what git says of its worktree handed to the core before the agent's process starts, where a rule is on", async () => {
+                const plan = JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} });
+                const git = await import("../acp/worktree-git");
+                const read = vi.spyOn(git, "readWorktreeGit").mockResolvedValue({ config: "c", folders: "f", index: "i" });
+
+                onTestFinished(() => read.mockRestore());
+                spawnAgent.mockImplementation(() => {
+                    throw new Error("no agent in this test");
+                });
+                await starts("r1", Promise.resolve(plan));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
+                expect(core.unattendedReadsGit).toHaveBeenCalledWith("s-r1");
+                expect(read).not.toHaveBeenCalled();
+
+                core.unattendedReadsGit.mockReturnValue(true);
+                await starts("r2", Promise.resolve(plan));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(2));
+                expect(read).toHaveBeenCalledExactlyOnceWith("/work");
+                expect(core.unattendedGitAsync).toHaveBeenCalledExactlyOnceWith("s-r2", null, { config: "c", folders: "f", index: "i" });
+                expect(core.unattendedGitAsync.mock.invocationCallOrder[0]).toBeLessThan(spawnAgent.mock.invocationCallOrder[1] ?? 0);
+
+                // A core that cannot take it costs the rules, and not the run.
+                core.unattendedGitAsync.mockRejectedValue(new Error("gone"));
+                await starts("r3", Promise.resolve(plan));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(3));
+            });
+
+            it("tells the device window alone why an agent cannot have a rule", async () => {
+                expect(() => invoke(LOCAL_CHANNEL.unattendedRules, siteEvent(), "claude")).toThrow();
+                await expect(invoke(LOCAL_CHANNEL.unattendedRules, localEvent(), "claude")).toMatchObject({ changeFiles: null });
+                expect(core.unattendedRulesOf).toHaveBeenCalledWith("claude", null);
+            });
 
             it("is judged by the core with all it was signed with, and where it runs", async () => {
                 await starts("r1");

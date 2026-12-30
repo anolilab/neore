@@ -42,6 +42,7 @@ use crate::engine::{now_ms, validate_roots, DeviceState, Event};
 use crate::fs::{self as confined_fs, MediaRead};
 use crate::hmac::to_hex;
 use crate::project_settings::files::TrustedFiles;
+use crate::request_rules::Rules;
 
 pub(crate) const MAX_AGENTS: usize = 20;
 pub(crate) const MAX_CONSENTS: usize = 100;
@@ -175,6 +176,13 @@ pub struct AcpConsent {
     /// approval, so it goes with it. Never on a server's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_unattended: Option<String>,
+    /// What the person allowed the agent in advance while it runs so. Goes off with the switch above, and with the approval.
+    #[serde(default, skip_serializing_if = "is_no_rule")]
+    pub unattended_rules: Rules,
+}
+
+fn is_no_rule(rules: &Rules) -> bool {
+    !rules.any()
 }
 
 /// What the main process spawns: nothing else may start an agent.
@@ -742,6 +750,7 @@ impl DeviceState {
                             folder_label: folder_label(&canonical),
                             folder_path: canonical,
                             starts_unattended: None,
+                            unattended_rules: Rules::default(),
                         });
                     }
                 }
@@ -1202,8 +1211,9 @@ impl DeviceState {
         Ok(answers.len())
     }
 
-    /// The host sent `session/cancel` or the agent ended: its waiting requests are answered cancelled.
+    /// The turn ended, the host sent `session/cancel` or the agent ended: its waiting requests are answered cancelled, and no rule answers for the turn any more.
     pub fn acp_permission_cancel_session(&self, session_id: &str) {
+        self.unattended_grants.end(session_id);
         self.acp_permissions.cancel_session(session_id);
     }
 
@@ -1227,6 +1237,7 @@ impl DeviceState {
 
     /// The session ended, or its start failed. Idempotent.
     pub fn acp_session_closed(&self, session_id: &str) {
+        self.unattended_grants.forget(session_id);
         self.acp_sessions.closed(session_id);
     }
 

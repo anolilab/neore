@@ -796,6 +796,7 @@ export class AgentSession {
             {
                 agentKey: options.agentKey,
                 agentLabel: options.agentLabel,
+                agentName: () => this.agent?.agentId ?? "",
                 agentSessionId: () => this.agentSessionId,
                 changeOption: async (optionId, valueId) => await this.changeOption(optionId, valueId),
                 current: () => this.current,
@@ -1360,6 +1361,8 @@ export class AgentSession {
         }
 
         this.steerCount += 1;
+        // The person is there, and what the agent does from here on is their words' doing too.
+        this.current?.origin?.rules?.end();
 
         const steerId = `steer-${String(this.steerCount)}`;
         const dropsBefore = this.queueDrops;
@@ -2599,6 +2602,7 @@ export class AgentSession {
     /** What the guard says of the project before a prompt nobody typed, or that the turn is over: a Stop came meanwhile, or the session ended. */
     private async lookAtProject(turn: Turn, origin: OriginPrompt): Promise<{ isOver: boolean; project?: UnacceptedStanding }> {
         this.unsent = turn;
+        await origin.rules?.prepare(this.options.folder);
 
         const project = await this.guard.lookAtProject(origin);
 
@@ -3915,6 +3919,25 @@ export class AgentSession {
             this.changes.get(turn)?.note({ id: this.calls.get(named)?.id ?? named, kind: text(params.toolCall.kind), status: "pending" }, params.toolCall);
         }
 
+        const rules = terminal || localOnly || !this.beganIn(turn, params) ? undefined : turn.origin?.rules;
+
+        // Awaited only where a rule may answer: any other request is on the person's screen before the agent's next update is read.
+        if (rules !== undefined) {
+            const allowed = await rules.allows(params);
+
+            if (this.isOver(turn) || asked.withdrawn.aborted) {
+                return { outcome: "cancelled" };
+            }
+
+            if (allowed !== undefined) {
+                turn.allowed.push(allowed.change);
+                this.observe((observer) => observer.permissionRuled?.(this.id, turn.id));
+                this.options.onChange();
+
+                return { optionId: allowed.optionId, outcome: "selected" };
+            }
+        }
+
         this.observePermission(turn, requestId, request);
         this.pendingPermissions.set(requestId, { agentRequestId: asked.agentRequestId, turn });
         this.watchOwnTurn();
@@ -3941,6 +3964,20 @@ export class AgentSession {
         this.observe((observer) => observer.permissionResolved(this.id, turn.id, requestId, resolutionOf(params, outcome)));
 
         return outcome;
+    }
+
+    /**
+     * Whether the call a request is about began in this turn, by what the agent itself said of it: no rule answers a request that is not tied to its turn. A sub-agent's
+     * names the call that started it, which has to have begun here; one that was started by another sub-agent, or in an earlier turn, is not tied.
+     */
+    private beganIn(turn: Turn, { toolCall }: Record<string, unknown>): boolean {
+        if (!isRecord(toolCall)) {
+            return false;
+        }
+
+        const call = this.callNamed(toolIdOf(childParentOf(toolCall) ?? toolCall.toolCallId));
+
+        return call !== undefined && this.toolOwner.get(call.id) === turn && !this.adoptedCalls.has(call.id);
     }
 
     /** `terminal/*` (`terminals.ts`): a create is asked about first, once; the rest act on a terminal this session made. */

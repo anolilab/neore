@@ -265,7 +265,7 @@ export type HostEvent =
     | { field: "reasoning" | "text"; kind: "child_text"; spawnId: string; text: string }
     | { exit?: TerminalExit; id: string; kind: "tool_output"; output: string }
     | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
-    | { kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
+    | { byRule?: true; kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
     | (TurnMarks & { kind: "turn_start"; own?: boolean; text: string })
     | { kind: "reasoning" | "text"; text: string };
 
@@ -364,6 +364,8 @@ export interface SessionObserver {
 
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;
+    /** A rule of the person's answered a request: nobody was asked, so no `permissionRequested` came before it. Not told what it was about. */
+    permissionRuled?: (sessionId: string, turnId: string) => void;
     /** The agent's plan for the turn changed; `entries` is the whole list, already scrubbed and cut (`plan.ts`). */
     plan?: (sessionId: string, turnId: string, entries: PlanEntry[]) => void;
     /** The host answered a form of the agent's itself (it asks for a secret, or cannot be posed): posted once, and it opens no pause. */

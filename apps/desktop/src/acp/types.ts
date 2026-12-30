@@ -4,7 +4,7 @@
  */
 
 import type { ModeChoice } from "./asking-mode";
-import type { OriginSender } from "./origin-prompts";
+import type { AllowedChange, OriginSender } from "./origin-prompts";
 import type { HostQuestionField } from "./question";
 
 /** What the Rust core returns for `acpSpawnPlanAsync`; the environment holds secrets and stays in the main process. */
@@ -46,6 +46,15 @@ export interface AcpConsent {
     folderPath: string;
     /** The person's switch "May be started without me" for this pair: the id of its switch-on, unset while it is off. */
     startsUnattended?: string;
+    /** What the person allowed the agent in advance while it runs so; unset while every rule is off. */
+    unattendedRules?: UnattendedRules;
+}
+
+/** The three rules of one approved agent in one folder (`Rules` in `request_rules.rs`). */
+export interface UnattendedRules {
+    changeFiles: boolean;
+    readPullRequest: boolean;
+    runCommands: boolean;
 }
 
 /** A permission request waiting for the user: the core's `acpPermissions`, parsed. */
@@ -198,6 +207,8 @@ export interface ToolState {
 export interface TurnState {
     /** The person's words the agent took into the turn, which are not in `text`: shown after the reply. */
     added?: string[];
+    /** What a rule of the person's allowed the agent to change in it, in the order it asked. */
+    allowed?: AllowedChange[];
     id: string;
     /** The agent began the turn itself, between two prompts: `user` is empty. */
     own?: boolean;

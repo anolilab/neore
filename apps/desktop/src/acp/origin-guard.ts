@@ -10,6 +10,8 @@ import { unaccepted, wordsAfter } from "./untrusted-project";
 export interface GuardedSession {
     agentKey: string;
     agentLabel: string;
+    /** What the agent called itself in its handshake. */
+    agentName: () => string;
     /** The agent's own id of its session. */
     agentSessionId: () => string;
     changeOption: (optionId: string | undefined, valueId: string) => Promise<void>;
@@ -153,7 +155,7 @@ export class OriginGuard {
             const isCommand = this.mode.namesCommand(turn.user, given);
             const found = isCommand ? "names_command" : project && "project_untrusted";
 
-            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), this.place);
+            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), { ...this.place, agentName: this.session.agentName() });
         } catch (error) {
             // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
             this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);

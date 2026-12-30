@@ -12,6 +12,7 @@ use super::clock::Clock;
 use super::DAY_FULL;
 use crate::acp_call::NOT_RECORDED;
 use crate::envelope::RunSource;
+use crate::request_rules::Change;
 use crate::state_file::Ledger;
 
 /// The most runs that leave in 24 hours, of all agents and folders together. The device window says the number too (`device.html`).
@@ -20,6 +21,10 @@ const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 /// The most runs kept, the newest ones.
 const MAX_RUNS: usize = 500;
 const KEEP_MS: u64 = 30 * DAY_MS;
+/// The files one run may change under a rule. What comes after them waits.
+pub const MAX_CHANGES: usize = 200;
+/// The changes of all runs that are kept: the file is written whole for each. More than a day of runs can have, so a run of today never goes for them.
+const MAX_ALL_CHANGES: usize = 5000;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -27,6 +32,10 @@ pub struct Run {
     pub agent_key: String,
     /// The id of the call that brought its prompt, by which the run is found again.
     pub call_id: String,
+    /// What a rule of the person's allowed it to change, noted before the agent heard the yes: it can name a file the agent then did not write, and never leaves out
+    /// one. Git does not show every such file, so what a run did is told from here and not from `git status`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
     pub folder_id: String,
     /// What the schedule, the webhook or the watch goes by.
     pub name: String,
@@ -161,6 +170,49 @@ impl Runs {
             device_id: Some(device_id.to_owned()),
             // Its day is over, or the check above had refused.
             lost: None,
+            runs,
+        };
+
+        held.replace(next)
+    }
+
+    /// Notes what a rule is about to allow the run of this call. An error means it is not on disk, and the rule must not answer.
+    pub fn changes(&self, call_id: &str, change: Change, clock: Clock) -> Result<(), String> {
+        let mut held = self.record(clock);
+        let record = held.record();
+        let mut runs = record.runs.clone();
+        let run = runs
+            .iter_mut()
+            .find(|entry| entry.run.call_id == call_id)
+            .map(|entry| &mut entry.run)
+            .ok_or("the run is not in the record")?;
+
+        if run.changes.contains(&change) {
+            return Ok(());
+        }
+
+        if run.changes.len() >= MAX_CHANGES {
+            return Err("the run changed as many files as it may".into());
+        }
+
+        run.changes.push(change);
+
+        // Whole runs go, the oldest first: one without its list would say that it changed nothing.
+        while runs
+            .iter()
+            .map(|entry| entry.run.changes.len())
+            .sum::<usize>()
+            > MAX_ALL_CHANGES
+            && runs
+                .first()
+                .is_some_and(|oldest| !oldest.left.is_today(clock))
+        {
+            runs.remove(0);
+        }
+
+        let next = Record {
+            device_id: record.device_id.clone(),
+            lost: record.lost,
             runs,
         };
 

@@ -122,10 +122,14 @@ impl Worktree {
     }
 }
 
-fn allowed(option_id: &str) -> Decision {
+/// `path`: the file that is changed, where the request is for one.
+fn allowed(option_id: &str, path: Option<&str>) -> Decision {
     Decision::Allow {
+        change: path.map(|path| Change {
+            path: path.into(),
+            runs_later: false,
+        }),
         option_id: option_id.into(),
-        runs_later: None,
     }
 }
 
@@ -179,12 +183,36 @@ fn each_recorded_request_is_allowed_or_asked() {
     let worktree = Worktree::new("rules-recorded");
 
     for (agent, title, expected) in [
-        (Agent::ClaudeCode, "write new", allowed("allow-once")),
-        (Agent::ClaudeCode, "read then edit", allowed("allow-once")),
-        (Agent::ClaudeCode, "edit all", allowed("allow-once")),
-        (Agent::ClaudeCode, "write existing", allowed("allow-once")),
-        (Agent::ClaudeCode, "write relative", allowed("allow-once")),
-        (Agent::ClaudeCode, "subagent write", allowed("allow-once")),
+        (
+            Agent::ClaudeCode,
+            "write new",
+            allowed("allow-once", Some("src/new.txt")),
+        ),
+        (
+            Agent::ClaudeCode,
+            "read then edit",
+            allowed("allow-once", Some("src/a.txt")),
+        ),
+        (
+            Agent::ClaudeCode,
+            "edit all",
+            allowed("allow-once", Some("src/a.txt")),
+        ),
+        (
+            Agent::ClaudeCode,
+            "write existing",
+            allowed("allow-once", Some("src/a.txt")),
+        ),
+        (
+            Agent::ClaudeCode,
+            "write relative",
+            allowed("allow-once", Some("src/rel.txt")),
+        ),
+        (
+            Agent::ClaudeCode,
+            "subagent write",
+            allowed("allow-once", Some("src/sub.txt")),
+        ),
         (
             Agent::ClaudeCode,
             "write a rule of the person's asks about",
@@ -597,7 +625,7 @@ fn a_request_that_was_cut_or_hides_text_is_asked() {
 
     assert_eq!(
         worktree.decide(ALL, Agent::ClaudeCode, &plain),
-        allowed("allow-once")
+        allowed("allow-once", Some("src/new.txt"))
     );
 }
 
@@ -605,10 +633,7 @@ fn a_request_that_was_cut_or_hides_text_is_asked() {
 fn a_change_of_a_file_that_is_run_later_says_so() {
     let worktree = Worktree::new("rules-later");
 
-    for (path, runs_later) in [
-        ("package.json", Some("package.json".to_owned())),
-        ("src/a.txt", None),
-    ] {
+    for (path, runs_later) in [("package.json", true), ("src/a.txt", false)] {
         assert_eq!(
             worktree.decide(
                 ALL,
@@ -616,8 +641,11 @@ fn a_change_of_a_file_that_is_run_later_says_so() {
                 &own("edit", json!({ "content": "x", "path": path }))
             ),
             Decision::Allow {
+                change: Some(Change {
+                    path: path.into(),
+                    runs_later,
+                }),
                 option_id: "allow".into(),
-                runs_later,
             },
             "{path}"
         );
@@ -657,7 +685,7 @@ fn a_command_is_allowed_only_to_neores_agent_and_only_in_the_sandbox() {
     let hidden = own("execute", json!({ "command": "ls \u{202e}al-" }));
 
     for (agent, params, place, expected) in [
-        (Agent::Neore, &command, &confined, allowed("allow")),
+        (Agent::Neore, &command, &confined, allowed("allow", None)),
         (
             Agent::Neore,
             &command,
@@ -717,7 +745,7 @@ fn a_read_of_the_pull_request_is_the_apps_word_alone() {
     };
 
     for tool in [OwnTool::ReadFailingChecks, OwnTool::ReadPullRequest] {
-        assert_eq!(decide_for(ALL, Some(tool)), allowed("allow"));
+        assert_eq!(decide_for(ALL, Some(tool)), allowed("allow", None));
         assert_eq!(
             decide_for(
                 Rules {

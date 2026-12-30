@@ -10,6 +10,7 @@ const guarded = (turns: { current: Turn; last?: Turn }) => {
     const session = {
         agentKey: "a",
         agentLabel: "My agent",
+        agentName: () => CLAUDE,
         agentSessionId: () => "native",
         changeOption: vi.fn(),
         current: () => turns.current,

@@ -8,6 +8,7 @@ use crate::acp::{folder_id, AcpUpdate};
 use crate::acp_call::{OriginSession, ALREADY_SENT, NOT_RECORDED};
 use crate::engine::{now_ms, Event, SettingsUpdate};
 use crate::envelope::{self, Domain, RunSource, Signed};
+use crate::request_rules::Change;
 use crate::store::{self, Pairing};
 use crate::test_dir::TestDir;
 
@@ -182,6 +183,7 @@ impl World {
         self.state.origin_prompt_leaves(
             &OriginSession {
                 agent_key: agent,
+                agent_name: "",
                 call_id,
                 folder,
                 native_session_id: native,
@@ -223,6 +225,7 @@ fn run() -> Run {
     Run {
         agent_key: "claude".into(),
         call_id: "c1".into(),
+        changes: Vec::new(),
         folder_id: "f1".into(),
         name: "Nightly".into(),
         session_id: "native".into(),
@@ -825,6 +828,57 @@ fn a_day_that_was_lost_is_over_once_a_run_left_after_it() {
     assert_eq!(runs.refusal(clock(10 * DAY, 2 * HOUR)), Some(DAY_FULL));
     runs.leaves(run(), "dev1", next).unwrap();
     assert_eq!(Runs::open(&path, next).refusal(next), None);
+}
+
+#[test]
+fn whole_runs_of_earlier_days_go_for_the_changes_of_later_ones() {
+    let dir = TestDir::at("unattended-changes");
+    let path = dir.join("runs.json");
+    let change = |nth: usize| Change {
+        path: format!("{nth}.txt"),
+        runs_later: false,
+    };
+    // As many changes as are kept of all runs together, less one, a run a day.
+    let kept: Vec<Value> = (1..=25)
+        .map(|day| {
+            let count = runs::MAX_CHANGES - usize::from(day == 25);
+            let mut run = serde_json::to_value(Run {
+                call_id: format!("c{day}"),
+                changes: (0..count).map(change).collect(),
+                ..run()
+            })
+            .unwrap();
+
+            run["at"] = json!(day * DAY);
+            run
+        })
+        .collect();
+
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        &path,
+        json!({ "deviceId": "dev1", "runs": kept }).to_string(),
+    )
+    .unwrap();
+
+    let now = clock(25 * DAY + HOUR, HOUR);
+    let runs = Runs::open(&path, now);
+
+    runs.changes("c25", change(runs::MAX_CHANGES - 1), now)
+        .unwrap();
+    assert!(runs.may_have("c1", now));
+
+    // One more of a run of today: the oldest goes whole, since without its list it would say that it changed nothing.
+    let next = Run {
+        call_id: "c26".into(),
+        ..run()
+    };
+
+    runs.leaves(next, "dev1", now).unwrap();
+    runs.changes("c26", change(0), now).unwrap();
+    assert!(!runs.may_have("c1", now));
+    assert!(runs.may_have("c2", now));
+    assert!(runs.changes("c1", change(0), now).is_err());
 }
 
 #[test]

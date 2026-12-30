@@ -4,7 +4,7 @@
  */
 
 import type { MediaRead } from "../acp/media";
-import type { AgentProgram } from "../acp/types";
+import type { AgentProgram, UnattendedRules } from "../acp/types";
 import type { UsageSource } from "../agent-usage/sources";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
@@ -324,6 +324,9 @@ export type CoreEvent =
     | { request: SimulatorQuestion; type: "simulator" }
     | { type: "changed" };
 
+/** Why each of an approval's rules (`UnattendedRules`) would answer nothing for its agent; null for one it can have. */
+export type UnavailableRules = Record<keyof UnattendedRules, string | null>;
+
 /** The surface of the native `DeviceCore` class. */
 export interface DeviceCore {
     /** Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings; no folder is touched. */
@@ -486,7 +489,7 @@ export interface DeviceCore {
     /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
     mcpImportRun: (id: number) => Promise<string>;
     /** The last step before the agent gets a prompt nobody typed: notes it on disk and marks the session. Answers why it must stay, or null when it may leave. */
-    originPromptLeaves: (origin: string, session: { agentKey: string; callId: string; folder: string; nativeSessionId: string; sessionId: string }) => string | null;
+    originPromptLeaves: (origin: string, session: { agentKey: string; agentName: string; callId: string; folder: string; nativeSessionId: string; sessionId: string }) => string | null;
     /** Why a call that nobody typed may not run now (`key_starts_off`), or null when it may. `origin` is what the call `callId` was prepared with (JSON), the rest where it runs. */
     originRefusal: (origin: string, callId: string, agentKey: string, folder: string) => string | null;
     /** Notes a session that opened, by the agent's own id of it, and answers whether an API key began its chat. */
@@ -512,7 +515,6 @@ export interface DeviceCore {
     settingsUpdate: (update: string) => string;
     /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
     shellServers: () => string;
-
     /** Signs one post to the backend's usage route; refuses anything but numbers of this computer of what is ticked, and a deletion while that very one is owed. */
     signAgentUsage: (payload: string) => string;
 
@@ -527,8 +529,10 @@ export interface DeviceCore {
     signTurn: (payload: string) => string;
     /** Signs one request to the backend's device upload route; refuses anything that is not an upload request for this computer. */
     signUpload: (payload: string) => string;
+
     /** Signs one question or report to the backend's worktree route; refuses anything but worktree ids (or their outcomes) for this computer. */
     signWorktreeState: (payload: string) => string;
+
     status: () => string;
     stop: () => void;
     stopShellJobs: () => Promise<boolean>;
@@ -536,6 +540,16 @@ export interface DeviceCore {
     sudoSessionEnded: (session: string) => void;
     /** The agent of this session is process `pid`: only what it starts may ask for the `sudo` password. */
     sudoSessionStarted: (session: string, pid: number) => void;
+    /** Whether a rule of the person's answers this request of the turn that came with this call (JSON `{ change, optionId }`, or null): `unattended/grants.rs`. */
+    unattendedAllowsAsync: (sessionId: string, callId: string, params: string) => Promise<string | null>;
+    /** Takes what git says of a session's worktree: before its agent starts, and again (with the call) before a run's prompt leaves. */
+    unattendedGitAsync: (sessionId: string, callId: string | null, git: { config: string; folders: string; index: string }) => Promise<void>;
+    /** Whether a rule is on for this session, which needs that. */
+    unattendedReadsGit: (sessionId: string) => boolean;
+    /** No rule answers for the turn of this session any more. */
+    unattendedRulesEnd: (sessionId: string) => void;
+    /** Why each rule would answer nothing for an agent, by the name it gave (JSON, `Unavailable` in `request_rules.rs`). */
+    unattendedRulesOf: (agentKey: string, agentName: string | null) => string;
 }
 
 export type DeviceCoreConstructor = new (dataDirectory: string, onEvent: (json: string) => void, hostBundle?: string) => DeviceCore;

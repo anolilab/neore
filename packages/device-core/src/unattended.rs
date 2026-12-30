@@ -14,11 +14,13 @@ use crate::acp::AcpConsent;
 use crate::acp_worktree::{consent_for, consent_for_id};
 use crate::engine::{validate_roots, DeviceState};
 use crate::envelope::{CallOrigin, OriginKind};
+use crate::request_rules::Rules;
 use crate::store::Settings;
 
 use clock::Clock;
 
 pub mod clock;
+pub mod grants;
 pub mod runs;
 
 /// The fixed reasons a run is refused with. The backend matches them, so they are tokens, not sentences.
@@ -61,13 +63,15 @@ impl<'a> OriginPlace<'a> {
     }
 }
 
-/// The switch of one approved agent in one folder.
+/// The switch of one approved agent in one folder, and what the agent may do under it without asking.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnattendedUpdate {
     pub agent_key: String,
     pub folder_id: String,
     pub allowed: bool,
+    /// All three as they are to be, for a switch that is on already; left out, they stay as they are.
+    pub rules: Option<Rules>,
 }
 
 impl UnattendedUpdate {
@@ -80,7 +84,7 @@ impl UnattendedUpdate {
         if !self.allowed {
             // An approval that is gone took its switch with it.
             if let Some(consent) = consent {
-                consent.starts_unattended = None;
+                consent.end_unattended();
             }
 
             return Ok(());
@@ -92,11 +96,31 @@ impl UnattendedUpdate {
 
         let consent = consent.ok_or("that agent is not approved for that folder")?;
 
-        if consent.starts_unattended.is_none() {
+        if let Some(rules) = self.rules {
+            // A yes to one rule is not a yes to being started.
+            if consent.starts_unattended.is_none() {
+                return Err("let the agent be started without you first".into());
+            }
+
+            // Of no agent today (`request_rules::Unavailable`), so a yes to them would promise what does not happen.
+            if rules.run_commands || rules.read_pull_request {
+                return Err("no agent can have that rule yet".into());
+            }
+
+            consent.unattended_rules = rules;
+        } else if consent.starts_unattended.is_none() {
             consent.starts_unattended = Some(crate::envelope::new_switch_id()?);
         }
 
         Ok(())
+    }
+}
+
+impl AcpConsent {
+    /// Nothing starts the agent here without the person any more, and nothing is allowed in advance.
+    pub(crate) fn end_unattended(&mut self) {
+        self.starts_unattended = None;
+        self.unattended_rules = Rules::default();
     }
 }
 
@@ -230,6 +254,7 @@ impl DeviceState {
             runs::Run {
                 agent_key: approval.agent_key,
                 call_id: call_id.to_owned(),
+                changes: Vec::new(),
                 folder_id: approval.folder_id,
                 name: origin.name.clone(),
                 session_id: native_session_id.to_owned(),

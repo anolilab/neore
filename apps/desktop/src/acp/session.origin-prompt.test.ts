@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostSessionInfo } from "./host-events";
-import type { OriginPrompt } from "./origin-prompts";
+import type { OriginPrompt, RunRules } from "./origin-prompts";
 import type { SessionOptions } from "./session";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
@@ -86,13 +86,23 @@ const open = async ({
     const ended: { askingMode?: string; error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
     const started: { typed?: boolean; user: string }[] = [];
     const told: HostSessionInfo[] = [];
+    /** What the person was asked, what was told of a request to the backend, and what the agent was answered, by its own id of the request. */
+    const asked: string[] = [];
+    const heard: string[] = [];
+    const answered = new Map<number, Frame>();
     let finish = (): void => {};
     const write = (frame: Frame): void => {
         child.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`);
     };
 
     createInterface({ input: child.stdin }).on("line", (line) => {
-        const { id, method, params } = JSON.parse(line) as { id: number; method: string; params: Frame };
+        const { id, method, params, result } = JSON.parse(line) as { id: number; method: string; params: Frame; result?: Frame };
+
+        if (method === undefined) {
+            answered.set(id, result ?? {});
+
+            return;
+        }
 
         sent.push({ id, method, params });
 
@@ -155,11 +165,26 @@ const open = async ({
         appVersion: "9.9.9",
         ...firstParty === true && { firstParty },
         folder: "/work",
-        gate: { ask: async () => { return { outcome: "cancelled" }; }, cancelRequest: () => false, cancelSession: () => {} },
+        gate: {
+            ask: async ({ requestId = "" }) => {
+                asked.push(requestId);
+
+                return { outcome: "cancelled" };
+            },
+            cancelRequest: () => false,
+            cancelSession: () => {},
+        },
         hostInfo: { agentKey: "a", agentLabel: "My agent", folderId: "f1", folderLabel: "work" },
         observer: {
-            permissionRequested: () => {},
-            permissionResolved: () => {},
+            permissionRequested: () => {
+                heard.push("requested");
+            },
+            permissionResolved: (_sessionId, _turnId, _requestId, outcome) => {
+                heard.push(outcome);
+            },
+            permissionRuled: () => {
+                heard.push("ruled");
+            },
             sessionEnded: () => {},
             sessionOpened: (_sessionId, info) => {
                 told.push(info);
@@ -189,8 +214,18 @@ const open = async ({
     return {
         /** Answers a request that `set` left open. */
         answer: (id: number | undefined, frame: Frame) => write({ id, ...frame }),
+        answered,
+        asked,
+        /** The agent asks whether a call may go on. */
+        asks: (id: number, toolCall: Frame) =>
+            write({
+                id,
+                method: "session/request_permission",
+                params: { options: [{ kind: "allow_once", name: "Yes", optionId: "allow-once" }], sessionId: resume ?? "native", toolCall },
+            }),
         ended,
         finish: () => finish(),
+        heard,
         prompts: () => sent.filter(({ method }) => method === "session/prompt").length,
         say: (update: Frame) => write({ method: "session/update", params: { sessionId: resume ?? "native", update } }),
         sent,
@@ -256,7 +291,7 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(refusal).toHaveBeenCalledWith({ agentKey: "a", folder: "/work" });
-        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", folder: "/work" });
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work" });
         expect(rig.session.snapshot().turns[0]?.sentBy).toEqual({ kind: "unattended", name: "Nightly", source: "schedule" });
     });
 
@@ -451,7 +486,7 @@ describe("a key's message to a chat the person has", () => {
         send(rig.session, "u1", key({ leaves }));
         await settle();
 
-        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", folder: "/work" });
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work" });
         expect(rig.prompts()).toBe(0);
         expect(rig.ended).toMatchObject([{ originRefusal: "not_recorded", reason: "failed" }]);
     });
@@ -1139,5 +1174,151 @@ describe("a chat a key began", () => {
         expect(rig.sent.filter(({ method }) => method === "session/set_config_option")).toHaveLength(2);
         expect(rig.prompts()).toBe(1);
         expect(rig.ended.at(-1)).toMatchObject({ originRefusal: "agent_mode", turnId: "u2" });
+    });
+});
+
+describe("the rules of a run nobody is there for", () => {
+    const asking = { agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } };
+    const CHANGE = { path: "src/a.txt" };
+    const YES = { change: CHANGE, optionId: "allow-once" };
+    const call = (toolCallId: string, more: Frame = {}): Frame => {
+        return { kind: "edit", sessionUpdate: "tool_call", status: "pending", title: "Write", toolCallId, ...more };
+    };
+    const childOf = (parent: string): Frame => {
+        return { _meta: { claudeCode: { parentToolUseId: parent, toolName: "Write" } } };
+    };
+
+    const rulesOf = (allows: RunRules["allows"] = async () => YES) => {
+        return { allows: vi.fn(allows), end: vi.fn(), prepare: vi.fn(async (_folder: string) => {}) };
+    };
+    const run = (rules: RunRules | undefined, more: Partial<OriginPrompt> = {}): OriginPrompt => key({ kind: "unattended", rules, source: "schedule", ...more });
+
+    it("answer a request of its turn: the person is not asked, the chat hears that much and no path, and the window names the file", async () => {
+        const rig = await opened(asking);
+        const rules = rulesOf();
+        const leaves = vi.fn(() => undefined);
+
+        send(rig.session, "u1", run(rules, { leaves }));
+        await settle();
+        expect(rules.prepare).toHaveBeenCalledExactlyOnceWith("/work");
+        expect(rules.prepare.mock.invocationCallOrder[0]).toBeLessThan(leaves.mock.invocationCallOrder[0] ?? 0);
+        expect(leaves).toHaveBeenCalledWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work" });
+
+        rig.say(call("c1"));
+        rig.asks(91, { rawInput: { file_path: "/work/src/a.txt" }, toolCallId: "c1" });
+        await expect.poll(() => rig.answered.get(91)).toEqual({ outcome: { optionId: "allow-once", outcome: "selected" } });
+
+        // As the agent sent it: nothing it said earlier is filled in.
+        expect(rules.allows).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ toolCall: { rawInput: { file_path: "/work/src/a.txt" }, toolCallId: "c1" } }));
+        expect(rig.asked).toEqual([]);
+        expect(rig.heard).toEqual(["ruled"]);
+        expect(rig.session.snapshot().turns[0]?.allowed).toEqual([CHANGE]);
+    });
+
+    it("leave what they do not answer to the person", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "u1", run(rulesOf(async () => undefined)));
+        await settle();
+        rig.say(call("c1"));
+        rig.asks(91, { toolCallId: "c1" });
+        await expect.poll(() => rig.answered.get(91)).toEqual({ outcome: { outcome: "cancelled" } });
+
+        expect(rig.asked).toHaveLength(1);
+        expect(rig.heard).toEqual(["requested", "cancelled"]);
+        expect(rig.session.snapshot().turns[0]).not.toHaveProperty("allowed");
+    });
+
+    it("are asked about a sub-agent's request only when the call that started it began in the turn", async () => {
+        const rig = await opened(asking);
+        const rules = rulesOf();
+
+        send(rig.session, "u1", run(rules));
+        await settle();
+        rig.say(call("spawn", { kind: "think", title: "Task" }));
+        rig.asks(91, { ...childOf("spawn"), toolCallId: "inner" });
+        await expect.poll(() => rig.answered.has(91)).toBe(true);
+        expect(rules.allows).toHaveBeenCalledOnce();
+
+        // One nobody has heard of, a call that was never told of, and a request that names none.
+        rig.asks(92, { ...childOf("elsewhere"), toolCallId: "inner2" });
+        rig.asks(93, { toolCallId: "untold" });
+        rig.asks(94, {});
+        await expect.poll(() => rig.answered.size).toBe(4);
+        expect(rules.allows).toHaveBeenCalledOnce();
+        expect(rig.asked).toHaveLength(3);
+    });
+
+    it("answer nothing for what began in an earlier turn, a sub-agent's work included", async () => {
+        const rig = await opened(asking);
+        const [first, second] = [rulesOf(), rulesOf()];
+
+        send(rig.session, "u1", run(first));
+        await settle();
+        rig.say(call("spawn"));
+        await settle();
+        rig.finish();
+        await settle();
+        send(rig.session, "u2", run(second));
+        await settle();
+        expect(rig.prompts()).toBe(2);
+
+        rig.asks(91, { ...childOf("spawn"), toolCallId: "inner" });
+        rig.asks(92, { toolCallId: "spawn" });
+        await expect.poll(() => rig.answered.size).toBe(2);
+        expect(first.allows).not.toHaveBeenCalled();
+        expect(second.allows).not.toHaveBeenCalled();
+        expect(rig.asked).toHaveLength(2);
+    });
+
+    it("answer nothing in a turn the person typed, a key's, or one the agent goes on with by itself after a run", async () => {
+        for (const prompt of [undefined, key()]) {
+            // eslint-disable-next-line no-await-in-loop -- one session after the other
+            const rig = await opened(asking);
+
+            send(rig.session, "u1", prompt);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await settle();
+            rig.say(call("c1"));
+            rig.asks(91, { toolCallId: "c1" });
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect.poll(() => rig.asked).toHaveLength(1);
+        }
+
+        const rig = await opened(asking);
+        const rules = rulesOf();
+
+        send(rig.session, "u1", run(rules));
+        await settle();
+        rig.finish();
+        await settle();
+        rig.say(call("own"));
+        rig.asks(91, { toolCallId: "own" });
+        await expect.poll(() => rig.asked).toHaveLength(1);
+        expect(rules.allows).not.toHaveBeenCalled();
+    });
+
+    it("allow nothing any more once the turn was stopped while they were asked", async () => {
+        const rig = await opened(asking);
+        let answer: (allowed: Awaited<ReturnType<RunRules["allows"]>>) => void = () => {};
+        const rules = rulesOf(
+            async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                await new Promise((resolve) => {
+                    answer = resolve;
+                }),
+        );
+
+        send(rig.session, "u1", run(rules));
+        await settle();
+        rig.say(call("c1"));
+        rig.asks(91, { toolCallId: "c1" });
+        await expect.poll(() => rules.allows.mock.calls.length).toBe(1);
+        rig.session.cancelTurn("u1");
+        answer(YES);
+
+        await expect.poll(() => rig.answered.get(91)).toEqual({ outcome: { outcome: "cancelled" } });
+        expect(rig.heard).toEqual([]);
+        expect(rig.asked).toEqual([]);
     });
 });

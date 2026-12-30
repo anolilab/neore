@@ -154,6 +154,7 @@ export const LOCAL_CHANNEL = {
     stopUnattendedWork: "neore:device-local:stop-unattended-work",
     terminalAvailability: "neore:device-local:terminal-availability",
     terminalSshAvailability: "neore:device-local:terminal-ssh-availability",
+    unattendedRules: "neore:device-local:unattended-rules",
     unattendedWork: "neore:device-local:unattended-work",
     usageMeasuringGet: "neore:device-local:usage-measuring-get",
     usageMeasuringSet: "neore:device-local:usage-measuring-set",

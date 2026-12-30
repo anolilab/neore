@@ -1040,6 +1040,17 @@ export const addTurnEndAskingMode = defineMigration({
 });
 
 /**
+ * The stored end of a permission request (`permission_resolved`) gained an optional `byRule`, set where a rule of the person's on the computer answered instead of
+ * them (`acp/validators.ts`). Every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addPermissionByRule = defineMigration({
+    id: "add-permission-by-rule",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A chat on a paired computer names the agent and the computer of its newest session on its own row (`threads.hostDeviceId`), for the list. A chat
  * begun before that has them only on its session: this copies them from the newest one, as `sessionOfThread` reads it. A chat without a session (its
  * computer's sessions were erased) is left as it is, and its row says only that it runs on a computer.

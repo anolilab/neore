@@ -147,6 +147,7 @@ pub struct DeviceState {
     /// The agents' saved sessions that a prompt nobody typed began or reached, kept on disk.
     pub(crate) origin_sessions: crate::origin_sessions::OriginSessions,
     pub(crate) unattended_deadlines: crate::unattended::Deadlines,
+    pub(crate) unattended_grants: crate::unattended::grants::Grants,
     pub(crate) unattended_runs: crate::unattended::runs::Runs,
     audit_path: PathBuf,
     /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
@@ -333,6 +334,7 @@ impl DeviceState {
                 now_ms(),
             ),
             unattended_deadlines: crate::unattended::Deadlines::default(),
+            unattended_grants: crate::unattended::grants::Grants::default(),
             unattended_runs,
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
@@ -662,6 +664,7 @@ impl DeviceState {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                 self.acp_repo_keys.lock().unwrap().clear();
                 self.acp_sessions.clear();
+                self.unattended_grants.clear();
                 self.unattended_runs.clear();
                 self.jobs.revoke();
             },
@@ -1198,6 +1201,7 @@ impl DeviceState {
                     self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                     self.acp_repo_keys.lock().unwrap().clear();
                     self.acp_sessions.clear();
+                    self.unattended_grants.clear();
                     self.unattended_runs.clear();
                 }
 
@@ -2623,7 +2627,7 @@ fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_project_files.clear();
 
     for consent in &mut settings.acp_consents {
-        consent.starts_unattended = None;
+        consent.end_unattended();
     }
 
     for host in &mut settings.hosts {

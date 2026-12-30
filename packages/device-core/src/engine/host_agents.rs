@@ -169,6 +169,7 @@ fn apply_update(host: &mut Host, update: AcpUpdate) -> Result<(), String> {
                     folder_label: folder_label(&path),
                     folder_path: path,
                     starts_unattended: None,
+                    unattended_rules: crate::request_rules::Rules::default(),
                 });
             }
         }
@@ -734,6 +735,7 @@ mod tests {
                 folder_label: "app".into(),
                 folder_path: "/srv/app".into(),
                 starts_unattended: None,
+                unattended_rules: crate::request_rules::Rules::default(),
             }],
             acp_context: false,
             acp_trusted_projects: Default::default(),

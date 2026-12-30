@@ -1,7 +1,7 @@
 //! Which permission requests of a coding agent three fixed rules may answer, and which wait for the person.
 //!
-//! **Nothing calls this yet.** It holds no setting, reads none and answers nobody: [`decide`] is a function of what it is given. The person's word
-//! stays the only answer an agent gets (`acp_permission.rs`).
+//! It holds no setting, reads none and answers nobody: [`decide`] is a function of what it is given. Its one caller is a run nobody is there for
+//! (`unattended/grants.rs`); everywhere else the person's word stays the only answer an agent gets (`acp_permission.rs`).
 //!
 //! A request only describes what an agent is about to do; the agent then does it itself. So a rule never reads a command and judges it. What each may allow:
 //!
@@ -18,17 +18,20 @@
 //! programs in the folder. And a sandboxed command may write any file of the worktree, those of `kept.rs` too: whoever allows commands has to look for
 //! them afterwards ([`is_kept_out`]).
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::acp_permission::{ALLOW_ONCE, REJECT_ONCE};
 use crate::unseen::{self, TextKind};
 
+mod git;
 mod ignored;
 mod kept;
 mod place;
 mod reader;
 mod targets;
 
+pub use self::git::{GitOutput, HomeFolders};
 pub use self::kept::{is_kept_out, runs_later};
 pub use self::place::{GitSettings, Place};
 pub use self::reader::{read, Agent, Asked, OwnTool};
@@ -56,11 +59,58 @@ const NEORE_OPTIONS: &[Offered] = &[
 ];
 
 /// What the person allowed in advance. All off by default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct Rules {
     pub change_files: bool,
     pub read_pull_request: bool,
     pub run_commands: bool,
+}
+
+impl Rules {
+    pub fn any(self) -> bool {
+        self.change_files || self.read_pull_request || self.run_commands
+    }
+
+    /// The rules that are on in both.
+    #[must_use]
+    pub fn and(self, other: Rules) -> Rules {
+        Rules {
+            change_files: self.change_files && other.change_files,
+            read_pull_request: self.read_pull_request && other.read_pull_request,
+            run_commands: self.run_commands && other.run_commands,
+        }
+    }
+}
+
+/// Why each rule would answer nothing for an agent, in the person's words; `None` for one that can.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Unavailable {
+    pub change_files: Option<&'static str>,
+    pub read_pull_request: Option<&'static str>,
+    pub run_commands: Option<&'static str>,
+}
+
+impl Unavailable {
+    /// `agent` is `None` for one that has not said its name yet.
+    pub fn of(agent: Option<Agent>) -> Unavailable {
+        Unavailable {
+            change_files: match agent {
+                None => Some("Neore learns how this agent asks once it has started. Choose “Check version” first."),
+                Some(Agent::ClaudeCode | Agent::Neore) => None,
+                Some(Agent::Codex) => Some("Codex names the files of a change and not what becomes of them, so each change waits for you."),
+                Some(Agent::Other) => Some("Neore does not know how this agent asks about files, so each change waits for you."),
+            },
+            // The app's own server hears a call and not which message it belongs to.
+            read_pull_request: Some("Neore cannot tell yet which run such a call belongs to, so each one waits for you."),
+            run_commands: Some(match agent {
+                // No start asks for all that `Place::with_commands_of` wants.
+                Some(Agent::Neore) => "The sandbox does not keep its commands in the worktree tightly enough yet, so each one waits for you.",
+                _ => "This agent runs commands outside Neore's sandbox, so each one waits for you.",
+            }),
+        }
+    }
 }
 
 /// One request as it came.
@@ -79,12 +129,22 @@ pub struct Request<'a> {
 pub enum Decision {
     /// A rule answers with this option of the agent's own, for this one time.
     Allow {
+        /// The file the agent then changes; `None` for a command, and for a call that changes nothing.
+        change: Option<Change>,
         option_id: String,
-        /// The file it changes when something runs that later without asking (a package's scripts, a build file, a test), by its place in the worktree: the
-        /// person is told of it.
-        runs_later: Option<String>,
     },
     Ask(Why),
+}
+
+/// A file a rule allows to be changed.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    /// Its place in the worktree, `/` between the names.
+    pub path: String,
+    /// Something runs the file later without asking (a package's scripts, a build file, a test): the person is told of it apart from the others.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub runs_later: bool,
 }
 
 /// Why a request waits for the person. For a log and for tests; none of it quotes the request.
@@ -151,12 +211,15 @@ fn judge(rules: Rules, request: &Request<'_>, place: &Place) -> Result<Decision,
         return Err(Why::HiddenText);
     }
 
-    let runs_later = match &asked {
+    let change = match &asked {
         None => None,
         Some(Asked::Change(path)) => {
-            let relative = place.judge(path, request.agent == Agent::Neore)?;
+            let path = place.judge(path, request.agent == Agent::Neore)?;
 
-            Some(relative).filter(|relative| runs_later(relative))
+            Some(Change {
+                runs_later: runs_later(&path),
+                path,
+            })
         }
         Some(Asked::Command(_)) => {
             if request.agent != Agent::Neore || !place.confines_commands() {
@@ -178,8 +241,8 @@ fn judge(rules: Rules, request: &Request<'_>, place: &Place) -> Result<Decision,
     }
 
     Ok(Decision::Allow {
+        change,
         option_id: ordinary[0].0.to_owned(),
-        runs_later,
     })
 }
 

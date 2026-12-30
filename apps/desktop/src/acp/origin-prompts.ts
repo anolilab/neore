@@ -116,13 +116,31 @@ export interface OriginCall extends OriginSender {
     switchId: string;
 }
 
+/** A file a rule of the person's allowed the agent to change (`Change` in `request_rules.rs`). */
+export interface AllowedChange {
+    /** Its place in the worktree. Stays on this computer. */
+    path: string;
+    /** Something runs the file later without asking. */
+    runsLater?: boolean;
+}
+
+/** The person's rules for one run (`unattended/grants.rs`). The core judges every request; this only asks it. */
+export interface RunRules {
+    /** Whether a rule answers a request of this turn, given as the agent sent it. Never rejects: what cannot be asked waits for the person. */
+    allows: (params: Record<string, unknown>) => Promise<{ change: AllowedChange; optionId: string } | undefined>;
+    /** No rule answers any more, though the turn goes on. */
+    end: () => void;
+    /** Reads what they need to know of the worktree, before the prompt leaves. Never rejects. */
+    prepare: (folder: string) => Promise<void>;
+}
+
 /** Such a prompt on its way to the agent. */
 export interface OriginPrompt extends OriginSender {
     /**
      * The last step before the agent gets the prompt: the core judges the switch once more and, in the same step, notes the prompt on disk by the agent's own
      * id of the session and marks the session. Answers why the prompt must stay, or undefined when it may leave.
      */
-    leaves: (nativeSessionId: string, place: OriginPlace) => OriginRefusal | undefined;
+    leaves: (nativeSessionId: string, place: OriginPlace & { agentName: string }) => OriginRefusal | undefined;
 
     /**
      * Looks at what the project the agent works in tells it to run by itself, beside what the person trusted of it. Reads files, so it is asked before the steps above,
@@ -131,6 +149,8 @@ export interface OriginPrompt extends OriginSender {
     project: (place: OriginPlace) => Promise<ProjectStanding>;
     /** Why it may not be sent any more, whatever the agent would do with it: the person's switch is off, or not the one the call was signed under. */
     refusal: (place: OriginPlace) => OriginRefusal | undefined;
+    /** What the person allowed in advance. Of a run nobody is there for alone. */
+    rules?: RunRules;
 }
 
 interface RefusalContext {

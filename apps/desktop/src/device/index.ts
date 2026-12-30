@@ -45,7 +45,7 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
-import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal } from "../acp/origin-prompts";
+import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunRules } from "../acp/origin-prompts";
 import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
@@ -74,6 +74,7 @@ import type { ProjectStanding, TrustQuestion, UnacceptedStanding } from "../acp/
 import { changesQuestion, isRefusedHere, NOTHING_NEW, projectStanding, refusedFiles, trustQuestion } from "../acp/untrusted-project";
 import { findUv } from "../acp/uv-tools";
 import type { ProjectAlone } from "../acp/without-project";
+import { readWorktreeGit } from "../acp/worktree-git";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { approvalOf, registeredWorktree } from "../acp/worktree-registry";
@@ -127,7 +128,7 @@ import { SavedSessions } from "./saved-sessions";
 import { readSshConfig } from "./ssh-config";
 import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
-import type { CoreEvent, DeviceCore, Prompt, SettingsView } from "./types";
+import type { CoreEvent, DeviceCore, Prompt, SettingsView, UnavailableRules } from "./types";
 import { remoteDocument, stopDocument } from "./usage/remote";
 import { createMeasuringSetting } from "./usage/setting";
 import type { StopOutcome } from "./usage/stop";
@@ -1060,6 +1061,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             originSessionOpened: (nativeSessionId, { byOrigin, from, isFork }) => core.originSessionOpened(nativeSessionId, byOrigin, from, isFork),
             originSessionStarted: (nativeSessionId) => core.originSessionStarted(nativeSessionId),
             ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
+            beforeUnwatched: async (sessionId, folder) => await readGitFor(sessionId, null, folder),
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
@@ -1116,13 +1118,44 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const standingOf = async (agentKey: string, folder: string): Promise<ProjectStanding> =>
         await projectStanding(requireCore().acpProjectStandingAsync(agentKey, folder), console.error);
 
+    /** Hands the core what git says of a session's worktree, where a rule of the person's is on for it. What cannot be read is not handed over, and every request waits. */
+    const readGitFor = async (sessionId: string, callId: string | null, folder: string): Promise<void> => {
+        const core = requireCore();
+
+        try {
+            const git = core.unattendedReadsGit(sessionId) ? await readWorktreeGit(folder) : undefined;
+
+            if (git !== undefined) {
+                await core.unattendedGitAsync(sessionId, callId, git);
+            }
+        } catch (error) {
+            console.error("[neore-desktop] a worktree was not looked at for the person's rules:", (error as Error).message);
+        }
+    };
+
+    const runRulesOf = (sessionId: string, callId: string): RunRules => {
+        return {
+            allows: async (params) => {
+                try {
+                    return (JSON.parse(await requireCore().unattendedAllowsAsync(sessionId, callId, JSON.stringify(params)) ?? "null") as Awaited<ReturnType<RunRules["allows"]>> | null) ?? undefined;
+                } catch (error) {
+                    console.error("[neore-desktop] a request was not judged by the person's rules, so it waits:", (error as Error).message);
+
+                    return undefined;
+                }
+            },
+            end: () => requireCore().unattendedRulesEnd(sessionId),
+            prepare: async (folder) => await readGitFor(sessionId, callId, folder),
+        };
+    };
+
     /** Such a prompt as its session judges it once more, right before the agent gets it. */
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
             kind: origin.kind,
-            leaves: (nativeSessionId, { agentKey, folder }) => {
+            leaves: (nativeSessionId, { agentKey, agentName, folder }) => {
                 const { callId, ...signed } = origin;
-                const reason = requireCore().originPromptLeaves(JSON.stringify(signed), { agentKey, callId, folder, nativeSessionId, sessionId });
+                const reason = requireCore().originPromptLeaves(JSON.stringify(signed), { agentKey, agentName, callId, folder, nativeSessionId, sessionId });
 
                 // A word this app does not know keeps the prompt here too.
                 return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
@@ -1130,6 +1163,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             name: origin.name,
             project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
             refusal: (place) => originRefusalNow(origin, place),
+            ...origin.kind === "unattended" && { rules: runRulesOf(sessionId, origin.callId) },
             ...origin.source !== undefined && { source: origin.source },
         };
     };
@@ -3345,6 +3379,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     local(LOCAL_CHANNEL.acpReports, () => requireAcp().allReports());
+    local(LOCAL_CHANNEL.unattendedRules, (agentKey) => {
+        const key = readAgentKey(agentKey);
+
+        return JSON.parse(requireCore().unattendedRulesOf(key, requireAcp().nameOf(key) ?? null)) as UnavailableRules;
+    });
 
     local(LOCAL_CHANNEL.acpImportList, (agentKey, folder) => {
         const [key, cwd] = [readAgentKey(agentKey), readFolder(folder)];

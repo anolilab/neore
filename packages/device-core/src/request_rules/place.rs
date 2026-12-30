@@ -15,7 +15,8 @@ use crate::sandbox::{self, NetworkTier, Policy};
 use crate::unseen::{self, TextKind};
 use crate::{actions, protect, winpath};
 
-/// What git's configuration and index say of the worktree, read by the caller before the agent starts. A caller that cannot read them makes no [`Place`].
+/// What git's configuration and index say of the worktree, before the agent starts and again before each prompt (`git.rs`). A caller that cannot read them makes no
+/// [`Place`].
 #[derive(Clone, Debug, Default)]
 pub struct GitSettings {
     /// Every folder git runs hooks from, absolute, there or not: `core.hooksPath` of each scope, and the repository's own `hooks`.
@@ -33,7 +34,9 @@ pub struct GitSettings {
     ///   and there is one on every Mac (`credential.helper`);
     /// - an `include.path` of any scope that leads into the worktree.
     ///
-    /// Not the values git-lfs itself writes (`apps/desktop/src/acp/git-env.ts`), and not an alias, which git runs only when it is asked for by its name.
+    /// - of the repository's own scopes also anything that is not known to start nothing.
+    ///
+    /// Not the values git-lfs itself writes, and not an alias, which git runs only when it is asked for by its name.
     pub runs_programs: bool,
     /// What the index holds and git shows no change of, as it writes the paths: a submodule (mode `160000`), set up or not, and each file marked `skip-worktree` or
     /// `assume-unchanged`. All are in one `git ls-files -v -s -z` of the worktree's root: the mode, and a tag that is `S` or a small letter.
@@ -79,6 +82,10 @@ impl Place {
             confines_commands,
             ..self
         }
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
     }
 
     #[cfg(test)]

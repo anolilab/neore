@@ -130,6 +130,17 @@ impl OpenSessions {
         self.inner.lock().unwrap().open.get(session_id).cloned()
     }
 
+    /// What a verified start that has not opened yet announced under this id.
+    pub fn expected(&self, session_id: &str) -> Option<SessionIdentity> {
+        let inner = self.inner.lock().unwrap();
+
+        inner
+            .expected
+            .iter()
+            .find(|(id, _)| id == session_id)
+            .map(|(_, identity)| identity.clone())
+    }
+
     /// Whether the session is still the one `serial` named.
     pub fn still_open(&self, session_id: &str, serial: u64) -> bool {
         self.inner

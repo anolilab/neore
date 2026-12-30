@@ -18,6 +18,7 @@ import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView
 import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
 import { deletedNote } from "../saved-sessions";
+import type { UnavailableRules } from "../types";
 import type { CleanupWindow } from "./api";
 import { newestOnly, restoreRows } from "./checkpoint-restores";
 import { checkpointsAvailable, checkpointsConfirmation, checkpointsLabel as checkpointsText, tooLargeNotice } from "./checkpoints-text";
@@ -36,6 +37,7 @@ import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 import { describeWith, scrollBox } from "./scroll-box";
 import { openSetupPanel } from "./setup-panel";
+import { ruleRows, switchRule } from "./unattended-rules";
 import { OFFERS_UNATTENDED, switchUnattended } from "./unattended-switch";
 import { fillUnseen } from "./unseen-dom";
 
@@ -91,12 +93,15 @@ const state: {
      * for a configuration that changed since (another command, a removed and re-added key) is not shown.
      */
     signIn: Record<string, { config: string; status: SignInStatus }>;
+
     /** The sign-in request running for an agent, by key: one at a time (`askSignIn`). */
     signInPending: Map<string, SignInRequest>;
     /** The folders whose latest turn was too large to copy (`checkpointsTooLarge`), by folder id. */
     tooLarge: Record<string, TooLargeFolder>;
+    /** Why each rule for runs without the person would answer nothing, by the agent's key. */
+    unavailableRules: Record<string, UnavailableRules>;
     view: AcpView;
-} = { attempts: {}, filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, view: { agents: [], consents: [], envNames: [] } };
+} = { attempts: {}, filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, unavailableRules: {}, view: { agents: [], consents: [], envNames: [] } };
 
 const showError = (error: unknown): void => {
     $("acp-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
@@ -540,6 +545,12 @@ const signOut = (key: string) =>
 const refreshReports = async (): Promise<void> => {
     state.reports = await globalThis.neoreDevice.acpReports();
 
+    if (OFFERS_UNATTENDED) {
+        const reasons = state.view.agents.map(async ({ key }) => [key, await globalThis.neoreDevice.unattendedRules(key)] as const);
+
+        state.unavailableRules = Object.fromEntries(await Promise.all(reasons));
+    }
+
     // An agent that was changed reports nothing until it starts again: its open list goes with the control.
     if (state.importing !== undefined && !canImportSessions(state.reports[state.importing.agentKey])) {
         state.importing = undefined;
@@ -636,6 +647,38 @@ const setUnattended = (consent: AcpConsent, on: boolean): void => {
             state.view = await globalThis.neoreDevice.acpView();
             renderAgents();
         }
+    });
+};
+
+/** The rules below that switch, each with why it cannot be ticked where it cannot. */
+const ruleItems = (consent: AcpConsent): HTMLElement[] => {
+    const hasWorktrees = state.view.folderFeatures?.[consent.folderId]?.worktrees === true;
+
+    return ruleRows(consent, { hasWorktrees, unavailable: state.unavailableRules[consent.agentKey] }).map(({ isOn, label, reason, rule }) => {
+        const box = document.createElement("input");
+        const text = document.createElement("label");
+
+        box.type = "checkbox";
+        box.checked = isOn;
+        box.disabled = reason !== undefined && !isOn;
+        box.addEventListener("change", () => {
+            guarded(async () => {
+                try {
+                    await switchRule(globalThis.neoreDevice, { ...consent, agentLabel: agentLabel(consent.agentKey) }, rule, box.checked);
+                } finally {
+                    state.view = await globalThis.neoreDevice.acpView();
+                    renderAgents();
+                }
+            });
+        });
+        text.append(box, ` ${label}`);
+        text.setAttribute("aria-label", `${label}: ${agentLabel(consent.agentKey)} in ${consent.folderPath}`);
+
+        const row = item(reason ?? "");
+
+        row.prepend(text);
+
+        return row;
     });
 };
 
@@ -1025,7 +1068,7 @@ const renderAgents = (): void => {
                 ...linkRows(agent.key),
                 ...view.consents
                     .filter((consent) => consent.agentKey === agent.key)
-                    .map((consent) =>
+                    .flatMap((consent) => [
                         item(
                             `↳ ${consent.folderPath}`,
                             ...OFFERS_UNATTENDED ? [unattendedSwitch(consent)] : [],
@@ -1041,7 +1084,8 @@ const renderAgents = (): void => {
                                 });
                             }),
                         ),
-                    ),
+                        ...OFFERS_UNATTENDED ? ruleItems(consent) : [],
+                    ]),
             ]),
     );
 
@@ -1357,6 +1401,20 @@ const openerNodes = (turn: SessionSnapshot["turns"][number]): HTMLElement[] => {
 const WITHOUT_PROJECT
     = "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them.";
 
+/** What a rule of the person's allowed in the turn, instead of a question. */
+const allowedNodes = ({ allowed = [] }: SessionSnapshot["turns"][number]): HTMLElement[] => {
+    if (allowed.length === 0) {
+        return [];
+    }
+
+    const list = document.createElement("ul");
+
+    list.className = "tools";
+    list.append(...allowed.map(({ path, runsLater }) => item(`Allowed by your rule: ${path}${runsLater === true ? " (something runs this file later)" : ""}`)));
+
+    return [list];
+};
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
@@ -1399,7 +1457,7 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
             nodes.push(reply);
         }
 
-        nodes.push(...(turn.added ?? []).flatMap((words) => addedWordsNodes(words)));
+        nodes.push(...(turn.added ?? []).flatMap((words) => addedWordsNodes(words)), ...allowedNodes(turn));
 
         if (turn.stopReason !== undefined && turn.stopReason !== "end_turn") {
             const note = document.createElement("p");

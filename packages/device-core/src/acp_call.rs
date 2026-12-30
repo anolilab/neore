@@ -334,6 +334,8 @@ pub struct AcpPrepared {
 /// A running session a prompt nobody typed is about to reach.
 pub struct OriginSession<'a> {
     pub agent_key: &'a str,
+    /// What the agent called itself in its handshake.
+    pub agent_name: &'a str,
     /// The id of the call that brought the prompt.
     pub call_id: &'a str,
     /// The folder it runs in, as the desktop started it.
@@ -583,6 +585,7 @@ impl DeviceState {
             folder,
             native_session_id,
             session_id,
+            ..
         } = session;
         let at = OriginPlace::of_session(origin, agent_key, folder);
         let held = self.save_lock.lock().unwrap();
@@ -613,6 +616,10 @@ impl DeviceState {
         }
 
         let marked = self.acp_permissions.mark_tainted(session_id);
+
+        if origin.kind == OriginKind::Unattended {
+            self.unattended_grant(session, &origin.switch_id);
+        }
 
         drop(held);
 
@@ -1341,6 +1348,7 @@ mod tests {
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
                 starts_unattended: None,
+                unattended_rules: crate::request_rules::Rules::default(),
             }],
             pairing: Some(Pairing {
                 account_label: "me".into(),
@@ -3270,6 +3278,7 @@ mod tests {
     fn session_of(native_session_id: &str) -> OriginSession<'_> {
         OriginSession {
             agent_key: "claude",
+            agent_name: "",
             call_id: "k0",
             folder: "/code/app",
             native_session_id,

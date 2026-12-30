@@ -25,7 +25,7 @@
  * with the reason `interrupted`, at the `seq` the backend says is next.
  * - **A session's end** is owed to the backend until it answered, over a restart too (`owed-sessions.ts`, in the same file).
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -750,6 +750,10 @@ export class HostPoster implements SessionObserver {
 
     public permissionResolved(_sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind): void {
         this.channels.get(turnId)?.enqueue({ kind: "permission_resolved", outcome, requestId: capRequestId(requestId) });
+    }
+
+    public permissionRuled(_sessionId: string, turnId: string): void {
+        this.channels.get(turnId)?.enqueue({ byRule: true, kind: "permission_resolved", outcome: "allowed", requestId: randomUUID() });
     }
 
     // A form question's events are posted alone, like a checkpoint, in the order they are queued (after `turn_start`, the request before its end, both

@@ -536,7 +536,8 @@ trusted the project, once, in the local window. It is one check in the one place
 
 ## Fixed rules for permission requests
 
-`src/request_rules.rs` decides which of an agent's permission requests three fixed rules could answer. **Nothing calls it, and no setting turns a rule on.**
+`src/request_rules.rs` decides which of an agent's permission requests three fixed rules may answer. Its one caller is a run nobody is there for
+([unattended-runs.md](unattended-runs.md), "What a run may do without asking"). Of the three, only the one for files can be ticked today.
 
 **Why commands are not matched.** A request describes a command, and the agent then runs it itself. `claude-agent-acp` 0.120.1 and `codex-acp` 2.18.0 use no
 terminal of ours, so what they run has the person's full access, and the text of `pnpm test` says nothing of what the project's files make of it. Only Neore's own
@@ -572,7 +573,7 @@ holds it against `git check-ignore`, on a list of rules and on a thousand random
 the worktree waits too, and so does what the index says git shows no change of: a submodule, which in our worktrees is never set up and then is not even listed by
 `git status -uall --ignored`, and a file marked `skip-worktree` or `assume-unchanged`.
 
-**What the caller reads from git** (`GitSettings`), before the agent starts: the folders of hooks, the two ignore files outside the worktree, the entries of the index
+**What is read from git** (`GitSettings`, parsed from git's own output in `git.rs`), before the agent starts and before each prompt: the folders of hooks, the two ignore files outside the worktree, the entries of the index
 that git shows no change of, and whether git runs a program by itself that a changed file may decide. Then every change waits. The field lists the settings. Those of the
 person's own scopes count only with a relative path: git has a `credential.helper` on every Mac, and a rule that waited for that would never answer. A program such a
 setting starts from its own place may still read the worktree; that is the person's choice of program.
@@ -581,7 +582,7 @@ setting starts from its own place may still read the worktree; that is the perso
 exists must be spelled as it is on the disk. That settles letter case and the two ways to write an accent without a table of Unicode's normalisation; the names in
 `kept.rs` are ASCII, and the two letters that Unicode folds onto ASCII ones (`ſ`, the Kelvin sign) are folded.
 
-**Known limits.** The file is judged a moment before the agent writes it. And a sandboxed command can write every file of the worktree, those that are kept out too:
+**Known limits.** The file is judged a moment before the agent writes it (what that leaves open is in [unattended-runs.md](unattended-runs.md)). And a sandboxed command can write every file of the worktree, those that are kept out too:
 a caller that allows commands has to look for them after the turn, with `is_kept_out`.
 
 ## What an agent leaves running

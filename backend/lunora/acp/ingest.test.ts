@@ -1449,7 +1449,10 @@ describe("a host turn", () => {
         await turn(device, threadId, "t1", 0, [START(), askForTool]);
         expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
 
-        await turn(device, threadId, "t1", 2, [{ kind: "permission_resolved", outcome: "allowed", requestId: "r1" }]);
+        // A rule on the computer answered another request, which nobody was asked about: this one still waits.
+        await turn(device, threadId, "t1", 2, [{ byRule: true, kind: "permission_resolved", outcome: "allowed", requestId: "ruled" }]);
+        expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r1"]);
+        await turn(device, threadId, "t1", 3, [{ kind: "permission_resolved", outcome: "allowed", requestId: "r1" }]);
         expect(await streamField("t1", "hostPendingPermissions")).toBeUndefined();
     });
 
