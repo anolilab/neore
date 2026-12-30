@@ -51,3 +51,6 @@ export const formatDay = (dayKey: string, locale: string): string =>
 /** The same with the year, for a tooltip or a table row. */
 export const formatDayLong = (dayKey: string, locale: string): string =>
     formatDate(dayKeyToDate(dayKey), locale, { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
+
+/** The oldest day of some rows, which can be a day before the period's first full one; `undefined` without rows. */
+export const firstDayOf = (rows: ReadonlyArray<{ date: string }>): string | undefined => rows.map((row) => row.date).toSorted((a, b) => a.localeCompare(b))[0];

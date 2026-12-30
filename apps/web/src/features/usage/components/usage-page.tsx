@@ -1,27 +1,30 @@
 "use client";
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { MODEL_LOOKUP } from "@neore/ai/models";
-import { Button } from "@neore/ui/components/button";
-import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import UsageProjectBreakdown from "@/features/settings/components/chat/usage-project-breakdown";
 import UsageSkillBreakdown from "@/features/settings/components/chat/usage-skill-breakdown";
 import { useUsageBackfill } from "@/features/settings/hooks/use-usage-backfill";
 
+import { useAgentUsage } from "../hooks/use-agent-usage";
+import { usePickedUsage } from "../hooks/use-picked-usage";
 import { useUsageByDay } from "../hooks/use-usage-by-day";
-import { formatDay, formatDayLong, formatPercent } from "../lib/format";
+import { firstDayOf, formatDay, formatPercent } from "../lib/format";
 import type { ModelInfo, UsageDayModel, UsageMetric } from "../lib/usage-series";
-import { bucketsOf, buildSeries, modelsWithin } from "../lib/usage-series";
 import type { UsageView } from "../lib/usage-view";
-import { usageViewOf } from "../lib/usage-view";
+import { shownViewOf, usageViewOf } from "../lib/usage-view";
+import UsageAgentsTab from "./usage-agents-tab";
 import UsageChart from "./usage-chart";
+import UsageFailed from "./usage-failed";
 import UsageLimitsTab from "./usage-limits-tab";
+import UsageLoading from "./usage-loading";
 import UsageModels from "./usage-models";
 import UsageSection from "./usage-section";
 
@@ -29,8 +32,8 @@ const PERIODS = [7, 30, 90] as const;
 
 type Period = (typeof PERIODS)[number];
 
-/** More columns than this are too thin to read on a phone: a longer window is drawn in weeks. */
-const MOST_DAY_COLUMNS = 60;
+/** A tab with a height of its own: on a narrow phone the longest names of the four take a second line, which the list grows by. */
+const TAB = "h-6.5";
 
 /** From ten times as much on a comparison says little but that the period before was all but empty. */
 const MOST_CHANGE = 9;
@@ -39,24 +42,6 @@ const resolveModel = (modelId: string): ModelInfo => {
     const definition = MODEL_LOOKUP.get(modelId);
 
     return { maker: definition?.displayProvider, name: definition?.name };
-};
-
-/** The oldest day with usage, which can be a day before the period's first full one. */
-const firstDay = (rows: UsageDayModel[]): string | undefined => rows.map((row) => row.date).toSorted((a, b) => a.localeCompare(b))[0];
-
-const Loading: FC = () => {
-    const { t } = useLingui();
-
-    return (
-        <div role="status">
-            <span className="sr-only">{t`Loading`}</span>
-            <Skeleton className="h-9 w-32" />
-            <Skeleton className="mt-1 h-5 w-24" />
-            <Skeleton className="mt-11 h-56 w-full" />
-            <Skeleton className="mt-6 h-2 w-full" />
-            <Skeleton className="mt-3.5 h-11 w-full" />
-        </div>
-    );
 };
 
 interface OverviewProps {
@@ -92,22 +77,15 @@ const useComparison = (total: number, before: number, days: Period): string | un
 
 /** The numbers and drawings of one metric over one window. Pointing at a column turns all of them to its days. */
 const Overview: FC<OverviewProps> = ({ before, days, metric, rows, today }) => {
-    const { i18n, t } = useLingui();
-    const locale = i18n.locale || "en";
-    const series = useMemo(() => buildSeries(rows, { days, metric, resolve: resolveModel, today }), [rows, days, metric, today]);
-    const buckets = useMemo(() => bucketsOf(series, series.days.length > MOST_DAY_COLUMNS ? 7 : 1), [series]);
+    const { t } = useLingui();
+    const { buckets, models, onPick, period, picked, series } = usePickedUsage(rows, { days, metric, resolve: resolveModel, today });
     const comparison = useComparison(series.total, (metric === "cost" ? before?.costMicrodollars : before?.tokens) ?? 0, days);
-    const [start, setStart] = useState<string | undefined>();
-    const picked = buckets.find((bucket) => bucket.start === start);
-    const models = useMemo(
-        () => (picked ? modelsWithin(series.models, rows, { end: picked.end, metric, resolve: resolveModel, start: picked.start }) : series.models),
-        [metric, picked, rows, series],
-    );
-    let period: string | undefined;
-
-    if (picked) {
-        period = picked.start === picked.end ? formatDayLong(picked.start, locale) : t`${formatDay(picked.start, locale)} to ${formatDay(picked.end, locale)}`;
-    }
+    /* eslint-disable no-restricted-syntax -- not a conversion to a string: a bare `plural()` compiles to the global i18n, which this app never activates */
+    const requests =
+        metric === "cost"
+            ? t`${plural(series.requests, { one: "in # request", other: "in # requests" })}`
+            : t`${plural(series.requests, { one: "tokens in # request", other: "tokens in # requests" })}`;
+    /* eslint-enable no-restricted-syntax */
 
     if (series.empty) {
         return (
@@ -120,20 +98,60 @@ const Overview: FC<OverviewProps> = ({ before, days, metric, rows, today }) => {
 
     return (
         <div className="grid grid-cols-1 gap-8">
-            <UsageChart buckets={buckets} comparison={comparison} metric={metric} onPick={setStart} period={period} picked={picked} series={series} />
+            <UsageChart
+                buckets={buckets}
+                metric={metric}
+                note={[requests, comparison].filter(Boolean).join(" · ")}
+                onPick={onPick}
+                period={period}
+                picked={picked}
+                series={series}
+            />
             <UsageModels metric={metric} models={models} period={period} />
         </div>
     );
 };
 
+/** What stands under the page's title, by tab. */
+const Description: FC<{ hasAgents: boolean; view: UsageView | undefined }> = ({ hasAgents, view }) => {
+    const { t } = useLingui();
+
+    if (view === "limits") {
+        return t`What is left of your limits, and when each one resets`;
+    }
+
+    if (view === "cost" || view === "tokens") {
+        return (
+            <>
+                {t`Coding agents on your own plan are not in these figures.`}
+                {hasAgents && (
+                    <>
+                        {" "}
+                        <Link className="hover:text-foreground underline underline-offset-4" replace search={{ view: "agents" }} to="/usage">
+                            {t`See coding agents`}
+                        </Link>
+                    </>
+                )}
+            </>
+        );
+    }
+
+    return t`What Claude Code and Codex used on your computers, in Neore and outside it`;
+};
+
 /** The usage page: what was spent and used over 7, 30 or 90 days, who it went to, and where. */
-const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }> = ({ onViewChange, view }) => {
+const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }> = ({ onViewChange, view: wanted }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const [days, setDays] = useState<Period>(30);
     const { backfilling } = useUsageBackfill();
     const query = useUsageByDay(days);
     const { data } = query;
+    const agents = useAgentUsage(days, wanted === "agents");
+    const view = shownViewOf(wanted, agents.reports);
+    const isModels = view === "cost" || view === "tokens";
+    const shown = view === "agents" ? { rows: agents.data?.rows ?? [], today: agents.today } : data;
+    const first = firstDayOf(shown?.rows ?? []);
 
     return (
         <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-8">
@@ -141,9 +159,7 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">{t`Usage`}</h1>
                     <p className="text-muted-foreground mt-1 text-sm">
-                        {view === "limits"
-                            ? t`What is left of your limits, and when each one resets`
-                            : t`Coding agents on your own plan are not in these figures.`}
+                        <Description hasAgents={agents.reports === true} view={view} />
                     </p>
                 </div>
                 <Link className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4" to="/dashboard/settings/usage">
@@ -151,74 +167,75 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
                 </Link>
             </header>
 
-            <Tabs onValueChange={(value) => onViewChange(usageViewOf(value))} value={view}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <TabsList>
-                        <TabsTrigger value="cost">{t`Cost`}</TabsTrigger>
-                        <TabsTrigger value="tokens">{t`Tokens`}</TabsTrigger>
-                        <TabsTrigger value="limits">{t`Limits`}</TabsTrigger>
-                    </TabsList>
-                    {/* Limits are as they are now: they have no period. */}
-                    {view !== "limits" && (
-                        <div className="flex items-center gap-3">
-                            {data && data.rows.length > 0 && (
-                                <span className="text-muted-foreground text-xs">
-                                    {t`${formatDay(firstDay(data.rows) ?? data.today, locale)} to ${formatDay(data.today, locale)}`}
-                                </span>
-                            )}
-                            <ToggleGroup
-                                aria-label={t`Period`}
-                                onValueChange={(value) => {
-                                    const next = PERIODS.find((period) => String(period) === value?.[0]);
+            {/* An address that names the tab of the coding agents waits until it is known whether there is one, so that no other tab opens first. */}
+            {view === undefined && <UsageLoading />}
+            {view !== undefined && (
+                <Tabs onValueChange={(value) => onViewChange(usageViewOf(value))} value={view}>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <TabsList className="max-w-full flex-wrap gap-y-0.5 group-data-horizontal/tabs:h-auto">
+                            <TabsTrigger className={TAB} value="cost">{t`Cost`}</TabsTrigger>
+                            <TabsTrigger className={TAB} value="tokens">{t`Tokens`}</TabsTrigger>
+                            {agents.reports && <TabsTrigger className={TAB} value="agents">{t`Coding agents`}</TabsTrigger>}
+                            <TabsTrigger className={TAB} value="limits">{t`Limits`}</TabsTrigger>
+                        </TabsList>
+                        {/* Limits are as they are now: they have no period. */}
+                        {view !== "limits" && (
+                            <div className="flex items-center gap-3">
+                                {first !== undefined && shown?.today !== undefined && (
+                                    <span className="text-muted-foreground text-xs">{t`${formatDay(first, locale)} to ${formatDay(shown.today, locale)}`}</span>
+                                )}
+                                <ToggleGroup
+                                    aria-label={t`Period`}
+                                    onValueChange={(value) => {
+                                        const next = PERIODS.find((period) => String(period) === value?.[0]);
 
-                                    if (next !== undefined) {
-                                        setDays(next);
-                                    }
-                                }}
-                                size="sm"
-                                value={[String(days)]}
-                                variant="outline"
-                            >
-                                {PERIODS.map((period) => (
-                                    <ToggleGroupItem key={period} value={String(period)}>
-                                        {t`${period} days`}
-                                    </ToggleGroupItem>
-                                ))}
-                            </ToggleGroup>
-                        </div>
-                    )}
-                </div>
+                                        if (next !== undefined) {
+                                            setDays(next);
+                                        }
+                                    }}
+                                    size="sm"
+                                    value={[String(days)]}
+                                    variant="outline"
+                                >
+                                    {PERIODS.map((period) => (
+                                        <ToggleGroupItem key={period} value={String(period)}>
+                                            {t`${period} days`}
+                                        </ToggleGroupItem>
+                                    ))}
+                                </ToggleGroup>
+                            </div>
+                        )}
+                    </div>
 
-                {(["cost", "tokens"] as const).map((value) => (
-                    <TabsContent className="pt-6 text-sm" key={value} value={value}>
-                        {view === value && (
-                            <>
-                                {query.isPending && <Loading />}
-                                {query.isError && (
-                                    <div className="flex flex-col items-center gap-3 py-10 text-center" role="alert">
-                                        <p>{t`Could not load your usage.`}</p>
-                                        <Button
-                                            onClick={() => {
+                    {(["cost", "tokens"] as const).map((value) => (
+                        <TabsContent className="pt-6 text-sm" key={value} value={value}>
+                            {view === value && (
+                                <>
+                                    {query.isPending && <UsageLoading />}
+                                    {query.isError && (
+                                        <UsageFailed
+                                            onRetry={() => {
                                                 void query.refetch();
                                             }}
-                                            size="sm"
-                                            variant="outline"
-                                        >
-                                            {t`Try again`}
-                                        </Button>
-                                    </div>
-                                )}
-                                {data && <Overview before={data.before} days={days} metric={value} rows={data.rows} today={data.today} />}
-                            </>
-                        )}
+                                        />
+                                    )}
+                                    {data && <Overview before={data.before} days={days} metric={value} rows={data.rows} today={data.today} />}
+                                </>
+                            )}
+                        </TabsContent>
+                    ))}
+                    {agents.reports && (
+                        <TabsContent className="pt-6 text-sm" value="agents">
+                            {view === "agents" && <UsageAgentsTab days={days} usage={agents} />}
+                        </TabsContent>
+                    )}
+                    <TabsContent className="pt-6 text-sm" value="limits">
+                        {view === "limits" && <UsageLimitsTab />}
                     </TabsContent>
-                ))}
-                <TabsContent className="pt-6 text-sm" value="limits">
-                    {view === "limits" && <UsageLimitsTab />}
-                </TabsContent>
-            </Tabs>
+                </Tabs>
+            )}
 
-            {view !== "limits" && (
+            {isModels && (
                 <>
                     <UsageSkillBreakdown backfilling={backfilling} days={days} frame={UsageSection} />
                     <UsageProjectBreakdown backfilling={backfilling} days={days} frame={UsageSection} />

@@ -1,4 +1,4 @@
-export const USAGE_VIEWS = ["cost", "tokens", "limits"] as const;
+export const USAGE_VIEWS = ["cost", "tokens", "agents", "limits"] as const;
 
 export type UsageView = (typeof USAGE_VIEWS)[number];
 
@@ -13,3 +13,15 @@ export const usageViewOf = (value: unknown): UsageView => USAGE_VIEWS.find((view
 export const usageSearchOf = (view: UsageView): UsageSearch => (view === "cost" ? {} : { view });
 
 export const validateUsageSearch = (search: { view?: unknown }): UsageSearch => usageSearchOf(usageViewOf(search.view));
+
+/**
+ * The tab to show for the one an address names. The one of the coding agents is there only for a person with a computer that reports (`reports`), and
+ * anybody else gets the first tab; `undefined` while that is not known yet.
+ */
+export const shownViewOf = (view: UsageView, reports: boolean | undefined): UsageView | undefined => {
+    if (view !== "agents" || reports) {
+        return view;
+    }
+
+    return reports === undefined ? undefined : "cost";
+};

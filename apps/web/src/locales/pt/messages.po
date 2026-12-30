@@ -306,6 +306,11 @@ msgstr "{0, plural, one {# dia ativo} other {# dias ativos}}"
 msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons}"
 msgstr "{0, plural, one {# agente não foi iniciado.} other {# agentes não foram iniciados.}} {reasons}"
 
+#. placeholder {0}: model.requests
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {# answer} other {# answers}}"
+msgstr "{0, plural, one {# resposta} other {# respostas}}"
+
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{0, plural, one {# branch} other {# branches}}"
@@ -589,7 +594,12 @@ msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, one {Comparando # modelo} other {Comparando # modelos}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-chart.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {in # answer} other {in # answers}}"
+msgstr "{0, plural, one {em # resposta} other {em # respostas}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-page.tsx
 msgid "{0, plural, one {in # request} other {in # requests}}"
 msgstr "{0, plural, one {em # pedido} other {em # pedidos}}"
 
@@ -621,7 +631,12 @@ msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {Mostrar mais # vídeo} other {Mostrar mais # vídeos}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-chart.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {tokens in # answer} other {tokens in # answers}}"
+msgstr "{0, plural, one {tokens em # resposta} other {tokens em # respostas}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-page.tsx
 msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
 msgstr "{0, plural, one {tokens em # pedido} other {tokens em # pedidos}}"
 
@@ -1000,11 +1015,12 @@ msgstr "{0} pontuados · {1} erros · {2} ignorados de {3}"
 msgid "{0} times"
 msgstr "{0} vezes"
 
-#. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {0}: formatDay(first, locale)
 #. placeholder {0}: formatDay(picked.start, locale)
 #. placeholder {1}: formatDay(picked.end, locale)
-#. placeholder {1}: formatDay(today, locale)
+#. placeholder {1}: formatDay(shown.today, locale)
 #: src/features/usage/components/usage-page.tsx
+#: src/features/usage/hooks/use-picked-usage.ts
 msgid "{0} to {1}"
 msgstr "{0} a {1}"
 
@@ -1068,6 +1084,11 @@ msgstr "{0}, {1} participantes. Os participantes são incluídos como habilidade
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}, como {1}"
+
+#. placeholder {0}: computer.name
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0}: last report {ago}"
+msgstr "{0}: último relatório {ago}"
 
 #. placeholder {0}: model.name
 #: src/features/usage/components/usage-models.tsx
@@ -1236,6 +1257,10 @@ msgstr "{BIG_STEP} de {hidden} linhas"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
 msgstr "{browser} no {os}"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{cached} of them were read from the cache, which costs little."
+msgstr "Desses, {cached} foram lidos do cache, o que custa pouco."
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "{carried} will be pushed to a new branch on your repository's remote, with your own git sign-in, and checked out on {computer}."
@@ -2560,6 +2585,10 @@ msgstr "{title}: {0}"
 #: src/features/chat/thread/host-activity.tsx
 msgid "{title}: {0}. {exitText}"
 msgstr "{title}: {0}. {exitText}"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{tokens} tokens"
+msgstr "{tokens} tokens"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{tooLargeCount, plural, one {# file was left out as too large} other {# files were left out as too large}}: a rule file holds at most {length} characters, and all of a project's together at most {size} MB. Too large: {tooLargeNames}."
@@ -5286,6 +5315,10 @@ msgstr "Todos os chats deste painel"
 msgid "All checks passed."
 msgstr "Todas as verificações foram aprovadas."
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "All computers"
+msgstr "Todos os computadores"
+
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "All Directions"
 msgstr "Todas as direções"
@@ -6927,6 +6960,10 @@ msgstr "Resposta do assistente:"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "At {0}"
 msgstr "Às {0}"
+
+#: src/features/usage/hooks/use-amount.ts
+msgid "At least {amount}"
+msgstr "Pelo menos {amount}"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
@@ -10395,6 +10432,7 @@ msgstr "Execuções de agentes de programação"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/components/landing-footer.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Coding agents"
 msgstr "Agentes de programação"
 
@@ -11126,6 +11164,7 @@ msgstr "computador"
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 msgid "Computer"
 msgstr "Computador"
 
@@ -12241,6 +12280,7 @@ msgstr "Raio dos cantos"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -12782,7 +12822,7 @@ msgstr "Não foi possível carregar suas escolhas salvas; por isso Ignorar e Ret
 msgid "Could not load your tasks and goals."
 msgstr "Não foi possível carregar suas tarefas e metas."
 
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-failed.tsx
 msgid "Could not load your usage."
 msgstr "Não foi possível carregar a sua utilização."
 
@@ -14047,6 +14087,11 @@ msgstr "No dia {monthDay} dos meses que o têm, às {time} ({zone})"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "dias"
+
+#. placeholder {0}: formatDay(first, locale)
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Days before {0} are left out: there is too much to add up at once."
+msgstr "Os dias antes de {0} não estão incluídos: há dados demais para somar de uma vez."
 
 #: src/features/tasks/components/schedule-fields.tsx
 msgid "Days of the month"
@@ -17358,6 +17403,10 @@ msgstr "Escape"
 msgid "Est. provider cost"
 msgstr "Custo estimado do provedor"
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Estimated at list prices, not what you paid."
+msgstr "Estimado a preços de tabela, não o que pagou."
+
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Estimated cost"
 msgstr "Custo estimado"
@@ -19402,6 +19451,10 @@ msgstr "Nome do campo"
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Field, for example items.0.title"
 msgstr "Campo, por exemplo items.0.title"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Figures"
+msgstr "Valores"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/chat/fan-out/compare-changes.tsx
@@ -22918,6 +22971,10 @@ msgstr "Daqui a pouco"
 msgid "In ChatGPT: Settings, Data controls, Export data. The email brings a link to the file."
 msgstr "No ChatGPT: Configurações, Controles de dados, Exportar dados. O e-mail traz um link para o arquivo."
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "In Neore"
+msgstr "No Neore"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25539,7 +25596,7 @@ msgstr "{0} de {1, plural, one {# arquivo carregado} other {# arquivos carregado
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-loading.tsx
 msgid "Loading"
 msgstr "Carregando"
 
@@ -30800,6 +30857,10 @@ msgstr "Nada nesta coleção pôde ser adiado."
 msgid "Nothing in this collection is snoozed."
 msgstr "Nada nesta coleção está adiado."
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Nothing in this period"
+msgstr "Nada neste período"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Nothing is deleted. You can undo each of these in the sidebar."
 msgstr "Nada é excluído. Você pode desfazer cada mudança na barra lateral."
@@ -32702,6 +32763,7 @@ msgstr "Já há outros arquivos preparados neste repositório."
 msgid "Other image models"
 msgstr "Outros modelos de imagem"
 
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 msgid "Other models"
 msgstr "Outros modelos"
@@ -32823,6 +32885,10 @@ msgstr "Foco no formato de saída"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Output:"
 msgstr "Saída:"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Outside Neore"
+msgstr "Fora do Neore"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Overridden"
@@ -34468,6 +34534,10 @@ msgstr "Preço"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price per 1M tokens"
 msgstr "Preço por 1 mi de tokens"
+
+#: src/features/usage/hooks/use-amount.ts
+msgid "Price unknown"
+msgstr "Preço desconhecido"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: high to low"
@@ -39136,6 +39206,10 @@ msgstr "Regras de segurança redefinidas pelo suporte"
 #: src/features/chat/group/group-mode.ts
 msgid "Security, performance and maintainability reviewers answer side by side; the review lead merges their findings."
 msgstr "Revisores de segurança, desempenho e manutenibilidade respondem lado a lado; o líder da revisão combina as conclusões."
+
+#: src/features/usage/components/usage-page.tsx
+msgid "See coding agents"
+msgstr "Ver agentes de programação"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/models-list.tsx
@@ -49316,6 +49390,7 @@ msgstr "Token. Copie-o agora: ele é exibido apenas uma vez."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
@@ -49951,7 +50026,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/usage/components/agent-resets.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-failed.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
@@ -50526,6 +50601,7 @@ msgid "Unknown Device"
 msgstr "Dispositivo desconhecido"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 msgid "Unknown model"
 msgstr "Modelo desconhecido"
 
@@ -52717,6 +52793,10 @@ msgstr "O que mudou é entregue à execução como dados, antes da entrada dela.
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
 msgstr "O que mudou é entregue à execução como dados, antes da tarefa. Iniciar a tarefa você mesmo ou devolver um resultado nunca faz a verificação."
 
+#: src/features/usage/components/usage-page.tsx
+msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
+msgstr "O que o Claude Code e o Codex usaram nos seus computadores, dentro e fora do Neore"
+
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"
 msgstr "O que vem comigo?"
@@ -52922,6 +53002,10 @@ msgstr "O que você recebe"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "What you get for it"
 msgstr "O que você ganha com isso"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "What your coding agents use shows here after the next report of a computer."
+msgstr "O que os seus agentes de programação usam aparece aqui depois do próximo relatório de um computador."
 
 #: src/features/changelog/components/changelog-panel.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx

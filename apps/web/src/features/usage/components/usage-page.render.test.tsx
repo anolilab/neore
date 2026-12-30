@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AgentUsageRow } from "../lib/agent-usage";
 import type { UsageView } from "../lib/usage-view";
 import UsagePage from "./usage-page";
 
@@ -64,11 +65,40 @@ const gateway = vi.hoisted(() => {
     return { fetch: vi.fn() };
 });
 
+/** What the backend answers for the coding agents, by the arguments it is asked with. */
+const agentUsage = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/lunora/crpc", () => {
-    return { useAction: () => gateway.fetch };
+    const queryOptions = (args: unknown) => {
+        return { queryFn: typeof args === "symbol" ? args : () => agentUsage(args), queryKey: ["agent-usage", args] };
+    };
+
+    return {
+        useAction: () => gateway.fetch,
+        useCRPC: () => {
+            return { agent_usage: { functions: { getAgentUsage: { queryOptions } } } };
+        },
+    };
+});
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { refetch: vi.fn() };
+        },
+    };
+});
+vi.mock("@/features/settings/hooks/use-usage-today", async (original) => {
+    return {
+        ...(await original<typeof import("@/features/settings/hooks/use-usage-today")>()),
+        useUsageToday: () => {
+            return { failed: false, today: "2026-12-11", zone: "UTC" };
+        },
+    };
 });
 
 const DEC_10_ROW = /Dec 10, 2026 .*\$1\.00.*\$0\.25.*\$1\.25/;
+
+const UNPRICED_ROW = /^Other models.*Price unknown/;
 
 const rows = [
     { completionTokens: 100, costMicrodollars: 3_000_000, date: "2026-12-09", modelId: "anthropic/claude-a", promptTokens: 900, requestCount: 4 },
@@ -81,8 +111,8 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 // The route keeps the tab in the address.
-const Page = () => {
-    const [view, setView] = useState<UsageView>("cost");
+const Page = ({ initialView = "cost" }: { initialView?: UsageView }) => {
+    const [view, setView] = useState<UsageView>(initialView);
 
     return <UsagePage onViewChange={setView} view={view} />;
 };
@@ -92,6 +122,8 @@ beforeEach(() => {
     gateway.fetch.mockImplementation(async ({ days }: { days: number }) => {
         return { days, rows, today: "2026-12-11" };
     });
+    agentUsage.mockReset();
+    agentUsage.mockResolvedValue({ computers: [], rows: [], truncated: false });
 });
 
 describe("UsagePage", () => {
@@ -260,5 +292,159 @@ describe("UsagePage", () => {
         expect(screen.getByText("Coding agents on your own plan are not in these figures.")).toBeDefined();
         expect(await screen.findByText("skills")).toBeDefined();
         expect(screen.getByText("projects")).toBeDefined();
+    });
+});
+
+const LAPTOP = { deviceId: "laptop", lastReportAt: Date.now() - 2 * 3_600_000, name: "Laptop" };
+const DESKTOP = { deviceId: "desktop", lastReportAt: Date.now() - 3 * 86_400_000, name: "Desktop" };
+
+const agentRow = (overrides: Partial<AgentUsageRow> = {}): AgentUsageRow => {
+    return {
+        agent: "claude",
+        answers: 10,
+        cacheRead: 9000,
+        cacheWrite1h: 0,
+        cacheWrite5m: 500,
+        costMicrodollars: 2_000_000,
+        costMissing: false,
+        date: "2026-12-10",
+        input: 100,
+        model: "claude-a",
+        origin: "neore",
+        output: 400,
+        reasoning: 0,
+        ...overrides,
+    };
+};
+
+/** The backend with these computers: the question who reports is told by its day, on which there is nothing. */
+const answerAgents = (computers: (typeof LAPTOP)[], agentRows: AgentUsageRow[], truncated = false) => {
+    agentUsage.mockImplementation(async ({ fromDate }: { fromDate: string }) =>
+        fromDate > "2027" ? { computers, rows: [], truncated: false } : { computers, rows: agentRows, truncated },
+    );
+};
+
+describe("UsagePage, coding agents", () => {
+    it("has no tab for a person without a computer that reports, and shows a link to it the costs", async () => {
+        render(<Page initialView="agents" />, { wrapper });
+
+        // Until the answer is there no tab is, so none comes and goes.
+        expect(screen.queryByRole("tab")).toBeNull();
+        expect(await screen.findByText("$4.25")).toBeDefined();
+        expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Cost", "Tokens", "Limits"]);
+        expect(screen.getByRole("tab", { name: "Cost" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.queryByRole("link", { name: "See coding agents" })).toBeNull();
+    });
+
+    it("leaves the other tabs alone when it cannot be known whether a computer reports", async () => {
+        agentUsage.mockRejectedValue(new Error("down"));
+        render(<Page initialView="agents" />, { wrapper });
+
+        expect(await screen.findByText("$4.25")).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Coding agents" })).toBeNull();
+    });
+
+    it("reads the days only once the tab is open", async () => {
+        const user = userEvent.setup();
+
+        answerAgents([LAPTOP], [agentRow()]);
+        render(<Page />, { wrapper });
+
+        const tab = await screen.findByRole("tab", { name: "Coding agents" });
+
+        expect(screen.getAllByRole("tab").map((entry) => entry.textContent)).toEqual(["Cost", "Tokens", "Coding agents", "Limits"]);
+        expect(screen.getByRole("link", { name: "See coding agents" })).toBeDefined();
+        expect(agentUsage).toHaveBeenCalledTimes(1);
+
+        await user.click(tab);
+        expect(await screen.findByText("in 10 answers")).toBeDefined();
+        expect(agentUsage).toHaveBeenLastCalledWith({ fromDate: "2026-11-12" });
+        // Skills and projects are Neore's own replies.
+        expect(screen.queryByText("skills")).toBeNull();
+    });
+
+    it("splits the total by where it was used, and names agents, models and cached tokens", async () => {
+        const user = userEvent.setup();
+
+        answerAgents(
+            [LAPTOP],
+            [
+                agentRow(),
+                agentRow({ costMicrodollars: 1_000_000, date: "2026-12-09", origin: "outside" }),
+                agentRow({ agent: "codex", costMicrodollars: 500_000, model: "gpt-a", origin: "outside" }),
+            ],
+        );
+        render(<Page initialView="agents" />, { wrapper });
+
+        expect(await screen.findByText("$3.50")).toBeDefined();
+        expect(screen.getByText("Estimated at list prices, not what you paid.")).toBeDefined();
+        expect(screen.getAllByRole("definition").map((entry) => entry.textContent)).toEqual(["$2.00", "$1.50"]);
+
+        const models = within(screen.getByRole("region", { name: "Models" }));
+
+        expect(models.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+            expect.stringContaining("Claude AClaude Code · 20 answers"),
+            expect.stringContaining("GPT ACodex · 10 answers"),
+        ]);
+
+        // A picked day turns the two totals with everything else.
+        screen.getByRole("img", { name: "Cost per day" }).focus();
+        await user.keyboard("{End}{ArrowLeft}{ArrowLeft}");
+        expect(screen.getAllByRole("definition").map((entry) => entry.textContent)).toEqual(["$0.00", "$1.00"]);
+
+        await user.click(screen.getByRole("button", { name: "Tokens" }));
+        expect(screen.getByText("tokens in 30 answers")).toBeDefined();
+        expect(screen.getByText("27K of them were read from the cache, which costs little.")).toBeDefined();
+    });
+
+    it("offers the computers one by one when there are several, and says when each last reported", async () => {
+        const user = userEvent.setup();
+
+        answerAgents([LAPTOP, DESKTOP], [agentRow()]);
+        render(<Page initialView="agents" />, { wrapper });
+        await user.click(await screen.findByRole("combobox", { name: "Computer" }));
+        await user.click(await screen.findByRole("option", { name: "Desktop" }));
+
+        await waitFor(() => expect(agentUsage).toHaveBeenLastCalledWith({ deviceId: "desktop", fromDate: "2026-11-12" }));
+        expect(screen.getByText("Laptop: last report 2 hours ago")).toBeDefined();
+        expect(screen.getByText("Desktop: last report 3 days ago")).toBeDefined();
+    });
+
+    it("says that a sum with a missing price is a floor, and never calls such a model free", async () => {
+        answerAgents([LAPTOP], [agentRow(), agentRow({ costMicrodollars: 0, costMissing: true, model: "other", origin: "outside" })]);
+        render(<Page initialView="agents" />, { wrapper });
+
+        expect(await screen.findByText("At least $2.00", { selector: "p" })).toBeDefined();
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(screen.getAllByRole("definition").map((entry) => entry.textContent)).toEqual(["$2.00", "Price unknown"]);
+        expect(within(screen.getByRole("region", { name: "Models" })).getAllByRole("listitem")[1]?.textContent).toMatch(UNPRICED_ROW);
+    });
+
+    it("says from which day on a cut answer counts", async () => {
+        answerAgents([LAPTOP], [agentRow(), agentRow({ date: "2026-12-02" })], true);
+        render(<Page initialView="agents" />, { wrapper });
+
+        expect(await screen.findByText("Days before Dec 2 are left out: there is too much to add up at once.")).toBeDefined();
+    });
+
+    it("says so when the days cannot be read, and tries again on request", async () => {
+        const user = userEvent.setup();
+
+        agentUsage.mockImplementation(async ({ fromDate }: { fromDate: string }) => {
+            if (fromDate < "2027") {
+                throw new Error("down");
+            }
+
+            return { computers: [LAPTOP], rows: [], truncated: false };
+        });
+        render(<Page initialView="agents" />, { wrapper });
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("Could not load your usage.");
+
+        answerAgents([LAPTOP], []);
+        await user.click(screen.getByRole("button", { name: "Try again" }));
+        expect(await screen.findByText("Nothing in this period")).toBeDefined();
     });
 });

@@ -306,6 +306,11 @@ msgstr "{0, plural, one {# aktywny dzień} few {# aktywne dni} many {# aktywnych
 msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons}"
 msgstr "{0, plural, one {# agent nie został uruchomiony.} few {# agenty nie zostały uruchomione.} many {# agentów nie zostało uruchomionych.} other {# agenta nie zostało uruchomione.}} {reasons}"
 
+#. placeholder {0}: model.requests
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {# answer} other {# answers}}"
+msgstr "{0, plural, one {# odpowiedź} few {# odpowiedzi} many {# odpowiedzi} other {# odpowiedzi}}"
+
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{0, plural, one {# branch} other {# branches}}"
@@ -589,7 +594,12 @@ msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, one {Porównywanie # modelu} few {Porównywanie # modeli} many {Porównywanie # modeli} other {Porównywanie # modelu}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-chart.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {in # answer} other {in # answers}}"
+msgstr "{0, plural, one {w # odpowiedzi} few {w # odpowiedziach} many {w # odpowiedziach} other {w # odpowiedzi}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-page.tsx
 msgid "{0, plural, one {in # request} other {in # requests}}"
 msgstr "{0, plural, one {w # żądaniu} few {w # żądaniach} many {w # żądaniach} other {w # żądania}}"
 
@@ -621,7 +631,12 @@ msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {Pokaż # film więcej} few {Pokaż # filmy więcej} many {Pokaż # filmów więcej} other {Pokaż # filmu więcej}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-chart.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {tokens in # answer} other {tokens in # answers}}"
+msgstr "{0, plural, one {tokenów w # odpowiedzi} few {tokenów w # odpowiedziach} many {tokenów w # odpowiedziach} other {tokenów w # odpowiedzi}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-page.tsx
 msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
 msgstr "{0, plural, one {tokeny w # żądaniu} few {tokeny w # żądaniach} many {tokeny w # żądaniach} other {tokeny w # żądania}}"
 
@@ -1000,11 +1015,12 @@ msgstr "Ocenione: {0} · błędy: {1} · pominięte: {2} z {3}"
 msgid "{0} times"
 msgstr "Liczba użyć: {0}"
 
-#. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {0}: formatDay(first, locale)
 #. placeholder {0}: formatDay(picked.start, locale)
 #. placeholder {1}: formatDay(picked.end, locale)
-#. placeholder {1}: formatDay(today, locale)
+#. placeholder {1}: formatDay(shown.today, locale)
 #: src/features/usage/components/usage-page.tsx
+#: src/features/usage/hooks/use-picked-usage.ts
 msgid "{0} to {1}"
 msgstr "{0} do {1}"
 
@@ -1068,6 +1084,11 @@ msgstr "{0}, uczestnicy: {1}. Jego uczestnicy są dołączeni jako umiejętnośc
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}, jako {1}"
+
+#. placeholder {0}: computer.name
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0}: last report {ago}"
+msgstr "{0}: ostatni raport {ago}"
 
 #. placeholder {0}: model.name
 #: src/features/usage/components/usage-models.tsx
@@ -1236,6 +1257,10 @@ msgstr "{BIG_STEP} z {hidden} wierszy"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
 msgstr "{browser} w systemie {os}"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{cached} of them were read from the cache, which costs little."
+msgstr "Z tego {cached} odczytano z pamięci podręcznej, co kosztuje niewiele."
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "{carried} will be pushed to a new branch on your repository's remote, with your own git sign-in, and checked out on {computer}."
@@ -2560,6 +2585,10 @@ msgstr "{title}: {0}"
 #: src/features/chat/thread/host-activity.tsx
 msgid "{title}: {0}. {exitText}"
 msgstr "{title}: {0}. {exitText}"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{tokens} tokens"
+msgstr "Tokeny: {tokens}"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{tooLargeCount, plural, one {# file was left out as too large} other {# files were left out as too large}}: a rule file holds at most {length} characters, and all of a project's together at most {size} MB. Too large: {tooLargeNames}."
@@ -5286,6 +5315,10 @@ msgstr "Wszystkie czaty w tym panelu"
 msgid "All checks passed."
 msgstr "Wszystkie kontrole zakończyły się powodzeniem."
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "All computers"
+msgstr "Wszystkie komputery"
+
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "All Directions"
 msgstr "Wszystkie kierunki"
@@ -6927,6 +6960,10 @@ msgstr "Odpowiedź asystenta:"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "At {0}"
 msgstr "O {0}"
+
+#: src/features/usage/hooks/use-amount.ts
+msgid "At least {amount}"
+msgstr "Co najmniej {amount}"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
@@ -10395,6 +10432,7 @@ msgstr "Uruchomienia agenta kodowania"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/components/landing-footer.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Coding agents"
 msgstr "Agenci programistyczni"
 
@@ -11126,6 +11164,7 @@ msgstr "komputer"
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 msgid "Computer"
 msgstr "Komputer"
 
@@ -12241,6 +12280,7 @@ msgstr "Promień narożnika"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -12782,7 +12822,7 @@ msgstr "Nie udało się wczytać zapisanych wyborów, więc Pomiń i Wznów są 
 msgid "Could not load your tasks and goals."
 msgstr "Nie udało się wczytać Twoich zadań i celów."
 
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-failed.tsx
 msgid "Could not load your usage."
 msgstr "Nie udało się wczytać Twojego zużycia."
 
@@ -14047,6 +14087,11 @@ msgstr "{monthDay}. dnia miesięcy, które go mają, o {time} ({zone})"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "dni"
+
+#. placeholder {0}: formatDay(first, locale)
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Days before {0} are left out: there is too much to add up at once."
+msgstr "Pominięto dni przed {0}: jest ich zbyt dużo, by zsumować wszystko naraz."
 
 #: src/features/tasks/components/schedule-fields.tsx
 msgid "Days of the month"
@@ -17358,6 +17403,10 @@ msgstr "Escape"
 msgid "Est. provider cost"
 msgstr "Szac. koszt dostawcy"
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Estimated at list prices, not what you paid."
+msgstr "Szacunek według cen z cennika, a nie to, co zapłacono."
+
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Estimated cost"
 msgstr "Szacowany koszt"
@@ -19402,6 +19451,10 @@ msgstr "Nazwa pola"
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Field, for example items.0.title"
 msgstr "Pole, na przykład items.0.title"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Figures"
+msgstr "Dane"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/chat/fan-out/compare-changes.tsx
@@ -22918,6 +22971,10 @@ msgstr "Za chwilę"
 msgid "In ChatGPT: Settings, Data controls, Export data. The email brings a link to the file."
 msgstr "W ChatGPT: Ustawienia, Kontrola danych, Eksportuj dane. W e-mailu jest link do pliku."
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "In Neore"
+msgstr "W Neore"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25539,7 +25596,7 @@ msgstr "Wczytano {0} z {1, plural, one {# pliku} few {# plików} many {# plików
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-loading.tsx
 msgid "Loading"
 msgstr "Wczytywanie"
 
@@ -30800,6 +30857,10 @@ msgstr "Nic w tej kolekcji nie dało się odłożyć."
 msgid "Nothing in this collection is snoozed."
 msgstr "W tej kolekcji nic nie jest odłożone."
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Nothing in this period"
+msgstr "Nic w tym okresie"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Nothing is deleted. You can undo each of these in the sidebar."
 msgstr "Nic nie zostanie usunięte. Każdą zmianę możesz cofnąć na pasku bocznym."
@@ -32702,6 +32763,7 @@ msgstr "W tym repozytorium w poczekalni są już inne pliki."
 msgid "Other image models"
 msgstr "Inne modele obrazów"
 
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 msgid "Other models"
 msgstr "Inne modele"
@@ -32823,6 +32885,10 @@ msgstr "Nacisk na format wyjścia"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Output:"
 msgstr "Wynik:"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Outside Neore"
+msgstr "Poza Neore"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Overridden"
@@ -34468,6 +34534,10 @@ msgstr "Cena"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price per 1M tokens"
 msgstr "Cena za 1 mln tokenów"
+
+#: src/features/usage/hooks/use-amount.ts
+msgid "Price unknown"
+msgstr "Cena nieznana"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: high to low"
@@ -39136,6 +39206,10 @@ msgstr "Wsparcie zresetowało reguły zabezpieczeń"
 #: src/features/chat/group/group-mode.ts
 msgid "Security, performance and maintainability reviewers answer side by side; the review lead merges their findings."
 msgstr "Recenzenci bezpieczeństwa, wydajności i utrzymywalności odpowiadają równolegle; lider przeglądu łączy ich uwagi."
+
+#: src/features/usage/components/usage-page.tsx
+msgid "See coding agents"
+msgstr "Zobacz agentów programistycznych"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/models-list.tsx
@@ -49316,6 +49390,7 @@ msgstr "Token. Skopiuj go teraz: jest pokazywany tylko raz."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
@@ -49951,7 +50026,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/usage/components/agent-resets.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-failed.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
@@ -50526,6 +50601,7 @@ msgid "Unknown Device"
 msgstr "Nieznane urządzenie"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 msgid "Unknown model"
 msgstr "Nieznany model"
 
@@ -52717,6 +52793,10 @@ msgstr "To, co się zmieniło, trafia do uruchomienia jako dane, przed jego wej�
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
 msgstr "To, co się zmieniło, uruchomienie dostaje jako dane przed zadaniem. Samodzielne uruchomienie zadania lub odesłanie wyniku nigdy nie wywołuje sprawdzenia."
 
+#: src/features/usage/components/usage-page.tsx
+msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
+msgstr "Ile Claude Code i Codex zużyły na Twoich komputerach, w Neore i poza nim"
+
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"
 msgstr "Co przechodzi ze mną?"
@@ -52922,6 +53002,10 @@ msgstr "Co otrzymujesz"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "What you get for it"
 msgstr "Co zyskujesz"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "What your coding agents use shows here after the next report of a computer."
+msgstr "Zużycie Twoich agentów programistycznych pojawi się tutaj po następnym raporcie komputera."
 
 #: src/features/changelog/components/changelog-panel.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
