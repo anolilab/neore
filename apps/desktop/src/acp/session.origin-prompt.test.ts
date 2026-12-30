@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostSessionInfo } from "./host-events";
-import type { AllowedRequest, OriginPrompt, RunCounts, RunRules } from "./origin-prompts";
+import type { AllowedRequest, OriginPrompt, RunCounts, RunEvent, RunRules } from "./origin-prompts";
 import type { SessionOptions } from "./session";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
@@ -94,7 +94,7 @@ const open = async ({
     /** What the person was asked, what was told of a request to the backend, and what the agent was answered, by its own id of the request. */
     const asked: string[] = [];
     const heard: string[] = [];
-    const onRunOver = vi.fn();
+    const onRun = vi.fn<(event: RunEvent) => void>();
     const answered = new Map<number, Frame>();
     let finish = (): void => {};
     const write = (frame: Frame): void => {
@@ -208,7 +208,7 @@ const open = async ({
         ...fork !== undefined && { forkSessionId: fork },
         ...isOriginChat !== undefined && { isOriginChat },
         onChange: () => {},
-        onRunOver,
+        onRun,
         process: child,
         ...questions !== undefined && { questions },
         ...resume !== undefined && { resumeSessionId: resume },
@@ -241,7 +241,7 @@ const open = async ({
         ended,
         finish: () => finish(),
         heard,
-        onRunOver,
+        onRun,
         prompts: () => sent.filter(({ method }) => method === "session/prompt").length,
         say: (update: Frame) => write({ method: "session/update", params: { sessionId: resume ?? "native", update } }),
         sent,
@@ -1197,7 +1197,7 @@ describe("the rules of a run nobody is there for", () => {
     const asking = { agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } };
     const CHANGE = { path: "src/a.txt" };
     const YES = { change: CHANGE, optionId: "allow-once" };
-    const COUNTS = { changed: 1, placesLeft: 9, runLater: 0 };
+    const COUNTS = { changed: 1, placesLeft: 9, placesTaken: 1, runLater: 0 };
     const call = (toolCallId: string, more: Frame = {}): Frame => {
         return { kind: "edit", sessionUpdate: "tool_call", status: "pending", title: "Write", toolCallId, ...more };
     };
@@ -1330,19 +1330,46 @@ describe("the rules of a run nobody is there for", () => {
         expect(rules.allows).not.toHaveBeenCalled();
     });
 
-    it("are counted at the end of the turn, and the session says that the run is over", async () => {
+    it("are counted at the end of the turn, and the session says what became of the run", async () => {
         const rig = await opened({ ...asking, hold: false });
 
         send(rig.session, "run", run(rulesOf()));
         await settle();
         expect(rig.ended).toEqual([expect.objectContaining({ reason: "end_turn", run: COUNTS, turnId: "run" })]);
-        await expect.poll(() => rig.onRunOver.mock.calls.length).toBe(1);
+        await expect.poll(() => rig.onRun.mock.calls).toEqual([["begins"], ["rests"]]);
 
-        // What the person sends next is no run.
+        // What the person sends next is no run, and the chat is theirs from there on.
         send(rig.session, "typed", undefined);
         await settle();
         expect(rig.ended.at(-1)?.run).toBeUndefined();
-        expect(rig.onRunOver).toHaveBeenCalledOnce();
+        expect(rig.onRun.mock.calls).toEqual([["begins"], ["rests"], ["taken"]]);
+    });
+
+    it("leave the chat to whoever writes while the run is at work, also a key", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "run", run(rulesOf()));
+        await settle();
+        send(rig.session, "queued", key());
+        expect(rig.onRun.mock.calls).toEqual([["begins"], ["taken"]]);
+    });
+
+    it("say of a run whose agent went away under it that it is at rest", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "run", run(rulesOf()));
+        await settle();
+        await rig.session.close();
+        expect(rig.onRun.mock.calls).toEqual([["begins"], ["rests"]]);
+    });
+
+    it("say nothing of a run whose prompt never left", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "run", run(rulesOf(), { refusal: () => "unattended_off" }));
+        await settle();
+        expect(rig.prompts()).toBe(0);
+        expect(rig.onRun).not.toHaveBeenCalled();
     });
 
     it("end with a request nobody answered in time: the run is stopped with that reason, and the chat goes on", async () => {
@@ -1367,6 +1394,16 @@ describe("the rules of a run nobody is there for", () => {
 
         send(rig.session, "typed", undefined);
         await expect.poll(() => rig.prompts()).toBe(2);
+    });
+
+    it("end with a form nobody filled in, too", async () => {
+        const rig = await opened({ ...asking, questions: { ask: async () => ({ answers: [], outcome: "expired" } as never), cancel: () => false, cancelSession: () => {} } });
+
+        send(rig.session, "run", run(rulesOf()));
+        await settle();
+        rig.elicits(90);
+        await expect.poll(() => rig.answered.get(90)).toEqual({ action: "cancel" });
+        await expect.poll(() => rig.ended).toEqual([expect.objectContaining({ originRefusal: "unattended_unanswered", reason: "failed", turnId: "run" })]);
     });
 
     it.each<[string, OriginPrompt | undefined]>([

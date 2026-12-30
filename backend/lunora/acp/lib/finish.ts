@@ -24,7 +24,8 @@ import { HOST_STOP_TEXT, type HostStop, turnFailureOf } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
-import { textOfCode } from "./run-failure";
+import { runEndOf } from "./run-end";
+import { settleRun } from "./run-origin";
 import {
     addMediaToTranscript,
     addSteerToTranscript,
@@ -305,7 +306,7 @@ const workerOutcomeOf = (end: HostTurnEnd, text: string, hostStop: HostStop | un
  * or why the prompt was refused. Never the computer's words, which can name its folders and its user. A turn taken up again after a timeout ends twice, and the
  * later end counts.
  */
-const noteKeyRunEnd = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, hostStop: HostStop | undefined): Promise<Stream["hostKeyFailure"]> => {
+const noteOriginEnd = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, hostStop: HostStop | undefined): Promise<Stream["hostKeyFailure"]> => {
     if (stream.hostOrigin === undefined) {
         return undefined;
     }
@@ -320,29 +321,6 @@ const noteKeyRunEnd = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd,
     await patchRow(ctx.db, "persistentStreams", stream, { hostKeyFailure: failure });
 
     return failure;
-};
-
-/** A turn of a task's run ended: the run ends with it (`tasks/computer.ts`). Loaded only for such a turn, as {@link settleWorkerRun} loads its module. */
-const settleTaskRound = async (
-    ctx: MutationCtx,
-    stream: Stream,
-    end: HostTurnEnd,
-    told: { failure: Stream["hostKeyFailure"]; text: string },
-): Promise<void> => {
-    if (stream.hostOrigin?.kind !== "unattended") {
-        return;
-    }
-
-    const { failure, text } = told;
-    const { settleComputerRound } = await import("../../tasks/computer");
-
-    await settleComputerRound(ctx, stream, {
-        ...(end.run && { counts: end.run }),
-        ...(failure !== undefined && { failure: { code: failure.code, message: textOfCode(failure, "unattended") } }),
-        neverSent: end.neverSent === true,
-        stopped: end.reason === "stopped" || end.reason === "cancelled",
-        text,
-    });
 };
 
 /**
@@ -389,7 +367,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
         return false;
     }
 
-    const failure = await noteKeyRunEnd(ctx, stream, end, hostStop);
+    const failure = await noteOriginEnd(ctx, stream, end, hostStop);
 
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
@@ -420,7 +398,12 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
     }
 
     await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text, hostStop));
-    await settleTaskRound(ctx, stream, end, { failure, text });
+
+    if (stream.hostOrigin?.kind === "unattended") {
+        const isStopped = end.reason === "stopped" || end.reason === "cancelled";
+
+        await settleRun(ctx, stream, await runEndOf(ctx, stream, { counts: end.run, failure, isStopped, neverSent, text }));
+    }
 
     return true;
 };

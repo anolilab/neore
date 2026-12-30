@@ -3,13 +3,14 @@
 A schedule, a webhook, an event or a pull request watch of the person's can start a coding agent on their paired computer while they are away. It is a second kind of
 "nobody typed it", beside an API key's, and all of [acp-key-chats.md](acp-key-chats.md) holds for it: the mark on the session, the mode in which the agent asks, the names of
 commands, the project's files, a chat without the project's settings. Here is what differs. A task sends one (`backend/lunora/tasks/computer-start.ts`, "The tasks that start one" below);
-a routine and the pull request watch do not yet. The backend knows from which protocol on a computer takes it (`MIN_UNATTENDED_PROTOCOL`, 23).
+a routine and the pull request watch do not yet. The backend knows from which protocol on a computer takes it (`MIN_UNATTENDED_PROTOCOL`, 24).
 
 ## What is signed
 
 `origin: { kind: "unattended", name, startsChat, switchId, source, leaveBy }`, in an envelope of version 2. Both of the last two are required of this kind and refused of a key's.
 
-- `source`: `schedule`, `webhook`, `event` or `pull_request`. It is shown, noted, and decides nothing.
+- `source`: `schedule`, `manual` ("Run now" and a retry), `dependency` (what it waited for was done), `webhook`, `event` or `pull_request`. The computer shows and notes it, and decides nothing by it. The backend
+  keeps it with the turn, and finds by it whose run that is (`acp/lib/run-origin.ts`).
 - `leaveBy`: the prompt leaves before it or not at all. The envelope's own expiry says how long the call may be taken; an agent that starts, a setup script or a full queue can
   hold the prompt long after. A run that is late is left out and not made up for. At most a day after `issuedAt`: a later one is refused with the whole call.
   The computer's own clock can be wrong or set back, so the time that is left as the call comes is kept as well by the clock that runs from the start of the computer
@@ -74,40 +75,55 @@ What could not be erased then goes as the app starts again: the record names the
 
 ## The worktree of a run
 
-A folder takes ten worktrees, and a daily task would fill it in ten days. So the worktree of a run goes by itself once it holds nothing (`worktree-sweep.ts#clearRuns`): right after the run,
-and with each pass of the cleanup for one whose work was taken over since. It is marked in the core's list as one made for a run (`AcpWorktree.unattended`).
+A folder takes ten worktrees, and a daily task would fill it in ten days. So the worktree of a run goes by itself when nobody will miss it. The core's list marks it as one made for a run, with when its prompt
+left and when it was last at work (`AcpWorktree.unattended`), and a pass of the cleanup takes it away (`worktree-sweep.ts#clearRuns`). Never the end of a turn does, and no agent is ended for it: one can wait
+for a timer, a workflow or a sub-agent, and nothing tells the app so. All of this has to hold:
 
-- **Nothing** is all of this: no change and no file git does not know, no ignored file with content (what a build makes again, `node_modules` for one, does not count: `worktree-contents.ts`), no commit
-  made in it that the main branch does not hold (`worktree-empty.ts`), no program with its folder there, and nothing the agent started in the run that still runs (`run-programs.ts` compares what runs
-  under the agent with what ran right before the prompt). Any doubt keeps it: a git that does not answer, a reading that failed, the person's own Keep.
-- **The main branch** is the one the remote names (`origin/HEAD`), here and as last fetched, else `main` or `master`. Work that was squashed into it is another commit there, so such a worktree stays.
-  In doubt that is a place lost and never a file.
-- **The agent that waits there is ended first**, as the Diagnostics page does it (`rest`): the chat goes on, and its next message makes the worktree again from its branch. It is only ended once
-  the look found nothing, and not when a message came meanwhile. The branch always stays.
-- Measured with Claude Code's published adapter (0.120.1) against a local stand-in for the model: its program is there before the first prompt, and nothing is left of a file it read or a command it ran.
-  A command it left in the background shows as new, and keeps the worktree.
-- **Not told**: a worktree that stays is no leftover, since its chat is there. It is in no list of the window for this.
+- **Nobody else ever wrote in its chat.** Any message that is no run's takes the mark away for good (`session.ts#noteOthers`), and so does a start of the chat that is not the run's. From there on the chat is the
+  person's, and its worktree follows the rule of every other: archived or deleted, then clean. A mark that could not be taken away is remembered until the app ends.
+- **Its agent has ended, and a day has passed** since the run was last at work: its last turn's end, one that its agent began by itself among them, or the end of its session. An app that stopped under a run never
+  wrote that, so the longest a turn lasts is counted from its start (`RUN_MAX_MS`).
+- **Nothing is in it:** no change and no file git does not know, no ignored file with content (what a build makes again, `node_modules` for one, does not count: `worktree-contents.ts`), and no program with its
+  folder there. A file in such a build folder that is newer than the run's start can be the run's own report, so it keeps the worktree for a week.
+- **No commit of its own** (`worktree-empty.ts`). Every commit the worktree was ever at, by its own log, is held by a branch, a tag or a remote: a rebase on no branch makes commits that nothing else leads to.
+  And what was made in it is in the main branch, which is the one the remote names (`origin/HEAD`), here and as last fetched, else `main` or `master`. Work that was squashed into it is another commit
+  there, so such a worktree stays: a place lost and never a file.
+- **No other state of its files in the checkpoints** (`checkpoints/index.ts#holdsOnlyWhatIsThere`): their store goes with the worktree, and after a restore it can hold the only copy of some work. Every tree that is kept has
+  to be the one the files are in now, and no restore may be on record.
+
+Any doubt keeps it: a git that does not answer, a reading that failed, the person's own Keep. It is all judged inside the worktree's lock. The branch always stays, and the next message of the chat makes the worktree
+again from it. One that stays is no leftover, since its chat is there, so no list of the window has it for this.
+
+**Windows** tells nobody which programs work in a folder, and renames none that one works in. So before git deletes any worktree there, its folder is given another name and its own back
+(`worktree.ts#canBeRenamed`). Where that is refused nothing is deleted: git would take the files and leave a folder in which nothing can start.
+
+**Not covered:** an app that is never quit keeps the agents of its runs, and it takes eight sessions at most (`MAX_SESSIONS` in `manager.ts`).
 
 ## The tasks that start one
 
-`tasks.computerAgent` names an agent, a computer and a folder, with the names they had. `tasks/computer-place.ts` judges the place, `computer-start.ts` starts a round, `computer.ts` settles it,
-`computer-rounds.ts` keeps the skipped slots. The state machine is the tasks' own (`tasks/AGENTS.md`).
+`tasks.computerAgent` names an agent, a computer and a folder, with the names they had. What every source of a run needs lies in `acp/`: `lib/run-place.ts` judges the place, the day and the wait, `run-start.ts`
+starts one, `lib/run-end.ts` says how a turn ended, and `lib/run-origin.ts` has one row for each source with whose run it is, how it settles and how it is taken up again. A new source is a row there.
+Of the tasks are `tasks/worker.ts` (who works a task, and what each worker refuses), `computer-agent.ts` (the choice and the prompt), `computer-start.ts`, `computer.ts` (how a round ends) and `computer-rounds.ts`
+(the skipped slots). The state machine is the tasks' own (`tasks/AGENTS.md`).
 
-- **Who.** Setting one up, changing one, starting one, taking its schedule up again: only the person's own sign-in in the app (`requireOwnSignIn`). An API key, an admin acting as them, a browser
-  extension and an agent's own tool are refused with words. Stopping and deleting is for any of them.
+- **Who.** Setting one up, changing one, starting one, taking its schedule up again: only the person's own sign-in in the app (`requireMayStart`). An API key, an admin acting as them, a browser
+  extension and an agent's own tool are refused with words. Stopping and deleting is for any of them. A task
+  that waited for another one starts when that is done; when somebody else approved or deleted that one, it waits for the person, who is told (`holdForPerson`).
 - **An edit by an older form** leaves the field out, and the task keeps its computer. `null` takes it away. The same pair is kept as it is while its switch is off, or no word of the task
   could be changed then.
 - **A round** is a new chat in a worktree of its own or no start at all (`onlyInWorktree`), through `startHostSessionFor` and `sendToHostFor` in one transaction. It has one attempt. The prompt says that it was
   started without the person, and that the project's `CLAUDE.md` or `AGENTS.md` was not loaded. `leaveBy` is 15 minutes ahead.
+- **A round that was claimed and not sent**, since what claimed it died, goes with the next delivery of its job (`unsentRoundOf`). Cancelled in between, it goes nowhere.
 - **A slot the computer cannot use** is skipped and not made up for. Off, or with its three runs at work: the round stays queued, looks again every minute for 15 minutes, and is skipped then. Anything
   else is skipped at once. It costs nothing of the daily limit. A task that repeats goes back to rest; one the person started has failed, since nothing would start it again.
 - **Told once.** The slots in a row that passed for one reason are one row in the history (`status: "skipped"`, with a count) and one notice. A computer that is off over the weekend is one line.
-- **What pauses the schedule:** what only the person can cure (the switch, the approval, worktrees, the app's age, a computer kept to some projects) at the third in a row, a removed computer at once. One that
+- **What pauses the schedule:** what only the person can cure (the switch, the approval, worktrees, the app's age, a computer kept to some projects, an agent that is signed out,
+  a project that is not trusted) at the third in a row, a removed computer at once. One that
   is off, busy or full never does.
 - **The end** comes from the turn's own (`acp/lib/finish.ts`). `finished` is a status of its own: nothing checked the result, no verifier gets the answer and there is no repair round, but what waits for
-  the task goes on. A Stop is told nobody. A refusal of the computer whose prompt never left becomes a skipped row.
+  the task goes on. A Stop is told nobody, and a deleted chat is one. A refusal of the computer whose prompt never left becomes a skipped row.
 - **A round is alive while its turn is** (`liveComputerTurn`), not by `updatedAt`: an agent may work for hours. A computer that slept takes its turn up again (`acp/lib/revive.ts`) and the round with it, so a
-  failure that was told is corrected by a second notice.
+  failure that was told is corrected by another notice, each time.
 - **While it waits for the person** the board says until when (`persistentStreams.hostWaitsUntil`), and the notice that a request can be allowed in the window of that computer alone. The phone gets no
   Approve and no Deny for it.
 - **An organization** that caps what runs unattended, or holds a chat to `supervised`, keeps it from starting: read when the round is claimed.

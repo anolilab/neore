@@ -37,17 +37,20 @@ const { callsOf, clear, envelopeOf, insertUser, internally, newestSession, patch
 const devices = await import("../devices/functions");
 const { onAcpCallEnded } = await import("../acp/lib/calls");
 const { expireHostStream } = await import("../acp/lib/reap");
-const { applyHostEvents, raiseHostPermissionAlert } = await import("../acp/ingest");
+const { ANSWER_MINUTES } = await import("../acp/lib/constants");
+const { applyHostEvents, raiseHostPermissionAlert, runWaitsText } = await import("../acp/ingest");
 const { readKeyRun } = await import("../acp/key-runs");
 const { stopHostTurn } = await import("../acp/lib/finish");
 const { hostPermissionPushNames } = await import("../notifications/phone-content");
 const tasks = await import("./functions");
 const { insertTask } = tasks;
-const { OWN_SIGN_IN_ONLY } = await import("./computer-place");
+const { OWN_SIGN_IN_ONLY } = await import("./worker");
 const { startComputerRound } = await import("./computer-start");
 const { collectTasksForExport } = await import("./gdpr");
 const { checkDueTasks, claimRound, completeRound } = await import("./internal");
 const { taskRevision } = await import("./revision");
+const { CLEAN_UP, MAX_RUNS_A_DAY } = await import("../acp/lib/run-place");
+const { endHostThread } = await import("../acp/lib/thread-removed");
 
 const SWITCH_ID = "cd".repeat(16);
 const PLACE = { agentKey: "claude", folderId: "f1" };
@@ -98,12 +101,21 @@ const deliver = async (taskId: string, origin = "schedule"): Promise<void> => {
         await internally(startComputerRound, { runId: claim.runId });
     }
 };
+const runNow = async (taskId: string): Promise<unknown> => await own().mutation(tasks.runTask as never, { taskId } as never);
+/** Asked to run now, and claimed: nothing has gone to the computer yet. */
+const claimed = async (taskId: string): Promise<string> => {
+    await runNow(taskId);
+
+    const { activeCycle: cycle } = await taskOf(taskId);
+    const claim = (await internally(claimRound, { cycle, origin: "manual", round: 0, taskId })) as Row;
+
+    return claim.runId as string;
+};
 /** The slot of a task that repeats came. */
 const comesDue = async (taskId: string): Promise<void> => {
     await patch("tasks", taskId, { nextRunAt: Date.now() - 1 });
     await internally(checkDueTasks, {});
 };
-const runNow = async (taskId: string): Promise<unknown> => await own().mutation(tasks.runTask as never, { taskId } as never);
 /** A run at work: its turn and its chat. */
 const started = async (): Promise<{ ids: Row; round: Row; taskId: string }> => {
     const taskId = await create({ cronExpression: "0 9 * * *" });
@@ -233,14 +245,36 @@ describe("who sets up a task for an agent on a computer", () => {
     it("cannot name a slash command in the instructions", async () => {
         await expect(create({ instructions: "/deploy it" })).rejects.toThrow("slash command or a skill");
     });
+
+    it("cannot save instructions that the signed call does not take, counted as they are written there", async () => {
+        // Three bytes each: within the form's limit, and too long for the call.
+        await expect(create({ instructions: "\u{66F4}".repeat(11_000) })).rejects.toThrow("too long to be sent to a computer");
+        await expect(create({ instructions: "\u{66F4}".repeat(9000) })).resolves.toEqual(expect.any(String));
+        await expect(create({ computerAgent: undefined, instructions: "\u{66F4}".repeat(11_000) })).resolves.toEqual(expect.any(String));
+    });
 });
 
 describe("a task of before, and a form of before", () => {
+    /** With the version it had before a task could name a computer. */
+    const BEFORE = {
+        cronExpression: "0 9 * * *",
+        dependsOn: [],
+        instructions: "Sum up what is new",
+        maxRepairRounds: 2,
+        model: "openai/gpt-4.1-mini",
+        successCriteria: "Three points",
+        timezone: "Europe/Berlin",
+        timezoneMode: "fixed",
+        title: "Read the news",
+    };
+
     it("keeps its version, so an edit that is open goes through", async () => {
         const taskId = await create({ computerAgent: undefined });
         const task = await taskOf(taskId);
 
-        await expect(taskRevision(task as never)).resolves.toBe(await taskRevision({ ...task, computerAgent: undefined } as never));
+        await expect(taskRevision(BEFORE as never)).resolves.toBe("3216d8f48caac761372af632d8894978ba5d7b7fafbf0c7f27f734c85980cac2");
+        await expect(taskRevision({ ...BEFORE, computerAgent: chosen() } as never)).resolves.not.toBe(await taskRevision(BEFORE as never));
+        expect(task).not.toHaveProperty("computerAgent");
         await expect(board(taskId)).resolves.toMatchObject({ computerAgent: null, computerRun: null });
     });
 
@@ -266,10 +300,10 @@ describe("a run that goes to its computer", () => {
 
         expect(envelopeOf(opened!)).toMatchObject({
             input: { ...PLACE, worktree: { only: true } },
-            origin: { kind: "unattended", leaveBy: until, name: "Nightly update", source: "schedule", startsChat: true, switchId: SWITCH_ID },
+            origin: { kind: "unattended", leaveBy: until, name: "Nightly update", source: "manual", startsChat: true, switchId: SWITCH_ID },
             v: 2,
         });
-        expect(envelopeOf(sent!)).toMatchObject({ origin: { kind: "unattended", leaveBy: until, source: "schedule", startsChat: false }, v: 2 });
+        expect(envelopeOf(sent!)).toMatchObject({ origin: { kind: "unattended", leaveBy: until, source: "manual", startsChat: false }, v: 2 });
         expect(envelopeOf(sent!).input.text).toContain("Update the packages");
         await expect(rows("threads")).resolves.toMatchObject([{ _id: ids.threadId, runner: "host", title: "Nightly update" }]);
         await expect(rows("messages", { threadId: ids.threadId })).resolves.toMatchObject([
@@ -286,24 +320,64 @@ describe("a run that goes to its computer", () => {
         await expect(rows("threads")).resolves.toHaveLength(1);
     });
 
-    it("ends as failed with the words of a start that is refused, and leaves no chat", async () => {
+    it("says of what started it what it is", async () => {
+        const sourceOf = async (origin: string): Promise<unknown> => {
+            await clear("deviceCalls");
+
+            const taskId = await create();
+
+            await runNow(taskId);
+            await deliver(taskId, origin);
+
+            const [call] = await callsOf("acp_start");
+
+            await clear("persistentStreams");
+
+            return envelopeOf(call!).origin.source;
+        };
+
+        await expect(sourceOf("schedule")).resolves.toBe("schedule");
+        await expect(sourceOf("retry")).resolves.toBe("manual");
+        await expect(sourceOf("dependency")).resolves.toBe("dependency");
+    });
+
+    it("goes nowhere when the task is cancelled between the claim and the start, and its row says so", async () => {
+        const taskId = await create();
+        const runId = await claimed(taskId);
+
+        await own().mutation(tasks.cancelTask as never, { taskId } as never);
+        await internally(startComputerRound, { runId });
+
+        await expect(rows("threads")).resolves.toHaveLength(0);
+        await expect(history(taskId)).resolves.toMatchObject([{ completedAt: expect.any(Number), status: "cancelled" }]);
+        await expect(taskOf(taskId)).resolves.toMatchObject({ status: "todo" });
+    });
+
+    it("goes with the next delivery when the one that claimed it died before the start", async () => {
         const taskId = await create();
 
-        await runNow(taskId);
+        await claimed(taskId);
+        await deliver(taskId, "manual");
 
-        const { activeCycle: cycle } = await taskOf(taskId);
-        const claim = (await internally(claimRound, { cycle, origin: "manual", round: 0, taskId })) as Row;
+        await expect(rows("threads")).resolves.toHaveLength(1);
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { state: "running" } });
+        await expect(rows("taskRuns", { taskId })).resolves.toHaveLength(1);
+    });
+
+    it("ends as failed with the words of a start that is refused, and leaves no chat", async () => {
+        const taskId = await create();
+        const runId = await claimed(taskId);
 
         // Between the look and the start.
         await reportOn({ acpOffers: [] });
-        await expect(internally(startComputerRound, { runId: claim.runId })).rejects.toThrow("not approved");
+        await expect(internally(startComputerRound, { runId })).rejects.toThrow("not approved");
         await expect(rows("threads")).resolves.toHaveLength(0);
-        await internally(completeRound, { outcome: { error: "It is not approved.", kind: "error" }, runId: claim.runId });
+        await internally(completeRound, { outcome: { error: "It is not approved.", kind: "error" }, runId });
         await expect(taskOf(taskId)).resolves.toMatchObject({ lastError: "It is not approved.", status: "failed" });
     });
 
     it("is not handed out any more once its switch went off, or its round is over", async () => {
-        const claimed = async (tool: string): Promise<Row> => {
+        const taken = async (tool: string): Promise<Row> => {
             const [call] = await callsOf(tool);
 
             await own().mutation(devices.claimDeviceCall as never, { callId: call!._id, claimId: "c1", deviceId: state.deviceId } as never);
@@ -316,7 +390,7 @@ describe("a run that goes to its computer", () => {
         const off = await started();
 
         await own().mutation(devices.switchOffUnattended as never, { ...chosen() } as never);
-        await expect(claimed("acp_start")).resolves.toMatchObject({ error: "unattended_off", status: "failed" });
+        await expect(taken("acp_start")).resolves.toMatchObject({ error: "unattended_off", status: "failed" });
         // Left out, as a slot whose switch was off before.
         await expect(history(off.taskId)).resolves.toMatchObject([{ skipped: { reason: "computer_switch_off" }, status: "skipped" }]);
 
@@ -326,7 +400,7 @@ describe("a run that goes to its computer", () => {
         const over = await started();
 
         await patch("tasks", over.taskId, { activeCycle: "another" });
-        await expect(claimed("acp_start")).resolves.toMatchObject({ error: "unattended_called_off", status: "failed" });
+        await expect(taken("acp_start")).resolves.toMatchObject({ error: "unattended_called_off", status: "failed" });
     });
 
     it("stays switched off by the web until the computer's window turns the switch on anew", async () => {
@@ -399,12 +473,13 @@ describe("how a run ends", () => {
     ])("says how many places are left from the eighth on (%i left)", async (placesLeft, isTold) => {
         const { ids } = await started();
 
-        await ends(ids, { run: { changed: 1, placesLeft, runLater: 0 } });
+        const placesTaken = 10 - placesLeft;
+
+        await ends(ids, { run: { changed: 1, placesLeft, placesTaken, runLater: 0 } });
 
         const [notice] = await notices();
 
-        expect((notice?.body as string).includes("The folder has")).toBe(isTold);
-        expect((notice?.body as string).includes("commit or discard")).toBe(isTold);
+        expect((notice?.body as string).includes(`${String(placesTaken)} of the 10 places for worktrees are in use. ${CLEAN_UP}`)).toBe(isTold);
     });
 
     it("starts the tasks that waited for it", async () => {
@@ -414,6 +489,43 @@ describe("how a run ends", () => {
         await patch("tasks", next, { status: "blocked" });
         await ends(ids, {});
         await expect(taskOf(next)).resolves.toMatchObject({ status: "queued" });
+    });
+
+    describe("and a task for the computer waited for one that another sign-in put out of the way", () => {
+        /** A task for the computer that waits for another one, and what is told of it. */
+        const waiting = async (): Promise<{ before: string; next: string }> => {
+            const before = await create({ computerAgent: undefined });
+            const next = await create({ dependsOn: [before] });
+
+            await patch("tasks", next, { status: "blocked" });
+            await patch("tasks", before, { status: "needs_review" });
+
+            return { before, next };
+        };
+        const acts = [
+            ["approved", tasks.reviewTask, { decision: "approve" }],
+            ["deleted", tasks.deleteTask, {}],
+        ] as const;
+
+        it.each(acts)("(%s): it waits for the person, who is told", async (_what, procedure, more) => {
+            const { before, next } = await waiting();
+            const caller = await signedInNotOwn(state.harness, state.ownerId, "extension");
+
+            jobsQueueMessages.length = 0;
+            await caller.mutation(procedure as never, { ...more, taskId: before } as never);
+
+            await expect(taskOf(next)).resolves.toMatchObject({ status: "todo" });
+            await expect(taskOf(next)).resolves.not.toHaveProperty("activeCycle");
+            await expect(notices()).resolves.toMatchObject([{ body: expect.stringContaining("Start it yourself"), title: "Nightly update" }]);
+            expect(jobsQueueMessages).toHaveLength(0);
+        });
+
+        it.each(acts)("(%s) and it was the person themselves: it starts", async (_what, procedure, more) => {
+            const { before, next } = await waiting();
+
+            await own().mutation(procedure as never, { ...more, taskId: before } as never);
+            await expect(taskOf(next)).resolves.toMatchObject({ cycleOrigin: "dependency", status: "queued" });
+        });
     });
 
     it("waits for the person until a time, told as an answer at that computer alone, and is stopped then", async () => {
@@ -480,6 +592,46 @@ describe("how a run ends", () => {
         await expect(rows("threads")).resolves.toHaveLength(1);
     });
 
+    it("stops with its chat when that is deleted, and the task is free again", async () => {
+        const { ids, taskId } = await started();
+
+        await post(ids, [{ kind: "turn_start", text: "x" }]);
+        await run(async (ctx) => {
+            await endHostThread(ctx, await ctx.db.get("threads", ids.threadId), Date.now());
+        });
+
+        await expect(taskOf(taskId)).resolves.toMatchObject({ status: "todo" });
+        await expect(taskOf(taskId)).resolves.not.toHaveProperty("activeCycle");
+        await expect(history(taskId)).resolves.toMatchObject([{ status: "cancelled" }]);
+        await expect(runNow(taskId)).resolves.toBeDefined();
+    });
+
+    it("pauses the schedule at the third in a row that only the person can cure, and at none that passes", async () => {
+        const failing = async (event: Row): Promise<string> => {
+            const taskId = await create({ cronExpression: "0 9 * * *" });
+
+            for (let nth = 0; nth < 3; nth += 1) {
+                await comesDue(taskId);
+                await deliver(taskId);
+
+                const { lastRunThreadId } = await taskOf(taskId);
+                const { hostSessionId } = await newestSession(lastRunThreadId as string);
+
+                await internally(applyHostEvents, { deviceId: state.deviceId, events: [event], firstSeq: 0, sessionId: hostSessionId, turnId: "" } as never);
+                await clear("deviceCalls");
+            }
+
+            return taskId;
+        };
+        const signedOut = await failing({ code: "agent_signed_out", kind: "start_failed" });
+
+        await expect(board(signedOut)).resolves.toMatchObject({ nextRunAt: null, schedulePausedReason: expect.stringContaining("signed out") });
+
+        const passing = await failing({ kind: "worktree_failed", reason: "git could not make the worktree" });
+
+        await expect(board(passing)).resolves.toMatchObject({ nextRunAt: expect.any(Number), schedulePausedReason: null });
+    });
+
     it("says why the agent did not start, by the computer's fixed words", async () => {
         const { ids, taskId } = await started();
         const session = await newestSession(ids.threadId as string);
@@ -526,6 +678,56 @@ describe("how a run ends", () => {
         const told = await notices();
 
         expect(told.map(({ outcome }) => outcome as string)).toEqual(["failure", "success"]);
+    });
+
+    it("corrects what was told after each time its computer slept", async () => {
+        const { ids } = await started();
+        const sleeps = async (): Promise<void> => {
+            await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
+            vi.setSystemTime(Date.now() + MINUTE);
+        };
+
+        await post(ids, [{ kind: "turn_start", text: "x" }]);
+        await sleeps();
+        await post(ids, [{ kind: "text", text: "Back." }], 1);
+        await sleeps();
+        await post(ids, [{ kind: "text", text: "And again." }], 2);
+        await post(ids, [{ kind: "turn_end", reason: "finished" }], 3);
+
+        const told = await notices();
+
+        expect(told.toSorted((a, b) => a._creationTime - b._creationTime).map(({ outcome }) => outcome as string)).toEqual(["failure", "failure", "success"]);
+    });
+
+    it("waits until the first of its requests runs out, and says no later time when that one is answered", async () => {
+        const { ids, taskId } = await started();
+        const asks = (requestId: string): Row => {
+            return { command: "pnpm up", kind: "permission_request", options: [{ kind: "allow_once", name: "Allow", optionId: "y" }], requestId, tool: "Bash" };
+        };
+        const first = Date.now() + ANSWER_MINUTES * MINUTE;
+
+        await post(ids, [{ kind: "turn_start", text: "x" }, asks("q1")]);
+        vi.setSystemTime(Date.now() + 5 * MINUTE);
+        await post(ids, [asks("q2")], 2);
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { state: "waiting_for_person", until: first } });
+
+        await post(ids, [{ kind: "permission_resolved", outcome: "allowed", requestId: "q1" }], 3);
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { state: "waiting_for_person", until: first } });
+        await post(ids, [{ kind: "permission_resolved", outcome: "allowed", requestId: "q2" }], 4);
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { state: "running" } });
+
+        // Nothing was open any more: the next one begins a time of its own.
+        await post(ids, [asks("q3")], 5);
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { until: first + 5 * MINUTE } });
+    });
+
+    it("is told of a request with the place it can be allowed at, and of a question with the places it can be answered at", () => {
+        const end = `The run is stopped when nobody answers within ${String(ANSWER_MINUTES)} minutes.`;
+
+        expect(runWaitsText("Laptop", false)).toBe(`Started without you. You can allow it only in the Neore window on Laptop. ${end}`);
+        expect(runWaitsText("Laptop", true)).toBe(
+            `Started without you. The agent has a question. Answer it in the chat, or in the Neore window on Laptop. ${end}`,
+        );
     });
 
     it("is not taken for dead while its agent works for hours", async () => {
@@ -658,7 +860,7 @@ describe("a slot the computer cannot use", () => {
         await comesDue(taskId);
         await deliver(taskId);
         await expect(history(taskId)).resolves.toMatchObject([{ skipped: { count: 1, reason: "computer_no_room" } }]);
-        await expect(notices()).resolves.toMatchObject([{ body: expect.stringContaining("Open the chats of this task's runs") }]);
+        await expect(notices()).resolves.toMatchObject([{ body: expect.stringContaining(CLEAN_UP) }]);
     });
 
     it("waits while three runs are at work there, and is skipped for a full day before a chat is made", async () => {
@@ -685,20 +887,18 @@ describe("a slot the computer cannot use", () => {
         await deliver(taskId);
         await expect(board(taskId)).resolves.toMatchObject({ computerRun: { reason: "computer_busy", state: "waiting_for_computer" } });
 
-        const { computer, origin, startedAt, threadId, userId } = round;
+        // Turns of runs that are over. Whatever starts runs is counted: here it is no task.
+        const [turn] = await rows("persistentStreams", { _id: round.computer.streamId });
+        const { _creationTime, _id, ...fields } = turn!;
 
         await run(async (ctx) => {
-            for (let nth = 0; nth < 24; nth += 1) {
-                await ctx.db.insert("taskRuns", {
-                    computer,
-                    cycle: `c${String(nth)}`,
-                    origin,
-                    round: 0,
-                    startedAt,
-                    status: "finished",
-                    taskId: round.taskId,
-                    threadId,
-                    userId,
+            for (let nth = 3; nth < MAX_RUNS_A_DAY; nth += 1) {
+                await ctx.db.insert("persistentStreams", {
+                    ...fields,
+                    hostOrigin: { ...fields.hostOrigin, id: `run-${String(nth)}` },
+                    hostState: "ended",
+                    hostTurnId: `turn-${String(nth)}`,
+                    status: "done",
                 });
             }
         });

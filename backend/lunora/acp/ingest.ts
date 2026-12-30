@@ -45,7 +45,7 @@ import { patchDeviceCall } from "../devices/lib/call-writes";
 import type { SteerOutcome } from "./lib/host-steers";
 import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
-import { MAX_EVENTS_PER_POST } from "./lib/constants";
+import { ANSWER_MINUTES, MAX_EVENTS_PER_POST } from "./lib/constants";
 import { endLiveHostTurns, finishHostTurn, noteLateReceipt } from "./lib/finish";
 import { activeMove } from "./lib/move-marker";
 import { appendOwnTurnRow, followsImpersonatedTurn } from "./lib/own-turn";
@@ -1198,12 +1198,12 @@ export const raiseHostPermissionAlert = internalMutation
     });
 
 /** What the alert of a run that waits says. A request of it can be allowed from no other device; a question is answered from anywhere. */
-const runWaitsText = (deviceName: string, isQuestion: boolean): string => {
+export const runWaitsText = (deviceName: string, isQuestion: boolean): string => {
     const where = isQuestion
         ? `The agent has a question. Answer it in the chat, or in the Neore window on ${deviceName}.`
         : `You can allow it only in the Neore window on ${deviceName}.`;
 
-    return `Started without you. ${where} The run is stopped when nobody answers within 30 minutes.`;
+    return `Started without you. ${where} The run is stopped when nobody answers within ${String(ANSWER_MINUTES)} minutes.`;
 };
 
 /**

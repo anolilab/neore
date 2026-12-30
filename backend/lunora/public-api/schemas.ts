@@ -201,13 +201,13 @@ export const zTaskRunSchema = z.object({
         .object({
             agent: z.string(),
             computer: z.string(),
-            counts: z.object({ changed: z.number(), placesLeft: z.number().optional(), runLater: z.number() }).nullable(),
+            counts: z.object({ changed: z.number(), placesLeft: z.number().optional(), placesTaken: z.number().optional(), runLater: z.number() }).nullable(),
             folder: z.string(),
         })
         .nullable()
         .meta({
             description:
-                "Where a run on the user's computer was, and what it left there in numbers: the files their rules let it change, those of them that something runs later, and how many more worktrees the folder takes.",
+                "Where a run on the user's computer was, and what it left there in numbers: the files their rules let it change, those of them that something runs later, and how many worktrees the folder has and still takes.",
         }),
     error: z.string().nullable(),
     finalAnswer: z.string().nullable(),
@@ -514,7 +514,7 @@ const zTimeZoneFields = {
 };
 
 export const zTaskCreateRequestSchema = z.object({
-    // Read only to be refused in words (`tasks/computer-place.ts#requireOwnSignIn`): left out here, it would be dropped and the chat agent would work the task.
+    // Read only to be refused in words (`tasks/worker.ts#requireMayStart`): left out here, it would be dropped and the chat agent would work the task.
     computerAgent: z
         .object({ agentKey: z.string().max(128), deviceId: z.string().max(128), folderId: z.string().max(128) })
         .optional()

@@ -41952,10 +41952,6 @@ msgid "skipped: “May be started without me” is off on the computer"
 msgstr "ignorada: “Pode ser iniciado sem mim” está desativado no computador"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: 24 runs have started on the computer within 24 hours"
-msgstr "ignorada: 24 execuções começaram no computador em 24 horas"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
 msgstr "ignorada: uma mudança para a qual não havia nada a fazer"
 
@@ -41992,8 +41988,16 @@ msgid "skipped: the agent is not approved for the folder any more"
 msgstr "ignorada: o agente não está mais aprovado para a pasta"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "ignorada: já havia em andamento no computador tantas execuções quantas ele aceita"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer could not start the agent in time"
 msgstr "ignorada: o computador não conseguiu iniciar o agente a tempo"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "ignorada: já tinham começado no computador tantas execuções quantas ele aceita em um dia"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer may only be used in some projects"
@@ -42018,10 +42022,6 @@ msgstr "ignorada: o app Neore no computador é antigo demais"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "ignorada: a tarefa foi editada durante a verificação"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: three runs were at work on the computer"
-msgstr "ignorada: três execuções estavam em andamento no computador"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"

@@ -298,10 +298,10 @@ export const USAGE_ANSWER_KEPT_MS = 60_000;
 export const MIN_KEY_START_PROTOCOL = 22;
 
 /**
- * The first protocol whose desktop takes a run nobody is there for: a call with an `origin` of the kind `unattended`. An older build does not know the kind and
+ * The first protocol whose desktop takes a run nobody is there for: a call with an `origin` of the kind `unattended`. An older build does not know the kind, or not every source, and
  * refuses the call without a word, so none is sent there. Unreported is NOT capable.
  */
-export const MIN_UNATTENDED_PROTOCOL = 23;
+export const MIN_UNATTENDED_PROTOCOL = 24;
 
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;

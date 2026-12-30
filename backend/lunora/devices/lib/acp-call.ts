@@ -13,6 +13,7 @@ import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { ORIGINS, type TurnOrigin } from "../../acp/lib/origin";
 import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
+import { storedOrigin } from "../../acp/lib/stored-origin";
 import { decryptKey } from "../../lib/encryption";
 import {
     ACP_CLAIM_WINDOW_MS,
@@ -348,7 +349,7 @@ export const createAcpCall = async (
         ...(kind === "acp_send" &&
             Object.hasOwn(args.input, "context") &&
             device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
-        ...(origin !== undefined && { origin: { id: origin.id, kind: origin.kind, name: origin.name } }),
+        ...(origin !== undefined && { origin: storedOrigin(origin) }),
         signature: "",
         status: "pending",
         // The words of a steer are answered for by what the computer reports (`acp/ingest.ts`): the call says it is one.
@@ -372,7 +373,7 @@ export const createAcpCall = async (
                 name: origin.name,
                 startsChat: origin.startsChat === true,
                 switchId,
-                ...(origin.run && { leaveBy: origin.run.leaveBy, source: origin.run.source }),
+                ...(origin.run && { leaveBy: origin.run.leaveBy, source: origin.source }),
             },
         }),
         taintedBy,

@@ -1,162 +1,98 @@
 /**
- * A round of a task that a coding agent on the person's own computer works on: a new chat in a worktree of its own there, started while nobody is there
- * (`acp/lib/origin.ts`, the kind `unattended`). The state machine (`internal.ts`) claims the round and `computer-start.ts` sends it there; here it ends, as its turn does. Nothing
+ * The rounds of tasks that a coding agent on the person's own computer works on, as runs nobody is there for (`acp/lib/run-origin.ts`): where one goes, and how it ends. Nothing
  * checks the result: the agent's answer stays in its chat and on the round, and the person looks at what changed. Rules and reasoning: `docs/agents/unattended-runs.md`.
  */
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { stopHostTurn } from "../acp/lib/finish";
-import { NOT_SENT } from "../acp/lib/host-stop";
-import { sessionOfThread } from "../acp/lib/sessions";
-import type { RunCounts } from "../acp/validators";
+import type { livePlaceOfRun, RunEnd } from "../acp/lib/run-origin";
+import type { AgentPlace } from "../devices/lib/state";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
-import { noteShardDue } from "../lib/shard-housekeeping";
-import { committedCheck, RELEASED_CHECK } from "./check-state";
-import type { ComputerSkipReason } from "./computer-place";
-import { finishedText } from "./computer-place";
+import { RELEASED_CHECK } from "./check-state";
+import { finishedText } from "./computer-agent";
 import { skipComputerRound } from "./computer-rounds";
-import { promoteDependents } from "./internal";
-import { FINAL_ANSWER_MAX, firstStuckCheckAt } from "./logic";
-import { failedTaskPatch, nextWait, notifyTaskRound, summarise } from "./round-end";
+import { FINAL_ANSWER_MAX } from "./logic";
+import { failTask, finishTask, nextWait } from "./round-end";
 
 type Round = Doc<"taskRuns">;
 type Stream = Doc<"persistentStreams">;
 
-/** How a turn on a computer ended, as the one who ended it knows it (`acp/lib/finish.ts#endHostTurn`). */
-interface ComputerTurnEnd {
-    /** What the computer counted in its own record of the run. */
-    counts?: RunCounts;
-    /** Why there is no whole answer, as a code and in words for the person; undefined when there is one, or somebody stopped it. */
-    failure?: { code: string; message: string };
-    /** It is known that the agent never got the instructions. */
-    neverSent: boolean;
-    /** Somebody pressed Stop, in the chat or at the computer. */
-    stopped: boolean;
-    text: string;
-}
+const placeOf = async (ctx: Parameters<typeof livePlaceOfRun>[0], userId: string, runId: string): Promise<AgentPlace | null> => {
+    const id = ctx.db.normalizeId("taskRuns", runId);
+    const round = id === null ? null : await ctx.db.get("taskRuns", id);
+    const task = round?.status === "running" && round.userId === userId ? await ctx.db.get("tasks", round.taskId) : null;
 
-/** The refusals of the computer that say the slot was left out, not that something failed: only of a run whose agent never heard of it. */
-const LEFT_OUT: Readonly<Record<string, ComputerSkipReason>> = {
-    unattended_day_full: "computer_day_full",
-    unattended_late: "computer_late",
-    unattended_off: "computer_switch_off",
-    unattended_turns_full: "computer_busy",
-};
-
-type Session = Doc<"acpSessions"> | null | undefined;
-
-/** What the computer says of a folder that takes no more worktrees (`acp_worktree.rs`, `apps/desktop/src/acp/worktree.ts`). */
-const NO_ROOM: ReadonlySet<string> = new Set(["this folder already has as many worktrees as this app keeps", "too many worktrees; remove one first"]);
-
-const hasNoRoom = (session: Session): boolean =>
-    session?.worktreeState === "failed" && session.worktreeReason !== undefined && NO_ROOM.has(session.worktreeReason);
-
-/** Why the agent never opened, in words for a task; undefined where the failure's own say it. */
-const whyNotStarted = ({ code, session }: { code: string; session: Session }): string | undefined => {
-    if (session?.startFailure === "agent_signed_out") {
-        return "The agent is signed out on the computer. Sign it in there, then run the task again.";
-    }
-
-    if (session?.worktreeState === "failed" && session.worktreeReason !== undefined) {
-        return `The run got no worktree of its own, so the agent was not started: ${session.worktreeReason}.`;
-    }
-
-    return code === NOT_SENT ? "The computer did not take the run, or could not start the agent. The chat says what is known of it." : undefined;
+    return (task?.activeCycle === round?.cycle ? task?.computerAgent : undefined) ?? null;
 };
 
 /** The round whose first message this turn answers. A later message in the same chat is the person's own and belongs to none. */
 const roundOfTurn = async (ctx: MutationCtx, stream: Stream): Promise<Round | null> => {
-    const id = stream.hostOrigin?.kind === "unattended" ? ctx.db.normalizeId("taskRuns", stream.hostOrigin.id) : null;
+    const id = stream.hostOrigin === undefined ? null : ctx.db.normalizeId("taskRuns", stream.hostOrigin.id);
     const round = id === null ? null : await ctx.db.get("taskRuns", id);
 
     return round?.computer?.streamId === stream._id ? round : null;
 };
 
-/** The turn of a run ended, whoever ended it: so does the round, and what waits for the task goes on. */
-export const settleComputerRound = async (ctx: MutationCtx, stream: Stream, end: ComputerTurnEnd): Promise<void> => {
-    const round = await roundOfTurn(ctx, stream);
+/** The turn of a round ended, whoever ended it: so does the round, and what waits for the task goes on. */
+const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<void> => {
+    const run = await roundOfTurn(ctx, stream);
 
-    if (round?.status !== "running" || round.computer === undefined) {
+    if (run?.status !== "running" || run.computer === undefined) {
         return;
     }
 
     const { now } = ctx;
-    const { counts, failure, neverSent, stopped } = end;
-    const finalAnswer = end.text.trim().slice(0, FINAL_ANSWER_MAX);
-    const result = withoutUndefined({
-        completedAt: now,
-        computer: { ...round.computer, ...(counts && { counts }) },
-        finalAnswer: finalAnswer === "" ? undefined : finalAnswer,
-    });
-    const task = await ctx.db.get("tasks", round.taskId);
+    const answer = end.text.trim().slice(0, FINAL_ANSWER_MAX) || undefined;
+    const result = withoutUndefined({ completedAt: now, computer: { ...run.computer, ...(end.counts && { counts: end.counts }) }, finalAnswer: answer });
+    const task = await ctx.db.get("tasks", run.taskId);
 
-    if (task?.activeCycle !== round.cycle) {
-        await ctx.db.patch("taskRuns", round._id, { ...result, status: "cancelled" });
+    if (task?.activeCycle !== run.cycle) {
+        await ctx.db.patch("taskRuns", run._id, { ...result, status: "cancelled" });
 
         return;
     }
 
-    if (stopped) {
-        await ctx.db.patch("taskRuns", round._id, { ...result, status: "cancelled" });
-        await patchById(ctx.db, "tasks", task._id, {
-            ...RELEASED_CHECK,
-            ...(await nextWait(ctx, task, now)),
-            activeCycle: undefined,
-            status: "todo",
-            updatedAt: now,
-        });
+    // A turn taken up again after its computer slept was told as failed before: what it ends with now is news, each time.
+    const news = stream.hostRevivedAt === undefined ? undefined : `resumed-${String(stream.hostRevivedAt)}`;
+    const ended = { news, opensChat: true, run, task, threadId: run.threadId };
 
-        return;
+    switch (end.kind) {
+        case "done": {
+            await ctx.db.patch("taskRuns", run._id, { ...result, status: "finished" });
+            await finishTask(ctx, ended, { answer, detail: finishedText(end.counts) });
+            break;
+        }
+        case "failed": {
+            // One that ran out of time waiting for the person was stopped, and nothing about the task is broken.
+            const status = end.code === "unattended_unanswered" ? "cancelled" : "error";
+
+            await ctx.db.patch("taskRuns", run._id, { ...result, error: end.message, status });
+            await failTask(ctx, ended, { error: end.message, outcome: end.outcome });
+            break;
+        }
+        case "left_out": {
+            await skipComputerRound(ctx, task, { cycle: run.cycle, origin: run.origin, refusal: end.reason, round: run });
+            break;
+        }
+        default: {
+            // Stopped: the person ended it, so nobody is told.
+            await ctx.db.patch("taskRuns", run._id, { ...result, status: "cancelled" });
+            await patchById(ctx.db, "tasks", task._id, {
+                ...RELEASED_CHECK,
+                ...(await nextWait(ctx, task, now)),
+                activeCycle: undefined,
+                status: "todo",
+                updatedAt: now,
+            });
+            break;
+        }
     }
-
-    // Why the agent never heard of it, as far as the computer said.
-    const refused =
-        neverSent && failure !== undefined ? { code: failure.code, session: await sessionOfThread(ctx, stream.threadId as Id<"threads">) } : undefined;
-    const leftOut = refused && (hasNoRoom(refused.session) ? "computer_no_room" : LEFT_OUT[refused.code]);
-
-    if (leftOut !== undefined) {
-        await skipComputerRound(ctx, task, { cycle: round.cycle, origin: round.origin, reason: leftOut, round });
-
-        return;
-    }
-
-    // A turn taken up again after its computer slept was told as failed before: what it ends with now is news.
-    const news = stream.hostRevivedAt === undefined ? undefined : "resumed";
-
-    if (failure !== undefined) {
-        // One that ran out of time waiting for the person was stopped, and nothing about the task is broken.
-        const isUnanswered = failure.code === "unattended_unanswered";
-        const message = (refused && whyNotStarted(refused)) ?? failure.message;
-
-        await ctx.db.patch("taskRuns", round._id, { ...result, error: message, status: isUnanswered ? "cancelled" : "error" });
-        await patchById(ctx.db, "tasks", task._id, { ...failedTaskPatch(message, now), ...(await nextWait(ctx, task, now)) });
-        await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-        await notifyTaskRound(ctx, task, round, "failure", message, round.threadId, { news, opensChat: true });
-
-        return;
-    }
-
-    await ctx.db.patch("taskRuns", round._id, { ...result, status: "finished" });
-    await patchById(ctx.db, "tasks", task._id, {
-        ...committedCheck(task, now),
-        ...(await nextWait(ctx, task, now)),
-        activeCycle: undefined,
-        lastError: undefined,
-        resultSummary: summarise(finalAnswer),
-        reviewNote: undefined,
-        runStreak: undefined,
-        status: "done",
-        updatedAt: now,
-    });
-    await promoteDependents(ctx, { ...task, status: "done" }, now);
-    await notifyTaskRound(ctx, task, round, "success", finishedText(counts), round.threadId, { news });
 };
 
 /**
- * A turn that was given up because its computer was silent goes on (`acp/lib/revive.ts`), and its round with it, unless the task has done something else since. The
- * row of a round that stays ended keeps what was told.
+ * A turn that was given up because its computer was silent goes on, and its round with it, unless the task has done something else since. The row of a round that stays
+ * ended keeps what was told.
  */
-export const reopenComputerRound = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
+const reopen = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
     const round = await roundOfTurn(ctx, stream);
     const task = round?.status === "error" ? await ctx.db.get("tasks", round.taskId) : null;
 
@@ -180,9 +116,5 @@ export const reopenComputerRound = async (ctx: MutationCtx, stream: Stream): Pro
     });
 };
 
-/** Stops the agent of a task that is cancelled or deleted. Best effort, as every Stop: a computer that is off hears of it when it is back. */
-export const stopComputerRound = async (ctx: MutationCtx, stream: Stream | undefined): Promise<void> => {
-    if (stream !== undefined) {
-        await stopHostTurn(ctx, stream, ctx.now);
-    }
-};
+/** What the run layer asks of a round (`acp/lib/run-origin.ts`). */
+export const roundOwner = { placeOf, reopen, settle };

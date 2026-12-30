@@ -86,6 +86,23 @@ export const madeHere = async (log: string): Promise<Set<string>> => {
     return made;
 };
 
+/** Every commit the worktree was ever at, by its own log. None where git keeps no log. */
+export const everAt = async (log: string): Promise<Set<string>> => {
+    const commits = new Set<string>();
+
+    try {
+        for await (const { after } of entriesOf(log)) {
+            commits.add(after);
+        }
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+        }
+    }
+
+    return commits;
+};
+
 /** The files under the folder of the branches' logs; none where git keeps no logs. */
 const logsIn = async (folder: string): Promise<string[]> => {
     try {

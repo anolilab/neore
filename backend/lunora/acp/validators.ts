@@ -233,16 +233,27 @@ export const vRunCounts = v.object({
     changed: vCount,
     /** How many more worktrees the folder takes. */
     placesLeft: v.optional(vCount),
+    /** How many it has. */
+    placesTaken: v.optional(vCount),
     /** Those of `changed` that something runs later without asking. */
     runLater: vCount,
 });
 
 export type RunCounts = Infer<typeof vRunCounts>;
 
-/**
- * What sent a prompt that nobody typed: its kind, its own id (an API key's row, the row of a task's run) and the name it goes by (`lib/origin.ts`).
- */
-export const vPromptOrigin = v.object({ id: v.string(), kind: v.union(v.literal("api_key"), v.literal("unattended")), name: v.string() });
+/** What started a run nobody is there for (`RunSource` in `envelope.rs`, which knows more: a webhook, an event and a pull request watch start none yet). */
+export const vRunSource = v.union(v.literal("dependency"), v.literal("manual"), v.literal("schedule"));
+
+export type RunSource = Infer<typeof vRunSource>;
+
+/** What sent a prompt that nobody typed: its kind, its own id (an API key's row, the row of a task's run) and the name it goes by (`lib/origin.ts`). */
+export const vPromptOrigin = v.object({
+    id: v.string(),
+    kind: v.union(v.literal("api_key"), v.literal("unattended")),
+    name: v.string(),
+    // Of a run nobody is there for, always: whose row `id` is (`lib/run-origin.ts`).
+    source: v.optional(vRunSource),
+});
 
 /** Here and not in `lib/origin.ts`: the clients read messages through types that name it, and must not reach what runs in the backend alone. */
 export type PromptOrigin = Infer<typeof vPromptOrigin>;

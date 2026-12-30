@@ -22,7 +22,7 @@ import type { PruneLimits } from "./prune";
 import { orUndefined } from "./quiet";
 import type { ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal, unreadableJournals } from "./restore";
-import { CheckpointStore, pin, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
+import { CheckpointStore, pin, pinnedTrees, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
 import { listTree } from "./tree";
 import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
 import { rootIdOf } from "./types";
@@ -195,6 +195,37 @@ export class Checkpoints {
         await removeStore(this.deps.dataDirectory, rootId);
         this.caches.delete(rootId);
         this.tooLarge.delete(rootId);
+    }
+
+    /**
+     * Whether every state that is kept of a root is the one its files are in now, so that nothing is lost with its store: a restore can have put away the only copy of some
+     * work. Also a restore that is not over, whatever it is about, is something else. Throws where that cannot be told. The caller holds the root's lock.
+     */
+    public async holdsOnlyWhatIsThere(root: CheckpointRoot): Promise<boolean> {
+        const names = await storeNames(this.deps.dataDirectory);
+
+        if (!names.includes(rootIdOf(root))) {
+            return true;
+        }
+
+        await this.upkeep.pause(rootIdOf(root));
+
+        const store = await this.open(root, { create: false });
+        const journals = await store.journalsStrictly();
+
+        if (journals.length > 0) {
+            return false;
+        }
+
+        const kept = await pinnedTrees(store.gitFor(undefined));
+
+        if (kept.size === 0) {
+            return true;
+        }
+
+        const { tree } = await this.captureNow(root, store, undefined);
+
+        return kept.size === 1 && kept.has(tree);
     }
 
     /** Removes every store of one folder (the folder's own and its worktrees'). Returns how many went. */

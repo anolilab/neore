@@ -7,6 +7,7 @@
 import { HOST_ANSWER_WAIT_MS, HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
 import type { PromptOrigin } from "../../../acp/validators";
 import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
+import { storedOrigin } from "../../../acp/lib/stored-origin";
 import { sessionOfThread } from "../../../acp/lib/sessions";
 import { dropWorkCheckpoint } from "../../../acp/lib/drop-work-checkpoint";
 import { cancelLimitContinue } from "../../../acp/lib/limit-continue";
@@ -72,7 +73,7 @@ export const createHostStream = async (
         userId,
         ...(regenerate && { hostRegenerate: true }),
         ...(impersonated && { hostImpersonated: true }),
-        ...(origin !== undefined && { hostOrigin: { id: origin.of.id, kind: origin.of.kind, name: origin.of.name } }),
+        ...(origin !== undefined && { hostOrigin: storedOrigin(origin.of) }),
         ...(origin?.marksSession === true && { hostOriginMarked: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(carriesRestoreNotice && { carriesRestoreNotice: true }),

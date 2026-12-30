@@ -41952,10 +41952,6 @@ msgid "skipped: “May be started without me” is off on the computer"
 msgstr "スキップ: コンピューターで「自分がいなくても開始できる」がオフ"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: 24 runs have started on the computer within 24 hours"
-msgstr "スキップ: コンピューターで24時間以内に24回の実行が開始済み"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
 msgstr "スキップ: 変更はありましたが、することがありませんでした"
 
@@ -41992,8 +41988,16 @@ msgid "skipped: the agent is not approved for the folder any more"
 msgstr "スキップ: エージェントはこのフォルダーで承認されなくなった"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "スキップ: コンピューターが同時に受け付ける上限の実行がすでに進行中だった"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer could not start the agent in time"
 msgstr "スキップ: コンピューターが時間内にエージェントを開始できなかった"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "スキップ: コンピューターが1日に受け付ける上限の実行がすでに開始済み"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer may only be used in some projects"
@@ -42018,10 +42022,6 @@ msgstr "スキップ: コンピューターのNeoreアプリが古すぎる"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "スキップ: 確認中にタスクが編集されました"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: three runs were at work on the computer"
-msgstr "スキップ: コンピューターで3件の実行が進行中だった"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"

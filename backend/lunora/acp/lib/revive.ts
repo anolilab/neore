@@ -17,6 +17,7 @@ import { patchRow } from "../../lib/patch";
 import { noteShardDue } from "../../lib/shard-housekeeping";
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "./constants";
 import { newestHostStream } from "./host-streams";
+import { reopenRun } from "./run-origin";
 import { takeBackReaperCancel } from "./withdraw";
 
 type Stream = Doc<"persistentStreams">;
@@ -77,11 +78,7 @@ export const reviveTimedOutStream = async (ctx: MutationCtx, args: { now: number
     });
     await noteShardDue(ctx, expiresAt);
 
-    if (stream.hostOrigin?.kind === "unattended") {
-        const { reopenComputerRound } = await import("../../tasks/computer");
-
-        await reopenComputerRound(ctx, stream);
-    }
+    await reopenRun(ctx, stream);
 
     const live: Stream = { ...stream, ...revived };
 

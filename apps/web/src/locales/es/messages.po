@@ -41952,10 +41952,6 @@ msgid "skipped: “May be started without me” is off on the computer"
 msgstr "omitida: «Puede iniciarse sin mí» está desactivado en el ordenador"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: 24 runs have started on the computer within 24 hours"
-msgstr "omitida: en el ordenador se han iniciado 24 ejecuciones en 24 horas"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
 msgstr "omitida: un cambio que no requería hacer nada"
 
@@ -41992,8 +41988,16 @@ msgid "skipped: the agent is not approved for the folder any more"
 msgstr "omitida: el agente ya no está aprobado para la carpeta"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "omitida: en el ordenador ya había tantas ejecuciones en curso como admite"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer could not start the agent in time"
 msgstr "omitida: el ordenador no pudo iniciar el agente a tiempo"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "omitida: en el ordenador ya se habían iniciado tantas ejecuciones como admite en un día"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer may only be used in some projects"
@@ -42018,10 +42022,6 @@ msgstr "omitida: la aplicación Neore del ordenador es demasiado antigua"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "omitida: la tarea se editó mientras se comprobaba"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: three runs were at work on the computer"
-msgstr "omitida: había tres ejecuciones en curso en el ordenador"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"

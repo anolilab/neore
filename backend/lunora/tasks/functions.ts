@@ -33,7 +33,7 @@ import { readSkillsByIds } from "../skills/read-by-ids";
 import { deleteRowsOfTask } from "./gdpr";
 import { isAnnouncedTask } from "./delivery";
 import { goalRevision, requireCurrentRevision, taskRevision } from "./revision";
-import type { TaskRunDestination, TaskStatus } from "./logic";
+import type { TaskStatus } from "./logic";
 import {
     areDependenciesDone,
     canTransition,
@@ -68,19 +68,18 @@ import { isValidCronExpression } from "../triggers/schedule";
 import type { PrecheckConfig } from "../triggers/validators";
 import { vPrecheck, vPrecheckInput } from "../triggers/validators";
 import { committedCheck, editedCheck, RELEASED_CHECK } from "./check-state";
-import { stopComputerRound } from "./computer";
-import { OWN_SIGN_IN_ONLY, refuseCommandNames, requireOwnSignIn, resolveComputerAgent } from "./computer-place";
-import { liveComputerTurn } from "./computer-rounds";
-import type { TaskScope } from "./scope";
+import { computerRunOf, stopComputerRound } from "./computer-rounds";
+import { holdForPerson, loadUserTasks, promoteDependents, queueCycle, startTask, statusMap } from "./cycle";
 import { normalizeTaskScope } from "./scope";
 import { requireTaskAccount } from "./account";
-import { loadUserTasks, promoteDependents, queueCycle, startTask, statusMap } from "./internal";
 import { nextWait } from "./round-end";
-import type { TaskComputerAgent } from "./validators";
+import type { WorkerInput } from "./worker";
+import { mayStart, OWN_SIGN_IN_ONLY, requireMayStart, resolveWorker, WORKERS, workerOf } from "./worker";
 import {
     vGoalStatus,
     vTaskComputerAgent,
     vTaskComputerAgentInput,
+    vTaskComputerRun,
     vTaskRunDestination,
     vTaskRunNoticeReason,
     vTaskRunOrigin,
@@ -92,7 +91,6 @@ import {
     vUnavailableTools,
     vVerdict,
 } from "./validators";
-import { isValidBranchName, parseRepoUrl } from "../coding-agents/commands";
 import { vRunCounts } from "../acp/validators";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { MAX_LENGTH } from "../lib/validators";
@@ -112,13 +110,6 @@ const MAX_RUNS_LISTED = 50;
 const ALREADY_STARTED: ReadonlySet<TaskStatus> = new Set(["blocked", "queued", "running"]);
 
 // ─── Output shapes ───────────────────────────────────────────────────────────
-
-const vComputerRun = v.union(
-    v.object({ reason: v.union(v.literal("computer_busy"), v.literal("computer_offline")), state: v.literal("waiting_for_computer"), until: v.number() }),
-    v.object({ state: v.literal("running"), threadId: v.union(v.string(), v.null()) }),
-    // The agent asked something. It can be allowed at that computer alone, and the run is stopped at `until`.
-    v.object({ state: v.literal("waiting_for_person"), threadId: v.union(v.string(), v.null()), until: v.number() }),
-);
 
 const vTaskBoard = v.object({
     goals: v.array(
@@ -151,7 +142,7 @@ const vTaskBoard = v.object({
             // The agent on one of the person's own computers that works the task, by the names of when it was chosen.
             computerAgent: v.union(vTaskComputerAgent, v.null()),
             // Where the round under way stands there; `null` while none is.
-            computerRun: v.union(vComputerRun, v.null()),
+            computerRun: v.union(vTaskComputerRun, v.null()),
             createdAt: v.number(),
             createdBy: v.union(v.literal("agent"), v.null()),
             cronExpression: v.union(v.string(), v.null()),
@@ -299,29 +290,14 @@ const requireUsableSkill = async (ctx: QueryCtx, skillId: Id<"skills">, subject:
     }
 };
 
-export interface TaskDefinitionInput {
-    codingAgent?: { agent: "claude_code" | "codex"; branch?: string; openPr?: boolean; repoUrl: string };
-    /** An agent on one of the person's own computers. `null` removes it; absent keeps the task's own. Only ever passed for the person's own sign-in. */
-    computerAgent?: { agentKey: string; deviceId: string; folderId: string } | null;
+export interface TaskDefinitionInput extends WorkerInput {
     cronExpression?: string;
     dependsOn: Id<"tasks">[];
     goalId?: Id<"goals">;
-    instructions: string;
     maxRepairRounds?: number;
-    model?: string;
     parentTaskId?: Id<"tasks">;
-    /** `null` removes the check; absent keeps the one the task has, while it repeats. */
-    precheck?: PrecheckConfig | null;
-    projectId?: Id<"projects">;
-    reasoningEffort?: number;
-    runDestination?: TaskRunDestination;
-    /** `null` removes the limits; absent keeps the ones the task has. */
-    scope?: TaskScope | null;
-    skillId?: Id<"skills">;
-    successCriteria?: string;
     timezone?: string;
     timezoneMode?: TimeZoneMode;
-    title: string;
     /** Repeats this many minutes after each run ends, in place of `cronExpression`. `null` removes it; absent keeps the task's own, unless a cron is given. */
     waitAfterRunMinutes?: number | null;
 }
@@ -349,84 +325,6 @@ const resolveWaitAfterRun = (input: TaskDefinitionInput, cronExpression: string 
 };
 
 /**
- * A coding-agent assignee, validated and with its repository normalised — or
- * `undefined` for the chat agent. It works the repository, so it takes neither a
- * skill nor a model; refusing the combination beats silently ignoring half of it.
- */
-const resolveCodingAgent = (input: TaskDefinitionInput): TaskDefinitionInput["codingAgent"] => {
-    if (!input.codingAgent) {
-        return undefined;
-    }
-
-    if (input.skillId || input.model) {
-        throw new LunoraError("BAD_REQUEST", "A task assigned to a coding agent cannot also have a skill or a model");
-    }
-
-    let repoUrl: string;
-
-    try {
-        repoUrl = parseRepoUrl(input.codingAgent.repoUrl).cloneUrl;
-    } catch (error) {
-        throw new LunoraError("BAD_REQUEST", error instanceof Error ? error.message : "Invalid repository");
-    }
-
-    const branch = input.codingAgent.branch?.trim() || undefined;
-
-    if (branch !== undefined && !isValidBranchName(branch)) {
-        throw new LunoraError("BAD_REQUEST", "Invalid branch name");
-    }
-
-    return { agent: input.codingAgent.agent, ...(branch && { branch }), openPr: input.codingAgent.openPr === true, repoUrl };
-};
-
-/**
- * The agent on the person's computer that works the task after this save, or `undefined`. It works a folder there in a chat of its own each time, by the settings and on the
- * account of that computer, so nothing that only our own runs know can be set beside it: refusing the combination beats ignoring half of it.
- */
-const resolveComputer = async (
-    ctx: MutationCtx,
-    userId: string,
-    input: TaskDefinitionInput,
-    current: Doc<"tasks"> | undefined,
-): Promise<TaskComputerAgent | undefined> => {
-    const kept = current?.computerAgent;
-    // Absent keeps it: a client that does not know the field must not take the task from the computer, nor hand it to the chat agent.
-    const chosen = input.computerAgent === undefined ? kept : input.computerAgent;
-
-    if (!chosen) {
-        return undefined;
-    }
-
-    if (
-        input.codingAgent ||
-        input.model ||
-        input.precheck ||
-        input.projectId ||
-        input.reasoningEffort !== undefined ||
-        (input.runDestination && input.runDestination !== "new_thread") ||
-        input.scope ||
-        input.skillId
-    ) {
-        throw new LunoraError(
-            "BAD_REQUEST",
-            "A task for an agent on your computer cannot also have a coding agent, a skill, a model, a reasoning effort, a project, a run destination, limits or a check first",
-        );
-    }
-
-    // The same pair is kept as it is: an edit of the words must not fail because the computer's switch is off today. Each run judges that again.
-    const isSame = kept?.agentKey === chosen.agentKey && kept.deviceId === chosen.deviceId && kept.folderId === chosen.folderId;
-    const agent = isSame ? kept : await resolveComputerAgent(ctx, userId, chosen);
-
-    refuseCommandNames(agent, {
-        instructions: normalizeTaskText(input.instructions),
-        successCriteria: input.successCriteria === undefined ? undefined : normalizeTaskText(input.successCriteria),
-        title: normalizeTaskText(input.title),
-    });
-
-    return agent;
-};
-
-/**
  * What the task checks first after this save, or `undefined`. Only a task that repeats has slots to look at, so a task that stops repeating
  * loses its check. A coding agent has a shell and nobody there to approve what it runs, so text of a page or of somebody's chat must not
  * reach it: the two are refused together. `lib/check-first.ts` holds the rules of the sources, `triggers/events.ts` the cap.
@@ -448,13 +346,6 @@ const resolvePrecheck = async (
 
     if (!next) {
         return undefined;
-    }
-
-    if (input.codingAgent) {
-        throw new LunoraError(
-            "BAD_REQUEST",
-            "A task assigned to a coding agent cannot check first: text from a page or a chat must never drive a shell. Remove the check, or let the chat agent work it.",
-        );
     }
 
     if (precheck) {
@@ -591,22 +482,15 @@ const resolveDefinition = async (
         await requireUsableSkill(ctx, input.skillId, { organizationId, userId });
     }
 
-    const codingAgent = resolveCodingAgent(input);
-    const computerAgent = await resolveComputer(ctx, userId, input, current);
+    const words = { instructions, successCriteria, title };
+    const kept = { computerAgent: current?.computerAgent, precheck: recurring ? current?.precheck : undefined, scope: current?.scope };
+    const { codingAgent, computerAgent } = await resolveWorker(ctx, userId, { ...input, ...words }, kept);
 
     // A task that goes to a computer leaves its check behind, with its limits (below): nothing there reads either.
     const precheck = computerAgent ? undefined : await resolvePrecheck(ctx, userId, input, current, recurring);
 
-    // A coding agent works a repository and opens no thread: a project or a run destination would do nothing.
-    if (codingAgent && (input.projectId || (input.runDestination && input.runDestination !== "new_thread"))) {
-        throw new LunoraError("BAD_REQUEST", "A task assigned to a coding agent cannot have a project or a run destination");
-    }
-
-    if (input.reasoningEffort !== undefined && (codingAgent || !isValidTaskEffort(input.reasoningEffort))) {
-        throw new LunoraError(
-            "BAD_REQUEST",
-            codingAgent ? "A task assigned to a coding agent cannot have a reasoning effort" : `Reasoning effort must be from 0 to ${String(TASK_EFFORT_MAX)}`,
-        );
+    if (input.reasoningEffort !== undefined && !isValidTaskEffort(input.reasoningEffort)) {
+        throw new LunoraError("BAD_REQUEST", `Reasoning effort must be from 0 to ${String(TASK_EFFORT_MAX)}`);
     }
 
     let { projectId } = input;
@@ -633,14 +517,6 @@ const resolveDefinition = async (
         input.scope === undefined
             ? scopeToKeep
             : await normalizeTaskScope(ctx, { organizationId, userId }, input.scope ?? undefined, current?.scope, BUILT_IN_TOOL_NAMES());
-
-    // A coding agent works a repository in its own sandbox with its own tools, which none of these can hold it to.
-    if (codingAgent && scope) {
-        throw new LunoraError(
-            "BAD_REQUEST",
-            "A task assigned to a coding agent cannot be limited to tools, files or skills. Remove the limits, or let the chat agent work it.",
-        );
-    }
 
     // Choosing to keep one thread whose chat is locked is refused: a scheduled run cannot write into a locked chat
     // (no unlock proof). A lock that arrives later is caught at the run, which starts a new thread and says so.
@@ -706,13 +582,13 @@ export const insertTask = async (
         agentOrigin?: { sourceThreadId: string; sourceToolCallId: string };
         now: number;
         organizationId?: string;
-        /** The caller has checked that the person's own sign-in asks (`requireOwnSignIn`): without it no task for an agent on their computer is made, whoever asks. */
+        /** The caller has checked that the person's own sign-in asks (`worker.ts#requireMayStart`): without it no task for an agent on their computer is made, whoever asks. */
         ownSignIn?: true;
         userId: string;
     },
     input: TaskDefinitionInput,
 ): Promise<{ recurring: boolean; taskId: Id<"tasks"> }> => {
-    if (input.computerAgent && ownSignIn !== true) {
+    if (WORKERS[workerOf(input)].needsOwnSignIn && ownSignIn !== true) {
         throw new LunoraError("FORBIDDEN", OWN_SIGN_IN_ONLY);
     }
 
@@ -749,22 +625,6 @@ export const insertTask = async (
 
 // ─── Queries ─────────────────────────────────────────────────────────────────
 
-/** Where the round under way stands on its computer, for the person who waits for it. */
-const computerRunOf = async (ctx: QueryCtx, task: Doc<"tasks">): Promise<Infer<typeof vComputerRun> | null> => {
-    if (task.status === "queued" && task.computerWait !== undefined && task.computerWait.cycle === task.activeCycle) {
-        return { reason: task.computerWait.reason, state: "waiting_for_computer", until: task.computerWait.until };
-    }
-
-    if (task.status !== "running") {
-        return null;
-    }
-
-    const turn = await liveComputerTurn(ctx, task);
-    const threadId = turn?.threadId ?? null;
-
-    return turn?.hostWaitsUntil === undefined ? { state: "running", threadId } : { state: "waiting_for_person", threadId, until: turn.hostWaitsUntil };
-};
-
 /** Everything the Tasks page renders: the caller's goals, with progress derived from their tasks, and the tasks. */
 export const getTaskBoard = authQuery
     .input({})
@@ -781,7 +641,7 @@ export const getTaskBoard = authQuery
         const [goalRevisions, revisions, computerRuns] = await Promise.all([
             Promise.all(goals.map(async (goal) => await goalRevision(goal))),
             Promise.all(tasks.map(async (task) => await taskRevision(task))),
-            Promise.all(tasks.map(async (task) => (task.computerAgent ? await computerRunOf(ctx, task) : null))),
+            Promise.all(tasks.map(async (task) => (workerOf(task) === "computer" ? await computerRunOf(ctx, task) : null))),
         ]);
 
         return {
@@ -1040,9 +900,7 @@ export const createTask = authMutation
     })
     .output(v.object({ taskId: v.id("tasks") }))
     .mutation(async ({ args, ctx }) => {
-        if (args.computerAgent) {
-            await requireOwnSignIn(ctx);
-        }
+        await requireMayStart(ctx, args);
 
         const organizationId = await taskOrganizationOf(ctx, ctx.user.userId);
         const { recurring, taskId } = await insertTask(
@@ -1096,9 +954,7 @@ export const updateTask = authMutation
         const { userId } = ctx.user;
         const task = await requireOwnedTask(ctx, args.taskId, userId);
 
-        if (task.computerAgent || args.computerAgent) {
-            await requireOwnSignIn(ctx);
-        }
+        await requireMayStart(ctx, task, args);
 
         if (task.status === "queued" || task.status === "running") {
             throw new LunoraError("CONFLICT", "Cancel the running task before editing it");
@@ -1203,7 +1059,7 @@ export const deleteTask = authMutation
         const { now } = ctx;
 
         // Before its rows go: the agent on the computer must not work on for a task that is gone. Its chat stays, with what it did until then.
-        await stopComputerRound(ctx, await liveComputerTurn(ctx, task));
+        await stopComputerRound(ctx, task);
 
         // The task goes now, and what it owns in pages: the first here, the rest by a job that schedules itself while rows are left.
         const done = await deleteRowsOfTask(ctx, task._id);
@@ -1237,7 +1093,7 @@ export const deleteTask = authMutation
             await noteShardDue(ctx, firstStuckCheckAt(now), other.userId);
 
             if (patch.dependsOn && other.status === "blocked" && areDependenciesDone(patch.dependsOn, statusById)) {
-                await queueCycle(ctx, other, "dependency", now);
+                await ((await mayStart(ctx, other)) ? queueCycle(ctx, other, "dependency", now) : holdForPerson(ctx, other, now));
             }
         }
 
@@ -1255,9 +1111,7 @@ export const runTask = authMutation
         const { userId } = ctx.user;
         const task = await requireOwnedTask(ctx, args.taskId, userId);
 
-        if (task.computerAgent) {
-            await requireOwnSignIn(ctx);
-        }
+        await requireMayStart(ctx, task);
 
         await requireTaskAccount(ctx, userId);
 
@@ -1296,9 +1150,7 @@ export const resumeTaskSchedule = authMutation
         const { userId } = ctx.user;
         const task = await requireOwnedTask(ctx, args.taskId, userId);
 
-        if (task.computerAgent) {
-            await requireOwnSignIn(ctx);
-        }
+        await requireMayStart(ctx, task);
 
         if (!task.schedulePaused) {
             return null;
@@ -1336,8 +1188,6 @@ export const cancelTask = authMutation
             throw new LunoraError("CONFLICT", "Only a queued, blocked or running task can be cancelled");
         }
 
-        const turn = await liveComputerTurn(ctx, task);
-
         await patchById(ctx.db, "tasks", task._id, {
             ...RELEASED_CHECK,
             ...(await nextWait(ctx, task, ctx.now)),
@@ -1346,7 +1196,7 @@ export const cancelTask = authMutation
             updatedAt: ctx.now,
         });
         // After the task let go of the round, which then ends as cancelled and changes nothing more about it.
-        await stopComputerRound(ctx, turn);
+        await stopComputerRound(ctx, task);
 
         ctx.log.event("tasks.cancel_task", { taskId: task._id });
 
@@ -1400,7 +1250,7 @@ export const reviewTask = authMutation
                 status: "done",
                 updatedAt: now,
             });
-            await promoteDependents(ctx, { ...task, status: "done" }, now);
+            await promoteDependents(ctx, { ...task, status: "done" }, now, async (dependent) => await mayStart(ctx, dependent));
 
             ctx.log.event("tasks.review_task", { decision: args.decision, taskId: task._id });
 
@@ -1426,9 +1276,7 @@ export const reviewTask = authMutation
         }
 
         // One that was given to a computer while it waited for a review.
-        if (task.computerAgent) {
-            await requireOwnSignIn(ctx);
-        }
+        await requireMayStart(ctx, task);
 
         await requireTaskAccount(ctx, userId);
 

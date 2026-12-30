@@ -446,7 +446,7 @@ fn a_worktree_session_is_read_from_its_worktree_and_not_from_the_folder() {
             removing: false,
             run_id: None,
             thread_id: "t1".into(),
-            unattended: false,
+            unattended: None,
             work: None,
         });
     });
@@ -634,7 +634,7 @@ fn a_worktree_session_is_refused_when_its_worktree_is_not_registered_or_its_swit
             removing: false,
             run_id: None,
             thread_id: "t1".into(),
-            unattended: false,
+            unattended: None,
             work: None,
         });
     });

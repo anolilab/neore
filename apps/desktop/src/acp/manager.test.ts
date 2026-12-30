@@ -409,39 +409,6 @@ describe("a session", () => {
         expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
     });
 
-    it("rests the agents of a folder that have nothing to do, and none while something runs there", async () => {
-        const id = await start();
-        const asked: [string, number][] = [];
-        const isBusy = (answer: boolean) => async (sessionId: string, pids: number[]) => {
-            asked.push([sessionId, pids.length]);
-
-            return answer;
-        };
-
-        await idle(id);
-        // A program the agent started still runs.
-        await expect(manager.restIdleIn(scratch.work, "nobody", isBusy(true))).resolves.toBe(false);
-        expect(asked).toEqual([[id, 1]]);
-        expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(true);
-
-        // A message that comes while it is looked at is not cut off.
-        await expect(
-            manager.restIdleIn(scratch.work, "nobody", async () => {
-                manager.send(id, "hello");
-
-                return false;
-            }),
-        ).resolves.toBe(false);
-        expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(true);
-        await idle(id);
-
-        await expect(manager.restIdleIn(scratch.work, "nobody", isBusy(false))).resolves.toBe(true);
-        expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
-        expect(snapshot(id).status).toBe("ended");
-        // Nobody holds it: that is an answer too.
-        await expect(manager.restIdleIn("/somewhere/else", "nobody", isBusy(true))).resolves.toBe(true);
-    });
-
     it("ends the sessions of a thread and of a folder, waits until their agents are gone, and leaves any other alone", async () => {
         const kept = await start();
         const gone = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" });

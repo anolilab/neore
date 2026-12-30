@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, runGitCommand, TIMED_OUT } from "./commit";
 import type { ContainerIdentity, CreateRequest, WorktreeDependencies, WorktreeReason, WorktreeRequest } from "./worktree";
-import { branchName, containerPath, createWorktree, dropEmptyContainer, inspectWorktree, removeWorktree, settleRemoval, worktreePath, WorktreeRefused } from "./worktree";
+import { branchName, bringBack, canBeRenamed, containerPath, createWorktree, dropEmptyContainer, inspectWorktree, removeWorktree, settleRemoval, worktreePath, WorktreeRefused } from "./worktree";
 
 const ID = "0a1b2c3d";
 const OTHER_ID = "ffeeddcc";
@@ -1457,5 +1457,43 @@ describe("a removal that git does not finish", () => {
 
         git(root, "checkout", "--", "a.txt");
         await expect(removeWorktree(request, { git: missing })).rejects.toMatchObject(refused("git_missing"));
+    });
+});
+
+describe("whether a worktree's folder can be renamed, where nobody tells which programs work in it", () => {
+    it("is found out by doing it, and it is back under its name", async () => {
+        const { root } = await setup();
+        const moves: string[][] = [];
+
+        await expect(
+            canBeRenamed(root, async (from, to) => {
+                moves.push([String(from), String(to)]);
+                await rename(from, to);
+            }),
+        ).resolves.toBe(true);
+        expect(moves).toEqual([
+            [root, `${root}.undo`],
+            [`${root}.undo`, root],
+        ]);
+        expect(existsSync(path.join(root, ".git"))).toBe(true);
+    });
+
+    it("is a no where the system refuses it, and nothing has moved", async () => {
+        const { root } = await setup();
+        const move = vi.fn().mockRejectedValue(Object.assign(new Error("busy"), { code: "EBUSY" }));
+
+        await expect(canBeRenamed(root, move)).resolves.toBe(false);
+        expect(move).toHaveBeenCalledOnce();
+        expect(existsSync(root)).toBe(true);
+    });
+
+    it("leaves a folder that can be found again when its name cannot be given back", async () => {
+        const { request, root } = await setup();
+        const move = vi.fn(rename).mockImplementationOnce(rename).mockRejectedValueOnce(new Error("busy"));
+
+        await expect(canBeRenamed(root, move)).rejects.toThrow("busy");
+        expect(existsSync(root)).toBe(false);
+        await bringBack(request);
+        expect(existsSync(path.join(root, ".git"))).toBe(true);
     });
 });

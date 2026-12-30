@@ -182,13 +182,14 @@ const rig = (
         deviceId?: string | null;
         forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
         hasNoCommitOfItsOwn?: () => Promise<boolean>;
+        holdsNothingElse?: () => Promise<boolean>;
         inspect?: () => Promise<Inspection>;
+        isTaken?: () => boolean;
         keeps?: string[];
         now?: () => number;
         onChange?: () => void;
         remove?: ReturnType<typeof vi.fn>;
         reports?: WaitingReport[];
-        restIn?: (worktree: AcpWorktree) => Promise<boolean>;
         save?: (request: unknown) => Promise<void>;
         settle?: () => Promise<RemovalState>;
     } = {},
@@ -216,7 +217,8 @@ const rig = (
         ...(extra.forgetCheckpoints !== undefined && { forgetCheckpoints: extra.forgetCheckpoints }),
         ...(extra.hasNoCommitOfItsOwn !== undefined && { hasNoCommitOfItsOwn: extra.hasNoCommitOfItsOwn }),
         ...(extra.onChange !== undefined && { onChange: extra.onChange }),
-        ...(extra.restIn !== undefined && { restIn: extra.restIn }),
+        ...(extra.holdsNothingElse !== undefined && { holdsNothingElse: extra.holdsNothingElse }),
+        ...(extra.isTaken !== undefined && { isTaken: extra.isTaken }),
         remove: remove as never,
         ...(extra.inspect !== undefined && { inspect: extra.inspect as never }),
         ...(extra.save !== undefined && { save: extra.save as never }),
@@ -1086,102 +1088,86 @@ describe("what the backend has not taken of a worktree that is gone", () => {
 });
 
 describe("the worktrees of runs nobody was there for", () => {
-    const RUN = entry("0a1b2c3d", { unattended: true });
-    const CLEAN = async (): Promise<Inspection> => {
-        return { status: "clean" };
-    };
+    const BEGAN = NOW - 9 * DAY;
+    const RUN = entry("0a1b2c3d", { unattended: { aliveAt: NOW - DAY, beganAt: BEGAN } });
+    const inspecting = (found: Inspection) => vi.fn(async () => found);
     const LIVE = { "0a1b2c3d": { state: "active" } } as const;
-    const nothing = { hasNoCommitOfItsOwn: async () => true, inspect: CLEAN };
+    const nothing = () => {
+        return { hasNoCommitOfItsOwn: async () => true, holdsNothingElse: async () => true, inspect: inspecting({ status: "clean" }) };
+    };
 
-    it("go once they hold nothing of their own, though their chat is there", async () => {
-        const { backend, core, remove, sweep } = rig([RUN, entry("11111111")], LIVE, nothing);
+    it("go a day after the run was last at work, though their chat is there, and no other goes", async () => {
+        const extra = nothing();
+        const other = "11111111";
+        const { backend, core, remove, sweep } = rig([RUN, entry(other)], { ...LIVE, [other]: { state: "active" } }, extra);
 
-        await sweep.clearRuns();
+        await sweep.run();
 
         expect(remove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "0a1b2c3d" }));
+        expect(extra.inspect).toHaveBeenCalledWith(expect.objectContaining({ since: BEGAN }));
         expect(core.registry.map(({ id }) => id)).toEqual(["11111111"]);
         expect(backend.reports().at(0)?.body.outcomes).toEqual([expect.objectContaining({ id: "0a1b2c3d", state: "removed" })]);
     });
 
-    it("go with a pass of the cleanup too, for one whose work was taken over since", async () => {
-        const { remove, sweep } = rig([RUN], LIVE, nothing);
+    it.each<[string, Partial<AcpWorktree>, Parameters<typeof rig>[2]]>([
+        ["a day that is not over", { unattended: { aliveAt: NOW - DAY + 1 } }, {}],
+        ["a run that may still be at work", { unattended: { aliveAt: NOW + 6 * 60 * 60 * 1000 } }, {}],
+        ["somebody who wrote in the chat", { unattended: undefined }, {}],
+        ["somebody who wrote in the chat, which could not be written down", {}, { isTaken: () => true }],
+        ["a change", {}, { inspect: async () => unsaved({ tracked: 1 }) }],
+        ["a new file", {}, { inspect: async () => unsaved({ untracked: 1 }) }],
+        ["an ignored file", {}, { inspect: async () => unsaved({ ignoredFiles: 1 }) }],
+        ["something nobody can read", {}, { inspect: inspecting({ reason: "git_failed", status: "unreadable" }) }],
+        ["a report where a tool makes everything again", {}, { inspect: inspecting({ hasNewer: true, status: "clean" }) }],
+        ["a commit of its own", {}, { hasNoCommitOfItsOwn: async () => false }],
+        ["commits git does not tell of", {}, { hasNoCommitOfItsOwn: vi.fn().mockRejectedValue(new Error("no")) }],
+        ["another state of its files in the checkpoints", {}, { holdsNothingElse: async () => false }],
+        ["checkpoints nobody can read", {}, { holdsNothingElse: vi.fn().mockRejectedValue(new Error("no")) }],
+        ["checkpoints nobody asked about", {}, { holdsNothingElse: undefined }],
+        ["the person's word that it stays", {}, { keeps: [worktreeKey("f1", "0a1b2c3d")] }],
+        ["a program that works there", {}, { remove: vi.fn().mockResolvedValue({ status: "in_use" }) }],
+    ])("stay with %s, without a word and without a row in the window", async (_name, of, extra) => {
+        const { backend, core, sweep } = rig([{ ...RUN, ...of }], LIVE, { ...nothing(), ...extra });
+
+        await sweep.run();
+
+        expect(core.registry).toHaveLength(1);
+        expect(sweep.view().kept).toEqual([]);
+        expect(backend.reports()).toEqual([]);
+    });
+
+    it("go with a report of the run's in them after a week", async () => {
+        const old = { ...RUN, unattended: { aliveAt: NOW - 7 * DAY, beganAt: BEGAN } };
+        const { remove, sweep } = rig([old], LIVE, { ...nothing(), inspect: inspecting({ hasNewer: true, status: "clean" }) });
 
         await sweep.run();
 
         expect(remove).toHaveBeenCalledOnce();
     });
 
-    it.each<[string, Parameters<typeof rig>[2]]>([
-        ["a change", { ...nothing, inspect: async () => unsaved({ tracked: 1 }) }],
-        ["a new file", { ...nothing, inspect: async () => unsaved({ untracked: 1 }) }],
-        ["an ignored file", { ...nothing, inspect: async () => unsaved({ ignoredFiles: 1 }) }],
-        [
-            "something nobody can read",
-            {
-                ...nothing,
-                inspect: async () => {
-                    return { reason: "git_failed", status: "unreadable" };
-                },
-            },
-        ],
-        ["a commit of its own", { ...nothing, hasNoCommitOfItsOwn: async () => false }],
-        ["commits git does not tell of", { ...nothing, hasNoCommitOfItsOwn: vi.fn().mockRejectedValue(new Error("no")) }],
-        ["the person's word that it stays", { ...nothing, keeps: [worktreeKey("f1", "0a1b2c3d")] }],
-    ])("stay with %s, and no agent is ended for it", async (_name, extra) => {
-        const restIn = vi.fn(async () => true);
-        const { core, inUse, remove, sweep } = rig([RUN], LIVE, { ...extra, restIn });
+    it("stay while an agent of the chat is there, and it is not looked into for them", async () => {
+        const extra = nothing();
+        const { core, inUse, sweep } = rig([RUN], LIVE, extra);
 
         inUse.mockReturnValue(true);
-        await sweep.clearRuns();
+        await sweep.run();
 
-        expect(restIn).not.toHaveBeenCalled();
-        expect(remove).not.toHaveBeenCalled();
+        expect(extra.inspect).not.toHaveBeenCalled();
         expect(core.registry).toHaveLength(1);
-        expect(sweep.view().kept).toEqual([]);
     });
 
-    it("go after the agent that waits there was ended, and stay where one cannot be", async () => {
-        const busy = rig([RUN], LIVE, { ...nothing, restIn: async () => false });
-
-        busy.inUse.mockReturnValue(true);
-        await busy.sweep.clearRuns();
-        expect(busy.remove).not.toHaveBeenCalled();
-
-        const idle = rig([RUN], LIVE, {
-            ...nothing,
-            restIn: async () => {
-                idle.inUse.mockReturnValue(false);
+    it("stay when an agent came while they were looked through", async () => {
+        const { inUse, remove, sweep } = rig([RUN], LIVE, {
+            ...nothing(),
+            holdsNothingElse: async () => {
+                inUse.mockReturnValue(true);
 
                 return true;
             },
         });
 
-        idle.inUse.mockReturnValue(true);
-        await idle.sweep.clearRuns();
-        expect(idle.remove).toHaveBeenCalledOnce();
-    });
-
-    it("stay when something came in while the agent was ended, and nobody is told", async () => {
-        const inspections: Inspection[] = [{ status: "clean" }, unsaved({ untracked: 1 })];
-        const { backend, remove, sweep } = rig([RUN], LIVE, { ...nothing, inspect: async () => inspections.shift() ?? { status: "clean" } });
-
-        await sweep.clearRuns();
+        await sweep.run();
 
         expect(remove).not.toHaveBeenCalled();
-        expect(backend.reports()).toEqual([]);
-    });
-
-    it("stay under a program that works there, without a row in the window", async () => {
-        const { backend, sweep } = rig([RUN], LIVE, {
-            ...nothing,
-            remove: vi.fn(async () => {
-                return { status: "in_use" as const };
-            }),
-        });
-
-        await sweep.clearRuns();
-
-        expect(sweep.view().kept).toEqual([]);
-        expect(backend.reports()).toEqual([]);
     });
 });

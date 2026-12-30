@@ -4,17 +4,20 @@
  */
 import { v } from "lunorash/server";
 
-import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
-import { firstMessageRefusal, promptRefusal, readPrompt } from "../acp/lib/first-message";
-import type { TurnOrigin } from "../acp/lib/origin";
-import { runNameOf } from "../acp/lib/run-origin";
-import { hostStartError } from "../acp/lib/start";
-import { startHostSessionFor } from "../acp/remote";
-import { sendToHostFor } from "../acp/send";
-import { readUserRunPlan } from "../auth/lib/plan";
-import { getUserTier } from "../lib/rate-limiter";
-import { buildComputerPrompt, COMPUTER_WAIT_MS } from "./computer-place";
+import { startRun } from "../acp/run-start";
+import type { RunSource } from "../acp/validators";
+import { buildComputerPrompt } from "./computer-agent";
+import type { TaskRunOrigin } from "./validators";
+
+/** What the computer and the chat are told of who started it. A retry is the person's own click. */
+const SOURCE_OF: Readonly<Record<TaskRunOrigin, RunSource>> = {
+    dependency: "dependency",
+    manual: "manual",
+    repair: "schedule",
+    retry: "manual",
+    schedule: "schedule",
+};
 
 /**
  * Sends a claimed round to its computer: the chat, its session and the first message, in one transaction. Whatever refuses it is thrown, which takes all of it back, and
@@ -26,61 +29,24 @@ export const startComputerRound = internalMutation
     .mutation(async ({ args, ctx }) => {
         const round = await ctx.db.get("taskRuns", args.runId);
         const task = round && (await ctx.db.get("tasks", round.taskId));
-        const agent = task?.computerAgent;
 
-        // A second delivery finds the chat made.
-        if (!round || !agent || round.status !== "running" || task.activeCycle !== round.cycle || round.threadId !== undefined) {
+        // A second delivery finds it sent, and a task that was cancelled since the claim ended its round.
+        if (!task?.computerAgent || round?.status !== "running" || round.computer?.streamId !== undefined) {
             return null;
         }
 
-        const { userId } = task;
-        const read = readPrompt(buildComputerPrompt(task));
-
-        if ("refused" in read) {
-            throw promptRefusal(read.refused);
-        }
-
-        const origin: TurnOrigin = {
+        const { streamId, threadId } = await startRun(ctx, {
+            at: task.computerAgent,
             id: round._id,
-            kind: "unattended",
-            name: runNameOf(task.title),
-            run: { at: { agentKey: agent.agentKey, folderId: agent.folderId }, leaveBy: ctx.now + COMPUTER_WAIT_MS, source: "schedule" },
-        };
-        const started = await startHostSessionFor(ctx, userId, {
-            agentKey: agent.agentKey,
-            clientId: `task:${round._id}`,
-            deviceId: agent.deviceId,
-            folderId: agent.folderId,
-            onlyInWorktree: true,
             organizationId: task.organizationId,
-            origin: { ...origin, startsChat: true },
+            source: SOURCE_OF[round.origin],
+            text: buildComputerPrompt(task),
             title: task.title,
+            userId: task.userId,
         });
 
-        if (!started.started || started.threadId === undefined) {
-            throw hostStartError("busy", "That start is already being made.");
-        }
-
-        const { plan } = await readUserRunPlan(ctx, userId);
-        const sent = await sendToHostFor(ctx, {
-            organizationId: task.organizationId,
-            origin,
-            plan: getUserTier({ plan }) === "premium" ? "premium" : "free",
-            requestId: ctx.newId(),
-            text: read.text,
-            threadId: started.threadId,
-            userId,
-        });
-
-        if (sent.outcome !== "sent") {
-            throw firstMessageRefusal(sent.outcome);
-        }
-
-        await ctx.db.patch("taskRuns", round._id, {
-            threadId: started.threadId,
-            ...(round.computer && { computer: { ...round.computer, streamId: sent.streamId as Doc<"persistentStreams">["_id"] } }),
-        });
-        await ctx.db.patch("tasks", task._id, { lastRunThreadId: started.threadId });
+        await ctx.db.patch("taskRuns", round._id, { threadId, ...(round.computer && { computer: { ...round.computer, streamId } }) });
+        await ctx.db.patch("tasks", task._id, { lastRunThreadId: threadId });
         ctx.log.event("tasks.start_computer_round", { runId: round._id });
 
         return null;

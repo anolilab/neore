@@ -153,8 +153,10 @@ impl AcpConsent {
 pub struct RunCounts {
     /// Files a rule allowed it to change. Each counts once.
     pub changed: usize,
-    /// How many more worktrees its folder takes, this one counted.
+    /// How many more worktrees its folder takes.
     pub places_left: usize,
+    /// How many it has, this one counted.
+    pub places_taken: usize,
     /// Those of them something runs later without asking.
     pub run_later: usize,
 }
@@ -272,6 +274,7 @@ impl DeviceState {
     /// What the backend is told of a run as its turn ends: numbers alone, since the names of files stay here. `None` for one whose prompt never left.
     pub fn unattended_counts(&self, call_id: &str) -> Option<RunCounts> {
         let run = self.unattended_runs.run_of(call_id, Clock::read())?;
+        let settings = self.settings();
         let changed: HashSet<&str> = run
             .changes
             .iter()
@@ -286,7 +289,8 @@ impl DeviceState {
 
         Some(RunCounts {
             changed: changed.len(),
-            places_left: crate::acp_worktree::places_left(&self.settings(), &run.folder_id),
+            places_left: crate::acp_worktree::places_left(&settings, &run.folder_id),
+            places_taken: crate::acp_worktree::places_taken(&settings, &run.folder_id),
             run_later: run_later.len(),
         })
     }

@@ -273,6 +273,13 @@ export const pinned = async (run: RunGit): Promise<string[]> => {
         .flatMap((name) => (name.startsWith(REF_PREFIX) ? [name.slice(REF_PREFIX.length)] : []));
 };
 
+/** The trees the store keeps alive, whether or not its index names them. */
+export const pinnedTrees = async (run: RunGit): Promise<Set<string>> => {
+    const listed = await run(["for-each-ref", "--format=%(objectname)", REF_PREFIX]);
+
+    return new Set(listed.toString("utf8").split("\n").filter((tree) => tree !== ""));
+};
+
 /** Keeps a tree alive under a ref, so a prune that removes the ref is what lets `gc` drop it. */
 export const pin = async (run: RunGit, name: string, tree: string): Promise<void> => {
     await run(["update-ref", `${REF_PREFIX}${name}`, tree]);

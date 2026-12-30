@@ -41952,10 +41952,6 @@ msgid "skipped: “May be started without me” is off on the computer"
 msgstr "已跳过：电脑上的“可以在我不在时启动”已关闭"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: 24 runs have started on the computer within 24 hours"
-msgstr "已跳过：该电脑在 24 小时内已启动 24 次运行"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
 msgstr "已跳过：有变化，但无事可做"
 
@@ -41992,8 +41988,16 @@ msgid "skipped: the agent is not approved for the folder any more"
 msgstr "已跳过：该代理不再获准用于此文件夹"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "已跳过：电脑上正在进行的运行已达到其接受的上限"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer could not start the agent in time"
 msgstr "已跳过：电脑未能及时启动代理"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "已跳过：该电脑一天内启动的运行已达到其接受的上限"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer may only be used in some projects"
@@ -42018,10 +42022,6 @@ msgstr "已跳过：电脑上的 Neore 应用版本过旧"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "已跳过：检查期间任务被编辑"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: three runs were at work on the computer"
-msgstr "已跳过：电脑上有三个运行正在进行"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"

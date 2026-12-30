@@ -377,13 +377,13 @@ export const runTaskRound = internalAction
             return null;
         }
 
-        if (claim.codingAgent) {
+        if ("onComputer" in claim) {
             try {
-                await startCodingAgentRound(ctx, { ...claim, codingAgent: claim.codingAgent }, args.taskId);
+                await ctx.runMutation(internal.tasks.computer_start.startComputerRound, { runId: claim.runId });
             } catch (error) {
-                console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} could not start its coding agent:`, error);
+                console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} did not reach its computer:`, error);
                 await ctx.runMutation(internal.tasks.internal.completeRound, {
-                    outcome: { error: taskErrorMessage(error, undefined), kind: "error" },
+                    outcome: { error: error instanceof LunoraError ? error.message : taskErrorMessage(error, undefined), kind: "error" },
                     runId: claim.runId,
                 });
             }
@@ -391,13 +391,13 @@ export const runTaskRound = internalAction
             return null;
         }
 
-        if (claim.onComputer) {
+        if (claim.codingAgent) {
             try {
-                await ctx.runMutation(internal.tasks.computer_start.startComputerRound, { runId: claim.runId });
+                await startCodingAgentRound(ctx, { ...claim, codingAgent: claim.codingAgent }, args.taskId);
             } catch (error) {
-                console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} did not reach its computer:`, error);
+                console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} could not start its coding agent:`, error);
                 await ctx.runMutation(internal.tasks.internal.completeRound, {
-                    outcome: { error: error instanceof LunoraError ? error.message : taskErrorMessage(error, undefined), kind: "error" },
+                    outcome: { error: taskErrorMessage(error, undefined), kind: "error" },
                     runId: claim.runId,
                 });
             }

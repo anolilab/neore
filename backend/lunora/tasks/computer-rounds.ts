@@ -1,26 +1,28 @@
 /**
- * What the state machine (`internal.ts`) asks of a round on the person's computer: whether its agent is at work, and the row of a slot the computer could not use. Apart from
- * `computer.ts`, which settles such a round through the state machine.
+ * What the state machine (`internal.ts`) and a request (`functions.ts`) ask of a round on the person's computer: whether its agent is at work, its end when the task is
+ * called off, and the row of a slot the computer could not use.
  */
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { stopHostTurn } from "../acp/lib/finish";
+import type { RunRefusal } from "../acp/lib/run-place";
+import { RUN_REFUSALS } from "../acp/lib/run-place";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { patchById, patchRow } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { notifyQuietly } from "../notifications/notify";
 import { RELEASED_CHECK } from "./check-state";
-import type { ComputerSkipReason } from "./computer-place";
-import { COMPUTER_SKIPS } from "./computer-place";
+import type { TaskSkipReason } from "./logic";
 import { firstStuckCheckAt } from "./logic";
 import { failedTaskPatch, nextWait } from "./round-end";
 import { isByPerson, judgeRun } from "./schedule-pause";
-import type { TaskRunOrigin } from "./validators";
+import type { TaskComputerRun, TaskRunOrigin } from "./validators";
 
 type Task = Doc<"tasks">;
 type Round = Doc<"taskRuns">;
 
 /** The newest round of a task, when it stands for slots that were skipped for this very reason. */
-const sameSkipBefore = async (ctx: MutationCtx, task: Task, reason: ComputerSkipReason, except?: Round): Promise<Round | undefined> => {
+const sameSkipBefore = async (ctx: MutationCtx, task: Task, reason: TaskSkipReason, except?: Round): Promise<Round | undefined> => {
     const newest = await ctx.db
         .query("taskRuns")
         .withIndex("by_task_and_startedAt", (q) => q.eq("taskId", task._id))
@@ -39,10 +41,11 @@ const sameSkipBefore = async (ctx: MutationCtx, task: Task, reason: ComputerSkip
 export const skipComputerRound = async (
     ctx: MutationCtx,
     task: Task,
-    { cycle, origin, reason, round }: { cycle: string; origin: TaskRunOrigin; reason: ComputerSkipReason; round?: Round },
+    { cycle, origin, refusal, round }: { cycle: string; origin: TaskRunOrigin; refusal: RunRefusal; round?: Round },
 ): Promise<void> => {
     const { now } = ctx;
-    const { outcome, text } = COMPUTER_SKIPS[reason];
+    const { outcome, text } = RUN_REFUSALS[refusal];
+    const reason = `computer_${refusal}` as const;
     const byPerson = isByPerson(task.cycleOrigin ?? origin);
     const before = await sameSkipBefore(ctx, task, reason, round);
     const { count, pause } = judgeRun({ before: task.runStreak, byPerson, message: text, now, outcome, repeats: task.nextRunAt !== undefined });
@@ -96,18 +99,64 @@ export const skipComputerRound = async (
     }
 };
 
-/** The turn of the round a task has at work on a computer, while it lives. */
+/** The round under way of a task on a computer. */
+const roundUnderWay = async (ctx: Pick<QueryCtx, "db">, { activeCycle: cycle, computerAgent }: Task): Promise<Round | undefined> => {
+    if (computerAgent === undefined || cycle === undefined) {
+        return undefined;
+    }
+
+    const round = await ctx.db
+        .query("taskRuns")
+        .withIndex("by_cycle_and_round", (q) => q.eq("cycle", cycle).eq("round", 0))
+        .first();
+
+    return round?.status === "running" ? round : undefined;
+};
+
+/** The turn of that round, while it lives. */
 export const liveComputerTurn = async (ctx: Pick<QueryCtx, "db">, task: Task): Promise<Doc<"persistentStreams"> | undefined> => {
-    const cycle = task.computerAgent === undefined ? undefined : task.activeCycle;
-    const round =
-        cycle === undefined
-            ? null
-            : await ctx.db
-                  .query("taskRuns")
-                  .withIndex("by_cycle_and_round", (q) => q.eq("cycle", cycle).eq("round", 0))
-                  .first();
-    const stream =
-        round?.status === "running" && round.computer?.streamId !== undefined ? await ctx.db.get("persistentStreams", round.computer.streamId) : null;
+    const round = await roundUnderWay(ctx, task);
+    const stream = round?.computer?.streamId === undefined ? null : await ctx.db.get("persistentStreams", round.computer.streamId);
 
     return stream !== null && isLiveStream(stream) ? stream : undefined;
+};
+
+/** A round that was claimed and has not gone to its computer. */
+export const unsentRoundOf = async (ctx: Pick<QueryCtx, "db">, task: Task): Promise<Round | undefined> => {
+    const round = await roundUnderWay(ctx, task);
+
+    return round?.computer?.streamId === undefined ? round : undefined;
+};
+
+/** Where the round under way stands on its computer, for the person who waits for it. */
+export const computerRunOf = async (ctx: QueryCtx, task: Task): Promise<TaskComputerRun | null> => {
+    if (task.status === "queued" && task.computerWait !== undefined && task.computerWait.cycle === task.activeCycle) {
+        return { reason: task.computerWait.reason, state: "waiting_for_computer", until: task.computerWait.until };
+    }
+
+    if (task.status !== "running") {
+        return null;
+    }
+
+    const turn = await liveComputerTurn(ctx, task);
+    const threadId = turn?.threadId ?? null;
+
+    return turn?.hostWaitsUntil === undefined ? { state: "running", threadId } : { state: "waiting_for_person", threadId, until: turn.hostWaitsUntil };
+};
+
+/**
+ * Ends the round of a task that is cancelled or deleted: its agent is stopped, best effort as every Stop, and one that has not gone to its computer goes nowhere. `task` is
+ * the row as it was, with its cycle.
+ */
+export const stopComputerRound = async (ctx: MutationCtx, task: Task): Promise<void> => {
+    const turn = await liveComputerTurn(ctx, task);
+    const unsent = await unsentRoundOf(ctx, task);
+
+    if (turn !== undefined) {
+        await stopHostTurn(ctx, turn, ctx.now);
+    }
+
+    if (unsent !== undefined) {
+        await ctx.db.patch("taskRuns", unsent._id, { completedAt: ctx.now, status: "cancelled" });
+    }
 };

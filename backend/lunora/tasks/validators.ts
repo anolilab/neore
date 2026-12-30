@@ -115,6 +115,16 @@ export const vTaskComputerWait = v.object({
     until: v.number(),
 });
 
+/** Where the round under way stands on its computer. */
+export const vTaskComputerRun = v.union(
+    v.object({ reason: v.union(v.literal("computer_busy"), v.literal("computer_offline")), state: v.literal("waiting_for_computer"), until: v.number() }),
+    v.object({ state: v.literal("running"), threadId: v.union(v.string(), v.null()) }),
+    // The agent asked something. It can be allowed at that computer alone, and the run is stopped at `until`.
+    v.object({ state: v.literal("waiting_for_person"), threadId: v.union(v.string(), v.null()), until: v.number() }),
+);
+
+export type TaskComputerRun = Infer<typeof vTaskComputerRun>;
+
 /** A run on a computer, by the names of then, with the turn it is (`streamId`). */
 export const vTaskRunComputer = v.object({
     agentLabel: v.string(),

@@ -4,11 +4,15 @@
  */
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { patchById } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notifyQuietly } from "../notifications/notify";
-import { RELEASED_CHECK } from "./check-state";
+import type { RunOutcome } from "../triggers/failure-streak";
+import { committedCheck, RELEASED_CHECK } from "./check-state";
+import { promoteDependents } from "./cycle";
 import { firstStuckCheckAt, waitEndsAt } from "./logic";
+import { isByPerson, judgeRun } from "./schedule-pause";
 
 const RESULT_SUMMARY_MAX = 600;
 
@@ -110,4 +114,66 @@ export const notifyTaskRound = async (
             userId: task.userId,
         });
     }
+};
+
+interface EndedRound {
+    /** What sets this end apart from one of the same round that was told before. */
+    news?: string;
+    /** The notice of a failure leads to the run's chat, where the person goes on. */
+    opensChat?: boolean;
+    run: Doc<"taskRuns">;
+    task: Doc<"tasks">;
+    /** What else the worker leaves on the task: the chat a later run goes on in. */
+    taskPatch?: Partial<Doc<"tasks">>;
+    threadId: string | undefined;
+}
+
+/** A round failed, whoever worked it: the task fails with it, a cause that only the person can cure counts toward the pause of the schedule, and they are told. */
+export const failTask = async (
+    ctx: MutationCtx,
+    { news, opensChat, run, task, taskPatch, threadId }: EndedRound,
+    { error, outcome }: { error: string; outcome: RunOutcome },
+): Promise<void> => {
+    const { now } = ctx;
+    const { count, pause } = judgeRun({
+        before: task.runStreak,
+        byPerson: isByPerson(task.cycleOrigin ?? run.origin),
+        message: error,
+        now,
+        outcome,
+        repeats: task.nextRunAt !== undefined,
+    });
+
+    await patchById(ctx.db, "tasks", task._id, {
+        ...failedTaskPatch(error, now),
+        ...taskPatch,
+        ...(pause?.patch ?? (await nextWait(ctx, task, now))),
+        runStreak: count > 0 ? { count } : undefined,
+    });
+    await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
+    await notifyTaskRound(ctx, task, run, "failure", pause?.notice ?? error, threadId, { news, opensChat });
+};
+
+/** A round reached the end of the task, whoever worked it: what waits for the task goes on, and the person is told. `detail`: in place of the answer's first words. */
+export const finishTask = async (
+    ctx: MutationCtx,
+    { news, run, task, taskPatch, threadId }: EndedRound,
+    { answer, detail = summarise(answer) }: { answer: string | undefined; detail?: string },
+): Promise<void> => {
+    const { now } = ctx;
+
+    await patchById(ctx.db, "tasks", task._id, {
+        ...committedCheck(task, now),
+        ...taskPatch,
+        ...(await nextWait(ctx, task, now)),
+        activeCycle: undefined,
+        lastError: undefined,
+        resultSummary: summarise(answer),
+        reviewNote: undefined,
+        runStreak: undefined,
+        status: "done",
+        updatedAt: now,
+    });
+    await promoteDependents(ctx, { ...task, status: "done" }, now);
+    await notifyTaskRound(ctx, task, run, "success", detail, threadId, { news });
 };

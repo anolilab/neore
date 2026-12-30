@@ -41952,10 +41952,6 @@ msgid "skipped: “May be started without me” is off on the computer"
 msgstr "ignorée : « Peut être démarré sans moi » est désactivé sur l’ordinateur"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: 24 runs have started on the computer within 24 hours"
-msgstr "ignorée : 24 exécutions ont démarré sur l’ordinateur en 24 heures"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
 msgstr "ignorée : un changement pour lequel il n'y avait rien à faire"
 
@@ -41992,8 +41988,16 @@ msgid "skipped: the agent is not approved for the folder any more"
 msgstr "ignorée : l’agent n’est plus autorisé pour le dossier"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "ignorée : autant d’exécutions que l’ordinateur en accepte étaient déjà en cours"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer could not start the agent in time"
 msgstr "ignorée : l’ordinateur n’a pas pu démarrer l’agent à temps"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "ignorée : autant d’exécutions que l’ordinateur en accepte en une journée avaient déjà démarré"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer may only be used in some projects"
@@ -42018,10 +42022,6 @@ msgstr "ignorée : l’application Neore de l’ordinateur est trop ancienne"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "ignorée : la tâche a été modifiée pendant la vérification"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: three runs were at work on the computer"
-msgstr "ignorée : trois exécutions étaient en cours sur l’ordinateur"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"

@@ -406,6 +406,8 @@ export interface DeviceCore {
     acpWorktreeRegister: (request: string) => string;
     /** Marks a worktree whose folder git is about to delete, or takes the mark back; `false` when none was registered under that folder and id. */
     acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean, branch?: string, commit?: string) => boolean;
+    /** Notes what the run of this chat did on the worktree made for it. `false` when there is none, or somebody wrote in the chat before. */
+    acpWorktreeRun: (threadId: string, event: "begins" | "rests" | "taken") => boolean;
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
     /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went; rejects with a fixed phrase, never a path. */

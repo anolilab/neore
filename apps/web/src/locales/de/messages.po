@@ -41952,10 +41952,6 @@ msgid "skipped: “May be started without me” is off on the computer"
 msgstr "übersprungen: „Darf ohne mich gestartet werden“ ist auf dem Computer aus"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: 24 runs have started on the computer within 24 hours"
-msgstr "übersprungen: auf dem Computer sind innerhalb von 24 Stunden 24 Läufe gestartet"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
 msgstr "übersprungen: eine Änderung, für die es nichts zu tun gab"
 
@@ -41992,8 +41988,16 @@ msgid "skipped: the agent is not approved for the folder any more"
 msgstr "übersprungen: der Agent ist für den Ordner nicht mehr freigegeben"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer already had as many runs at work as it takes"
+msgstr "übersprungen: auf dem Computer waren schon so viele Läufe in Arbeit, wie er annimmt"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer could not start the agent in time"
 msgstr "übersprungen: der Computer konnte den Agenten nicht rechtzeitig starten"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer had started as many runs as it takes in one day"
+msgstr "übersprungen: auf dem Computer waren schon so viele Läufe gestartet, wie er an einem Tag annimmt"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the computer may only be used in some projects"
@@ -42018,10 +42022,6 @@ msgstr "übersprungen: die Neore-App auf dem Computer ist zu alt"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "übersprungen: Die Aufgabe wurde während der Prüfung bearbeitet"
-
-#: src/features/tasks/components/task-skipped-slot.tsx
-msgid "skipped: three runs were at work on the computer"
-msgstr "übersprungen: auf dem Computer waren drei Läufe in Arbeit"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"

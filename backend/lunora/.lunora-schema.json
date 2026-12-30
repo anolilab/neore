@@ -11073,6 +11073,35 @@
               "nullable": false,
               "optional": false,
               "unique": false
+            },
+            "source": {
+              "kind": "union",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"dependency\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"manual\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"schedule\""
+                }
+              ]
             }
           }
         },
@@ -27559,6 +27588,13 @@
                       "unique": false,
                       "refined": true
                     },
+                    "placesTaken": {
+                      "kind": "number",
+                      "nullable": false,
+                      "optional": true,
+                      "unique": false,
+                      "refined": true
+                    },
                     "runLater": {
                       "kind": "number",
                       "nullable": false,
@@ -29609,6 +29645,35 @@
               "nullable": false,
               "optional": false,
               "unique": false
+            },
+            "source": {
+              "kind": "union",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"dependency\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"manual\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"schedule\""
+                }
+              ]
             }
           }
         },
@@ -38968,6 +39033,13 @@
                   "refined": true
                 },
                 "placesLeft": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
+                },
+                "placesTaken": {
                   "kind": "number",
                   "nullable": false,
                   "optional": true,

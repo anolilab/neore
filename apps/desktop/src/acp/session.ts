@@ -37,7 +37,7 @@ import { JsonRpcConnection } from "./jsonrpc";
 import { KnownCalls } from "./known-calls";
 import { LoadWatch } from "./load-watch";
 import { OriginGuard } from "./origin-guard";
-import type { OriginKind, OriginPrompt } from "./origin-prompts";
+import type { OriginKind, OriginPrompt, RunEvent } from "./origin-prompts";
 import type { OwnTurnTimes } from "./own-turn";
 import { isAct, isChunk, MAX_HELD_ACTS, MAX_KEPT_OWN_TURNS, MAX_OWN_TURN_MS, OWN_TURN_TIMES, quietMs } from "./own-turn";
 import type { PermissionGate, PermissionOutcome } from "./permission";
@@ -374,8 +374,8 @@ export interface SessionOptions {
     onChange: () => void;
     /** Told what the agent says is used of its account's plan (`quota.ts`). */
     onQuota?: (pools: QuotaPool[]) => void;
-    /** The session is idle again after a run nobody was there for, or after what its agent went on with by itself. */
-    onRunOver?: () => void;
+    /** What became of the run nobody was there for that this chat may have begun with. */
+    onRun?: (event: RunEvent) => void;
     /** How long the agent is quiet before a turn it began itself is over (`own-turn.ts`); tests shorten it. */
     ownTurnTimes?: OwnTurnTimes;
     process: AgentProcess;
@@ -1056,6 +1056,8 @@ export class AgentSession {
             throw new Error(`${String(MAX_QUEUED_PROMPTS)} prompts are already waiting; wait for the agent or stop it`);
         }
 
+        this.noteOthers(options.origin);
+
         if (turnId !== undefined) {
             this.observe((observer) => observer.turnReceived?.(this.id, turnId, prompt));
         }
@@ -1367,6 +1369,7 @@ export class AgentSession {
             throw new Error("a prompt is 1 to 100000 characters");
         }
 
+        this.noteOthers(undefined);
         this.steerCount += 1;
         // The person is there, and what the agent does from here on is their words' doing too.
         this.runTurn.end();
@@ -2112,6 +2115,19 @@ export class AgentSession {
         void this.prompt(turn, context);
     }
 
+    /** A message that is no run's was taken: from here on the chat is somebody's. */
+    private noteOthers(origin: OriginPrompt | undefined): void {
+        if (origin?.kind !== "unattended") {
+            this.options.onRun?.("taken");
+        }
+    }
+
+    private noteBegins({ origin }: Turn): void {
+        if (origin?.kind === "unattended") {
+            this.options.onRun?.("begins");
+        }
+    }
+
     /** What every turn begins with, whoever began it. The caller tells the observer. */
     private begin(turn: Turn): void {
         if (this.options.observer !== undefined && this.options.folderIsRemote !== true) {
@@ -2160,6 +2176,8 @@ export class AgentSession {
 
         turn.leave();
         this.runTurn.begins(turn);
+
+        this.noteBegins(turn);
 
         try {
             this.hasActedSincePrompt = false;
@@ -2794,7 +2812,7 @@ export class AgentSession {
             this.options.onChange();
 
             if (this.turns.at(-1)?.heldTo === "unattended") {
-                this.options.onRunOver?.();
+                this.options.onRun?.("rests");
             }
         } else {
             this.run(next);
@@ -2868,6 +2886,10 @@ export class AgentSession {
         if (wasRunning !== undefined) {
             this.observeUnanswered(wasRunning);
             void this.observeEnd(wasRunning, said);
+        }
+
+        if (wasRunning?.heldTo === "unattended") {
+            this.options.onRun?.("rests");
         }
 
         // Prompts the backend queued behind it will never run.

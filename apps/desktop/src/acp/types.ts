@@ -120,8 +120,12 @@ export interface AcpWorktree {
     /** The run of the chat it was made for, when that is one of several one message was sent to (`acp_retire.rs`). */
     runId?: string;
     threadId: string;
-    /** It was made for a run nobody was there for, and goes by itself once it holds nothing of its own (`worktree-sweep.ts#clearRuns`). */
-    unattended?: boolean;
+
+    /**
+     * Set while it is that of a run nobody was there for, and nobody wrote in its chat: `worktree-sweep.ts#clearRuns`. `aliveAt`: the run's last sign of life, or the
+     * latest it can be while it is at work; `beganAt`: when its prompt left. Epoch ms, both.
+     */
+    unattended?: { aliveAt: number; beganAt?: number };
     /** The branch and the commit its work is on, kept with `removing`. */
     work?: { branch: string; commit: string };
 }

@@ -876,7 +876,7 @@ const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
 
 /** Why a call that somebody else than the person made is not handed out now: what is behind it may not do it any more, or its switch is off since. */
 const originRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<OriginRefusal | undefined> =>
-    call.origin && (await ORIGINS[call.origin.kind].refusalNow(ctx, { device, id: call.origin.id, userId: call.userId }));
+    call.origin && (await ORIGINS[call.origin.kind].refusalNow(ctx, { device, origin: call.origin, userId: call.userId }));
 
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {

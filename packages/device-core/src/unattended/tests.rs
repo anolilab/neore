@@ -907,7 +907,7 @@ fn what_a_run_left_is_told_in_numbers_and_a_file_counts_once() {
     }
 
     assert_eq!((counts().changed, counts().run_later), (2, 2));
-    assert_eq!(counts().places_left, 10);
+    assert_eq!((counts().places_left, counts().places_taken), (10, 0));
     // One whose prompt never left has nothing to tell.
     assert_eq!(world.state.unattended_counts("other"), None);
 }

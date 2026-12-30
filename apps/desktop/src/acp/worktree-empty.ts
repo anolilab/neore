@@ -1,6 +1,6 @@
 import type { Git } from "./commit";
 import { runGitCommand } from "./commit";
-import { madeHere } from "./worktree-loose";
+import { everAt, madeHere } from "./worktree-loose";
 import type { SaveRequest } from "./worktree-save";
 import { readerIn, SAVE_PHRASES, WorktreeSaveRefused } from "./worktree-save";
 
@@ -23,8 +23,8 @@ const mainBranches = async (run: Awaited<ReturnType<typeof readerIn>>["run"]): P
 };
 
 /**
- * Whether a worktree holds no commit of its own: none was made in it, or all of them are in the main branch by now. What is not committed is not looked at. Fails
- * closed: throws where git does not say.
+ * Whether a worktree holds no commit of its own: every commit it was ever at is on a branch, a tag or a remote, and those made in it are in the main branch by now. What is
+ * not committed is not looked at. Fails closed: throws where git does not say.
  *
  * A commit whose changes were squashed or picked into the main branch is another one there, so its worktree is kept: nobody can tell for certain that nothing was
  * left out. The branch is never deleted, so not even a wrong answer would lose a commit.
@@ -38,9 +38,9 @@ export const hasNoCommitOfItsOwn = async (request: Pick<SaveRequest, "folderPath
         throw new WorktreeSaveRefused(SAVE_PHRASES.other);
     }
 
-    /** Whether each of these commits is in one of these branches. */
-    const areIn = async (commits: Iterable<string>, branches: ReadonlyArray<string>): Promise<boolean> => {
-        const beside = await run(["rev-list", "--max-count=1", "--stdin", "--not", ...branches], { input: `${[...commits].join("\n")}\n` });
+    /** Whether each of these commits is held by one of these. One that git cleaned up since is no matter: there is nothing left of it to lose. */
+    const areIn = async (commits: Iterable<string>, holders: ReadonlyArray<string>): Promise<boolean> => {
+        const beside = await run(["rev-list", "--max-count=1", "--ignore-missing", "--stdin", "--not", ...holders], { input: `${[...commits].join("\n")}\n` });
 
         if (beside.code !== 0) {
             throw new WorktreeSaveRefused(SAVE_PHRASES.other);
@@ -49,7 +49,14 @@ export const hasNoCommitOfItsOwn = async (request: Pick<SaveRequest, "folderPath
         return beside.stdout.trim() === "";
     };
 
-    const made = await madeHere(await pathOf("logs/HEAD"));
+    const log = await pathOf("logs/HEAD");
+
+    // Whatever git calls the step that wrote it: a rebase on no branch is one that solved conflicts, and its commits are nowhere else.
+    if (!(await areIn([...(await everAt(log)), head], ["--branches", "--tags", "--remotes"]))) {
+        return false;
+    }
+
+    const made = await madeHere(log);
 
     if (made.size > 0) {
         const main = await mainBranches(run);

@@ -20,14 +20,15 @@ import type { PromptOrigin, vOriginRefusal } from "../validators";
 import { NOT_SENT } from "./host-stop";
 import { liveKeyOf } from "./key-origin";
 import { livePlaceOfRun } from "./run-origin";
+import { ANSWER_MINUTES } from "./constants";
 import { sessionOfThread } from "./sessions";
 
 export type OriginKind = PromptOrigin["kind"];
 
 /** The origin of a start or a send, read from its own row and never from what the caller says. */
 export interface TurnOrigin extends PromptOrigin {
-    /** Of a run nobody is there for, always: where the person switched it on, until when its prompt has to leave, and what started it. */
-    run?: { at: AgentPlace; leaveBy: number; source: "schedule" };
+    /** Of a run nobody is there for, always: where the person switched it on, and until when its prompt has to leave. */
+    run?: { at: AgentPlace; leaveBy: number };
     /** It makes the chat with this start. Said of a start alone. */
     startsChat?: true;
 }
@@ -50,7 +51,7 @@ interface OriginRules {
     /** Such a message, in the middle of a sentence. */
     message: string;
     /** Judged again when the computer takes the call: why it may not go there any more, since its switch is off or for what is behind it, or undefined. */
-    refusalNow: (ctx: Pick<QueryCtx, "db" | "now">, call: { device: Device; id: string; userId: string }) => Promise<OriginRefusal | undefined>;
+    refusalNow: (ctx: Pick<QueryCtx, "db" | "now">, call: { device: Device; origin: PromptOrigin; userId: string }) => Promise<OriginRefusal | undefined>;
     /** The id of its switch-on on the computer, or undefined while it is off. */
     switchOf: (device: Device, origin: TurnOrigin) => string | undefined;
 }
@@ -61,12 +62,12 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
         isCapable: isKeyStartCapable,
         maxTurns: 3,
         message: "a message from an API key",
-        refusalNow: async (ctx, { device, id, userId }) => {
+        refusalNow: async (ctx, { device, origin, userId }) => {
             if (keySwitchOf(device) === undefined) {
                 return "key_starts_off";
             }
 
-            return (await liveKeyOf(ctx, userId, id)) === null ? "key_revoked" : undefined;
+            return (await liveKeyOf(ctx, userId, origin.id)) === null ? "key_revoked" : undefined;
         },
         switchOf: keySwitchOf,
     },
@@ -75,8 +76,8 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
         isCapable: isUnattendedCapable,
         maxTurns: 3,
         message: "the message of a run you were not there for",
-        refusalNow: async (ctx, { device, id, userId }) => {
-            const place = await livePlaceOfRun(ctx, userId, id);
+        refusalNow: async (ctx, { device, origin, userId }) => {
+            const place = await livePlaceOfRun(ctx, userId, origin);
 
             if (place === null) {
                 return "unattended_called_off";
@@ -84,7 +85,7 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
 
             return unattendedSwitchOf(device, place) === undefined ? "unattended_off" : undefined;
         },
-        switchOf: (device, { run }) => run && unattendedSwitchOf(device, run.at),
+        switchOf: (device, { run, source }) => run && source && unattendedSwitchOf(device, run.at),
     },
 };
 
@@ -132,7 +133,7 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
     unattended_turns_full: { reachedAgent: false, text: () => "As many runs that nobody is there for as may work at once are at work on this computer." },
     unattended_unanswered: {
         reachedAgent: true,
-        text: () => "The agent asked something and nobody answered for 30 minutes, so the run was stopped. The chat can go on.",
+        text: () => `The agent asked something and nobody answered for ${String(ANSWER_MINUTES)} minutes, so the run was stopped. The chat can go on.`,
     },
 };
 

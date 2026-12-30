@@ -1172,6 +1172,8 @@ export interface WorktreeRequest {
     folderPath: string;
     id: string;
     signal?: AbortSignal;
+    /** Epoch ms: also looks for files written after it in the folders that a tool makes again (`Inspection.hasNewer`). */
+    since?: number;
 }
 
 /** Why a worktree could not be looked at. Only a `WorktreeReason` ever leaves the computer; the others are for the local window. */
@@ -1179,7 +1181,8 @@ export type UnreadableReason = LookReason | WorktreeReason | "programs_unknown";
 
 /** What `inspectWorktree` found. Only `clean` and `missing` allow a removal. */
 export type Inspection =
-    | { status: "clean" }
+    /** `hasNewer`: only where it was asked for (`since`). */
+    | { hasNewer?: true; status: "clean" }
     | { status: "missing" }
     | { reason: UnreadableReason; status: "unreadable" }
     | {
@@ -1362,7 +1365,7 @@ const isUnreachable = async (run: Step): Promise<boolean | undefined> => {
 /** A name nobody gives a file: a rule that ignores it ignores whatever is beside it. */
 const PROBE = "neore-is-any-name-ignored-here";
 
-const inspectLocated = async (located: Located, context: Context, signal: AbortSignal | undefined): Promise<Inspection> => {
+const inspectLocated = async (located: Located, context: Context, { signal, since }: Pick<WorktreeRequest, "signal" | "since">): Promise<Inspection> => {
     const run = stepIn(located.root, context, signal);
     // The repository's config is shared by its worktrees: it is held to the same allowlist every time the worktree is touched.
     const settings = await run(["config", "--local", "--list", "-z"]);
@@ -1387,7 +1390,7 @@ const inspectLocated = async (located: Located, context: Context, signal: AbortS
     }
 
     const counts = countStatus(status.stdout);
-    const { bytes, files, repositories } = await lookThrough(located.root, {
+    const { bytes, files, hasNewer, repositories } = await lookThrough(located.root, {
         ignored: countStatus(ignoredStatus.stdout).ignored,
         isRuledOut: async (folder) => {
             // This command takes no literal paths; none that starts with `./` is read as anything else.
@@ -1397,11 +1400,12 @@ const inspectLocated = async (located: Located, context: Context, signal: AbortS
         },
         maxEntries: context.limits.entries,
         platform: context.platform,
+        ...(since !== undefined && { since }),
     });
     const inProgress = await hasInProgressState(located.gitDirectory);
 
     if (!inProgress && !unreachable && hidden === 0 && files === 0 && repositories === 0 && counts.tracked === 0 && counts.untracked === 0) {
-        return { status: "clean" };
+        return { ...(hasNewer && { hasNewer }), status: "clean" };
     }
 
     return { deleted: gone.stdout.split("\0").filter((name) => name !== "").length, hidden, ignoredBytes: bytes, ignoredFiles: files, inProgress, repositories, status: "unsaved", tracked: counts.tracked, unreachable, untracked: counts.untracked };
@@ -1412,7 +1416,7 @@ const inspectWith = async (request: WorktreeRequest, context: Context): Promise<
     try {
         const located = await locate(request, context, (cwd) => stepIn(cwd, context, request.signal));
 
-        return located === undefined ? { inspection: { status: "missing" } } : { inspection: await inspectLocated(located, context, request.signal), located };
+        return located === undefined ? { inspection: { status: "missing" } } : { inspection: await inspectLocated(located, context, request), located };
     } catch (error) {
         return { inspection: { reason: error instanceof WorktreeRefused || error instanceof LookEnded ? error.reason : "git_failed", status: "unreadable" } };
     }
@@ -1476,9 +1480,30 @@ export type RemoveResult =
     // Git began to delete the folder, and something of it is still there. Everything that was committed is on the branch.
     | { status: "stopped" };
 
-/** The answer for a worktree a program works in, or where that cannot be told; `undefined` when none does. */
-const blockedBy = async (root: string): Promise<RemoveResult | undefined> => {
+/**
+ * Whether the folder can be given another name, and gives it back. Windows tells nobody which programs work in a folder, and renames none that one works in, a terminal
+ * for instance: git would delete the files there and leave a folder in which nothing can start. The other name is an undo's, so an app that stops in between finds it again
+ * (`bringBack`).
+ */
+export const canBeRenamed = async (root: string, move: typeof rename = rename): Promise<boolean> => {
     try {
+        await move(root, asideOf(root));
+    } catch {
+        return false;
+    }
+
+    await move(asideOf(root), root);
+
+    return true;
+};
+
+/** The answer for a worktree a program works in, or where that cannot be told; `undefined` when none does. */
+const blockedBy = async (root: string, platform: NodeJS.Platform): Promise<RemoveResult | undefined> => {
+    try {
+        if (platform === "win32") {
+            return (await canBeRenamed(root)) ? undefined : { status: "in_use" };
+        }
+
         return (await isWorkedIn(root)) ? { status: "in_use" } : undefined;
     } catch {
         return { inspection: { reason: "programs_unknown", status: "unreadable" }, status: "kept" };
@@ -1561,7 +1586,7 @@ export const removeWorktree = async (request: RemovalRequest, dependencies: Work
         return { status: "missing" };
     }
 
-    const blocked = await blockedBy(root);
+    const blocked = await blockedBy(root, context.platform);
 
     if (blocked !== undefined) {
         return blocked;

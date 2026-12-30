@@ -8,7 +8,7 @@ schedule ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-idea
 - Every hand-off is a mutation: `claimRound` inserts the `taskRuns` row and charges the daily limits in one
   transaction; `completeRound` finishes only a run still `running` whose cycle is still the task's. A late or
   redelivered result is a no-op (`cancelled`), never a second run. Rounds go on the jobs queue (`enqueueJob`), not the scheduler.
-- **A round on the person's own computer** (`tasks.computerAgent`; `computer*.ts`; read "The tasks that start one" in `docs/agents/unattended-runs.md` first): set up, changed and started from the person's own sign-in alone (`requireOwnSignIn`; a new way to start a task asks it too). It is a new chat in a worktree there, with one attempt, and ends as its turn does (`settleComputerRound`): status `finished`, which nothing checked. A slot the computer cannot use goes through `skipComputerRound` (one row and one notice for all in a row with one reason, never made up for), never through `refuseRound`. A reader of run statuses knows `finished` and `skipped`. An absent `computerAgent` in an edit KEEPS it.
+- **A round on the person's own computer** (`tasks.computerAgent`; `computer*.ts`; read "The tasks that start one" in `docs/agents/unattended-runs.md` first): set up, changed and started from the person's own sign-in alone (`worker.ts#requireMayStart`; a new way to start a task asks it too, and one that starts a task because of another asks `mayStart`). It is a new chat in a worktree there, with one attempt, and ends as its turn does (`computer.ts#roundOwner`): status `finished`, which nothing checked. A slot the computer cannot use goes through `skipComputerRound` (one row and one notice for all in a row with one reason, never made up for), never through `refuseRound`. A reader of run statuses knows `finished` and `skipped`. An absent `computerAgent` in an edit KEEPS it.
 
 ## RECURRING TASKS: MISSED AND OVERLAPPING SLOTS
 
@@ -40,7 +40,7 @@ Read [docs/agents/tasks-check-first.md](../../../docs/agents/tasks-check-first.m
 - Three writers fail a run, and each writes `failedTaskPatch` (`status: "failed"`, `lastError`, no
   `resultSummary`): `refuseRound` (the claim refused the round), `completeRound` on an `error` outcome, and the
   stale sweep (`failStaleTask` in `checkDueTasks`). An earlier run's result would otherwise read as the outcome of
-  the run that failed; that answer stays on its own `taskRuns` row.
+  the run that failed; that answer stays on its own `taskRuns` row. Every worker's round ends through `failTask` and `finishTask` (`round-end.ts`), which count toward the pause; what differs between workers is in `WORKERS` (`worker.ts`).
 - `reviewTask` rejecting a result is the one other writer of `failed`: `lastError: "Rejected in review"`, and `resultSummary` stays, as what the person rejected.
 - The stale sweep also sends an inbox failure: a catch-up in the same sweep clears `lastError`, and a round that never started has no run row.
 - A run is `passed` only on a verifier pass. An unchecked answer is an `error` run and a `needs_review` task; an empty one is an error.

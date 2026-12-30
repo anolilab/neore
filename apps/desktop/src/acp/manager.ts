@@ -32,7 +32,7 @@ import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { MoveRefusal } from "./move/types";
-import type { OriginKind, OriginPrompt } from "./origin-prompts";
+import type { OriginKind, OriginPrompt, RunEvent } from "./origin-prompts";
 import type { PermissionGate } from "./permission";
 import { declineGate } from "./permission";
 import type { StopResult, StopTarget } from "./ports/ports";
@@ -260,8 +260,8 @@ export interface ManagerOptions {
     onChange: () => void;
     /** Told what an agent says is used of its account's plan (`quota.ts`). */
     onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
-    /** A session is idle again after a run nobody was there for. */
-    onRunOver?: () => void;
+    /** What became of the run nobody was there for that the chat of this thread may have begun with. */
+    onRun?: (threadId: string, event: RunEvent) => void;
     /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
     onSavedSession?: (nativeSessionId: string) => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
@@ -682,7 +682,7 @@ export class AcpManager {
                         estimateCost: async (asked, turns) => await this.options.estimateCost?.({ ...asked, agentKey }, turns),
                         onChange: () => this.sessionChanged(),
                         onQuota: (pools) => this.options.onQuota?.({ agentKey, agentLabel }, pools),
-                        onRunOver: () => this.options.onRunOver?.(),
+                        onRun: (event) => this.noteRun(remote?.threadId, event),
                         process: child,
                         startupTimeoutMs: this.options.startupTimeoutMs,
                         terminals: this.options.terminals,
@@ -1091,38 +1091,6 @@ export class AcpManager {
         return true;
     }
 
-    /**
-     * Ends the agents of this thread, or that work in this folder, while none of them has anything to do, and keeps their chats ({@link rest}). Whether none holds the
-     * folder any more. `isBusy` is asked of each: it knows of programs that this does not.
-     */
-    public async restIdleIn(folder: string, threadId: string, isBusy: (sessionId: string, pids: number[]) => Promise<boolean>): Promise<boolean> {
-        const held = Array.from(this.sessions.values(), (session) => session).filter(
-            (session) => holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId),
-        );
-        const isAtWork = (session: AgentSession): boolean =>
-            session.summary().status === "starting" ||
-            session.takingTurn() ||
-            session.working() ||
-            this.moving.has(session.id) ||
-            (this.sendReservations.get(session.id) ?? 0) > 0;
-
-        if (held.some((session) => isAtWork(session))) {
-            return false;
-        }
-
-        const live = held.filter((session) => session.summary().status !== "ended");
-        const busy = await Promise.all(live.map(async (session) => await isBusy(session.id, session.processTrees().pids)));
-
-        // Asked again: a message can have come meanwhile.
-        if (busy.includes(true) || held.some((session) => isAtWork(session))) {
-            return false;
-        }
-
-        await Promise.all(live.map(async (session) => await session.rest()));
-
-        return !this.hasLiveSession(folder, threadId);
-    }
-
     /** Closes a session whose chat is gone, unless a prompt typed here is running or on its way: it is asked about again. */
     public async closeIdle(sessionId: string): Promise<void> {
         const session = this.sessions.get(sessionId);
@@ -1455,13 +1423,7 @@ export class AcpManager {
      * and the agent may still run in the folder during the stop's grace period.
      */
     public hasLiveSession(folder: string, threadId: string): boolean {
-        for (const session of this.sessions.values()) {
-            if (holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId)) {
-                return true;
-            }
-        }
-
-        return false;
+        return this.sessionsIn(folder, threadId).length > 0;
     }
 
     /**
@@ -1469,11 +1431,7 @@ export class AcpManager {
      * app's agents. Whether that is so. What is typed or queued in them is not sent.
      */
     public async closeSessionsIn(folder: string, threadId: string): Promise<boolean> {
-        const held = Array.from(this.sessions.values(), (session) => session).filter(
-            (session) => holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId),
-        );
-
-        await Promise.all(held.map(async (session) => await session.close()));
+        await Promise.all(this.sessionsIn(folder, threadId).map(async (session) => await session.close()));
 
         return !this.hasLiveSession(folder, threadId);
     }
@@ -1503,11 +1461,6 @@ export class AcpManager {
         }
 
         return this.sendChains.size > 0;
-    }
-
-    /** Where the processes of a live session start; none for one that is over. */
-    public pidsOf(sessionId: string): number[] {
-        return this.sessions.get(sessionId)?.processTrees().pids ?? [];
     }
 
     /** The live sessions on this computer with the roots of their processes: what a load warning may name. */
@@ -2199,6 +2152,19 @@ export class AcpManager {
         } catch (error) {
             // The list only decides what a later unpair deletes: a write that failed costs that, never a session that is running.
             this.options.log?.(`the saved session ${session.id} could not be listed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    /** The sessions of this thread, or that work in this folder, that still hold their folder. */
+    private sessionsIn(folder: string, threadId: string): AgentSession[] {
+        return Array.from(this.sessions.values(), (session) => session).filter(
+            (session) => holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId),
+        );
+    }
+
+    private noteRun(threadId: string | undefined, event: RunEvent): void {
+        if (threadId !== undefined) {
+            this.options.onRun?.(threadId, event);
         }
     }
 

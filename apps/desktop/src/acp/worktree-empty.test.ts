@@ -132,6 +132,38 @@ describe("a worktree with no commit of its own", () => {
                 git(folder, "commit", "-q", "-m", "squashed");
             },
         ],
+        [
+            "a rebase on no branch made, with a conflict that was solved",
+            async ({ folder, worktree }) => {
+                await commit(worktree, "work");
+                git(folder, "merge", "-q", "--ff-only", BRANCH);
+                git(worktree, "checkout", "-q", "--detach", "HEAD~1");
+                await writeFile(path.join(worktree, "work"), "another way\n");
+                git(worktree, "add", "-A");
+                git(worktree, "commit", "-q", "-m", "another way");
+                expect(() => git(worktree, "rebase", "-q", BRANCH)).toThrow();
+                await writeFile(path.join(worktree, "work"), "both ways\n");
+                git(worktree, "add", "-A");
+                git(worktree, "rebase", "--continue");
+                git(worktree, "checkout", "-q", BRANCH);
+            },
+        ],
+        [
+            "was made on no branch, before the agent went back to one",
+            async ({ worktree }) => {
+                git(worktree, "checkout", "-q", "--detach");
+                await commit(worktree, "work");
+                git(worktree, "checkout", "-q", BRANCH);
+            },
+        ],
+        [
+            "was amended, which left the first of them on no branch",
+            async ({ folder, worktree }) => {
+                await commit(worktree, "work");
+                git(worktree, "commit", "-q", "--amend", "-m", "in other words");
+                git(folder, "merge", "-q", "--ff-only", BRANCH);
+            },
+        ],
     ])("is not one whose commit %s", async (_name, change) => {
         const fixture = await setup();
 
