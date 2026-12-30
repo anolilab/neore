@@ -158,7 +158,8 @@ export const useUsageLimits = ({ enabled = true }: { enabled?: boolean } = {}) =
 
         groups.push({
             id: "credits",
-            rows: [{ ...countOf(usedCredits, effectiveCredits), ...resetOf(resetAt), key: "credits", label: t`Credits` }],
+            // Credits are used in thousandths: a started one is shown as used, so what is shown as left is really there.
+            rows: [{ ...countOf(Math.ceil(usedCredits), effectiveCredits), ...resetOf(resetAt), key: "credits", label: t`Credits` }],
             title: t`Credits from ${organization.name}`,
         });
     }

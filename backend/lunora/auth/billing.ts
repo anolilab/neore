@@ -21,7 +21,7 @@ import { getMemberByOrganizationAndUser, getOrganization, getUser } from "./lib/
 import { isOwnerRole } from "./lib/owner-role";
 import { getUserEffectiveSettings } from "./lib/settings-resolver";
 import { resolveUserPlan } from "./lib/plan";
-import { computeGatewayCredits, vBillingMode } from "./lib/gateway-credits";
+import { addCredits, computeGatewayCredits, vBillingMode } from "./lib/gateway-credits";
 import { applyGatewayDeduction } from "./lib/gateway-deduction";
 import { creemTierPatch } from "../billing/plans";
 import { queueTeamEndedMail, teamEndingPatch } from "../billing/team-ended";
@@ -424,7 +424,7 @@ export const creditsLeftQuery = internalQuery
     .query(async ({ args: { orgId, userId }, ctx: context }) => {
         const credits = await readChargedCredits(context, orgId, userId);
 
-        return { creditsLeft: credits && credits.limit - credits.used };
+        return { creditsLeft: credits && addCredits(credits.limit, -credits.used) };
     });
 
 /**
@@ -516,7 +516,7 @@ export const reserveGatewayCredits = internalMutation
             const settings = await getUserEffectiveSettings(context, args.userId, args.orgId);
             const credits = computeGatewayCredits({ billingMode: "platform", costMicrodollars: args.costMicrodollars });
 
-            if (credits > settings.credits - (record.usedCredits ?? 0)) {
+            if (credits > addCredits(settings.credits, -(record.usedCredits ?? 0))) {
                 return { outcome: "refused" };
             }
         }
@@ -582,7 +582,7 @@ export const releaseGatewayCredits = internalMutation
         const record = await context.db.memberCredits.findFirst({ where: { organizationId: row.orgId, userId: row.userId } });
 
         if (record) {
-            await context.db.patch("memberCredits", record._id, { usedCredits: Math.max((record.usedCredits ?? 0) - row.creditsDeducted, 0) });
+            await context.db.patch("memberCredits", record._id, { usedCredits: Math.max(addCredits(record.usedCredits, -row.creditsDeducted), 0) });
         }
 
         await context.db.delete("gatewayUsageDeductions", row._id);

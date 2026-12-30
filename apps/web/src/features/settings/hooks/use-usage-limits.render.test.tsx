@@ -107,6 +107,20 @@ describe("useUsageLimits", () => {
         expect(member.result.current.pending).toBe(false);
     });
 
+    it("shows whole credits, and counts a started one as used", async () => {
+        source.organization = { id: "org-1", name: "Acme" };
+        source.credits.mockResolvedValue({ creditOverride: null, effectiveCredits: 5000, usedCredits: 4300.402 });
+
+        const { result } = start();
+
+        await waitFor(() =>
+            expect(result.current.groups.find(({ id }) => id === "credits")?.rows[0]).toMatchObject({
+                detail: "4,301 of 5,000 used",
+                remaining: "699 of 5,000 left",
+            }),
+        );
+    });
+
     it("asks nothing until it may", () => {
         source.hasAgentQuotas = true;
         source.organization = { id: "org-1", name: "Acme" };

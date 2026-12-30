@@ -28,7 +28,7 @@
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { VIDEO_RESERVATION_SCOPE } from "../auth/billing";
-import { computeGatewayCredits } from "../auth/lib/gateway-credits";
+import { addCredits, computeGatewayCredits } from "../auth/lib/gateway-credits";
 import { chatLogger } from "../lib/logger";
 import type { ExecutionContext, WorkflowEdge, WorkflowNode } from "./core";
 import { isVideoNode, modelIdFor, videoKindOf } from "./video-inputs";
@@ -90,7 +90,11 @@ const beginVideoRun = async (
 
     if (calls.length > 0 && run.orgId) {
         const { creditsLeft } = await context.runQuery(internal.auth.billing.creditsLeftQuery, { orgId: run.orgId, userId });
-        const credits = calls.reduce((sum, cost) => sum + creditsOf(cost), 0);
+        let credits = 0;
+
+        for (const cost of calls) {
+            credits = addCredits(credits, creditsOf(cost));
+        }
 
         if (creditsLeft !== null && credits > creditsLeft) {
             throw new Error(

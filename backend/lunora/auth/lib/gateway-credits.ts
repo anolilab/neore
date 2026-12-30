@@ -22,6 +22,8 @@ const columnMatchesContract: Equal<Doc<"gatewayUsageDeductions">["billingMode"],
 // eslint-disable-next-line sonarjs/void-use -- type-level assertions; `void` only marks the bindings as used.
 void [validatorMatchesContract, columnMatchesContract];
 
+const creditsOfMicrodollars = (microdollars: number): number => Math.round(microdollars) / MICRODOLLARS_PER_CREDIT;
+
 const isValidRate = (rate: unknown): rate is number => typeof rate === "number" && Number.isFinite(rate) && rate >= 0 && rate <= 1;
 
 /**
@@ -33,7 +35,7 @@ const isValidRate = (rate: unknown): rate is number => typeof rate === "number" 
  * - `byok`: the user's own key paid, so only the platform fee, `byokFeeRate` of the cost, is charged;
  * - `custom`: a user's own endpoint, never charged.
  *
- * 1 credit = 1,000 microdollars, rounded up per call.
+ * 1 credit = 1,000 microdollars, so a call can cost a fraction of a credit, exact to a thousandth.
  */
 export const computeGatewayCredits = ({
     billingMode = "platform",
@@ -57,8 +59,15 @@ export const computeGatewayCredits = ({
             console.error(`[billing] Invalid byokFeeRate ${String(byokFeeRate)} in usage report; using ${DEFAULT_BYOK_FEE_RATE}`);
         }
 
-        return Math.ceil((costMicrodollars * rate) / MICRODOLLARS_PER_CREDIT);
+        return creditsOfMicrodollars(costMicrodollars * rate);
     }
 
-    return Math.ceil(costMicrodollars / MICRODOLLARS_PER_CREDIT);
+    return creditsOfMicrodollars(costMicrodollars);
 };
+
+/**
+ * `credits` changed by `change`, exact to a thousandth. Thousandths have no exact binary form, so a balance summed with `+` would drift:
+ * every write to a balance goes through here.
+ */
+export const addCredits = (credits: number | null | undefined, change: number): number =>
+    creditsOfMicrodollars((credits ?? 0) * MICRODOLLARS_PER_CREDIT + change * MICRODOLLARS_PER_CREDIT);
