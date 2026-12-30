@@ -1,7 +1,7 @@
 # AGENT USAGE — AGENT NOTES
 
 What Claude Code and Codex used on a person's own computers, also outside Neore: numbers per day, counted on each computer from the agents' own
-logs (`packages/device-core/src/usage/`) and posted to `POST /hosts/agent-usage` (`http.ts`).
+logs (`packages/device-core/src/token_usage/`) and posted to `POST /hosts/agent-usage` (`http.ts`).
 
 ## CONSENT AND PRIVACY
 

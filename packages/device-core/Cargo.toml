@@ -22,7 +22,7 @@ default = ["keychain"]
 # The paired-device side: envelopes, approvals, the engine and the pairing store (the secret lives in the OS
 # keychain), and the registry installs (`acp_install.rs`, which unpacks archives). `actions`, `fs`, `shell` and
 # `sandbox` build without it, so `neore-host` links no archive code.
-keychain = ["dep:keyring", "dep:flate2", "dep:tar", "dep:zip", "dep:zeroize"]
+keychain = ["dep:keyring", "dep:flate2", "dep:memchr", "dep:tar", "dep:zip", "dep:zeroize"]
 # A headless machine that pairs itself by code and keeps its own device secret (`headless/`). It connects out to the
 # backend, to pair; `mcp-bridge` connects out only to the MCP server it is given.
 headless = ["keychain", "dep:ureq"]
@@ -215,6 +215,8 @@ pretty_assertions = "1"
 
 [dependencies]
 flate2 = { version = "1.1", optional = true }
+# Finds the few lines of an agent's log that hold usage (`token_usage/`). `serde_json` brings it anyway.
+memchr = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

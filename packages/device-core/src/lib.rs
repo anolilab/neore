@@ -125,6 +125,8 @@ pub mod sudo_wire;
 #[doc(hidden)]
 pub mod test_dir;
 pub(crate) mod thread_hardening;
+#[cfg(feature = "keychain")]
+pub mod token_usage;
 #[cfg(all(unix, feature = "keychain"))]
 pub mod touch_id;
 pub mod unseen;
