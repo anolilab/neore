@@ -82,7 +82,7 @@ pub struct Request<'a> {
     /// Processes seen before, taken with everything below them wherever they stand now.
     pub known: &'a [Identity],
     /// Process groups whose members are taken wherever they stand. Only macOS lists the groups of all processes at no extra cost, so it
-    /// alone looks for them.
+    /// alone looks for them. 0 is no group.
     pub groups: &'a [u32],
 }
 
@@ -119,7 +119,7 @@ fn select(list: &[Listed], request: &Request) -> Vec<Listed> {
         .filter(|line| {
             roots.contains(&line.id.pid)
                 || known.contains(&line.id)
-                || request.groups.contains(&line.group)
+                || (line.group != 0 && request.groups.contains(&line.group))
         })
         .copied()
         .collect();
@@ -233,6 +233,22 @@ mod tests {
             )),
             [2, 3]
         );
+    }
+
+    #[test]
+    fn takes_nothing_for_a_group_that_is_none() {
+        let mut lone = line(10, 1, 2);
+
+        lone.group = 0;
+
+        assert!(select(
+            &[lone],
+            &Request {
+                groups: &[0],
+                ..Request::default()
+            }
+        )
+        .is_empty());
     }
 
     #[test]
