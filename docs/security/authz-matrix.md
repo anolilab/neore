@@ -998,7 +998,7 @@ for a schema table that is neither policed nor listed:
 | `tasks_functions.createGoal` | mutation | authMutation + RL | goals | caller-scoped (ctx.user) | ok |
 | `tasks_functions.createTask` | mutation | authMutation + RL | goals, skills, tasks, knowledgeFiles, knowledgeCollections, userSettings | caller-scoped (ctx.user); every file, collection and skill named in `scope` must be readable by the caller; a chat named in `precheck` must be one the caller may read, the check is refused for a coding agent and counts toward the 10 watchers; `timezoneMode: "follow"` reads the caller's own `userSettings.timezone`; a task for an agent on the person's own computer (`computerAgent`), as it was or as it becomes, needs the request's own sign-in to be theirs (`requireMayStart`: no admin acting as them, no extension's grant, no key or agent), and the computer must be one of the caller's where that agent may be started without them | ok |
 | `tasks_functions.deleteGoal` | mutation | authMutation + RL | goals | owner helper | ok |
-| `tasks_functions.deleteTask` | mutation | authMutation + RL | tasks | owner helper; a task for the person's own computer that waited for it starts only for their own sign-in (`mayStart`), else it waits for them | ok |
+| `tasks_functions.deleteTask` | mutation | authMutation + RL | tasks | owner helper; a task for the person's own computer that waited for it starts only for their own sign-in (`releaseTask`), else it waits for them | ok |
 | `tasks_functions.getTaskBoard` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `tasks_functions.getTaskRuns` | query | authQuery | tasks | owner helper | ok |
 | `tasks_functions.listTaskSkillOptions` | query | authQuery | — | skill access | ok |

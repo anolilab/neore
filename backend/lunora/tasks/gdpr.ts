@@ -44,6 +44,7 @@ const withoutCheckState = ({
     checksFirst: _marker,
     computerAgent,
     computerWait: _wait,
+    cycleBegunBy: _begunBy,
     cycleOrigin: _origin,
     precheckGiven: _given,
     precheckLook: _look,

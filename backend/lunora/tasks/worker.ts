@@ -14,7 +14,7 @@ import type { PrecheckConfig } from "../triggers/validators";
 import { refuseUnsendable, resolveComputerAgent } from "./computer-agent";
 import type { TaskRunDestination } from "./logic";
 import type { TaskScope } from "./scope";
-import type { TaskComputerAgent } from "./validators";
+import type { TaskBegunBy, TaskComputerAgent } from "./validators";
 
 type WorkerKind = "chat" | "cloud" | "computer";
 
@@ -88,9 +88,11 @@ export const requireMayStart = async (ctx: StandingCtx, ...tasks: ReadonlyArray<
     }
 };
 
-/** The same as a question, for a task that starts because of what a request did to another one. */
-export const mayStart = async (ctx: StandingCtx, task: Worked): Promise<boolean> =>
-    !WORKERS[workerOf(task)].needsOwnSignIn || (await callerSignInStanding(ctx)) === "own";
+/** Whose doing a request is, for the tasks that start because of it ({@link startsBehind}). */
+export const callerBegins = async (ctx: StandingCtx): Promise<TaskBegunBy> => ((await callerSignInStanding(ctx)) === "own" ? "owner" : "other");
+
+/** Whether a task that waited may start by itself behind what `begunBy` set off. */
+export const startsBehind = (begunBy: TaskBegunBy, task: Worked): boolean => begunBy === "owner" || !WORKERS[workerOf(task)].needsOwnSignIn;
 
 /** What a save says of the worker and of what stands beside it. */
 export interface WorkerInput {

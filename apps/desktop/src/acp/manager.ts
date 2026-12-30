@@ -51,6 +51,7 @@ import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { QuestionGate } from "./question";
+import type { QuietRun } from "./quiet-runs";
 import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints, SessionOptions } from "./session";
@@ -218,6 +219,8 @@ export interface ManagerOptions {
     checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
     /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
     connectedServers?: ConnectedServers;
+    /** Ends the agent of a run that was quiet for longest (`QuietRuns.makeRoom`): called where {@link ManagerOptions.freePlaces} freed none. */
+    endQuietRun?: (isFull: () => boolean) => Promise<void>;
     /** Counts what a prompt took, or that nobody can say, for an agent that names no cost (`cost-estimate.ts`). */
     estimateCost?: (source: EstimateSource, turns: TurnTokens[] | undefined) => Promise<number | undefined>;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
@@ -233,6 +236,7 @@ export interface ManagerOptions {
     gate?: PermissionGate;
     /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
     gateway?: GatewayTokens;
+
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
 
@@ -593,6 +597,10 @@ export class AcpManager {
 
         if (this.isFull()) {
             await this.options.freePlaces?.();
+        }
+
+        if (this.isFull()) {
+            await this.options.endQuietRun?.(() => this.isFull());
         }
 
         this.refuseStart(agentKey);
@@ -1089,6 +1097,27 @@ export class AcpManager {
         await session.rest();
 
         return true;
+    }
+
+    /** The agents of runs nobody was there for that have nothing to do (`AgentSession.quietRunSince`), and are given nothing. */
+    public quietRuns(): QuietRun[] {
+        return Array.from(this.sessions.values(), (session) => session).flatMap((session) => {
+            const since = this.sendReservations.has(session.id) ? undefined : session.quietRunSince();
+
+            return since === undefined ? [] : [{ pids: session.processTrees().pids, sessionId: session.id, since }];
+        });
+    }
+
+    /** Ends one of them and keeps its chat, unless it was heard of since. Whether it did. */
+    public async restQuiet({ sessionId, since }: QuietRun): Promise<boolean> {
+        const isStillQuiet = this.quietRuns().some((run) => run.sessionId === sessionId && run.since === since);
+
+        return isStillQuiet && (await this.rest(sessionId));
+    }
+
+    /** Where the processes of a live session start; none for one that is over. */
+    public pidsOf(sessionId: string): number[] {
+        return this.sessions.get(sessionId)?.processTrees().pids ?? [];
     }
 
     /** Closes a session whose chat is gone, unless a prompt typed here is running or on its way: it is asked about again. */

@@ -6,7 +6,7 @@
  *
  * Only a timeout is taken up: a stop, a revoke, the host's own end or a newer turn in the thread is final, and so is a turn whose
  * reaping reached somebody else (a worker run told it failed, a pull request guide marked failed), the computer having been told to
- * stop it, a chat locked since, and one older than the turn cap.
+ * stop it, a chat locked since, one older than the turn cap, and a run whose task did something else since.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -17,7 +17,7 @@ import { patchRow } from "../../lib/patch";
 import { noteShardDue } from "../../lib/shard-housekeeping";
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "./constants";
 import { newestHostStream } from "./host-streams";
-import { reopenRun } from "./run-origin";
+import { mayReopenRun, reopenRun } from "./run-origin";
 import { takeBackReaperCancel } from "./withdraw";
 
 type Stream = Doc<"persistentStreams">;
@@ -52,6 +52,11 @@ export const reviveTimedOutStream = async (ctx: MutationCtx, args: { now: number
     }
 
     if (await wasReportedElsewhere(ctx, stream)) {
+        return undefined;
+    }
+
+    // Its task runs again, or is gone: the turn stays given up, which its computer hears as the answer to this post, and stops the agent.
+    if (!(await mayReopenRun(ctx, stream))) {
         return undefined;
     }
 

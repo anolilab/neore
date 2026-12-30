@@ -45,7 +45,9 @@ const { hostPermissionPushNames } = await import("../notifications/phone-content
 const tasks = await import("./functions");
 const { insertTask } = tasks;
 const { OWN_SIGN_IN_ONLY } = await import("./worker");
-const { startComputerRound } = await import("./computer-start");
+const { refuseComputerRound, startComputerRound } = await import("./computer-start");
+const { HOST_START_CODES, startCodeOf } = await import("../acp/lib/start");
+const { setEverythingPaused } = await import("../chat/pause-scope");
 const { collectTasksForExport } = await import("./gdpr");
 const { checkDueTasks, claimRound, completeRound } = await import("./internal");
 const { taskRevision } = await import("./revision");
@@ -91,25 +93,45 @@ const board = async (taskId: string): Promise<Row> => {
 const history = async (taskId: string): Promise<Row[]> => (await own().query(tasks.getTaskRuns as never, { taskId } as never)) as Row[];
 const notices = async (): Promise<Row[]> => await rows("notifications", { userId: state.ownerId });
 
-/** One look of the runner at the queued round, as the jobs queue delivers it: the claim, and the start behind it. */
+/** One look of the runner at the queued round, as the jobs queue delivers it (`execute.ts#runTaskRound`): the claim, the start, and what a refused start leaves. */
 const deliver = async (taskId: string, origin = "schedule"): Promise<void> => {
     const { activeCycle: cycle } = await taskOf(taskId);
     const claim = (await internally(claimRound, { cycle, origin, round: 0, taskId })) as Row | null;
 
-    if (claim !== null) {
-        expect(claim.onComputer).toBe(true);
-        await internally(startComputerRound, { runId: claim.runId });
+    if (claim === null) {
+        return;
+    }
+
+    expect(claim).toEqual({ onComputer: true });
+
+    try {
+        await internally(startComputerRound, { cycle, origin, taskId });
+    } catch (error) {
+        await internally(refuseComputerRound, { code: startCodeOf(error), cycle, error: (error as Error).message, origin, taskId });
     }
 };
 const runNow = async (taskId: string): Promise<unknown> => await own().mutation(tasks.runTask as never, { taskId } as never);
-/** Asked to run now, and claimed: nothing has gone to the computer yet. */
-const claimed = async (taskId: string): Promise<string> => {
-    await runNow(taskId);
+/** The computer took every call that waited for it. */
+const callsTaken = async (): Promise<void> =>
+    await run(async (ctx) => {
+        const { page } = await ctx.db.deviceCalls.findMany({ where: { status: "pending" } });
 
-    const { activeCycle: cycle } = await taskOf(taskId);
-    const claim = (await internally(claimRound, { cycle, origin: "manual", round: 0, taskId })) as Row;
+        for (const { _id } of page) {
+            await ctx.db.patch("deviceCalls", _id, { status: "completed" });
+        }
+    });
+/** The turn and the chat of the one run a task has at work. */
+const atWork = async (taskId: string): Promise<Row> => {
+    const [round] = await rows("taskRuns", { status: "running", taskId });
 
-    return claim.runId as string;
+    return { streamId: round!.computer.streamId, threadId: round!.threadId };
+};
+const pauses = async (): Promise<unknown> => await own().mutation(setEverythingPaused as never, { paused: true } as never);
+/** The pause of everything ends, and what it held goes on (`chat/pause-release.ts`). */
+const endsPause = async (): Promise<void> => {
+    const [{ pausedAllAt }] = (await rows("aiUserPreferences", { userId: state.ownerId })) as [Row];
+
+    await expect(own().mutation(setEverythingPaused as never, { paused: false, since: pausedAllAt } as never)).resolves.toEqual({ applied: true });
 };
 /** The slot of a task that repeats came. */
 const comesDue = async (taskId: string): Promise<void> => {
@@ -312,11 +334,20 @@ describe("a run that goes to its computer", () => {
         await expect(board(taskId)).resolves.toMatchObject({ computerRun: { state: "running", threadId: ids.threadId }, lastRunThreadId: ids.threadId });
     });
 
+    it("takes away what was said of a run of ours that did not go where the task sent it", async () => {
+        const taskId = await create();
+
+        await patch("tasks", taskId, { lastRunNotice: { at: 1, reason: "thread_busy" } });
+        await runNow(taskId);
+        await deliver(taskId, "manual");
+        await expect(board(taskId)).resolves.toMatchObject({ lastRunNotice: null });
+    });
+
     it("goes once, though the job is delivered twice", async () => {
         const { round, taskId } = await started();
 
         await deliver(taskId, "manual");
-        await internally(startComputerRound, { runId: round._id });
+        await internally(startComputerRound, { cycle: round.cycle, origin: "manual", taskId });
         await expect(rows("threads")).resolves.toHaveLength(1);
     });
 
@@ -341,39 +372,129 @@ describe("a run that goes to its computer", () => {
         await expect(sourceOf("dependency")).resolves.toBe("dependency");
     });
 
-    it("goes nowhere when the task is cancelled between the claim and the start, and its row says so", async () => {
+    it("goes nowhere when the task is cancelled before it is sent", async () => {
         const taskId = await create();
-        const runId = await claimed(taskId);
+
+        await runNow(taskId);
+
+        const { activeCycle: cycle } = await taskOf(taskId);
 
         await own().mutation(tasks.cancelTask as never, { taskId } as never);
-        await internally(startComputerRound, { runId });
+        await internally(startComputerRound, { cycle, origin: "manual", taskId });
 
         await expect(rows("threads")).resolves.toHaveLength(0);
-        await expect(history(taskId)).resolves.toMatchObject([{ completedAt: expect.any(Number), status: "cancelled" }]);
+        await expect(rows("taskRuns")).resolves.toHaveLength(0);
         await expect(taskOf(taskId)).resolves.toMatchObject({ status: "todo" });
     });
 
-    it("goes with the next delivery when the one that claimed it died before the start", async () => {
+    it("shares a computer with four more at the same minute: three run, two wait and run after, and each is charged once it runs", async () => {
+        const all = await Promise.all(["A", "B", "C", "D", "E"].map(async (title) => await create({ cronExpression: "0 9 * * *", title })));
+        /** A minute later: the computer took what waited for it, and is still there. */
+        const later = async (): Promise<string[]> => {
+            await callsTaken();
+            vi.setSystemTime(Date.now() + MINUTE);
+            await patch("devices", state.deviceId, { lastSeenAt: Date.now() });
+
+            return await look();
+        };
+        const look = async (): Promise<string[]> => {
+            const queued = await rows("tasks", { status: "queued" });
+
+            for (const { _id } of queued) {
+                await deliver(_id as string);
+            }
+
+            const now = await rows("tasks");
+
+            return all.map((taskId) => now.find(({ _id }) => _id === taskId)?.status as string);
+        };
+
+        for (const taskId of all) {
+            await comesDue(taskId);
+        }
+
+        // One start fills what the computer may have waiting, until it took it.
+        await expect(look()).resolves.toEqual(["running", "queued", "queued", "queued", "queued"]);
+
+        for (const isAtWork of [2, 3, 3]) {
+            const now = await later();
+
+            expect(now.filter((status) => status === "running")).toHaveLength(isAtWork);
+        }
+
+        await expect(rows("taskRuns")).resolves.toHaveLength(3);
+        await expect(board(all[4]!)).resolves.toMatchObject({ attemptCount: 0, computerRun: { reason: "computer_busy", state: "waiting_for_computer" } });
+        await ends(await atWork(all[0]!), {});
+        await ends(await atWork(all[1]!), {});
+        await later();
+        await expect(later()).resolves.toEqual(["done", "done", "running", "running", "running"]);
+        await expect(rows("taskRuns", { status: "skipped" })).resolves.toHaveLength(0);
+        await expect(rows("taskRuns")).resolves.toHaveLength(5);
+        await expect(notices()).resolves.toHaveLength(2);
+    });
+
+    it.each([
+        ["busy", "computer_busy"],
+        ["offline", "computer_offline"],
+        ["rate_limited", "computer_busy"],
+    ] as const)("waits when the start itself says no more than not now (%s), and costs nothing", async (refusal, reason) => {
         const taskId = await create();
 
-        await claimed(taskId);
-        await deliver(taskId, "manual");
+        await runNow(taskId);
 
-        await expect(rows("threads")).resolves.toHaveLength(1);
-        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { state: "running" } });
-        await expect(rows("taskRuns", { taskId })).resolves.toHaveLength(1);
+        const { activeCycle: cycle } = await taskOf(taskId);
+
+        await internally(refuseComputerRound, { code: HOST_START_CODES[refusal], cycle, error: "Not now.", origin: "manual", taskId });
+        await expect(board(taskId)).resolves.toMatchObject({ attemptCount: 0, computerRun: { reason, state: "waiting_for_computer" }, status: "queued" });
+        await expect(rows("taskRuns")).resolves.toHaveLength(0);
     });
 
     it("ends as failed with the words of a start that is refused, and leaves no chat", async () => {
         const taskId = await create();
-        const runId = await claimed(taskId);
 
-        // Between the look and the start.
-        await reportOn({ acpOffers: [] });
-        await expect(internally(startComputerRound, { runId })).rejects.toThrow("not approved");
+        // Within what a save takes, and longer than one message to an agent may be.
+        await patch("tasks", taskId, { title: "x".repeat(120_000) });
+        await runNow(taskId);
+        await deliver(taskId, "manual");
+
         await expect(rows("threads")).resolves.toHaveLength(0);
-        await internally(completeRound, { outcome: { error: "It is not approved.", kind: "error" }, runId });
-        await expect(taskOf(taskId)).resolves.toMatchObject({ lastError: "It is not approved.", status: "failed" });
+        await expect(taskOf(taskId)).resolves.toMatchObject({ attemptCount: 0, lastError: expect.stringContaining("too long"), status: "failed" });
+        await expect(history(taskId)).resolves.toMatchObject([
+            { computer: { deviceName: "Laptop" }, error: expect.stringContaining("too long"), status: "error" },
+        ]);
+    });
+
+    it("stays as it is when the answer to its start is lost, or its end is told as our own runs' is", async () => {
+        const { round, taskId } = await started();
+        const { activeCycle: cycle } = await taskOf(taskId);
+
+        await internally(refuseComputerRound, { cycle, error: "The connection was lost.", origin: "manual", taskId });
+        await internally(completeRound, { outcome: { error: "The connection was lost.", kind: "error" }, runId: round._id });
+
+        await expect(taskOf(taskId)).resolves.toMatchObject({ status: "running" });
+        await expect(rows("taskRuns", { taskId })).resolves.toMatchObject([{ status: "running" }]);
+    });
+
+    it("is held by a pause at every delivery, also one that comes again, and goes when the pause ends", async () => {
+        const taskId = await create();
+
+        await runNow(taskId);
+
+        const { activeCycle: cycle } = await taskOf(taskId);
+
+        // The claim was answered, and the start did not come through before the pause.
+        await internally(claimRound, { cycle, origin: "manual", round: 0, taskId });
+        await pauses();
+        await internally(startComputerRound, { cycle, origin: "manual", taskId });
+        await deliver(taskId, "manual");
+        await expect(rows("threads")).resolves.toHaveLength(0);
+        await expect(taskOf(taskId)).resolves.toMatchObject({ status: "queued" });
+
+        jobsQueueMessages.length = 0;
+        await endsPause();
+        expect(jobsQueueMessages.filter(({ body }) => JSON.stringify(body).includes("runTaskRound"))).toHaveLength(1);
+        await deliver(taskId, "manual");
+        await expect(taskOf(taskId)).resolves.toMatchObject({ status: "running" });
     });
 
     it("is not handed out any more once its switch went off, or its round is over", async () => {
@@ -489,6 +610,79 @@ describe("how a run ends", () => {
         await patch("tasks", next, { status: "blocked" });
         await ends(ids, {});
         await expect(taskOf(next)).resolves.toMatchObject({ status: "queued" });
+    });
+
+    describe("and tasks wait for one another", () => {
+        /** A task of ours and one for the computer behind it. */
+        const chain = async (): Promise<{ first: string; next: string }> => {
+            const first = await create({ computerAgent: undefined, cronExpression: "0 9 * * *" });
+            const next = await create({ dependsOn: [first] });
+
+            await patch("tasks", next, { status: "blocked" });
+
+            return { first, next };
+        };
+        /** Our own run of a task passes its check. */
+        const passes = async (taskId: string): Promise<void> => {
+            const { activeCycle: cycle, userId } = await taskOf(taskId);
+            const runId = await run(
+                async (ctx) => await ctx.db.insert("taskRuns", { cycle, origin: "manual", round: 0, startedAt: Date.now(), status: "running", taskId, userId }),
+            );
+
+            await patch("tasks", taskId, { status: "running" });
+            await internally(completeRound, { outcome: { finalAnswer: "Done.", kind: "verified", verdict: { pass: true, reasons: [] } }, runId });
+        };
+        const runBy = async (taskId: string, by: "extension" | "impersonating" | "own"): Promise<void> => {
+            const caller = by === "own" ? own() : await signedInNotOwn(state.harness, state.ownerId, by);
+
+            await caller.mutation(tasks.runTask as never, { taskId } as never);
+        };
+
+        it.each<[string, (taskId: string) => Promise<void>, string]>([
+            ["the schedule", comesDue, "queued"],
+            ["the person", async (taskId) => await runBy(taskId, "own"), "queued"],
+            ["their extension", async (taskId) => await runBy(taskId, "extension"), "todo"],
+            ["an admin acting as them", async (taskId) => await runBy(taskId, "impersonating"), "todo"],
+        ])("the one on the computer, begun by %s", async (_who, begins, status) => {
+            const { first, next } = await chain();
+
+            await begins(first);
+            await passes(first);
+
+            await expect(taskOf(first)).resolves.toMatchObject({ status: "done" });
+            await expect(taskOf(next)).resolves.toMatchObject({ status });
+
+            const told = await notices();
+
+            expect(told.some(({ body }) => (body as string | undefined)?.includes("Start it yourself") === true)).toBe(status === "todo");
+        });
+
+        it("keeps who began it over one of ours in between", async () => {
+            const { first, next } = await chain();
+            const last = await create({ dependsOn: [next] });
+
+            await patch("tasks", next, { computerAgent: null });
+            await patch("tasks", last, { status: "blocked" });
+            await runBy(first, "extension");
+            await passes(first);
+            await expect(taskOf(next)).resolves.toMatchObject({ status: "queued" });
+            await passes(next);
+            await expect(taskOf(last)).resolves.toMatchObject({ status: "todo" });
+        });
+
+        it.each([
+            ["own", "queued"],
+            ["extension", "todo"],
+        ] as const)("asks the same at the end of a pause (%s)", async (by, status) => {
+            const { first, next } = await chain();
+
+            await runBy(first, by);
+            await pauses();
+            await passes(first);
+            await expect(taskOf(next)).resolves.toMatchObject({ status: "blocked" });
+            await endsPause();
+            await expect(taskOf(next)).resolves.toMatchObject({ status });
+        });
     });
 
     describe("and a task for the computer waited for one that another sign-in put out of the way", () => {
@@ -680,6 +874,33 @@ describe("how a run ends", () => {
         expect(told.map(({ outcome }) => outcome as string)).toEqual(["failure", "success"]);
     });
 
+    it.each<[string, (taskId: string) => Promise<unknown>]>([
+        ["runs again", async (taskId) => await runNow(taskId)],
+        ["is gone", async (taskId) => await own().mutation(tasks.deleteTask as never, { taskId } as never)],
+    ])("stays given up when its computer comes back and its task %s, and the computer hears that it is over", async (_what, moves) => {
+        const { ids, taskId } = await started();
+        const session = await newestSession(ids.threadId as string);
+
+        await post(ids, [{ kind: "turn_start", text: "x" }]);
+        await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
+        await moves(taskId);
+
+        const [stream] = await rows("persistentStreams", { _id: ids.streamId });
+        const answer = await internally(applyHostEvents, {
+            deviceId: state.deviceId,
+            events: [{ kind: "text", text: "Back." }],
+            firstSeq: 1,
+            sessionId: session.hostSessionId,
+            threadId: ids.threadId,
+            turnId: stream!.hostTurnId,
+        } as never);
+
+        expect(answer).toMatchObject({ ended: true });
+        await expect(rows("persistentStreams", { _id: ids.streamId })).resolves.toMatchObject([{ hostEndReason: "timeout", status: "timeout" }]);
+        // The stop that was sent when it was given up is not taken back.
+        await expect(callsOf("acp_cancel")).resolves.toMatchObject([{ status: "pending" }]);
+    });
+
     it("corrects what was told after each time its computer slept", async () => {
         const { ids } = await started();
         const sleeps = async (): Promise<void> => {
@@ -827,6 +1048,30 @@ describe("a slot the computer cannot use", () => {
         await expect(history(taskId)).resolves.toMatchObject([{ status: "skipped" }, { status: "finished" }, { status: "skipped" }]);
     });
 
+    it("is told of each time for a run the person asks for, in a row of its own that the schedule's go on over", async () => {
+        const taskId = await create({ cronExpression: "0 * * * *" });
+        const slot = async (): Promise<void> => {
+            await comesDue(taskId);
+            await deliver(taskId);
+            vi.setSystemTime(Date.now() + HOUR);
+        };
+
+        await reportOn({}, 0);
+        await slot();
+
+        for (const nth of [2, 3]) {
+            await runNow(taskId);
+            await deliver(taskId, "manual");
+            vi.setSystemTime(Date.now() + MINUTE);
+            await expect(notices()).resolves.toHaveLength(nth);
+        }
+
+        await patch("tasks", taskId, { status: "todo" });
+        await slot();
+        await expect(notices()).resolves.toHaveLength(3);
+        await expect(history(taskId)).resolves.toMatchObject([{ skipped: { count: 1 } }, { skipped: { count: 1 } }, { skipped: { count: 2 } }]);
+    });
+
     it("pauses the schedule at the third in a row for a switch that is off, and at once for a computer that is gone", async () => {
         const taskId = await create(DAILY);
 
@@ -867,14 +1112,7 @@ describe("a slot the computer cannot use", () => {
         const { round } = await started();
 
         for (const isLast of [false, false, true]) {
-            // Each call was taken by the computer.
-            await run(async (ctx) => {
-                const { page } = await ctx.db.deviceCalls.findMany({ where: { status: "pending" } });
-
-                for (const { _id } of page) {
-                    await ctx.db.patch("deviceCalls", _id, { status: "completed" });
-                }
-            });
+            await callsTaken();
 
             if (!isLast) {
                 await started();

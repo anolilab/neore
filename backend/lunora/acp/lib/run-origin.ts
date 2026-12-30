@@ -29,9 +29,11 @@ export type RunEnd = {
 );
 
 interface RunOwner {
+    /** Whether the run can still go on once it was told as over: nothing else came of it since. */
+    mayReopen: (ctx: MutationCtx, stream: Stream) => Promise<boolean>;
     /** Where the run `id` names is to go, or null when it is over or was called off. */
     placeOf: (ctx: Pick<QueryCtx, "db">, userId: string, id: string) => Promise<AgentPlace | null>;
-    /** A turn that was given up because its computer was silent goes on (`revive.ts`). */
+    /** A turn that was given up because its computer was silent goes on (`revive.ts`). Only after {@link RunOwner.mayReopen}. */
     reopen: (ctx: MutationCtx, stream: Stream) => Promise<void>;
     settle: (ctx: MutationCtx, stream: Stream, end: RunEnd) => Promise<void>;
 }
@@ -59,6 +61,13 @@ export const settleRun = async (ctx: MutationCtx, stream: Stream, end: RunEnd): 
     const owner = await ownerOf(stream.hostOrigin);
 
     await owner?.settle(ctx, stream, end);
+};
+
+/** Whether a turn that was given up may go on, as far as the run it was is concerned. One that is no run's always may. */
+export const mayReopenRun = async (ctx: MutationCtx, stream: Stream): Promise<boolean> => {
+    const owner = await ownerOf(stream.hostOrigin);
+
+    return owner === undefined || (await owner.mayReopen(ctx, stream));
 };
 
 export const reopenRun = async (ctx: MutationCtx, stream: Stream): Promise<void> => {

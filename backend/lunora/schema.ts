@@ -121,6 +121,7 @@ import {
     vTaskComputerAgent,
     vTaskComputerWait,
     vTaskRunComputer,
+    vTaskBegunBy,
     vTaskRunOrigin,
     vTaskSkippedRow,
     vTaskRunStatus,
@@ -5208,6 +5209,9 @@ export const schema = defineSchema({
         createdBy: v.optional(v.literal("agent")),
         // Recurrence, in the trigger schedule format (5-field cron), read in `timezone`.
         cronExpression: v.optional(v.string()),
+        // Who began the chain the current cycle belongs to, or the last one, or whoever approved its result. A task on a computer that waits for this one starts by itself
+        // only behind `owner`.
+        cycleBegunBy: v.optional(vTaskBegunBy),
         // What asked for the current cycle, or the last one: a round that waited out a pause goes on as what it was.
         cycleOrigin: v.optional(vTaskRunOrigin),
         // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run

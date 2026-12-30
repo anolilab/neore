@@ -45,13 +45,14 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
-import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunEvent } from "../acp/origin-prompts";
+import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunEvent, RunRules } from "../acp/origin-prompts";
 import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
+import { QuietRuns } from "../acp/quiet-runs";
 import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
@@ -59,6 +60,7 @@ import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import { KeptChats, retireWorktree } from "../acp/retire";
+import { RunPrograms } from "../acp/run-programs";
 import { RunRulesOfCore } from "../acp/run-rules";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
@@ -1049,6 +1051,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
             connectedServers: connectedServers(core),
+            endQuietRun: async (isFull) => await quietRuns.makeRoom(isFull),
             freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
@@ -1139,6 +1142,31 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         console.error(`[neore-desktop] ${message}`);
     });
 
+    /** The programs of agents that work on a run nobody is there for, by their session. */
+    const runPrograms = new RunPrograms(programs?.table);
+
+    /** The person's rules for a run, and what runs of its agent before it begins. */
+    const runRulesOf = (sessionId: string, origin: OriginCall): RunRules | undefined => {
+        const rules = runRules.of(sessionId, origin);
+
+        return (
+            rules && {
+                ...rules,
+                prepare: async (folder) => {
+                    await rules.prepare(folder);
+                    await runPrograms.note(sessionId, state.acp?.pidsOf(sessionId) ?? []);
+                },
+            }
+        );
+    };
+
+    const quietRuns = new QuietRuns({
+        log: (message) => console.error(message),
+        programs: runPrograms,
+        rest: async (run) => (await state.acp?.restQuiet(run)) === true,
+        runs: () => state.acp?.quietRuns() ?? [],
+    });
+
     /** Such a prompt as its session judges it once more, right before the agent gets it. */
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
@@ -1153,7 +1181,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             name: origin.name,
             project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
             refusal: (place) => originRefusalNow(origin, place),
-            rules: runRules.of(sessionId, origin),
+            rules: runRulesOf(sessionId, origin),
             ...origin.source !== undefined && { source: origin.source },
         };
     };
@@ -2222,6 +2250,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // Before the worktrees: it only lists what is there, and works through it by itself.
         requireCheckpoints().start();
+        quietRuns.start();
 
         try {
             requireSweep().start();

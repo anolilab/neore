@@ -88,23 +88,30 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
     }
 };
 
-/**
- * A turn that was given up because its computer was silent goes on, and its round with it, unless the task has done something else since. The row of a round that stays
- * ended keeps what was told.
- */
-const reopen = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
+/** The round of a turn that was given up because its computer was silent, with its task, while the task has done nothing else since. */
+const roundToReopen = async (ctx: MutationCtx, stream: Stream): Promise<{ round: Round; task: Doc<"tasks"> } | undefined> => {
     const round = await roundOfTurn(ctx, stream);
     const task = round?.status === "error" ? await ctx.db.get("tasks", round.taskId) : null;
 
-    if (
-        round === null ||
-        task?.status !== "failed" ||
-        task.activeCycle !== undefined ||
-        task.lastRunThreadId !== round.threadId ||
-        task.updatedAt !== round.completedAt
-    ) {
+    return round !== null &&
+        task?.status === "failed" &&
+        task.activeCycle === undefined &&
+        task.lastRunThreadId === round.threadId &&
+        task.updatedAt === round.completedAt
+        ? { round, task }
+        : undefined;
+};
+
+const mayReopen = async (ctx: MutationCtx, stream: Stream): Promise<boolean> => (await roundToReopen(ctx, stream)) !== undefined;
+
+const reopen = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
+    const found = await roundToReopen(ctx, stream);
+
+    if (found === undefined) {
         return;
     }
+
+    const { round, task } = found;
 
     await patchRow(ctx.db, "taskRuns", round, { completedAt: undefined, error: undefined, finalAnswer: undefined, status: "running" });
     await patchById(ctx.db, "tasks", task._id, {
@@ -117,4 +124,4 @@ const reopen = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
 };
 
 /** What the run layer asks of a round (`acp/lib/run-origin.ts`). */
-export const roundOwner = { placeOf, reopen, settle };
+export const roundOwner = { mayReopen, placeOf, reopen, settle };

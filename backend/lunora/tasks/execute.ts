@@ -20,6 +20,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
+import { startCodeOf } from "../acp/lib/start";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
@@ -378,13 +379,16 @@ export const runTaskRound = internalAction
         }
 
         if ("onComputer" in claim) {
+            const asked = { cycle: args.cycle, origin: args.origin, taskId: args.taskId };
+
             try {
-                await ctx.runMutation(internal.tasks.computer_start.startComputerRound, { runId: claim.runId });
+                await ctx.runMutation(internal.tasks.computer_start.startComputerRound, asked);
             } catch (error) {
                 console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} did not reach its computer:`, error);
-                await ctx.runMutation(internal.tasks.internal.completeRound, {
-                    outcome: { error: error instanceof LunoraError ? error.message : taskErrorMessage(error, undefined), kind: "error" },
-                    runId: claim.runId,
+                await ctx.runMutation(internal.tasks.computer_start.refuseComputerRound, {
+                    ...asked,
+                    code: startCodeOf(error),
+                    error: error instanceof LunoraError ? error.message : taskErrorMessage(error, undefined),
                 });
             }
 

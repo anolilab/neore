@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -911,6 +911,7 @@ describe("on real repositories", () => {
             deviceId: () => "dev1",
             endpoint: ENDPOINT,
             fetch: backend.fetcher,
+            holdsNothingElse: async () => true,
             inUse: () => false,
             keeps: keepsOf(),
             locks: new WorktreeLocks(),
@@ -962,6 +963,29 @@ describe("on real repositories", () => {
         expect(sweep.view().kept).toHaveLength(1);
         expect(sweep.view().kept[0]?.message).toContain("unsaved work");
         expect(backend.reports().map((call) => call.body.outcomes)).toEqual([[{ id: "0a1b2c3d", state: "kept" }]]);
+    });
+
+    it.each<[string, (worktree: string) => Promise<void>, boolean]>([
+        ["goes when an app that stopped left its folder under the other name", async (worktree) => await rename(worktree, `${worktree}.undo`), false],
+        [
+            "stays when that folder holds something",
+            async (worktree) => {
+                await writeFile(path.join(worktree, "report.txt"), "found it\n");
+                await rename(worktree, `${worktree}.undo`);
+            },
+            true,
+        ],
+        ["frees its place when the person deleted its folder by hand", async (worktree) => await rm(worktree, { recursive: true }), false],
+    ])("of a run nobody was there for %s", async (_name, leave, stays) => {
+        const { core, sweep, worktree } = await fixture();
+
+        Object.assign(core.registry[0] ?? {}, { unattended: { aliveAt: NOW - 2 * DAY, beganAt: Date.now() + DAY } });
+        await leave(worktree);
+        await sweep.run({ asOf: NOW });
+
+        expect(core.registry).toHaveLength(stays ? 1 : 0);
+        expect(existsSync(worktree)).toBe(stays);
+        expect(existsSync(`${worktree}.undo`)).toBe(false);
     });
 
     it("commits the unsaved work to the branch and removes the folder; the commit is on the branch afterwards", async () => {
@@ -1143,6 +1167,16 @@ describe("the worktrees of runs nobody was there for", () => {
         await sweep.run();
 
         expect(remove).toHaveBeenCalledOnce();
+    });
+
+    it("free their place when the person deleted the folder by hand", async () => {
+        const remove = vi.fn().mockResolvedValue({ status: "missing" });
+        const { backend, core, sweep } = rig([RUN], LIVE, { ...nothing(), hasNoCommitOfItsOwn: vi.fn().mockRejectedValue(new Error("no")), inspect: inspecting({ status: "missing" }), remove });
+
+        await sweep.run();
+
+        expect(core.registry).toHaveLength(0);
+        expect(backend.reports().at(0)?.body.outcomes).toEqual([expect.objectContaining({ id: "0a1b2c3d", state: "removed" })]);
     });
 
     it("stay while an agent of the chat is there, and it is not looked into for them", async () => {

@@ -69,12 +69,12 @@ import type { PrecheckConfig } from "../triggers/validators";
 import { vPrecheck, vPrecheckInput } from "../triggers/validators";
 import { committedCheck, editedCheck, RELEASED_CHECK } from "./check-state";
 import { computerRunOf, stopComputerRound } from "./computer-rounds";
-import { holdForPerson, loadUserTasks, promoteDependents, queueCycle, startTask, statusMap } from "./cycle";
+import { loadUserTasks, promoteDependents, releaseTask, startTask, statusMap } from "./cycle";
 import { normalizeTaskScope } from "./scope";
 import { requireTaskAccount } from "./account";
 import { nextWait } from "./round-end";
 import type { WorkerInput } from "./worker";
-import { mayStart, OWN_SIGN_IN_ONLY, requireMayStart, resolveWorker, WORKERS, workerOf } from "./worker";
+import { callerBegins, OWN_SIGN_IN_ONLY, requireMayStart, resolveWorker, WORKERS, workerOf } from "./worker";
 import {
     vGoalStatus,
     vTaskComputerAgent,
@@ -1036,7 +1036,7 @@ export const updateTask = authMutation
 
         // Dropping the dependency it was waiting on lets a blocked task go.
         if (task.status === "blocked" && areDependenciesDone(definition.dependsOn, statusMap(tasks))) {
-            await queueCycle(ctx, task, "dependency", now);
+            await releaseTask(ctx, task, await callerBegins(ctx), now);
         }
 
         ctx.log.event("tasks.update_task", { recurring: definition.recurring, taskId: args.taskId });
@@ -1093,7 +1093,7 @@ export const deleteTask = authMutation
             await noteShardDue(ctx, firstStuckCheckAt(now), other.userId);
 
             if (patch.dependsOn && other.status === "blocked" && areDependenciesDone(patch.dependsOn, statusById)) {
-                await ((await mayStart(ctx, other)) ? queueCycle(ctx, other, "dependency", now) : holdForPerson(ctx, other, now));
+                await releaseTask(ctx, other, await callerBegins(ctx), now);
             }
         }
 
@@ -1130,7 +1130,7 @@ export const runTask = authMutation
 
         await assertNotPaused(ctx, { userId });
 
-        const landed = await startTask(ctx, task, "manual", statusMap(await loadUserTasks(ctx, userId)), now);
+        const landed = await startTask(ctx, task, { begunBy: await callerBegins(ctx), origin: "manual" }, statusMap(await loadUserTasks(ctx, userId)), now);
 
         if (!landed) {
             throw new LunoraError("CONFLICT", "This task cannot be started right now");
@@ -1245,12 +1245,14 @@ export const reviewTask = authMutation
                 ...committedCheck(task, now),
                 // The person's decision ends the run they were asked about, so the wait counts from it.
                 ...(await nextWait(ctx, task, now)),
+                // The approval is what lets the tasks behind it go, whoever began the run.
+                cycleBegunBy: await callerBegins(ctx),
                 lastError: undefined,
                 reviewNote: undefined,
                 status: "done",
                 updatedAt: now,
             });
-            await promoteDependents(ctx, { ...task, status: "done" }, now, async (dependent) => await mayStart(ctx, dependent));
+            await promoteDependents(ctx, task, now);
 
             ctx.log.event("tasks.review_task", { decision: args.decision, taskId: task._id });
 
@@ -1286,7 +1288,7 @@ export const reviewTask = authMutation
 
         await assertNotPaused(ctx, { userId });
 
-        const landed = await startTask(ctx, task, "retry", statusMap(await loadUserTasks(ctx, userId)), now);
+        const landed = await startTask(ctx, task, { begunBy: await callerBegins(ctx), origin: "retry" }, statusMap(await loadUserTasks(ctx, userId)), now);
 
         await restartDependentsClock(ctx, task, now);
 

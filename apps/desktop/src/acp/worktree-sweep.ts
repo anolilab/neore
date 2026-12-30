@@ -508,12 +508,20 @@ export class WorktreeSweep {
     /** Whether nothing would be lost, or missed, without this worktree of a run. Fails closed. */
     private async isEmpty(worktree: AcpWorktree, folderPath: string, now: number): Promise<boolean> {
         const { containerDev, containerIno, createdAt, id, path, unattended } = worktree;
-        const inspection = await (this.options.inspect ?? inspectWorktree)({
-            container: { dev: containerDev, ino: containerIno },
-            folderPath,
-            id,
-            since: unattended?.beganAt ?? createdAt,
-        });
+        const request = { container: { dev: containerDev, ino: containerIno }, folderPath, id };
+
+        try {
+            await bringBack(request);
+        } catch {
+            return false;
+        }
+
+        const inspection = await (this.options.inspect ?? inspectWorktree)({ ...request, since: unattended?.beganAt ?? createdAt });
+
+        // The person deleted the folder by hand: what is left is the place it takes.
+        if (inspection.status === "missing") {
+            return true;
+        }
 
         if (unattended === undefined || inspection.status !== "clean" || (inspection.hasNewer === true && now - unattended.aliveAt < RUN_REPORT_MS)) {
             return false;

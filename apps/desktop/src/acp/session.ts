@@ -726,6 +726,12 @@ export class AgentSession {
 
     private readonly turns: Turn[] = [];
 
+    /** Who sent this session its messages. Unset until the first. */
+    private writtenBy: "run" | "somebody" | undefined;
+
+    /** When the agent was last heard of, or given something to do. */
+    private heardAt = Date.now();
+
     private agent: Handshake | undefined;
 
     /** The person's MCP servers this session opens, loads or forks with. */
@@ -1056,7 +1062,7 @@ export class AgentSession {
             throw new Error(`${String(MAX_QUEUED_PROMPTS)} prompts are already waiting; wait for the agent or stop it`);
         }
 
-        this.noteOthers(options.origin);
+        this.noteSender(options.origin);
 
         if (turnId !== undefined) {
             this.observe((observer) => observer.turnReceived?.(this.id, turnId, prompt));
@@ -1286,6 +1292,16 @@ export class AgentSession {
         return this.options.threadId;
     }
 
+    /**
+     * Since when the agent of a run nobody was there for has nothing to do; `undefined` while it has, or may have (an open request, a command in a terminal, a move), and
+     * for every session that somebody wrote in. What it started by itself is not known here (`run-programs.ts`).
+     */
+    public quietRunSince(): number | undefined {
+        const isAtRest = this.status === "idle" && this.openRequests.size === 0 && !this.isWaiting() && !this.working() && this.options.heldForMove?.() !== true;
+
+        return isAtRest && this.writtenBy === "run" ? this.heardAt : undefined;
+    }
+
     /** Whether ending this session now would stop something: a turn (also one waiting for approval), a queued prompt, or a command still running. */
     public working(): boolean {
         return this.status === "busy" || (this.status !== "ended" && this.terminals?.running === true);
@@ -1369,7 +1385,7 @@ export class AgentSession {
             throw new Error("a prompt is 1 to 100000 characters");
         }
 
-        this.noteOthers(undefined);
+        this.noteSender(undefined);
         this.steerCount += 1;
         // The person is there, and what the agent does from here on is their words' doing too.
         this.runTurn.end();
@@ -2115,10 +2131,13 @@ export class AgentSession {
         void this.prompt(turn, context);
     }
 
-    /** A message that is no run's was taken: from here on the chat is somebody's. */
-    private noteOthers(origin: OriginPrompt | undefined): void {
+    /** A message was taken. One that is no run's makes the chat somebody's, from here on. */
+    private noteSender(origin: OriginPrompt | undefined): void {
         if (origin?.kind !== "unattended") {
+            this.writtenBy = "somebody";
             this.options.onRun?.("taken");
+        } else if (this.writtenBy !== "somebody") {
+            this.writtenBy = "run";
         }
     }
 
@@ -2805,6 +2824,7 @@ export class AgentSession {
         }
 
         this.status = "idle";
+        this.heardAt = Date.now();
 
         if (next === undefined) {
             this.resumeHeld();
@@ -3373,6 +3393,8 @@ export class AgentSession {
     }
 
     private onNotification(method: string, params: unknown): void {
+        this.heardAt = Date.now();
+
         if (this.onSideNotification(method, params)) {
             return;
         }
@@ -3672,6 +3694,8 @@ export class AgentSession {
     }
 
     private async onRequest(method: string, params: unknown, agentRequestId: number | string): Promise<unknown> {
+        this.heardAt = Date.now();
+
         if (method === METHOD.createElicitation) {
             return await this.untilWithdrawn(agentRequestId, async (withdrawn) => await this.onElicitation(params, { agentRequestId, withdrawn }));
         }

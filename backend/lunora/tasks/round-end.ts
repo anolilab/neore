@@ -174,6 +174,6 @@ export const finishTask = async (
         status: "done",
         updatedAt: now,
     });
-    await promoteDependents(ctx, { ...task, status: "done" }, now);
+    await promoteDependents(ctx, task, now);
     await notifyTaskRound(ctx, task, run, "success", detail, threadId, { news });
 };

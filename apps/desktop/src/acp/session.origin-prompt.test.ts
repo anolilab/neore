@@ -1363,6 +1363,31 @@ describe("the rules of a run nobody is there for", () => {
         expect(rig.onRun.mock.calls).toEqual([["begins"], ["rests"]]);
     });
 
+    it("leave an agent that is quiet since it was last heard of, and none that has something to do or that somebody wrote to", async () => {
+        const rig = await opened(asking);
+        const since = (): number | undefined => rig.session.quietRunSince();
+
+        expect(since()).toBeUndefined();
+        send(rig.session, "run", run(rulesOf()));
+        await settle();
+        expect(since()).toBeUndefined();
+        rig.finish();
+        await expect.poll(since).toBeTypeOf("number");
+
+        const first = since() ?? 0;
+
+        await settle();
+        rig.say({ sessionUpdate: "usage_update", size: 100, used: 1 });
+        await expect.poll(() => (since() ?? 0) > first).toBe(true);
+
+        send(rig.session, "typed", undefined);
+        await settle();
+        rig.finish();
+        await settle();
+        expect(rig.session.summary().status).toBe("idle");
+        expect(since()).toBeUndefined();
+    });
+
     it("say nothing of a run whose prompt never left", async () => {
         const rig = await opened(asking);
 

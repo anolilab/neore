@@ -26,6 +26,11 @@ export const vGoalStatus = v.union(v.literal("active"), v.literal("completed"), 
 
 export const vTaskRunOrigin = v.union(v.literal("manual"), v.literal("dependency"), v.literal("schedule"), v.literal("retry"), v.literal("repair"));
 
+/** Who began the chain of tasks a cycle belongs to: `owner`, the person on their own sign-in or a schedule; `other`, any other sign-in or key of theirs. */
+export const vTaskBegunBy = v.union(v.literal("owner"), v.literal("other"));
+
+export type TaskBegunBy = Infer<typeof vTaskBegunBy>;
+
 export type TaskRunOrigin = "dependency" | "manual" | "repair" | "retry" | "schedule";
 
 /**

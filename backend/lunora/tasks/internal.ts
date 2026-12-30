@@ -18,7 +18,6 @@
  * after the user cancelled all resolve to a no-op rather than a second run or a
  * clobbered status. Cancelling is just clearing the token.
  */
-import { MODEL_LOOKUP } from "@neore/ai/models";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -35,23 +34,19 @@ import { threadSharedWithOthers } from "../agent/live-grant";
 import type { SkillContext } from "../skills/executor";
 import { prepareSkillInvocation } from "../skills/executor";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
-import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
-import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
 import { MAX_LENGTH } from "../lib/validators";
-import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { vSkillConfig } from "../skills/validators";
-import { ACCOUNT_GONE_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, DAILY_LIMIT_SCHEDULE_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
-import { isLookUnderWay, queueTaskLook, quotingThread, RELEASED_CHECK, skipPatch } from "./check-state";
-import { judgePlace, RUN_LOOK_MS, RUN_WAIT_MS } from "../acp/lib/run-place";
-import { liveComputerTurn, skipComputerRound, unsentRoundOf } from "./computer-rounds";
-import { isTaskPaused, loadUserTasks, queueCycle, startTask, statusMap } from "./cycle";
+import { isLookUnderWay, queueTaskLook, quotingThread, skipPatch } from "./check-state";
+import { liveComputerTurn } from "./computer-rounds";
+import { admitRound, claimableTask } from "./claim";
+import { begunByOf, BY_SCHEDULE, isTaskPaused, loadUserTasks, releaseTask, startTask, statusMap } from "./cycle";
 import type { TaskRunNoticeReason, TaskSkipReason, TaskStatus } from "./logic";
 import {
     decideAfterVerdict,
     FINAL_ANSWER_MAX,
     initialRunStatus,
-    isTaskModelAllowed,
     MAX_RECURRENCES_PER_USER_PER_SWEEP,
     nextRecurrenceAt,
     latestSlotAtOrBefore,
@@ -69,9 +64,8 @@ import {
     stuckNoticeDue,
 } from "./logic";
 import { failedTaskPatch, failTask, finishTask, nextWait, notifyTaskRound, summarise } from "./round-end";
-import { afterStart, isByPerson, judgeRefusal } from "./schedule-pause";
-import type { TaskComputerAgent, TaskRunOrigin, TaskStartRefusal } from "./validators";
-import { WORKERS, workerOf } from "./worker";
+import { afterStart } from "./schedule-pause";
+import { workerOf } from "./worker";
 import { MAX_UNAVAILABLE_TOOLS_LISTED, vTaskGivenPart, vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { projectRunContext, writableProject } from "../projects/functions";
@@ -108,9 +102,6 @@ const deadRoundMessage = async (ctx: Pick<QueryCtx, "db">, task: Doc<"tasks">, n
     return isSilent && (await liveComputerTurn(ctx, task)) === undefined ? STALE_MESSAGE[task.status as "queued" | "running"] : undefined;
 };
 
-/** A look at a computer comes this much behind its time. */
-const LOOK_SLACK_MS = 2000;
-
 /**
  * A pause ended: queued tasks whose round waited are queued again (`claimRound` ignores a repeat), and blocked tasks whose
  * dependencies finished meanwhile start. Skipped schedule slots stay skipped, but a task that waits after each run and whose wait ended
@@ -143,7 +134,7 @@ export const releaseHeldTasks = async (ctx: MutationCtx, userId: string): Promis
                 });
             }
         } else if (task.status === "blocked" && task.dependsOn.length > 0 && task.dependsOn.every((id) => statusById.get(id) === "done")) {
-            await queueCycle(ctx, task, "dependency", ctx.now);
+            await releaseTask(ctx, task, begunByOf(task, tasks), ctx.now);
         } else if (
             task.waitAfterRunMinutes !== undefined &&
             task.nextRunAt !== undefined &&
@@ -312,73 +303,10 @@ const recheckStuckTask = async (ctx: MutationCtx, task: Doc<"tasks">, at: number
 
 // ─── Runner hand-offs ────────────────────────────────────────────────────────
 
-/**
- * Ends a cycle before its round runs: the task fails with the reason, and the first refusal of its kind leaves a row in the run history. A
- * round the person did not start themselves also tells them, and counts toward the pause of the schedule (`schedule-pause.ts`).
- */
-const refuseRound = async (
-    ctx: MutationCtx,
-    task: Doc<"tasks">,
-    { cycle, origin, round }: { cycle: string; origin: TaskRunOrigin; round: number },
-    cause: TaskStartRefusal,
-    lastError: string,
-): Promise<void> => {
-    const { now } = ctx;
-    const { isNew, notice, pause, refusals } = judgeRefusal({
-        before: task.runStreak,
-        byPerson: isByPerson(task.cycleOrigin ?? origin),
-        cause,
-        message: lastError,
-        now,
-        repeats: task.nextRunAt !== undefined,
-    });
-
-    // One row each, or a slot refused day after day would push the runs that did happen out of the history.
-    if (isNew) {
-        await ctx.db.insert("taskRuns", {
-            completedAt: now,
-            cycle,
-            error: lastError,
-            origin,
-            round,
-            startedAt: now,
-            status: "error",
-            taskId: task._id,
-            userId: task.userId,
-        });
-    }
-
-    await patchById(ctx.db, "tasks", task._id, {
-        ...failedTaskPatch(lastError, now),
-        ...(pause?.patch ?? (await nextWait(ctx, task, now))),
-        runStreak: refusals,
-    });
-    await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-
-    if (notice !== undefined) {
-        await notifyQuietly(ctx, {
-            body: notice,
-            dedupeKey: `task-refused:${task._id}:${cycle}`,
-            emailOutcome: true,
-            link: "/tasks",
-            outcome: "failure",
-            title: task.title,
-            type: "task",
-            userId: task.userId,
-        });
-    }
-};
-
-/** For a task that came due while its owner's account was closed, read once it is open again. */
-export const CLOSED_WHEN_DUE_MESSAGE = "This task was not started because your account was closed at the time. Run it again if you still need it.";
-
-/** Why a coding-agent task cannot start under its organization's cap, which an agent on its own would get past. */
-export const CODING_AGENT_CAPPED_MESSAGE = "Your organization's tool policy does not allow a coding agent to run on its own, so this task cannot start one.";
-
 const vClaim = v.union(
     v.null(),
-    /** A coding agent on the person's computer works the round: `computer-start.ts#startComputerRound` sends it there. */
-    v.object({ onComputer: v.literal(true), runId: v.id("taskRuns") }),
+    /** A coding agent on the person's computer works the round: `computer-start.ts#startComputerRound` claims it and sends it there. */
+    v.object({ onComputer: v.literal(true) }),
     v.object({
         codingAgent: v.optional(vCodingAgentAssignment),
         /** Writes the divider that marks the run's start; the first round of a fresh-context run only. */
@@ -413,52 +341,6 @@ const vClaim = v.union(
 );
 
 /**
- * Whether a queued round can go to its computer now. Where what stands in the way may pass (the computer is off, or has its runs at work), the task stays queued and
- * looks again every minute until {@link RUN_WAIT_MS} is over; else, and then, the slot is skipped with its reason and not made up for.
- */
-const reachesComputer = async (
-    ctx: MutationCtx,
-    task: Doc<"tasks"> & { computerAgent: TaskComputerAgent },
-    { cycle, origin }: { cycle: string; origin: TaskRunOrigin },
-): Promise<boolean> => {
-    const { now } = ctx;
-    const wait = task.computerWait?.cycle === cycle ? task.computerWait : undefined;
-
-    // The next look is on its way: this is a second delivery of the one before.
-    if (wait !== undefined && now < wait.lookAt) {
-        return false;
-    }
-
-    const standing = await judgePlace(ctx, task.userId, task.computerAgent);
-
-    if (standing === "free") {
-        return true;
-    }
-
-    const until = wait?.until ?? now + RUN_WAIT_MS;
-
-    if ("skip" in standing || now >= until) {
-        await skipComputerRound(ctx, task, { cycle, origin, refusal: "skip" in standing ? standing.skip : standing.wait });
-
-        return false;
-    }
-
-    // Each look is a sign of life for the sweep of rounds that never started.
-    await patchById(ctx.db, "tasks", task._id, {
-        computerWait: { cycle, lookAt: now + RUN_LOOK_MS, reason: `computer_${standing.wait}`, until },
-        updatedAt: now,
-    });
-    await enqueueJob(
-        internal.tasks.execute.runTaskRound,
-        { cycle, origin, round: 0, taskId: task._id },
-        // Just behind the time from which a look counts, whichever clock is ahead.
-        { delayMs: RUN_LOOK_MS + LOOK_SLACK_MS },
-    );
-
-    return false;
-};
-
-/**
  * Claims one round: inserts its `taskRuns` row and marks the task running.
  * `null` means "not yours to run" — stale cycle, wrong status, or already claimed
  * — or that the round was refused before it cost anything:
@@ -473,7 +355,7 @@ const reachesComputer = async (
  * - the task belongs to an organization its owner has left: it fails and its schedule
  *   pauses; or it is a coding-agent task under a cap below `auto`: it fails.
  *
- * How a failure here is recorded, told and counted: {@link refuseRound}.
+ * How a failure here is recorded, told and counted: `claim.ts`.
  *
  * The daily limits are charged here, in the claim's transaction, so a retried
  * or duplicate action cannot charge twice and a refused round charges nothing.
@@ -482,118 +364,19 @@ export const claimRound = internalMutation
     .input({ cycle: v.string(), origin: vTaskRunOrigin, round: v.number(), taskId: v.id("tasks") })
     .output(vClaim)
     .mutation(async ({ args: { cycle, origin, round, taskId }, ctx }) => {
-        const task = await ctx.db.get("tasks", taskId);
+        const task = await claimableTask(ctx, { cycle, round, taskId });
 
-        if (!task || task.activeCycle !== cycle) {
+        if (task === null) {
             return null;
         }
 
-        // The delivery that claimed it died before it sent it: this one does.
-        const unsent = await unsentRoundOf(ctx, task);
-
-        if (unsent !== undefined) {
-            return { onComputer: true as const, runId: unsent._id };
+        // Judged, charged and sent in one transaction of its own, or room that is there now would be gone by the time it is used.
+        if (workerOf(task) === "computer") {
+            return { onComputer: true as const };
         }
 
-        const expected: TaskStatus = round === 0 ? "queued" : "running";
-
-        if (task.status !== expected) {
+        if (!(await admitRound(ctx, task, { cycle, origin, round }))) {
             return null;
-        }
-
-        const existing = await ctx.db
-            .query("taskRuns")
-            .withIndex("by_cycle_and_round", (q) => q.eq("cycle", cycle).eq("round", round))
-            .first();
-
-        if (existing) {
-            return null;
-        }
-
-        if (await isAccountDeletionUnderway(ctx, task.userId)) {
-            await patchById(ctx.db, "tasks", task._id, { ...RELEASED_CHECK, activeCycle: undefined, status: "todo", updatedAt: ctx.now });
-
-            return null;
-        }
-
-        // Paused: the round is not claimed or charged, and `releaseHeldTasks` queues it again.
-        if (await isTaskPaused(ctx, task)) {
-            return null;
-        }
-
-        const account = await loadTaskAccount(ctx, task.userId);
-        const problem = taskAccessProblem(account);
-
-        // Closed by an organization's directory: the pause of everything is on its way (`chat/pause-scope.ts`), and holds this round like the others.
-        if (account?.isClosed && (await isClosedByDirectory(ctx, task.userId))) {
-            return null;
-        }
-
-        if (account?.isClosed) {
-            await patchById(ctx.db, "tasks", task._id, {
-                ...RELEASED_CHECK,
-                ...(await nextWait(ctx, task, ctx.now)),
-                activeCycle: undefined,
-                lastError: problem,
-                status: "todo",
-                updatedAt: ctx.now,
-            });
-
-            // One that repeats has its next slot. This one would be left undone in silence: the row waits in the inbox for the person's return.
-            if (!task.recurring) {
-                await notifyQuietly(ctx, {
-                    body: CLOSED_WHEN_DUE_MESSAGE,
-                    dedupeKey: `task-refused:${task._id}:${cycle}`,
-                    link: "/tasks",
-                    outcome: "failure",
-                    title: task.title,
-                    type: "task",
-                    userId: task.userId,
-                });
-            }
-
-            return null;
-        }
-
-        const refuse = async (cause: TaskStartRefusal, message: string): Promise<null> => {
-            await refuseRound(ctx, task, { cycle, origin, round }, cause, message);
-
-            return null;
-        };
-
-        if (problem || !account) {
-            return await refuse("account", problem ?? ACCOUNT_GONE_MESSAGE);
-        }
-
-        // The organization's checks come before the model's and the charge, so a refused round costs nothing. An owner who
-        // left the organization stops the task at once (it fails the same way every time); a cap below `auto` counts toward the
-        // pause, since the organization may raise it. A coding agent approves its own tools, so only the `auto` cap, with no `supervised` thread mode ceiling, lets one start.
-        if (task.organizationId) {
-            if (!(await getMemberByOrganizationAndUser(ctx, task.organizationId, task.userId, "primary"))) {
-                return await refuse("left_organization", LEFT_ORGANIZATION_MESSAGE);
-            }
-
-            if (WORKERS[workerOf(task)].isUnattended && !(await organizationAllowsUnattendedRuns(ctx, task.organizationId))) {
-                return await refuse("coding_agent_cap", CODING_AGENT_CAPPED_MESSAGE);
-            }
-        }
-
-        // After the organization's checks: an owner who left pauses the schedule at once, which an unavailable model (refused
-        // for this round only) must not hide, or the next slots would try it again.
-        if (task.model && !isTaskModelAllowed(task.model, (id) => MODEL_LOOKUP.get(id))) {
-            return await refuse("model", `The model '${task.model}' is no longer available for tasks. Pick another model and run the task again.`);
-        }
-
-        // Judged before the charge: a slot the computer cannot use costs nothing.
-        if (task.computerAgent && !(await reachesComputer(ctx, { ...task, computerAgent: task.computerAgent }, { cycle, origin }))) {
-            return null;
-        }
-
-        if (!(await chargeRound(ctx, task.userId, account))) {
-            return await refuse(
-                "daily_limit",
-                task.nextRunAt === undefined || isByPerson(task.cycleOrigin ?? origin) ? DAILY_LIMIT_MESSAGE : DAILY_LIMIT_SCHEDULE_MESSAGE,
-            );
         }
 
         let repair: { previousAnswer?: string; reasons: string[]; repairInstructions?: string } | undefined;
@@ -611,14 +394,6 @@ export const claimRound = internalMutation
 
         const { now } = ctx;
         const runId = await ctx.db.insert("taskRuns", {
-            ...(task.computerAgent && {
-                computer: {
-                    agentLabel: task.computerAgent.agentLabel,
-                    deviceId: task.computerAgent.deviceId,
-                    deviceName: task.computerAgent.deviceName,
-                    folderLabel: task.computerAgent.folderLabel,
-                },
-            }),
             cycle,
             origin: round > 0 ? "repair" : origin,
             round,
@@ -631,15 +406,10 @@ export const claimRound = internalMutation
 
         await patchById(ctx.db, "tasks", task._id, {
             attemptCount: task.attemptCount + 1,
-            computerWait: undefined,
             runStreak: afterStart(task.runStreak),
             status: "running",
             updatedAt: now,
         });
-
-        if (task.computerAgent) {
-            return { onComputer: true as const, runId: runId as Id<"taskRuns"> };
-        }
 
         const goal = task.goalId ? await ctx.db.get("goals", task.goalId) : null;
         const { destination, notice, project } = await resolveRunPlace(ctx, task, round);
@@ -935,7 +705,8 @@ export const completeRound = internalMutation
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("taskRuns", args.runId);
 
-        if (!run || run.status !== "running") {
+        // One on the person's computer ends as its turn does (`computer.ts`).
+        if (!run || run.status !== "running" || run.computer !== undefined) {
             return null;
         }
 
@@ -1244,7 +1015,7 @@ export const checkDueTasks = internalMutation
                 continue;
             }
 
-            const landed = await startTask(ctx, task, "schedule", statusById, now);
+            const landed = await startTask(ctx, task, BY_SCHEDULE, statusById, now);
 
             if (landed) {
                 statusById.set(task._id as string, landed);

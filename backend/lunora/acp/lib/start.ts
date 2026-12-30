@@ -91,8 +91,15 @@ export type HostStartRefusal = keyof typeof HOST_START_CODES;
 export const hostStartError = (refusal: HostStartRefusal, message: string, code: "BAD_REQUEST" | "FORBIDDEN" = "BAD_REQUEST"): LunoraError =>
     new LunoraError(code, message, { data: { code: HOST_START_CODES[refusal] } });
 
+/** The code beside the words of a refused start, if `error` is one. */
+export const startCodeOf = (error: unknown): string | undefined => {
+    const code = (error as { data?: { code?: unknown } } | null)?.data?.code;
+
+    return typeof code === "string" ? code : undefined;
+};
+
 /** Whether `error` is the refusal {@link HOST_START_OUT_OF_SCOPE} names. */
-export const isOutOfScopeStart = (error: unknown): boolean => (error as { data?: { code?: unknown } } | null)?.data?.code === HOST_START_OUT_OF_SCOPE;
+export const isOutOfScopeStart = (error: unknown): boolean => startCodeOf(error) === HOST_START_OUT_OF_SCOPE;
 
 /** Which refusal of a start a refused `acp_start` or `acp_send` call is. */
 export const startRefusalOf = (error: Extract<AcpCallResult, { error: string }>["error"]): HostStartRefusal => {

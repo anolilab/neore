@@ -15,19 +15,9 @@ import { patchById } from "../lib/patch";
 import schema from "../schema";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { ANONYMOUS_TASKS_MESSAGE, DAILY_LIMIT_MESSAGE, DAILY_LIMIT_SCHEDULE_MESSAGE } from "./account";
-import {
-    CODING_AGENT_CAPPED_MESSAGE,
-    checkDueTasks,
-    claimRound,
-    CLOSED_WHEN_DUE_MESSAGE,
-    completeRound,
-    getTaskToolProject,
-    recordRunNotice,
-    releaseHeldTasks,
-    runProjectFor,
-    runThreadProblem,
-} from "./internal";
+import { checkDueTasks, claimRound, completeRound, getTaskToolProject, recordRunNotice, releaseHeldTasks, runProjectFor, runThreadProblem } from "./internal";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { CLOSED_WHEN_DUE_MESSAGE, CODING_AGENT_CAPPED_MESSAGE } from "./claim";
 import { MAX_RECURRENCES_PER_USER_PER_SWEEP } from "./logic";
 
 // `user` is a `.global()` (D1) table the in-memory harness cannot write, so the
