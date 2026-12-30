@@ -33,6 +33,7 @@ import { PricingService } from "../../providers/pricing.js";
 import { candidatesForRequest, classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
 import { scoreQuery } from "../../routing/scorer.js";
 import { selectModel } from "../../routing/selector.js";
+import type { CallCost } from "../../usage/call-cost.js";
 import { listPriceOf, priceCall } from "../../usage/call-cost.js";
 import type { BudgetedCall, CallCharge } from "../../usage/key-budget.js";
 import { startBudgetedCall } from "../../usage/key-budget.js";
@@ -59,9 +60,14 @@ interface ChatCompletionChunk {
     usage?: ChatUsage;
 }
 
-interface ChatUsage {
+export interface ChatUsage {
     completion_tokens: number;
+    completion_tokens_details: { reasoning_tokens: number };
+    /** US dollars: what this call is charged. Absent when the model has no price. */
+    cost?: number;
     prompt_tokens: number;
+    /** Both counts are part of `prompt_tokens`, not on top of it. */
+    prompt_tokens_details: { cache_write_tokens: number; cached_tokens: number };
     total_tokens: number;
 }
 
@@ -370,13 +376,20 @@ const toolCallDelta = (call: ToolCallLike, index: number) => {
     return { ...chatToolCall(call), index };
 };
 
-const usageJson = (tokens: { completionTokens: number; promptTokens: number }): ChatUsage => {
+const usageJson = (tokens: TokenCounts, { costMicrodollars, pricingAvailable }: CallCost): ChatUsage => {
     return {
         completion_tokens: tokens.completionTokens,
+        completion_tokens_details: { reasoning_tokens: tokens.reasoningTokens },
+        ...(pricingAvailable && { cost: costMicrodollars / 1_000_000 }),
         prompt_tokens: tokens.promptTokens,
+        prompt_tokens_details: { cache_write_tokens: tokens.cacheWriteTokens, cached_tokens: tokens.cachedTokens },
         total_tokens: tokens.promptTokens + tokens.completionTokens,
     };
 };
+
+/** A stored reply as a replay sends it: `usage.cost` is 0, because a replay makes no call and is not charged. An error has no usage. */
+const asReplay = (reply: { usage?: ChatUsage }): { usage?: ChatUsage } =>
+    reply.usage?.cost === undefined ? reply : { ...reply, usage: { ...reply.usage, cost: 0 } };
 
 /** The AI SDK's tool choice for the request's `tool_choice`. `undefined` leaves the SDK default, `auto`. */
 const toolChoiceOf = (choice: z.infer<typeof requestSchema>["tool_choice"]): ToolChoice<ToolSet> | undefined => {
@@ -397,7 +410,7 @@ completionsRouter.use("/v1/chat/completions", rateLimitMiddleware);
 // Idempotency runs before the daily cap: a retry of a completed call replays its
 // cached reply without a new call, so the cap must not refuse it. A cap 429 is
 // transient and never cached, so it cannot poison a later replay.
-completionsRouter.use("/v1/chat/completions", idempotencyMiddleware);
+completionsRouter.use("/v1/chat/completions", idempotencyMiddleware(asReplay));
 completionsRouter.use("/v1/chat/completions", dailyLimitMiddleware);
 completionsRouter.post("/v1/chat/completions", async (c) => {
     const requestId = c.get("requestId") ?? crypto.randomUUID();
@@ -666,8 +679,11 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
     }
 
     const maxOutputTokens = budget?.maxOutputTokens ?? body.max_tokens;
-    const costOf = async (tokens: TokenCounts, usage: LanguageModelUsage): Promise<number> =>
-        priceCall({ pricing: await listPriceOf(pricingService.getPricing(modelApiId, provider)), provider, tokens, usage }).costMicrodollars;
+    // Read while the model runs, so the cost is known when the reply ends.
+    const pricingRead = budget ? null : listPriceOf(pricingService.getPricing(modelApiId, provider));
+    /** What a finished call cost: the budget's charge when it was metered, else its price. */
+    const costOf = async (charge: CallCharge | undefined, tokens: TokenCounts, usage: LanguageModelUsage): Promise<CallCost> =>
+        charge ? { costMicrodollars: charge.costMicrodollars, pricingAvailable: true } : priceCall({ pricing: await pricingRead, provider, tokens, usage });
 
     try {
         const model = await createProviderModelForEnv(c.env, provider, modelApiId, apiKey);
@@ -812,15 +828,24 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             });
                         }
 
+                        const cost = await costOf(charge, tokens, finalUsage);
+
                         if (isUsageRequested) {
-                            sendChunk({ choices: [], created, id: completionId, model: modelId, object: "chat.completion.chunk", usage: usageJson(tokens) });
+                            sendChunk({
+                                choices: [],
+                                created,
+                                id: completionId,
+                                model: modelId,
+                                object: "chat.completion.chunk",
+                                usage: usageJson(tokens, cost),
+                            });
                         }
 
                         send("data: [DONE]\n\n");
 
                         // Record usage
                         const latencyMs = Date.now() - startTime;
-                        const costMicrodollars = charge?.costMicrodollars ?? (await costOf(tokens, finalUsage));
+                        const { costMicrodollars } = cost;
 
                         await charge?.settled;
 
@@ -938,7 +963,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         const latencyMs = Date.now() - startTime;
         const charge = budget?.finish({ usage: result.usage });
         const tokens = charge?.tokens ?? extractTokenCounts(result.usage);
-        const costMicrodollars = charge?.costMicrodollars ?? (await costOf(tokens, result.usage));
+        const cost = await costOf(charge, tokens, result.usage);
+        const { costMicrodollars } = cost;
 
         // Settled before anything below can return (the 422 included): the provider has been paid either way.
         await charge?.settled;
@@ -1069,7 +1095,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                 id: completionId,
                 model: modelId,
                 object: "chat.completion",
-                usage: usageJson(tokens),
+                usage: usageJson(tokens, cost),
             },
             200,
         );
@@ -1104,6 +1130,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                 const fallbackCompletionId = `chatcmpl-${crypto.randomUUID().replaceAll("-", "").slice(0, 29)}`;
                 const fallbackCreated = Math.floor(Date.now() / 1000);
+                const fallbackPricingRead = listPriceOf(pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider));
 
                 if (body.stream) {
                     const fbResult = streamText({
@@ -1180,6 +1207,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                     });
                                 }
 
+                                const cost = priceCall({ pricing: await fallbackPricingRead, provider: fallbackCandidate.provider, tokens, usage: finalUsage });
+
                                 if (isUsageRequested) {
                                     sendChunk({
                                         choices: [],
@@ -1187,15 +1216,14 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                         id: fallbackCompletionId,
                                         model: fallbackCandidate.modelId,
                                         object: "chat.completion.chunk",
-                                        usage: usageJson(tokens),
+                                        usage: usageJson(tokens, cost),
                                     });
                                 }
 
                                 controller.enqueue(encoder.encode("data: [DONE]\n\n"));
 
                                 const latencyMs = Date.now() - startTime;
-                                const pricing = await listPriceOf(pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider));
-                                const { costMicrodollars } = priceCall({ pricing, provider: fallbackCandidate.provider, tokens, usage: finalUsage });
+                                const { costMicrodollars } = cost;
 
                                 execContext.waitUntil(
                                     Promise.allSettled([
@@ -1267,8 +1295,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                 const latencyMs = Date.now() - startTime;
                 const tokens = extractTokenCounts(fbResult.usage);
-                const pricing = await listPriceOf(pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider));
-                const { costMicrodollars } = priceCall({ pricing, provider: fallbackCandidate.provider, tokens, usage: fbResult.usage });
+                const cost = priceCall({ pricing: await fallbackPricingRead, provider: fallbackCandidate.provider, tokens, usage: fbResult.usage });
+                const { costMicrodollars } = cost;
 
                 const outputScan = scanOutput(fbResult.text, DEFAULT_GUARDRAIL_CONFIG);
                 const responseText = outputScan.action === "mask" && outputScan.maskedContent !== undefined ? outputScan.maskedContent : fbResult.text;
@@ -1321,7 +1349,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                         id: fallbackCompletionId,
                         model: fallbackCandidate.modelId,
                         object: "chat.completion",
-                        usage: usageJson(tokens),
+                        usage: usageJson(tokens, cost),
                     },
                     200,
                 );

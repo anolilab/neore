@@ -9,7 +9,9 @@
 import type { LanguageModelV3, LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { describe, expect, it, vi } from "vitest";
 
+import { MODEL_MAP } from "../../models.js";
 import { ProviderHealthService } from "../../providers/health.js";
+import { PricingService } from "../../providers/pricing.js";
 import { UsageTracker } from "../../usage/tracker.js";
 import { createMockEnv, makeVirtualKeyRow } from "../helpers/mock-env.js";
 import { useTrackedAppFetch } from "../helpers/tracked-app-fetch.js";
@@ -95,6 +97,38 @@ const framesOf = async (res: Response): Promise<string[]> => {
 };
 
 const toolPrompt = { content: 'Weather? [[tool:get_weather {"city":"Oslo"}]]', role: "user" };
+
+describe("chat fallback: cost", () => {
+    it.each([
+        ["whole", false],
+        ["streamed", true],
+    ])("names what the fallback model costs, not the model that failed: %s", async (_name, isStream) => {
+        const primaryApiId = MODEL_MAP.get(MODEL)?.modelApiId;
+        const pricing = vi
+            .spyOn(PricingService.prototype, "getPricing")
+            .mockImplementation(async (apiId) =>
+                apiId === primaryApiId ? { inputPerMillion: 1, outputPerMillion: 2 } : { inputPerMillion: 30, outputPerMillion: 70 },
+            );
+
+        state.failNextModel = true;
+
+        const res = await fetchApp(
+            chat({ messages: [{ content: "ping", role: "user" }], stream: isStream, ...(isStream && { stream_options: { include_usage: true } }) }),
+            await env(),
+        );
+        const frames = isStream ? await framesOf(res) : [await res.text()];
+        const { usage } = JSON.parse((isStream ? frames.at(-2) : frames[0]) ?? "null") as {
+            usage: { completion_tokens: number; cost: number; prompt_tokens: number };
+        };
+
+        expect(res.headers.get("X-Gateway-Fallback-Reason")).toBe("infra");
+        expect(usage.completion_tokens).toBeGreaterThan(0);
+        // Dollars per million tokens is microdollars per token.
+        expect(usage.cost).toBe((usage.prompt_tokens * 30 + usage.completion_tokens * 70) / 1_000_000);
+
+        pricing.mockRestore();
+    });
+});
 
 describe("chat fallback: top_p", () => {
     it("passes top_p to the fallback model, streamed and not", async () => {

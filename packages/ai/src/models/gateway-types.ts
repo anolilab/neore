@@ -40,6 +40,8 @@ export interface GatewayModel {
     preprocessorType?: string;
     // ── Pricing (enriched by gateway from models.dev) ────────────────
     pricing?: {
+        /** Tokens written to the prompt cache. Absent: they cost the input price. */
+        cache_write_per_million?: number;
         cached_input_per_million?: number;
         input_per_million: number;
         output_per_million: number;

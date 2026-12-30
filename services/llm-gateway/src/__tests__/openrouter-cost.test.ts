@@ -111,14 +111,14 @@ const internal = { modelApiId: MODEL, modelId: MODEL, provider: "openrouter", re
 const proxy = (action: "generate" | "stream") =>
     post("/internal/model/proxy", { ...internal, action, callOptions: { prompt: [{ content: [{ text: "ping", type: "text" }], role: "user" }] } });
 
-/** The cost in the last SSE event of `text` that names one. */
-const streamedCost = (text: string): unknown => {
+/** `field` of the last SSE event of `text` that has it. */
+const lastStreamed = (text: string, field: "cost" | "usage"): unknown => {
     const events = text
         .split("\n\n")
         .filter((frame) => frame.startsWith("data: {"))
-        .map((frame) => JSON.parse(frame.slice(6)) as { cost?: unknown });
+        .map((frame) => JSON.parse(frame.slice(6)) as { cost?: unknown; usage?: unknown });
 
-    return events.findLast((event) => event.cost !== undefined)?.cost;
+    return events.findLast((event) => event[field] !== undefined)?.[field];
 };
 
 /** Every route that prices a call: how to call it, and the cost its reply shows (`undefined` where it shows none). */
@@ -133,8 +133,12 @@ const ROUTES: { cost?: (response: Response, text: string) => unknown; name: stri
         name: "model proxy, generate",
         request: () => proxy("generate"),
     },
-    { cost: (_response, text) => streamedCost(text), name: "model proxy, stream", request: () => proxy("stream") },
-    { cost: (_response, text) => streamedCost(text), name: "internal stream", request: () => post("/internal/stream", { ...internal, messages: MESSAGES }) },
+    { cost: (_response, text) => lastStreamed(text, "cost"), name: "model proxy, stream", request: () => proxy("stream") },
+    {
+        cost: (_response, text) => lastStreamed(text, "cost"),
+        name: "internal stream",
+        request: () => post("/internal/stream", { ...internal, messages: MESSAGES }),
+    },
     {
         cost: (_response, text) => (JSON.parse(text) as { cost: unknown }).cost,
         name: "internal generate",
@@ -248,5 +252,134 @@ describe("a budgeted key through OpenRouter", () => {
 
         expect(response.status).toBe(503);
         expect(openRouterCalls()).toEqual([]);
+    });
+});
+
+describe("the usage a chat reply names", () => {
+    const CACHED_USAGE = {
+        completion_tokens_details: { reasoning_tokens: 100 },
+        prompt_tokens_details: { audio_tokens: 0, cache_write_tokens: 200, cached_tokens: 600 },
+    };
+    /** 200 x 1.25 + 600 x 0.125 + 200 x 1.5 + 500 x 10 = 5,625 microdollars. */
+    const CACHE_PRICES = { cachedInputPerMillion: 0.125, cacheWritePerMillion: 1.5, inputPerMillion: 1.25, outputPerMillion: 10 };
+    const COUNTS = {
+        completion_tokens: 500,
+        completion_tokens_details: { reasoning_tokens: 100 },
+        prompt_tokens: 1000,
+        prompt_tokens_details: { cache_write_tokens: 200, cached_tokens: 600 },
+        total_tokens: 1500,
+    };
+
+    const envWith = async (pricing: unknown) => {
+        const pricingKv = new MockKVNamespace();
+
+        // An empty price document keeps a model with no price of its own from being looked up on the network.
+        await pricingKv.put("models_dev_full", "{}");
+
+        if (pricing !== undefined) {
+            await pricingKv.put(`pricing:v4:openrouter:${MODEL}`, JSON.stringify(pricing));
+        }
+
+        return createMockEnv({ apiKeyCacheRows: [await makeVirtualKeyRow(TOKEN)], pricingKv });
+    };
+
+    const chat = (isStream: boolean) =>
+        post("/v1/chat/completions", { messages: MESSAGES, model: MODEL, stream: isStream, ...(isStream && { stream_options: { include_usage: true } }) });
+
+    const usageFrom = async (isStream: boolean, env: unknown): Promise<unknown> => {
+        const response = await fetchApp(chat(isStream), env);
+        const text = await response.text();
+
+        return isStream ? lastStreamed(text, "usage") : (JSON.parse(text) as { usage: unknown }).usage;
+    };
+
+    describe.each([
+        ["whole", false],
+        ["streamed", true],
+    ])("%s", (_name, isStream) => {
+        it("says which tokens came from the cache and what OpenRouter charged", async () => {
+            stubOpenRouter(usageOf({ ...CACHED_USAGE, cost: 0.0125, is_byok: false }));
+
+            expect(await usageFrom(isStream, await envWith(CACHE_PRICES))).toEqual({ ...COUNTS, cost: 0.0125 });
+        });
+
+        it("names the list price, cache prices included, when the provider named no cost", async () => {
+            stubOpenRouter(usageOf(CACHED_USAGE));
+
+            expect(await usageFrom(isStream, await envWith(CACHE_PRICES))).toEqual({ ...COUNTS, cost: 0.005625 });
+        });
+
+        it("names no cost for a model that has no price", async () => {
+            stubOpenRouter(usageOf(CACHED_USAGE));
+
+            expect(await usageFrom(isStream, await envWith(undefined))).toEqual(COUNTS);
+        });
+
+        it("still sends the usage, and calls the model once, when the price cannot be read", async () => {
+            stubOpenRouter(usageOf(CACHED_USAGE));
+            const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+            expect(await usageFrom(isStream, { ...(await envWith(undefined)), PRICING_KV: BROKEN_KV })).toEqual(COUNTS);
+            expect(openRouterCalls()).toHaveLength(1);
+            error.mockRestore();
+        });
+
+        it("reaches a Responses client too", async () => {
+            stubOpenRouter(usageOf({ ...CACHED_USAGE, cost: 0.0125, is_byok: false }));
+
+            const response = await fetchApp(post("/v1/responses", { input: "ping", model: MODEL, stream: isStream }), await envWith(CACHE_PRICES));
+            const text = await response.text();
+            const completed = text.split("\n\n").find((frame) => frame.startsWith("event: response.completed")) ?? "";
+            const reply = (isStream ? JSON.parse(completed.slice(completed.indexOf("data: ") + 6)).response : JSON.parse(text)) as { usage: unknown };
+
+            expect(reply.usage).toEqual({
+                cost: 0.0125,
+                input_tokens: 1000,
+                input_tokens_details: { cache_write_tokens: 200, cached_tokens: 600 },
+                output_tokens: 500,
+                output_tokens_details: { reasoning_tokens: 100 },
+                total_tokens: 1500,
+            });
+        });
+    });
+
+    it("names what a budgeted key was charged", async () => {
+        stubOpenRouter(usageOf({ ...CACHED_USAGE, cost: 0.0125, is_byok: false }));
+
+        const { db, env } = scopedEnv();
+        const keyHash = await insertKey(db, TOKEN, { budget: 1_000_000, scope: "host-agent", sessionId: "session-1" });
+
+        expect(await usageFrom(true, { ...(env as object), MOCK_LLM: undefined, PRICING_KV: await pricedKv() })).toEqual({ ...COUNTS, cost: 0.0125 });
+        expect(keyRow(db, keyHash).spent).toBe(12_500);
+    });
+
+    it("names a cost of 0 on a replay, which makes no call and is not charged", async () => {
+        const reports = stubOpenRouter(usageOf({ ...CACHED_USAGE, cost: 0.0125, is_byok: false }));
+        const env = await envWith(CACHE_PRICES);
+        const send = async (path: string, body: object) => {
+            const request = post(path, body);
+
+            request.headers.set("Idempotency-Key", "retry-1");
+
+            const response = await fetchApp(request, env);
+
+            return { isReplayed: response.headers.has("X-Idempotency-Replayed"), reply: (await response.json()) as { usage: object } };
+        };
+
+        const first = await send("/v1/chat/completions", { messages: MESSAGES, model: MODEL });
+        const replay = await send("/v1/chat/completions", { messages: MESSAGES, model: MODEL });
+
+        expect(first.reply.usage).toEqual({ ...COUNTS, cost: 0.0125 });
+        expect(replay.isReplayed).toBe(true);
+        expect(replay.reply).toEqual({ ...first.reply, usage: { ...COUNTS, cost: 0 } });
+
+        await send("/v1/responses", { input: "ping", model: MODEL });
+
+        const responsesReplay = await send("/v1/responses", { input: "ping", model: MODEL });
+
+        expect(responsesReplay.reply.usage).toMatchObject({ cost: 0, input_tokens_details: { cached_tokens: 600 } });
+        await vi.waitFor(() => {
+            expect(reports).toHaveLength(2);
+        });
     });
 });
