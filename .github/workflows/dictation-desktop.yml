@@ -341,6 +341,21 @@ jobs:
                   NEORE_WHISPER_RETRIES: "${{ matrix.os == 'windows-latest' && '1' || '0' }}"
               run: "pnpm --filter @neore/desktop exec vitest run src/dictation/real-helper.test.ts"
 
+            # The Windows 11 runner can start on the full-screen set-up page ("Choose privacy settings for your device"), and closing that opens
+            # Search. Both keep the keyboard whatever window an app brings up, so the test that presses real keys would press them there.
+            - name: "Close what keeps the keyboard (Windows)"
+              if: "always() && runner.os == 'Windows'"
+              shell: "pwsh"
+              run: |
+                  $setup = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
+                  if ($setup) {
+                      $setup | Stop-Process -Force
+                      Start-Sleep -Seconds 3
+                  }
+                  Add-Type -Namespace Setup -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
+                  foreach ($flags in 0, 2) { [Setup.Keys]::keybd_event(0x1B, 0, $flags, [System.UIntPtr]::Zero) }
+                  Start-Sleep -Seconds 1
+
             - name: "End-to-end tests"
               if: "always() && runner.os != 'Linux'"
               run: "pnpm --filter @neore/desktop exec playwright test e2e/dictation.spec.ts"

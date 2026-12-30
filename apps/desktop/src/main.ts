@@ -142,7 +142,7 @@ interface ShellState {
     simulators?: SimulatorPanel;
     terminals?: TerminalController;
     tray?: Tray;
-    /** When the person last typed in the main window. The keys themselves are not looked at. */
+    /** When the person last typed in the main window. Which key it was is not kept. */
     typedAt: number;
 }
 

@@ -395,14 +395,33 @@ const HAS_REAL_KEYS = process.platform !== "darwin";
 
 /**
  * Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". The first tap is an unhurried one, so that the
- * window has the focus in time to see it end. PowerShell runs without a window of its own, which would take that focus.
+ * window has the focus in time to see it end. PowerShell runs without a window of its own, which would take that focus. It prints the window that
+ * Windows itself has in front before the taps and at the end of each: Electron calls its window focused also when another one keeps the keyboard.
  */
-const WINDOWS_TAPS = `
-Add-Type -Namespace Test -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
+const windowsTaps = (appPid: number): string => `
+Add-Type -Namespace Test -Name Keys -MemberDefinition '
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int length);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(System.IntPtr window, System.Text.StringBuilder text, int length);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);'
+function Show-Front($when) {
+    $window = [Test.Keys]::GetForegroundWindow()
+    $title = New-Object System.Text.StringBuilder 200
+    $class = New-Object System.Text.StringBuilder 200
+    [uint32]$owner = 0
+    [void][Test.Keys]::GetWindowText($window, $title, 200)
+    [void][Test.Keys]::GetClassName($window, $class, 200)
+    [void][Test.Keys]::GetWindowThreadProcessId($window, [ref]$owner)
+    $whose = if ($owner -eq ${appPid}) { 'ours' } else { 'not ours' }
+    Write-Output ('{0}: {1} [{2}, {3}], {4}' -f $when, $title, $class, (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName, $whose)
+}
 $chord = 0x11, 0x10, [byte][char]'${DICTATION_LETTER}'
+Show-Front 'before the taps'
 foreach ($held in 250, 60) {
     foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 0, [System.UIntPtr]::Zero) }
     Start-Sleep -Milliseconds $held
+    Show-Front 'at the end of a tap'
     foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 2, [System.UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 200
 }`;
@@ -429,18 +448,20 @@ const watchWindows = (app: ElectronApplication): Promise<void> =>
 
 const seenByWindows = (app: ElectronApplication): Promise<string> => app.evaluate(() => (globalThis as unknown as { seenByWindows: string[] }).seenByWindows.join(", "));
 
-/** Presses the shortcut twice, letting go of all of its keys each time. */
-const tapTwice = async (app: ElectronApplication): Promise<void> => {
+/** Presses the shortcut twice, letting go of all of its keys each time. Resolves with what Windows had in front meanwhile. */
+const tapTwice = async (app: ElectronApplication): Promise<string> => {
     if (process.platform === "linux") {
         // eslint-disable-next-line sonarjs/no-os-command-from-path -- a test, on the machine's own tools
         execFileSync("xdotool", [...LINUX_TAP, ...LINUX_TAP]);
     } else if (process.platform === "win32") {
         // eslint-disable-next-line sonarjs/no-os-command-from-path -- a test, on the machine's own tools
-        execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_TAPS], { windowsHide: true });
+        return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", windowsTaps(await app.evaluate(() => process.pid))], { encoding: "utf8", windowsHide: true });
     } else {
         await call(app, "begin");
         await call(app, "begin");
     }
+
+    return "";
 };
 
 test(`two quick ${HAS_REAL_KEYS ? "taps on the keyboard" : "presses"} lock the recording: it goes on when the main window takes the focus, and Finish inserts the text`, async () => {
@@ -474,8 +495,9 @@ test(`two quick ${HAS_REAL_KEYS ? "taps on the keyboard" : "presses"} lock the r
 
         // As a person would, again when the first pair was not taken: the keys of a first tap can be up before the window sees them.
         await expect(async () => {
-            await tapTwice(app);
-            await expect.poll(async () => await isLocked() ? "locked" : await seenByWindows(app), { timeout: 3000 }).toBe("locked");
+            const inFront = await tapTwice(app);
+
+            await expect.poll(async () => await isLocked() ? "locked" : `our windows saw: ${await seenByWindows(app)}\n${inFront}`, { timeout: 3000 }).toBe("locked");
         }).toPass({ timeout: 40_000 });
 
         const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
