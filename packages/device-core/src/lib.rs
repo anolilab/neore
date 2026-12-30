@@ -91,6 +91,7 @@ pub mod powershell;
 pub mod project_settings;
 pub mod protect;
 pub mod reads;
+pub mod request_rules;
 pub mod sandbox;
 pub(crate) mod seccomp;
 pub mod secret_names;

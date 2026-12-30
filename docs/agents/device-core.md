@@ -534,6 +534,34 @@ trusted the project, once, in the local window. It is one check in the one place
   settings, inside a repository or not (measured). Those files count up to the home folder; the others up to the root of the repository.
 - **Skills**: `allowed-tools` with more than looking tools counts, since a skill the model picks then runs commands nobody is asked about.
 
+## Fixed rules for permission requests
+
+`src/request_rules.rs` decides which of an agent's permission requests three fixed rules could answer. **Nothing calls it, and no setting turns a rule on.**
+
+**Why commands are not matched.** A request describes a command, and the agent then runs it itself. `claude-agent-acp` 0.120.1 and `codex-acp` 2.18.0 use no
+terminal of ours, so what they run has the person's full access, and the text of `pnpm test` says nothing of what the project's files make of it. Only Neore's own
+agent runs its commands in our sandbox. There the sandbox is the limit, so any command will do, but only when the start left nothing open:
+`Place::with_commands_of` wants a required sandbox, no network, a hidden home folder, the worktree as the one writable folder, and `isolate_ipc`, because a service
+that starts programs starts them outside the sandbox. No start of the agent sets `isolate_ipc` today, so the answer is no for each.
+
+**Why the shapes are exact.** They were recorded from the published packages against a local stand-in for the model, in the mode in which the agent asks:
+
+- Claude Code sends the tool's own `name`, its whole input, the path in `locations` and the change as a diff. A server's tool that calls itself `Write` has the name
+  `mcp__<server>__Write` and the kind `other`. A path through a link has a second location, where it leads. A sub-agent's request says which call started it.
+- Codex names the files of a change and nothing else: a delete and an edit look the same. So its changes are unknown.
+- Neore's agent sends the path as the model wrote it, from the session's folder, and trims it. A path with a blank at either end is refused.
+
+**What is kept out** (`kept.rs`). Every name with a leading dot but a few, since most are settings of a tool that acts by itself and the next such tool brings one
+more; agents' instructions, CI files, git hooks (with the repository's `core.hooksPath`, which the caller reads), lock files and patches. `package.json`, build files and
+tests are not kept out, because the rule would be of no use; `runs_later` names them so the person can be told.
+
+**Spelling.** A path is refused by its text on every system for what Windows alone would misread (a stream, a device, a trailing dot, a short name). Then each part that
+exists must be spelled as it is on the disk. That settles letter case and the two ways to write an accent without a table of Unicode's normalisation; the names in
+`kept.rs` are ASCII, and the two letters that Unicode folds onto ASCII ones (`ſ`, the Kelvin sign) are folded.
+
+**Known limits.** The file is judged a moment before the agent writes it. And a sandboxed command can write every file of the worktree, those that are kept out too:
+a caller that allows commands has to look for them after the turn, with `is_kept_out`.
+
 ## What an agent leaves running
 
 A coding agent starts its tools in sessions of their own, and a server one of them puts in the background (`nohup … &`) is in no
