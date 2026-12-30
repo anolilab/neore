@@ -630,6 +630,31 @@ only the app (or the host) holds the other end of, and then `exec`s the agent (s
 `SIGTERM` and two seconds later `SIGKILL`, the grace a stop gives. The desktop's is `LIFELINE` in `acp/process.ts`, the host's in
 `agent_host.rs`; on Windows the agent's own job does it. Without `/bin/sh` there is none.
 
+## What the agents use
+
+`usage.rs` reads the processor time and memory of the processes the agents started, for the load warnings
+(`apps/desktop/src/device/load-agents.ts`). It replaced `ps` over every process, about 18 ms of processor time a sample in the app. The
+budget is 2 ms for 800 processes with 50 of ours (Windows: 20 ms), and `tests/usage.rs` holds it: twice that in a debug build. Measured
+2026-12-30 with 800 processes, optimised: 0.22 ms on macOS (Apple silicon), 0.9 ms on Linux without a scope.
+
+| System | Who is whose child | The figures |
+| --- | --- | --- |
+| macOS | one `sysctl(KERN_PROC_ALL)` | `proc_pid_rusage` of ours. Memory is `ri_phys_footprint`, what Activity Monitor shows; times are in Mach ticks, which are no nanoseconds on Apple silicon |
+| Linux, agent in a scope | not asked | `cpu.stat` and `anon` of `memory.stat` of the scope, as one row. `memory.current` would count the file cache |
+| Linux, no scope | `task/<tid>/children`, down from our roots | `stat` and `statm`: resident without shared pages, the same number as `RssAnon` |
+| Windows | one `NtQuerySystemInformation` | in the same answer; memory is the private working set, what Task Manager shows |
+
+- **Linux never reads all of `/proc`**: `stat` of 730 processes alone was 2.4 to 3 ms. A process has its children per thread, since any thread may
+  start one, so all threads are asked.
+- **Windows never opens a process**: programs that guard games against cheating take that for an attack.
+- **A process is its pid and its start.** One that left its tree is found again only by who saw it before (`known`).
+- **What ended**: the parent holds the time of the children it waited for (macOS, Linux), a scope that of all of its processes. Windows keeps
+  neither, so a session's share there is the least it can have been, and beside other running sessions one is named only above half of the
+  computer.
+- **No figures** (`cpu` missing) where the system tells none: a process of another user (`sudo`) or one that ended that moment. The session's
+  share is then the least it can have been, with the same rule as on Windows, and nobody is named in the reading after that process ended.
+- A share needs two readings on every system, so the warning names an agent from its second report on.
+
 ## The `PATH` an agent gets
 
 An app started from the Dock and a host started by `sshd` have a short `PATH` (`/usr/bin:/bin:…`), so an agent found neither its own runtime
