@@ -230,6 +230,11 @@ pub(super) fn read(roots: &[u32], known: &[Identity]) -> io::Result<Vec<Usage>> 
     }
 
     for id in known {
+        // Seen by itself while its scope could not be read: the scope's figures have it again.
+        if !scopes.is_empty() && scope(id.pid).is_some_and(|scope| scopes.contains(&scope)) {
+            continue;
+        }
+
         let stat = Process::open(id.pid).and_then(|process| process.stat(&mut buffer));
 
         if stat.is_some_and(|stat| stat.started == id.started) {
