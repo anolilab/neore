@@ -54,7 +54,7 @@ export const computerObstacle = (
 ): "chosen_refused" | "none_free" | undefined => {
     const key = choice && computerKey(choice);
 
-    if (key !== undefined && saved !== null && key === computerKey(saved)) {
+    if (saved !== null && key === computerKey(saved)) {
         return undefined;
     }
 
@@ -62,7 +62,7 @@ export const computerObstacle = (
         return "none_free";
     }
 
-    return key !== undefined && places.find((place) => place.key === key)?.refusal !== undefined ? "chosen_refused" : undefined;
+    return places.find((place) => place.key === key)?.refusal === undefined ? undefined : "chosen_refused";
 };
 
 /** Only a computer with the desktop app has a window to ask in, so no server and no browser. `saved`: the task's own, listed also when it is there no more. */

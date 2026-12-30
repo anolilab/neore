@@ -53,9 +53,9 @@ export const COMPUTERS = [
 ] as unknown as Devices;
 
 /** The same computers after the person switched the laptop's pairs off. */
-export const SWITCHED_OFF = COMPUTERS.map((computer) => {
+export const SWITCHED_OFF: Devices = COMPUTERS.map((computer) => {
     return computer._id === "device_laptop" ? { ...computer, acpOffers: computer.acpOffers?.map((offer) => ({ ...offer, unattended: false })) } : computer;
-}) as unknown as Devices;
+});
 
 const nightly = (overrides: Parameters<typeof boardTask>[0]) =>
     boardTask({
