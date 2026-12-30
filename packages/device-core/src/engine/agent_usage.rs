@@ -1,5 +1,5 @@
-//! What Claude Code and Codex used on this computer, for its owner's usage page (`token_usage/`): the person's switch, the one reading, and
-//! the signature of a post to `/hosts/agent-usage`.
+//! What Claude Code and Codex used on this computer, for its owner's usage page (`token_usage/`): the person's switch, the one reading at a
+//! time, and the signature of a post to `/hosts/agent-usage`.
 //!
 //! - Off unless the person switched it on in the local window. While it is off nothing is read and no row is signed: both are asked here,
 //!   of the saved settings, whatever the caller believes.
@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -19,10 +19,15 @@ use super::{now_ms, usable_pairing, DeviceState};
 use crate::config_dir::Platform;
 use crate::envelope::{self, Domain};
 use crate::store::{OwedErasure, Settings};
-use crate::token_usage::{self, wire, Folders, Limits, Prices, Stopped};
+use crate::token_usage::{self, wire, Agent, Folders, Limits, Prices, Stopped, WindowRequest};
 
 /// The first reading looks through months of logs at a low priority.
 const LONGEST_READING: Duration = Duration::from_secs(20 * 60);
+/// The reading of a window goes back two days at most, for each of the two agents.
+const LONGEST_WINDOW: Duration = Duration::from_secs(30);
+/// How long each waits for the other to end. The report outlasts any window, and somebody waits in front of the page.
+const REPORT_WAITS: Duration = Duration::from_secs(120);
+const WINDOW_WAITS: Duration = Duration::from_secs(5);
 const MOST_DAYS: usize = 100;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// A deletion is given up when the backend has said for this long, in every answer, that it does not know the computer. An account that was erased leaves
@@ -31,25 +36,64 @@ const UNKNOWN_FOR: Duration = Duration::from_secs(30 * DAY.as_secs());
 /// And at the latest this long after the switch went off: the backend has deleted the rows by itself then (`USAGE_DAILY_RETENTION_DAYS`).
 const ROWS_LAST: Duration = Duration::from_secs(400 * DAY.as_secs());
 
-/// The cancel flag of the reading under way.
+/// One reading at a time: the days for the report, or the window for the page.
 #[derive(Default)]
-pub(super) struct Reading(Mutex<Option<Arc<AtomicBool>>>);
+pub(super) struct Reading {
+    turn: Mutex<Turn>,
+    ended: Condvar,
+    /// How many have come to wait.
+    #[cfg(test)]
+    waited: std::sync::atomic::AtomicUsize,
+}
+
+#[derive(Default)]
+struct Turn {
+    /// How often a reading was cancelled, which also ends the wait for a turn.
+    cancels: u64,
+    /// The cancel flag of the reading under way.
+    running: Option<Arc<AtomicBool>>,
+}
 
 impl Reading {
-    fn begin(&self) -> Result<Arc<AtomicBool>, String> {
-        let mut running = self.0.lock().unwrap();
+    /// Waits for its turn, `patience` at most.
+    fn begin(&self, patience: Duration) -> Result<Arc<AtomicBool>, String> {
+        let turn = self.turn.lock().unwrap();
+        let cancels = turn.cancels;
 
-        if running.is_some() {
+        // Counted under the lock, which only the wait lets go.
+        #[cfg(test)]
+        if turn.running.is_some() {
+            self.waited.fetch_add(1, Ordering::Relaxed);
+        }
+
+        let (mut turn, _) = self
+            .ended
+            .wait_timeout_while(turn, patience, |turn| {
+                turn.running.is_some() && turn.cancels == cancels
+            })
+            .unwrap();
+
+        if turn.cancels != cancels {
+            return Err("cancelled".into());
+        }
+
+        if turn.running.is_some() {
             return Err("busy".into());
         }
 
-        Ok(Arc::clone(running.insert(Arc::default())))
+        Ok(Arc::clone(turn.running.insert(Arc::default())))
     }
 
     fn cancel(&self) {
-        if let Some(flag) = &*self.0.lock().unwrap() {
+        let mut turn = self.turn.lock().unwrap();
+
+        turn.cancels += 1;
+
+        if let Some(flag) = &turn.running {
             flag.store(true, Ordering::Relaxed);
         }
+
+        self.ended.notify_all();
     }
 }
 
@@ -58,11 +102,12 @@ struct Running<'a>(&'a Reading);
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
-        *self
-            .0
-             .0
+        self.0
+            .turn
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .running = None;
+        self.0.ended.notify_all();
     }
 }
 
@@ -97,6 +142,39 @@ struct RequestedDay {
 #[serde(rename_all = "camelCase")]
 struct ReadAnswer {
     days: Vec<wire::WireDay>,
+    unread_files: u64,
+    unread_lines: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WindowsRequest {
+    /// Absent: the agent's logs are not read.
+    claude: Option<AskedWindow>,
+    codex: Option<AskedWindow>,
+    prices: String,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AskedWindow {
+    /// When the window ends, as the agent said.
+    resets_at: Option<i64>,
+}
+
+/// `None` where nobody can say which window goes on.
+#[derive(Serialize)]
+struct WindowsAnswer {
+    claude: Option<UsedInWindow>,
+    codex: Option<UsedInWindow>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UsedInWindow {
+    from: i64,
+    models: Vec<wire::WireModel>,
+    to: i64,
     unread_files: u64,
     unread_lines: u64,
 }
@@ -317,59 +395,147 @@ impl DeviceState {
         request: &str,
         folders: impl FnOnce(&Settings) -> Folders,
     ) -> Result<String, String> {
-        let cancel = self.agent_usage_reading.begin()?;
+        self.while_switched_on(REPORT_WAITS, |settings, cancel| {
+            read_days(request, || folders(settings), cancel)
+        })
+    }
+
+    /// Reads what each agent used in the five-hour window of its plan that goes on now (JSON in and out): the window the request names the end of,
+    /// else the one the logs settle. For the person's own page: no row of it is signed. As [`Self::agent_usage_read`] otherwise, but short, and
+    /// `busy` when a longer reading does not end within seconds.
+    pub fn agent_usage_windows(&self, request: &str) -> Result<String, String> {
+        self.agent_usage_windows_in(request, |settings| {
+            agent_folders(settings, |name| std::env::var_os(name))
+        })
+    }
+
+    fn agent_usage_windows_in(
+        &self,
+        request: &str,
+        folders: impl FnOnce(&Settings) -> Folders,
+    ) -> Result<String, String> {
+        self.while_switched_on(WINDOW_WAITS, |settings, cancel| {
+            read_windows(request, || folders(settings), cancel)
+        })
+    }
+
+    /// Runs `read` in its turn, and gives its answer only if the switch was on all the while.
+    fn while_switched_on(
+        &self,
+        patience: Duration,
+        read: impl FnOnce(&Settings, &AtomicBool) -> Result<String, String>,
+    ) -> Result<String, String> {
+        let cancel = self.agent_usage_reading.begin(patience)?;
         let _running = Running(&self.agent_usage_reading);
         // Asked with the flag in place: a switch that goes off from here on ends the reading.
         let settings = self.settings();
         let since = settings.agent_usage_since.ok_or("off")?;
-        let request: ReadRequest = serde_json::from_str(request).map_err(|_| "invalid")?;
-        let days: Vec<token_usage::Day> = request
-            .days
-            .into_iter()
-            .map(|RequestedDay { from, key, to }| token_usage::Day { from, to, key })
-            .collect();
-        let in_order = days.windows(2).all(|pair| pair[0].to <= pair[1].from);
-
-        if days.is_empty()
-            || days.len() > MOST_DAYS
-            || !in_order
-            || !days
-                .iter()
-                .all(|day| day.from < day.to && wire::is_date(&day.key))
-        {
-            return Err("invalid".into());
-        }
-
-        let prices = Prices::parse(&request.prices).ok_or("no_prices")?;
-
-        token_usage::give_way();
-
-        let used = token_usage::read(&token_usage::Request {
-            folders: &folders(&settings),
-            days: &days,
-            neore_sessions: &request.neore_sessions,
-            prices: &prices,
-            limits: Limits {
-                time: LONGEST_READING,
-                ..Limits::default()
-            },
-            cancel: &cancel,
-        })
-        .map_err(|stopped| match stopped {
-            Stopped::Cancelled => "cancelled",
-            Stopped::OutOfTime => "out_of_time",
-        })?;
+        let answer = read(&settings, &cancel)?;
 
         if self.settings().agent_usage_since != Some(since) {
             return Err("off".into());
         }
 
-        serde_json::to_string(&ReadAnswer {
-            days: wire::days(&used.rows, &days),
-            unread_files: used.unread_files,
-            unread_lines: used.unread_lines,
+        Ok(answer)
+    }
+}
+
+fn read_days(
+    request: &str,
+    folders: impl FnOnce() -> Folders,
+    cancel: &AtomicBool,
+) -> Result<String, String> {
+    let request: ReadRequest = serde_json::from_str(request).map_err(|_| "invalid")?;
+    let days: Vec<token_usage::Day> = request
+        .days
+        .into_iter()
+        .map(|RequestedDay { from, key, to }| token_usage::Day { from, to, key })
+        .collect();
+    let in_order = days.windows(2).all(|pair| pair[0].to <= pair[1].from);
+
+    if days.is_empty()
+        || days.len() > MOST_DAYS
+        || !in_order
+        || !days
+            .iter()
+            .all(|day| day.from < day.to && wire::is_date(&day.key))
+    {
+        return Err("invalid".into());
+    }
+
+    let prices = Prices::parse(&request.prices).ok_or("no_prices")?;
+
+    token_usage::give_way();
+
+    let used = token_usage::read(&token_usage::Request {
+        folders: &folders(),
+        days: &days,
+        neore_sessions: &request.neore_sessions,
+        prices: &prices,
+        limits: Limits {
+            time: LONGEST_READING,
+            ..Limits::default()
+        },
+        cancel,
+    })
+    .map_err(word_of)?;
+
+    serde_json::to_string(&ReadAnswer {
+        days: wire::days(&used.rows, &days),
+        unread_files: used.unread_files,
+        unread_lines: used.unread_lines,
+    })
+    .map_err(|_| "invalid".into())
+}
+
+fn read_windows(
+    request: &str,
+    folders: impl FnOnce() -> Folders,
+    cancel: &AtomicBool,
+) -> Result<String, String> {
+    let request: WindowsRequest = serde_json::from_str(request).map_err(|_| "invalid")?;
+    let prices = Prices::parse(&request.prices).ok_or("no_prices")?;
+    let folders = folders();
+
+    token_usage::give_way();
+
+    let read = |agent, asked: Option<AskedWindow>| -> Result<Option<UsedInWindow>, String> {
+        let Some(AskedWindow { resets_at }) = asked else {
+            return Ok(None);
+        };
+        let window = token_usage::read_window(&WindowRequest {
+            agent,
+            ends_at: resets_at,
+            folders: &folders,
+            prices: &prices,
+            limits: Limits {
+                time: LONGEST_WINDOW,
+                ..Limits::default()
+            },
+            cancel,
         })
-        .map_err(|_| "invalid".into())
+        .map_err(word_of)?;
+
+        Ok(window.map(|window| UsedInWindow {
+            from: window.from,
+            models: wire::models(&window.usage.rows),
+            to: window.to,
+            unread_files: window.usage.unread_files,
+            unread_lines: window.usage.unread_lines,
+        }))
+    };
+
+    serde_json::to_string(&WindowsAnswer {
+        claude: read(Agent::ClaudeCode, request.claude)?,
+        codex: read(Agent::Codex, request.codex)?,
+    })
+    .map_err(|_| "invalid".into())
+}
+
+fn word_of(stopped: Stopped) -> &'static str {
+    match stopped {
+        Stopped::Cancelled => "cancelled",
+        Stopped::OutOfTime => "out_of_time",
     }
 }
 

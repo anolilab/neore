@@ -4,6 +4,7 @@
 mod claude;
 mod codex;
 mod walk;
+mod window;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -118,14 +119,18 @@ impl Logs {
         };
 
         read_at(&request, self.now, &|file, handle| {
-            let name = file.path.file_name()?.to_str()?;
-
-            if self.old.iter().any(|old| name.contains(old)) {
-                Some(0)
-            } else {
-                reading::changed_at(file, handle)
-            }
+            self.changed_at(file, handle)
         })
+    }
+
+    fn changed_at(&self, file: &LogFile, handle: &std::fs::File) -> Option<i64> {
+        let name = file.path.file_name()?.to_str()?;
+
+        if self.old.iter().any(|old| name.contains(old)) {
+            Some(0)
+        } else {
+            reading::changed_at(file, handle)
+        }
     }
 
     fn read(&self) -> Usage {

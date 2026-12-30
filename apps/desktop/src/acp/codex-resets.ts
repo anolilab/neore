@@ -11,7 +11,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { NativeQuestion } from "../ask-native";
-import { programOf } from "../inference/agent-launch";
 import { isRecord } from "./child-updates";
 import type { JsonRpcConnection } from "./jsonrpc";
 import type { AcpManager } from "./manager";
@@ -290,7 +289,7 @@ export class CodexResets {
     private agents(): Agent[] {
         return this.options
             .registered()
-            .filter((agent) => programOf(agent) === "codex")
+            .filter(({ program }) => program === "codex")
             .map(({ key, label }) => {
                 return { id: localQuotaId(key), key, label };
             });

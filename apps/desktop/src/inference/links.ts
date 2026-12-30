@@ -10,9 +10,10 @@ import { randomUUID } from "node:crypto";
 
 import { servesModel } from "@neore/ai/models";
 
+import type { AgentProgram } from "../acp/types";
 import { StateFile } from "../state-file";
 import type { LinkableProgram, LinkedModel } from "./agent-launch";
-import { LINK_VARIABLES, linkVariables, programOf } from "./agent-launch";
+import { LINK_VARIABLES, linkableOf, linkVariables } from "./agent-launch";
 import { lanRequest } from "./client";
 import type { Target } from "./door";
 import { Door } from "./door";
@@ -35,12 +36,11 @@ interface StoredLinks {
 
 /** An agent as the core's list has it. */
 export interface LinkableAgent {
-    args: ReadonlyArray<string>;
-    command: string;
     /** Names of the variables the person set for it. */
     envNames: ReadonlyArray<string>;
     key: string;
     label: string;
+    program: AgentProgram | null;
 }
 
 export interface AgentLinkView {
@@ -127,7 +127,7 @@ export class AgentLinks {
 
         return {
             agents: this.#options.agents().flatMap((agent) => {
-                const program = programOf(agent);
+                const program = linkableOf(agent);
 
                 if (program === undefined) {
                     return [];
@@ -266,7 +266,7 @@ export class AgentLinks {
 
     #requireAgent(agentKey: string): { program: LinkableProgram; taken?: string } {
         const agent = this.#options.agents().find(({ key }) => key === agentKey);
-        const program = agent && programOf(agent);
+        const program = agent && linkableOf(agent);
 
         if (agent === undefined || program === undefined) {
             throw new Error("that agent cannot be linked to a server");
@@ -347,7 +347,7 @@ export class AgentLinks {
         const link = this.#stored.links[agentKey];
 
         if (link === undefined) {
-            return this.#file.isLost && agents().some((agent) => agent.key === agentKey && programOf(agent) !== undefined);
+            return this.#file.isLost && agents().some((agent) => agent.key === agentKey && linkableOf(agent) !== undefined);
         }
 
         return this.#stored.enabled && servers.isLost && (!servers.isEnabled || servers.nameOf(link.serverId) === undefined);

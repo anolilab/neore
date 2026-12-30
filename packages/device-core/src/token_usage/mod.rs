@@ -16,6 +16,7 @@ mod quiet;
 #[cfg(test)]
 mod tests;
 mod walk;
+mod window;
 pub(crate) mod wire;
 
 use std::collections::HashSet;
@@ -26,9 +27,10 @@ pub use merge::{Agent, Origin, Row, Tokens};
 pub use prices::Prices;
 pub use quiet::give_way;
 pub use walk::Folders;
+pub use window::{read_window, Window, WindowRequest};
 
 use clock::Clock;
-use merge::Id;
+use merge::{Answer, Id};
 use walk::{ChangedAt, LogFile, Opened, Unread};
 
 /// Two readers keep a disk busy and leave the rest of the computer alone.
@@ -104,21 +106,42 @@ pub enum Stopped {
 
 /// Counts what the agents' logs hold for `request.days`. It blocks, so call it from a thread of its own.
 pub fn read(request: &Request) -> Result<Usage, Stopped> {
+    read_at(request, now(), &walk::changed_at)
+}
+
+/// In milliseconds since 1970.
+fn now() -> i64 {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
 
-    read_at(
-        request,
-        i64::try_from(now).unwrap_or(i64::MAX),
-        &walk::changed_at,
-    )
+    i64::try_from(now).unwrap_or(i64::MAX)
 }
 
 /// [`read`] with what it asks the system for: the time now, and when a file last changed.
 fn read_at(request: &Request, now: i64, changed_at: ChangedAt) -> Result<Usage, Stopped> {
+    let Counted { answers, usage, .. } = count(request, now, changed_at)?;
+
+    Ok(Usage {
+        rows: merge::rows(answers.into_iter(), request.days, request.prices),
+        ..usage
+    })
+}
+
+/// What the logs hold for some days, before it is added up.
+#[derive(Default)]
+struct Counted {
+    /// Every answer once, also some from outside the days.
+    answers: Vec<Answer>,
+    /// When the five hours of Codex' plan that go on now end, by its own logs.
+    codex_window_end: Option<i64>,
+    /// Without its rows.
+    usage: Usage,
+}
+
+fn count(request: &Request, now: i64, changed_at: ChangedAt) -> Result<Counted, Stopped> {
     let Some((first, last)) = request.days.first().zip(request.days.last()) else {
-        return Ok(Usage::default());
+        return Ok(Counted::default());
     };
     let stop = Stop {
         cancel: request.cancel,
@@ -153,14 +176,21 @@ fn read_at(request: &Request, now: i64, changed_at: ChangedAt) -> Result<Usage, 
 
     let (codex, forks_without_parent) =
         codex::settle(&seen.codex, first.from..last.to, &context.neore);
-    let answers = seen.claude.settle().into_iter().chain(codex);
+    let codex_window_end = codex::window_end(&seen.codex, now);
+    let mut answers = seen.claude.settle();
 
-    Ok(Usage {
-        rows: merge::rows(answers, request.days, request.prices),
-        unread_files: found.unread + seen.unread_files,
-        compressed_files: seen.compressed_files,
-        unread_lines: seen.unread_lines,
-        forks_without_parent,
+    answers.extend(codex);
+
+    Ok(Counted {
+        answers,
+        codex_window_end,
+        usage: Usage {
+            rows: Vec::new(),
+            unread_files: found.unread + seen.unread_files,
+            compressed_files: seen.compressed_files,
+            unread_lines: seen.unread_lines,
+            forks_without_parent,
+        },
     })
 }
 

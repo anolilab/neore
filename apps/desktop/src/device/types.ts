@@ -4,6 +4,7 @@
  */
 
 import type { MediaRead } from "../acp/media";
+import type { AgentProgram } from "../acp/types";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import type { HeaviestAgent } from "./load-agents";
@@ -129,7 +130,7 @@ export interface Download {
 /** A server as the local window lists it (`HostView`). */
 export interface HostView {
     /** The coding agents registered for this server (their commands are paths on it) and the folders each is approved for. */
-    acpAgents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: null; key: string; label: string }[];
+    acpAgents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: null; key: string; label: string; program: AgentProgram | null }[];
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
     /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
     acpContext: boolean;
@@ -404,6 +405,8 @@ export interface DeviceCore {
     agentUsageStatus: () => string;
     /** `deviceId`'s deletion was asked for and is still owed: `isUnknown` for the bare 401 of a computer the backend does not know, absent for no answer. Whether it was given up. */
     agentUsageUnsettled: (deviceId: string, isUnknown?: boolean) => boolean;
+    /** Counts what each agent used in the five-hour window that goes on now (JSON). Rejects as `agentUsageRead`, and with `busy` when another reading goes on. */
+    agentUsageWindows: (request: string) => Promise<string>;
     auditTail: () => string[];
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointPutBack: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string, isReplaced: boolean) => boolean;

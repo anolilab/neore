@@ -61,7 +61,14 @@ export declare class DeviceCore {
    * while the switch is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
    */
   agentUsageRead(request: string): Promise<string>
-  /** Ends the reading under way, if any: its promise rejects with `cancelled`. */
+  /**
+   * Counts what each agent used in the five-hour window of its plan that goes on now. `request` (JSON): `{ claude?: { resetsAt? }, codex?:
+   * { resetsAt? }, prices }`, where an agent that is absent is not read. Resolves with `{ claude, codex }` (JSON), each null or `{ from, to,
+   * models: [{ model, tokens, costMicrodollars? }], unreadFiles, unreadLines }`. Rejects as `agentUsageRead`, with `busy` when another
+   * reading does not end within seconds.
+   */
+  agentUsageWindows(request: string): Promise<string>
+  /** Ends the reading under way, if any, and the wait for one: its promise rejects with `cancelled`. */
   agentUsageCancel(): void
   /** The backend holds nothing of `device_id` any more: it confirmed the deletion, or (`removed`) the computer was removed from the account. */
   agentUsageSettled(deviceId: string, removed: boolean): void

@@ -74,35 +74,25 @@ pub fn days(rows: &[Row], days: &[Day]) -> Vec<WireDay> {
 /// The rows of one day under names the backend takes, each once: names that differ only in case are one there, and one it does not
 /// take is `other`.
 fn rows_of_day<'a>(rows: impl Iterator<Item = &'a Row>) -> Vec<WireRow> {
-    let named = rows.map(|row| {
-        let model = row.model.to_ascii_lowercase();
-
-        WireRow {
-            agent: match row.agent {
-                Agent::ClaudeCode => WireAgent::Claude,
-                Agent::Codex => WireAgent::Codex,
-            },
-            answers: row.answers,
-            cache_read: row.tokens.cache_read,
-            cache_write_1h: row.tokens.cache_write_1h,
-            cache_write_5m: row.tokens.cache_write_5m,
-            check_code: row.check.clone(),
-            cost_microdollars: row
-                .cost
-                .map(|pico| pico.saturating_add(PICO_PER_MICRODOLLAR / 2) / PICO_PER_MICRODOLLAR),
-            input: row.tokens.input,
-            model: if is_model(&model) {
-                model
-            } else {
-                OTHER.to_owned()
-            },
-            origin: match row.origin {
-                Origin::Neore => WireOrigin::Neore,
-                Origin::Outside => WireOrigin::Outside,
-            },
-            output: row.tokens.output,
-            reasoning: row.tokens.thinking,
-        }
+    let named = rows.map(|row| WireRow {
+        agent: match row.agent {
+            Agent::ClaudeCode => WireAgent::Claude,
+            Agent::Codex => WireAgent::Codex,
+        },
+        answers: row.answers,
+        cache_read: row.tokens.cache_read,
+        cache_write_1h: row.tokens.cache_write_1h,
+        cache_write_5m: row.tokens.cache_write_5m,
+        check_code: row.check.clone(),
+        cost_microdollars: row.cost.map(microdollars),
+        input: row.tokens.input,
+        model: name_of(row),
+        origin: match row.origin {
+            Origin::Neore => WireOrigin::Neore,
+            Origin::Outside => WireOrigin::Outside,
+        },
+        output: row.tokens.output,
+        reasoning: row.tokens.thinking,
     });
     let mut merged = merge(named);
 
@@ -122,6 +112,55 @@ fn rows_of_day<'a>(rows: impl Iterator<Item = &'a Row>) -> Vec<WireRow> {
     }
 
     merged
+}
+
+/// What one model used, as the person's own page takes it.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WireModel {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost_microdollars: Option<u64>,
+    model: String,
+    tokens: u64,
+}
+
+/// The models of the rows of one span, the most used first, under the names a post would have.
+pub fn models(rows: &[Row]) -> Vec<WireModel> {
+    let mut sums: BTreeMap<String, (u64, Option<u64>)> = BTreeMap::new();
+
+    for row in rows {
+        let (tokens, cost) = sums.entry(name_of(row)).or_insert((0, Some(0)));
+
+        *tokens = tokens.saturating_add(row.tokens.total());
+        *cost = cost.zip(row.cost).map(|(a, b)| a.saturating_add(b));
+    }
+
+    let mut models: Vec<WireModel> = sums
+        .into_iter()
+        .map(|(model, (tokens, cost))| WireModel {
+            cost_microdollars: cost.map(microdollars),
+            model,
+            tokens,
+        })
+        .collect();
+
+    models.sort_by_key(|model| std::cmp::Reverse(model.tokens));
+    models
+}
+
+/// The name the backend takes for a row's model, `other` for one it does not take.
+fn name_of(row: &Row) -> String {
+    let model = row.model.to_ascii_lowercase();
+
+    if is_model(&model) {
+        model
+    } else {
+        OTHER.to_owned()
+    }
+}
+
+fn microdollars(pico: u64) -> u64 {
+    pico.saturating_add(PICO_PER_MICRODOLLAR / 2) / PICO_PER_MICRODOLLAR
 }
 
 /// One row for each agent, model and origin.
@@ -407,6 +446,27 @@ mod tests {
                       "input": 1, "model": "other", "origin": "outside", "output": 3, "reasoning": 2 },
                 ] },
                 { "date": "2026-03-03", "rows": [] },
+            ])
+        );
+    }
+
+    #[test]
+    fn the_models_of_a_span_are_added_up_over_the_origins_and_one_without_a_price_has_none() {
+        let in_neore = Row {
+            origin: Origin::Neore,
+            ..row("claude-a", 7, Some(1_400_000))
+        };
+
+        assert_eq!(
+            serde_json::to_value(models(&[
+                row("maker/model", 1, None),
+                row("claude-a", 7, Some(1_400_000)),
+                in_neore,
+            ]))
+            .unwrap(),
+            json!([
+                { "costMicrodollars": 3, "model": "claude-a", "tokens": 20 },
+                { "model": "other", "tokens": 4 },
             ])
         );
     }

@@ -62,6 +62,27 @@ where
     })
 }
 
+/// Runs a reading of the coding agents' logs on a thread of its own, whose priority it lowers, and settles the promise with its answer.
+fn reading<'env>(
+    env: &'env Env,
+    read: impl FnOnce() -> std::result::Result<String, String> + Send + 'static,
+) -> Result<PromiseRaw<'env, String>> {
+    let (done, answer) = napi::tokio::sync::oneshot::channel();
+
+    std::thread::Builder::new()
+        .name("agent-usage".into())
+        .spawn(move || done.send(read()))
+        .map_err(|_| Error::from_reason("no_thread"))?;
+
+    env.spawn_future(async move {
+        // Dropped without a word when the thread panicked.
+        answer
+            .await
+            .unwrap_or_else(|_| Err("failed".to_owned()))
+            .map_err(Error::from_reason)
+    })
+}
+
 /// Whether a relative, `/`-separated path holds a credential name on the shared list (`device_core::secret_names`):
 /// the one list every reader of a person's folder uses, so the desktop keeps no copy of it.
 #[napi]
@@ -651,23 +672,26 @@ impl DeviceCore {
         request: String,
     ) -> Result<PromiseRaw<'env, String>> {
         let state = Arc::clone(&self.state);
-        let (done, answer) = napi::tokio::sync::oneshot::channel();
 
-        std::thread::Builder::new()
-            .name("agent-usage".into())
-            .spawn(move || done.send(state.agent_usage_read(&request)))
-            .map_err(|_| Error::from_reason("no_thread"))?;
-
-        env.spawn_future(async move {
-            // Dropped without a word when the thread panicked.
-            answer
-                .await
-                .unwrap_or_else(|_| Err("failed".to_owned()))
-                .map_err(Error::from_reason)
-        })
+        reading(env, move || state.agent_usage_read(&request))
     }
 
-    /// Ends the reading under way, if any: its promise rejects with `cancelled`.
+    /// Counts what each agent used in the five-hour window of its plan that goes on now. `request` (JSON): `{ claude?: { resetsAt? }, codex?:
+    /// { resetsAt? }, prices }`, where an agent that is absent is not read. Resolves with `{ claude, codex }` (JSON), each null or `{ from, to,
+    /// models: [{ model, tokens, costMicrodollars? }], unreadFiles, unreadLines }`. Rejects as `agentUsageRead`, with `busy` when another
+    /// reading does not end within seconds.
+    #[napi]
+    pub fn agent_usage_windows<'env>(
+        &self,
+        env: &'env Env,
+        request: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        reading(env, move || state.agent_usage_windows(&request))
+    }
+
+    /// Ends the reading under way, if any, and the wait for one: its promise rejects with `cancelled`.
     #[napi]
     pub fn agent_usage_cancel(&self) {
         self.state.agent_usage_cancel();

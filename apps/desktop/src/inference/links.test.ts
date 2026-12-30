@@ -65,9 +65,9 @@ const post = async (url: string) => await fetch(`${url}/chat/completions`, { bod
 beforeEach(async () => {
     folder = mkdtempSync(path.join(tmpdir(), "neore-links-"));
     agents = [
-        { args: ["acp"], command: "/agents/opencode", envNames: [], key: "opencode", label: "OpenCode" },
-        { args: ["codex-acp"], command: "npx", envNames: [], key: "codex", label: "Codex" },
-        { args: [], command: "claude-agent-acp", envNames: [], key: "claude", label: "Claude" },
+        { envNames: [], key: "opencode", label: "OpenCode", program: "opencode" },
+        { envNames: [], key: "codex", label: "Codex", program: "codex" },
+        { envNames: [], key: "claude", label: "Claude", program: "claude" },
     ];
     box = await startServer(serve);
     open();

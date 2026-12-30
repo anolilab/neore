@@ -623,7 +623,7 @@ describe("an approval that is taken away", () => {
     const view = (consents: { agentKey: string; folderPath: string }[], agents = ["fake"]) => {
         return {
             agents: agents.map((key) => {
-                return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key };
+                return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key, program: null };
             }),
             consents: consents.map((consent) => {
                 return { ...consent, folderId: "f", folderLabel: "work" };
@@ -1306,8 +1306,8 @@ describe("starts that wait for their plan", () => {
     it("is not held up by updates of other agents or of this one's unrelated settings during a slow plan", async () => {
         const calls: number[] = [];
         const cwd = scratch.dir;
-        const unrelated = { agents: [{ args: [], command: "other", envNames: [], firstParty: false, install: null, key: "other", label: "Other" }], consents: [] };
-        const mine = { args: [], command: "fake", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake" };
+        const unrelated = { agents: [{ args: [], command: "other", envNames: [], firstParty: false, install: null, key: "other", label: "Other", program: null }], consents: [] };
+        const mine = { args: [], command: "fake", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake", program: null };
         const target = make(
             {},
             {

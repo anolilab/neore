@@ -32,10 +32,11 @@ describe("quotaPoolsOf", () => {
 
         expect(pools).toStrictEqual([
             {
+                id: "plan",
                 label: "Plan usage",
                 meters: [
-                    { label: "5-hour limit", resetsAt: Date.parse("2026-12-24T15:00:00Z"), status: "ok", usedPercent: 41.5, windowMs: 5 * 60 * 60 * 1000 },
-                    { label: "Weekly limit", usedPercent: 25 },
+                    { id: "five_hour", label: "5-hour limit", resetsAt: Date.parse("2026-12-24T15:00:00Z"), status: "ok", usedPercent: 41.5, windowMs: 5 * 60 * 60 * 1000 },
+                    { id: "seven_day", label: "Weekly limit", usedPercent: 25 },
                 ],
             },
         ]);
@@ -61,7 +62,7 @@ describe("quotaPoolsOf", () => {
                 pools: [
                     "no pool",
                     { label: "Empty", meters: [{ label: "says nothing" }] },
-                    { label: "key-123", meters: [{ label: "x".repeat(500), resetsAt: "soon", status: "odd", usedPercent: 400 }] },
+                    { label: "key-123", meters: [{ label: "x".repeat(500), meterId: "five hour", resetsAt: "soon", status: "odd", usedPercent: 400 }], poolId: "key-123" },
                 ],
             },
             (text) => text.replace("key-123", "***"),

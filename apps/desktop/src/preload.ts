@@ -109,6 +109,8 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         agentQuotas: capabilities.includes("agent-quotas") ? () => ipcRenderer.invoke(CHANNEL.agentQuotas) : undefined,
         /** How many resets the plans of this computer's Codex agents have left. Exposed only with the `agent-resets` capability. */
         agentResets: capabilities.includes("agent-resets") ? () => ipcRenderer.invoke(CHANNEL.agentResets) : undefined,
+        /** What Claude Code and Codex used on this computer in the five-hour window that goes on now. Exposed only with the `agent-usage-window` capability. */
+        agentUsageWindow: capabilities.includes("agent-usage-window") ? () => ipcRenderer.invoke(CHANNEL.agentUsageWindow) : undefined,
         /** What this build can do. The web side must read this, not assume it. */
         capabilities,
 

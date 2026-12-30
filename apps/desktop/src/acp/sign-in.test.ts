@@ -553,7 +553,7 @@ describe("signing in with the agent's own login command", { timeout: 30_000 }, (
         const approvals = (agents: string[]) => {
             return {
                 agents: agents.map((key) => {
-                    return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key };
+                    return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key, program: null };
                 }),
                 consents: [],
             };

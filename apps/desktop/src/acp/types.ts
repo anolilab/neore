@@ -122,8 +122,20 @@ export interface FolderFeatures {
     worktrees: boolean;
 }
 
+/** The coding agents the desktop has rules of its own for, as the core knows them by their command line (`acp.rs#program_of`). */
+export type AgentProgram = "claude" | "codex" | "opencode" | "pi";
+
 export interface AcpView {
-    agents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: AcpInstall | null; key: string; label: string }[];
+    agents: {
+        args: string[];
+        command: string;
+        envNames: string[];
+        firstParty: boolean;
+        install: AcpInstall | null;
+        key: string;
+        label: string;
+        program: AgentProgram | null;
+    }[];
     consents: AcpConsent[];
     envNames: string[];
     /** By folder id; a folder with nothing on is absent. The core's view of this computer always has it, a server's has none. */

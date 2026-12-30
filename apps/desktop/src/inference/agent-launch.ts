@@ -9,8 +9,10 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import type { AgentProgram } from "../acp/types";
+
 /** The coding agents that take a server at launch. */
-export type LinkableProgram = "codex" | "opencode" | "pi";
+export type LinkableProgram = Exclude<AgentProgram, "claude">;
 
 export interface LinkedModel {
     contextWindow?: number;
@@ -29,37 +31,9 @@ const DEFAULT_CONTEXT = 32_768;
 /** Longer than the wait for a server that is busy or down, so that wait ends first, with its reason. */
 const IDLE_TIMEOUT_MS = 15 * 60_000;
 
-const PACKAGES: ReadonlyMap<string, LinkableProgram> = new Map([
-    ["codex-acp", "codex"],
-    ["pi-acp", "pi"],
-]);
-
-const SEPARATOR = /[/\\]/u;
-
-/** The names in a command line: each part of each path, without a package's version. A scope (`@owner`) is a name of its own. */
-const namesIn = (words: ReadonlyArray<string>): string[] =>
-    words
-        .flatMap((word) => word.split(SEPARATOR))
-        .map((name) => {
-            const version = name.indexOf("@", 1);
-
-            return version === -1 ? name : name.slice(0, version);
-        });
-
-/** Which agent a registered command starts, if it is one that can be linked. */
-export const programOf = ({ args, command }: { args: ReadonlyArray<string>; command: string }): LinkableProgram | undefined => {
-    const names = namesIn([command, ...args]);
-
-    for (const name of names) {
-        const program = PACKAGES.get(name);
-
-        if (program) {
-            return program;
-        }
-    }
-
-    return namesIn([command]).at(-1) === "opencode" && args.includes("acp") ? "opencode" : undefined;
-};
+/** Which agent that can be linked a registered one is, by the core's word. */
+export const linkableOf = ({ program }: { program: AgentProgram | null }): LinkableProgram | undefined =>
+    (program === null || program === "claude" ? undefined : program);
 
 /** The variables a link sets. One the person set themselves under the same name would win or be lost: the link is refused then. */
 export const LINK_VARIABLES: Readonly<Record<LinkableProgram, ReadonlyArray<string>>> = {

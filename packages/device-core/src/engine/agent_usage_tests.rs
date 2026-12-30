@@ -117,6 +117,103 @@ fn while_it_is_off_no_log_is_looked_for_and_no_row_is_signed() {
     assert!(!asked.load(Ordering::Relaxed));
 }
 
+/// What the page asks for, of a window that ends in an hour.
+fn windows() -> String {
+    json!({ "claude": { "resetsAt": now_ms() + 3_600_000 }, "prices": PRICES }).to_string()
+}
+
+/// [`logs`] with its answer given now.
+fn logs_of_now(dir: &TestDir) -> Folders {
+    let folders = logs(dir);
+    let file = dir.join("projects/a-private-project/a-private-session.jsonl");
+    let text = std::fs::read_to_string(&file).unwrap();
+
+    std::fs::write(
+        &file,
+        text.replace("\"2026-03-02T10:00:00Z\"", &now_ms().to_string()),
+    )
+    .unwrap();
+
+    folders
+}
+
+#[test]
+fn a_window_is_read_only_while_it_is_on_and_told_in_numbers_and_listed_models() {
+    let (state, dir, _) = paired_state_as("usage-window", "dev-usage-window");
+    let refused =
+        |request: &str| state.agent_usage_windows_in(request, |_| panic!("a folder was asked for"));
+
+    assert_eq!(refused(&windows()), Err("off".into()));
+    switch_on(&state);
+    assert_eq!(refused("{}"), Err("invalid".into()));
+    assert_eq!(refused(r#"{ "prices": "" }"#), Err("no_prices".into()));
+
+    let read = state
+        .agent_usage_windows_in(&windows(), |_| logs_of_now(&dir))
+        .unwrap();
+    let answer: Value = serde_json::from_str(&read).unwrap();
+    let window = answer["claude"].as_object().unwrap();
+
+    assert_eq!(
+        window["to"].as_u64().unwrap() - window["from"].as_u64().unwrap(),
+        5 * 3_600_000
+    );
+    assert_eq!(
+        window["models"],
+        json!([{ "costMicrodollars": 220, "model": "claude-a", "tokens": 10 }])
+    );
+    assert_eq!(
+        window.keys().collect::<Vec<_>>(),
+        ["from", "models", "to", "unreadFiles", "unreadLines"]
+    );
+    assert_eq!(answer["codex"], Value::Null);
+
+    // Switched off while it was read.
+    let read = state.agent_usage_windows_in(&windows(), |_| {
+        update(&state, json!({ "agentUsage": false })).unwrap();
+        logs_of_now(&dir)
+    });
+
+    assert_eq!(read, Err("cancelled".into()));
+}
+
+#[test]
+fn one_reading_waits_for_the_other_a_while() {
+    /// Whoever is not woken waits this long, which is longer than the test looks.
+    const PATIENCE: Duration = Duration::from_secs(600);
+    const LOOKS: Duration = Duration::from_secs(20);
+
+    let reading = Arc::new(Reading::default());
+    // Gives its outcome once it stopped waiting; returns when it waits for sure.
+    let wait = |nth: usize| {
+        let (done, outcome) = std::sync::mpsc::channel();
+        let waiter = Arc::clone(&reading);
+
+        std::thread::spawn(move || done.send(waiter.begin(PATIENCE).map(|_| ())));
+
+        while reading.waited.load(Ordering::Relaxed) < nth {
+            std::thread::yield_now();
+        }
+
+        outcome
+    };
+    let first = reading.begin(Duration::ZERO).unwrap();
+
+    assert_eq!(reading.begin(Duration::ZERO).err(), Some("busy".into()));
+
+    let waiting = wait(2);
+
+    drop(Running(&reading));
+    assert_eq!(waiting.recv_timeout(LOOKS), Ok(Ok(())));
+    assert!(!first.load(Ordering::Relaxed));
+
+    // The turn stays taken, so only the cancel can end the wait.
+    let waiting = wait(3);
+
+    reading.cancel();
+    assert_eq!(waiting.recv_timeout(LOOKS), Ok(Err("cancelled".into())));
+}
+
 #[test]
 fn it_is_switched_on_only_for_the_pairing_the_person_was_asked_under() {
     let (state, _dir, _) = paired_state_as("usage-switch", "dev-usage-switch");

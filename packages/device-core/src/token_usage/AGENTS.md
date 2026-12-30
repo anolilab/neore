@@ -46,6 +46,8 @@ Both:
 
 13. A line that cannot be right (a count over a billion, a time before 2023 or more than a day after both now and the last day) is unread and makes no row.
 14. The caller cuts the days (`Day`), so the time zone and its clock changes are the caller's.
+15. The five hours that go on (`window.rs`) are the agent's to name: by the plan's answer, else by Codex' own `rate_limits`. For Claude Code they begin with the first answer after the last ones ended, and only a gap
+    of five hours settles that; without one in two days, or with anything unread, there is no window. Never a guess (`tests/window.rs`). It is counted from the full hour before: seen, not documented.
 
 ## MONEY (`prices.rs`)
 
