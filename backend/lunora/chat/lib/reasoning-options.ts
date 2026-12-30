@@ -1,4 +1,4 @@
-import { MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
+import { effortForRun, MEDIUM_EFFORT, MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
 
 /**
  * Build the `providerOptions` bag for a reasoning-capable model.
@@ -30,34 +30,17 @@ import { MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
  */
 
 /**
- * The effort a run sends: the stored one, else, for an id that named an always-thinking variant a provider has since
- * removed (`anthropic/claude-sonnet-4.6:thinking`, now an alias of its own model), the slider's midpoint, so a chat
- * saved on that variant keeps thinking. The same holds for the removed models of {@link ALWAYS_REASONED}. An id whose
- * successor cannot reason sends none, and so does any other id without a stored effort.
+ * The effort of a run on `model`: the one that is set, else what the model it was saved as asks for (`effortForRun`), so a chat
+ * saved on a removed model that always reasoned keeps thinking. A send resolves that id before the run, so `savedModel`, the id the
+ * chat still holds, is the one that names it. Pass it only when the run is on the chat's own model: a bot, a switched agent, Auto or
+ * a skill picked another one, which gets no effort nobody asked for.
  */
-export const effortForRun = (model: string, effort: number | undefined): number | undefined =>
-    effort ??
-    ((model.endsWith(":thinking") || ALWAYS_REASONED.has(model)) &&
-    resolveRetiredModelId(model) !== model &&
-    MODEL_LOOKUP.get(model)?.filterCapabilities?.includes("reasoning")
-        ? MEDIUM_EFFORT
-        : undefined);
-
-/**
- * Removed models that reasoned on every reply without a `:thinking` in their id, and whose successor takes an effort.
- * `deepseek/deepseek-r1` and its distill are not here: DeepSeek R1 0528 always reasons and takes none.
- */
-const ALWAYS_REASONED: ReadonlySet<string> = new Set(["o3", "openai/gpt-5-medium", "openai/o3", "openai/o4-mini", "qwen/qwen3-235b-a22b-thinking-2507"]);
-
-/** The slider's midpoint (`EFFORT_DEFAULT` in the web app), which reads as "medium". */
-const MEDIUM_EFFORT = 50;
-
-/** Models in Auto's reasoning tier that reason only when a call asks for it. */
-const REASONS_ON_REQUEST: ReadonlySet<string> = new Set(["openai/gpt-5.1"]);
+export const effortOnSavedModel = (model: string, savedModel: string | undefined, effort: number | undefined): number | undefined =>
+    effortForRun(savedModel !== undefined && resolveRetiredModelId(savedModel) === model ? savedModel : model, effort);
 
 /** The effort of an Auto reply with none of its own: medium where the reasoning tier picked a model that would not think unasked. */
 export const effortForRoute = (model: string, tier: string): number | undefined =>
-    tier === "reasoning" && REASONS_ON_REQUEST.has(model) ? MEDIUM_EFFORT : undefined;
+    tier === "reasoning" && MODEL_LOOKUP.get(model)?.reasonsOnRequest ? MEDIUM_EFFORT : undefined;
 
 /** The composer slider's five stops, collapsed onto the three levels every provider accepts. */
 export type ReasoningLevel = "high" | "low" | "medium";

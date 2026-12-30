@@ -110,6 +110,8 @@ export interface ModelDefinition {
 
     // ── Agent execution config (text models only) ─────────────────
     contextOptions?: ContextOptions;
+    /** The tokens a conversation on it is sized for, the reply included. Absent: judged by the id (`getModelContextWindow` in the backend). */
+    contextWindow?: number;
     /** ControlNet control types supported (e.g., ["pose", "depth", "canny"]) */
     controlNetTypes?: ReadonlyArray<string>;
     /** Image billing — cost per generated image in microdollars. */
@@ -237,6 +239,8 @@ export interface ModelDefinition {
     preprocessorType?: string;
 
     provider: ProviderKind;
+    /** Reasons only when a call asks for it: with no effort set, Auto's reasoning tier asks for medium. */
+    reasonsOnRequest?: true;
     // ── Registry lookup ────────────────────────────────────────────
     /** Override lookup key in external registries if different from id */
     registryId?: string;

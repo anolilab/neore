@@ -4,6 +4,7 @@ import { DEFAULT_CHAT_MODEL, isDefaultChatModel } from "../constants";
 import { FREE_TIER_TEXT_MODELS } from "./free-tier";
 import { buildAgents, MODEL_LOOKUP, MODEL_REGISTRY } from "./registry";
 import { resolveRetiredModelId, RETIRED_MODEL_ALIASES } from "./retired";
+import { effortForRun, pastModelOf, RETIRED_MODELS } from "./retired-names";
 
 describe("retired model ids", () => {
     it("name a live, enabled model, and are no row of their own", () => {
@@ -51,12 +52,32 @@ describe("retired model ids", () => {
         expect(MODEL_LOOKUP.get("anthropic/claude-sonnet-4.5:thinking")?.filterCapabilities).toContain("reasoning");
     });
 
-    it("send a thinking variant to a model with the effort control, but for the two whose successor cannot reason", () => {
-        const withoutReasoning = Object.keys(RETIRED_MODEL_ALIASES).filter(
-            (retired) => retired.endsWith(":thinking") && !MODEL_LOOKUP.get(retired)?.filterCapabilities?.includes("reasoning"),
-        );
+    it("keep thinking on a successor that takes an effort, and ask one that cannot reason for nothing", () => {
+        for (const [retired, { alwaysReasoned }] of Object.entries(RETIRED_MODELS)) {
+            const reasons = MODEL_LOOKUP.get(retired)?.filterCapabilities?.includes("reasoning") === true;
 
-        expect(new Set(withoutReasoning)).toStrictEqual(new Set(["cohere/command-a:thinking", "qwen/qwen3-next-80b-a3b:thinking"]));
+            expect(alwaysReasoned === true ? reasons : true, retired).toBe(true);
+
+            // A thinking variant always reasoned, so only a successor that cannot is a reason to leave the mark out.
+            if (retired.endsWith(":thinking")) {
+                expect(alwaysReasoned === true, retired).toBe(reasons);
+            }
+        }
+
+        expect(effortForRun("openai/o3", undefined)).toBe(50);
+        expect(effortForRun("openai/o3", 0)).toBe(0);
+        expect(effortForRun("openai/gpt-5.1", undefined)).toBeUndefined();
+        expect(effortForRun("deepseek/deepseek-r1", undefined)).toBeUndefined();
+        expect(effortForRun("some/model:thinking", undefined)).toBeUndefined();
+    });
+
+    it("keep the name and maker they had for what they did, while a live model is asked of the catalog", () => {
+        const current = (id: string) => MODEL_LOOKUP.get(id);
+
+        expect(pastModelOf("x-ai/grok-code-fast-1", current)).toStrictEqual({ maker: "xAI", name: "Grok Code" });
+        expect(pastModelOf("arcee-ai/trinity-mini", current)).toStrictEqual({ maker: "Arcee", name: "Trinity Mini" });
+        expect(pastModelOf("openai/gpt-5.1", current)).toStrictEqual({ maker: "OpenAI", name: "GPT-5.1" });
+        expect(pastModelOf("constructor", current)).toStrictEqual({ maker: undefined, name: undefined });
     });
 
     it("resolve to the replacement, and leave every other id alone, an inherited property name included", () => {

@@ -780,7 +780,7 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         strengths: [
             msg`1M-token context for long documents and codebases`,
             msg`Reads text, images and PDF files`,
-            msg`Reasoning effort you can set from none to high`,
+            msg`Reasoning effort you can set from low to high`,
         ],
         tags: [msg`reasoning`, msg`vision`, msg`coding`],
     },

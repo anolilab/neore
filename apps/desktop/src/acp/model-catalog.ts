@@ -4,12 +4,16 @@
  * prices from models.dev). `pnpm --filter @neore/desktop catalog:snapshot` writes it on demand; nothing refreshes it by itself, and no test
  * compares it with the live endpoint (the prices behind it change daily). The entries keep the gateway's own field names, so a later
  * reader of the live list (S5) reads the same shape.
+ *
+ * The gateway lists only what our own chats run on. The agent may ask a maker itself, for a model we retired and the maker still
+ * sells, so a snapshot keeps those too ({@link retiredModelsStillSold}).
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { GatewayModel } from "@neore/ai/models";
+import { RETIRED_MODELS } from "@neore/ai/models";
 
 export const CATALOG_PATH = path.resolve(fileURLToPath(new URL("../../../../packages/device-core/model-catalog.json", import.meta.url)));
 
@@ -56,13 +60,59 @@ const pricingOf = (value: unknown): CatalogModel["pricing"] => {
     };
 };
 
+const MAKER_LISTS_URL = "https://models.dev/api.json";
+
+/** The maker's own list on models.dev, by the prefix of our ids. A reseller's list says nothing of what the maker sells. */
+const MAKER_LISTS: Readonly<Record<string, string>> = {
+    anthropic: "anthropic",
+    cohere: "cohere",
+    deepseek: "deepseek",
+    google: "google",
+    minimax: "minimax",
+    mistralai: "mistral",
+    moonshotai: "moonshotai",
+    openai: "openai",
+    qwen: "alibaba",
+    stepfun: "stepfun",
+    "x-ai": "xai",
+    "z-ai": "zai",
+};
+
+/**
+ * The retired models a maker still sells: those its own list on models.dev names. One it marks deprecated counts, since it answers
+ * until the maker shuts it down and takes it off the list. A `:thinking` id is ours or OpenRouter's, so no maker lists it.
+ */
+export const retiredModelsStillSold = (makerLists: unknown): CatalogModel[] =>
+    Object.entries(RETIRED_MODELS).flatMap(([id, { name }]) => {
+        const [prefix = "", model = ""] = id.split("/", 2);
+        const provider = MAKER_LISTS[prefix];
+        const list = provider !== undefined && isRecord(makerLists) ? makerLists[provider] : undefined;
+        const models = isRecord(list) && isRecord(list.models) ? list.models : {};
+        // Anthropic writes its versions with dashes, and lists a dated id beside each.
+        const sold = models[model] ?? models[model.replaceAll(".", "-")];
+
+        if (provider === undefined || !isRecord(sold) || !isRecord(sold.limit) || !isWindow(sold.limit.context)) {
+            return [];
+        }
+
+        const cost = isRecord(sold.cost) ? sold.cost : {};
+        const pricing = pricingOf({
+            cache_write_per_million: cost.cache_write,
+            cached_input_per_million: cost.cache_read,
+            input_per_million: cost.input,
+            output_per_million: cost.output,
+        });
+
+        return [{ context_window: sold.limit.context, id, modelApiId: id, name, ...(pricing !== undefined && { pricing }), provider }];
+    });
+
 const byCodeUnit = (a: CatalogModel, b: CatalogModel): number => Number(a.id > b.id) - Number(a.id < b.id);
 
 /**
  * The catalog a `GET /v1/models` answer makes: its enabled text models that state a context window, each with the fields the agent reads,
- * sorted by id so a snapshot changes only where the list did.
+ * and the retired ones of `makerLists` ({@link retiredModelsStillSold}), sorted by id so a snapshot changes only where a list did.
  */
-export const catalogFrom = (response: unknown, now: Date): Catalog => {
+export const catalogFrom = (response: unknown, makerLists: unknown, now: Date): Catalog => {
     const listed = isRecord(response) ? response.data : undefined;
 
     if (!Array.isArray(listed)) {
@@ -104,7 +154,7 @@ export const catalogFrom = (response: unknown, now: Date): Catalog => {
         throw new Error("the answer lists no enabled text model with a context window; the catalog is left as it was");
     }
 
-    return { generatedAt: now.toISOString().slice(0, 10), models: models.toSorted(byCodeUnit), schema: 1 };
+    return { generatedAt: now.toISOString().slice(0, 10), models: [...models, ...retiredModelsStillSold(makerLists)].toSorted(byCodeUnit), schema: 1 };
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -169,7 +219,7 @@ export interface SnapshotOptions {
     url: string;
 }
 
-/** Asks the gateway, makes the catalog, checks it and writes it; nothing is written when the answer is not a usable list. */
+/** Asks the gateway and models.dev, makes the catalog, checks it and writes it; nothing is written when the answer is not a usable list. */
 export const snapshot = async (options: SnapshotOptions): Promise<Catalog> => {
     let base = options.url;
 
@@ -177,13 +227,20 @@ export const snapshot = async (options: SnapshotOptions): Promise<Catalog> => {
         base = base.slice(0, -1);
     }
 
-    const response = await (options.fetchImpl ?? fetch)(`${base}/v1/models?mode=text&enabled=true`, { headers: { accept: "application/json" }, redirect: "error" });
+    const fetchImpl = options.fetchImpl ?? fetch;
+    const response = await fetchImpl(`${base}/v1/models?mode=text&enabled=true`, { headers: { accept: "application/json" }, redirect: "error" });
 
     if (!response.ok) {
         throw new Error(`the gateway answered ${String(response.status)}`);
     }
 
-    const catalog = catalogFrom(await response.json(), options.now ?? new Date());
+    const makerLists = await fetchImpl(MAKER_LISTS_URL, { headers: { accept: "application/json" }, redirect: "error" });
+
+    if (!makerLists.ok) {
+        throw new Error(`models.dev answered ${String(makerLists.status)}`);
+    }
+
+    const catalog = catalogFrom(await response.json(), await makerLists.json(), options.now ?? new Date());
     const problems = problemsOf(catalog);
 
     if (problems.length > 0) {

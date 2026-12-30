@@ -36198,8 +36198,8 @@ msgid "Reasoning Effort"
 msgstr "推論レベル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning effort you can set from none to high"
-msgstr "推論レベルを「なし」から「高」まで設定可能"
+msgid "Reasoning effort you can set from low to high"
+msgstr "推論レベルを「低」から「高」まで設定可能"
 
 #. placeholder {0}: message ? i18n._(message) : next
 #: src/features/chat/thread/composer-effort-shortcuts.tsx

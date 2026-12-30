@@ -36198,8 +36198,8 @@ msgid "Reasoning Effort"
 msgstr "推理强度"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning effort you can set from none to high"
-msgstr "推理强度可从无到高调节"
+msgid "Reasoning effort you can set from low to high"
+msgstr "推理强度可从低到高调节"
 
 #. placeholder {0}: message ? i18n._(message) : next
 #: src/features/chat/thread/composer-effort-shortcuts.tsx

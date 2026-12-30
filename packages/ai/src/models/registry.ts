@@ -307,6 +307,7 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 10 },
+        contextWindow: 262_144,
         desc: "Qwen's reasoning and vision model on Workers AI",
         displayProvider: "Qwen",
         enabled: true,
@@ -323,6 +324,7 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 10 },
+        contextWindow: 256_000,
         desc: "Google's Gemma 4 reasoning and vision model on Workers AI",
         displayProvider: "Google",
         enabled: true,
@@ -749,6 +751,8 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 12 },
+        // It runs the chats of o4-mini, which had this window; the model takes more (400K, the reply included).
+        contextWindow: 200_000,
         desc: "Balanced GPT-5 family model from OpenAI",
         displayProvider: "OpenAI",
         enabled: true,
@@ -784,6 +788,8 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 15 },
+        // It runs the chats of o3, which had this window; the model takes more (400K, the reply included).
+        contextWindow: 200_000,
         desc: "Refined GPT-5 update from OpenAI",
         displayProvider: "OpenAI",
         enabled: true,
@@ -795,6 +801,7 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
         modelApiId: "openai/gpt-5.1",
         name: "GPT-5.1",
         provider: "openrouter",
+        reasonsOnRequest: true,
         slug: "gpt-5-1",
         supportedMimeTypes: [...DEFAULT_FILE_MIME_TYPES],
         supportsFileInput: true,
@@ -1124,6 +1131,7 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     // ── OpenRouter — MiniMax ──────────────────────────────────────
     {
         contextOptions: { recentMessages: 15 },
+        contextWindow: 65_536,
         desc: "MiniMax's most capable reasoning LLM",
         displayProvider: "MiniMax",
         enabled: true,
@@ -1371,6 +1379,7 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     // ── OpenRouter — xAI ─────────────────────────────────────────
     {
         contextOptions: { recentMessages: 15 },
+        contextWindow: 1_000_000,
         desc: "xAI's model with a 1M-token context and adjustable reasoning",
         displayProvider: "xAI",
         enabled: true,
@@ -1391,6 +1400,7 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 15 },
+        contextWindow: 500_000,
         desc: "xAI's flagship model, which always reasons before it answers",
         displayProvider: "xAI",
         enabled: true,

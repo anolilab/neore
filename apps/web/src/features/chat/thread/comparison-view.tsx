@@ -15,6 +15,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { pastModelOf } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { ImageOpenContext } from "@neore/chat-ui/chat/image-open-context";
@@ -85,8 +86,8 @@ const ModelColumn: FC<{
     const models = useFeatureFlaggedModels();
     const modelDefinition = useMemo(() => models.find((m) => m.id === branch.model), [models, branch.model]);
     const { data: userSettings } = useUserSettings();
-    const modelName = userSettings?.modelNicknames?.[branch.model] || modelDefinition?.name || branch.model;
-    const providerId = modelDefinition?.displayProvider;
+    const { maker: providerId, name } = pastModelOf(branch.model, () => modelDefinition);
+    const modelName = userSettings?.modelNicknames?.[branch.model] || name || branch.model;
 
     // Real-time paginated messages for this child thread.
     // useUIMessages (backed by usePaginatedQuery) returns messages in ascending

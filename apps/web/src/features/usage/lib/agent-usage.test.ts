@@ -11,6 +11,11 @@ vi.mock("@neore/ai/models", () => {
             // A reseller's row of the same model has a name of its own.
             ["reseller/claude-b-1", { name: "Claude B by Reseller" }],
         ]),
+        RETIRED_MODELS: {
+            "anthropic/claude-a-4.5": { name: "An older name", provider: "Anthropic" },
+            "openai/o3": { name: "o3", provider: "OpenAI" },
+            "openai/o4-mini": { name: "o4 Mini", provider: "OpenAI" },
+        },
     };
 });
 
@@ -64,6 +69,9 @@ describe("agentModelInfo", () => {
         // Not in the catalogue under its maker: its id says whose it is.
         ["claude-b-1", "claude-b-1", "anthropic"],
         ["gpt-9.1-codex", "gpt-9.1-codex", "openai"],
+        // Retired in our catalogue, but the agent used it itself; its id does not say whose it is.
+        ["o3", "o3", "openai"],
+        ["o4-mini-2025-04-16", "o4 Mini", "openai"],
         ["other", "Other models", "other"],
         ["unknown", "Unknown model", "other"],
     ])("names %s %s, of %s", (model, name, maker) => {

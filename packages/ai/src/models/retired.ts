@@ -11,8 +11,10 @@
  *   that pins a later request on one keeps working.
  * - 69 more models OpenRouter no longer lists (checked 2026-12-30), each on the successor chosen for it; `o3` is the short
  *   id Auto routing answered with.
+ *
+ * What each was called is in `retired-names.ts`, apart from this map, so a page that only resolves an id does not load the names.
  */
-export const RETIRED_MODEL_ALIASES: Readonly<Record<string, string>> = {
+const ALIASES = {
     "anthropic/claude-opus-4": "anthropic/claude-opus-4.6",
     "anthropic/claude-opus-4.5:thinking": "anthropic/claude-opus-4.5",
     "anthropic/claude-opus-4.6:thinking": "anthropic/claude-opus-4.6",
@@ -97,8 +99,15 @@ export const RETIRED_MODEL_ALIASES: Readonly<Record<string, string>> = {
     "z-ai/glm-5:thinking": "z-ai/glm-5",
 };
 
-/** The id that runs `id`: the replacement of a retired one, else `id` itself. */
-export const resolveRetiredModelId = (id: string): string => (Object.hasOwn(RETIRED_MODEL_ALIASES, id) ? (RETIRED_MODEL_ALIASES[id] as string) : id);
+export type RetiredModelId = keyof typeof ALIASES;
+
+export const RETIRED_MODEL_ALIASES: Readonly<Record<string, string>> = ALIASES;
+
+/** Whether `id` is a model a provider no longer serves. */
+export const isRetiredModelId = (id: string): id is RetiredModelId => Object.hasOwn(ALIASES, id);
+
+/** Which model runs `id` now: the replacement of a retired one, else `id` itself. For anything about a call still to be made. */
+export const resolveRetiredModelId = (id: string): string => (isRetiredModelId(id) ? ALIASES[id] : id);
 
 /**
  * A map that also answers a retired id with the replacement's value. Only `get` and `has` know the aliases:

@@ -17,7 +17,7 @@
 import { contextMarksChat } from "../agent/others-words-mark";
 import { isDefaultChatModel } from "@neore/ai/constants";
 import { promptCannotBeQuoted, typedTextOf } from "./lib/attached-text";
-import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId, resolveRetiredModelId } from "@neore/ai/models";
+import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
 import { withoutMemoryContext } from "@neore/ai/prompts";
 import { v } from "lunorash/server";
 
@@ -32,7 +32,7 @@ import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { COMPLETION_MESSAGE_IDS_MAX, SUB_AGENT_TOOL_NAME } from "../sub-agents/logic";
 import { findSkillCommand, parseSkillCommand, resolveReasoningEffort, resolveSkillModel } from "../skills/slash-command";
-import { effortForRun } from "./lib/reasoning-options";
+import { effortOnSavedModel } from "./lib/reasoning-options";
 import { handOffToGoalReview, noteGoalPaused, otherGoalHoldsThread } from "./goals/execute";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { continueGroupAfterToolApproval, runGroupTurn } from "./group/run";
@@ -91,7 +91,7 @@ import { isStreamStopped, pipeToPersistentChunks, type PipedStream, STOP_POLL_MS
 import { CAP_WRAP_UP_INSTRUCTION, endedOnStepCap } from "./lib/cap-wrap-up";
 import { collectApprovalRequestIds } from "./lib/tool-approval-claim";
 import { MAX_LENGTH } from "../lib/validators";
-import { resolveAutoModel, shouldRouteAuto } from "./lib/auto-model";
+import { type AutoRoute, resolveAutoModel, shouldRouteAuto } from "./lib/auto-model";
 import classifyQuery from "./lib/query-classifier";
 import detectTaskComplexity, { type TaskAnalysis } from "./lib/task-detector";
 import { getToolsForModelAndMode, modelSupportsTools, type SearchMode } from "./lib/tool-builder";
@@ -454,8 +454,7 @@ export const runStreamingAgent = internalAction
                 // "Auto": this send runs on the one model the gateway's routing picks, named like any other pick below. A bot's or a
                 // skill's model stands, and so does a switched thread's agent (`shouldRouteAuto`). A resume continues a reply that
                 // already has a model: the one recorded in its job arguments below.
-                let routedModel: string | undefined;
-                let routedEffort: number | undefined;
+                let route: AutoRoute | undefined;
                 // The plan Auto authorized its route with (the run's organization). The model gate checks the same plan.
                 let autoPlan: Awaited<ReturnType<typeof readRunPlan>> | undefined;
 
@@ -491,7 +490,7 @@ export const runStreamingAgent = internalAction
                         { autoMediaEnrichment: agentModulePrefs.autoMediaEnrichment },
                     );
 
-                    const route = await resolveAutoModel(ctx, {
+                    route = await resolveAutoModel(ctx, {
                         conversation: async () => {
                             const [history, run, fallbackAgent] = await Promise.all([
                                 ctx.runQuery(internal.chat.auto_model_context.getAutoRouteContext, {
@@ -525,10 +524,7 @@ export const runStreamingAgent = internalAction
                         toolCount: Object.keys(fallbackTools).length,
                         userId,
                     });
-
-                    routedModel = route.model;
-                    routedEffort = route.effort;
-                    model = routedModel;
+                    model = route.model;
                 };
 
                 // The route is chosen before compaction, so the auto-compact threshold is measured against the window of the
@@ -626,7 +622,7 @@ export const runStreamingAgent = internalAction
 
                     if (standIn !== model) {
                         model = standIn;
-                        routedModel = standIn;
+                        route = { model: standIn };
                     }
                 }
 
@@ -756,29 +752,24 @@ export const runStreamingAgent = internalAction
                 const threadObject = threadResult.thread || threadResult;
 
                 // Recorded in the approval snapshot below, so a resumed run keeps it.
-                // A chat saved on a removed thinking variant keeps thinking: the send resolves that id before the run, so the
-                // thread's own saved model is the one that still names it. It is read only when the run is on that saved model,
-                // as the compaction window above decides it: a bot, a switched agent, Auto or a skill picked the model
-                // otherwise, and gets no effort it did not ask for (Auto's route may name one, `effortForRoute`). Any effort the
-                // message, skill or thread sets wins.
+                // The thread's saved model counts only when the run is on it, as the compaction window above decides it.
                 const onSavedModel =
                     model === requestedModel &&
                     liveBot === null &&
                     !thread?.activeAgent &&
                     !thread?.autoModel &&
                     !invokedSkill?.config?.preferredModel &&
-                    routedModel === undefined;
-                const savedVariant =
-                    onSavedModel && appThread?.model !== undefined && resolveRetiredModelId(appThread.model) === model ? appThread.model : model;
+                    route === undefined;
                 const threadReasoningEffort =
-                    effortForRun(
-                        savedVariant,
+                    effortOnSavedModel(
+                        model,
+                        onSavedModel ? appThread?.model : undefined,
                         resolveReasoningEffort({
                             messageEffort: reasoningEffort,
                             skillEffort: invokedSkill?.config?.reasoningEffort,
                             threadEffort: appThread?.reasoningEffort,
                         }),
-                    ) ?? routedEffort;
+                    ) ?? route?.effort;
 
                 measured = {
                     feature: measured.feature,
@@ -900,11 +891,11 @@ export const runStreamingAgent = internalAction
                     streamId,
                     // A resumed Auto reply is not routed again: it keeps the model and the effort of the route.
                     streamingConfig:
-                        routedModel === undefined
+                        route === undefined
                             ? streamingConfig
                             : {
                                   ...streamingConfig,
-                                  model: routedModel,
+                                  model: route.model,
                                   ...(threadReasoningEffort !== undefined && { reasoningEffort: threadReasoningEffort }),
                               },
                     systemContext,

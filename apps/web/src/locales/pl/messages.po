@@ -36198,8 +36198,8 @@ msgid "Reasoning Effort"
 msgstr "Poziom rozumowania"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning effort you can set from none to high"
-msgstr "Poziom rozumowania ustawiany od zerowego do wysokiego"
+msgid "Reasoning effort you can set from low to high"
+msgstr "Poziom rozumowania ustawiany od niskiego do wysokiego"
 
 #. placeholder {0}: message ? i18n._(message) : next
 #: src/features/chat/thread/composer-effort-shortcuts.tsx

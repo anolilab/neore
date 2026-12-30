@@ -2,7 +2,7 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { MODEL_LOOKUP } from "@neore/ai/models";
+import { MODEL_LOOKUP, pastModelOf } from "@neore/ai/models";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { Link } from "@tanstack/react-router";
@@ -38,11 +38,7 @@ const TAB = "h-6.5";
 /** From ten times as much on a comparison says little but that the period before was all but empty. */
 const MOST_CHANGE = 9;
 
-const resolveModel = (modelId: string): ModelInfo => {
-    const definition = MODEL_LOOKUP.get(modelId);
-
-    return { maker: definition?.displayProvider, name: definition?.name };
-};
+const resolveModel = (modelId: string): ModelInfo => pastModelOf(modelId, (id) => MODEL_LOOKUP.get(id));
 
 interface OverviewProps {
     /** What the period before used, up to the same time of day; absent when it is no longer kept. */

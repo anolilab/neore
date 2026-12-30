@@ -89,6 +89,8 @@ export interface ParkedModelState {
 // ============================================================================
 interface ModelStoreState {
     activeFilters: Set<ModelFilterCapability>;
+    /** The effort a new chat on `actualDefaultModel` starts with: set when the saved default is a retired model that always reasoned. */
+    actualDefaultEffort: number | undefined;
     actualDefaultModel: ModelId;
     audioSettings: AudioGenerationSettings;
     // Cinema controls panel state
@@ -145,7 +147,7 @@ interface ModelStoreActions {
     restoreParkedState: (threadId: string, parked: ParkedModelState) => void;
     setActiveFilters: (filters: Set<ModelFilterCapability> | ((previous: Set<ModelFilterCapability>) => Set<ModelFilterCapability>)) => void;
     /** The person's own default for new chats. A new chat on screen takes it too, unless a model was picked in it. */
-    setActualDefaultModel: (model: ModelId) => void;
+    setActualDefaultModel: (model: ModelId, effort?: number) => void;
     setAudioSettings: (settings: Partial<AudioGenerationSettings>) => void;
     setCinemaPanelOpen: (open: boolean) => void;
     // Comparison mode actions
@@ -210,6 +212,7 @@ const DEFAULT_AUDIO_SETTINGS: AudioGenerationSettings = {
 const createInitialState = (): ModelStoreState => {
     return {
         activeFilters: new Set(),
+        actualDefaultEffort: undefined,
         actualDefaultModel: DEFAULT_CHAT_MODEL,
         audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
         cinemaPanelOpen: false,
@@ -422,12 +425,12 @@ export const useModelStore = create<ModelStore>()(
                     set({ activeFilters: next }, undefined, "setActiveFilters");
                 },
 
-                setActualDefaultModel: (model) => {
+                setActualDefaultModel: (model, effort) => {
                     set(
                         ({ selectedModel, selectedModelThreadId, userChangedModel }) => {
                             const isUntouchedNewChat = selectedModelThreadId === undefined && !userChangedModel;
 
-                            return { actualDefaultModel: model, selectedModel: isUntouchedNewChat ? model : selectedModel };
+                            return { actualDefaultEffort: effort, actualDefaultModel: model, selectedModel: isUntouchedNewChat ? model : selectedModel };
                         },
                         undefined,
                         "setActualDefaultModel",

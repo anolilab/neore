@@ -1,4 +1,4 @@
-import { MODEL_LOOKUP } from "@neore/ai/models";
+import { MODEL_LOOKUP, pastModelOf } from "@neore/ai/models";
 import { readAgentSwitch, switchAgentName } from "@neore/backend/agent/agent-switch-shape";
 import { contextResetOf } from "@neore/backend/agent/context-reset-shape";
 import { ownTurnOf } from "@neore/backend/agent/own-turn-shape";
@@ -119,7 +119,7 @@ const switchNote = (message: Message): string | undefined => {
         return undefined;
     }
 
-    const nameOf = (model: string): string => MODEL_LOOKUP.get(model)?.name ?? model;
+    const nameOf = (model: string): string => pastModelOf(model, (id) => MODEL_LOOKUP.get(id)).name ?? model;
 
     return `Switched from ${switchAgentName(part.from, nameOf)} to ${switchAgentName(part.to, nameOf)}`;
 };

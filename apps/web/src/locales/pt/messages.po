@@ -36198,8 +36198,8 @@ msgid "Reasoning Effort"
 msgstr "Esforço de raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning effort you can set from none to high"
-msgstr "Esforço de raciocínio ajustável de nenhum a alto"
+msgid "Reasoning effort you can set from low to high"
+msgstr "Esforço de raciocínio ajustável de baixo a alto"
 
 #. placeholder {0}: message ? i18n._(message) : next
 #: src/features/chat/thread/composer-effort-shortcuts.tsx

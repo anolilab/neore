@@ -1,10 +1,11 @@
+import { RETIRED_MODEL_ALIASES } from "@neore/ai/models";
 import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { Route } from "@/routes/(public)/models/$modelSlug";
 
 import { ALL_MODELS } from "./models-data";
-import { MOVED_MODEL_SLUGS } from "./moved-models";
+import { MOVED_MODEL_PAGES } from "./moved-models";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/core/macro", () => {
@@ -31,7 +32,8 @@ const thrownFor = async (modelSlug: string): Promise<unknown> => {
     );
 };
 
-const redirectOf = (thrown: unknown) => (isRedirect(thrown) ? thrown.options : undefined);
+const redirectOf = (thrown: unknown): { params?: { modelSlug?: string }; statusCode?: number; to?: string } | undefined =>
+    isRedirect(thrown) ? (thrown.options as object) : undefined;
 
 describe("the page of a model that left the catalog", () => {
     it("moves for good to the page of the model that runs its chats now", async () => {
@@ -42,11 +44,20 @@ describe("the page of a model that left the catalog", () => {
         expect(redirectOf(await thrownFor("qwen3-4b"))).toMatchObject({ statusCode: 308, to: "/models" });
     });
 
+    it.each(Object.entries(MOVED_MODEL_PAGES))("moves %s (%s) to a page that exists", async (slug, retiredId) => {
+        const target = redirectOf(await thrownFor(slug));
+        const page = target?.params?.modelSlug;
+
+        expect(RETIRED_MODEL_ALIASES).toHaveProperty([retiredId]);
+        expect(target?.statusCode).toBe(308);
+        expect(page === undefined ? target?.to === "/models" : ALL_MODELS.some((model) => model.slug === page)).toBe(true);
+    });
+
     it("stays not found for an address that never was one, an inherited property name included", async () => {
         expect(await thrownFor("constructor")).toMatchObject({ isNotFound: true });
     });
 
     it("is not among the models the sitemap lists", () => {
-        expect(ALL_MODELS.filter(({ slug }) => Object.hasOwn(MOVED_MODEL_SLUGS, slug))).toHaveLength(0);
+        expect(ALL_MODELS.filter(({ slug }) => Object.hasOwn(MOVED_MODEL_PAGES, slug))).toHaveLength(0);
     });
 });
