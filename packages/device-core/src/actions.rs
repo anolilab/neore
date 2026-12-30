@@ -397,6 +397,32 @@ pub(crate) fn support_for(confinement: &Confinement) -> sandbox::Support {
     sandbox::support()
 }
 
+/// What a shell command planned with these settings runs under: the policy, `None` where it runs without a sandbox because the owner allowed that, or why it
+/// is refused. The one place it is decided, for the command itself and for whoever has to know beforehand (`request_rules/place.rs`).
+pub(crate) fn shell_policy(
+    roots: &[PathBuf],
+    shell: ShellSettings,
+    confinement: &Confinement,
+) -> Result<(sandbox::Support, Option<sandbox::Policy>), String> {
+    let support = support_for(confinement);
+    let policy = sandbox::policy_for_call(
+        &support,
+        shell.allow_unsandboxed,
+        shell.network,
+        roots,
+        sandbox::home().as_deref(),
+    )?
+    .map(|policy| sandbox::Policy {
+        hide_processes: confinement.hide_processes,
+        own_git_config: confinement.own_git_config,
+        isolate_ipc: confinement.isolate_ipc,
+        protect: confinement.protect(roots),
+        ..policy
+    });
+
+    Ok((support, policy))
+}
+
 fn plan_shell(
     input: &Value,
     roots: &[PathBuf],
@@ -425,21 +451,7 @@ fn plan_shell(
         .unwrap_or(SHELL_DEFAULT_TIMEOUT)
         .min(SHELL_MAX_TIMEOUT);
 
-    let support = support_for(confinement);
-    let policy = sandbox::policy_for_call(
-        &support,
-        shell.allow_unsandboxed,
-        shell.network,
-        roots,
-        sandbox::home().as_deref(),
-    )?
-    .map(|policy| sandbox::Policy {
-        hide_processes: confinement.hide_processes,
-        own_git_config: confinement.own_git_config,
-        isolate_ipc: confinement.isolate_ipc,
-        protect: confinement.protect(roots),
-        ..policy
-    });
+    let (support, policy) = shell_policy(roots, shell, confinement)?;
     let mut sandbox_note = sandbox::describe(&support, policy.as_ref());
 
     if let Some(gap) = sandbox::protect_gap(policy.as_ref(), confinement.protect_files.is_some()) {

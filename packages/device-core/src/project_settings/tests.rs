@@ -385,3 +385,30 @@ fn a_refusal_names_the_files_and_trust_ends_it() {
     assert_eq!(check(&dir, true), Ok(()));
     assert_eq!(check(&project(&[]), false), Ok(()));
 }
+
+/// A rule that lets an agent change files unasked (`request_rules/kept.rs`) keeps every file this module looks for out.
+#[test]
+fn every_agent_setting_is_kept_from_a_change_nobody_was_asked_about() {
+    let files = JSON_FILES.iter().map(|file| file.path.to_owned()).chain(
+        TOML_FILES
+            .iter()
+            .chain(FILES)
+            .map(|path| (*path).to_owned()),
+    );
+    let folders = PROGRAM_FOLDERS
+        .iter()
+        .chain(TEXT_FOLDERS)
+        .map(|folder| format!("{folder}/any/file.md"));
+    let any_agent = ANY_AGENT_FILES
+        .iter()
+        .chain(["hooks/run.sh"].iter())
+        .map(|path| format!(".some-agent/{path}"));
+
+    for path in files.chain(folders).chain(any_agent) {
+        assert!(crate::request_rules::is_kept_out(&path), "{path}");
+        assert!(
+            crate::request_rules::is_kept_out(&format!("packages/ui/{path}")),
+            "{path} below"
+        );
+    }
+}

@@ -1,4 +1,4 @@
-//! The part of `.gitignore` the search tools use, and the globs a model writes, with no dependency.
+//! The part of `.gitignore` the search tools and the rules for permission requests use, and the globs a model writes, with no dependency.
 //!
 //! Supported: blank lines and `#` comments, `!` to bring a path back, a leading `/` or any other `/` to anchor a pattern at
 //! the folder of the file (else it matches a name at any depth), a trailing `/` for folders only, `*`, `?`, `[a-z]`, `[!a-z]`
@@ -30,18 +30,18 @@ const CHECK_EVERY: usize = 1024;
 const MAX_ALTERNATIVES: usize = 16;
 
 /// What matching has spent: a bound on one entry, one on the walk, and the walk's own deadline and cancel flag.
-pub(super) struct Work<'a> {
+pub(crate) struct Work<'a> {
     entry: usize,
     walk: usize,
     steps: usize,
     deadline: Instant,
     cancel: &'a AtomicBool,
     /// A bound was hit: some rule was not applied to some entry.
-    pub(super) hit: bool,
+    pub(crate) hit: bool,
 }
 
 impl<'a> Work<'a> {
-    pub(super) fn new(cancel: &'a AtomicBool, deadline: Instant) -> Self {
+    pub(crate) fn new(cancel: &'a AtomicBool, deadline: Instant) -> Self {
         Work {
             entry: STEPS_PER_ENTRY,
             walk: STEPS_PER_WALK,
@@ -53,7 +53,7 @@ impl<'a> Work<'a> {
     }
 
     /// A fresh allowance for the next entry.
-    pub(super) fn next_entry(&mut self) {
+    pub(crate) fn next_entry(&mut self) {
         self.entry = STEPS_PER_ENTRY;
     }
 
@@ -109,12 +109,12 @@ enum Line {
     Rule(Rule),
 }
 
-pub(super) struct Rules {
+pub(crate) struct Rules {
     base: PathBuf,
     fold: bool,
     rules: Vec<Rule>,
     /// Rules of the text that were left out (see [`Line::Refused`]).
-    pub(super) refused: usize,
+    pub(crate) refused: usize,
 }
 
 /// Whether `text` matches `pattern`, `*` and `?` stopping at `/`, `**` not.
@@ -259,7 +259,7 @@ impl Rule {
 
 impl Rules {
     /// The rules of the `.gitignore` text of the folder `base`; the lines it cannot use are counted in `refused`.
-    pub(super) fn from_gitignore(base: &Path, text: &str, fold: bool) -> Rules {
+    pub(crate) fn from_gitignore(base: &Path, text: &str, fold: bool) -> Rules {
         let mut rules = Vec::new();
         let mut refused = 0;
 
@@ -282,7 +282,7 @@ impl Rules {
     /// The rules of a model's glob below `base`: the same patterns, with `{a,b}` as alternatives (one level), a leading `./`
     /// dropped, and a name with `[` also matched literally (a folder called `[id]`). A pattern this cannot read is an error
     /// that says why.
-    pub(super) fn from_glob(base: &Path, pattern: &str, fold: bool) -> Result<Rules, String> {
+    pub(crate) fn from_glob(base: &Path, pattern: &str, fold: bool) -> Result<Rules, String> {
         let mut pattern = pattern.trim();
 
         while let Some(rest) = pattern.strip_prefix("./") {
@@ -322,7 +322,7 @@ impl Rules {
     }
 
     /// `Some(true)` when the last matching rule lists the path, `Some(false)` when it brings it back, `None` when none matches.
-    pub(super) fn verdict(&self, path: &Path, is_dir: bool, work: &mut Work<'_>) -> Option<bool> {
+    pub(crate) fn verdict(&self, path: &Path, is_dir: bool, work: &mut Work<'_>) -> Option<bool> {
         let below = path
             .strip_prefix(&self.base)
             .ok()?
@@ -344,7 +344,7 @@ impl Rules {
     }
 
     /// Whether the path matches a glob (which has no `!`).
-    pub(super) fn matches(&self, path: &Path, is_dir: bool, work: &mut Work<'_>) -> bool {
+    pub(crate) fn matches(&self, path: &Path, is_dir: bool, work: &mut Work<'_>) -> bool {
         self.verdict(path, is_dir, work) == Some(true)
     }
 }

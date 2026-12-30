@@ -120,6 +120,13 @@ pub fn is_below(path: &Path, root: &Path) -> bool {
     names_of(path, fold, backslash).starts_with(&names_of(root, fold, backslash))
 }
 
+/// [`is_below`] without regard to case on every system: for a list where a folder too many costs a question and one too few costs more.
+pub(crate) fn is_below_in_any_case(path: &Path, root: &Path) -> bool {
+    let (_, backslash) = folds();
+
+    names_of(path, true, backslash).starts_with(&names_of(root, true, backslash))
+}
+
 /// What two spellings of one path share: its names as [`Protect`] compares them, joined with `/`. A map keyed by it treats
 /// `A.txt` and `a.txt` as one file where the volume does.
 pub fn name_key(path: &Path) -> String {
@@ -250,6 +257,16 @@ mod tests {
             let path = Path::new("/r").join(relative);
 
             assert_eq!(protect.refuses(&path), *refused, "{relative}");
+        }
+    }
+
+    #[test]
+    fn what_is_protected_is_kept_from_a_change_nobody_was_asked_about() {
+        for (relative, refused) in CASES {
+            assert!(
+                !refused || crate::request_rules::is_kept_out(relative),
+                "{relative}"
+            );
         }
     }
 

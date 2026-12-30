@@ -1,7 +1,7 @@
 //! What a permission request asks for, read from the exact shapes each agent was recorded to send
 //! (`tests/common/permission_requests.json`; Neore's own agent: `tests/agent_permission_requests.rs`).
 //!
-//! A shape is exact: every field that was there must be there with its type, and one that was not there makes the request [`Asked::Unknown`]. Titles are for
+//! A shape is exact: every field that was there must be there with its type, and one that was not there makes the request unknown (`None`). Titles are for
 //! people and never read. A tool is known by its name and its kind together, so a server's tool that calls itself `Write` is not Claude Code's.
 
 use serde_json::{Map, Value};
@@ -42,23 +42,18 @@ pub enum Asked {
     Change(String),
     /// To run this command.
     Command(String),
-    PullRequestRead,
-    Unknown,
 }
 
-pub fn read(agent: Agent, params: &Value, own_tool: Option<OwnTool>) -> Asked {
-    if own_tool.is_some() {
-        return Asked::PullRequestRead;
-    }
+/// What the request asks for, or `None` when nobody has read a request like it.
+pub fn read(agent: Agent, params: &Value) -> Option<Asked> {
+    let call = &fields(params, &["options", "sessionId", "toolCall"], &[])?["toolCall"];
 
-    fields(params, &["options", "sessionId", "toolCall"], &[])
-        .and_then(|params| match agent {
-            Agent::ClaudeCode => claude_code(&params["toolCall"]),
-            Agent::Codex => codex(&params["toolCall"]),
-            Agent::Neore => neore(&params["toolCall"]),
-            Agent::Other => None,
-        })
-        .unwrap_or(Asked::Unknown)
+    match agent {
+        Agent::ClaudeCode => claude_code(call),
+        Agent::Codex => codex(call),
+        Agent::Neore => neore(call),
+        Agent::Other => None,
+    }
 }
 
 /// `Write`, `Edit` and `Bash`. `NotebookEdit`, and whatever a later version adds, is unknown.

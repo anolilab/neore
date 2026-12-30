@@ -11,29 +11,48 @@
 //!   the text ([`Place::with_commands_of`]). Claude Code and Codex run a command themselves, outside every sandbox of ours, so theirs always wait.
 //! - **Read the pull request** ([`Rules::read_pull_request`]): a call the app itself asks about, named by the app and never by the agent ([`OwnTool`]).
 //!
-//! Every doubt is "ask": an unknown field, a cut detail, a second allow option. A new version of an agent that says something more waits until somebody has
+//! Every doubt is "ask": an unknown field, a cut detail, another list of options. A new version of an agent that says something more waits until somebody has
 //! read what it says.
 //!
 //! **What this does not promise.** The file is judged now and written by the agent a moment later; whoever can put a link there meanwhile already runs
 //! programs in the folder. And a sandboxed command may write any file of the worktree, those of `kept.rs` too: whoever allows commands has to look for
 //! them afterwards ([`is_kept_out`]).
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use crate::acp_options::answerable;
-use crate::acp_permission::{OfferedOption, ALLOW_ONCE};
+use crate::acp_permission::{ALLOW_ONCE, REJECT_ONCE};
 use crate::unseen::{self, TextKind};
 
+mod ignored;
 mod kept;
 mod place;
 mod reader;
 
 pub use self::kept::{is_kept_out, runs_later};
-pub use self::place::Place;
+pub use self::place::{GitSettings, Place};
 pub use self::reader::{read, Agent, Asked, OwnTool};
 
-/// More options than a request is answered with (`acp_permission.rs`).
-const MAX_OPTIONS: usize = 16;
+/// An option as it is offered: its id, its kind and its name.
+type Offered = (&'static str, &'static str, &'static str);
+
+/// What Claude Code offers for an ordinary change of a file in its folder. **Any other list says that a person has to look.** The adapter does not pass on why: for a
+/// file the person's own `permissions.ask` rule names, or one its auto mode could not check, it leaves the second option out or puts the reject first
+/// (`permissions/options.js`: `matchedAskRule`, `suppressAlwaysAllowRule`, `defaultToNo`).
+const CLAUDE_CODE_OPTIONS: &[Offered] = &[
+    ("allow-once", ALLOW_ONCE, "Yes"),
+    (
+        "allow-with-updates",
+        "allow_always",
+        "Yes, allow all edits during this session",
+    ),
+    ("reject", REJECT_ONCE, "No"),
+];
+
+/// What Neore's own agent offers for every request (`agent/acp/exec.rs`), and the app for a call of its own tools (`session.ts#askServerCall`).
+const NEORE_OPTIONS: &[Offered] = &[
+    ("allow", ALLOW_ONCE, "Allow once"),
+    ("reject", REJECT_ONCE, "Reject"),
+];
 
 /// What the person allowed in advance. All off by default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -72,9 +91,11 @@ pub enum Decision {
 pub enum Why {
     /// A part of the request is missing.
     Cut,
+    /// Git runs a hook its configuration names, whatever the file.
+    GitHooks,
     /// It holds a character nobody sees.
     HiddenText,
-    /// The file is one that runs, or tells an agent or an editor what to do, by itself.
+    /// The file is one that runs, or tells an agent or an editor what to do, by itself, or holds a key.
     KeptOut,
     /// A part of the path is a link.
     Link,
@@ -82,7 +103,7 @@ pub enum Why {
     NotAFile,
     /// The file has a second name.
     OtherNames,
-    /// The agent does not offer exactly one way to say "this time".
+    /// The options are not those of an ordinary request.
     Options,
     /// The path leads out of the worktree, or the worktree is not what it was.
     Outside,
@@ -94,8 +115,10 @@ pub enum Why {
     Spelling,
     /// The request is not one that was recorded from this agent.
     Unknown,
-    /// The disk could not be read.
+    /// The disk, or what git ignores, could not be read for certain.
     Unreadable,
+    /// The person would not see the change: git ignores the file, or it lies in a repository of its own.
+    Unseen,
 }
 
 /// Whether a rule answers the request, and with what.
@@ -108,72 +131,89 @@ fn judge(rules: Rules, request: &Request<'_>, place: &Place) -> Result<Decision,
         return Err(Why::Cut);
     }
 
-    let asked = read(request.agent, request.params, request.own_tool);
-    let is_on = match &asked {
-        Asked::Change(_) => rules.change_files,
-        Asked::Command(_) => rules.run_commands,
-        Asked::PullRequestRead => rules.read_pull_request,
-        Asked::Unknown => return Err(Why::Unknown),
+    // The app asks about a call of its own tools itself: nothing in the request says so.
+    let asked = match request.own_tool {
+        Some(_) => None,
+        None => Some(read(request.agent, request.params).ok_or(Why::Unknown)?),
+    };
+    let is_on = match asked {
+        None => rules.read_pull_request,
+        Some(Asked::Change(_)) => rules.change_files,
+        Some(Asked::Command(_)) => rules.run_commands,
     };
 
     if !is_on {
         return Err(Why::RuleOff);
     }
 
-    if hides_text(request.params) {
+    if hides_text(request.params, TextKind::Prose) {
         return Err(Why::HiddenText);
     }
 
-    let option_id = allow_once(&request.params["options"]).ok_or(Why::Options)?;
-    let runs_later = match asked {
-        Asked::Change(path) => {
-            let relative = place.judge(&path, request.agent == Agent::Neore)?;
+    let runs_later = match &asked {
+        None => None,
+        Some(Asked::Change(path)) => {
+            let relative = place.judge(path, request.agent == Agent::Neore)?;
 
             Some(relative).filter(|relative| runs_later(relative))
         }
-        Asked::Command(_) => {
+        Some(Asked::Command(_)) => {
             if request.agent != Agent::Neore || !place.confines_commands() {
                 return Err(Why::OutsideSandbox);
             }
 
             None
         }
-        Asked::PullRequestRead => None,
-        Asked::Unknown => return Err(Why::Unknown),
+    };
+    let ordinary = match request.agent {
+        _ if asked.is_none() => NEORE_OPTIONS,
+        Agent::ClaudeCode => CLAUDE_CODE_OPTIONS,
+        Agent::Neore => NEORE_OPTIONS,
+        Agent::Codex | Agent::Other => return Err(Why::Unknown),
     };
 
+    if !offers(&request.params["options"], ordinary) {
+        return Err(Why::Options);
+    }
+
     Ok(Decision::Allow {
-        option_id,
+        option_id: ordinary[0].0.to_owned(),
         runs_later,
     })
 }
 
-/// The one option that allows this once. None when there are two, when an id is used twice or when it ends the agent's checks.
-fn allow_once(options: &Value) -> Option<String> {
-    let offered: Vec<OfferedOption> = serde_json::from_value(options.clone()).ok()?;
-
-    if offered.len() > MAX_OPTIONS
-        || offered
-            .iter()
-            .filter(|option| option.kind == ALLOW_ONCE)
-            .count()
-            != 1
-    {
-        return None;
-    }
-
-    answerable(offered, false)
-        .into_iter()
-        .find(|option| option.kind == ALLOW_ONCE)
-        .map(|option| option.option_id)
+/// Whether the options are exactly these, in this order, and say nothing more.
+fn offers(options: &Value, ordinary: &[Offered]) -> bool {
+    options.as_array().is_some_and(|options| {
+        options.len() == ordinary.len()
+            && options
+                .iter()
+                .zip(ordinary)
+                .all(|(option, (id, kind, name))| {
+                    *option == json!({ "kind": kind, "name": name, "optionId": id })
+                })
+    })
 }
 
-/// Whether any text of the request, a file's new text included, holds a character that nothing explains.
-fn hides_text(value: &Value) -> bool {
+/// Whether any text of the request holds a character that nothing explains, each text read as what it is (as `acp_permission.rs` does): a command, a file's
+/// text, or words.
+fn hides_text(value: &Value, kind: TextKind) -> bool {
     match value {
-        Value::Array(items) => items.iter().any(hides_text),
-        Value::Object(fields) => fields.values().any(hides_text),
-        Value::String(text) => unseen::spell(text, TextKind::File).alarm,
+        Value::Array(items) => items.iter().any(|item| hides_text(item, kind)),
+        Value::Object(fields) => fields.iter().any(|(name, field)| {
+            let kind = match name.as_str() {
+                "command" => TextKind::Command,
+                "content" | "newText" | "new_string" | "oldText" | "old_string"
+                    if field.is_string() =>
+                {
+                    TextKind::File
+                }
+                _ => kind,
+            };
+
+            hides_text(field, kind)
+        }),
+        Value::String(text) => unseen::spell(text, kind).alarm,
         _ => false,
     }
 }

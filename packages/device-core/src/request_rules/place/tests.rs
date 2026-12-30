@@ -17,7 +17,7 @@ fn root_of(dir: &TestDir) -> PathBuf {
 }
 
 fn place(dir: &TestDir) -> Place {
-    Place::new(root_of(dir), Vec::new())
+    Place::new(root_of(dir), GitSettings::default())
 }
 
 /// A path below the root as an agent writes it: absolute, with the system's own separator.
@@ -164,7 +164,12 @@ fn a_file_that_acts_by_itself_is_refused_in_any_letter_case() {
 fn the_folder_git_takes_its_hooks_from_is_kept_out() {
     let dir = worktree("rules-place-hooks");
     let judge = |hooks: PathBuf, relative: &str| {
-        Place::new(root_of(&dir), vec![hooks]).judge(&below(&dir, relative), false)
+        let git = GitSettings {
+            hook_folders: vec![hooks],
+            ..GitSettings::default()
+        };
+
+        Place::new(root_of(&dir), git).judge(&below(&dir, relative), false)
     };
 
     // The folder may not be there yet.
@@ -175,6 +180,10 @@ fn the_folder_git_takes_its_hooks_from_is_kept_out() {
         Err(Why::KeptOut)
     );
     assert_eq!(judge(hooks.clone(), "tools/hooks"), Err(Why::KeptOut));
+    assert_eq!(
+        judge(hooks.clone(), "Tools/HOOKS/pre-push"),
+        Err(Why::KeptOut)
+    );
     assert!(judge(hooks.clone(), "tools/hooks-of-react/use.ts").is_ok());
     assert!(judge(hooks, "src/a.txt").is_ok());
 
@@ -284,7 +293,7 @@ fn a_link_anywhere_on_the_way_is_refused() {
     let path = through.join("src/a.txt").display().to_string();
 
     assert_eq!(
-        Place::new(through, Vec::new()).judge(&path, false),
+        Place::new(through, GitSettings::default()).judge(&path, false),
         Err(Why::Outside)
     );
 }
@@ -357,86 +366,195 @@ fn a_short_name_of_a_kept_file_is_refused() {
     );
 }
 
-fn tools(root: &Path) -> Resolved {
-    let mut tools = AgentPolicy {
-        roots: vec![root.to_string_lossy().into_owned()],
-        ..AgentPolicy::default()
-    }
-    .resolve()
-    .unwrap();
+#[test]
+fn a_hook_the_configuration_names_makes_every_change_wait() {
+    let dir = worktree("rules-place-hook-commands");
+    let git = GitSettings {
+        has_hook_commands: true,
+        ..GitSettings::default()
+    };
 
-    tools.confinement.isolate_ipc = true;
-    tools
+    assert_eq!(
+        Place::new(root_of(&dir), git).judge(&below(&dir, "src/a.txt"), false),
+        Err(Why::GitHooks)
+    );
 }
 
 #[test]
-fn commands_are_confined_only_when_nothing_is_left_open() {
-    let dir = worktree("rules-place-sandbox");
+fn a_repository_inside_the_worktree_is_not_looked_into() {
+    let dir = worktree("rules-place-nested");
+    let nested = root_of(&dir).join("libs/other");
+
+    fs::create_dir_all(nested.join("src")).unwrap();
+    // A submodule has a file here and a clone a folder.
+    fs::write(nested.join(".git"), "gitdir: /elsewhere").unwrap();
+
+    assert_eq!(
+        place(&dir).judge(&below(&dir, "libs/other/src/a.txt"), false),
+        Err(Why::Unseen)
+    );
+    assert!(place(&dir).judge(&below(&dir, "libs/a.txt"), false).is_ok());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_hook_folder_reached_through_a_link_is_known_before_it_is_there() {
+    use std::os::unix::fs::symlink;
+
+    let dir = worktree("rules-place-hook-links");
     let root = root_of(&dir);
-    let strict = tools(&root);
-    let policy = Policy::for_roots(std::slice::from_ref(&root), Some(Path::new("/home/u")));
+    let judge = |hooks: PathBuf| {
+        let git = GitSettings {
+            hook_folders: vec![hooks],
+            ..GitSettings::default()
+        };
 
-    assert!(confines(&root, &strict, Some(&policy), true));
+        Place::new(root.clone(), git).judge(&below(&dir, "tools/hooks/pre-push"), false)
+    };
 
-    // The computer: no sandbox, a network it cannot close, a home folder that shows, services it cannot hold back.
-    assert!(!confines(&root, &strict, None, true));
-    assert!(!confines(&root, &strict, Some(&policy), false));
+    fs::create_dir(root.join("tools")).unwrap();
+    symlink(root.join("tools"), dir.path().join("shared")).unwrap();
+    symlink(dir.path().join("nowhere"), dir.path().join("gone")).unwrap();
 
-    for open in [
-        Policy {
-            network: NetworkTier::Dependencies,
-            ..policy.clone()
-        },
-        Policy {
-            network_gap: Some("no filter".into()),
-            ..policy.clone()
-        },
-        Policy {
-            home: None,
-            ..policy.clone()
-        },
-    ] {
-        assert!(!confines(&root, &strict, Some(&open), true), "{open:?}");
-    }
+    assert_eq!(judge(dir.path().join("shared/hooks")), Err(Why::KeptOut));
+    // Nobody can say where these are.
+    assert_eq!(judge(dir.path().join("gone/hooks")), Err(Why::KeptOut));
+    assert_eq!(
+        judge(dir.path().join("outside.txt/hooks")),
+        Err(Why::KeptOut)
+    );
+    assert!(judge(dir.path().join("other/hooks")).is_ok());
+}
 
-    // The start.
-    let loosen: [fn(&mut Resolved); 6] = [
-        |tools| tools.shell.allow_unsandboxed = true,
-        |tools| tools.shell.network = NetworkTier::On,
-        |tools| tools.confinement.isolate_ipc = false,
-        |tools| tools.confinement.protect_files = None,
-        |tools| tools.roots.push(PathBuf::from("/elsewhere")),
-        |tools| tools.roots = vec![PathBuf::from("/elsewhere")],
+#[cfg(unix)]
+#[test]
+fn a_file_a_kept_out_link_leads_to_is_kept_out_too() {
+    use std::os::unix::fs::symlink;
+
+    let dir = worktree("rules-place-kept-links");
+    let root = root_of(&dir);
+    let judge = |relative: &str| place(&dir).judge(&below(&dir, relative), false);
+
+    fs::create_dir_all(root.join("docs/ai/skills/deep")).unwrap();
+    fs::create_dir_all(root.join("node_modules")).unwrap();
+    fs::create_dir_all(root.join(".claude")).unwrap();
+    fs::write(root.join("docs/ai/guide.md"), "").unwrap();
+    fs::write(root.join("docs/ai/other.md"), "").unwrap();
+
+    assert!(judge("docs/ai/guide.md").is_ok());
+
+    symlink("docs/ai/guide.md", root.join("CLAUDE.md")).unwrap();
+    symlink("../docs/ai/skills", root.join(".claude/skills")).unwrap();
+    // A package manager's link to a package of the project, and one with an ordinary name.
+    symlink("../src", root.join("node_modules/ours")).unwrap();
+    symlink("src", root.join("alias")).unwrap();
+
+    assert_eq!(judge("docs/ai/guide.md"), Err(Why::KeptOut));
+    assert_eq!(judge("docs/ai/skills/deep/new.md"), Err(Why::KeptOut));
+    assert!(judge("docs/ai/other.md").is_ok());
+    assert!(judge("src/a.txt").is_ok());
+
+    // One that leads nowhere yet would come alive with the file.
+    symlink("docs/later.md", root.join("AGENTS.md")).unwrap();
+    assert_eq!(judge("docs/later.md"), Err(Why::Unreadable));
+    assert_eq!(judge("src/a.txt"), Err(Why::Unreadable));
+}
+
+#[test]
+fn a_worktree_too_large_to_look_through_has_no_known_links() {
+    let dir = worktree("rules-place-many");
+    let root = root_of(&dir);
+
+    // `src` and `a.txt`.
+    assert_eq!(kept_targets(&root, &[], 2), Some(Vec::new()));
+    assert_eq!(kept_targets(&root, &[], 1), None);
+}
+
+#[test]
+fn an_ignore_file_that_lies_in_the_worktree_is_kept_out() {
+    let dir = worktree("rules-place-ignore-file");
+    let file = root_of(&dir).join("tools/ignore");
+    let git = GitSettings {
+        ignore_files: vec![file],
+        ..GitSettings::default()
+    };
+
+    assert_eq!(
+        Place::new(root_of(&dir), git).judge(&below(&dir, "tools/ignore"), false),
+        Err(Why::KeptOut)
+    );
+}
+
+/// What a start of Neore's own agent makes of the person's settings: nothing changed.
+fn started(root: &Path) -> Resolved {
+    AgentPolicy::parse(&serde_json::json!({ "dataDir": null, "roots": [root] }).to_string())
+        .unwrap()
+        .resolve()
+        .unwrap()
+}
+
+#[test]
+fn a_policy_confines_only_when_it_leaves_nothing_open() {
+    let root = Path::new("/w");
+    let strict = Policy {
+        isolate_ipc: true,
+        protect: Some(protect::Protect::default()),
+        ..Policy::for_roots(&[root.to_owned()], Some(Path::new("/home/u")))
+    };
+
+    // Linux cannot keep a command from the protected paths.
+    assert_eq!(confines(root, &strict), cfg!(target_os = "macos"));
+
+    let loosen: [fn(&mut Policy); 8] = [
+        |policy| policy.network = NetworkTier::Dependencies,
+        |policy| policy.network = NetworkTier::On,
+        |policy| policy.network_gap = Some("no filter".into()),
+        |policy| policy.home = None,
+        |policy| policy.isolate_ipc = false,
+        |policy| policy.protect = None,
+        |policy| policy.writable.push(PathBuf::from("/elsewhere")),
+        |policy| policy.writable = vec![PathBuf::from("/elsewhere")],
     ];
 
     for (index, loosen) in loosen.iter().enumerate() {
-        let mut tools = strict.clone();
+        let mut policy = strict.clone();
 
-        loosen(&mut tools);
+        loosen(&mut policy);
 
-        assert!(!confines(&root, &tools, Some(&policy), true), "{index}");
+        assert!(!confines(root, &policy), "{index}");
     }
 }
 
 #[test]
 fn a_start_as_it_is_made_today_confines_no_command() {
     let dir = worktree("rules-place-today");
-    let root = root_of(&dir);
-    let mut today = tools(&root);
-
-    today.confinement.isolate_ipc = false;
+    let today = started(&root_of(&dir));
+    let with = |tools: &Resolved| place(&dir).with_commands_of(tools).confines_commands();
 
     assert!(!place(&dir).confines_commands());
-    assert!(!place(&dir).with_commands_of(&today).confines_commands());
+    assert!(!with(&today));
 
-    // The control, where this computer has all of it.
-    let can = sandbox::local_ipc_support().is_ok()
-        && matches!(sandbox::support(), sandbox::Support::Available(_))
-        && actions::canonical_home().is_some();
-
-    if can {
-        assert!(place(&dir)
-            .with_commands_of(&tools(&root))
-            .confines_commands());
+    if !cfg!(target_os = "macos") {
+        return;
     }
+
+    // The control: the one thing that is missing.
+    let mut strict = today;
+
+    strict.confinement.isolate_ipc = true;
+
+    if matches!(sandbox::support(), sandbox::Support::Unavailable(_)) {
+        assert_ne!(
+            std::env::var("NEORE_REQUIRE_SANDBOX").as_deref(),
+            Ok("1"),
+            "this computer must have a sandbox"
+        );
+
+        return;
+    }
+
+    assert!(with(&strict));
+
+    strict.shell.allow_unsandboxed = true;
+    assert!(!with(&strict));
 }

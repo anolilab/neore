@@ -24,6 +24,16 @@ const TABLE: &[(&str, bool, bool)] = &[
     ("conftest.py", false, true),
     ("build.rs", false, true),
     ("Dockerfile.dev", false, true),
+    ("test.js", false, true),
+    ("src/spec.rb", false, true),
+    ("src/FooTest.java", false, true),
+    ("src/latest.ts", false, false),
+    ("gulpfile.js", false, true),
+    ("Vagrantfile", false, true),
+    ("noxfile.py", false, true),
+    ("tasks.py", false, true),
+    ("Pipfile", false, true),
+    ("nx.json", false, true),
     ("scripts/release.mjs", false, true),
     ("tools/run.sh", false, true),
     // git and its hooks, wherever they are.
@@ -37,6 +47,9 @@ const TABLE: &[(&str, bool, bool)] = &[
     (".githooks/pre-push", true, false),
     (".pre-commit-config.yaml", true, false),
     ("lefthook.yml", true, false),
+    ("captainhook.json", true, false),
+    ("hk.pkl", true, false),
+    ("prek.toml", true, false),
     ("vendor/repo/HEAD", true, false),
     // CI.
     (".github/workflows/ci.yml", true, false),
@@ -47,6 +60,8 @@ const TABLE: &[(&str, bool, bool)] = &[
     ("Jenkinsfile", true, false),
     ("Jenkinsfile.release", true, false),
     ("azure-pipelines.yml", true, false),
+    ("vercel.json", true, false),
+    ("netlify.toml", true, false),
     ("docs/CODEOWNERS", true, false),
     // Editors.
     (".vscode/tasks.json", true, false),
@@ -61,6 +76,22 @@ const TABLE: &[(&str, bool, bool)] = &[
     ("pnpm-workspace.yaml", true, false),
     ("pnpm-lock.yaml", true, false),
     ("patches/left-pad.patch", true, false),
+    ("Cargo.lock", true, false),
+    ("deno.lock", true, false),
+    ("pdm.lock", true, false),
+    ("go.sum", true, false),
+    ("binding.gyp", true, false),
+    ("requirements.txt", true, false),
+    ("requirements-dev.txt", true, false),
+    ("requirements/base.in", true, false),
+    ("docs/requirements.md", false, false),
+    ("gradle/verification-metadata.xml", true, false),
+    // What a tool filled, for a project that does not ignore it.
+    ("node_modules/left-pad/readme.md", true, false),
+    ("packages/ui/Node_Modules/a.txt", true, false),
+    ("venv/lib/python3.13/site-packages/a.txt", true, false),
+    ("vendor/lib/a.go", true, false),
+    ("src/vendors/list.ts", false, false),
     ("tools/patches/a/b.patch", true, false),
     (".cargo/config.toml", true, false),
     // What a shell reads as it enters the folder.
@@ -71,9 +102,14 @@ const TABLE: &[(&str, bool, bool)] = &[
     ("mise.local.toml", true, false),
     ("mise/config.toml", true, false),
     (".tool-versions", true, false),
+    ("flake.nix", true, false),
     (".zshrc", true, false),
     // Agents.
     ("AGENTS.md", true, false),
+    ("AGENT.md", true, false),
+    ("CRUSH.md", true, false),
+    ("crush.local.md", true, false),
+    ("replit.md", true, false),
     ("packages/ui/CLAUDE.md", true, false),
     (".claude/settings.json", true, false),
     (".codex/config.toml", true, false),
@@ -83,6 +119,10 @@ const TABLE: &[(&str, bool, bool)] = &[
     (".a-tool-of-next-year/run.json", true, false),
     (".changeset/config.json", true, false),
     (".changeset/deeper/.hidden.md", true, false),
+    // Keys.
+    ("certs/server.pem", true, false),
+    ("id_rsa", true, false),
+    ("config/credentials.json", true, false),
     // Windows shows a folder.
     ("desktop.ini", true, false),
     ("docs/guide.lnk", true, false),
@@ -94,7 +134,11 @@ const TABLE: &[(&str, bool, bool)] = &[
 fn a_file_that_acts_by_itself_is_kept_out_and_one_that_is_run_later_is_named() {
     for (relative, kept, later) in TABLE {
         assert_eq!(is_kept_out(relative), *kept, "kept out: {relative}");
-        assert_eq!(runs_later(relative), *later, "runs later: {relative}");
+
+        // Of a file that is never changed it says nothing anyone needs.
+        if !kept {
+            assert_eq!(runs_later(relative), *later, "runs later: {relative}");
+        }
     }
 }
 

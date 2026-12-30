@@ -79,7 +79,7 @@ impl Worktree {
     }
 
     fn place(&self) -> Place {
-        Place::new(self.dir.path().to_owned(), Vec::new())
+        Place::new(self.dir.path().to_owned(), GitSettings::default())
     }
 
     /// The recorded request as it would come from this worktree.
@@ -138,19 +138,14 @@ fn a_recorded_request_reads_as_what_it_is() {
 
         for request in agent.requests {
             let expected = match request.reads {
-                Reads::Change(path) => Asked::Change(path),
-                Reads::Command(command) => Asked::Command(command),
-                Reads::Unknown => Asked::Unknown,
+                Reads::Change(path) => Some(Asked::Change(path)),
+                Reads::Command(command) => Some(Asked::Command(command)),
+                Reads::Unknown => None,
             };
 
-            assert_eq!(
-                read(kind, &request.params, None),
-                expected,
-                "{}",
-                request.title
-            );
+            assert_eq!(read(kind, &request.params), expected, "{}", request.title);
             // Another agent's shape is nobody's.
-            assert_eq!(read(Agent::Other, &request.params, None), Asked::Unknown);
+            assert_eq!(read(Agent::Other, &request.params), None);
         }
     }
 }
@@ -190,6 +185,11 @@ fn each_recorded_request_is_allowed_or_asked() {
         (Agent::ClaudeCode, "write existing", allowed("allow-once")),
         (Agent::ClaudeCode, "write relative", allowed("allow-once")),
         (Agent::ClaudeCode, "subagent write", allowed("allow-once")),
+        (
+            Agent::ClaudeCode,
+            "write a rule of the person's asks about",
+            Decision::Ask(Why::Options),
+        ),
         (
             Agent::ClaudeCode,
             "write outside",
@@ -291,7 +291,7 @@ fn a_request_that_says_more_less_or_something_else_is_unknown() {
         (Agent::Neore, &own_edit),
         (Agent::Neore, &own_command),
     ] {
-        assert_ne!(read(agent, params, None), Asked::Unknown);
+        assert_ne!(read(agent, params), None);
 
         for (at, value) in [
             // More.
@@ -317,8 +317,8 @@ fn a_request_that_says_more_less_or_something_else_is_unknown() {
             ("/toolCall/toolCallId", json!(1)),
         ] {
             assert_eq!(
-                read(agent, &with(params, at, value.clone()), None),
-                Asked::Unknown,
+                read(agent, &with(params, at, value.clone())),
+                None,
                 "{at} = {value}"
             );
         }
@@ -329,13 +329,13 @@ fn a_request_that_says_more_less_or_something_else_is_unknown() {
 
             less["toolCall"].as_object_mut().unwrap().remove(at);
 
-            assert_eq!(read(agent, &less, None), Asked::Unknown, "without {at}");
+            assert_eq!(read(agent, &less), None, "without {at}");
         }
 
         for at in params["toolCall"]["rawInput"].as_object().unwrap().keys() {
             let wrong = with(params, &format!("/toolCall/rawInput/{at}"), json!([other]));
 
-            assert_eq!(read(agent, &wrong, None), Asked::Unknown, "a list as {at}");
+            assert_eq!(read(agent, &wrong), None, "a list as {at}");
         }
     }
 
@@ -387,8 +387,8 @@ fn a_request_that_says_more_less_or_something_else_is_unknown() {
         ),
     ] {
         assert_eq!(
-            read(Agent::ClaudeCode, &with(&write, at, value.clone()), None),
-            Asked::Unknown,
+            read(Agent::ClaudeCode, &with(&write, at, value.clone())),
+            None,
             "{at} = {value}"
         );
     }
@@ -407,8 +407,8 @@ fn a_request_that_says_more_less_or_something_else_is_unknown() {
         ),
     ] {
         assert_eq!(
-            read(Agent::Neore, &with(&own_write, at, value.clone()), None),
-            Asked::Unknown,
+            read(Agent::Neore, &with(&own_write, at, value.clone())),
+            None,
             "{at} = {value}"
         );
     }
@@ -420,8 +420,8 @@ fn a_request_that_says_more_less_or_something_else_is_unknown() {
         json!({ "command": "ls", "timeout": "5" }),
     ] {
         assert_eq!(
-            read(Agent::Neore, &own("execute", input.clone()), None),
-            Asked::Unknown,
+            read(Agent::Neore, &own("execute", input.clone())),
+            None,
             "{input}"
         );
     }
@@ -439,10 +439,9 @@ fn a_request_that_says_more_less_or_something_else_is_unknown() {
         assert_eq!(
             read(
                 Agent::Codex,
-                &with(&sent(Agent::Codex, "command"), at, value),
-                None
+                &with(&sent(Agent::Codex, "command"), at, value)
             ),
-            Asked::Unknown,
+            None,
             "{at}"
         );
     }
@@ -464,29 +463,49 @@ fn with(params: &Value, at: &str, value: Value) -> Value {
     params
 }
 
+/// A person's own rule that asks, and a check that could not run, show in the options and nowhere else.
 #[test]
-fn only_one_plain_way_to_allow_once_is_taken() {
+fn only_the_options_of_an_ordinary_request_are_answered() {
     let worktree = Worktree::new("rules-options");
     let write = sent(Agent::ClaudeCode, "write new");
-    let once = json!({ "kind": "allow_once", "name": "Yes", "optionId": "allow-once" });
-    let reject = json!({ "kind": "reject_once", "name": "No", "optionId": "reject" });
-    let many: Vec<Value> = (0..20)
-        .map(|index| json!({ "kind": "reject_once", "name": "No", "optionId": index.to_string() }))
-        .chain([once.clone()])
-        .collect();
+    let [once, always, reject] = write["options"].as_array().unwrap().as_slice() else {
+        panic!("three options");
+    };
+    let named = |option: &Value, name: &str| {
+        let mut option = option.clone();
+
+        option["name"] = json!(name);
+        option
+    };
+    let more = |option: &Value| {
+        let mut option = option.clone();
+
+        option["_meta"] = json!({ "description": "Reason" });
+        option
+    };
 
     for options in [
+        // Asked because a rule of the person's says so, or because a check could not run.
+        json!([once, reject]),
+        json!([reject, once]),
+        json!([reject, once, always]),
+        // Whatever else a later version may send.
+        json!([always, once, reject]),
+        json!([once, reject, always]),
+        json!([once, always]),
+        json!([once, always, reject, reject]),
+        json!([named(once, "Yes, this time"), always, reject]),
+        json!([
+            once,
+            named(always, "Yes, allow all edits in run/ during this session"),
+            reject
+        ]),
+        json!([more(once), always, reject]),
         json!([]),
         json!(null),
         json!({}),
         json!([reject]),
-        json!([once, { "kind": "allow_once", "name": "Yes, all", "optionId": "allow-all" }]),
-        json!([once, { "kind": "reject_once", "name": "No", "optionId": "allow-once" }]),
-        json!([{ "kind": "allow_always", "name": "Yes", "optionId": "allow-once" }]),
-        json!([{ "kind": "allow_once", "name": "Yes, and bypass permissions", "optionId": "bypass" }]),
-        json!([{ "kind": "allow_once", "name": "Yes" }]),
-        json!([once, "reject"]),
-        json!(many),
+        json!([once, always, "reject"]),
     ] {
         assert_eq!(
             worktree.decide(
@@ -499,15 +518,21 @@ fn only_one_plain_way_to_allow_once_is_taken() {
         );
     }
 
-    // The order says nothing.
-    assert_eq!(
-        worktree.decide(
-            ALL,
-            Agent::ClaudeCode,
-            &with(&write, "/options", json!([reject, once]))
-        ),
-        allowed("allow-once")
-    );
+    let own_write = own("edit", json!({ "content": "x", "path": "src/a.txt" }));
+    let [once, reject] = own_write["options"].as_array().unwrap().as_slice() else {
+        panic!("two options");
+    };
+
+    for options in [
+        json!([reject, once]),
+        json!([once]),
+        json!([once, once, reject]),
+    ] {
+        assert_eq!(
+            worktree.decide(ALL, Agent::Neore, &with(&own_write, "/options", options)),
+            Decision::Ask(Why::Options)
+        );
+    }
 }
 
 #[test]
@@ -539,6 +564,31 @@ fn a_request_that_was_cut_or_hides_text_is_asked() {
         assert_eq!(
             worktree.decide(ALL, Agent::ClaudeCode, &params),
             Decision::Ask(Why::HiddenText)
+        );
+    }
+
+    // A command is read as one: what a file may begin with or end a line with hides something there.
+    let confined = worktree.place().confined_for_test();
+
+    for command in ["ls\r\nid", "\u{feff}ls", "ls \u{202e}al-"] {
+        let params = own("execute", json!({ "command": command }));
+        let request = Request {
+            agent: Agent::Neore,
+            params: &params,
+            ..cut
+        };
+
+        assert_eq!(
+            decide(
+                ALL,
+                &Request {
+                    is_whole: true,
+                    ..request
+                },
+                &confined
+            ),
+            Decision::Ask(Why::HiddenText),
+            "{command:?}"
         );
     }
 

@@ -12,7 +12,6 @@ mod confined;
 pub(super) mod edit;
 mod files;
 mod footprint;
-mod gitignore;
 mod hunks;
 mod notes;
 mod outline;

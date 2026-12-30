@@ -544,16 +544,32 @@ agent runs its commands in our sandbox. There the sandbox is the limit, so any c
 `Place::with_commands_of` wants a required sandbox, no network, a hidden home folder, the worktree as the one writable folder, and `isolate_ipc`, because a service
 that starts programs starts them outside the sandbox. No start of the agent sets `isolate_ipc` today, so the answer is no for each.
 
+The policy is the one the command itself is planned with (`actions.rs#shell_policy`). **On Linux the answer is no whatever the start says:** Landlock cannot keep a
+command from `.git` and the shell start-up files of a folder it may write in (`sandbox.rs#protect_gap`). It would come back with something that can, such as a mount
+namespace that shows those paths read-only.
+
 **Why the shapes are exact.** They were recorded from the published packages against a local stand-in for the model, in the mode in which the agent asks:
 
 - Claude Code sends the tool's own `name`, its whole input, the path in `locations` and the change as a diff. A server's tool that calls itself `Write` has the name
   `mcp__<server>__Write` and the kind `other`. A path through a link has a second location, where it leads. A sub-agent's request says which call started it.
+- **Claude Code says only by its options that a person must answer**: for a file the person's own `permissions.ask` rule names, "allow all edits" is missing (recorded); for
+  a call its auto mode could not check, the reject comes first (read in the adapter). So the options must be the ordinary list, each with its name, in order.
 - Codex names the files of a change and nothing else: a delete and an edit look the same. So its changes are unknown.
 - Neore's agent sends the path as the model wrote it, from the session's folder, and trims it. A path with a blank at either end is refused.
 
 **What is kept out** (`kept.rs`). Every name with a leading dot but a few, since most are settings of a tool that acts by itself and the next such tool brings one
-more; agents' instructions, CI files, git hooks (with the repository's `core.hooksPath`, which the caller reads), lock files and patches. `package.json`, build files and
-tests are not kept out, because the rule would be of no use; `runs_later` names them so the person can be told.
+more; agents' instructions, CI files, git hooks, lock files and patches, folders a tool fills with other people's code, and the names of keys. A file that such a name
+links to is kept out as well (`CLAUDE.md -> docs/ai/guide.md`): `Place::new` walks the worktree for them once, so a caller makes one for each turn. `package.json`, build
+files and tests are not kept out, because the rule would be of no use; `runs_later` names them so the person can be told.
+
+**What nobody would see** (`ignored.rs`). A file git ignores shows in no diff, and the next build runs it. The answer comes from the ignore files alone, without git: each
+`.gitignore` down to the file's folder, `info/exclude`, and the person's global file. None can be changed under a rule. The matcher is the search tools' (`src/gitignore.rs`),
+used so that it can only err one way: a rule that brings a path back is not believed, and a line it may read otherwise than git makes everything it covers wait. A test
+holds it against `git check-ignore`. So a project whose `.gitignore` lists `*` and brings its folders back gets nothing from this rule. A file in a repository inside
+the worktree waits too. Not seen: a tracked file the person marked `assume-unchanged`.
+
+**What the caller reads from git** (`GitSettings`), from every scope and before the agent starts: `core.hooksPath`, whether any `hook.<name>.command` is set (then every
+change waits, since git runs it whatever changed), and the two ignore files outside the worktree.
 
 **Spelling.** A path is refused by its text on every system for what Windows alone would misread (a stream, a device, a trailing dot, a short name). Then each part that
 exists must be spelled as it is on the disk. That settles letter case and the two ways to write an accent without a table of Unicode's normalisation; the names in
@@ -629,7 +645,7 @@ empty default agent of its own (`com.apple.launchd…`), so the login shell's wi
 
 ## The `search` and `find_files` tools
 
-Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `toolkit/gitignore.rs`. Both run in the process (no shell, no
+Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `src/gitignore.rs`. Both run in the process (no shell, no
 program the platform may lack), reach only the approved folders and never follow a link: one walk through `fs::dir_entries`, then,
 for `search`, `fs::open_regular`, the gate the files view uses too (a regular file with one name, and on Windows a real path that is
 not closed, so a short name or a link cannot hide a secret-looking file). Neither records a read, so a file found by a search is still
