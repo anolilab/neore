@@ -30,6 +30,9 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     250 ms; never on Linux, where the delay can be set to anything. Else the proof is a key-up the window saw, or a key of the chord that goes down
     anew in it (`keysWereUp`). Lost focus is no proof. Without proof the press is ignored and the recording stays a held one: on a slow Windows or Linux
     computer, where the window comes late, two very quick taps may have to be made again.
+  - **While Start or Search is open on Windows** (or its full-screen set-up page), Windows leaves the keyboard with it, and no `show` or `focus` changes
+    that. `BrowserWindow.isFocused` still says true, so never take it for the foreground there. The window then sees no key: letting go does not end a
+    hold, which goes on to its 60 s, the next press or a click, and two taps do not lock. From any other app the window has the foreground at once.
   - **All the keys have to come up between the taps** (the settings page and the window say so). With Ctrl and Shift kept down, X11 gives the letter's
     key-up to the grab of the shortcut and not to the window, so nothing shows that it was released; Windows can lose it too.
   - **Repeats** (`hold.ts#createShortcutKeys`): without a release that was seen, a press is a repeat for as long as repeats can follow each other: up to
