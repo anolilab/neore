@@ -46,6 +46,7 @@ describe(UsageWatcher, () => {
             now: Date.now,
             power: () => power,
             read,
+            readNow: read,
             sessions: () => sessions,
             uptime: () => Date.now() - START + HOUR,
             warnings: () => warnings,
@@ -58,7 +59,7 @@ describe(UsageWatcher, () => {
     };
 
     const add = (pid: number, ppid: number, cpu = 0, memoryKb = GIB, reaped = 0): void => {
-        processes.set(pid, { cpu, group: 0, memoryKb, name: "node", pid, ppid, reaped, servesEveryone: false, started: 1 });
+        processes.set(pid, { cpu, group: 0, hasEnded: false, memoryKb, name: "node", pid, ppid, reaped, servesEveryone: false, started: 1 });
     };
 
     /** Heartbeats of the page for `ms`, with what `each` does before one. */
@@ -160,7 +161,10 @@ describe(UsageWatcher, () => {
         };
 
         // A shell of the app's own, 600 seconds into its work.
-        sessions = [{ ...CHAT, pids: [100, 300] }, { commandsEnded: 0, pids: [200], sessionId: "other" }];
+        sessions = [
+            { ...CHAT, pids: [100, 300] },
+            { commandsEnded: 0, pids: [200], sessionId: "other" },
+        ];
         add(200, APP);
         add(300, APP, 600);
         await usage.beat();
@@ -169,18 +173,36 @@ describe(UsageWatcher, () => {
         vi.setSystemTime(Date.now() + MINUTE);
         processes.delete(300);
         add(APP, 1, 0, GIB, 648);
-        sessions = [{ ...CHAT, commandsEnded: 2 }, { commandsEnded: 0, pids: [200], sessionId: "other" }];
+        sessions = [
+            { ...CHAT, commandsEnded: 2 },
+            { commandsEnded: 0, pids: [200], sessionId: "other" },
+        ];
         await usage.beat();
 
-        expect(shares()).toStrictEqual([0, [["chat", 0.2], ["other", 0]]]);
+        expect(shares()).toStrictEqual([
+            0,
+            [
+                ["chat", 0.2],
+                ["other", 0],
+            ],
+        ]);
 
         // Of two chats at once it is not known whose it was: nobody's, and least of all the app's.
         vi.setSystemTime(Date.now() + MINUTE);
         add(APP, 1, 0, GIB, 700);
-        sessions = [{ ...CHAT, commandsEnded: 3 }, { commandsEnded: 1, pids: [200], sessionId: "other" }];
+        sessions = [
+            { ...CHAT, commandsEnded: 3 },
+            { commandsEnded: 1, pids: [200], sessionId: "other" },
+        ];
         await usage.beat();
 
-        expect(shares()).toStrictEqual([0, [["chat", 0], ["other", 0]]]);
+        expect(shares()).toStrictEqual([
+            0,
+            [
+                ["chat", 0],
+                ["other", 0],
+            ],
+        ]);
     });
 
     it("looks closely at a warning for ten minutes, then as before, and keeps it as one slow time", async () => {
@@ -205,7 +227,11 @@ describe(UsageWatcher, () => {
         await beats(usage, 2 * MINUTE);
 
         expect(usage.history.slow).toHaveLength(1);
-        expect(usage.history.slow[0]).toMatchObject({ kind: "memory", to: expect.any(Number) as unknown, worst: { programs: [{ memoryKb: 6 * GIB, name: "node", sessionId: "chat" }, {}, {}] } });
+        expect(usage.history.slow[0]).toMatchObject({
+            kind: "memory",
+            to: expect.any(Number) as unknown,
+            worst: { programs: [{ memoryKb: 6 * GIB, name: "node", sessionId: "chat" }, {}, {}] },
+        });
     });
 
     it("measures every two seconds for a page, at once, and stops when it is hidden or the screen is locked", async () => {
@@ -319,13 +345,26 @@ describe(UsageWatcher, () => {
     });
 
     it.each([
-        ["a sleep that was told", (usage: UsageWatcher) => {
+        [
+            "a sleep that was told",
+            (usage: UsageWatcher) => {
                 usage.slept();
                 vi.setSystemTime(Date.now() + HOUR);
                 usage.slept();
-            }],
-        ["a sleep that nobody told of", () => { vi.setSystemTime(Date.now() + HOUR); }],
-        ["a clock that was set back", () => { vi.setSystemTime(Date.now() - 90 * 1000); }],
+            },
+        ],
+        [
+            "a sleep that nobody told of",
+            () => {
+                vi.setSystemTime(Date.now() + HOUR);
+            },
+        ],
+        [
+            "a clock that was set back",
+            () => {
+                vi.setSystemTime(Date.now() - 90 * 1000);
+            },
+        ],
     ])("leaves a gap for %s, never a zero or a sum of it", async (_case, interrupt) => {
         const usage = watcher();
 
@@ -395,6 +434,28 @@ describe(UsageWatcher, () => {
         expect(log).toHaveBeenCalledTimes(1);
         // What is measured from here on is shown all the same.
         expect(usage.history.spans.length).toBeGreaterThan(0);
+    });
+
+    it("names for a Stop what ended sessions left now, never what a live one or the app runs, or what has ended", async () => {
+        const usage = watcher();
+
+        add(101, 100);
+        add(102, 100);
+        add(200, APP);
+        sessions = [CHAT, { commandsEnded: 0, pids: [200], sessionId: "other" }];
+        await usage.beat();
+
+        await expect(usage.leftovers()).resolves.toStrictEqual(new Map());
+
+        // The first session is over, and one of its programs waits for a parent that never asks.
+        sessions = [{ commandsEnded: 0, pids: [200], sessionId: "other" }];
+        processes.delete(100);
+        add(101, 1);
+        processes.set(102, { ...(processes.get(102) as ProcessUsage), hasEnded: true, ppid: 1 });
+
+        const left = await usage.leftovers();
+
+        expect(Array.from(left, ([id, rows]) => [id, rows.map(({ pid }) => pid)])).toStrictEqual([["chat", [101]]]);
     });
 
     it("writes every ten minutes and as a slow time begins, not with each reading", async () => {

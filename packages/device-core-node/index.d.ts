@@ -572,6 +572,12 @@ export interface ProcessIdentity {
 }
 
 /**
+ * Ends a process that an agent started (`device_core::usage::stop`), judged by its pid and its start right before. `signalled`, `gone`
+ * (it had ended, or the pid is another process's by now) or `refused`.
+ */
+export declare function processStop(process: ProcessIdentity, force: boolean): string
+
+/**
  * One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
  * now, and on macOS of the members of the process groups in `groups`. On Linux the row of an agent in a scope of its own has the
  * figures of the whole scope, and those with `within` are not to be added to it.
@@ -594,6 +600,8 @@ export interface ProcessUsage {
   within?: number
   /** There is one of it per person (`gpg-agent`, `ssh`), so it is nobody's leftover. */
   servesEveryone: boolean
+  /** It has ended, and its parent has not asked how yet. */
+  hasEnded: boolean
   cpu?: number
   reaped?: number
   memoryKb?: number

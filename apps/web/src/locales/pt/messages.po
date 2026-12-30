@@ -20279,6 +20279,10 @@ msgstr "Para este modelo"
 msgid "For you"
 msgstr "Para você"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "Force stop"
+msgstr "Forçar parada"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Forest"
 msgstr "Floresta"
@@ -23858,6 +23862,10 @@ msgstr "Pode enviar ou pagar, por isso não pode ser definido como Automático."
 msgid "It conflicts with its base branch."
 msgstr "Ela tem conflito com a branch base."
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "It did not end when it was asked to. A forced stop loses what it has not saved."
+msgstr "Não terminou quando foi pedido. Uma parada forçada perde o que não foi salvo."
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It did not fit beside the others. Import it again on its own."
 msgstr "Não coube junto com as outras. Importe-a de novo sozinha."
@@ -23870,6 +23878,10 @@ msgstr "Não existe, ou a sua conta de {hostLabel} não consegue vê-lo."
 #: src/features/develop/lib/use-review-messages.ts
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "Não existe, ou a sua conta de {label} não consegue vê-lo."
+
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "It had already ended."
+msgstr "Já tinha terminado."
 
 #: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
@@ -42848,6 +42860,10 @@ msgstr "ainda em execução"
 msgid "Still running in the background on {device}"
 msgstr "Ainda em execução em segundo plano em {device}"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "Still running. Force stop?"
+msgstr "Ainda em execução. Forçar a parada?"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "Informações sobre ações e moedas"
@@ -42871,6 +42887,9 @@ msgstr "Ações"
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/stop-button.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -42879,11 +42898,16 @@ msgstr "Ações"
 msgid "Stop"
 msgstr "Parar"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop “{name}”?"
+msgstr "Parar “{name}”?"
+
 #. placeholder {0}: shortcutLabels[key]
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Stop {0}"
 msgstr "Parar gravação de {0}"
 
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
@@ -42894,8 +42918,17 @@ msgid "Stop after the current speaker"
 msgstr "Parar depois do participante atual"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 msgid "Stop all"
 msgstr "Parar tudo"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop all leftovers"
+msgstr "Parar todos os restos"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop all leftovers?"
+msgstr "Parar todos os restos?"
 
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Stop and clear the queue"
@@ -42965,6 +42998,14 @@ msgstr "Parar de compartilhar {title} com {person}"
 msgid "Stop watching {0}"
 msgstr "Parar de monitorar {0}"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop what “{name}” left running"
+msgstr "Parar o que “{name}” deixou em execução"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop what “{name}” left running?"
+msgstr "Parar o que “{name}” deixou em execução?"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
@@ -43020,6 +43061,10 @@ msgstr "Interrompido: você enviou uma nova mensagem"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "Interrompido."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stopping leftovers would free {left}."
+msgstr "Parar os restos liberaria {left}."
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Stopping the background command…"
@@ -44749,6 +44794,10 @@ msgstr "Esse computador só pode ser usado em alguns projetos, e nenhum deles in
 #: src/features/chat/header/direct-commit.tsx
 msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
 msgstr "Esse computador só pode ser usado em alguns projetos, e este chat não está em nenhum deles. Altere isso nas configurações do computador."
+
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "That could not be stopped."
+msgstr "Não foi possível parar isso."
 
 #: src/features/chat/fan-out/keep-one.tsx
 msgid "That did not go through. Look at the other chats, then try again."
@@ -48280,6 +48329,10 @@ msgstr "Este computador não conseguiu ler essas configurações. Nada foi envia
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Este computador não retomou a própria sessão, então a conversa foi transferida"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "This computer does not let Neore stop that program."
+msgstr "Este computador não permite que o Neore pare esse programa."
+
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
 msgstr "Este computador não compartilha suas skills e arquivos de regras com os agentes dele. Para mudar isso, abra o app Neore nele, vá em “This computer” e ative “Let Neore send my skills and project rules to coding agents on this computer”."
@@ -48457,6 +48510,14 @@ msgstr "Este download não está mais disponível."
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This endpoint is not Ollama. Model management is available for Ollama only — in LM Studio, download models in the app."
 msgstr "Este endpoint não é o Ollama. O gerenciamento de modelos está disponível apenas para o Ollama — no LM Studio, baixe os modelos pelo app."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This ends {count, plural, one {# program} other {# programs}}, which frees about {memory}. A page or server that runs in it closes."
+msgstr "Isso encerra {count, plural, one {# programa} many {# programas} other {# programas}} e libera cerca de {memory}. Uma página ou servidor em execução nele é fechado."
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This ends the idle agent and {count, plural, one {its # program} other {its # programs}}, which frees about {memory}. The chat and its files stay, and your next message starts the agent again."
+msgstr "Isso encerra o agente inativo e {count, plural, one {seu # programa} many {seus # programas} other {seus # programas}} e libera cerca de {memory}. O chat e seus arquivos permanecem, e sua próxima mensagem inicia o agente de novo."
 
 #: src/features/chat/files/host-file-panel.tsx
 msgid "This file cannot be shown"
@@ -49248,6 +49309,10 @@ msgstr "Esta planilha parece estar vazia ou não pôde ser lida."
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "This step's input"
 msgstr "Entrada desta etapa"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This stops the reply and ends {count, plural, one {# program} other {# programs}}, which frees about {memory}. The chat and its files stay, and your next message starts the agent again."
+msgstr "Isso para a resposta, encerra {count, plural, one {# programa} many {# programas} other {# programas}} e libera cerca de {memory}. O chat e seus arquivos permanecem, e sua próxima mensagem inicia o agente de novo."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."

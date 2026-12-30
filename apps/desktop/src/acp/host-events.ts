@@ -319,7 +319,8 @@ export type ForkRenewal = "refused" | "renewed" | "unreachable";
 
 /**
  * How a session ended here. `closed`: the person or the app ended it on purpose, and its chat stays ended. `agent_ended`: the agent exited, or gave its session
- * up, by itself; a system that shuts down stops the agents before the app, so nobody can say that the person wanted that end. `stop_unanswered`: it was ended
+ * up, by itself, or the person ended it to free what it used and keeps the chat (`AgentSession.rest`); a system that shuts down stops the agents before the app,
+ * so of an exit nobody can say that the person wanted it. `stop_unanswered`: it was ended
  * because it did not answer a Stop.
  */
 export type SessionEnd = "agent_ended" | "closed" | "stop_unanswered";

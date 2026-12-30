@@ -1,3 +1,4 @@
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Heading } from "@neore/ui/components/heading";
@@ -18,6 +19,7 @@ import { MemoryBar } from "./memory-bar";
 import ProcessDetails from "./process-details";
 import ReadError, { NamesError } from "./read-error";
 import { useSlowText } from "./slow-text";
+import StopButton from "./stop-button";
 import { slowKey } from "./usage-past";
 import { UsageRow, UsageTable } from "./usage-table";
 
@@ -46,6 +48,49 @@ const SummaryText: FC<{ children: ReactNode; icon: ReactNode; title: string }> =
     </div>
 );
 
+type Session = Now["sessions"][number];
+
+/** Stops a chat: its reply and its agent. The chat stays, and its next message starts the agent again. */
+const StopChat: FC<{ name: string; session: Session }> = ({ name, session }) => {
+    const { i18n, t } = useLingui();
+    const memory = formatMemory(session.memoryKb, i18n.locale || "en");
+    const count = session.programs.length;
+
+    return (
+        <StopButton
+            description={
+                session.isBusy
+                    ? t`This stops the reply and ends ${plural(count, { one: "# program", other: "# programs" })}, which frees about ${memory}. The chat and its files stay, and your next message starts the agent again.`
+                    : t`This ends the idle agent and ${plural(count, { one: "its # program", other: "its # programs" })}, which frees about ${memory}. The chat and its files stay, and your next message starts the agent again.`
+            }
+            label={t`Stop ${name}`}
+            sessionId={session.id}
+            text={t`Stop`}
+            title={t`Stop “${name}”?`}
+        />
+    );
+};
+
+/** Stops what one ended chat left running, or with several what all of them did. */
+const StopLeft: FC<{ left: ReadonlyArray<Session>; name?: string }> = ({ left, name }) => {
+    const { i18n, t } = useLingui();
+    const memory = formatMemory(
+        left.reduce((sum, session) => sum + session.memoryKb, 0),
+        i18n.locale || "en",
+    );
+    const count = left.reduce((sum, session) => sum + session.programs.length, 0);
+
+    return (
+        <StopButton
+            description={t`This ends ${plural(count, { one: "# program", other: "# programs" })}, which frees about ${memory}. A page or server that runs in it closes.`}
+            label={name === undefined ? t`Stop all leftovers` : t`Stop what “${name}” left running`}
+            {...(name !== undefined && { sessionId: left[0]?.id })}
+            text={name === undefined ? t`Stop all` : t`Stop`}
+            title={name === undefined ? t`Stop all leftovers?` : t`Stop what “${name}” left running?`}
+        />
+    );
+};
+
 /** The state of the computer in one sentence, and who has the most of what runs short. */
 const Summary: FC<{ chatOf: ChatOf; now: Now }> = ({ chatOf, now }) => {
     const { i18n, t } = useLingui();
@@ -68,6 +113,8 @@ const Summary: FC<{ chatOf: ChatOf; now: Now }> = ({ chatOf, now }) => {
     }
 
     const { areOthersMore, chat } = causeOfNow(now, kind);
+    const leftKb = now.sessions.reduce((sum, { isLeft, memoryKb }) => sum + (isLeft ? memoryKb : 0), 0);
+    const left = formatMemory(leftKb, locale);
     const name = chat === undefined ? "" : nameOf(chatOf(chat.id));
     const amount = formatMemory(chat?.memoryKb ?? 0, locale);
     const blame = kind === "memory" ? t`“${name}” uses the most: ${amount} of ${total}.` : t`“${name}” uses the most.`;
@@ -79,6 +126,7 @@ const Summary: FC<{ chatOf: ChatOf; now: Now }> = ({ chatOf, now }) => {
         >
             {chat === undefined ? t`No chat uses enough to be the cause.` : blame}
             {areOthersMore && ` ${t`Other apps use more than Neore.`}`}
+            {kind === "memory" && leftKb > 0 && ` ${t`Stopping leftovers would free ${left}.`}`}
         </SummaryText>
     );
 };
@@ -177,6 +225,7 @@ const Figures: FC<{ now: Now }> = ({ now }) => {
 
                             return (
                                 <UsageRow
+                                    action={<StopChat name={nameOf(chat)} session={session} />}
                                     at={now.at}
                                     color={colors.get(session.id) ?? LEFT_COLOR}
                                     cpu={session.cpu}
@@ -195,13 +244,14 @@ const Figures: FC<{ now: Now }> = ({ now }) => {
             </Section>
 
             {left.length > 0 && (
-                <Section title={t`Left over from ended chats`}>
+                <Section action={left.length > 1 && <StopLeft left={left} />} title={t`Left over from ended chats`}>
                     <UsageTable isPlain label={t`Left over from ended chats`}>
                         {left.map((session) => {
                             const chat = chatOf(session.id);
 
                             return (
                                 <UsageRow
+                                    action={<StopLeft left={[session]} name={nameOf(chat)} />}
                                     at={now.at}
                                     color={LEFT_COLOR}
                                     cpu={session.cpu}

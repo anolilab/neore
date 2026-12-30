@@ -15,7 +15,7 @@ const GIB = 1024 * 1024;
 const NOW = new Date(2026, 10, 5, 14, 15).getTime();
 
 const row = (pid: number, more: Partial<ProcessUsage> = {}): ProcessUsage => {
-    return { cpu: 0, group: 0, memoryKb: GIB, name: "node", pid, ppid: 1, reaped: 0, servesEveryone: false, started: 5_000_000, ...more };
+    return { cpu: 0, group: 0, hasEnded: false, memoryKb: GIB, name: "node", pid, ppid: 1, reaped: 0, servesEveryone: false, started: 5_000_000, ...more };
 };
 
 const reading = (at: number, rows: ProcessUsage[]): Reading => {
@@ -78,12 +78,24 @@ describe(nowView, () => {
     it("leaves the root of a Linux scope what is its own, and counts its start from the boot", () => {
         const before = [row(100, { cpu: 10, memoryKb: 3 * GIB, started: 100 }), row(101, { started: 100, within: 100 })];
         const after = [row(100, { cpu: 14, memoryKb: 3 * GIB, started: 100 }), row(101, { cpu: 3, memoryKb: 2 * GIB, started: 100, within: 100 })];
-        const view = nowView(compared(before, after, { sessions: [{ cpu: 0.5, id: "chat", isLeft: false, memoryKb: 3 * GIB }] }), { ...context, platform: "linux" });
+        const view = nowView(compared(before, after, { sessions: [{ cpu: 0.5, id: "chat", isLeft: false, memoryKb: 3 * GIB }] }), {
+            ...context,
+            platform: "linux",
+        });
 
         expect(view.sessions[0]?.programs).toMatchObject([
             { cpu: 0.125, memoryKb: GIB, pid: 100, startedAt: NOW - HOUR + 1000 },
             { cpu: 0.375, memoryKb: 2 * GIB, pid: 101 },
         ]);
+    });
+
+    it("leaves out a program that has ended and waits for its parent to ask", () => {
+        const view = nowView(
+            compared([row(100)], [row(100), row(101, { hasEnded: true, ppid: 100 })], { sessions: [{ cpu: 0, id: "chat", isLeft: false, memoryKb: GIB }] }),
+            context,
+        );
+
+        expect(view.sessions[0]?.programs.map(({ pid }) => pid)).toStrictEqual([100]);
     });
 
     it("names no agent for what an ended chat left", () => {
@@ -96,7 +108,12 @@ describe(nowView, () => {
 
 describe(pastView, () => {
     const options = { isKept: true, now: NOW, totalMemoryKb: 16 * GIB };
-    const slow: SlowTime = { from: NOW - 20 * MINUTE, kind: "memory", to: NOW - 10 * MINUTE, worst: { ...span(NOW - 20 * MINUTE, NOW - 19 * MINUTE), programs: [] } };
+    const slow: SlowTime = {
+        from: NOW - 20 * MINUTE,
+        kind: "memory",
+        to: NOW - 10 * MINUTE,
+        worst: { ...span(NOW - 20 * MINUTE, NOW - 19 * MINUTE), programs: [] },
+    };
 
     it("draws an hour in bars of three minutes, with the higher of the two, the slow ones marked and gaps left open", () => {
         const spans = [span(NOW - 30 * MINUTE, NOW - 28 * MINUTE, { cpu: 0.9 }), span(NOW - 20 * MINUTE, NOW - 10 * MINUTE, { memoryKb: 15.2 * GIB })];

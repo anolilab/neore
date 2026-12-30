@@ -160,6 +160,8 @@ pub struct ProcessUsage {
     pub within: Option<u32>,
     /// There is one of it per person (`gpg-agent`, `ssh`), so it is nobody's leftover.
     pub serves_everyone: bool,
+    /// It has ended, and its parent has not asked how yet.
+    pub has_ended: bool,
     pub cpu: Option<f64>,
     pub reaped: Option<f64>,
     pub memory_kb: Option<f64>,
@@ -206,6 +208,7 @@ pub fn process_usage<'env>(
                     started: row.id.started as f64,
                     group: row.group,
                     serves_everyone: row.serves_everyone(),
+                    has_ended: row.has_ended,
                     within: row.within,
                     name: row.name,
                     cpu: row.figures.as_ref().map(|figures| figures.cpu),
@@ -217,6 +220,22 @@ pub fn process_usage<'env>(
             })
             .collect())
     })
+}
+
+/// Ends a process that an agent started (`device_core::usage::stop`), judged by its pid and its start right before. `signalled`, `gone`
+/// (it had ended, or the pid is another process's by now) or `refused`.
+#[napi]
+pub fn process_stop(process: ProcessIdentity, force: bool) -> &'static str {
+    let id = Identity {
+        pid: process.pid,
+        started: process.started as u64,
+    };
+
+    match usage::stop(id, force) {
+        usage::Stopped::Signalled => "signalled",
+        usage::Stopped::Gone => "gone",
+        usage::Stopped::Refused => "refused",
+    }
 }
 
 /// A request id from JS: an exact positive integer.

@@ -37,6 +37,8 @@ export const DEVICE_CHANNEL = {
     stopShellJobs: "neore:device:stop-shell-jobs",
     /** The Diagnostics page's own question to this computer, never a signed call: what the coding agents use, now or in the past. */
     usage: "neore:device:usage",
+    /** A Stop on that page: ends the agent of a session, or what an ended one left running. It names a session, never a process. */
+    usageStop: "neore:device:usage-stop",
 } as const;
 
 export const LOCAL_CHANNEL = {

@@ -19,13 +19,13 @@ marking the worktree failed, so the worktree can still be cleaned up.
 | How it ended         | Set by                                                      | Close             | The chat     |
 | -------------------- | ----------------------------------------------------------- | ----------------- | ------------ |
 | `closed`             | `AgentSession.close` alone: the person, or the app on purpose | plain, no reason  | stays ended  |
-| `agent_ended`        | the agent exited or gave its session up by itself           | `app_stopped`     | goes on      |
+| `agent_ended`        | the agent exited or gave its session up by itself, or the person stopped it on the Diagnostics page (`AgentSession.rest`) | `app_stopped`     | goes on      |
 | `stop_unanswered`    | the agent did not answer a Stop                             | `stop_unanswered` | goes on      |
 | `app_stopped`        | nobody: what a record says while its agent runs             | `app_stopped`     | goes on      |
 
 - A record always has one of these. Nothing is read from a missing value, because the plain close cannot be taken back.
 - An agent that exits by itself is not a person's wish: a system that shuts down stops the agents before the app, and the two look the same. The
-  backend has no word for it, so its note to the agent says that the app was closed or restarted.
+  backend has no word for it, so its note to the agent says that its session was stopped, or that the app was closed or restarted.
 - An exit seen after `HostPoster.stop` is not written down: a quit kills the agents first, and the record says `app_stopped` already.
 
 ## When it is sent, and when it is settled

@@ -9,7 +9,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::{Disk, Figures, Identity, Request, Usage};
+use super::{stopped, Disk, Figures, Identity, Request, Stopped, Usage};
 
 /// The names of the scopes the desktop starts its agents in (`apps/desktop/src/acp/agent-scope.ts`).
 const SCOPE_PREFIX: &str = "neore-agent-";
@@ -20,6 +20,7 @@ struct Stat {
     name: String,
     parent: u32,
     group: u32,
+    has_ended: bool,
     started: u64,
     cpu: f64,
     reaped: f64,
@@ -55,6 +56,8 @@ fn parse_stat(stat: &[u8]) -> Option<Stat> {
         name: String::from_utf8_lossy(stat.get(open + 1..close)?).into_owned(),
         parent: fields.get(1)?.parse().ok()?,
         group: fields.get(2)?.parse().ok()?,
+        // With threads left it is only its first one that has.
+        has_ended: matches!(*fields.first()?, "Z" | "X") && number(17)? <= 1,
         started: number(19)?,
         cpu: (number(11)? + number(12)?) as f64 / ticks,
         reaped: (number(13)? + number(14)?) as f64 / ticks,
@@ -142,6 +145,7 @@ impl Process {
             group: stat.group,
             name: stat.name,
             within: None,
+            has_ended: stat.has_ended,
             figures: self.memory_kb(buffer).map(|memory_kb| Figures {
                 cpu: stat.cpu,
                 reaped: Some(stat.reaped),
@@ -321,6 +325,38 @@ pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
     Ok(found)
 }
 
+pub(super) fn stop(id: Identity, force: bool) -> Stopped {
+    let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
+    // SAFETY: a plain syscall with integer arguments; the descriptor is owned once.
+    let handle = unsafe {
+        let fd = libc::syscall(libc::SYS_pidfd_open, id.pid, 0) as libc::c_int;
+
+        (fd >= 0).then(|| OwnedFd::from_raw_fd(fd))
+    };
+    let stat = Process::open(id.pid).and_then(|process| process.stat(&mut [0; 4096]));
+
+    // Looked at after the handle was made: were the pid another's then, its start is another too.
+    if stat.is_none_or(|stat| stat.started != id.started) {
+        return Stopped::Gone;
+    }
+
+    // SAFETY: plain syscalls with integer arguments and a null `siginfo`. Where no handle can be had (a kernel before 5.3) it is the pid.
+    stopped(unsafe {
+        match handle {
+            Some(handle) => {
+                libc::syscall(
+                    libc::SYS_pidfd_send_signal,
+                    handle.as_raw_fd(),
+                    signal,
+                    std::ptr::null::<libc::siginfo_t>(),
+                    0,
+                ) != 0
+            }
+            None => libc::kill(id.pid as libc::pid_t, signal) != 0,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,6 +370,7 @@ mod tests {
         assert_eq!(stat.name, "a) b");
         assert_eq!((stat.parent, stat.group, stat.started), (3, 1, 4242));
         assert_eq!((stat.cpu, stat.reaped), (200.0 / ticks, 100.0 / ticks));
+        assert!(!stat.has_ended);
         assert!(parse_stat(b"7 (cut").is_none());
     }
 

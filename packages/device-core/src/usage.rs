@@ -37,6 +37,8 @@ pub struct Usage {
     pub name: String,
     /// The root of the scope it runs in, whose row has its figures already.
     pub within: Option<u32>,
+    /// It has ended, and is listed until its parent has asked how: it holds nothing any more, and what it used is not with its parent yet.
+    pub has_ended: bool,
     /// `None` when the system does not say: the process ended just now, or runs as another user.
     pub figures: Option<Figures>,
 }
@@ -106,6 +108,44 @@ pub fn read(request: &Request) -> io::Result<Vec<Usage>> {
     system::read(request)
 }
 
+/// What became of [`stop`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stopped {
+    /// It was told to end, or ended. Whether it did, the next [`read`] says.
+    Signalled,
+    /// It had ended already, or its pid is another process's by now: nothing was touched.
+    Gone,
+    /// The system does not allow it: the process of another user.
+    Refused,
+}
+
+/// Asks the process to end, or with `force` ends it. The process is judged by its pid and its start right before, and where the system
+/// has a handle for a process, that handle is what is judged and signalled, so no other process can be hit. macOS has none: there two
+/// calls follow each other, for a pid that is given out again only after all others. Windows cannot ask, so there it is always forced.
+///
+/// Never this process, whatever is asked.
+pub fn stop(id: Identity, force: bool) -> Stopped {
+    if id.pid == std::process::id() || id.pid <= 1 {
+        return Stopped::Refused;
+    }
+
+    system::stop(id, force)
+}
+
+/// What a signal's result says.
+#[cfg(unix)]
+fn stopped(failed: bool) -> Stopped {
+    if !failed {
+        return Stopped::Signalled;
+    }
+
+    if io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+        Stopped::Gone
+    } else {
+        Stopped::Refused
+    }
+}
+
 /// One line of the system's list of processes.
 #[cfg(any(target_os = "macos", windows))]
 #[derive(Clone, Copy)]
@@ -113,6 +153,7 @@ struct Listed {
     id: Identity,
     parent: u32,
     group: u32,
+    has_ended: bool,
 }
 
 /// The lines of `list` that [`read`] answers for, each once.
@@ -164,6 +205,7 @@ mod daemon_tests {
                 group: 0,
                 name: name.to_owned(),
                 within: None,
+                has_ended: false,
                 figures: None,
             }
             .serves_everyone()
@@ -188,6 +230,7 @@ mod tests {
             id: Identity { pid, started },
             parent,
             group: 1000 + pid,
+            has_ended: false,
         }
     }
 

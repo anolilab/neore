@@ -653,6 +653,9 @@ budget is 2 ms for 800 processes with 50 of ours (Windows: 20 ms), and `tests/us
 - **What ended**: the parent holds the time of the children it waited for (macOS, Linux), a scope that of all of its processes. Windows keeps
   neither, so a session's share there is the least it can have been, and beside other running sessions one is named only above half of the
   computer.
+- **`stop`** ends one process by its pid and its start, judged through a pidfd (Linux) or a process handle (Windows), so no other process can be hit. macOS has no
+  handle: two calls follow each other there, for a pid that is given out again only after all others. Never this process, and never pid 1 or below. It is the only place
+  that opens a process on Windows, and only one that an agent of ours started.
 - **No figures** (`cpu` missing) where the system tells none: a process of another user (`sudo`) or one that ended that moment. The session's
   share is then the least it can have been, with the same rule as on Windows, and nobody is named in the reading after that process ended.
 - A share needs two readings on every system, so the warning names an agent from its second report on.

@@ -7,7 +7,7 @@ import type { StoppedBy } from "../validators";
  */
 export const STOPPED_NOTICES: Readonly<Record<StoppedBy, string>> = {
     app_stopped:
-        "Note from the app: the app on this computer was closed or restarted, so your session was started again. A turn that was running was cut off, and any background work you had started was stopped with it. Check what still runs before you rely on it.",
+        "Note from the app: your session was stopped, or the app on this computer was closed or restarted, so your session was started again. A turn that was running was cut off, and any background work you had started was stopped with it. Check what still runs before you rely on it.",
     given_up:
         "Note from the app: the person kept another chat of the same task, so your session was ended. What was not committed was to be committed to your branch, and the folder may have been removed and made again from it. Any background work you had started was stopped. Look at the state of the files before you rely on it.",
     stop_unanswered:

@@ -20279,6 +20279,10 @@ msgstr "用于此模型"
 msgid "For you"
 msgstr "对象：你"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "Force stop"
+msgstr "强制停止"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Forest"
 msgstr "森林"
@@ -23858,6 +23862,10 @@ msgstr "该工具可以发送内容或付款，因此无法设为“自动”。
 msgid "It conflicts with its base branch."
 msgstr "与其基础分支存在冲突。"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "It did not end when it was asked to. A forced stop loses what it has not saved."
+msgstr "它没有按要求结束。强制停止会丢失未保存的内容。"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It did not fit beside the others. Import it again on its own."
 msgstr "与其他技能一起放不下。请单独再次导入。"
@@ -23870,6 +23878,10 @@ msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"
 #: src/features/develop/lib/use-review-messages.ts
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "它不存在，或你的 {label} 账号看不到它。"
+
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "It had already ended."
+msgstr "它已经结束了。"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
@@ -42848,6 +42860,10 @@ msgstr "仍在运行"
 msgid "Still running in the background on {device}"
 msgstr "仍在 {device} 上于后台运行"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "Still running. Force stop?"
+msgstr "仍在运行。强制停止？"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "股票和汇率信息"
@@ -42871,6 +42887,9 @@ msgstr "股票"
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/stop-button.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -42879,11 +42898,16 @@ msgstr "股票"
 msgid "Stop"
 msgstr "停止"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop “{name}”?"
+msgstr "停止“{name}”？"
+
 #. placeholder {0}: shortcutLabels[key]
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Stop {0}"
 msgstr "停止录制{0}"
 
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
@@ -42894,8 +42918,17 @@ msgid "Stop after the current speaker"
 msgstr "在当前发言者之后停止"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 msgid "Stop all"
 msgstr "全部停止"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop all leftovers"
+msgstr "停止所有残留程序"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop all leftovers?"
+msgstr "停止所有残留程序？"
 
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Stop and clear the queue"
@@ -42965,6 +42998,14 @@ msgstr "停止与 {person} 共享 {title}"
 msgid "Stop watching {0}"
 msgstr "停止监视 {0}"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop what “{name}” left running"
+msgstr "停止“{name}”留下的程序"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop what “{name}” left running?"
+msgstr "停止“{name}”留下的程序？"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
@@ -43020,6 +43061,10 @@ msgstr "已停止：你发送了新消息"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "已停止。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stopping leftovers would free {left}."
+msgstr "停止残留程序可释放 {left}。"
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Stopping the background command…"
@@ -44749,6 +44794,10 @@ msgstr "该计算机只能在部分项目中使用，而这些项目都不包含
 #: src/features/chat/header/direct-commit.tsx
 msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
 msgstr "该电脑只能用于部分项目，而此对话不在其中任何一个项目里。请在该电脑的设置中更改。"
+
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "That could not be stopped."
+msgstr "无法停止。"
 
 #: src/features/chat/fan-out/keep-one.tsx
 msgid "That did not go through. Look at the other chats, then try again."
@@ -48280,6 +48329,10 @@ msgstr "这台电脑无法读取这些设置。没有发送任何内容。"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "这台电脑未能恢复其自身会话，因此已移交对话"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "This computer does not let Neore stop that program."
+msgstr "这台电脑不允许 Neore 停止该程序。"
+
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
 msgstr "这台电脑不会与其智能体共享你的技能和规则文件。要更改此设置，请在那台电脑上打开 Neore 应用，进入“This computer”，并开启“Let Neore send my skills and project rules to coding agents on this computer”。"
@@ -48457,6 +48510,14 @@ msgstr "此下载已不可用。"
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This endpoint is not Ollama. Model management is available for Ollama only — in LM Studio, download models in the app."
 msgstr "此端点不是 Ollama。模型管理仅适用于 Ollama——在 LM Studio 中请在应用内下载模型。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This ends {count, plural, one {# program} other {# programs}}, which frees about {memory}. A page or server that runs in it closes."
+msgstr "这会结束 {count, plural, other {# 个程序}}，并释放约 {memory}。其中运行的页面或服务器会关闭。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This ends the idle agent and {count, plural, one {its # program} other {its # programs}}, which frees about {memory}. The chat and its files stay, and your next message starts the agent again."
+msgstr "这会结束空闲的代理及其 {count, plural, other {# 个程序}}，并释放约 {memory}。对话及其文件会保留，你的下一条消息会重新启动代理。"
 
 #: src/features/chat/files/host-file-panel.tsx
 msgid "This file cannot be shown"
@@ -49248,6 +49309,10 @@ msgstr "此电子表格似乎为空或无法解析。"
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "This step's input"
 msgstr "此步骤的输入"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This stops the reply and ends {count, plural, one {# program} other {# programs}}, which frees about {memory}. The chat and its files stay, and your next message starts the agent again."
+msgstr "这会停止回复，结束 {count, plural, other {# 个程序}}，并释放约 {memory}。对话及其文件会保留，你的下一条消息会重新启动代理。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."

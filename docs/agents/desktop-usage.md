@@ -40,7 +40,19 @@ asks the backend whose chat a session is (`devices/usage-chats.ts`), which keeps
 - What each program read from and wrote to disks is asked for while a page looks only: on Linux it costs one more file for each. Windows counts files, pipes and
   the network as one, so there it is left out.
 - "Copy report" (`lib/report.ts`) is built from a fixed list of figures and names; the name of a program is cut to plain characters, so it cannot add a line.
-- The tab is behind the flag `diagnostics-page` until it can also stop what it shows.
+- The tab is there where the desktop app has the capability `usage`.
+
+## What a Stop does
+
+The page names a session, never a process (`DEVICE_CHANNEL.usageStop`), or nothing for all leftovers. It always asks first.
+
+- **A live session**: its reply is stopped as by any Stop and its agent is ended (`AgentSession.rest`). The chat goes on: the close says `app_stopped`, never
+  `closed` (`docs/agents/desktop-owed-closes.md`), so the next message starts the agent again. What the agent started ends with it (`agent_run.rs`).
+- **A leftover** (`stop.ts`): which programs that is comes from a reading made then, of ended sessions only, so nothing a live session, the app or another
+  program runs can be meant. The core judges each by its pid and its start again right before it signals it (`usage.rs#stop`), on Linux and Windows through a
+  handle that no other process can take over.
+- It asks a program to end and looks for 5 seconds. What still runs is forced only after another question. Windows cannot ask, so there it is ended at once.
+- A program that has ended but whose parent has not asked how is no longer shown and no longer waited for (`hasEnded`); its processor time still counts.
 
 ## Whose program it is
 

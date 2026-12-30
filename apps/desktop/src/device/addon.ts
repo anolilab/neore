@@ -1,6 +1,7 @@
 import type { AgentRuns } from "../acp/process";
 import type { ProcessReader } from "./load-agents";
 import type { DeviceCoreConstructor } from "./types";
+import type { StopProcess } from "./usage/stop";
 
 interface Addon {
     agentRunEnd: (mark: string) => Promise<void>;
@@ -11,6 +12,7 @@ interface Addon {
     gitReceive: (request: string) => Promise<boolean>;
     isSecretPath: (path: string) => boolean;
     lowPowerMode: () => boolean;
+    processStop: StopProcess;
     processUsage: ProcessReader["table"];
     toolIdentity: (path: string) => string | null;
 }
@@ -40,6 +42,9 @@ export const loadSecretPath = (): Addon["isSecretPath"] => loadAddon().isSecretP
 
 /** The core's `processUsage`: what the processes of a few trees use (`usage.rs`). */
 export const loadProcessUsage = (): Addon["processUsage"] => loadAddon().processUsage;
+
+/** The core's `processStop`: ends a process an agent started, judged by its pid and its start (`usage.rs`). */
+export const loadProcessStop = (): Addon["processStop"] => loadAddon().processStop;
 
 /** The core's `lowPowerMode`: whether the system asks programs to save power. */
 export const loadLowPowerMode = (): Addon["lowPowerMode"] => loadAddon().lowPowerMode;

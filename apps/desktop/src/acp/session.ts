@@ -1131,6 +1131,16 @@ export class AgentSession {
         await this.stopping;
     }
 
+    /**
+     * Ends the agent to free what it holds, and leaves the chat as it is: a running reply ends as at a Stop, and the next message starts the agent
+     * again, as after a restart of the app (`agent_ended`; `docs/agents/desktop-owed-closes.md`).
+     */
+    public async rest(): Promise<void> {
+        this.cancel();
+        this.end("the agent was stopped to free what it used", "agent_ended");
+        await this.stopping;
+    }
+
     /** Whether the agent's process may still run: a session that has `ended` keeps it until the stop has finished (the SIGTERM grace period). The folder it works in is not free before. */
     public holdsProcess(): boolean {
         return !this.processGone;

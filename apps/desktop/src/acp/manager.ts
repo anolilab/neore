@@ -1002,6 +1002,19 @@ export class AcpManager {
         await session.close();
     }
 
+    /** Ends the agent of a live session and keeps its chat (`AgentSession.rest`). False when there is none to end. */
+    public async rest(sessionId: string): Promise<boolean> {
+        const session = this.sessions.get(sessionId);
+
+        if (session === undefined || session.summary().status === "ended") {
+            return false;
+        }
+
+        await session.rest();
+
+        return true;
+    }
+
     /** Closes a session whose chat is gone, unless a prompt typed here is running or on its way: it is asked about again. */
     public async closeIdle(sessionId: string): Promise<void> {
         const session = this.sessions.get(sessionId);

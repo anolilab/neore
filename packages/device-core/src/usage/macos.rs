@@ -4,12 +4,15 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::sync::OnceLock;
 
-use super::{select, Disk, Figures, Identity, Listed, Request, Usage};
+use super::{select, stopped, Disk, Figures, Identity, Listed, Request, Stopped, Usage};
 
 /// `struct kinfo_proc` of `<sys/sysctl.h>`, which the `libc` crate has no type for: its size, and where the fields we read begin.
 const ENTRY: usize = 648;
 const START_SECONDS: usize = 0;
 const START_MICROS: usize = 8;
+/// One byte: how the process is, and what it is once it has ended.
+const STATE: usize = 36;
+const ENDED: u8 = 5;
 const PID: usize = 40;
 const PARENT: usize = 560;
 const GROUP: usize = 564;
@@ -29,12 +32,16 @@ fn listed(entry: &[u8; ENTRY]) -> Option<Listed> {
         },
         parent: number(entry, PARENT).try_into().ok()?,
         group: number(entry, GROUP).try_into().ok()?,
+        has_ended: entry[STATE] == ENDED,
     })
 }
 
-/// Fills `buffer` with the kernel's list and returns its size in bytes; without a buffer, the size it would have now.
-fn ask(buffer: Option<&mut [u8]>) -> io::Result<usize> {
-    let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL];
+/// The list of every process.
+const EVERY: &[libc::c_int] = &[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL];
+
+/// Fills `buffer` with the list that `name` stands for and returns its size in bytes; without a buffer, the size it would have now.
+fn ask(name: &[libc::c_int], buffer: Option<&mut [u8]>) -> io::Result<usize> {
+    let mut name = name.to_vec();
     let (into, mut size) = buffer.map_or((std::ptr::null_mut(), 0), |bytes| {
         (bytes.as_mut_ptr(), bytes.len())
     });
@@ -59,8 +66,8 @@ fn ask(buffer: Option<&mut [u8]>) -> io::Result<usize> {
 
 fn list() -> io::Result<Vec<Listed>> {
     // Room for what starts between the two calls.
-    let mut bytes = vec![0; ask(None)? + 64 * ENTRY];
-    let size = ask(Some(&mut bytes))?;
+    let mut bytes = vec![0; ask(EVERY, None)? + 64 * ENTRY];
+    let size = ask(EVERY, Some(&mut bytes))?;
 
     if size % ENTRY != 0 {
         return Err(io::Error::other(
@@ -152,13 +159,39 @@ fn name(pid: u32) -> String {
 pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
     Ok(select(&list()?, request)
         .into_iter()
-        .map(|Listed { id, parent, group }| Usage {
-            id,
-            parent,
-            group,
-            name: name(id.pid),
-            within: None,
-            figures: figures(id.pid),
-        })
+        .map(
+            |Listed {
+                 id,
+                 parent,
+                 group,
+                 has_ended,
+             }| Usage {
+                id,
+                parent,
+                group,
+                has_ended,
+                name: name(id.pid),
+                within: None,
+                figures: figures(id.pid),
+            },
+        )
         .collect())
+}
+
+/// The process that has this pid now.
+fn now(pid: libc::c_int) -> Option<Identity> {
+    let mut entry = [0; ENTRY];
+    let name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
+
+    (ask(&name, Some(&mut entry)).ok()? == ENTRY).then(|| listed(&entry).map(|line| line.id))?
+}
+
+pub(super) fn stop(id: Identity, force: bool) -> Stopped {
+    let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
+
+    match libc::c_int::try_from(id.pid) {
+        // SAFETY: a plain syscall with integer arguments.
+        Ok(pid) if now(pid) == Some(id) => stopped(unsafe { libc::kill(pid, signal) } != 0),
+        _ => Stopped::Gone,
+    }
 }
