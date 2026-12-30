@@ -12,8 +12,9 @@ import { patchRow } from "../lib/patch";
 import type { ClearBudget } from "../messenger/delivery-target";
 import { clearWithinBudget, requireDeliveryTarget } from "../messenger/delivery-target";
 
-/** Whether a task can announce its finished runs: a recurring one that no coding agent works. */
-export const isAnnouncedTask = (task: { codingAgent?: unknown; recurring?: boolean }): boolean => task.recurring === true && !task.codingAgent;
+/** Whether a task can announce its finished runs: a recurring one that no coding agent works, in the cloud or on a computer. */
+export const isAnnouncedTask = (task: { codingAgent?: unknown; computerAgent?: unknown; recurring?: boolean }): boolean =>
+    task.recurring === true && !task.codingAgent && !task.computerAgent;
 
 export const setTaskDelivery = authMutation
     .use(rateLimit("tasks/update"))

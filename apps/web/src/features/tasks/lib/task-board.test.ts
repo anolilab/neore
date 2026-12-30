@@ -28,6 +28,8 @@ const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
         _id: id as Id<"tasks">,
         attemptCount: 0,
         codingAgent: null,
+        computerAgent: null,
+        computerRun: null,
         createdAt: 1,
         createdBy: null,
         cronExpression: null,

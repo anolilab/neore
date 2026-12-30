@@ -316,6 +316,8 @@ describe("the messenger destination of a task", () => {
             _id: "task-1",
             attemptCount: 0,
             codingAgent: null,
+            computerAgent: null,
+            computerRun: null,
             createdAt: 1,
             cronExpression: null,
             deliverTo: null,

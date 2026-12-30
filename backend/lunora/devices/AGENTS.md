@@ -46,6 +46,8 @@
 - **The calls no chat starts** (`lib/settings-call.ts`): a click in the settings starts them, and `isSettingsTool` keeps them out of manifests, chats and
   an impersonating admin's view. A new one goes through that file. `computer-skills.ts` lists and reads the skills in the person's home folder; what is
   imported is saved by `skills/computer-copies.ts`, which remembers place, fingerprint and revision on the owner's `userSkills` row.
+- **Agents that may be started while nobody is there** (`unattended`, read through `lib/state.ts#unattendedSwitchOf`; reasoning: `docs/agents/unattended-runs.md`): the pairs the signed manifest names, with the id of
+  each switch-on. Only the computer's window turns one on; `switchOffUnattended` is the web's one say, for the switch-on it saw. What a computer signs of a pair it does not offer is read as off.
 - **Instruction files** (`global-instructions.ts`): the rule-file editor's "Import from this computer"
   signs `instructions_list` / `instructions_read` for the caller's own desktop (never a server or a machine paired
   by code), with no thread (`deviceCalls.threadId` is optional for it alone). The request names ids from a fixed

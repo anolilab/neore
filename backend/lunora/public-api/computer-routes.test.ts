@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { RUN_FAILURE_TEXT } from "../acp/key-runs";
+import { RUN_FAILURE_TEXT } from "../acp/lib/run-failure";
 import { ORIGIN_REFUSALS } from "../acp/lib/origin";
 import { REFUSALS } from "./computer-routes";
 import { API_ERROR_CODES } from "./errors";

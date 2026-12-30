@@ -84,6 +84,9 @@ pub struct AcpWorktree {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     pub thread_id: String,
+    /// It was made for a run nobody was there for: the app takes it away by itself once it holds nothing of its own (`apps/desktop/src/acp/worktree-sweep.ts`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unattended: bool,
     /// Where its work is, written with [`Self::removing`] right before git deletes and gone with that mark: once the folder is gone, nothing else says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<WorktreeWork>,
@@ -132,6 +135,8 @@ pub struct WorktreeRegistration {
     #[serde(default)]
     pub run_id: Option<String>,
     pub thread_id: String,
+    #[serde(default)]
+    pub unattended: bool,
 }
 
 /// A change to one folder's switches. Turning one on names the pairing epoch the window read (`SettingsUpdate`).
@@ -1035,6 +1040,7 @@ impl DeviceState {
             removing: false,
             run_id: request.run_id,
             thread_id: request.thread_id,
+            unattended: request.unattended,
             work: None,
         };
 
@@ -1056,10 +1062,11 @@ impl DeviceState {
                 .iter_mut()
                 .find(|known| known.folder_id == entry.folder_id && known.id == entry.id)
             {
-                // The run a worktree was made for stays: a later start of the chat may come without it, and none can change it.
+                // What a worktree was made for stays: a later start of the chat may come without it, and none can change it.
                 Some(known) => {
                     *known = AcpWorktree {
                         run_id: known.run_id.take().or_else(|| entry.run_id.clone()),
+                        unattended: known.unattended || entry.unattended,
                         ..entry.clone()
                     }
                 }

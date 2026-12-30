@@ -45,7 +45,7 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
-import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal } from "../acp/origin-prompts";
+import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal, RunRules } from "../acp/origin-prompts";
 import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
@@ -59,6 +59,7 @@ import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import { KeptChats, retireWorktree } from "../acp/retire";
+import { RunPrograms } from "../acp/run-programs";
 import { RunRulesOfCore } from "../acp/run-rules";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
@@ -1056,6 +1057,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 sessionsChanged();
             },
             onQuota: (source, pools) => options.quotas?.note(source, pools),
+            // A run that found nothing to do needs no folder any more. Never rejects, and nothing waits for it.
+            onRunOver: () => {
+                void requireSweep().clearRuns();
+            },
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
             originSessionOpened: (nativeSessionId, { byOrigin, from, isFork }) => core.originSessionOpened(nativeSessionId, byOrigin, from, isFork),
@@ -1122,6 +1127,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         console.error(`[neore-desktop] ${message}`);
     });
 
+    /** The programs of agents that work on a run nobody is there for, by their session. */
+    const runPrograms = new RunPrograms(programs?.table);
+
+    /** The person's rules for a run, and what runs of its agent before it begins. */
+    const runRulesOf = (sessionId: string, origin: OriginCall): RunRules | undefined => {
+        const rules = runRules.of(sessionId, origin);
+
+        return (
+            rules && {
+                ...rules,
+                prepare: async (folder) => {
+                    await rules.prepare(folder);
+                    await runPrograms.note(sessionId, state.acp?.pidsOf(sessionId) ?? []);
+                },
+            }
+        );
+    };
+
     /** Such a prompt as its session judges it once more, right before the agent gets it. */
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
@@ -1136,7 +1159,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             name: origin.name,
             project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
             refusal: (place) => originRefusalNow(origin, place),
-            rules: runRules.of(sessionId, origin),
+            rules: runRulesOf(sessionId, origin),
             ...origin.source !== undefined && { source: origin.source },
         };
     };
@@ -1390,6 +1413,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         assertPaired();
 
                         return await startFolderOf(start, requireCore(), {
+                            isUnattended: call.origin?.kind === "unattended" && call.origin.startsChat,
                             onNewCheckout,
                             // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.
                             onStartNote: (note) => requireAcp().tellThread(start.threadId, note, { isForAgent: false }),
@@ -1474,6 +1498,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // A pass that ran in the background (launch, the timer, a session's end) changed what the window lists: it asks again.
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             reports: new WorktreeReports(path.join(userData, "worktree-reports.json"), log),
+            // A clone or a commit there is nobody's to end.
+            restIn: async (worktree) =>
+                !cloneRuns.isRunningIn(worktree.path) &&
+                (await state.acp?.restIdleIn(worktree.path, worktree.threadId, async (sessionId, pids) => await runPrograms.hasNew(sessionId, pids))) === true,
         });
 
         return state.sweep;

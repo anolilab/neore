@@ -189,6 +189,7 @@ fn with_worktree(
             removing: false,
             run_id: None,
             thread_id: "t".into(),
+            unattended: false,
             work: None,
         });
     crate::store::save(&dir.join("data").join("device.json"), &settings).unwrap();

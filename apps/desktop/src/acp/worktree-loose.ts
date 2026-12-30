@@ -60,7 +60,7 @@ const entriesOf = async function* (file: string): AsyncGenerator<{ after: string
 };
 
 /** The commits that were made in this worktree, by its own log, oldest first. One that was amended since is replaced by what it became. */
-const madeHere = async (log: string): Promise<Set<string>> => {
+export const madeHere = async (log: string): Promise<Set<string>> => {
     const made = new Set<string>();
 
     try {

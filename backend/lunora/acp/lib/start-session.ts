@@ -32,6 +32,8 @@ export const openHostSession = async (
         /** The agent's own session id this one asks the computer to load again (harness switch S4). */
         nativeSessionId?: string;
         offer: NonNullable<Doc<"devices">["acpOffers"]>[number];
+        /** With `worktree`: the session runs there or not at all, as each of several agents with one message does. */
+        onlyInWorktree?: boolean;
         /** The API key that asked for the start, if one did (`origin.ts`). */
         origin: TurnOrigin | undefined;
         /** What the session is handed, or forks, holds what an API key wrote. What the session before it in the chat holds is read off that one, whatever is passed here. */
@@ -67,7 +69,7 @@ export const openHostSession = async (
         ...(args.worktree !== undefined && { ask: args.worktree }),
         device,
         folderId: offer.folderId,
-        only: fanOutId !== undefined,
+        only: fanOutId !== undefined || args.onlyInWorktree === true,
         ...(fanOutId !== undefined && { run: fanOutId }),
         threadId,
     });

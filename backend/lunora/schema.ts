@@ -64,6 +64,7 @@ import {
     vDeviceTaintSource,
     vDeviceTransport,
     vLoadAgent,
+    vUnattendedSwitch,
 } from "./devices/validators";
 import { embed } from "./embed";
 import { vFeedbackKind } from "./feedback/validators";
@@ -117,7 +118,11 @@ import {
     vTaskRunDestination,
     vTaskScope,
     vTaskRunNoticeReason,
+    vTaskComputerAgent,
+    vTaskComputerWait,
+    vTaskRunComputer,
     vTaskRunOrigin,
+    vTaskSkippedRow,
     vTaskRunStatus,
     vTaskGiven,
     vTaskLook,
@@ -1633,6 +1638,10 @@ export const schema = defineSchema({
         projectIds: v.optional(v.array(v.id("projects"))),
         revokedAt: v.optional(v.number()),
         transport: v.optional(vDeviceTransport),
+        // The agents that may be started in a folder while nobody is there, from the signed manifest (`unattended`): the id of each switch-on, set in the computer's
+        // own window alone. A switch-off made in the web keeps the id it was made for (`unattendedOffFor`). Read through `unattendedSwitchOf`.
+        unattended: v.optional(v.array(vUnattendedSwitch)),
+        unattendedOffFor: v.optional(v.array(v.string().max(64))),
         userId: v.string(),
         viaDeviceId: v.optional(v.id("devices")),
         // The approved folders whose worktrees switch the computer's own window has on, from the signed manifest (ids only). Read through `folderFactsOf`.
@@ -3490,6 +3499,8 @@ export const schema = defineSchema({
         hostRevivedAt: v.optional(v.number()),
         hostState: v.optional(vHostState),
         hostTurnId: v.optional(v.string()),
+        // Until when the turn of a run nobody is there for waits for the person, from the first of the requests that are open: the computer stops it then.
+        hostWaitsUntil: v.optional(v.number()),
         // How many times the run was resumed after its worker died (`interrupted.ts`); capped, the next one fails the run.
         interruptions: v.optional(v.number()),
         messageId: v.string(),
@@ -5153,6 +5164,8 @@ export const schema = defineSchema({
      */
     taskRuns: defineTable({
         completedAt: v.optional(v.number()),
+        // Where a run of a coding agent on the person's computer is, and what it left there in numbers (`tasks/computer.ts`).
+        computer: v.optional(vTaskRunComputer),
         cycle: v.string(),
         error: v.optional(v.string()),
         finalAnswer: v.optional(v.string()),
@@ -5160,6 +5173,8 @@ export const schema = defineSchema({
         round: v.number(),
         // The limits the task had when this round was claimed: what the run could use, whatever the task says since.
         scope: v.optional(vTaskScope),
+        // Set exactly on a `skipped` row: one for all the slots in a row that passed for one reason.
+        skipped: v.optional(vTaskSkippedRow),
         startedAt: v.number(),
         status: vTaskRunStatus,
         taskId: v.id("tasks"),
@@ -5184,6 +5199,10 @@ export const schema = defineSchema({
         checksFirst: v.optional(v.boolean()),
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
         codingAgent: v.optional(vCodingAgentAssignment),
+        // Set when a coding agent on the person's own computer works the task (`tasks/computer.ts`). Only the person's own sign-in sets, changes or starts one.
+        computerAgent: v.optional(vTaskComputerAgent),
+        // The queued cycle waits for that computer.
+        computerWait: v.optional(vTaskComputerWait),
         createdAt: v.number(),
         // "agent" when the chat agent proposed this task and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),

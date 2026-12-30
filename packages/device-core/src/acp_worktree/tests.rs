@@ -164,6 +164,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 removing: row["removing"] == true,
                 run_id: None,
                 thread_id: "t".into(),
+                unattended: false,
                 work: None,
             });
         }
@@ -447,6 +448,27 @@ fn the_run_a_worktree_was_made_for_is_kept_and_never_changed() {
             Some(RUN)
         );
     }
+}
+
+#[test]
+fn a_worktree_made_for_a_run_nobody_was_there_for_stays_one() {
+    let world = registered("unattended");
+    let mut request: Value = serde_json::from_str(&registration(&world)).unwrap();
+    let is_one = || world.state.settings().acp_worktrees[0].unattended;
+
+    assert!(!is_one());
+    request["unattended"] = json!(true);
+    world
+        .state
+        .acp_worktree_register(&request.to_string())
+        .unwrap();
+    assert!(is_one());
+    // A later start of the chat comes without it.
+    world
+        .state
+        .acp_worktree_register(&registration(&world))
+        .unwrap();
+    assert!(is_one());
 }
 
 #[test]
@@ -1121,6 +1143,7 @@ fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
                 removing: n < marked,
                 run_id: None,
                 thread_id: "t".into(),
+                unattended: false,
                 work: None,
             });
         }

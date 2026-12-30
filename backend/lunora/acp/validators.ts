@@ -225,8 +225,24 @@ export const START_MODEL_NAME_MAX = 200;
 /** The model a session is started for (`lib/start-model.ts`), with the name its agent gave it. */
 export const vStartModel = v.object({ ...startModelIds, name: v.string().max(START_MODEL_NAME_MAX) });
 
-/** What sent a prompt that nobody typed: its kind, its own id (an API key's row) and the name it goes by (`lib/origin.ts`). */
-export const vPromptOrigin = v.object({ id: v.string(), kind: v.literal("api_key"), name: v.string() });
+const vCount = v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" });
+
+/** What a run nobody was there for left, as the computer counted it in its own record. Never a name of a file: those stay there. */
+export const vRunCounts = v.object({
+    /** Files the person's rules let the agent change. */
+    changed: vCount,
+    /** How many more worktrees the folder takes. */
+    placesLeft: v.optional(vCount),
+    /** Those of `changed` that something runs later without asking. */
+    runLater: vCount,
+});
+
+export type RunCounts = Infer<typeof vRunCounts>;
+
+/**
+ * What sent a prompt that nobody typed: its kind, its own id (an API key's row, the row of a task's run) and the name it goes by (`lib/origin.ts`).
+ */
+export const vPromptOrigin = v.object({ id: v.string(), kind: v.union(v.literal("api_key"), v.literal("unattended")), name: v.string() });
 
 /** Here and not in `lib/origin.ts`: the clients read messages through types that name it, and must not reach what runs in the backend alone. */
 export type PromptOrigin = Infer<typeof vPromptOrigin>;
@@ -246,11 +262,13 @@ export const vOriginRefusal = v.union(
     v.literal("names_command"),
     v.literal("not_recorded"),
     v.literal("project_untrusted"),
+    v.literal("unattended_called_off"),
     v.literal("unattended_day_full"),
     v.literal("unattended_late"),
     v.literal("unattended_not_here"),
     v.literal("unattended_off"),
     v.literal("unattended_turns_full"),
+    v.literal("unattended_unanswered"),
 );
 
 /**
@@ -887,6 +905,8 @@ export const vHostEvent = v.union(
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),
+        // Of a run nobody was there for: what the computer counted in its own record. Numbers only: the names of the files stay there.
+        run: v.optional(vRunCounts),
         // Why the agent stopped without a whole answer (`lib/host-stop.ts#reportedStopOf`). Any string: a word this backend does not know is dropped there.
         stop: v.optional(v.string().max(64)),
         // What the turn's own tool calls wrote (acp-agent-host.md §4.9). Paths are relative to the approved folder.

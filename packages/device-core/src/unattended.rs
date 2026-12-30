@@ -4,10 +4,10 @@
 //! ([`AcpConsent::starts_unattended`]), so whatever ends the approval ends it too. A run names the id of the switch-on it was signed under, is judged when its
 //! call arrives and again right before the agent gets the prompt, and is noted here ([`runs`]) before it leaves.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::acp::{first_party, AcpConsent};
@@ -147,6 +147,18 @@ impl AcpConsent {
     }
 }
 
+/// What a run left, in numbers ([`DeviceState::unattended_counts`]).
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunCounts {
+    /// Files a rule allowed it to change. Each counts once.
+    pub changed: usize,
+    /// How many more worktrees its folder takes, this one counted.
+    pub places_left: usize,
+    /// Those of them something runs later without asking.
+    pub run_later: usize,
+}
+
 /// The switches that are on, for the manifest: ids only.
 pub(crate) fn reported(settings: &Settings) -> Vec<Value> {
     settings
@@ -255,6 +267,28 @@ impl DeviceState {
         }
 
         self.unattended_runs.refusal(clock)
+    }
+
+    /// What the backend is told of a run as its turn ends: numbers alone, since the names of files stay here. `None` for one whose prompt never left.
+    pub fn unattended_counts(&self, call_id: &str) -> Option<RunCounts> {
+        let run = self.unattended_runs.run_of(call_id, Clock::read())?;
+        let changed: HashSet<&str> = run
+            .changes
+            .iter()
+            .map(|change| change.path.as_str())
+            .collect();
+        let run_later: HashSet<&str> = run
+            .changes
+            .iter()
+            .filter(|change| change.runs_later)
+            .map(|change| change.path.as_str())
+            .collect();
+
+        Some(RunCounts {
+            changed: changed.len(),
+            places_left: crate::acp_worktree::places_left(&self.settings(), &run.folder_id),
+            run_later: run_later.len(),
+        })
     }
 
     /// Notes that a run's prompt leaves. An error means it is not on disk, and the prompt must stay.

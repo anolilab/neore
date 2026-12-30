@@ -4,7 +4,7 @@
  * The host posts its events, and each event takes the `seq` the host gave it instead of the next free one
  * (`addChunk` stamps its own). The stored `seq` is the claim that makes a redelivered post a no-op.
  */
-import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
+import { HOST_ANSWER_WAIT_MS, HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
 import type { PromptOrigin } from "../../../acp/validators";
 import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
 import { sessionOfThread } from "../../../acp/lib/sessions";
@@ -104,7 +104,7 @@ export const updateHostStream = async (
     changes: {
         expiresAt?: number;
         hostState?: HostState;
-        pending?: string[];
+        pending?: { ids: string[]; now: number };
         planSeq?: number;
         questionSlots?: Stream["hostQuestionSlots"];
         streaming: boolean;
@@ -121,7 +121,14 @@ export const updateHostStream = async (
             status: changes.streaming ? "streaming" : undefined,
         }),
         // `patchRow` removes a key set to `undefined`: only the permission list is ever meant to go.
-        ...(pending !== undefined && (pending.length > 0 ? { hostPendingPermissions: pending } : { hostPendingPermissions: undefined })),
+        ...(pending !== undefined &&
+            (pending.ids.length > 0
+                ? {
+                      hostPendingPermissions: pending.ids,
+                      // Nobody is there: the person is told until when, from the first that waits. One answered of several leaves the earlier time, never a later one.
+                      ...(stream.hostOrigin?.kind === "unattended" && { hostWaitsUntil: stream.hostWaitsUntil ?? pending.now + HOST_ANSWER_WAIT_MS }),
+                  }
+                : { hostPendingPermissions: undefined, hostWaitsUntil: undefined })),
     });
 };
 
@@ -241,7 +248,7 @@ export const endHostStream = async (
         hostEndReason: end.reason,
         hostState: "ended",
         status: end.status,
-        ...(stream.hostPendingPermissions !== undefined && { hostPendingPermissions: undefined }),
+        ...(stream.hostPendingPermissions !== undefined && { hostPendingPermissions: undefined, hostWaitsUntil: undefined }),
     });
 
     // A turn that ends with a request still waiting closes that pause: its inbox row, if the grace period wrote one, is read.

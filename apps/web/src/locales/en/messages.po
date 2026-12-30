@@ -20097,6 +20097,10 @@ msgstr "Finish setting up \"{0}\""
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Finished, not checked"
+msgstr "Finished, not checked"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "Finishing the transcript…"
@@ -41928,6 +41932,7 @@ msgstr "Skip tour"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "Skipped"
@@ -41940,6 +41945,14 @@ msgstr "Skipped {tooLarge} document(s) over {REQUEST_DOCUMENT_KB} KB once encode
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "Skipped files that are not chat exports: {0}"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: “May be started without me” is off on the computer"
+msgstr "skipped: “May be started without me” is off on the computer"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: 24 runs have started on the computer within 24 hours"
+msgstr "skipped: 24 runs have started on the computer within 24 hours"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
@@ -41974,8 +41987,40 @@ msgid "Skipped: the address may carry a key"
 msgstr "Skipped: the address may carry a key"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the agent is not approved for the folder any more"
+msgstr "skipped: the agent is not approved for the folder any more"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer could not start the agent in time"
+msgstr "skipped: the computer could not start the agent in time"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer may only be used in some projects"
+msgstr "skipped: the computer may only be used in some projects"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was off or not connected"
+msgstr "skipped: the computer was off or not connected"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was removed"
+msgstr "skipped: the computer was removed"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the folder has no room for another worktree"
+msgstr "skipped: the folder has no room for another worktree"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the Neore app on the computer is too old"
+msgstr "skipped: the Neore app on the computer is too old"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "skipped: the task was edited while it was being checked"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: three runs were at work on the computer"
+msgstr "skipped: three runs were at work on the computer"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -41984,6 +42029,10 @@ msgstr "skipped: waiting for your review"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "skipped: waiting on its dependencies"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: worktrees are off for the folder"
+msgstr "skipped: worktrees are off for the folder"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: your account was suspended"

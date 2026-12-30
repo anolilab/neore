@@ -20098,6 +20098,10 @@ msgstr "Completa la configurazione di \"{0}\""
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "Le chat concluse senza attività per questo periodo passano in un gruppo compresso «A riposo» dell'elenco delle chat. Un nuovo messaggio, un'esecuzione o una richiesta riporta indietro la chat. Nulla viene archiviato o eliminato."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Finished, not checked"
+msgstr "Terminata, non verificata"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "Completamento della trascrizione…"
@@ -41929,6 +41933,7 @@ msgstr "Salta il tour"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "Saltato"
@@ -41941,6 +41946,14 @@ msgstr "Saltati {tooLarge} documento/i oltre {REQUEST_DOCUMENT_KB} KB una volta 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "File che non sono export di chat, saltati: {0}"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: “May be started without me” is off on the computer"
+msgstr "saltata: «Può essere avviato senza di me» è disattivato sul computer"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: 24 runs have started on the computer within 24 hours"
+msgstr "saltata: sul computer sono state avviate 24 esecuzioni in 24 ore"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
@@ -41975,8 +41988,40 @@ msgid "Skipped: the address may carry a key"
 msgstr "Saltato: l’indirizzo potrebbe contenere una chiave"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the agent is not approved for the folder any more"
+msgstr "saltata: l’agente non è più approvato per la cartella"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer could not start the agent in time"
+msgstr "saltata: il computer non ha potuto avviare l’agente in tempo"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer may only be used in some projects"
+msgstr "saltata: il computer può essere usato solo in alcuni progetti"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was off or not connected"
+msgstr "saltata: il computer era spento o non connesso"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was removed"
+msgstr "saltata: il computer è stato rimosso"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the folder has no room for another worktree"
+msgstr "saltata: la cartella non ha posto per un altro worktree"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the Neore app on the computer is too old"
+msgstr "saltata: l’app Neore sul computer è troppo vecchia"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "saltata: l'attività è stata modificata durante il controllo"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: three runs were at work on the computer"
+msgstr "saltata: sul computer erano in corso tre esecuzioni"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -41985,6 +42030,10 @@ msgstr "saltata: in attesa della tua revisione"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "saltata: in attesa delle sue dipendenze"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: worktrees are off for the folder"
+msgstr "saltata: i worktree sono disattivati per la cartella"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: your account was suspended"

@@ -299,7 +299,7 @@ export const MIN_KEY_START_PROTOCOL = 22;
 
 /**
  * The first protocol whose desktop takes a run nobody is there for: a call with an `origin` of the kind `unattended`. An older build does not know the kind and
- * refuses the call without a word, so none is sent there. Unreported is NOT capable. Nothing sends one yet.
+ * refuses the call without a word, so none is sent there. Unreported is NOT capable.
  */
 export const MIN_UNATTENDED_PROTOCOL = 23;
 

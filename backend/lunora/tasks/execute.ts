@@ -14,7 +14,7 @@
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { MODEL_LOOKUP, type ModelFilterRules } from "@neore/ai/models";
 import { generateText } from "ai";
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
@@ -384,6 +384,20 @@ export const runTaskRound = internalAction
                 console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} could not start its coding agent:`, error);
                 await ctx.runMutation(internal.tasks.internal.completeRound, {
                     outcome: { error: taskErrorMessage(error, undefined), kind: "error" },
+                    runId: claim.runId,
+                });
+            }
+
+            return null;
+        }
+
+        if (claim.onComputer) {
+            try {
+                await ctx.runMutation(internal.tasks.computer_start.startComputerRound, { runId: claim.runId });
+            } catch (error) {
+                console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} did not reach its computer:`, error);
+                await ctx.runMutation(internal.tasks.internal.completeRound, {
+                    outcome: { error: error instanceof LunoraError ? error.message : taskErrorMessage(error, undefined), kind: "error" },
                     runId: claim.runId,
                 });
             }

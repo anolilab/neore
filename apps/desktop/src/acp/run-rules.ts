@@ -3,11 +3,14 @@
  * the way costs the rules and never the run: the request waits for the person.
  */
 import type { DeviceCore } from "../device/types";
-import type { AllowedRequest, OriginCall, RunRules } from "./origin-prompts";
+import type { AllowedRequest, OriginCall, RunCounts, RunRules } from "./origin-prompts";
 import type { WorktreeGit } from "./worktree-git";
 import { readWorktreeGit } from "./worktree-git";
 
-type RulesCore = Pick<DeviceCore, "unattendedAllowsAsync" | "unattendedGitAsync" | "unattendedGitPathAsync" | "unattendedGrantStands" | "unattendedRulesEnd">;
+type RulesCore = Pick<
+    DeviceCore,
+    "unattendedAllowsAsync" | "unattendedCounts" | "unattendedGitAsync" | "unattendedGitPathAsync" | "unattendedGrantStands" | "unattendedRulesEnd"
+>;
 
 export class RunRulesOfCore {
     public constructor(
@@ -46,6 +49,17 @@ export class RunRulesOfCore {
                     return allowed === null ? undefined : (JSON.parse(allowed) as AllowedRequest);
                 } catch (error) {
                     this.log(`a request was not judged by the person's rules, so it waits: ${(error as Error).message}`);
+
+                    return undefined;
+                }
+            },
+            counts: () => {
+                try {
+                    const counts = this.core().unattendedCounts(callId);
+
+                    return counts === null ? undefined : (JSON.parse(counts) as RunCounts);
+                } catch (error) {
+                    this.log(`what a run left could not be counted: ${(error as Error).message}`);
 
                     return undefined;
                 }

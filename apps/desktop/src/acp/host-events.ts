@@ -3,7 +3,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { OriginRefusal } from "./origin-prompts";
+import type { OriginRefusal, RunCounts } from "./origin-prompts";
 import type { PlanEntry } from "./plan";
 import type { HostAnswer, HostQuestionField } from "./question";
 import { cutText, QUESTION_LIMITS, QUESTION_WAIT_MS } from "./question";
@@ -143,6 +143,8 @@ export interface TurnEndEvent {
     error?: string;
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
+    /** Of a run nobody was there for: what the person's rules let it change, in numbers. */
+    run?: RunCounts;
 
     /**
      * Why the agent stopped without a whole answer, as the protocol names it. A field and not a reason of its own, so a backend that does not know it drops it
@@ -346,6 +348,8 @@ export interface TurnEndDetails {
     originRefusal?: OriginRefusal;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
+    /** Of a run nobody was there for: what the person's rules let it change, in numbers. */
+    run?: RunCounts;
     summary?: TurnSummary;
 }
 

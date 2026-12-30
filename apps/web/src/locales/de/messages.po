@@ -20098,6 +20098,10 @@ msgstr "Einrichtung von \"{0}\" abschließen"
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "Abgeschlossene Chats ohne Aktivität über diesen Zeitraum wandern in eine eingeklappte Gruppe „Ruhend“ in der Chatliste. Eine neue Nachricht, ein Lauf oder eine Anfrage holt einen Chat zurück. Nichts wird archiviert oder gelöscht."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Finished, not checked"
+msgstr "Fertig, nicht geprüft"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "Transkript wird fertiggestellt…"
@@ -41929,6 +41933,7 @@ msgstr "Tour überspringen"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "Übersprungen"
@@ -41941,6 +41946,14 @@ msgstr "{tooLarge} Dokument(e) übersprungen: größer als {REQUEST_DOCUMENT_KB}
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "Dateien, die keine Chat-Exporte sind, wurden übersprungen: {0}"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: “May be started without me” is off on the computer"
+msgstr "übersprungen: „Darf ohne mich gestartet werden“ ist auf dem Computer aus"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: 24 runs have started on the computer within 24 hours"
+msgstr "übersprungen: auf dem Computer sind innerhalb von 24 Stunden 24 Läufe gestartet"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
@@ -41975,8 +41988,40 @@ msgid "Skipped: the address may carry a key"
 msgstr "Übersprungen: Die Adresse könnte einen Schlüssel enthalten"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the agent is not approved for the folder any more"
+msgstr "übersprungen: der Agent ist für den Ordner nicht mehr freigegeben"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer could not start the agent in time"
+msgstr "übersprungen: der Computer konnte den Agenten nicht rechtzeitig starten"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer may only be used in some projects"
+msgstr "übersprungen: der Computer darf nur in einigen Projekten verwendet werden"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was off or not connected"
+msgstr "übersprungen: der Computer war aus oder nicht verbunden"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was removed"
+msgstr "übersprungen: der Computer wurde entfernt"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the folder has no room for another worktree"
+msgstr "übersprungen: im Ordner ist kein Platz für einen weiteren Worktree"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the Neore app on the computer is too old"
+msgstr "übersprungen: die Neore-App auf dem Computer ist zu alt"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "übersprungen: Die Aufgabe wurde während der Prüfung bearbeitet"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: three runs were at work on the computer"
+msgstr "übersprungen: auf dem Computer waren drei Läufe in Arbeit"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -41985,6 +42030,10 @@ msgstr "übersprungen: wartet auf deine Prüfung"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "übersprungen: wartet auf seine Abhängigkeiten"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: worktrees are off for the folder"
+msgstr "übersprungen: Worktrees sind für den Ordner aus"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: your account was suspended"

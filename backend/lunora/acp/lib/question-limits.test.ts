@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { HOST_ANSWER_WAIT_MS } from "./constants";
 import {
     QUESTION_DESCRIPTION_MAX,
     QUESTION_LABEL_MAX,
@@ -32,6 +33,10 @@ describe("a form question's limits", () => {
         expect(constant("MAX_MESSAGE_CHARS")).toBe(QUESTION_MESSAGE_MAX);
         expect(constant("MAX_TEXT_ANSWER_CHARS")).toBe(QUESTION_TEXT_ANSWER_MAX);
         expect(rust).toContain(`const WAIT: Duration = Duration::from_secs(${String(QUESTION_WAIT_MS / 60_000)} * 60);`);
+        // What a request may wait is a rule of its own there, and the same time.
+        expect(readFileSync(join(RUST_FILE, "../acp_permission.rs"), "utf8")).toContain(
+            `const WAIT: Duration = Duration::from_secs(${String(HOST_ANSWER_WAIT_MS / 60_000)} * 60);`,
+        );
         expect(rust).toContain(`request.request_id.len() > ${String(QUESTION_REQUEST_ID_MAX)}`);
     });
 });

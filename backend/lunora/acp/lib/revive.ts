@@ -77,6 +77,12 @@ export const reviveTimedOutStream = async (ctx: MutationCtx, args: { now: number
     });
     await noteShardDue(ctx, expiresAt);
 
+    if (stream.hostOrigin?.kind === "unattended") {
+        const { reopenComputerRound } = await import("../../tasks/computer");
+
+        await reopenComputerRound(ctx, stream);
+    }
+
     const live: Stream = { ...stream, ...revived };
 
     delete live.hostEndReason;

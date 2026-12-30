@@ -35,6 +35,7 @@ fn settings() -> Settings {
             removing: false,
             run_id: Some(RUN.into()),
             thread_id: thread_id.into(),
+            unattended: false,
             work: None,
         });
     }

@@ -374,6 +374,8 @@ export interface SessionOptions {
     onChange: () => void;
     /** Told what the agent says is used of its account's plan (`quota.ts`). */
     onQuota?: (pools: QuotaPool[]) => void;
+    /** The session is idle again after a run nobody was there for, or after what its agent went on with by itself. */
+    onRunOver?: () => void;
     /** How long the agent is quiet before a turn it began itself is over (`own-turn.ts`); tests shorten it. */
     ownTurnTimes?: OwnTurnTimes;
     process: AgentProcess;
@@ -2790,6 +2792,10 @@ export class AgentSession {
             this.resumeHeld();
             this.takenOver = undefined;
             this.options.onChange();
+
+            if (this.turns.at(-1)?.heldTo === "unattended") {
+                this.options.onRunOver?.();
+            }
         } else {
             this.run(next);
         }
@@ -3152,11 +3158,12 @@ export class AgentSession {
     private tellEnd(observer: SessionObserver, turn: Turn, reason: StopReason | "failed", error: string | undefined, summary?: TurnSummary): void {
         const { askingMode, originRefusal, resetAt } = turn;
         const neverSent = !turn.own && !turn.hasLeft;
+        const run = turn.origin?.rules?.counts();
 
-        if (originRefusal === undefined && !neverSent && resetAt === undefined && summary === undefined) {
+        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, originRefusal, ...(neverSent && { neverSent }), resetAt, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
         }
     }
 
@@ -3840,6 +3847,10 @@ export class AgentSession {
 
         tellEnd({ outcome: outcome.outcome });
 
+        if (outcome.outcome === "expired") {
+            this.guard.stopUnanswered(turn);
+        }
+
         return { action: outcome.outcome === "declined" ? "decline" : "cancel" };
     }
 
@@ -3966,7 +3977,7 @@ export class AgentSession {
         this.pendingPermissions.set(requestId, { agentRequestId: asked.agentRequestId, turn });
         this.watchOwnTurn();
 
-        const outcome = await this.options.gate.ask(request);
+        const answer = await this.options.gate.ask(request);
 
         // The turn ended while it waited and the host was told so already.
         if (!this.pendingPermissions.delete(requestId)) {
@@ -3981,11 +3992,17 @@ export class AgentSession {
             return { outcome: "cancelled" };
         }
 
+        const outcome: PermissionOutcome = answer.outcome === "expired" ? { outcome: "cancelled" } : answer;
+
         if (this.wasDeclined(params, outcome)) {
             this.markDeclined(params);
         }
 
         this.observe((observer) => observer.permissionResolved(this.id, turn.id, requestId, resolutionOf(params, outcome)));
+
+        if (answer.outcome === "expired") {
+            this.guard.stopUnanswered(turn);
+        }
 
         return outcome;
     }

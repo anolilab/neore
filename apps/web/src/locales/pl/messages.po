@@ -20098,6 +20098,10 @@ msgstr "Dokończ konfigurację „{0}”"
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "Zakończone czaty bez aktywności przez ten czas trafiają do zwiniętej grupy „W spoczynku” na liście czatów. Nowa wiadomość, uruchomienie lub prośba przywraca czat. Nic nie jest archiwizowane ani usuwane."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Finished, not checked"
+msgstr "Zakończone, niesprawdzone"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "Kończenie transkrypcji…"
@@ -41929,6 +41933,7 @@ msgstr "Pomiń prezentację"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "Pominięto"
@@ -41941,6 +41946,14 @@ msgstr "Pominięto {tooLarge} dokument(y) większe niż {REQUEST_DOCUMENT_KB} KB
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "Pominięto pliki, które nie są eksportami czatów: {0}"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: “May be started without me” is off on the computer"
+msgstr "pominięte: na komputerze wyłączono „Może być uruchamiany beze mnie”"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: 24 runs have started on the computer within 24 hours"
+msgstr "pominięte: w ciągu 24 godzin na komputerze rozpoczęto 24 uruchomienia"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
@@ -41975,8 +41988,40 @@ msgid "Skipped: the address may carry a key"
 msgstr "Pominięto: adres może zawierać klucz"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the agent is not approved for the folder any more"
+msgstr "pominięte: agent nie jest już zatwierdzony dla tego folderu"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer could not start the agent in time"
+msgstr "pominięte: komputer nie zdążył uruchomić agenta"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer may only be used in some projects"
+msgstr "pominięte: komputera można używać tylko w niektórych projektach"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was off or not connected"
+msgstr "pominięte: komputer był wyłączony lub niepołączony"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was removed"
+msgstr "pominięte: komputer został usunięty"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the folder has no room for another worktree"
+msgstr "pominięte: w folderze nie ma miejsca na kolejny worktree"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the Neore app on the computer is too old"
+msgstr "pominięte: aplikacja Neore na komputerze jest zbyt stara"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "pominięte: zadanie zostało zmienione podczas sprawdzania"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: three runs were at work on the computer"
+msgstr "pominięte: na komputerze trwały trzy uruchomienia"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -41985,6 +42030,10 @@ msgstr "pominięte: czeka na twoją ocenę"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "pominięte: czeka na swoje zależności"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: worktrees are off for the folder"
+msgstr "pominięte: worktree są wyłączone dla tego folderu"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: your account was suspended"

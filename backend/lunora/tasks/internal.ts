@@ -27,7 +27,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
-import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notify, notifyQuietly } from "../notifications/notify";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { patchById, withoutUndefined } from "../lib/patch";
@@ -45,6 +44,8 @@ import { vSkillConfig } from "../skills/validators";
 import { ACCOUNT_GONE_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, DAILY_LIMIT_SCHEDULE_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
 import { committedCheck, isLookUnderWay, queueTaskLook, quotingThread, RELEASED_CHECK, skipPatch } from "./check-state";
 import { pauseScopeOf, pauseScopeOfThread } from "../chat/lib/pause-scope";
+import { COMPUTER_LOOK_MS, COMPUTER_WAIT_MS, judgePlace } from "./computer-place";
+import { liveComputerTurn, skipComputerRound } from "./computer-rounds";
 import type { TaskRunNoticeReason, TaskSkipReason, TaskStatus } from "./logic";
 import {
     canTransition,
@@ -70,8 +71,9 @@ import {
     STUCK_RETRY_MS,
     stuckNoticeDue,
 } from "./logic";
+import { failedTaskPatch, nextWait, notifyTaskRound, summarise } from "./round-end";
 import { afterStart, isByPerson, judgeRefusal, judgeRun } from "./schedule-pause";
-import type { TaskRunOrigin, TaskStartRefusal } from "./validators";
+import type { TaskComputerAgent, TaskRunOrigin, TaskStartRefusal } from "./validators";
 import { MAX_UNAVAILABLE_TOOLS_LISTED, vTaskGivenPart, vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { projectRunContext, writableProject } from "../projects/functions";
@@ -102,7 +104,8 @@ const STALE_MESSAGE = {
 const staleRoundMessage = (task: Doc<"tasks">, now: number): string | undefined =>
     (task.status === "queued" || task.status === "running") && task.updatedAt < now - STALE_AFTER_MS[task.status] ? STALE_MESSAGE[task.status] : undefined;
 
-const RESULT_SUMMARY_MAX = 600;
+/** A look at a computer comes this much behind its time. */
+const LOOK_SLACK_MS = 2000;
 
 /** Every task the user owns, bounded by the per-user ceiling. */
 export const loadUserTasks = async (ctx: QueryCtx, userId: string): Promise<Doc<"tasks">[]> =>
@@ -120,25 +123,6 @@ export const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, origin: T
     await patchById(ctx.db, "tasks", task._id, { activeCycle: cycle, cycleOrigin: origin, lastError: undefined, status: "queued", updatedAt: now });
     // Jobs queue, not the scheduler (`lib/job-queue.ts`); a redelivery is refused by `claimRound`.
     await enqueueJob(internal.tasks.execute.runTaskRound, { cycle, origin, round: 0, taskId: task._id });
-};
-
-/**
- * The next start of a task that waits after each run (`waitAfterRunMinutes`), counted from `now`, the moment its run ended. Every write
- * that ends a run spreads this; a task on a clock schedule gets nothing, as its slot is already set. Also wakes the shard for it.
- *
- * A wait whose end nobody armed is not lost: the sweep never leaves such a task without a `nextRunAt` (`checkDueTasks`). Only a stopped
- * one has none, and it stays stopped.
- */
-export const nextWait = async (ctx: MutationCtx, task: Doc<"tasks">, now: number): Promise<{ nextRunAt?: number }> => {
-    if (task.waitAfterRunMinutes === undefined || task.nextRunAt === undefined) {
-        return {};
-    }
-
-    const nextRunAt = waitEndsAt(task.waitAfterRunMinutes, now);
-
-    await noteShardDue(ctx, nextRunAt, task.userId);
-
-    return { nextRunAt };
 };
 
 /** Whether a pause holds the task: everything of its owner's, or the bot of the chat it would continue. */
@@ -407,34 +391,7 @@ const recheckStuckTask = async (ctx: MutationCtx, task: Doc<"tasks">, at: number
     await noteShardDue(ctx, at, task.userId);
 };
 
-const summarise = (answer: string | undefined): string | undefined => {
-    if (!answer) {
-        return undefined;
-    }
-
-    const trimmed = answer.trim();
-
-    return trimmed.length > RESULT_SUMMARY_MAX ? `${trimmed.slice(0, RESULT_SUMMARY_MAX - 1)}…` : trimmed;
-};
-
 // ─── Runner hand-offs ────────────────────────────────────────────────────────
-
-/**
- * What every path that fails a task writes: the error, and no `resultSummary`,
- * so an earlier run's result is never shown as the outcome of the one that
- * failed (`tasks/AGENTS.md`). The earlier answer stays on its own `taskRuns` row.
- */
-const failedTaskPatch = (lastError: string, now: number) => {
-    return {
-        ...RELEASED_CHECK,
-        activeCycle: undefined,
-        lastError,
-        resultSummary: undefined,
-        status: "failed" as const,
-        stuckCheckAt: firstStuckCheckAt(now),
-        updatedAt: now,
-    };
-};
 
 /**
  * Ends a cycle before its round runs: the task fails with the reason, and the first refusal of its kind leaves a row in the run history. A
@@ -516,6 +473,8 @@ const vClaim = v.union(
         /** The kept thread was only briefly out of reach (locked, busy): the task keeps it for its next run. */
         keepLastThread: v.optional(v.boolean()),
         model: v.optional(v.string()),
+        /** A coding agent on the person's computer works the round: `computer-start.ts#startComputerRound` sends it there. */
+        onComputer: v.optional(v.literal(true)),
         organizationId: v.optional(v.string()),
         projectId: v.optional(v.id("projects")),
         reasoningEffort: v.optional(v.number()),
@@ -533,6 +492,49 @@ const vClaim = v.union(
         userId: v.string(),
     }),
 );
+
+/**
+ * Whether a queued round can go to its computer now. Where what stands in the way may pass (the computer is off, or has its runs at work), the task stays queued and
+ * looks again every minute until {@link COMPUTER_WAIT_MS} is over; else, and then, the slot is skipped with its reason and not made up for.
+ */
+const reachesComputer = async (
+    ctx: MutationCtx,
+    task: Doc<"tasks"> & { computerAgent: TaskComputerAgent },
+    { cycle, origin }: { cycle: string; origin: TaskRunOrigin },
+): Promise<boolean> => {
+    const { now } = ctx;
+    const wait = task.computerWait?.cycle === cycle ? task.computerWait : undefined;
+
+    // The next look is on its way: this is a second delivery of the one before.
+    if (wait !== undefined && now < wait.lookAt) {
+        return false;
+    }
+
+    const standing = await judgePlace(ctx, task.userId, task.computerAgent);
+
+    if (standing === "free") {
+        return true;
+    }
+
+    const until = wait?.until ?? now + COMPUTER_WAIT_MS;
+
+    if ("skip" in standing || now >= until) {
+        await skipComputerRound(ctx, task, { cycle, origin, reason: "skip" in standing ? standing.skip : standing.wait });
+
+        return false;
+    }
+
+    // Each look is a sign of life for the sweep of rounds that never started.
+    await patchById(ctx.db, "tasks", task._id, { computerWait: { cycle, lookAt: now + COMPUTER_LOOK_MS, reason: standing.wait, until }, updatedAt: now });
+    await enqueueJob(
+        internal.tasks.execute.runTaskRound,
+        { cycle, origin, round: 0, taskId: task._id },
+        // Just behind the time from which a look counts, whichever clock is ahead.
+        { delayMs: COMPUTER_LOOK_MS + LOOK_SLACK_MS },
+    );
+
+    return false;
+};
 
 /**
  * Claims one round: inserts its `taskRuns` row and marks the task running.
@@ -642,7 +644,7 @@ export const claimRound = internalMutation
                 return await refuse("left_organization", LEFT_ORGANIZATION_MESSAGE);
             }
 
-            if (task.codingAgent && !(await organizationAllowsUnattendedRuns(ctx, task.organizationId))) {
+            if ((task.codingAgent || task.computerAgent) && !(await organizationAllowsUnattendedRuns(ctx, task.organizationId))) {
                 return await refuse("coding_agent_cap", CODING_AGENT_CAPPED_MESSAGE);
             }
         }
@@ -651,6 +653,11 @@ export const claimRound = internalMutation
         // for this round only) must not hide, or the next slots would try it again.
         if (task.model && !isTaskModelAllowed(task.model, (id) => MODEL_LOOKUP.get(id))) {
             return await refuse("model", `The model '${task.model}' is no longer available for tasks. Pick another model and run the task again.`);
+        }
+
+        // Judged before the charge: a slot the computer cannot use costs nothing.
+        if (task.computerAgent && !(await reachesComputer(ctx, { ...task, computerAgent: task.computerAgent }, { cycle, origin }))) {
+            return null;
         }
 
         if (!(await chargeRound(ctx, task.userId, account))) {
@@ -675,6 +682,14 @@ export const claimRound = internalMutation
 
         const { now } = ctx;
         const runId = await ctx.db.insert("taskRuns", {
+            ...(task.computerAgent && {
+                computer: {
+                    agentLabel: task.computerAgent.agentLabel,
+                    deviceId: task.computerAgent.deviceId,
+                    deviceName: task.computerAgent.deviceName,
+                    folderLabel: task.computerAgent.folderLabel,
+                },
+            }),
             cycle,
             origin: round > 0 ? "repair" : origin,
             round,
@@ -687,6 +702,7 @@ export const claimRound = internalMutation
 
         await patchById(ctx.db, "tasks", task._id, {
             attemptCount: task.attemptCount + 1,
+            computerWait: undefined,
             runStreak: afterStart(task.runStreak),
             status: "running",
             updatedAt: now,
@@ -717,6 +733,7 @@ export const claimRound = internalMutation
 
         return {
             ...(task.codingAgent && { codingAgent: task.codingAgent }),
+            ...(task.computerAgent && { onComputer: true as const }),
             ...(destination.threadId && { continueThreadId: destination.threadId }),
             ...(destination.divider && { contextDivider: true }),
             ...(destination.freshContext && { freshContext: true }),
@@ -971,52 +988,6 @@ const vRoundOutcome = v.union(
 );
 
 /**
- * The inbox entry for a round that ended: done (success), failed, or waiting
- * for review (a failure the user decides on). Deduped per run, since a queue
- * redelivery can reach `completeRound` twice — its status check stops the
- * second write, and the key stops a second notification regardless.
- */
-const notifyTaskRound = async (
-    ctx: MutationCtx,
-    task: Doc<"tasks">,
-    run: Doc<"taskRuns">,
-    outcome: "failure" | "success",
-    detail: string | undefined,
-    threadId: string | undefined,
-    // A round that stopped for the person's review reads `failure` in the inbox but is not a failure to push: it waits for them.
-    waitsForPerson = false,
-): Promise<void> => {
-    await notifyQuietly(ctx, {
-        dedupeKey: `task:${run._id}`,
-        emailOutcome: Boolean(detail),
-        // A finished run opens its chat, where the result is. A run that needs review or failed is
-        // acted on from the tasks board, where its review controls are, so that link stays.
-        link: outcome === "success" && threadId ? `/chat/${threadId}` : "/tasks",
-        outcome,
-        title: task.title,
-        type: "task",
-        userId: task.userId,
-        ...(detail && { body: detail }),
-        ...(waitsForPerson && { waitsForPerson }),
-    });
-
-    // Only a finished run that has a chat; the link and name are generic (`notifications/messenger-delivery.ts`). A round settles
-    // once and nothing settles it again, so an announcement whose schedule failed is dropped, not retried (a routine's run, which a
-    // redelivered settlement reaches again, keeps it owed instead).
-    if (outcome === "success" && threadId && task.deliverTo) {
-        await queueMessengerDelivery(ctx, {
-            connectionId: task.deliverTo,
-            kind: "task",
-            name: task.title,
-            runKey: run._id,
-            sourceId: task._id,
-            threadId,
-            userId: task.userId,
-        });
-    }
-};
-
-/**
  * Finishes a claimed round and decides what happens next: done (and unblock
  * dependents), another repair round, a human review, or failed on an error.
  */
@@ -1115,7 +1086,7 @@ export const completeRound = internalMutation
                 status: "needs_review",
                 updatedAt: now,
             });
-            await notifyTaskRound(ctx, task, run, "failure", summarise(finalAnswer), args.threadId ?? run.threadId, true);
+            await notifyTaskRound(ctx, task, run, "failure", summarise(finalAnswer), args.threadId ?? run.threadId, { waitsForPerson: true });
 
             return "needs_review";
         }
@@ -1262,7 +1233,14 @@ export const checkDueTasks = internalMutation
 
             for (const task of stale) {
                 // A round that waits out a pause is not dead.
-                if (!(await isTaskPaused(ctx, task))) {
+                if (await isTaskPaused(ctx, task)) {
+                    continue;
+                }
+
+                // Nor is one whose agent is at work on the person's computer: its turn says when it ends, or is given up for silence (`acp/lib/reap.ts`).
+                if (await liveComputerTurn(ctx, task)) {
+                    await ctx.db.patch("tasks", task._id, { updatedAt: now });
+                } else {
                     await failStaleTask(task, STALE_MESSAGE[status]);
                 }
             }
@@ -1290,7 +1268,8 @@ export const checkDueTasks = internalMutation
 
             let task = dueTask;
             const paused = await isTaskPaused(ctx, task);
-            const stale = paused ? undefined : staleRoundMessage(task, now);
+            const silent = paused ? undefined : staleRoundMessage(task, now);
+            const stale = silent !== undefined && (await liveComputerTurn(ctx, task)) === undefined ? silent : undefined;
 
             if (dueTask.waitAfterRunMinutes !== undefined && (stale !== undefined || task.status === "queued" || task.status === "running")) {
                 // No slot passed: the wait starts when the run ends, and a dead round ends here. Until then this only moves the next look,

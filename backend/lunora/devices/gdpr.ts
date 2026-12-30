@@ -12,7 +12,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { carryCallOf } from "../acp/lib/carry-calls";
 import { deleteShardRoute } from "../lib/shard-routes";
 import { MAX_DEVICES_PER_USER } from "./lib/constants";
-import { inputWithoutContext, isAcpAuthTool, keySwitchOf } from "./lib/state";
+import { inputWithoutContext, isAcpAuthTool, keySwitchOf, unattendedSwitchOf } from "./lib/state";
 
 const BATCH = 200;
 
@@ -79,6 +79,8 @@ export const collectDevicesForExport = internalQuery
                     platform,
                     projectIds,
                     transport,
+                    unattended,
+                    unattendedOffFor,
                     worktreeFolders,
                     worktreesLeft,
                 }) => {
@@ -103,6 +105,9 @@ export const collectDevicesForExport = internalQuery
                         projectIds,
                         tools: (manifest ?? []).map((tool) => tool.name),
                         transport,
+                        unattended: unattended?.map(({ agentKey, folderId }) => {
+                            return { agentKey, folderId, on: unattendedSwitchOf({ unattended, unattendedOffFor }, { agentKey, folderId }) !== undefined };
+                        }),
                         // `folderRepoKeys` is left out: a hash under the account's own key that says nothing without it.
                         worktreeFolders,
                         worktreesLeft,

@@ -97,7 +97,11 @@ pub struct PermissionRequest {
 )]
 pub enum Outcome {
     Cancelled,
-    Selected { option_id: String },
+    /// Nobody answered in time. To the agent that is a cancel; the app stops a run nobody is there for.
+    Expired,
+    Selected {
+        option_id: String,
+    },
 }
 
 /// One answered request, for the audit log.
@@ -352,7 +356,7 @@ impl AcpPermissions {
         self.resumed.lock().unwrap().mark(session_id);
     }
 
-    /// Queues a request and blocks until it is answered, cancelled, or `WAIT` passes (which cancels it).
+    /// Queues a request and blocks until it is answered, cancelled, or `WAIT` passes.
     /// `on_queued` runs once the request is visible, with its id.
     pub fn ask(&self, request: PermissionRequest, on_queued: impl FnOnce(u64)) -> Outcome {
         match self.enqueue(request) {
@@ -436,17 +440,26 @@ impl AcpPermissions {
         Ok(Waiting { id, receiver })
     }
 
-    /// Blocks until a queued request is answered, cancelled, or `WAIT` passes (which cancels it).
+    /// Blocks until a queued request is answered, cancelled, or `WAIT` passes, which takes it off the queue.
     pub fn wait(&self, waiting: Waiting) -> Outcome {
+        self.wait_at_most(waiting, WAIT)
+    }
+
+    fn wait_at_most(&self, waiting: Waiting, limit: Duration) -> Outcome {
         let Waiting { id, receiver } = waiting;
 
-        receiver.recv_timeout(WAIT).unwrap_or_else(|_| {
-            self.queue
-                .lock()
-                .unwrap()
-                .retain(|pending| pending.id != id);
+        receiver.recv_timeout(limit).unwrap_or_else(|_| {
+            let mut queue = self.queue.lock().unwrap();
+            let before = queue.len();
 
-            Outcome::Cancelled
+            queue.retain(|pending| pending.id != id);
+
+            // One that is off the queue already was answered in this very moment.
+            if queue.len() == before {
+                receiver.try_recv().unwrap_or(Outcome::Expired)
+            } else {
+                Outcome::Expired
+            }
         })
     }
 
@@ -1320,6 +1333,22 @@ mod tests {
         assert_eq!(done.len(), 1);
         assert_eq!(first.join().unwrap(), selected("reject"));
         assert_eq!(second.join().unwrap(), selected("allow"));
+    }
+
+    #[test]
+    fn a_request_nobody_answers_in_time_expires_and_leaves_the_queue() {
+        let permissions = AcpPermissions::default();
+        let waiting = permissions.enqueue(request("s1", "npm test")).unwrap();
+
+        assert_eq!(
+            permissions.wait_at_most(waiting, Duration::from_millis(20)),
+            Outcome::Expired
+        );
+        assert!(permissions.view().is_empty());
+        assert_eq!(
+            serde_json::to_string(&Outcome::Expired).unwrap(),
+            r#"{"outcome":"expired"}"#
+        );
     }
 
     #[test]

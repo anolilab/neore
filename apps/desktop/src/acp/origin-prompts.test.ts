@@ -42,10 +42,12 @@ describe("the words of a refused message nobody typed", () => {
         expect(words.map((word) => originRefusalOf(word))).toStrictEqual(words);
     });
 
-    it("are those the backend knows, beside the one it says itself", () => {
+    it("are those the backend knows, beside the two it says itself", () => {
         const [, union = ""] = BACKEND_UNION.exec(read("backend/lunora/acp/validators.ts")) ?? [];
 
-        expect(wordsOf(union, LITERAL).toSorted(alphabetical)).toStrictEqual([...ORIGIN_REFUSALS, "key_revoked"].toSorted(alphabetical));
+        expect(wordsOf(union, LITERAL).toSorted(alphabetical)).toStrictEqual(
+            [...ORIGIN_REFUSALS, "key_revoked", "unattended_called_off"].toSorted(alphabetical),
+        );
     });
 
     it("says that a message never went out in the word the backend reads", () => {

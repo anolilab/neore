@@ -864,6 +864,7 @@ const applyTurnPost = async (
                     neverSent: saysUnreached(end.stop),
                     reason: end.reason,
                     refusal: originRefusalOf(end.stop),
+                    run: end.run,
                     stop: reportedStopOf(end.stop),
                     usageLimit: end.usageLimit,
                 },
@@ -886,7 +887,7 @@ const applyTurnPost = async (
         await updateHostStream(ctx, stream, {
             expiresAt,
             hostState: stateChanged ? hostState : undefined,
-            pending: pendingChanged ? pending : undefined,
+            pending: pendingChanged ? { ids: pending, now } : undefined,
             planSeq,
             questionSlots: slotsChanged ? questionSlots : undefined,
             streaming: startsStreaming,
@@ -1174,7 +1175,11 @@ export const raiseHostPermissionAlert = internalMutation
             return null;
         }
 
+        const session = stream.hostOrigin?.kind === "unattended" ? await sessionOfThread(ctx, thread._id) : undefined;
+        const device = session && (await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }));
         const alert = await notifyQuietly(ctx, {
+            // Without it the alert would lead to a card that offers no way to allow anything.
+            ...(device && { body: runWaitsText(device.name, isQuestionPauseId(oldest)) }),
             dedupeKey: hostPermissionKey(stream._id, args.pauseSeq),
             link: `/chat/${thread._id}`,
             title: thread.title ?? "Chat",
@@ -1191,6 +1196,15 @@ export const raiseHostPermissionAlert = internalMutation
 
         return null;
     });
+
+/** What the alert of a run that waits says. A request of it can be allowed from no other device; a question is answered from anywhere. */
+const runWaitsText = (deviceName: string, isQuestion: boolean): string => {
+    const where = isQuestion
+        ? `The agent has a question. Answer it in the chat, or in the Neore window on ${deviceName}.`
+        : `You can allow it only in the Neore window on ${deviceName}.`;
+
+    return `Started without you. ${where} The run is stopped when nobody answers within 30 minutes.`;
+};
 
 /**
  * Spends one post's share of a device's budget before the ingest does anything costly for it (finalizing the files

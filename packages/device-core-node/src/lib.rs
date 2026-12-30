@@ -1988,6 +1988,15 @@ impl DeviceCore {
         })
     }
 
+    /// What the run of this call left, in numbers (JSON `{ changed, placesLeft, runLater }`), or nothing when its prompt never left.
+    #[napi]
+    pub fn unattended_counts(&self, call_id: String) -> Result<Option<String>> {
+        self.state
+            .unattended_counts(&call_id)
+            .map(|counts| to_json(&counts))
+            .transpose()
+    }
+
     /// No rule answers for the turn of this session any more.
     #[napi]
     pub fn unattended_rules_end(&self, session_id: String) {

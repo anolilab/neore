@@ -4,6 +4,7 @@ import type { RetireReason } from "./retire-reasons";
 import type { AcpView, AcpWorktree } from "./types";
 import type { Inspection, RemoveResult } from "./worktree";
 import { bringBack, inspectWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { hasNoCommitOfItsOwn } from "./worktree-empty";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
@@ -66,6 +67,8 @@ export interface SweepOptions {
     fetch?: typeof fetch;
     /** Deletes the file checkpoints of a worktree that is gone. Called inside the worktree's lock. */
     forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
+    /** Whether a worktree holds no commit of its own (`worktree-empty.ts`). Tests swap it. */
+    hasNoCommitOfItsOwn?: typeof hasNoCommitOfItsOwn;
     /** Reads the branch and the commit a worktree is on. Tests swap it. */
     head?: typeof headOf;
     /** Looks at what a worktree holds. Tests swap it. */
@@ -82,6 +85,8 @@ export interface SweepOptions {
     remove?: Removal;
     /** What the backend still has to be told of worktrees that are gone. */
     reports: Pick<WorktreeReports, "add" | "drop" | "waiting">;
+    /** Ends the agents in a worktree that have nothing to do any more, and keeps their chats. Whether nothing of the chat runs then. Absent: none is ended. */
+    restIn?: (worktree: AcpWorktree) => Promise<boolean>;
     /** Commits the work of a worktree to its branch (`worktree-save.ts`). Tests swap it. */
     save?: (request: SaveRequest) => Promise<void>;
     /** Says what became of a removal that was begun before. Tests swap it. */
@@ -405,6 +410,26 @@ export class WorktreeSweep {
         await this.telling;
     }
 
+    /**
+     * Takes away the worktrees of runs nobody was there for that hold nothing of their own: no change, no file git does not know or ignores, no commit that is not in the
+     * main branch, and nothing of the chat that still runs. A run that found nothing to do is one right after it, and one whose work was taken over later. The agent
+     * that waits there is ended first; its chat goes on, and its next message makes the worktree again from its branch. Any doubt keeps it, without a word: the chat is
+     * there, so the folder is no leftover. Never rejects.
+     */
+    public async clearRuns(): Promise<void> {
+        const view = JSON.parse(this.options.core().acpView()) as AcpView;
+        const runs = (view.worktrees ?? []).filter(({ removing, unattended }) => unattended === true && removing !== true);
+
+        for (const { folderId, id } of runs) {
+            try {
+                // eslint-disable-next-line no-await-in-loop -- one worktree at a time, as in a pass
+                await this.clearRun(folderId, id);
+            } catch (error) {
+                this.log(`[neore-desktop] a run's worktree was not looked at: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
+    }
+
     /** One pass that never rejects: a failure is logged. */
     public async runQuietly(): Promise<void> {
         try {
@@ -418,10 +443,23 @@ export class WorktreeSweep {
     private async remove(
         folderId: string,
         id: string,
-        { automatic = false, remove = this.options.remove, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove" | "work"> & { automatic?: boolean } = {},
+        {
+            automatic = false,
+            isQuiet = false,
+            remove = this.options.remove,
+            ...options
+        }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove" | "work"> & {
+            automatic?: boolean;
+            /** One that stays is told nobody: the window lists what is left over, and this is not. */
+            isQuiet?: boolean;
+        } = {},
     ): Promise<RemovalOutcome> {
         return await removeRegistered(this.options.core(), folderId, id, {
             after: async (outcome, worktree) => {
+                if (isQuiet && (outcome.status === "blocked" || outcome.status === "kept")) {
+                    return;
+                }
+
                 await this.settle(worktree, outcome);
                 this.record(worktreeKey(folderId, id), worktree, outcome);
             },
@@ -442,6 +480,41 @@ export class WorktreeSweep {
             running: this.options.inUse,
             ...(this.options.settle !== undefined && { settle: this.options.settle }),
         });
+    }
+
+    private async clearRun(folderId: string, id: string): Promise<void> {
+        const view = JSON.parse(this.options.core().acpView()) as AcpView;
+        const worktree = registeredWorktree(view, folderId, id);
+        const approval = approvalOf(view, folderId);
+
+        // Looked at before an agent is ended for it, and once more inside the lock.
+        if (worktree === undefined || approval === undefined || (await this.options.keeps.has(folderId, id)) || !(await this.isEmpty(worktree, approval.folderPath))) {
+            return;
+        }
+
+        await this.remove(folderId, id, {
+            automatic: true,
+            before: async (current, approvedPath) => ((await this.isEmpty(current, approvedPath)) ? undefined : "It holds work of its own."),
+            isQuiet: true,
+            prepare: async (current) =>
+                !this.options.inUse(current) || (await this.options.restIn?.(current)) === true ? undefined : "Something of its chat is still running.",
+        });
+    }
+
+    /** Whether nothing would be lost, or missed, without this worktree. Fails closed. */
+    private async isEmpty(worktree: AcpWorktree, folderPath: string): Promise<boolean> {
+        const container = { dev: worktree.containerDev, ino: worktree.containerIno };
+        const inspection = await (this.options.inspect ?? inspectWorktree)({ container, folderPath, id: worktree.id });
+
+        if (inspection.status !== "clean") {
+            return false;
+        }
+
+        try {
+            return await (this.options.hasNoCommitOfItsOwn ?? hasNoCommitOfItsOwn)({ folderPath, worktreePath: worktree.path });
+        } catch {
+            return false;
+        }
     }
 
     private now(): number {
@@ -551,6 +624,8 @@ export class WorktreeSweep {
             // eslint-disable-next-line no-await-in-loop -- one worktree at a time: each removal is a git run in a folder of the person's
             await this.consider(worktree, answers.get(worktree.id), now);
         }
+
+        await this.clearRuns();
     }
 
     /** What to do about one worktree, given the backend's answer for it. No answer: nothing is decided, and what the window showed stays as it was. */

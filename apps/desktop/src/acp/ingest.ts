@@ -34,7 +34,7 @@ import { guarded } from "../guarded";
 import { readState as readStateText } from "../state-file";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnEndDetails, TurnEndEvent, TurnMarks, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnEndDetails, TurnEndEvent, TurnMarks } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, NOT_SENT, reportedStopOf, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
@@ -770,7 +770,7 @@ export class HostPoster implements SessionObserver {
         this.channels.get(turnId)?.enqueue(capQuestionRefused(event));
     }
 
-    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { askingMode, neverSent, originRefusal, resetAt, summary }: TurnEndDetails = {}): void {
+    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { askingMode, neverSent, originRefusal, resetAt, run, summary }: TurnEndDetails = {}): void {
         const channel = this.channels.get(turnId);
 
         if (channel === undefined) {
@@ -786,6 +786,7 @@ export class HostPoster implements SessionObserver {
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
             channel.end(endReasonOf(reason), error, {
                 askingMode,
+                run,
                 stop: originRefusal ?? (neverSent === true ? NOT_SENT : reportedStopOf(reason)),
                 summary,
                 ...(reason === "usage_limit" && { usageLimit: { ...(resetAt !== undefined && { resetAt }) } }),
@@ -796,7 +797,7 @@ export class HostPoster implements SessionObserver {
 
         // Never rejects: every failure inside is caught, and the turn ends whatever happens.
         // eslint-disable-next-line unicorn/prefer-await -- turnEnded is synchronous, and the call has no rejection to await
-        this.attachMediaThenEnd(channel, info, text, reason, error, summary).catch(() => {});
+        this.attachMediaThenEnd(channel, info, text, reason, error, { run, summary }).catch(() => {});
     }
 
     /** What an import needs to post: the same signing, endpoint and clock the turns use. */
@@ -985,7 +986,7 @@ export class HostPoster implements SessionObserver {
         text: string,
         reason: StopReason | "failed",
         error?: string,
-        summary?: TurnSummary,
+        details: Pick<TurnEndDetails, "run" | "summary"> = {},
     ): Promise<void> {
         const { media } = this.options;
 
@@ -1012,7 +1013,7 @@ export class HostPoster implements SessionObserver {
         } catch (error_) {
             this.options.log?.(`[acp-host] a reply's files could not be attached: ${(error_ as Error).name}`);
         } finally {
-            channel.end(endReasonOf(reason), error, { stop: reportedStopOf(reason), summary });
+            channel.end(endReasonOf(reason), error, { ...details, stop: reportedStopOf(reason) });
         }
     }
 

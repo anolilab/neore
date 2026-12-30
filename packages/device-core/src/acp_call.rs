@@ -1509,6 +1509,7 @@ mod tests {
             removing: false,
             run_id: None,
             thread_id: thread.into(),
+            unattended: false,
             work: None,
         }
     }

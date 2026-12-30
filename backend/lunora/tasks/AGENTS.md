@@ -7,8 +7,8 @@ schedule ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-idea
 
 - Every hand-off is a mutation: `claimRound` inserts the `taskRuns` row and charges the daily limits in one
   transaction; `completeRound` finishes only a run still `running` whose cycle is still the task's. A late or
-  redelivered result is a no-op (`cancelled`), never a second run.
-- Rounds go on the jobs queue (`enqueueJob`), not the scheduler.
+  redelivered result is a no-op (`cancelled`), never a second run. Rounds go on the jobs queue (`enqueueJob`), not the scheduler.
+- **A round on the person's own computer** (`tasks.computerAgent`; `computer*.ts`; read "The tasks that start one" in `docs/agents/unattended-runs.md` first): set up, changed and started from the person's own sign-in alone (`requireOwnSignIn`; a new way to start a task asks it too). It is a new chat in a worktree there, with one attempt, and ends as its turn does (`settleComputerRound`): status `finished`, which nothing checked. A slot the computer cannot use goes through `skipComputerRound` (one row and one notice for all in a row with one reason, never made up for), never through `refuseRound`. A reader of run statuses knows `finished` and `skipped`. An absent `computerAgent` in an edit KEEPS it.
 
 ## RECURRING TASKS: MISSED AND OVERLAPPING SLOTS
 

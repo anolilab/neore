@@ -20098,6 +20098,10 @@ msgstr "Conclua a configuração de \"{0}\""
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "Chats concluídos sem atividade por este período vão para um grupo recolhido “Em repouso” na lista de chats. Uma nova mensagem, execução ou solicitação traz o chat de volta. Nada é arquivado nem excluído."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Finished, not checked"
+msgstr "Concluída, não verificada"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "Finalizando a transcrição…"
@@ -41929,6 +41933,7 @@ msgstr "Pular tour"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "Ignorado"
@@ -41941,6 +41946,14 @@ msgstr "{tooLarge} documento(s) ignorado(s): maiores que {REQUEST_DOCUMENT_KB} K
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "Arquivos que não são exports de chat foram ignorados: {0}"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: “May be started without me” is off on the computer"
+msgstr "ignorada: “Pode ser iniciado sem mim” está desativado no computador"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: 24 runs have started on the computer within 24 hours"
+msgstr "ignorada: 24 execuções começaram no computador em 24 horas"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: a change it had nothing to do for"
@@ -41975,8 +41988,40 @@ msgid "Skipped: the address may carry a key"
 msgstr "Ignorado: o endereço pode conter uma chave"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the agent is not approved for the folder any more"
+msgstr "ignorada: o agente não está mais aprovado para a pasta"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer could not start the agent in time"
+msgstr "ignorada: o computador não conseguiu iniciar o agente a tempo"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer may only be used in some projects"
+msgstr "ignorada: o computador só pode ser usado em alguns projetos"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was off or not connected"
+msgstr "ignorada: o computador estava desligado ou sem conexão"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the computer was removed"
+msgstr "ignorada: o computador foi removido"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the folder has no room for another worktree"
+msgstr "ignorada: a pasta não tem espaço para outro worktree"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the Neore app on the computer is too old"
+msgstr "ignorada: o app Neore no computador é antigo demais"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: the task was edited while it was being checked"
 msgstr "ignorada: a tarefa foi editada durante a verificação"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: three runs were at work on the computer"
+msgstr "ignorada: três execuções estavam em andamento no computador"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -41985,6 +42030,10 @@ msgstr "ignorada: aguardando sua revisão"
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting on its dependencies"
 msgstr "ignorada: aguardando suas dependências"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: worktrees are off for the folder"
+msgstr "ignorada: os worktrees estão desativados para a pasta"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: your account was suspended"

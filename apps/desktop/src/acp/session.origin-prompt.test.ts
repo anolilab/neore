@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostSessionInfo } from "./host-events";
-import type { AllowedRequest, OriginPrompt, RunRules } from "./origin-prompts";
+import type { AllowedRequest, OriginPrompt, RunCounts, RunRules } from "./origin-prompts";
 import type { SessionOptions } from "./session";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
@@ -52,6 +52,7 @@ const open = async ({
     cancelGraceMs,
     firstParty,
     fork,
+    gate = { outcome: "cancelled" },
     hold = false,
     isOriginChat,
     open: opened,
@@ -71,6 +72,8 @@ const open = async ({
     firstParty?: boolean;
     /** The agent's saved session to fork. */
     fork?: string;
+    /** What the core says of each request. */
+    gate?: { outcome: "cancelled" | "expired" };
     hold?: boolean;
     isOriginChat?: SessionOptions["isOriginChat"];
     open: Frame;
@@ -85,12 +88,13 @@ const open = async ({
     const { child } = stubProcess();
     const frames = vi.spyOn(child.stdin, "write");
     const sent: { id: number; method: string; params: Frame }[] = [];
-    const ended: { askingMode?: string; error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
+    const ended: { askingMode?: string; error?: string; neverSent?: boolean; originRefusal?: string; reason: string; run?: RunCounts; turnId: string }[] = [];
     const started: { typed?: boolean; user: string }[] = [];
     const told: HostSessionInfo[] = [];
     /** What the person was asked, what was told of a request to the backend, and what the agent was answered, by its own id of the request. */
     const asked: string[] = [];
     const heard: string[] = [];
+    const onRunOver = vi.fn();
     const answered = new Map<number, Frame>();
     let finish = (): void => {};
     const write = (frame: Frame): void => {
@@ -171,7 +175,7 @@ const open = async ({
             ask: async ({ requestId = "" }) => {
                 asked.push(requestId);
 
-                return { outcome: "cancelled" };
+                return gate;
             },
             cancelRequest: () => false,
             cancelSession: () => {},
@@ -194,8 +198,8 @@ const open = async ({
             text: () => {},
             thought: () => {},
             tool: () => {},
-            turnEnded: (_sessionId, turnId, reason, error, { askingMode, neverSent, originRefusal } = {}) => {
-                ended.push({ askingMode, error, neverSent, originRefusal, reason, turnId });
+            turnEnded: (_sessionId, turnId, reason, error, { askingMode, neverSent, originRefusal, run } = {}) => {
+                ended.push({ askingMode, error, neverSent, originRefusal, reason, turnId, ...(run !== undefined && { run }) });
             },
             turnStarted: (_sessionId, _turnId, user, marks) => {
                 started.push({ typed: marks?.typed, user });
@@ -204,6 +208,7 @@ const open = async ({
         ...fork !== undefined && { forkSessionId: fork },
         ...isOriginChat !== undefined && { isOriginChat },
         onChange: () => {},
+        onRunOver,
         process: child,
         ...questions !== undefined && { questions },
         ...resume !== undefined && { resumeSessionId: resume },
@@ -236,6 +241,7 @@ const open = async ({
         ended,
         finish: () => finish(),
         heard,
+        onRunOver,
         prompts: () => sent.filter(({ method }) => method === "session/prompt").length,
         say: (update: Frame) => write({ method: "session/update", params: { sessionId: resume ?? "native", update } }),
         sent,
@@ -1191,6 +1197,7 @@ describe("the rules of a run nobody is there for", () => {
     const asking = { agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } };
     const CHANGE = { path: "src/a.txt" };
     const YES = { change: CHANGE, optionId: "allow-once" };
+    const COUNTS = { changed: 1, placesLeft: 9, runLater: 0 };
     const call = (toolCallId: string, more: Frame = {}): Frame => {
         return { kind: "edit", sessionUpdate: "tool_call", status: "pending", title: "Write", toolCallId, ...more };
     };
@@ -1210,7 +1217,7 @@ describe("the rules of a run nobody is there for", () => {
     };
 
     const rulesOf = (allows: RunRules["allows"] = async () => YES) => {
-        return { allows: vi.fn(allows), end: vi.fn(), prepare: vi.fn(async (_folder: string) => {}), stands: vi.fn(() => true) };
+        return { allows: vi.fn(allows), counts: vi.fn(() => COUNTS), end: vi.fn(), prepare: vi.fn(async (_folder: string) => {}), stands: vi.fn(() => true) };
     };
     const run = (rules: RunRules | undefined, more: Partial<OriginPrompt> = {}): OriginPrompt => key({ kind: "unattended", rules, source: "schedule", ...more });
 
@@ -1321,6 +1328,60 @@ describe("the rules of a run nobody is there for", () => {
         await settle();
         await asksUnstamped(rig);
         expect(rules.allows).not.toHaveBeenCalled();
+    });
+
+    it("are counted at the end of the turn, and the session says that the run is over", async () => {
+        const rig = await opened({ ...asking, hold: false });
+
+        send(rig.session, "run", run(rulesOf()));
+        await settle();
+        expect(rig.ended).toEqual([expect.objectContaining({ reason: "end_turn", run: COUNTS, turnId: "run" })]);
+        await expect.poll(() => rig.onRunOver.mock.calls.length).toBe(1);
+
+        // What the person sends next is no run.
+        send(rig.session, "typed", undefined);
+        await settle();
+        expect(rig.ended.at(-1)?.run).toBeUndefined();
+        expect(rig.onRunOver).toHaveBeenCalledOnce();
+    });
+
+    it("end with a request nobody answered in time: the run is stopped with that reason, and the chat goes on", async () => {
+        const rig = await opened({ ...asking, gate: { outcome: "expired" } });
+
+        send(rig.session, "run", run(rulesOf(async () => undefined)));
+        await settle();
+        rig.say(call("c1"));
+        rig.asks(91, { toolCallId: "c1" });
+        // The agent hears what its protocol knows.
+        await expect.poll(() => rig.answered.get(91)).toEqual({ outcome: { outcome: "cancelled" } });
+        await expect
+            .poll(() => rig.ended)
+            .toEqual([
+                expect.objectContaining({
+                    error: expect.stringContaining("nobody answered for 30 minutes"),
+                    originRefusal: "unattended_unanswered",
+                    reason: "failed",
+                }),
+            ]);
+        expect(rig.sent.filter(({ method }) => method === "session/cancel")).toHaveLength(1);
+
+        send(rig.session, "typed", undefined);
+        await expect.poll(() => rig.prompts()).toBe(2);
+    });
+
+    it.each<[string, OriginPrompt | undefined]>([
+        ["the person typed", undefined],
+        ["an API key sent", key()],
+    ])("a request that ran out of time stops no turn that %s", async (_name, origin) => {
+        const rig = await opened({ ...asking, gate: { outcome: "expired" } });
+
+        send(rig.session, "t1", origin);
+        await settle();
+        rig.say(call("c1"));
+        rig.asks(91, { toolCallId: "c1" });
+        await expect.poll(() => rig.answered.get(91)).toEqual({ outcome: { outcome: "cancelled" } });
+        await settle();
+        expect(rig.ended).toEqual([]);
     });
 
     it("answer nothing for a call from before the prompt left, though its turn had begun", async () => {
