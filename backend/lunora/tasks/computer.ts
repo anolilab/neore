@@ -62,11 +62,12 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
             break;
         }
         case "failed": {
-            // One that ran out of time waiting for the person was stopped, and nothing about the task is broken.
-            const status = end.code === "unattended_unanswered" ? "cancelled" : "error";
+            // One that ran out of time waiting for the person was stopped, and nothing about the task is broken: it is told, and free for its next run.
+            const isStopped = end.code === "unattended_unanswered";
+            const taskPatch = isStopped ? { status: "todo" as const, stuckCheckAt: undefined } : undefined;
 
-            await ctx.db.patch("taskRuns", run._id, { ...result, error: end.message, status });
-            await failTask(ctx, ended, { error: end.message, outcome: end.outcome });
+            await ctx.db.patch("taskRuns", run._id, { ...result, error: end.message, status: isStopped ? "cancelled" : "error" });
+            await failTask(ctx, { ...ended, taskPatch }, { error: end.message, outcome: end.outcome });
             break;
         }
         case "left_out": {

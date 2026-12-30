@@ -70,7 +70,7 @@ export const RUN_REFUSALS: Readonly<Record<RunRefusal, { outcome: RunOutcome; te
         outcome: "user-fixable",
         text: "The computer may only be used in some projects. Let it be used everywhere in its settings under Devices, or choose another computer.",
     },
-    no_room: { outcome: "transient", text: `The folder has no room for another worktree. ${CLEAN_UP}` },
+    no_room: { outcome: "transient", text: `The folder has no room for another run. ${CLEAN_UP}` },
     not_approved: { outcome: "user-fixable", text: `The agent is not approved for this folder any more. Approve it ${ASK_THERE}.` },
     offline: { outcome: "transient", text: `The computer was off or not connected for ${String(RUN_WAIT_MINUTES)} minutes.` },
     outdated: { outcome: "user-fixable", text: "The Neore app on the computer is too old for this. Update it there." },

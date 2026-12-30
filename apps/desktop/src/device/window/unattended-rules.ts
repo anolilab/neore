@@ -1,27 +1,30 @@
-/** The three checkboxes under "May be started without me": what the person allows one approved agent in one folder in advance. The core judges each request by them. */
+/** What stands under "May be started without me": what the person allows one approved agent in one folder in advance. The core judges each request by them. */
 import type { AcpConsent, UnattendedRules } from "../../acp/types";
 import type { UnavailableRules } from "../types";
 import type { DeviceWindowApi } from "./api";
 import { confirmThenUpdate } from "./confirm-then-update";
 
-/** How the window words each rule: its box, and what the person is asked before it goes on. */
-const RULES: Readonly<Record<keyof UnattendedRules, { label: string; question: (agentLabel: string, folderLabel: string) => string }>> = {
+/** How the window words each rule: its box, what the person is asked before it goes on, and what waits where the agent cannot have it. */
+const RULES: Readonly<Record<keyof UnattendedRules, { label: string; question: (agentLabel: string, folderLabel: string) => string; waits: string }>> = {
     changeFiles: {
         label: "Change files without asking",
         question: (agentLabel, folderLabel) =>
             `Let ${agentLabel} change files in “${folderLabel}” without asking, in a chat that a run starts without you? Only while it works on that run's message, only in the chat's own worktree, and only `
             + "files git shows you as changed. Settings, keys, hooks and other files that act by themselves still wait for you, and so does every command. "
             + "Scripts, build files and tests can be changed too: look at the changes before you build or run anything there.",
+        waits: "changing files",
     },
     readPullRequest: {
         label: "Read the linked pull request without asking",
         question: (agentLabel, folderLabel) =>
             `Let ${agentLabel} read the pull request linked to its chat without asking, in a chat that a run starts without you in “${folderLabel}”? Others may have written in it.`,
+        waits: "reading the linked pull request",
     },
     runCommands: {
         label: "Run commands without asking",
         question: (agentLabel, folderLabel) =>
             `Let ${agentLabel} run any command in “${folderLabel}” without asking, in a chat that a run starts without you? Only inside the sandbox, without network, and only while it works on that run's message.`,
+        waits: "running commands",
     },
 };
 const ORDER = ["changeFiles", "runCommands", "readPullRequest"] as const;
@@ -37,20 +40,44 @@ interface RuleRow {
     rule: keyof UnattendedRules;
 }
 
-/** The rows of one approval, none while the agent may not be started without the person. `unavailable` is undefined until the core has said. */
-export const ruleRows = (consent: AcpConsent, { hasWorktrees, unavailable }: { hasWorktrees: boolean; unavailable: UnavailableRules | undefined }): RuleRow[] => {
+interface RulesShown {
+    rows: RuleRow[];
+    /** What waits for the person whatever is ticked. Why stands once for all agents, in the help below them. */
+    waits: string | undefined;
+}
+
+interface AgentFacts {
+    agentLabel: string;
+    hasWorktrees: boolean;
+    /** The agent has started since the app did: until then nobody knows how it asks. */
+    isKnown: boolean;
+    /** Undefined until the core has said. */
+    unavailable: UnavailableRules | undefined;
+}
+
+/** What one approval shows, nothing while the agent may not be started without the person: the rules its agent can have, and one that is on in any case, so that it can go off. */
+export const rulesShown = (consent: AcpConsent, { agentLabel, hasWorktrees, isKnown, unavailable }: AgentFacts): RulesShown => {
     if (unavailable === undefined || consent.startsUnattended === undefined) {
-        return [];
+        return { rows: [], waits: undefined };
     }
 
-    return ORDER.map((rule) => {
-        return {
-            isOn: consent.unattendedRules?.[rule] === true,
-            label: RULES[rule].label,
-            reason: unavailable[rule] ?? (hasWorktrees ? undefined : NEEDS_WORKTREES),
-            rule,
-        };
+    const isOn = (rule: keyof UnattendedRules): boolean => consent.unattendedRules?.[rule] === true;
+    const rows = ORDER.filter((rule) => unavailable[rule] === null || isOn(rule)).map((rule) => {
+        return { isOn: isOn(rule), label: RULES[rule].label, reason: unavailable[rule] ?? (hasWorktrees ? undefined : NEEDS_WORKTREES), rule };
     });
+
+    if (!isKnown) {
+        // One that is on says it in its own row.
+        return { rows, waits: rows.length > 0 ? undefined : "Choose “Check version” first: Neore then learns what this agent may do without asking." };
+    }
+
+    const waiting = ORDER.filter((rule) => unavailable[rule] !== null).map((rule) => RULES[rule].waits);
+
+    if (waiting.length === ORDER.length) {
+        return { rows, waits: `Everything ${agentLabel} asks waits for you.` };
+    }
+
+    return { rows, waits: waiting.length === 0 ? undefined : `Always waits for you: ${waiting.join(", ")}.` };
 };
 
 /** Ticks or clears one rule. Ticking it is a question first. */

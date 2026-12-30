@@ -19,6 +19,9 @@ const LAPTOP = {
     folderLabel: "storefront",
 };
 
+/** 02:00 in Berlin on the day of the stories. */
+const LAST_SLOT = ago(11 * HOUR);
+
 /** One pair that can be started, and one for each thing that can stand in the way. */
 export const COMPUTERS = [
     {
@@ -49,13 +52,18 @@ export const COMPUTERS = [
     },
 ] as unknown as Devices;
 
+/** The same computers after the person switched the laptop's pairs off. */
+export const SWITCHED_OFF = COMPUTERS.map((computer) => {
+    return computer._id === "device_laptop" ? { ...computer, acpOffers: computer.acpOffers?.map((offer) => ({ ...offer, unattended: false })) } : computer;
+}) as unknown as Devices;
+
 const nightly = (overrides: Parameters<typeof boardTask>[0]) =>
     boardTask({
         attemptCount: 4,
         computerAgent: LAPTOP,
         cronExpression: "0 2 * * *",
-        instructions: "Update the packages of the shop, run its tests, and say what changed.",
-        nextRunAt: ago(-14 * HOUR),
+        instructions: "Look for pages of the shop's docs that are out of date, correct them, and say what changed.",
+        nextRunAt: LAST_SLOT + DAY,
         timezone: "Europe/Berlin",
         timezoneMode: "fixed",
         ...overrides,
@@ -68,7 +76,7 @@ const BOARD = {
             _id: "task_waits_person",
             computerRun: { state: "waiting_for_person", threadId: "thread_1", until: ago(-22 * MINUTE) },
             status: "running",
-            title: "Nightly package update",
+            title: "Read the new support mails",
         }),
         nightly({ _id: "task_runs", computerRun: { state: "running", threadId: "thread_2" }, status: "running", title: "Check the broken links" }),
         nightly({
@@ -79,11 +87,12 @@ const BOARD = {
         }),
         nightly({
             _id: "task_done",
-            lastSkippedAt: ago(2 * DAY),
+            lastSkippedAt: LAST_SLOT - DAY,
             lastSkipReason: "computer_offline",
-            resultSummary: "Updated 12 packages. All tests pass. Two major versions are left for you to decide on.",
+            resultSummary:
+                "Corrected three pages and the script that builds them. I did not run it: commands wait for you. One question about the prices is left for you.",
             status: "done",
-            title: "Update the shop's packages",
+            title: "Correct the shop's docs",
         }),
     ],
 } as unknown as ReturnOf<typeof api.tasks.functions.getTaskBoard>;
@@ -112,17 +121,22 @@ const counted = (counts: object) => {
 };
 
 const RUNS: Runs = [
-    run("r1", 10 * HOUR, counted({ changed: 4, placesLeft: 2, placesTaken: 8, runLater: 1 })),
-    run("r2", 2 * DAY, { computer: null, skipped: { count: 3, lastAt: ago(DAY), reason: "computer_offline" }, status: "skipped", threadId: null }),
-    run("r3", 5 * DAY, {
+    run("r1", 11 * HOUR, counted({ changed: 4, placesLeft: 2, placesTaken: 8, runLater: 1 })),
+    run("r2", 11 * HOUR + 3 * DAY, {
+        computer: null,
+        skipped: { count: 3, lastAt: LAST_SLOT - DAY, reason: "computer_offline" },
+        status: "skipped",
+        threadId: null,
+    }),
+    run("r3", 4 * DAY, {
         error: "The agent asked something and nobody answered for 30 minutes, so the run was stopped. The chat can go on.",
         origin: "manual",
         status: "cancelled",
     }),
-    run("r4", 6 * DAY, counted({ changed: 0, placesLeft: 3, placesTaken: 7, runLater: 0 })),
+    run("r4", 11 * HOUR + 4 * DAY, counted({ changed: 0, placesLeft: 3, placesTaken: 7, runLater: 0 })),
 ];
 
-export const computerTasksFixtures = (computers: Devices = COMPUTERS): LunoraFixture[] => [
+export const computerTasksFixtures = (computers: Devices | (() => Devices) = COMPUTERS): LunoraFixture[] => [
     lunora(api.tasks.functions.getTaskBoard, BOARD),
     lunora(api.tasks.functions.listTaskSkillOptions, []),
     lunora(api.tasks.functions.getTaskRuns, RUNS),

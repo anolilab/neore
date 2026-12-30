@@ -61,7 +61,7 @@ const TaskCard = ({
                         {title}
                     </button>
                 </h3>
-                {showStatus && <TaskStatusBadge status={task.status} />}
+                {showStatus && <TaskStatusBadge task={task} />}
             </div>
 
             <ul className="text-muted-foreground space-y-1 text-xs">
@@ -103,6 +103,7 @@ const TaskCard = ({
             {task.status === "failed" && task.lastError && task.lastError !== task.schedulePausedReason && (
                 <p className="text-destructive line-clamp-2 text-xs">{task.lastError}</p>
             )}
+            {task.status === "todo" && task.lastError && <p className="text-muted-foreground line-clamp-2 text-xs">{task.lastError}</p>}
             {(task.status === "done" || task.status === "needs_review") && task.resultSummary && (
                 <p className="text-muted-foreground line-clamp-3 text-xs">{task.resultSummary}</p>
             )}

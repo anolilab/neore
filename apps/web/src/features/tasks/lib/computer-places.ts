@@ -43,6 +43,28 @@ const refusalOf = (device: Device, offer: NonNullable<Device["acpOffers"]>[numbe
     return offer.unattended ? undefined : "switch_off";
 };
 
+/**
+ * What keeps the form from being saved, whatever else is filled in: no place takes a task, or the chosen one takes none any more. The task's own place (`saved`) can be
+ * kept as it is, whatever stands in its way today.
+ */
+export const computerObstacle = (
+    places: ReadonlyArray<ComputerPlace>,
+    choice: ComputerChoice | undefined,
+    saved: BoardTask["computerAgent"],
+): "chosen_refused" | "none_free" | undefined => {
+    const key = choice && computerKey(choice);
+
+    if (key !== undefined && saved !== null && key === computerKey(saved)) {
+        return undefined;
+    }
+
+    if (places.every(({ refusal }) => refusal !== undefined)) {
+        return "none_free";
+    }
+
+    return key !== undefined && places.find((place) => place.key === key)?.refusal !== undefined ? "chosen_refused" : undefined;
+};
+
 /** Only a computer with the desktop app has a window to ask in, so no server and no browser. `saved`: the task's own, listed also when it is there no more. */
 export const computerPlacesOf = (devices: ReadonlyArray<Device>, saved: BoardTask["computerAgent"], now: number): ComputerPlace[] => {
     const places = devices

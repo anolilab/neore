@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { computerKey, computerPlacesOf } from "./computer-places";
+import { computerKey, computerObstacle, computerPlacesOf } from "./computer-places";
 
 const NOW = 1_000_000;
 const PAIR = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" };
@@ -54,5 +54,26 @@ describe(computerPlacesOf, () => {
             { refusal: undefined },
             { deviceName: "Old laptop", key: computerKey(gone), refusal: "gone" },
         ]);
+    });
+});
+
+describe(computerObstacle, () => {
+    const choice = { agentKey: "claude", deviceId: "d1", folderId: "f1" };
+    const saved = { ...PAIR, deviceId: "d1", deviceName: "Laptop" } as never;
+    const free = computerPlacesOf(device(), null, NOW);
+    const off = computerPlacesOf(device({ unattended: false }), null, NOW);
+    const oneOff = [...off, ...computerPlacesOf(device({ folderId: "f2" }), null, NOW)];
+
+    it("is there when no place takes a task, or the chosen one takes none any more", () => {
+        expect(computerObstacle([], undefined, null)).toBe("none_free");
+        expect(computerObstacle(off, choice, null)).toBe("none_free");
+        expect(computerObstacle(oneOff, choice, null)).toBe("chosen_refused");
+    });
+
+    it("is none where only a choice is missing, and none for the place the task already has", () => {
+        expect(computerObstacle(free, undefined, null)).toBeUndefined();
+        expect(computerObstacle(free, choice, null)).toBeUndefined();
+        expect(computerObstacle(oneOff, undefined, null)).toBeUndefined();
+        expect(computerObstacle(off, choice, saved)).toBeUndefined();
     });
 });

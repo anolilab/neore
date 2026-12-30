@@ -51,7 +51,8 @@ The core's words: `unattended_off`, `unattended_not_here`, `unattended_late`, `u
 The backend knows them all (`ORIGIN_REFUSALS`), and has one of its own for a call that waits to be taken: `unattended_called_off`, when its round is over by then.
 
 **Thirty minutes.** What a run has to ask waits for the person as in any turn. When nobody answers a request (`WAIT` in `acp_permission.rs`) or a form in that time, the agent hears a cancel,
-as before, and the app stops the turn (`origin-guard.ts#stopUnanswered`): there is nobody it could go on for. The session stays open and the chat can go on. A turn the person typed, or one
+as before, and the app stops the turn (`origin-guard.ts#stopUnanswered`): there is nobody it could go on for. The session stays open and the chat can go on. For a task it is no failure: its run is `cancelled`, which the web calls stopped,
+and the task is `todo` again with the reason in `lastError` (`tasks/computer.ts`). A turn the person typed, or one
 of a key's, goes on without the answer, as it always did.
 
 ## The computer's own record

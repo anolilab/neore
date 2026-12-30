@@ -3,16 +3,14 @@
 import { useLingui } from "@lingui/react/macro";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
-import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import SettingsLink from "@/components/settings/settings-link";
-import { useCRPC } from "@/lib/lunora/crpc";
 
+import type { ComputerPlaces } from "../hooks/use-computer-places";
 import type { ComputerChoice, ComputerPlace, ComputerRefusal } from "../lib/computer-places";
-import { computerKey, computerPlacesOf } from "../lib/computer-places";
-import type { BoardTask } from "../lib/task-board";
+import { computerKey } from "../lib/computer-places";
 
 /** What stands under one place: why it cannot be chosen, or what to know of it. */
 const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {
@@ -31,7 +29,7 @@ const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {
         }
 
         if (worktreesLeft === 0) {
-            return t`The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need.`;
+            return t`The folder has no room for another run. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need.`;
         }
 
         return isOnline ? undefined : t`Off or not connected right now. A run waits a while for it and is skipped then.`;
@@ -40,22 +38,16 @@ const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {
 
 interface TaskComputerFieldsProps {
     error?: string;
+    listed: ComputerPlaces;
     onChange: (choice: ComputerChoice) => void;
-    /** The one the saved task has: it can be kept as it is, whatever stands in its way today. */
-    saved: BoardTask["computerAgent"];
     value: ComputerChoice | undefined;
 }
 
 /** Which agent on which of the person's computers works the task, and in which folder; and what such a run does not know and does not have. */
-const TaskComputerFields: FC<TaskComputerFieldsProps> = ({ error, onChange, saved, value }) => {
+const TaskComputerFields: FC<TaskComputerFieldsProps> = ({ error, listed: { hasFailed, isLoading, places }, onChange, value }) => {
     const { t } = useLingui();
-    const crpc = useCRPC();
     const baseId = useId();
     const noteOf = usePlaceNote();
-    // Whether a computer is there is said as of the opening, as the rest of the form.
-    const [openedAt] = useState(() => Date.now());
-    const { data: devices, isError, isPending } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
-    const places = computerPlacesOf(devices ?? [], saved, openedAt);
     const errorId = `${baseId}-error`;
 
     return (
@@ -64,17 +56,15 @@ const TaskComputerFields: FC<TaskComputerFieldsProps> = ({ error, onChange, save
                 <legend className="text-sm font-medium" id={baseId}>
                     {t`Agent, computer and folder`}
                 </legend>
-                {isPending && (
-                    <p className="text-muted-foreground text-xs" role="status">
-                        {t`Loading your computers…`}
-                    </p>
-                )}
-                {isError && (
+                <p className="text-muted-foreground text-xs empty:hidden" role="status">
+                    {isLoading && t`Loading your computers…`}
+                </p>
+                {hasFailed && (
                     <p className="text-destructive text-xs" role="alert">
                         {t`Your computers could not be loaded. Close the form and open it again.`}
                     </p>
                 )}
-                {devices !== undefined && places.length === 0 && (
+                {!isLoading && !hasFailed && places.length === 0 && (
                     <p className="text-muted-foreground text-xs">
                         {t`No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents, approve a folder for an agent, and tick “May be started without me” beside it.`}{" "}
                         <SettingsLink className="text-primary-text hover:underline" tab="chat-devices">
@@ -138,7 +128,7 @@ const TaskComputerFields: FC<TaskComputerFieldsProps> = ({ error, onChange, save
             <ul className="text-muted-foreground list-disc space-y-1 pl-4 text-xs">
                 <li>{t`Each run starts a new chat and does not know the earlier ones. Write what it needs into the instructions.`}</li>
                 <li>
-                    {t`It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself.`}
+                    {t`It works in its own copy of the project (a git worktree), without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself.`}
                 </li>
                 <li>
                     {t`What it asks waits for you in the Neore window on that computer, unless you ticked a rule for it there. When nobody answers in time the run is stopped, and its chat can go on.`}

@@ -420,6 +420,8 @@ export const presetForCron = (cron: string): SchedulePresetKey => {
 // ─── Notifications ───────────────────────────────────────────────────────────
 
 export interface TaskTransition {
+    /** Nobody checked what it did. */
+    isOnComputer: boolean;
     status: "done" | "needs_review";
     taskId: Id<"tasks">;
     title: string;
@@ -432,7 +434,7 @@ export interface TaskTransition {
  */
 export const findAnnounceableTransitions = (
     previous: ReadonlyMap<string, TaskStatus> | undefined,
-    tasks: ReadonlyArray<Pick<BoardTask, "_id" | "status" | "title">>,
+    tasks: ReadonlyArray<Pick<BoardTask, "_id" | "computerAgent" | "status" | "title">>,
 ): TaskTransition[] => {
     if (!previous) {
         return [];
@@ -445,6 +447,6 @@ export const findAnnounceableTransitions = (
             return [];
         }
 
-        return [{ status: task.status, taskId: task._id, title: task.title }];
+        return [{ isOnComputer: task.computerAgent !== null, status: task.status, taskId: task._id, title: task.title }];
     });
 };

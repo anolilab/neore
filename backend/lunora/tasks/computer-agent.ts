@@ -68,11 +68,17 @@ export const refuseUnsendable = (agentKey: string, words: TaskWords): void => {
     }
 };
 
+const roomText = (placesLeft: number): string => {
+    if (placesLeft === 0) {
+        return "no room for another run";
+    }
+
+    return placesLeft === 1 ? "room for 1 more run" : `room for ${String(placesLeft)} more runs`;
+};
+
 /** Says that the folder is almost out of places for worktrees, before a run is skipped for it. */
-const placesText = ({ placesLeft, placesTaken }: RunCounts): string | undefined =>
-    placesLeft === undefined || placesTaken === undefined || placesLeft > FEW_PLACES
-        ? undefined
-        : `${String(placesTaken)} of the ${String(placesTaken + placesLeft)} places for worktrees are in use. ${CLEAN_UP}`;
+const placesText = ({ placesLeft }: RunCounts): string | undefined =>
+    placesLeft === undefined || placesLeft > FEW_PLACES ? undefined : `The folder has ${roomText(placesLeft)}. ${CLEAN_UP}`;
 
 /** What the notice of a finished run says, from the computer's own count. Never a name of a file: those stay there. */
 export const finishedText = (counts: RunCounts | undefined): string => {
@@ -82,9 +88,9 @@ export const finishedText = (counts: RunCounts | undefined): string => {
 
     const { changed, runLater } = counts;
     const files = changed === 1 ? "1 file" : `${String(changed)} files`;
-    const runs = runLater === 1 ? "runs" : "run";
-    const later = runLater > 0 ? `, ${String(runLater)} of them ${runs} later` : "";
-    const done = `Finished. Changed ${files} by your rule${later}. Look at the changes in the chat before you build or run anything there. You can commit them or open a pull request there too.`;
+    const themselves = runLater === 1 ? "itself" : "themselves";
+    const later = runLater > 0 ? ` ${String(runLater)} of them can run by ${themselves} later, for example a script or a setting.` : "";
+    const done = `Finished. Changed ${files} by your rule.${later} Look at the changes in the chat before you build or run anything there. You can commit them or open a pull request there too.`;
 
     return [done, placesText(counts)].filter(Boolean).join(" ");
 };

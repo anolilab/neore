@@ -1990,6 +1990,10 @@ msgstr "{left, plural, one {# chat has no open {requestNoun} and was left as it 
 msgid "{left, plural, one {# reset left} other {# resets left}}"
 msgstr "{left, plural, one {# reset left} other {# resets left}}"
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "{left, plural, one {Room for # more run.} other {Room for # more runs.}}"
+msgstr "{left, plural, one {Room for # more run.} other {Room for # more runs.}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} more"
@@ -2483,12 +2487,16 @@ msgid "{rowsNeeded, plural, one {We need # additional row to paste everything fr
 msgstr "{rowsNeeded, plural, one {We need # additional row to paste everything from your clipboard.} other {We need # additional rows to paste everything from your clipboard.}}"
 
 #: src/features/tasks/components/task-computer.tsx
+msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
+msgstr "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
+
+#: src/features/tasks/components/task-computer.tsx
 #~ msgid "{runLater, plural, one {# of them is run later by something else.} other {# of them are run later by something else.}}"
 #~ msgstr "{runLater, plural, one {# of them is run later by something else.} other {# of them are run later by something else.}}"
 
 #: src/features/tasks/components/task-computer.tsx
-msgid "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
-msgstr "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
+#~ msgid "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
+#~ msgstr "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
@@ -5151,8 +5159,12 @@ msgid "Agents this message goes to"
 msgstr "Agents this message goes to"
 
 #: src/features/tasks/components/tasks-page.tsx
-msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
-msgstr "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
+#~ msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
+#~ msgstr "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you. What an agent did on your own computer, you check yourself."
+msgstr "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you. What an agent did on your own computer, you check yourself."
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 #~ msgid "Agents, two or three"
@@ -16408,8 +16420,8 @@ msgid "Each run starts its own chat."
 msgstr "Each run starts its own chat."
 
 #: src/features/tasks/components/task-computer.tsx
-msgid "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
-msgstr "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
+#~ msgid "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
+#~ msgstr "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each speaker runs as a full agent reply in the same chat, and a marker shows who is talking."
@@ -20151,6 +20163,10 @@ msgstr "Finish review"
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Finish setting up \"{0}\""
 msgstr "Finish setting up \"{0}\""
+
+#: src/features/tasks/components/task-status.tsx
+msgid "Finished"
+msgstr "Finished"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
@@ -24319,12 +24335,16 @@ msgid "It will be visible once approved by a moderator"
 msgstr "It will be visible once approved by a moderator"
 
 #: src/features/tasks/components/task-computer-fields.tsx
-msgid "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
-msgstr "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+#~ msgid "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+#~ msgstr "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
 msgstr "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "It works in its own copy of the project (a git worktree), without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+msgstr "It works in its own copy of the project (a git worktree), without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "It works only in this browser, on this computer, while the server is running."
@@ -25056,6 +25076,7 @@ msgid "Last month"
 msgstr "Last month"
 
 #: src/features/tasks/components/schedule-fields.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "Last run"
@@ -29925,6 +29946,10 @@ msgstr "No active session found. Please sign in again."
 msgid "No additional users have access to this chat."
 msgstr "No additional users have access to this chat."
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "No agent on your computers can take a task yet. What is missing is said under “Agent, computer and folder”."
+msgstr "No agent on your computers can take a task yet. What is missing is said under “Agent, computer and folder”."
+
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
 msgstr "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
@@ -30713,6 +30738,10 @@ msgstr "No results found."
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "No retired memories."
 msgstr "No retired memories."
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "No room for another run."
+msgstr "No room for another run."
 
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
@@ -34523,8 +34552,8 @@ msgid "Places"
 msgstr "Places"
 
 #: src/features/tasks/components/task-computer.tsx
-msgid "Places left for worktrees"
-msgstr "Places left for worktrees"
+#~ msgid "Places left for worktrees"
+#~ msgstr "Places left for worktrees"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -42114,8 +42143,12 @@ msgid "skipped: the computer was removed"
 msgstr "skipped: the computer was removed"
 
 #: src/features/tasks/hooks/use-skip-reasons.ts
-msgid "skipped: the folder has no room for another worktree"
-msgstr "skipped: the folder has no room for another worktree"
+msgid "skipped: the folder has no room for another run"
+msgstr "skipped: the folder has no room for another run"
+
+#: src/features/tasks/hooks/use-skip-reasons.ts
+#~ msgid "skipped: the folder has no room for another worktree"
+#~ msgstr "skipped: the folder has no room for another worktree"
 
 #: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the Neore app on the computer is too old"
@@ -43565,6 +43598,7 @@ msgstr "Stop what “{name}” left running?"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Stopped"
 msgstr "Stopped"
 
@@ -44741,6 +44775,10 @@ msgstr "Task failed"
 msgid "Task finished"
 msgstr "Task finished"
 
+#: src/features/tasks/hooks/use-task-notifications.ts
+msgid "Task finished: {title}"
+msgstr "Task finished: {title}"
+
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 msgid "Task for the coding agent"
 msgstr "Task for the coding agent"
@@ -45829,6 +45867,10 @@ msgstr "The agent was told that earlier skills and rules no longer apply. They a
 msgid "The agent was working on a message."
 msgstr "The agent was working on a message."
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "The agent you chose cannot take a task any more. Why is said under “Agent, computer and folder”."
+msgstr "The agent you chose cannot take a task any more. Why is said under “Agent, computer and folder”."
+
 #: src/features/chat/thread/host-stop-note.tsx
 msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
 msgstr "The agent's answer did not arrive: its computer could not reach Neore for too long."
@@ -46664,8 +46706,12 @@ msgid "The folder for worktrees is not one this app made."
 msgstr "The folder for worktrees is not one this app made."
 
 #: src/features/tasks/components/task-computer-fields.tsx
-msgid "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
-msgstr "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+msgid "The folder has no room for another run. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+msgstr "The folder has no room for another run. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+
+#: src/features/tasks/components/task-computer-fields.tsx
+#~ msgid "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+#~ msgstr "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "The folder has no supported documents."
@@ -50227,6 +50273,10 @@ msgstr "To do"
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "To make room, open the chats of the runs below and commit or discard what they changed, or delete the chats you do not need."
+msgstr "To make room, open the chats of the runs below and commit or discard what they changed, or delete the chats you do not need."
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"

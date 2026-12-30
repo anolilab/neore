@@ -83,11 +83,16 @@ describe(findAnnounceableTransitions, () => {
             ["c", "done"],
             ["d", "queued"],
         ]);
-        const next = [task("a", { status: "done" }), task("b", { status: "needs_review" }), task("c", { status: "done" }), task("d", { status: "running" })];
+        const next = [
+            task("a", { computerAgent: { agentKey: "claude" } as never, status: "done" }),
+            task("b", { status: "needs_review" }),
+            task("c", { status: "done" }),
+            task("d", { status: "running" }),
+        ];
 
         expect(findAnnounceableTransitions(previous, next)).toStrictEqual([
-            { status: "done", taskId: "a", title: "a" },
-            { status: "needs_review", taskId: "b", title: "b" },
+            { isOnComputer: true, status: "done", taskId: "a", title: "a" },
+            { isOnComputer: false, status: "needs_review", taskId: "b", title: "b" },
         ]);
     });
 

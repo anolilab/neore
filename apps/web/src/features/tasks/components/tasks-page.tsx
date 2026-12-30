@@ -241,7 +241,7 @@ const TasksPage = ({ onOpenTask, openTaskId }: TasksPageProps) => {
                         {t`Tasks`}
                     </h1>
                     <p className="text-muted-foreground text-sm">
-                        {t`Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you.`}
+                        {t`Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you. What an agent did on your own computer, you check yourself.`}
                     </p>
                 </div>
                 <div className="flex gap-2">

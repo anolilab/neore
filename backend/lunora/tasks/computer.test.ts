@@ -578,7 +578,7 @@ describe("how a run ends", () => {
         ]);
         await expect(notices()).resolves.toMatchObject([
             {
-                body: "Finished. Changed 4 files by your rule, 1 of them runs later. Look at the changes in the chat before you build or run anything there. You can commit them or open a pull request there too.",
+                body: "Finished. Changed 4 files by your rule. 1 of them can run by itself later, for example a script or a setting. Look at the changes in the chat before you build or run anything there. You can commit them or open a pull request there too.",
                 link: `/chat/${ids.threadId as string}`,
                 outcome: "success",
             },
@@ -588,19 +588,18 @@ describe("how a run ends", () => {
     });
 
     it.each([
-        [3, false],
-        [2, true],
-        [0, true],
-    ])("says how many places are left from the eighth on (%i left)", async (placesLeft, isTold) => {
+        [3, undefined],
+        [2, "room for 2 more runs"],
+        [1, "room for 1 more run"],
+        [0, "no room for another run"],
+    ])("says how much room is left from the eighth on (%i left)", async (placesLeft, room) => {
         const { ids } = await started();
 
-        const placesTaken = 10 - placesLeft;
-
-        await ends(ids, { run: { changed: 1, placesLeft, placesTaken, runLater: 0 } });
+        await ends(ids, { run: { changed: 1, placesLeft, placesTaken: 10 - placesLeft, runLater: 0 } });
 
         const [notice] = await notices();
 
-        expect((notice?.body as string).includes(`${String(placesTaken)} of the 10 places for worktrees are in use. ${CLEAN_UP}`)).toBe(isTold);
+        expect((notice?.body as string).split("there too.", 2)[1]).toBe(room === undefined ? "" : ` The folder has ${room}. ${CLEAN_UP}`);
     });
 
     it("starts the tasks that waited for it", async () => {
@@ -756,7 +755,10 @@ describe("how a run ends", () => {
             ],
             2,
         );
-        await expect(taskOf(taskId)).resolves.toMatchObject({ lastError: expect.stringContaining("nobody answered for 30 minutes"), status: "failed" });
+        // Told with its reason, and no failure of the task.
+        await expect(taskOf(taskId)).resolves.toMatchObject({ lastError: expect.stringContaining("nobody answered for 30 minutes"), status: "todo" });
+        await expect(taskOf(taskId)).resolves.not.toHaveProperty("stuckCheckAt");
+        await expect(notices()).resolves.toContainEqual(expect.objectContaining({ body: expect.stringContaining("nobody answered"), type: "task" }));
         await expect(history(taskId)).resolves.toMatchObject([{ error: expect.not.stringContaining("ann"), status: "cancelled" }]);
         // The chat can go on.
         await expect(typed(ids.threadId as string)).resolves.toMatchObject({ outcome: "sent" });

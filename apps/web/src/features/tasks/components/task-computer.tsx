@@ -12,7 +12,7 @@ import type { BoardTask, TaskRun } from "../lib/task-board";
 type ComputerAgent = NonNullable<BoardTask["computerAgent"]>;
 type ComputerRun = NonNullable<BoardTask["computerRun"]>;
 
-/** From this many places left for worktrees on, it is said how to make room. */
+/** From room for this many runs on, it is said how to make more. */
 const FEW_PLACES = 2;
 
 /** Where the run under way stands on its computer. */
@@ -51,7 +51,7 @@ export const TaskComputerLines: FC<{ agent: ComputerAgent; run: BoardTask["compu
     </>
 );
 
-/** In the details: the same, and how many more worktrees the folder takes. */
+/** In the details: the same, and how many more runs the folder has room for. */
 export const TaskComputerDetails: FC<{ agent: ComputerAgent; run: BoardTask["computerRun"] }> = ({ agent, run }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -59,32 +59,28 @@ export const TaskComputerDetails: FC<{ agent: ComputerAgent; run: BoardTask["com
     const left = devices?.find((device) => device._id === agent.deviceId)?.acpOffers?.find(({ folderId }) => folderId === agent.folderId)?.worktreesLeft;
 
     return (
-        <>
-            <div>
-                <dt className="text-xs font-medium">{t`Assigned to`}</dt>
-                <dd className="text-muted-foreground">
-                    {agent.agentLabel} · {agent.folderLabel} · {agent.deviceName}
-                    {run !== null && (
-                        <span className="block">
-                            <RunState agent={agent} run={run} />
-                        </span>
-                    )}
-                </dd>
-            </div>
-            {left !== undefined && (
-                <div>
-                    <dt className="text-xs font-medium">{t`Places left for worktrees`}</dt>
-                    <dd className="text-muted-foreground">
-                        {left}
+        <div>
+            <dt className="text-xs font-medium">{t`Assigned to`}</dt>
+            <dd className="text-muted-foreground">
+                {agent.agentLabel} · {agent.folderLabel} · {agent.deviceName}
+                {run !== null && (
+                    <span className="block">
+                        <RunState agent={agent} run={run} />
+                    </span>
+                )}
+                {left !== undefined && (
+                    <span className="block">
+                        {left === 0 ? t`No room for another run.` : <Plural one="Room for # more run." other="Room for # more runs." value={left} />}
                         {left <= FEW_PLACES && (
-                            <span className="block">
-                                {t`Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need.`}
-                            </span>
+                            <>
+                                {" "}
+                                {t`To make room, open the chats of the runs below and commit or discard what they changed, or delete the chats you do not need.`}
+                            </>
                         )}
-                    </dd>
-                </div>
-            )}
-        </>
+                    </span>
+                )}
+            </dd>
+        </div>
     );
 };
 
@@ -101,7 +97,11 @@ export const RunChanges: FC<{ counts: NonNullable<NonNullable<TaskRun["computer"
             <Plural one="Changed # file by your rules." other="Changed # files by your rules." value={changed} />{" "}
             {runLater > 0 && (
                 <>
-                    <Plural one="Something runs # of them later." other="Something runs # of them later." value={runLater} />{" "}
+                    <Plural
+                        one="# of them can run by itself later, for example a script or a setting."
+                        other="# of them can run by themselves later, for example scripts or settings."
+                        value={runLater}
+                    />{" "}
                 </>
             )}
             {t`Look at the changes in the chat before you build or run anything there.`}

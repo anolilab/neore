@@ -1991,6 +1991,10 @@ msgstr "{left, plural, other {オープンな{requestNoun}がないチャット 
 msgid "{left, plural, one {# reset left} other {# resets left}}"
 msgstr "{left, plural, other {リセットは残り#回}}"
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "{left, plural, one {Room for # more run.} other {Room for # more runs.}}"
+msgstr "{left, plural, other {あと#回の実行分の空きがあります。}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "他 {left} 件"
@@ -2484,12 +2488,16 @@ msgid "{rowsNeeded, plural, one {We need # additional row to paste everything fr
 msgstr "{rowsNeeded, plural, other {クリップボードの内容をすべて貼り付けるには、さらに # 行必要です。}}"
 
 #: src/features/tasks/components/task-computer.tsx
+msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
+msgstr "{runLater, plural, other {そのうち#件は、スクリプトや設定などのように、後で自動的に実行されることがあります。}}"
+
+#: src/features/tasks/components/task-computer.tsx
 #~ msgid "{runLater, plural, one {# of them is run later by something else.} other {# of them are run later by something else.}}"
 #~ msgstr ""
 
 #: src/features/tasks/components/task-computer.tsx
-msgid "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
-msgstr "{runLater, plural, other {そのうち#件は後で実行されます。}}"
+#~ msgid "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
+#~ msgstr "{runLater, plural, other {そのうち#件は後で実行されます。}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
@@ -5152,8 +5160,12 @@ msgid "Agents this message goes to"
 msgstr "このメッセージの送信先エージェント"
 
 #: src/features/tasks/components/tasks-page.tsx
-msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
-msgstr "エージェントがタスクを自律的に処理します。検証役が各結果を成功基準と照らし合わせ、合格しなかったものはあなたに戻されます。"
+#~ msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
+#~ msgstr "エージェントがタスクを自律的に処理します。検証役が各結果を成功基準と照らし合わせ、合格しなかったものはあなたに戻されます。"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you. What an agent did on your own computer, you check yourself."
+msgstr "エージェントがタスクを自律的に処理します。検証役が各結果を成功基準と照らし合わせ、合格しなかったものはあなたに戻されます。自分のコンピューターでエージェントが行ったことは、自分で確認してください。"
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 #~ msgid "Agents, two or three"
@@ -16409,8 +16421,8 @@ msgid "Each run starts its own chat."
 msgstr "各実行は独自のチャットを開始します。"
 
 #: src/features/tasks/components/task-computer.tsx
-msgid "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
-msgstr "何かを変更した実行は、それぞれ1つを使い続けます。下の実行のチャットを開いて変更をコミットまたは破棄するか、不要なチャットを削除してください。"
+#~ msgid "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
+#~ msgstr "何かを変更した実行は、それぞれ1つを使い続けます。下の実行のチャットを開いて変更をコミットまたは破棄するか、不要なチャットを削除してください。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each speaker runs as a full agent reply in the same chat, and a marker shows who is talking."
@@ -20152,6 +20164,10 @@ msgstr "レビューを完了"
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Finish setting up \"{0}\""
 msgstr "「{0}」のセットアップを完了"
+
+#: src/features/tasks/components/task-status.tsx
+msgid "Finished"
+msgstr "終了"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
@@ -24320,12 +24336,16 @@ msgid "It will be visible once approved by a moderator"
 msgstr "モデレーターの承認後に表示されます"
 
 #: src/features/tasks/components/task-computer-fields.tsx
-msgid "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
-msgstr "専用のワークツリーで作業し、プロジェクト独自のスキル、コマンド、サーバー、フックは使いません。CLAUDE.mdとAGENTS.mdは、エージェントが自分で読むよう指示されます。"
+#~ msgid "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+#~ msgstr "専用のワークツリーで作業し、プロジェクト独自のスキル、コマンド、サーバー、フックは使いません。CLAUDE.mdとAGENTS.mdは、エージェントが自分で読むよう指示されます。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
 msgstr "フォルダーの専用コピーで作業するため、同じリポジトリの別のチャットがそのファイルを変更することはありません。コピーを削除してもブランチは残ります。"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "It works in its own copy of the project (a git worktree), without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+msgstr "プロジェクト専用のコピー（gitワークツリー）で作業し、プロジェクト独自のスキル、コマンド、サーバー、フックは使いません。CLAUDE.mdとAGENTS.mdは、エージェントが自分で読むよう指示されます。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "It works only in this browser, on this computer, while the server is running."
@@ -25057,6 +25077,7 @@ msgid "Last month"
 msgstr "先月"
 
 #: src/features/tasks/components/schedule-fields.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "前回の実行"
@@ -29926,6 +29947,10 @@ msgstr "アクティブなセッションが見つかりません。もう一度
 msgid "No additional users have access to this chat."
 msgstr "このチャットにアクセスできる他のユーザーはいません。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "No agent on your computers can take a task yet. What is missing is said under “Agent, computer and folder”."
+msgstr "タスクを引き受けられるエージェントが、まだどのコンピューターにもありません。足りないものは「エージェント、コンピューター、フォルダー」に表示されています。"
+
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
 msgstr "{names} については応答がなく、開始されたかどうかわかりません。もう一度送信しても、二重に開始されることはありません。"
@@ -30714,6 +30739,10 @@ msgstr "結果が見つかりません。"
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "No retired memories."
 msgstr "使われなくなったメモリはありません。"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "No room for another run."
+msgstr "これ以上実行する空きがありません。"
 
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
@@ -34524,8 +34553,8 @@ msgid "Places"
 msgstr "セクション"
 
 #: src/features/tasks/components/task-computer.tsx
-msgid "Places left for worktrees"
-msgstr "ワークツリーの空き"
+#~ msgid "Places left for worktrees"
+#~ msgstr "ワークツリーの空き"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -42115,8 +42144,12 @@ msgid "skipped: the computer was removed"
 msgstr "スキップ: コンピューターが削除された"
 
 #: src/features/tasks/hooks/use-skip-reasons.ts
-msgid "skipped: the folder has no room for another worktree"
-msgstr "スキップ: フォルダーに新しいワークツリーの空きがない"
+msgid "skipped: the folder has no room for another run"
+msgstr "スキップ: フォルダーに次の実行の空きがない"
+
+#: src/features/tasks/hooks/use-skip-reasons.ts
+#~ msgid "skipped: the folder has no room for another worktree"
+#~ msgstr "スキップ: フォルダーに新しいワークツリーの空きがない"
 
 #: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the Neore app on the computer is too old"
@@ -43566,6 +43599,7 @@ msgstr "「{name}」が残したものを停止しますか？"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Stopped"
 msgstr "停止しました"
 
@@ -44742,6 +44776,10 @@ msgstr "タスクが失敗しました"
 msgid "Task finished"
 msgstr "タスクが完了しました"
 
+#: src/features/tasks/hooks/use-task-notifications.ts
+msgid "Task finished: {title}"
+msgstr "タスク終了：{title}"
+
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 msgid "Task for the coding agent"
 msgstr "コーディングエージェントへのタスク"
@@ -45830,6 +45868,10 @@ msgstr "以前のスキルとルールはもう適用されないとエージェ
 msgid "The agent was working on a message."
 msgstr "エージェントがメッセージの処理中でした。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "The agent you chose cannot take a task any more. Why is said under “Agent, computer and folder”."
+msgstr "選んだエージェントはタスクを引き受けられなくなりました。理由は「エージェント、コンピューター、フォルダー」に表示されています。"
+
 #: src/features/chat/thread/host-stop-note.tsx
 msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
 msgstr "エージェントの回答は届きませんでした。コンピューターが長時間 Neore に接続できなかったためです。"
@@ -46665,8 +46707,12 @@ msgid "The folder for worktrees is not one this app made."
 msgstr "ワークツリー用のフォルダーは、このアプリが作成したものではありません。"
 
 #: src/features/tasks/components/task-computer-fields.tsx
-msgid "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
-msgstr "フォルダーに新しいワークツリーの空きがありません。以前の実行のチャットで変更をコミットまたは破棄するか、不要なチャットを削除してください。"
+msgid "The folder has no room for another run. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+msgstr "フォルダーに次の実行の空きがありません。以前の実行のチャットで変更をコミットまたは破棄するか、不要なチャットを削除してください。"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+#~ msgid "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+#~ msgstr "フォルダーに新しいワークツリーの空きがありません。以前の実行のチャットで変更をコミットまたは破棄するか、不要なチャットを削除してください。"
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "The folder has no supported documents."
@@ -50228,6 +50274,10 @@ msgstr "未着手"
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "iPhone や iPad に Neore をインストールするには、Safari で共有をタップし、「ホーム画面に追加」をタップします。"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "To make room, open the chats of the runs below and commit or discard what they changed, or delete the chats you do not need."
+msgstr "空きを作るには、下の実行のチャットを開いて変更をコミットまたは破棄するか、不要なチャットを削除してください。"
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"

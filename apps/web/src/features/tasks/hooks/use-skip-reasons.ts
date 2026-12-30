@@ -18,7 +18,7 @@ export const useSkipReasons = (): Record<SkipReason, string> => {
         computer_day_full: t`skipped: the computer had started as many runs as it takes in one day`,
         computer_late: t`skipped: the computer could not start the agent in time`,
         computer_limited: t`skipped: the computer may only be used in some projects`,
-        computer_no_room: t`skipped: the folder has no room for another worktree`,
+        computer_no_room: t`skipped: the folder has no room for another run`,
         computer_not_approved: t`skipped: the agent is not approved for the folder any more`,
         computer_offline: t`skipped: the computer was off or not connected`,
         computer_outdated: t`skipped: the Neore app on the computer is too old`,

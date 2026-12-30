@@ -5,6 +5,8 @@ import { CaretDownIcon, CaretUpIcon, CheckIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 
+import { DrawerLayerContext } from "./drawer-layer-context";
+
 export interface SelectProps<Value> extends Omit<SelectPrimitive.Root.Props<Value>, "onValueChange"> {
     /**
      * Simplified callback that fires when the value changes.
@@ -66,33 +68,38 @@ const SelectContent = ({
     side = "bottom",
     sideOffset = 4,
     ...props
-}: Pick<SelectPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"> & SelectPrimitive.Popup.Props) => (
-    <SelectPrimitive.Portal>
-        <SelectPrimitive.Positioner
-            align={align}
-            alignItemWithTrigger={alignItemWithTrigger}
-            alignOffset={alignOffset}
-            className="isolate z-50"
-            side={side}
-            sideOffset={sideOffset}
-        >
-            {/* `pointer-events-auto`: an open drawer switches them off for all that lies outside it, and this does. */}
-            <SelectPrimitive.Popup
-                className={cn(
-                    "pointer-events-auto bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 surface-edge relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl duration-100 data-[align-trigger=true]:animate-none",
-                    className,
-                )}
-                data-align-trigger={alignItemWithTrigger}
-                data-slot="select-content"
-                {...props}
+}: Pick<SelectPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"> & SelectPrimitive.Popup.Props) => {
+    const drawerLayer = React.use(DrawerLayerContext);
+    // Laying the list over the trigger reckons with the window, and a drawer moves what is inside it.
+    const isOverTrigger = alignItemWithTrigger && drawerLayer === null;
+
+    return (
+        <SelectPrimitive.Portal container={drawerLayer ?? undefined}>
+            <SelectPrimitive.Positioner
+                align={align}
+                alignItemWithTrigger={isOverTrigger}
+                alignOffset={alignOffset}
+                className="isolate z-50"
+                side={side}
+                sideOffset={sideOffset}
             >
-                <SelectScrollUpButton />
-                <SelectPrimitive.List>{children}</SelectPrimitive.List>
-                <SelectScrollDownButton />
-            </SelectPrimitive.Popup>
-        </SelectPrimitive.Positioner>
-    </SelectPrimitive.Portal>
-);
+                <SelectPrimitive.Popup
+                    className={cn(
+                        "bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 surface-edge relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl duration-100 data-[align-trigger=true]:animate-none",
+                        className,
+                    )}
+                    data-align-trigger={isOverTrigger}
+                    data-slot="select-content"
+                    {...props}
+                >
+                    <SelectScrollUpButton />
+                    <SelectPrimitive.List>{children}</SelectPrimitive.List>
+                    <SelectScrollDownButton />
+                </SelectPrimitive.Popup>
+            </SelectPrimitive.Positioner>
+        </SelectPrimitive.Portal>
+    );
+};
 
 const SelectLabel = ({ className, ...props }: SelectPrimitive.GroupLabel.Props) => (
     <SelectPrimitive.GroupLabel className={cn("text-muted-foreground px-2 py-1.5 text-xs", className)} data-slot="select-label" {...props} />

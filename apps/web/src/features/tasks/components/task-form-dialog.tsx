@@ -29,8 +29,10 @@ import { usePersonZone } from "@/features/time-zone/hooks/use-person-zone";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import { useComputerPlaces } from "../hooks/use-computer-places";
 import useNewerVersion from "../hooks/use-newer-version";
 import useTaskProjects from "../hooks/use-task-projects";
+import { computerObstacle } from "../lib/computer-places";
 import { isChangedRefusal } from "../lib/newer-version";
 import type { BoardGoal, BoardTask, SchedulePresetKey, TaskAssignee, TaskFormErrorKey, TaskFormValues, TaskRunDestination } from "../lib/task-board";
 import {
@@ -259,6 +261,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     };
     const isCodingAgent = values.assignee !== "chat";
     const isOnComputer = values.assignee === "computer";
+    const savedComputer = base?.computerAgent ?? null;
+    const computers = useComputerPlaces(isOnComputer, savedComputer);
+    const isComputerListRead = isOnComputer && !computers.isLoading && !computers.hasFailed;
+    const obstacle = isComputerListRead ? computerObstacle(computers.places, values.computer, savedComputer) : undefined;
 
     // The note belongs to the prefill: once the person picks another project, it no longer describes what the field shows.
     const showNotice = notice !== undefined && values.projectId === (prefill?.projectId ?? "");
@@ -291,6 +297,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         skill: `${baseId}-skill`,
         title: `${baseId}-title`,
         titleError: `${baseId}-title-error`,
+        obstacle: `${baseId}-obstacle`,
     };
 
     const handleSubmit = async () => {
@@ -448,8 +455,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
-                                {/* Laid over the trigger, the list has no size inside a phone's drawer when it is opened with a mouse. */}
-                                <SelectContent alignItemWithTrigger={false}>
+                                <SelectContent>
                                     {(Object.keys(assigneeLabels) as TaskAssignee[]).map((key) => (
                                         <SelectItem key={key} value={key}>
                                             {assigneeLabels[key]}
@@ -465,8 +471,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                         {isOnComputer && (
                             <TaskComputerFields
                                 error={fieldError("computer")}
+                                listed={computers}
                                 onChange={(computer) => set("computer", computer)}
-                                saved={base?.computerAgent ?? null}
                                 value={values.computer}
                             />
                         )}
@@ -881,10 +887,21 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                     </div>
                 </DialogPanel>
                 <DialogFooter className="border-border/50 border-t" variant="bare">
+                    <p className="text-muted-foreground text-xs empty:hidden sm:mr-auto sm:self-center" id={ids.obstacle} role="status">
+                        {obstacle === "none_free" &&
+                            t`No agent on your computers can take a task yet. What is missing is said under “Agent, computer and folder”.`}
+                        {obstacle === "chosen_refused" && t`The agent you chose cannot take a task any more. Why is said under “Agent, computer and folder”.`}
+                    </p>
                     <Button onClick={onClose} type="button" variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <DialogAction aria-busy={isSubmitting} disabled={isSubmitting} shortcut="mod-enter" type="submit">
+                    <DialogAction
+                        aria-busy={isSubmitting}
+                        aria-describedby={obstacle && ids.obstacle}
+                        disabled={isSubmitting || obstacle !== undefined}
+                        shortcut="mod-enter"
+                        type="submit"
+                    >
                         {editingTask ? t`Save changes` : t`Create task`}
                     </DialogAction>
                 </DialogFooter>

@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ruleRows, switchRule } from "./unattended-rules";
+import { rulesShown, switchRule } from "./unattended-rules";
 
 const CONSENT = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work" };
 const NONE = { changeFiles: null, readPullRequest: "not yet", runCommands: "outside the sandbox" };
 
 const ON = { startsUnattended: "on-1" };
 
-const rowsOf = (consent: object, more: object = {}) => ruleRows({ ...CONSENT, ...consent }, { hasWorktrees: true, unavailable: NONE, ...more });
+const shownOf = (consent: object, more: object = {}) =>
+    rulesShown({ ...CONSENT, ...consent }, { agentLabel: "Claude", hasWorktrees: true, isKnown: true, unavailable: NONE, ...more });
 
 const deviceWith = (answer: boolean) => {
     return {
@@ -18,16 +19,31 @@ const deviceWith = (answer: boolean) => {
 };
 
 describe("the rules under May be started without me", () => {
-    it("are there only while that is on, each with why it cannot be ticked", () => {
-        expect(rowsOf({})).toEqual([]);
-        expect(rowsOf(ON, { unavailable: undefined })).toEqual([]);
-        expect(rowsOf(ON).map(({ isOn, reason, rule }) => [rule, isOn, reason])).toEqual([
+    it("are there only while that is on: those the agent can have, and one line for the rest", () => {
+        expect(shownOf({})).toEqual({ rows: [], waits: undefined });
+        expect(shownOf(ON, { unavailable: undefined })).toEqual({ rows: [], waits: undefined });
+        expect(shownOf(ON)).toEqual({
+            rows: [{ isOn: false, label: "Change files without asking", reason: undefined, rule: "changeFiles" }],
+            waits: "Always waits for you: running commands, reading the linked pull request.",
+        });
+        expect(shownOf(ON, { hasWorktrees: false }).rows[0]?.reason).toContain("Switch on Worktrees");
+        expect(shownOf({ ...ON, unattendedRules: { changeFiles: true, readPullRequest: false, runCommands: false } }).rows[0]?.isOn).toBe(true);
+    });
+
+    it("are one line for an agent that can have none, and for one nobody knows yet", () => {
+        const none = { ...NONE, changeFiles: "does not say what becomes of a file" };
+
+        expect(shownOf(ON, { unavailable: none })).toEqual({ rows: [], waits: "Everything Claude asks waits for you." });
+        expect(shownOf(ON, { isKnown: false, unavailable: none })).toEqual({ rows: [], waits: expect.stringContaining("Check version") });
+    });
+
+    it("show one that is on and answers nothing any more, so that it can go off", () => {
+        const { rows } = shownOf({ ...ON, unattendedRules: { changeFiles: false, readPullRequest: false, runCommands: true } });
+
+        expect(rows.map(({ isOn, reason, rule }) => [rule, isOn, reason])).toEqual([
             ["changeFiles", false, undefined],
-            ["runCommands", false, "outside the sandbox"],
-            ["readPullRequest", false, "not yet"],
+            ["runCommands", true, "outside the sandbox"],
         ]);
-        expect(rowsOf(ON, { hasWorktrees: false })[0]?.reason).toContain("Switch on Worktrees");
-        expect(rowsOf({ ...ON, unattendedRules: { changeFiles: true, readPullRequest: false, runCommands: false } })[0]?.isOn).toBe(true);
     });
 
     it("go on after a yes that names what still waits, under the pairing read before the question", async () => {

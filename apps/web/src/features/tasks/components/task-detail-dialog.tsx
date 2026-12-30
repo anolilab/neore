@@ -12,7 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useId, useState } from "react";
 import { toast } from "sonner";
 
-import { formatMoment } from "@/features/chat/thread/follow-up-schedule";
+import { formatScheduledMoment } from "@/features/chat/thread/follow-up-schedule";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { useScheduleLabel } from "../hooks/use-schedule-label";
@@ -170,12 +170,15 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
                         const attempt = run.round === 0 ? t`Attempt` : t`Repair ${run.round}`;
                         // A slot that passed was no attempt.
                         const label = run.skipped ? undefined : attempt;
+                        const isStopped = run.status === "cancelled";
 
                         return (
                             <li className="border-border space-y-2 rounded-md border p-3 text-xs" key={run._id}>
                                 <div className="flex flex-wrap items-center gap-2">
                                     {label !== undefined && <span className="font-medium">{label}</span>}
-                                    <Badge variant={RUN_BADGE_VARIANT[run.status]}>{runStatusLabels[run.status]}</Badge>
+                                    <Badge variant={RUN_BADGE_VARIANT[run.status]}>
+                                        {isStopped && run.computer ? t`Stopped` : runStatusLabels[run.status]}
+                                    </Badge>
                                     <span className="text-muted-foreground">
                                         <time dateTime={new Date(run.startedAt).toISOString()}>{started}</time>
                                         {run.skipped === null && ` · ${originLabels[run.origin]}`}
@@ -203,7 +206,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
                                     </p>
                                 )}
                                 {run.status === "finished" && run.computer?.counts && <RunChanges counts={run.computer.counts} />}
-                                {run.error && <p className="text-destructive">{run.error}</p>}
+                                {run.error && <p className={isStopped ? "text-muted-foreground" : "text-destructive"}>{run.error}</p>}
                                 {run.unavailableTools && <TaskUnavailableTools {...run.unavailableTools} />}
                                 {run.verdict && (
                                     <div className="space-y-1">
@@ -257,7 +260,7 @@ const TaskWaitAfterRun = ({ minutes, task }: { minutes: number; task: BoardTask 
 const TaskSchedule = ({ cronExpression, task }: { cronExpression: string; task: BoardTask }) => {
     const { i18n, t } = useLingui();
     const scheduleLabel = useScheduleLabel();
-    const moment = task.nextRunAt === null ? "" : formatMoment(task.nextRunAt, i18n.locale, task.timezone ?? "UTC");
+    const moment = task.nextRunAt === null ? "" : formatScheduledMoment(task.nextRunAt, i18n.locale, task.timezone ?? "UTC");
 
     return (
         <div>
@@ -273,6 +276,8 @@ const TaskSchedule = ({ cronExpression, task }: { cronExpression: string; task: 
 
 const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
     const { t } = useLingui();
+    // A run that was only stopped leaves its reason on a task that is free again.
+    const hasFailed = task?.status !== "todo";
 
     return (
         <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={task !== null}>
@@ -282,7 +287,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                         <DialogTitle>{task.title}</DialogTitle>
                         <DialogDescription>{t`Task details, your review and the run history.`}</DialogDescription>
                         <div>
-                            <TaskStatusBadge status={task.status} />
+                            <TaskStatusBadge task={task} />
                         </div>
                     </DialogHeader>
                     <DialogPanel className="max-h-[70vh] min-h-0 flex-1 overflow-y-auto">
@@ -331,8 +336,8 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                 )}
                                 {task.lastError && (
                                     <div>
-                                        <dt className="text-xs font-medium">{t`Last error`}</dt>
-                                        <dd className="text-destructive">{task.lastError}</dd>
+                                        <dt className="text-xs font-medium">{hasFailed ? t`Last error` : t`Last run`}</dt>
+                                        <dd className={hasFailed ? "text-destructive" : "text-muted-foreground"}>{task.lastError}</dd>
                                     </div>
                                 )}
                                 {task.lastRunNotice && <TaskRunNotice notice={task.lastRunNotice} />}

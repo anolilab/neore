@@ -3,10 +3,10 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import cn from "@neore/ui/utils/cn";
-import { CheckCircleIcon, CircleDashedIcon, CircleIcon, CircleNotchIcon, EyeIcon, LockIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, CircleDashedIcon, CircleIcon, CircleNotchIcon, EyeIcon, FlagCheckeredIcon, LockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ComponentType } from "react";
 
-import type { TaskStatus } from "../lib/task-board";
+import type { BoardTask, TaskStatus } from "../lib/task-board";
 
 export const useTaskStatusLabels = (): Record<TaskStatus, string> => {
     const { t } = useLingui();
@@ -39,8 +39,19 @@ export const TaskStatusIcon = ({ className, status }: { className?: string; stat
     return <Icon aria-hidden className={cn("size-3.5 shrink-0", color, status === "running" && "animate-spin", className)} />;
 };
 
-export const TaskStatusBadge = ({ status }: { status: TaskStatus }) => {
+/** A run on the person's own computer is checked by nobody, so its end is no "Done" with a tick. */
+export const TaskStatusBadge = ({ task: { computerAgent, status } }: { task: Pick<BoardTask, "computerAgent" | "status"> }) => {
+    const { t } = useLingui();
     const labels = useTaskStatusLabels();
+
+    if (status === "done" && computerAgent !== null) {
+        return (
+            <Badge className="gap-1" variant="outline">
+                <FlagCheckeredIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+                {t`Finished`}
+            </Badge>
+        );
+    }
 
     return (
         <Badge className="gap-1" variant="outline">
