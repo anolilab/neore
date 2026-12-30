@@ -562,6 +562,46 @@ export interface LoadReportAgent {
   turnId?: string
 }
 
+/** Whether the system asks programs to save power (`device_core::low_power`). */
+export declare function lowPowerMode(): boolean
+
+/** A process by its pid and its start (`device_core::usage::Identity`). `started` is opaque: only to be compared and given back. */
+export interface ProcessIdentity {
+  pid: number
+  started: number
+}
+
+/**
+ * One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
+ * now, and on macOS of the members of the process groups in `groups`. On Linux the row of an agent in a scope of its own has the
+ * figures of the whole scope, and those with `within` are not to be added to it.
+ */
+export declare function processUsage(roots: Array<number>, known: Array<ProcessIdentity>, groups: Array<number>, disk?: boolean | undefined | null): Promise<Array<ProcessUsage>>
+
+/**
+ * What one process uses (`device_core::usage`), times in seconds and memory in KiB. The three figures are missing where the system
+ * does not tell them; `reaped`, the time of the children it has waited for, always is on Windows.
+ */
+export interface ProcessUsage {
+  pid: number
+  ppid: number
+  started: number
+  /** Its process group; 0 on Windows. */
+  group: number
+  /** The name of its program: no path, no argument. */
+  name: string
+  /** The root of the Linux scope it runs in, whose row has its figures already. */
+  within?: number
+  /** There is one of it per person (`gpg-agent`, `ssh`), so it is nobody's leftover. */
+  servesEveryone: boolean
+  cpu?: number
+  reaped?: number
+  memoryKb?: number
+  /** Bytes read from and written to disks since its start, where the system tells. */
+  diskRead?: number
+  diskWritten?: number
+}
+
 /**
  * What a tool file is, for "is this still the file the person confirmed": take it for `node` and `npm` when the
  * person confirms an npm agent install (in the confirmation, not just before the install runs) and pass the two

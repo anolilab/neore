@@ -35,6 +35,8 @@ export const DEVICE_CHANNEL = {
     status: "neore:device:status",
     /** The page saw this computer removed on the web: background commands stop. */
     stopShellJobs: "neore:device:stop-shell-jobs",
+    /** The Diagnostics page's own question to this computer, never a signed call: what the coding agents use, now or in the past. */
+    usage: "neore:device:usage",
 } as const;
 
 export const LOCAL_CHANNEL = {
@@ -145,6 +147,8 @@ export const LOCAL_CHANNEL = {
     simulatorsOpen: "neore:device-local:simulators-open",
     terminalAvailability: "neore:device-local:terminal-availability",
     terminalSshAvailability: "neore:device-local:terminal-ssh-availability",
+    usageMeasuringGet: "neore:device-local:usage-measuring-get",
+    usageMeasuringSet: "neore:device-local:usage-measuring-set",
 } as const;
 
 /** Main → device window: a prompt was queued, read `promptCurrent` again; the engine's state changed, read `settingsGet`. */

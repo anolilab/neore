@@ -10,11 +10,11 @@
  * and the device window cannot reach the relay (`isTrusted` rejects its frame).
  */
 import { randomUUID } from "node:crypto";
-import { arch, homedir, networkInterfaces, platform, release, userInfo } from "node:os";
+import { arch, homedir, networkInterfaces, platform, release, totalmem, uptime, userInfo } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
+import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, PowerMonitor, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
 import { WebSocket } from "ws";
 
@@ -96,12 +96,12 @@ import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
 import { canGoOnWithout, goOnWithout, lostNote } from "../state-file";
 import type { TerminalOpener } from "../terminal/index";
-import { loadAgentRuns, loadGitReceive, loadSecretPath } from "./addon";
+import { loadAgentRuns, loadGitReceive, loadLowPowerMode, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
-import { createLoadMonitor, systemLoad } from "./load";
+import { createLoadMonitor, readComputer, systemLoad } from "./load";
 import { createAgentLoadSampler, systemProcessReader } from "./load-agents";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
@@ -116,6 +116,9 @@ import { readSshConfig } from "./ssh-config";
 import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
 import type { CoreEvent, DeviceCore, Prompt, SettingsView } from "./types";
+import { createMeasuringSetting } from "./usage/setting";
+import { nowView, pastView } from "./usage/view";
+import { UsageWatcher } from "./usage/watcher";
 import {
     readAcpUpdate,
     readAfter,
@@ -161,6 +164,7 @@ import {
     readSignInMethodId,
     readSshAlias,
     readTouchIdAnswer,
+    readUsageView,
     readWorktreeId,
 } from "./validate";
 
@@ -239,7 +243,36 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Low memory, low disk and a busy processor, sampled when the page asks before a heartbeat. */
     const load = createLoadMonitor(systemLoad());
-    const agentLoad = createAgentLoadSampler(systemProcessReader());
+    const programs = systemProcessReader();
+    const agentLoad = createAgentLoadSampler(programs);
+    const isMeasuring = createMeasuringSetting(path.join(app.getPath("userData"), "usage-measuring.json"));
+    /** What the agents used in the last week, measured while one runs (`usage/watcher.ts`). It never leaves this computer. */
+    const usage = new UsageWatcher({
+        appPid: process.pid,
+        computer: readComputer,
+        cores: programs?.cores ?? 1,
+        file: path.join(app.getPath("userData"), "usage-history.json"),
+        isOn: isMeasuring.get(),
+        log: (message) => console.warn(message),
+        now: Date.now,
+        power: () => {
+            return { lowPower: loadLowPowerMode()(), onBattery: options.power?.isOnBatteryPower() ?? false };
+        },
+        read: programs?.table,
+        sessions: () => state.acp?.agentProcesses() ?? [],
+        uptime: () => uptime() * 1000,
+        warnings: () => load.current(),
+    });
+
+    // The app may have stopped between the switch and the delete.
+    if (isMeasuring.isRefused()) {
+        usage.forget();
+    }
+
+    options.power?.on("lock-screen", () => usage.setLocked(true));
+    options.power?.on("unlock-screen", () => usage.setLocked(false));
+    options.power?.on("suspend", () => usage.slept());
+    options.power?.on("resume", () => usage.slept());
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -1938,6 +1971,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     app.on("will-quit", () => {
         hasQuit = true;
         clearInterval(reap);
+        usage.close();
         state.sweep?.stop();
         state.checkpoints?.stop();
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
@@ -1998,6 +2032,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A pairing to another device ends the first account's: its conversations do not stay on this computer for the next one to find (the servers
                 // it kept are gone from the core by now). A pairing again of the same device keeps everything. The marker survives a quit.
                 if (pairedBefore !== null && pairedBefore !== undefined && pairedBefore !== deviceId) {
+                    usage.forget();
+
                     const notes = await requireSavedSessions().retireForNewPairing();
 
                     for (const note of notes) {
@@ -2037,7 +2073,30 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.loadReport, async () => {
         const warnings = await load.sample();
 
+        await usage.beat();
+
         return requireTransport().loadReport(warnings, await agentLoad(state.acp?.agentProcesses() ?? [], warnings));
+    });
+
+    // Asked by the page while it can be seen; only the main window is given the question (`preload.ts`). The page learns session ids and names of programs, never a path or an argument.
+    relay(DEVICE_CHANNEL.usage, async (_event, view) => {
+        const asked = readUsageView(view);
+        const totalMemoryKb = totalmem() / 1024;
+
+        if (asked !== "now") {
+            return pastView(usage.history, { isKept: isMeasuring.get(), now: Date.now(), period: asked, totalMemoryKb });
+        }
+
+        const { highCpu, lowMemory } = load.current();
+
+        return nowView(await usage.look(), {
+            agents: new Map((state.acp?.agentProcesses() ?? []).map((agent) => [agent.sessionId, agent])),
+            boot: Date.now() - uptime() * 1000,
+            cores: programs?.cores ?? 1,
+            platform: process.platform,
+            short: [...(highCpu ? (["cpu"] as const) : []), ...(lowMemory ? (["memory"] as const) : [])],
+            totalMemoryKb,
+        });
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {
@@ -2372,6 +2431,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.loadWarnings, () => load.current());
 
+    local(LOCAL_CHANNEL.usageMeasuringGet, () => isMeasuring.get());
+    local(LOCAL_CHANNEL.usageMeasuringSet, (isOn) => {
+        if (typeof isOn !== "boolean") {
+            throw new TypeError("device: the switch for measuring must be on or off");
+        }
+
+        isMeasuring.set(isOn);
+        usage.setOn(isOn);
+    });
+
     local(LOCAL_CHANNEL.settingsGet, () => settingsView());
 
     /**
@@ -2488,6 +2557,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 unpaired = unpair === true;
 
+                if (unpaired) {
+                    usage.forget();
+                }
+
                 // The core knows of no pairing that ended, so nothing is owed.
                 if (unpaired && !endAgentsOfOldPairing()) {
                     takeBackPanel();
@@ -2557,6 +2630,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 if (unpair === true) {
                     options.quotas?.clear();
                     unpairing = false;
+                }
+
+                // Again: the sessions of that pairing have ended only now.
+                if (unpaired) {
+                    usage.forget();
                 }
             }
 
@@ -3174,8 +3252,8 @@ export interface DeviceIpcOptions {
     onStartCleanup?: (cleaned: Promise<void>) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
-    /** Tells when the computer wakes from sleep (Electron's `powerMonitor`): the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */
-    power?: { on: (event: "resume", listener: () => void) => unknown };
+    /** Electron's `powerMonitor`. When the computer wakes from sleep the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */
+    power?: Pick<PowerMonitor, "isOnBatteryPower" | "on">;
     /** Keeps what the agents say is used of their plans (`acp/quota.ts`). Absent in tests that do not cover it. */
     quotas?: AgentQuotas;
     /** The simulator window, opened from the device window. Absent in tests that do not cover it. */

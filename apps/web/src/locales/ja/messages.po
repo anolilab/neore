@@ -64,6 +64,10 @@ msgstr "「{0}」は完全に削除されます。"
 msgid "\"{0}\" will start once its dependencies are done"
 msgstr "「{0}」は依存タスクの完了後に開始されます"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "“{cause}” used the most."
+msgstr "「{cause}」が最も多く使用しました。"
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" cannot be attached: this file type is not supported."
 msgstr "「{fileName}」は添付できません。このファイル形式はサポートされていません。"
@@ -111,6 +115,14 @@ msgstr "「{name}」のファイルパターンが {limit} 個を超えていま
 #: src/features/projects/components/project-rule-files.tsx
 msgid "\"{name}\" is longer than {limit} characters. Shorten it or split it into several files."
 msgstr "「{name}」は {limit} 文字を超えています。短くするか、複数のファイルに分けてください。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "“{name}” uses the most: {amount} of {total}."
+msgstr "「{name}」が最も多く使用しています: {total} 中 {amount}。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "“{name}” uses the most."
+msgstr "「{name}」が最も多く使用しています。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" and {moreCount} more rejected"
@@ -177,6 +189,10 @@ msgstr "（期待値）"
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 msgid "(filtered from {allRows})"
 msgstr "（{allRows} 件から絞り込み）"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "(left over)"
+msgstr "（残ったもの）"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(link not followed: this repository holds more links than one search follows)"
@@ -1140,6 +1156,14 @@ msgstr "{address}/group/name"
 msgid "{agent} has a question"
 msgstr "{agent}から質問があります"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "{agent}, idle"
+msgstr "{agent}、待機中"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "{agent}, working"
+msgstr "{agent}、作業中"
+
 #: src/features/chat/thread/own-turn-divider.tsx
 msgid "{agentLabel} continued on its own"
 msgstr "{agentLabel} が自動的に作業を続けました"
@@ -1418,6 +1442,10 @@ msgstr "{count, plural, other {参照画像 # / {maxReferenceImages} 枚を添�
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
 msgstr "{count, plural, other {実行中の#件のコマンドが停止します。}}"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "{count, plural, one {# slow time} other {# slow times}}"
+msgstr "{count, plural, other {遅くなった時間 # 回}}"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, other {# 件のステアリング: 返信は次のステップで読み取ります}}"
@@ -1489,6 +1517,18 @@ msgstr "{date}：{replies}、{cost}"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{date}: no replies"
 msgstr "{date}：返信なし"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to {end}"
+msgstr "{day} {start}～{end}"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to {endDay}, {end}"
+msgstr "{day} {start}～{endDay} {end}"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to now"
+msgstr "{day} {start}～現在"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "{days} days"
@@ -2300,6 +2340,10 @@ msgstr "{pool}（1 件ずつ）"
 msgid "{prefixed}, selected"
 msgstr "{prefixed}、選択中"
 
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "{program}, {count, plural, one {# time} other {# times}}"
+msgstr "{program}、{count, plural, other {# 個}}"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "{project}: {spendShare} of spend"
 msgstr "{project}: 支出の {spendShare}"
@@ -2451,6 +2495,10 @@ msgstr "{serverName}（{0}）は別のサイトである {trustHosts} でのサ�
 #: src/features/chat/thread/use-connector-sign-in.tsx
 msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
 msgstr "{serverName} には自分の OAuth クライアントが必要です。この一覧からサインインして設定してください。"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "{share}, slow"
+msgstr "{share}、低速"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
@@ -2826,6 +2874,7 @@ msgstr "1 日"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "1 hour"
 msgstr "1 時間"
 
@@ -3025,6 +3074,7 @@ msgstr "52 週レンジ"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "7 days"
 msgstr "7 日"
 
@@ -3171,6 +3221,10 @@ msgstr "チャットの返信が完了しました"
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "A chat that is no longer available"
 msgstr "利用できなくなったチャット"
+
+#: src/features/diagnostics/components/chat-name.tsx
+msgid "A chat that is no longer here"
+msgstr "もう存在しないチャット"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
@@ -6224,6 +6278,10 @@ msgstr "同じページにある App Secret"
 msgid "App Secret from your Meta app's App settings > Basic, used to verify X-Hub-Signature-256"
 msgstr "Meta アプリの「App settings > Basic」にある App Secret（X-Hub-Signature-256 の検証に使用）"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "App window, helpers and terminals"
+msgstr "アプリのウィンドウ、補助プログラム、ターミナル"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/account/account-settings.tsx
@@ -8152,6 +8210,10 @@ msgstr "ブラウザーエラー"
 msgid "browser extension"
 msgstr "ブラウザー拡張機能"
 
+#: src/features/diagnostics/lib/programs.ts
+msgid "Browser for tests"
+msgstr "テスト用ブラウザー"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Browser notes"
 msgstr "ブラウザーに関する注意"
@@ -9118,6 +9180,7 @@ msgstr "チャット"
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
@@ -9374,6 +9437,7 @@ msgstr "chatgpt"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Chats"
 msgstr "チャット"
@@ -10656,6 +10720,10 @@ msgstr "コマンド"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Command is required"
 msgstr "コマンドは必須です"
+
+#: src/features/diagnostics/lib/programs.ts
+msgid "Command line"
+msgstr "コマンドライン"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Command must be {SKILL_SLUG_MAX} characters or less"
@@ -12197,6 +12265,10 @@ msgstr "公開リンクをコピー"
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 msgid "Copy reasoning"
 msgstr "推論をコピー"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "Copy report"
+msgstr "レポートをコピー"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Copy selected"
@@ -15218,6 +15290,11 @@ msgstr "デバイスを削除しました"
 msgid "Devices"
 msgstr "デバイス"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Diagnostics"
+msgstr "診断"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Diagnostics copied"
 msgstr "診断情報をコピーしました"
@@ -15398,6 +15475,14 @@ msgstr "Discord ボットトークン"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Discord Public Key"
 msgstr "Discord 公開鍵"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Disk read"
+msgstr "ディスク読み取り"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Disk written"
+msgstr "ディスク書き込み"
 
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
 #: src/features/changelog/components/changelog-card.tsx
@@ -20327,6 +20412,10 @@ msgstr "フランス"
 msgid "Free"
 msgstr "無料"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Free {unused}"
+msgstr "空き {unused}"
+
 #: src/features/prompts/components/prompt-list.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Free accounts are limited to 3 prompts. Upgrade to Pro for unlimited prompts."
@@ -22065,6 +22154,8 @@ msgstr "ヒンディー語"
 msgid "Hindi (India)"
 msgstr "ヒンディー語（インド）"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 #: src/features/workflow/components/version-history.tsx
 msgid "History"
 msgstr "履歴"
@@ -25022,6 +25113,10 @@ msgstr "除外：ファイルパターンがシークレットのように見え
 msgid "left out: too large to send"
 msgstr "除外：大きすぎて送信できません"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Left over from ended chats"
+msgstr "終了したチャットの残り"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "左から右（LTR）"
@@ -25985,6 +26080,7 @@ msgstr "読み込んでいます..."
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
@@ -26077,6 +26173,7 @@ msgstr "ロック済み"
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -26929,7 +27026,13 @@ msgstr "自分"
 msgid "Measure more shards"
 msgstr "さらに多くのシャードを測定"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Measured once a minute while an agent runs. Kept on this computer for 7 days."
+msgstr "エージェントの実行中に 1 分ごとに計測します。このコンピューターに 7 日間保存されます。"
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
+#: src/features/diagnostics/components/copy-report.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 msgid "Measuring…"
 msgstr "測定しています…"
 
@@ -27201,10 +27304,22 @@ msgstr "使用されたメモリ (2)"
 #~ msgid "Memories used for this reply ({0})"
 #~ msgstr "この返信で使用したメモリ（{0}）"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "memory"
+msgstr "メモリ"
+
 #: src/features/marketing/data/tutorials.ts
 #: src/features/marketing/use-cases/use-case-data.ts
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
+msgid "Memory"
+msgstr "メモリ"
+
+#: src/features/diagnostics/components/process-details.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+#: src/features/diagnostics/components/usage-table.tsx
+msgctxt "computer"
 msgid "Memory"
 msgstr "メモリ"
 
@@ -27244,6 +27359,11 @@ msgstr "メモリのインポートが停止しました"
 msgid "Memory in Neore: the agent keeps useful facts about you across chats, you can review and edit them in settings, and it is off until you turn it on."
 msgstr "Neore のメモリ: エージェントは、チャットをまたいであなたに関する有用な事実を保持します。設定で確認・編集でき、オンにするまで無効です。"
 
+#: src/features/diagnostics/components/slow-text.ts
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Memory is almost full"
+msgstr "メモリがほぼいっぱいです"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Memory is off until you turn it on. Temporary chats and locked chats are never mined for memories."
 msgstr "オンにするまでメモリは無効です。一時チャットとロックされたチャットからメモリが抽出されることはありません。"
@@ -27263,6 +27383,15 @@ msgstr "エージェントがチャットをまたいで保持するメモリ"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Memory type"
 msgstr "メモリの種類"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "Memory was almost full for {duration}"
+msgstr "メモリが {duration} ほぼいっぱいでした"
+
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Memory: Neore and its agents {ours}, other apps {theirs}, free {unused}"
+msgstr "メモリ: Neore とエージェント {ours}、他のアプリ {theirs}、空き {unused}"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Memory. A new preference is saved as a memory, then a later question uses two saved memories, which are listed as memories used."
@@ -28479,6 +28608,7 @@ msgstr "名前"
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/project-update-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/organization-security/components/domains-card.tsx
@@ -28734,6 +28864,14 @@ msgstr "Neore エージェント"
 msgid "Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
 msgstr "Neore は文書、スライド、表、音楽も作れます。<0>すべてのツールを見る</0>"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore and its agents {ours}"
+msgstr "Neore とエージェント {ours}"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore and its agents use {used} of {total}."
+msgstr "Neore とエージェントは {total} 中 {used} を使用しています。"
+
 #: src/routes/(public)/developers/index.tsx
 msgid "Neore API for your own code"
 msgstr "自分のコードから使う Neore API"
@@ -28770,6 +28908,14 @@ msgstr "Neore Chat チュートリアル"
 msgid "Neore could not open it"
 msgstr "Neore で開けませんでした"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Neore could not read the history of this computer."
+msgstr "このコンピューターの履歴を読み取れませんでした。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Neore could not read what the programs on this computer use."
+msgstr "このコンピューターのプログラムの使用量を読み取れませんでした。"
+
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Neore forgets the token, and Develop no longer reads {removingAddress}. The token stays valid there until you revoke it on the server."
 msgstr "Neore はトークンを破棄し、Develop は {removingAddress} を読み込まなくなります。サーバー側で取り消すまで、トークンはそこで有効なままです。"
@@ -28794,6 +28940,10 @@ msgstr "Neore はトークンを破棄し、Develop は {removingAddress} を読
 #~ msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral), and more via OpenRouter. New providers are added regularly."
 #~ msgstr "Neore Gateway は OpenAI (GPT-4o、o1、o3、DALL-E)、Google (Gemini 2.5、Imagen、Veo)、Anthropic (Claude 4)、xAI (Grok 3)、Groq (LLaMA、Mixtral)、Mistral (Large、Codestral) に加え、OpenRouter 経由でさらに多くのプロバイダーに対応しています。新しいプロバイダーは定期的に追加されます。"
 
+#: src/features/diagnostics/lib/programs.ts
+msgid "Neore helper"
+msgstr "Neore の補助プログラム"
+
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Neore in your own code"
@@ -28810,6 +28960,11 @@ msgstr "Neore はこのデバイスにインストールされています。"
 #: src/features/marketing/landing-chat/made-by.tsx
 msgid "Neore is made by Anolilab in Regensburg, Germany. You can <0>read its source code</0> on GitHub."
 msgstr "Neore は、ドイツのレーゲンスブルクにある Anolilab が開発しています。<0>ソースコード</0>は GitHub で読めます。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Neore itself"
+msgstr "Neore 本体"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
@@ -29525,6 +29680,14 @@ msgstr "この Issue に取り組んだチャットはまだありません。"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "使えるチャットモデルがなくなります。リストにある ID のうち、許可されたプロバイダーのチャットモデルがひとつもないため、メンバーはチャットできません。"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "No chat used enough to be the cause."
+msgstr "原因となるほど使用したチャットはありません。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "No chat uses enough to be the cause."
+msgstr "原因となるほど使用しているチャットはありません。"
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #~ msgid "No chats found for"
 #~ msgstr "次に一致するチャットは見つかりませんでした："
@@ -29582,6 +29745,10 @@ msgstr "オンラインのコンピューターで承認済みのコーディン
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "No coding agent run yet."
 msgstr "コーディングエージェントの実行はまだありません。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "No coding agent runs on this computer now."
+msgstr "現在、このコンピューターで実行中のコーディングエージェントはありません。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "No columns found."
@@ -30271,6 +30438,10 @@ msgstr "スライドが見つかりません"
 msgid "No slides found in this presentation."
 msgstr "このプレゼンテーションにスライドが見つかりません。"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "No slow time"
+msgstr "遅くなった時間はありません"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "No sorting applied"
 msgstr "並べ替えは適用されていません"
@@ -30690,6 +30861,10 @@ msgstr "管理しない"
 msgid "not measured"
 msgstr "未測定"
 
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Not measured"
+msgstr "計測なし"
+
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "Not merged"
@@ -30865,6 +31040,10 @@ msgstr "この期間にはありません"
 msgid "Nothing is deleted. You can undo each of these in the sidebar."
 msgstr "何も削除されません。どの変更もサイドバーで元に戻せます。"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Nothing is kept on this computer"
+msgstr "このコンピューターには何も保存されていません"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "そのアドレスで待ち受けているサーバーがありません。Ollama または LM Studio のサーバーを起動し、ポートを確認して、URL が /v1 で終わっていることを確認してください。"
@@ -30884,6 +31063,10 @@ msgstr "対応待ちのものはありません。"
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "Nothing left to remember."
 msgstr "覚えていることはもうありません。"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Nothing measured in this time"
+msgstr "この期間の計測はありません"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
@@ -30984,6 +31167,7 @@ msgstr "拡散ベースの新しい言語モデルアーキテクチャ"
 msgid "now"
 msgstr "今"
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
 #: src/features/marketing/landing-chat/when-control.tsx
 msgid "Now"
 msgstr "今すぐ"
@@ -31805,6 +31989,7 @@ msgid "Open current URL"
 msgstr "現在の URL を開く"
 
 #: src/features/devices/components/open-device-settings.tsx
+#: src/features/diagnostics/components/usage-past.tsx
 msgid "Open device settings"
 msgstr "デバイス設定を開く"
 
@@ -32743,6 +32928,18 @@ msgstr "元のシステムプロンプト"
 msgid "Other"
 msgstr "その他"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Other apps {theirs}"
+msgstr "他のアプリ {theirs}"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Other apps use more than Neore."
+msgstr "他のアプリの方が Neore より多く使用しています。"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Other apps used more than Neore."
+msgstr "他のアプリの方が Neore より多く使用していました。"
+
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
 msgid "Other clients (JSON)"
 msgstr "その他のクライアント（JSON）"
@@ -33515,6 +33712,7 @@ msgstr "Mistral Small 24B に匹敵する性能"
 msgid "Performance Reviewer"
 msgstr "パフォーマンスレビュアー"
 
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -34679,6 +34877,10 @@ msgstr "AI でテキストファイルを処理して要点を抽出し、その
 msgid "Process each message independently with only the system prompt and current input. No chat history context."
 msgstr "各メッセージを、システムプロンプトと現在の入力のみで個別に処理します。チャット履歴のコンテキストは使いません。"
 
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Process ID"
+msgstr "プロセス ID"
+
 #: src/features/workflow/templates/index.ts
 msgid "Process text through an AI language model"
 msgstr "AI 言語モデルでテキストを処理"
@@ -34700,6 +34902,22 @@ msgstr "音声入力を処理しています"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Processing..."
 msgstr "処理しています..."
+
+#: src/features/diagnostics/components/process-details.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-past.tsx
+#: src/features/diagnostics/components/usage-table.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Processor"
+msgstr "プロセッサ"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Processor or memory in use, whichever was higher"
+msgstr "プロセッサまたはメモリの使用率（高い方）"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Processor or memory, whichever was higher"
+msgstr "プロセッサまたはメモリ（高い方）"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Produces a standard Role / Profile / Skills / Rules / Workflows scaffold."
@@ -34809,6 +35027,26 @@ msgstr "プロフィール"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Profile Information"
 msgstr "プロフィール情報"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Program"
+msgstr "プログラム"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "programs"
+msgstr "プログラム"
+
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Programs and what started them"
+msgstr "プログラムとその起動元"
+
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "Programs of {name}"
+msgstr "{name} のプログラム"
+
+#: src/features/diagnostics/components/usage-table.tsx
+msgid "Programs that have ended"
+msgstr "終了したプログラム"
 
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Progress"
@@ -35976,6 +36214,10 @@ msgstr "最近のチャット"
 msgid "Recent messages"
 msgstr "最近のメッセージ"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Recent problems"
+msgstr "最近の問題"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Recent Registrations"
 msgstr "最近の登録"
@@ -37016,6 +37258,10 @@ msgstr "返信中"
 #: src/features/chat/thread/composer-tray.tsx
 msgid "Replying. Open the message box"
 msgstr "返信中。メッセージ欄を開く"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "Report copied. It holds no chat titles and no paths."
+msgstr "レポートをコピーしました。チャットのタイトルやパスは含まれていません。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Repos, issues, PRs, and code search"
@@ -38066,6 +38312,7 @@ msgid "Run your workflow to see execution history here."
 msgstr "ワークフローを実行すると、ここに実行履歴が表示されます。"
 
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/evals/components/run-status.tsx
 #: src/features/home/components/home-page.tsx
@@ -39229,6 +39476,14 @@ msgstr "ダウンロードを見る"
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "See what fits in a day"
 msgstr "1 日にできることを見る"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "See what happened"
+msgstr "何が起きたかを見る"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "See what happened: {title}, {when}"
+msgstr "何が起きたかを見る: {title}、{when}"
 
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
@@ -41410,6 +41665,14 @@ msgstr "スロベニア語"
 msgid "Slovenian (Slovenia)"
 msgstr "スロベニア語（スロベニア）"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "slow"
+msgstr "遅い"
+
+#: src/features/diagnostics/components/past-chart.tsx
+msgid "Slow"
+msgstr "低速"
+
 #: src/lib/model-descriptions.ts
 msgid "Slow cinematic model with realistic textures"
 msgstr "リアルな質感を備えた低速のシネマティックモデル"
@@ -41745,6 +42008,7 @@ msgid "Sort asc"
 msgstr "昇順で並べ替え"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/prompts/components/prompt-list.tsx
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Sort by"
@@ -44065,6 +44329,10 @@ msgstr "フロンティアクラスの高度な推論を備えた Google の最�
 msgid "Teams who want Z.AI's latest GLM capabilities with improved reasoning"
 msgstr "推論が向上した Z.AI の最新 GLM 機能を活用したいチーム"
 
+#: src/features/diagnostics/components/process-details.tsx
+msgid "Technical details"
+msgstr "技術的な詳細"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "telegram"
 msgstr "telegram"
@@ -45269,6 +45537,10 @@ msgstr "チャットをフォークしました。"
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "チャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "The chat's agent has ended, and these still run"
+msgstr "チャットのエージェントは終了しましたが、これらはまだ実行中です"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "The chat's owner did not add your message to their reply, so it was not sent."
 msgstr "チャットの所有者があなたのメッセージを返信に追加しなかったため、送信されませんでした。"
@@ -45872,6 +46144,10 @@ msgstr "ガイドはこれらのファイルを配置しませんでした。見
 msgid "The hardest reasoning and long-running agent work, where Anthropic's most capable model pays off"
 msgstr "Anthropicの最高性能モデルが真価を発揮する、最も難しい推論と長時間のエージェント作業"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "The heaviest programs were {list}."
+msgstr "最も負荷の高いプログラムは {list} でした。"
+
 #: src/features/marketing/data/models-data.ts
 msgid "The highest-quality AI video model available"
 msgstr "利用可能な最高品質の AI 動画モデル"
@@ -46277,6 +46553,10 @@ msgstr "この名前は使用できません"
 msgid "The name is reserved"
 msgstr "この名前は予約されています"
 
+#: src/features/diagnostics/components/read-error.tsx
+msgid "The names of the chats could not be loaded."
+msgstr "チャットの名前を読み込めませんでした。"
+
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "The Neore app on that computer is out of date. Update it, then try again."
 msgstr "そのコンピュータの Neore アプリが古くなっています。更新してから、もう一度お試しください。"
@@ -46464,9 +46744,18 @@ msgstr ""
 msgid "The previous secret is still accepted until {0}."
 msgstr "以前のシークレットは {0} まで引き続き受け付けられます。"
 
+#: src/features/diagnostics/components/slow-text.ts
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "The processor is busy"
+msgstr "プロセッサが高負荷です"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
 msgstr "このコンピューターのプロセッサは、しばらく高負荷の状態が続いています。エージェントの実行が遅くなることがあります。"
+
+#: src/features/diagnostics/components/slow-text.ts
+msgid "The processor was busy for {duration}"
+msgstr "プロセッサが {duration} 高負荷でした"
 
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The project no longer takes this suggestion."
@@ -46622,6 +46911,10 @@ msgstr "返信はまだ実行中です。完了してからもう一度お試し
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "返信は停止しましたが、停止がコンピューターに届かなかったため、エージェントはまだ動いている可能性があります。停止したら「次を送信」を押してください。"
+
+#: src/features/diagnostics/components/copy-report.tsx
+msgid "The report could not be copied"
+msgstr "レポートをコピーできませんでした"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository could not be read."
@@ -47995,6 +48288,10 @@ msgstr "このコンピューターは、スキルとルールファイルをエ
 msgid "This computer has no settings file for the agents you picked."
 msgstr "このコンピュータには、選んだエージェントの設定ファイルがありません。"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This computer has room to spare"
+msgstr "このコンピューターには余裕があります"
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "This computer is busy. Try again in a moment."
 msgstr "このコンピューターはビジー状態です。しばらくしてからもう一度お試しください。"
@@ -48056,6 +48353,10 @@ msgstr "このコンピューターは一部のプロジェクトでのみ使用
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer may only work on other projects, so its agent is told nothing here."
 msgstr "このコンピューターは他のプロジェクトでのみ作業できるため、ここではエージェントに何も伝えません。"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "This computer measures once a minute while a coding agent runs."
+msgstr "このコンピューターは、コーディングエージェントの実行中に 1 分ごとに計測します。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -49270,6 +49571,7 @@ msgstr "今日"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
+#: src/features/diagnostics/components/usage-past.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/usage/components/limits-window.tsx
 msgid "Today"
@@ -50007,6 +50309,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
+#: src/features/diagnostics/components/read-error.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/organization-security/components/audit-log-list.tsx
@@ -50156,6 +50459,10 @@ msgstr "先に確認するにはボットのコンピューターをオフにし
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
 msgstr "オンにする"
+
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "Turn on “Keep 7 days of what the coding agents use” in the device settings to see later when this computer was slow, and why."
+msgstr "デバイス設定で「Keep 7 days of what the coding agents use」をオンにすると、このコンピューターがいつ、なぜ遅くなったかを後で確認できます。"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Turn on memory"
@@ -50814,6 +51121,7 @@ msgstr "無題"
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/chat-name.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
@@ -51372,6 +51680,7 @@ msgstr "認証アプリを使う"
 msgid "Use the latest text"
 msgstr "最新のテキストを使う"
 
+#: src/features/diagnostics/components/past-chart.tsx
 #: src/features/usage/components/usage-chart.tsx
 msgid "Use the left and right arrow keys to move through the columns."
 msgstr "左右の矢印キーで棒を移動できます。"
@@ -52987,6 +53296,10 @@ msgstr "ユーザーがアプリから送信した内容（新しい順）"
 msgid "What was decided"
 msgstr "決定した内容"
 
+#: src/features/diagnostics/components/usage-past.tsx
+msgid "What was running"
+msgstr "実行されていたもの"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "what we store"
 msgstr "保存する内容"
@@ -53228,6 +53541,10 @@ msgstr "ブラウザーがまだ開いているか確認できませんでした
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "この確認がまだ開いているかを確かめられませんでした。"
+
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+msgid "Which chat slows this computer down, and when it was slow"
+msgstr "どのチャットがこのコンピューターを遅くしているか、いつ遅かったか"
 
 #: src/features/chat/thread/reply-file-link.tsx
 msgid "Which file?"

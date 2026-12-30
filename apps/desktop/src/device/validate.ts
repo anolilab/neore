@@ -13,6 +13,8 @@ import { QUESTION_LIMITS } from "../acp/question";
 import { isWorktreeId } from "../acp/worktree";
 import type { ResumeRequest } from "./checkpoint-resume";
 import type { HostSpec } from "./types";
+import type { Period } from "./usage/view";
+import { PERIODS } from "./usage/view";
 
 /** Matches the backend's per-call input cap with room for the envelope. */
 const MAX_ENVELOPE_BYTES = 256 * 1024;
@@ -499,4 +501,15 @@ export const readHostFilesRequest = (value: unknown): HostFilesInput => {
         ...(rel !== undefined && { rel: rel === "" ? "" : text(rel, "files path", MAX_FILE_PATH_BYTES) }),
         ticket: { payload: text(ticket.payload, "files ticket", MAX_TICKET_BYTES), signature: text(ticket.signature, "files ticket", MAX_SIGNATURE_LENGTH) },
     };
+};
+
+/** What the Diagnostics page asks for: the figures of now, or a period of the past. */
+export const readUsageView = (value: unknown): Period | "now" => {
+    const view = value === "now" ? value : PERIODS.find((period) => period === value);
+
+    if (view === undefined) {
+        throw new Error("device: that view of the figures does not exist");
+    }
+
+    return view;
 };

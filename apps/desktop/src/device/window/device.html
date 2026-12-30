@@ -342,6 +342,17 @@
                     <p id="preview-direct-error" class="error" role="alert"></p>
                 </div>
 
+                <h2 id="usage-heading">What the coding agents use</h2>
+                <p id="usage-help" class="muted">
+                    On by default. While a coding agent runs, this computer notes once a minute how much processor time and memory each chat's programs use, for a coming
+                    page that shows why it was slow. It keeps 7 days of it, on this computer only: numbers and the names of the heaviest programs, never what they do. Turning this off, or unpairing, deletes it.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="usage-measuring" aria-describedby="usage-help" disabled />
+                    Keep 7 days of what the coding agents use
+                </label>
+                <p id="usage-measuring-error" class="error" role="alert"></p>
+
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">
                     Servers this computer speaks for. Add one from Settings → Devices in the Neore app. The server holds no secret of yours:

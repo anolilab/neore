@@ -119,6 +119,10 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
     ],
     // "Servers over SSH" is left out: its card shows only on a paired desktop, and the search cannot tell, so it would lead nowhere.
     "chat-devices": [{ keywords: [], label: msg`Device activity` }],
+    "chat-diagnostics": [
+        // The other tab of the page, "History", is no row of its own: its word leads to the page.
+        { keywords: [msg`slow`, msg`memory`, msg`programs`, msg`History`], label: msg`Processor` },
+    ],
     "chat-knowledge": [],
     "chat-mcp": [{ keywords: [msg`catalog`, msg`browse`, msg`install`, msg`connectors`, msg`integrations`], label: msg`MCP Registry` }],
     "chat-model-filters": [

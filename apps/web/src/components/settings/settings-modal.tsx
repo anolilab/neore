@@ -21,6 +21,7 @@ import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { hasNoAccount } from "@/features/auth/lib/account-state";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { useDiagnosticsShown } from "@/features/diagnostics/hooks/use-diagnostics-shown";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import { jumpToSettingsRow } from "@/features/settings/lib/settings-jump";
 import { scrollToAnchorWhenRendered } from "@/features/settings/lib/settings-link";
@@ -62,6 +63,7 @@ const ModelFilterSettings = lazy(() => import("@/features/settings/components/ch
 const BotsSettings = lazy(() => import("@/features/settings/components/chat/bots-settings"));
 const TriggerSettings = lazy(() => import("@/features/settings/components/chat/trigger-settings"));
 const DevicesSettings = lazy(() => import("@/features/devices/components/devices-settings"));
+const DiagnosticsSettings = lazy(() => import("@/features/diagnostics/components/diagnostics-settings"));
 const UsageSettings = lazy(() => import("@/features/settings/components/chat/usage-settings"));
 const ConnectorsPage = lazy(() => import("@/features/settings/connectors/connectors-page"));
 const MessengerPage = lazy(() => import("@/features/settings/connectors/messenger/messenger-page"));
@@ -104,6 +106,7 @@ const preloadTab: Record<string, () => Promise<unknown>> = {
     "chat-system-prompts": () => import("@/features/settings/components/chat/system-prompt-preset-settings"),
     "chat-bots": () => import("@/features/settings/components/chat/bots-settings"),
     "chat-devices": () => import("@/features/devices/components/devices-settings"),
+    "chat-diagnostics": () => import("@/features/diagnostics/components/diagnostics-settings"),
     "chat-model-filters": () => import("@/features/settings/components/chat/model-filter-settings"),
     "chat-triggers": () => import("@/features/settings/components/chat/trigger-settings"),
     "chat-usage": () => import("@/features/settings/components/chat/usage-settings"),
@@ -212,6 +215,7 @@ export const SettingsModal: FC = () => {
     const crpc = useCRPC();
     const { apiKey, organization } = useAuth();
     const { data: activeOrganization } = useAuthActiveOrganization();
+    const isDiagnosticsShown = useDiagnosticsShown();
     // A guest, or signed out (the chat is reachable signed out under invite-only), locks the account tabs. A session
     // read still pending or failed is unknown, not signed out, so it locks nothing.
     const session = useAuthSession();
@@ -294,10 +298,15 @@ export const SettingsModal: FC = () => {
 
     // The flags are built before the call: the Lingui macro reads `fn({ … }, t)` as a call to `t` itself and compiles the whole call away.
     const navigationGroups = useMemo(() => {
-        const flags = { activeOrganization: Boolean(activeOrganization), apiKey: Boolean(apiKey), organization: Boolean(organization) };
+        const flags = {
+            activeOrganization: Boolean(activeOrganization),
+            apiKey: Boolean(apiKey),
+            diagnostics: isDiagnosticsShown,
+            organization: Boolean(organization),
+        };
 
         return resolveSettingsNavigation(flags, t);
-    }, [t, apiKey, organization, activeOrganization]);
+    }, [t, apiKey, organization, activeOrganization, isDiagnosticsShown]);
     const settingsSearch = useSettingsSearch(navigationGroups);
     const { query: searchQuery, setQuery: setSearchQuery } = settingsSearch;
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -541,6 +550,10 @@ export const SettingsModal: FC = () => {
     const renderContent = (): ReactNode => {
         if (lockedTabs.has(currentTab)) {
             return <AnonymousUpgradeGate label={getTabTitle()} />;
+        }
+
+        if (currentTab === "chat-diagnostics") {
+            return <DiagnosticsSettings />;
         }
 
         switch (currentTab) {

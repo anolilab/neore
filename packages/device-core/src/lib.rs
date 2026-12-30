@@ -80,6 +80,7 @@ pub mod launch;
 #[cfg(feature = "keychain")]
 pub mod lifecycle;
 pub mod login_path;
+pub mod low_power;
 pub mod mcp;
 #[cfg(feature = "mcp-bridge")]
 pub mod mcp_bridge;
@@ -125,6 +126,7 @@ pub(crate) mod thread_hardening;
 #[cfg(all(unix, feature = "keychain"))]
 pub mod touch_id;
 pub mod unseen;
+pub mod usage;
 pub mod winconfine;
 pub mod winpath;
 #[cfg(windows)]
