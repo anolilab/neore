@@ -230,7 +230,7 @@ describe("what a menu of the editor does to the claim that the person typed the 
         Range.prototype.getBoundingClientRect = () => new DOMRect();
     });
 
-    const pick = async (act_: () => void) => {
+    const pick = async (choose: () => void) => {
         const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
         const { isComposerTyped } = await import("@/features/chat/core/utils/draft-origin");
         const ref = createRef<ComposerTiptapEditorRef>();
@@ -239,7 +239,7 @@ describe("what a menu of the editor does to the claim that the person typed the 
         render(<ComposerTiptapEditor onChange={useChatUIStore.getState().editComposerText} onSubmit={() => {}} ref={ref} value="" />);
         await typeInto(ref, "ask /x");
         expect(isComposerTyped()).toBe(true);
-        act(act_);
+        act(choose);
 
         return { isTyped: isComposerTyped(), text: useChatUIStore.getState().composerText };
     };

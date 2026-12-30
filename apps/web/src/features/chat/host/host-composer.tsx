@@ -548,7 +548,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const trimmed = cleanPromptText(text);
     // What a send carries: the quotes, then the typed text. The limit and the empty check are on this, not on the box alone.
     const composed = composeHostPrompt(quotes, trimmed);
-    const snapshot = (): Outgoing => {
+    const snapshot = () => {
         return { draft: text, prompt: composed, quotes: quotes.map((quote) => quote.id), typed: isAllTyped() };
     };
 
@@ -1143,8 +1143,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // Words an earlier add may have put into the turn, put back beside a draft, go out alone under their own id: the draft is another message.
         const held = heldWords();
         // What this press sends, taken before the wait: text typed while the request is out is not what was sent.
-        const outgoing = held === undefined ? snapshot() : { draft: held, prompt: held, typed: isAllTyped() };
-        const { draft: sentDraft = "", prompt: words, quotes: sentQuotes = [] }: Outgoing = outgoing;
+        const outgoing = held === undefined ? snapshot() : { draft: held, prompt: held, quotes: [], typed: isAllTyped() };
+        const { draft: sentDraft, prompt: words, quotes: sentQuotes } = outgoing;
 
         // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
         directSend.current = { draft: sentDraft, quotes: sentQuotes };
