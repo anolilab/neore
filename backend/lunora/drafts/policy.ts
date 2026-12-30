@@ -24,7 +24,7 @@ const MEMBERS_PAGE = 50;
 /** Drafts one call deletes: a row can hold about 400 KB, and a transaction reads at most 32 MiB. */
 export const DELETE_BATCH = 40;
 
-/** Whether unsent text may leave the device in this space, for this member. `kept`: the policy says no, or cannot be read. */
+/** Whether unsent text may leave the device in this space, for this member. */
 export const unsentTextPolicy = async (
     ctx: Pick<QueryCtx, "db">,
     userId: string,

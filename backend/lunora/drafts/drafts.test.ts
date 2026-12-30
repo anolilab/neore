@@ -420,16 +420,16 @@ describe("an organization", () => {
 
         const publish = async (unsentText: string): Promise<unknown> =>
             await as().mutation(setOrganizationPolicy as never, { document: JSON.stringify({ schemaVersion: 1, unsentText }) } as never);
-        const before = (): number => harness.scheduler.list().length;
+        const jobs = (): number => harness.scheduler.list().length;
 
         await publish("on");
 
-        const other = before();
+        const other = jobs();
 
         await publish("off");
 
         // The second save queues what the first did, and the removal.
-        expect(before()).toBe(other * 2 + 1);
+        expect(jobs()).toBe(other * 2 + 1);
     });
 
     it("cannot turn it on for a member, and a policy nobody can read keeps text here but deletes none", async () => {

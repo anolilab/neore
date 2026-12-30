@@ -8,6 +8,7 @@
  */
 import { secretSpans, secretTokenIds } from "@neore/ai/utils";
 import { cutText } from "@neore/ai/utils/cut-text";
+import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
@@ -48,7 +49,7 @@ const vSlot = v.string().min(1).max(MAX_LENGTH.id);
 /** Why nothing is kept: the person has it off, their organization does, or this sign-in may not ask. */
 const vOff = v.union(v.literal("organization"), v.literal("person"), v.literal("signIn"));
 
-type Off = "organization" | "person" | "signIn";
+type Off = Infer<typeof vOff>;
 type Caller = { user: SessionUser };
 
 /** Whether the caller may use it in `organizationId`'s space, and why not. */
