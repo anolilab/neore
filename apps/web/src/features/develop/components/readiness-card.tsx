@@ -195,18 +195,26 @@ const ReadinessCard = ({
         const open = unresolved?.count ?? 0;
 
         return [
-            changesRequested > 0 ? plural(changesRequested, { one: "# reviewer asks for changes.", other: "# reviewers ask for changes." }) : "",
-            approvals > 0 ? plural(approvals, { one: "# approval.", other: "# approvals." }) : "",
-            earlierApprovals > 0 ? plural(earlierApprovals, { one: "# approval on an earlier commit.", other: "# approvals on an earlier commit." }) : "",
+            changesRequested > 0
+                ? t({ message: plural(changesRequested, { one: "# reviewer asks for changes.", other: "# reviewers ask for changes." }) })
+                : "",
+            approvals > 0 ? t({ message: plural(approvals, { one: "# approval.", other: "# approvals." }) }) : "",
+            earlierApprovals > 0
+                ? t({ message: plural(earlierApprovals, { one: "# approval on an earlier commit.", other: "# approvals on an earlier commit." }) })
+                : "",
             undatedApprovals > 0
-                ? plural(undatedApprovals, {
-                      one: "# approval, but for which commit is not known.",
-                      other: "# approvals, but for which commit is not known.",
+                ? t({
+                      message: plural(undatedApprovals, {
+                          one: "# approval, but for which commit is not known.",
+                          other: "# approvals, but for which commit is not known.",
+                      }),
                   })
                 : "",
             changesRequested === 0 && approvals === 0 && earlierApprovals === 0 && undatedApprovals === 0 && complete ? t`No one has approved this yet.` : "",
-            open > 0 && unresolved?.complete === true ? plural(open, { one: "# unresolved thread.", other: "# unresolved threads." }) : "",
-            open > 0 && unresolved?.complete === false ? plural(open, { one: "At least # unresolved thread.", other: "At least # unresolved threads." }) : "",
+            open > 0 && unresolved?.complete === true ? t({ message: plural(open, { one: "# unresolved thread.", other: "# unresolved threads." }) }) : "",
+            open > 0 && unresolved?.complete === false
+                ? t({ message: plural(open, { one: "At least # unresolved thread.", other: "At least # unresolved threads." }) })
+                : "",
             unresolved === undefined ? t`Could not read the review threads.` : "",
             open === 0 && unresolved?.complete === false ? t`Only the first review threads were read.` : "",
             complete ? "" : t`Earlier reviews could not all be read.`,

@@ -576,7 +576,7 @@ const ProjectRuleFiles: FC<{
             const shown = paths.toSorted((left, right) => left.localeCompare(right)).slice(0, NAMED_LEFT_OUT);
 
             return new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(
-                more > 0 ? [...shown, plural(more, { one: "# more", other: "# more" })] : shown,
+                more > 0 ? [...shown, t({ message: plural(more, { one: "# more", other: "# more" }) })] : shown,
             );
         };
         const skippedCount = skipped.length;

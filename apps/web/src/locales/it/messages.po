@@ -9275,9 +9275,9 @@ msgstr "chat"
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
 #: src/features/chat/split/chat-split-view.tsx
+#: src/features/chat/split/evicted-tab-toast.tsx
 #: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
-#: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/diagnostics/components/chat-name.tsx
@@ -10462,7 +10462,7 @@ msgstr "Chiusa come completata"
 msgid "Closed as not planned"
 msgstr "Chiusa come non pianificata"
 
-#: src/features/chat/split/split-layout-store.ts
+#: src/features/chat/split/evicted-tab-toast.tsx
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "La scheda «{title}» è stata chiusa per fare spazio."
 
@@ -37461,7 +37461,7 @@ msgstr "Rinominato"
 msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as far as you need to."
 msgstr "Rinomine, lockfile, snapshot e file generati. Da leggere per ultimi, e solo quanto serve."
 
-#: src/features/chat/split/split-layout-store.ts
+#: src/features/chat/split/evicted-tab-toast.tsx
 #: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx

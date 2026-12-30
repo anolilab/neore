@@ -9275,9 +9275,9 @@ msgstr "聊天"
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
 #: src/features/chat/split/chat-split-view.tsx
+#: src/features/chat/split/evicted-tab-toast.tsx
 #: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
-#: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/diagnostics/components/chat-name.tsx
@@ -10462,7 +10462,7 @@ msgstr "因已完成而关闭"
 msgid "Closed as not planned"
 msgstr "因不在计划内而关闭"
 
-#: src/features/chat/split/split-layout-store.ts
+#: src/features/chat/split/evicted-tab-toast.tsx
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "已关闭标签页“{title}”以腾出空间。"
 
@@ -37461,7 +37461,7 @@ msgstr "已重命名"
 msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as far as you need to."
 msgstr "重命名、锁文件、快照和生成的文件。最后阅读，且只需读到你需要的程度。"
 
-#: src/features/chat/split/split-layout-store.ts
+#: src/features/chat/split/evicted-tab-toast.tsx
 #: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx

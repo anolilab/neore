@@ -1,4 +1,3 @@
-import { i18n } from "@lingui/core";
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -50,13 +49,6 @@ const STATUS: OpenStatus = {
 /** What blocks a pull request linked to a chat: here a failing check, a review, and comments nobody has resolved. */
 const meta = {
     args: { address: { number: 482, repository: "git.example.com/acme/storefront" }, threadId: "thread-1" },
-    beforeEach: async () => {
-        // The prompt is worded through the global Lingui instance, which the story's providers leave alone.
-        const locale = "en";
-        const { messages } = (await import(`../../../locales/${locale}/messages.po`)) as { messages: Record<string, string> };
-
-        i18n.loadAndActivate({ locale, messages });
-    },
     component: PullRequestFixes,
     parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), lunora(api.source_control.pr_status.getPullRequestStatus, STATUS)) } } },
     title: "Develop/Pull request problems",

@@ -4,21 +4,9 @@
  * The words of an error as a person gets them: the module built as for production, with the Lingui macros lowered and the
  * real catalogues. The other tests replace the macros, so they cannot see a message that is empty once compiled.
  */
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-
-import { lingui } from "@lingui/vite-plugin";
-import babel from "@rolldown/plugin-babel";
-import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const SOURCE = join(import.meta.dirname, "../../..");
-const APP = join(SOURCE, "..");
-const OUTPUT = join(APP, "node_modules/.cache/compiled-error-messages");
-const ENTRY = "\0compiled-error-messages.tsx";
-
-const LINGUI_MACRO_RE = /@lingui\/(?:core|react)\/macro/u;
+import { buildCompiled } from "@/lib/intl/compiled-test-kit";
 
 const PROBE = `
     import { setupI18n } from "@lingui/core";
@@ -27,8 +15,8 @@ const PROBE = `
     import { createElement } from "react";
     import { renderToStaticMarkup } from "react-dom/server";
     import { getLocalizedError } from "@/features/auth/lib/utilities";
-    import { messages as de } from "${SOURCE}/locales/de/messages.po";
-    import { messages as en } from "${SOURCE}/locales/en/messages.po";
+    import { messages as de } from "@/locales/de/messages.po";
+    import { messages as en } from "@/locales/en/messages.po";
 
     const Message = ({ error }) => {
         const { t } = useLingui();
@@ -42,43 +30,16 @@ const PROBE = `
 
 type Say = (error: unknown, locale?: "de" | "en") => string;
 
-const built = {} as { say: Say };
+const built = {} as { remove: () => Promise<void>; say: Say };
 
 beforeAll(async () => {
-    await build({
-        build: {
-            emptyOutDir: true,
-            minify: false,
-            outDir: OUTPUT,
-            rolldownOptions: { input: ENTRY, output: { entryFileNames: "say.mjs" }, preserveEntrySignatures: "strict" },
-            ssr: true,
-        },
-        configFile: false,
-        logLevel: "error",
-        mode: "production",
-        plugins: [
-            { load: (id) => (id === ENTRY ? PROBE : undefined), name: "probe", resolveId: (id) => (id === ENTRY ? id : undefined) },
-            lingui({ failOnCompileError: true }),
-            babel({
-                presets: [
-                    {
-                        preset: () => {
-                            return { plugins: ["@lingui/babel-plugin-lingui-macro"] };
-                        },
-                        rolldown: { filter: { code: LINGUI_MACRO_RE } },
-                    },
-                ],
-            }),
-        ],
-        resolve: { alias: { "@": SOURCE } },
-        root: APP,
-    });
+    const { module, remove } = await buildCompiled<{ say: Say }>("compiled-error-messages", PROBE);
 
-    Object.assign(built, await import(pathToFileURL(join(OUTPUT, "say.mjs")).href));
+    Object.assign(built, { remove, say: module.say });
 });
 
 afterAll(async () => {
-    await rm(OUTPUT, { force: true, recursive: true });
+    await built.remove();
 });
 
 const GENERAL = "Something went wrong. Try again.";

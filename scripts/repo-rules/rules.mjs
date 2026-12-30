@@ -17,6 +17,7 @@ import {
     realDelayInTest,
 } from "./general-rules.mjs";
 import { unpinnedBaseImage, unpinnedPipInstall } from "./image-rules.mjs";
+import { globalLinguiInstance } from "./lingui-rules.mjs";
 import { testTimeoutOverride, unrestoredStub } from "./test-rules.mjs";
 import { sliceSplitsPair } from "./text-rules.mjs";
 import {
@@ -48,6 +49,7 @@ export default [
     fetchWithoutDeadline((path) => isSource(path) && !/\.tsx$|(?:^|\/)(?:client|components|e2e|features|pages|routes|scripts|tools)\//u.test(path)),
     fireEventForInput,
     formValidatorReturnsResult,
+    globalLinguiInstance,
     hostMatchedAsText,
     leadingImportantModifier,
     liveRegionMountedWithItsMessage,

@@ -1,4 +1,3 @@
-import { i18n } from "@lingui/core";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
@@ -50,15 +49,6 @@ const handlers = (options: DevelopReviewOptions = {}, ...overrides: LunoraFixtur
  */
 const meta = {
     args: { levels: [], url: "/develop" },
-    // The checks and the file notes word their counts with the core `plural` macro, which reads the GLOBAL Lingui instance;
-    // the story providers activate their own. Until they also activate this one, the page activates it here.
-    beforeEach: async () => {
-        // The same per-locale catalog import as `loadStoryLocale` (`storybook/providers.tsx`).
-        const locale = "en";
-        const { messages } = (await import(`../../locales/${locale}/messages.po`)) as { messages: Record<string, string> };
-
-        i18n.loadAndActivate({ locale, messages });
-    },
     component: StoryPage,
     parameters: { layout: "fullscreen", msw: { handlers: handlers() } },
     title: "Pages/Develop tabs",
