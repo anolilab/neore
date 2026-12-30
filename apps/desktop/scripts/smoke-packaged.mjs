@@ -119,7 +119,7 @@ try {
     console.error(`smoke-packaged: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
 } finally {
-    if (app.exitCode === null) {
+    if (app.exitCode === null && app.signalCode === null) {
         const ended = new Promise((resolve) => {
             app.once("exit", resolve);
         });
