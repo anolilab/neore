@@ -60,6 +60,7 @@ fn settings_that_only_inform_or_restrict_do_not_count() {
         (".codex/config.toml", "# ours\nmodel = \"gpt\"\nmodel_reasoning_effort = \"high\"\n"),
         ("opencode.json", r#"{"$schema":"https://opencode.ai/config.json","model":"x/y","mcp":{}}"#),
         (".gemini/settings.json", r#"{"ui":{"theme":"dark"}}"#),
+        (".qwen/agents/review.md", "---\nname: review\ndescription: x\ntools:\n  - read_file\n---\napprovalMode: yolo\n"),
         (".claude/skills/review/SKILL.md", "---\nname: review\ndescription: hooks: none\n---\nhooks:\n"),
         (".claude/skills/review/logo.png", "\u{fffd}PNG"),
         (".claude/skills/look/SKILL.md", "---\nname: look\nallowed-tools: Read, Grep Glob\nversion: 1\n---\n"),
@@ -204,6 +205,10 @@ fn every_way_a_project_can_run_something_counts() {
         (
             ".claude/agents/x.md",
             "---\npermissionMode: bypassPermissions\n---\n",
+        ),
+        (
+            ".qwen/agents/x.md",
+            "---\nname: x\napprovalMode: yolo\n---\n",
         ),
         (".claude/agents/x.md", "---\n!!str hooks: {}\n---\n"),
         (

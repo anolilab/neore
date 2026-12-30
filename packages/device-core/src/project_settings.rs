@@ -233,8 +233,10 @@ const TEXT_FOLDERS: &[&str] = &[
     ".claude/agents",
     ".claude/commands",
     ".claude/skills",
+    ".qwen/agents",
 ];
-const TEXT_KEYS: &[&str] = &["hooks", "mcpServers", "permissionMode"];
+/// `approvalMode` is Qwen Code's name for the mode of a sub-agent. Measured with 0.34.0: one with `yolo` runs shell commands and writes files, asking nobody.
+const TEXT_KEYS: &[&str] = &["approvalMode", "hooks", "mcpServers", "permissionMode"];
 /// Characters that end a line, or are nothing at all, for one reader of a text and not for another.
 const HIDDEN_BREAKS: [char; 5] = ['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}'];
 /// Tools that only look at things. A skill or a rule that allows no others in advance does not count: they are common, and run nothing.
