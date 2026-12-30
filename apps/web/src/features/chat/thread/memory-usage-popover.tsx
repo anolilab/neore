@@ -33,7 +33,15 @@ const MemoryUsagePopover: FC<MemoryUsagePopoverProps> = ({ anchor, onOpenChange,
     });
 
     return (
-        <Popover onOpenChange={onOpenChange} open={open}>
+        <Popover
+            onOpenChangeWithDetails={(next, { event }) => {
+                // A press on the entry's own button (`message-entry.tsx`) is that button's to answer, or it would close here and open again there.
+                if (!(event.target instanceof Element && event.target.closest('[data-entry="memories"]'))) {
+                    onOpenChange(next);
+                }
+            }}
+            open={open}
+        >
             <PopoverContent align="start" anchor={anchor} className="w-80">
                 <PopoverHeader>
                     <PopoverTitle>{t`Memories used`}</PopoverTitle>

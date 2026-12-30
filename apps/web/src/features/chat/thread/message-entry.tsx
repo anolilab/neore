@@ -122,7 +122,7 @@ export const MessageEntry: FC<{ icon?: Icon; id: EntryId; label?: string; onClic
 
     if (place === "bar") {
         return (
-            <MessageAction onClick={onClick} tooltip={name}>
+            <MessageAction data-entry={id} onClick={onClick} tooltip={name}>
                 <EntryIcon aria-hidden="true" className="size-4" />
             </MessageAction>
         );

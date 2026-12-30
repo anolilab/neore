@@ -9,8 +9,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { UIMessage } from "@/lib/agent";
+import { showError } from "@/lib/toast";
 
 const TOKEN = "d".repeat(64);
 
@@ -19,6 +21,7 @@ const harness = vi.hoisted(() => {
         client: undefined as unknown as { invalidateQueries: (filter: { queryKey: unknown[] }) => Promise<void> },
         reads: {} as Record<string, unknown>,
         state: "ready" as "ready" | "restored",
+        createPin: vi.fn(async (): Promise<unknown> => null),
     };
 });
 
@@ -80,6 +83,10 @@ vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
     };
 });
 
+vi.mock("@/lib/toast", () => {
+    return { showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() };
+});
+
 // Entries with tests of their own, or nothing to open.
 for (const path of [
     "@/features/chat/forward/select-messages-item",
@@ -106,7 +113,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
     };
 
     const crpc = {
-        chat: { pins: { functions: { createPin: mutation(async () => null) } } },
+        chat: { pins: { functions: { createPin: mutation(harness.createPin) } } },
         acp: {
             checkpoints: {
                 acknowledgeRestorePlan: mutation(async () => null),
@@ -308,5 +315,32 @@ describe("MessageMoreMenu", () => {
         await user.click(within(dialog).getByRole("checkbox", { name: "Fork conversation" }));
 
         expect(within(dialog).getByRole("checkbox", { name: "Translate" }).getAttribute("aria-disabled")).not.toBe("true");
+    });
+
+    it("shows the pins, or what went wrong, once a pin from the menu has answered, with the menu long gone", async () => {
+        const user = userEvent.setup();
+        let answer: (value: unknown) => void = () => {};
+
+        harness.createPin.mockImplementationOnce(
+            async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
+                await new Promise((resolve) => {
+                    answer = resolve;
+                }),
+        );
+        useChatUIStore.getState().setActiveRightSidebarTab("summary");
+        renderMenu("assistant");
+        await openMenu(user);
+        await user.click(screen.getByRole("menuitem", { name: "Pin message" }));
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        answer(null);
+
+        await waitFor(() => expect(useChatUIStore.getState().activeRightSidebarTab).toBe("pins"));
+
+        harness.createPin.mockRejectedValueOnce(new Error("no more pins"));
+        await openMenu(user);
+        await user.click(screen.getByRole("menuitem", { name: "Pin message" }));
+
+        await waitFor(() => expect(showError).toHaveBeenCalledOnce());
     });
 });

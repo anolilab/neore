@@ -78,7 +78,15 @@ const PinEntry: FC<Pick<EntryProps, "message" | "messageText">> = ({ message, me
     const crpc = useCRPC();
     const { threadId } = useChatThreadIdentity();
     const isTextChat = useIsTextChat();
-    const { mutate: createPin } = useMutation(crpc.chat.pins.functions.createPin.mutationOptions());
+    // The callbacks are the mutation's own, not `mutate`'s: those do not run once this entry has gone with the menu.
+    const { mutate: createPin } = useMutation({
+        ...crpc.chat.pins.functions.createPin.mutationOptions(),
+        onError: (error) => showError(error as Error),
+        onSuccess: () => {
+            trackEvent("message_pinned", { has_note: false, kind: "message" });
+            useChatUIStore.getState().setActiveRightSidebarTab("pins");
+        },
+    });
 
     // A pin keeps its text on the server, where nothing marks it as lines of a file: such a prompt is not offered for pinning.
     if (!isTextChat || (message.role === "user" && carriesFileQuote(messageText))) {
@@ -90,18 +98,9 @@ const PinEntry: FC<Pick<EntryProps, "message" | "messageText">> = ({ message, me
             return;
         }
 
-        createPin(
-            // `threadId` comes from the chat context, which is seeded from the
-            // `/chat/$threadId` route param, so it is a plain string naming a real thread.
-            { messageId: message.id, messageRole: message.role, selectedText: messageText || undefined, threadId: threadId as Id<"threads"> },
-            {
-                onError: (error) => showError(error as Error),
-                onSuccess: () => {
-                    trackEvent("message_pinned", { has_note: false, kind: "message" });
-                    useChatUIStore.getState().setActiveRightSidebarTab("pins");
-                },
-            },
-        );
+        // `threadId` comes from the chat context, which is seeded from the
+        // `/chat/$threadId` route param, so it is a plain string naming a real thread.
+        createPin({ messageId: message.id, messageRole: message.role, selectedText: messageText || undefined, threadId: threadId as Id<"threads"> });
     };
 
     return <MessageEntry id="pin" onClick={handlePin} />;
@@ -182,7 +181,8 @@ const MessageMoreMenu: FC<MessageMenuProps> = ({ message, messageIndex, onCopyPl
 
     const openSurface = (next: Surface) => {
         setSurface(next);
-        setIsOpen(true);
+        // The button of what is open closes it: only the memories leave their button within reach.
+        setIsOpen(!(isOpen && surface?.kind === next.kind));
     };
 
     const handleCreateBranch = async (branchTitle: string) => {
