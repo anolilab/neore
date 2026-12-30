@@ -4,7 +4,6 @@ use tinyasr::Word;
 
 use crate::Failure;
 use crate::cover::Span;
-use crate::languages::Language;
 use crate::recognize::Text;
 
 pub fn error(failure: Failure) -> String {
@@ -27,7 +26,11 @@ pub fn result(text: &Text) -> String {
         .filter_map(|piece| Some(((piece.first()?.start, piece.last()?.end), written(piece))))
         .collect();
     let texts: Vec<&str> = segments.iter().map(|(_, text)| text.as_str()).collect();
-    let whole = texts.join(if spaces(text.language) { " " } else { "" });
+    let whole = texts.join(if text.language.is_none_or(|language| language.spaces) {
+        " "
+    } else {
+        ""
+    });
     let segments: Vec<String> = segments
         .iter()
         .map(|((from, to), text)| {
@@ -50,10 +53,6 @@ pub fn result(text: &Text) -> String {
         text.repaired,
         missing.join(","),
     )
-}
-
-fn spaces(language: Option<&'static Language>) -> bool {
-    language.is_none_or(|language| language.spaces)
 }
 
 fn written(piece: &[Word]) -> String {
@@ -88,6 +87,7 @@ pub fn quoted(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::languages::Language;
 
     fn word(text: &str, start: f32, end: f32, join: bool) -> Word {
         Word {

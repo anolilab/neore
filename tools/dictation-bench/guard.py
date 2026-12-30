@@ -7,18 +7,18 @@ Usage: python3 -I guard.py <guard> <models folder> <folder of samples.py> [--amo
 """
 
 import argparse
+import array
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unicodedata
-import wave
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench import CHAR_LANGS, amounts_in, edit_distance, normalise  # noqa: E402
-from samples import with_gaps  # noqa: E402
+from samples import read, with_gaps, write  # noqa: E402
 
 PROCESSES = 5
 # So many words in a row, or characters of Japanese and Chinese, that are not in the text count as a lost stretch.
@@ -112,19 +112,6 @@ def with_paths(clips, folder):
     return [{**clip, "path": os.path.join(folder, clip["file"])} for clip in clips]
 
 
-def frames(path):
-    with wave.open(path, "rb") as clip:
-        return clip.readframes(clip.getnframes())
-
-
-def write(path, data):
-    with wave.open(path, "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(16_000)
-        out.writeframes(data)
-
-
 def joined(clips, folder, size=6):
     """Recordings of six clips of one language, 0.2 s apart: other voices at other levels follow each other."""
     out = []
@@ -133,7 +120,10 @@ def joined(clips, folder, size=6):
         for start in range(0, len(group), size):
             part = group[start : start + size]
             path = os.path.join(folder, f"joined-{language}-{start:02d}.wav")
-            write(path, b"".join(frames(clip["path"]) + bytes(6400) for clip in part))
+            samples = array.array("h")
+            for clip in part:
+                samples += read(clip["path"]) + array.array("h", bytes(6400))
+            write(path, samples)
             out.append({"file": os.path.basename(path), "path": path, "language": language, "text": " ".join(clip["text"] for clip in part)})
     return out
 
