@@ -102,7 +102,10 @@ fn add_rules(rules: &mut Vec<String>, list: &Value, root: &Path) -> Option<()> {
         let rule = rule.as_str()?;
         let rule = match rule.split_once("(/") {
             Some((tool, path)) if !path.starts_with('/') && is_for_paths(tool) => {
-                format!("{tool}(/{}/{path}", from_the_top(&text_of(root)?))
+                format!(
+                    "{tool}(/{}/{path}",
+                    from_the_top(&text_of(root)?, cfg!(windows))?
+                )
             }
             _ => rule.to_owned(),
         };
@@ -131,16 +134,22 @@ fn is_for_paths(tool: &str) -> bool {
     )
 }
 
-/// An absolute path as Claude Code's rules write one behind their first `/`: `/home/x`, and `/c/x` for `C:\x`.
-fn from_the_top(path: &str) -> String {
-    let path = path.replace('\\', "/");
+/// An absolute path as Claude Code's rules write one behind their first `/`: `/home/x`, and `/c/x` for `C:\x`. The path is read as a pattern there: with a bracket as it is the
+/// rule matches nothing, and with a `\` in front of the bracket it holds (measured with 2.1.358, as are the other signs a name can have). None for a path that cannot be
+/// written so that it surely holds: one with a `\` in a name, and one with a bracket on Windows, where the sign in front would be read as part of the path.
+fn from_the_top(path: &str, is_windows: bool) -> Option<String> {
+    if is_windows {
+        let path = path.replace('\\', "/");
 
-    match path.split_once(':') {
-        Some((drive, rest)) if drive.len() == 1 => {
-            format!("/{}{rest}", drive.to_ascii_lowercase())
-        }
-        _ => path,
+        return (!path.contains(['[', ']'])).then(|| match path.split_once(':') {
+            Some((drive, rest)) if drive.len() == 1 => {
+                format!("/{}{rest}", drive.to_ascii_lowercase())
+            }
+            _ => path,
+        });
     }
+
+    (!path.contains('\\')).then(|| path.replace('[', "\\[").replace(']', "\\]"))
 }
 
 fn text_of(folder: &Path) -> Option<String> {

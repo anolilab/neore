@@ -2291,7 +2291,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
     const content = () => mounted.container?.textContent ?? "";
     const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name || entry.getAttribute("aria-label") === name);
     const open = async (
-        over: { canReopen?: boolean; isOneOfSeveral?: true; lastEndReason?: string; loadsHistory?: true; modelNotTaken?: "gone"; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
+        over: { canReopen?: boolean; isOneOfSeveral?: true; lastEndReason?: string; loadsHistory?: true; modelNotTaken?: "gone"; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string; withoutProject?: true } = {},
     ) => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
@@ -2933,6 +2933,12 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
             expect(harness.live.some(({ name }) => name.endsWith("getRun"))).toBe(false);
         });
+    });
+
+    it("says of a chat that a program started what it goes without", async () => {
+        await open({ status: "idle", withoutProject: true });
+
+        expect(content()).toContain("so it does not use the project's own agent settings");
     });
 
     it("says it at the message box, and once, in a session that takes no message", async () => {

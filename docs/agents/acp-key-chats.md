@@ -131,10 +131,12 @@ message opens it. A fork of it, and a session after a `/clear`, is the person's 
 
 - What the person has in their home folder still holds, a server or a hook of theirs too.
 - **What such a chat goes without:** the project's skills, commands, sub-agents, servers, hooks and variables, and its instructions (`CLAUDE.md`, `.claude/rules`, and `AGENTS.md` in Codex).
-  The agent is told so in front of its first prompt, and to read the instruction files first (`WITHOUT_PROJECT_NOTE`). It is not in the chat.
+  The agent is told so in front of its first prompt, and to read the instruction files first (`WITHOUT_PROJECT_NOTE`), which is not in the chat. The person reads one line in the web, on the
+  phone and in the window: the computer says it as the session opens (`session_open`, `withoutProject`), since only it knows that the agent really went without them.
 - **What the project forbids is kept** for Claude Code: `deny` and `ask` of its settings go in as the caller's own (`project_settings/rules.rs`). Without them it reads a `.env` that the
-  project forbids, asking nobody (measured). A path that begins with one `/` is written out: it is meant from the folder of the settings, and from another one here (measured). In a file
-  that cannot be read, what is forbidden is not known: the chat is then started with the project's settings and held to them. Of Codex, the `forbidden` rules of the project are lost, and the person is asked instead.
+  project forbids, asking nobody (measured). A path that begins with one `/` is written out: it is meant from the folder of the settings, and from another one here (measured). The folder in it is read
+  as a pattern: `[` and `]` in its name are escaped. In a file that cannot be read, or a folder no rule can name (a backslash in it, a bracket on Windows), what is forbidden cannot be said: the chat is then started with the
+  project's settings and held to them. Of Codex, the `forbidden` rules of the project are lost, and the person is asked instead.
 - An agent this is not known of, or one that answers with another name or an older version than was measured, counts as started with the project's settings. The second is looked at before its session opens.
 - The question whether to trust a project at all stands before every start as before.
 

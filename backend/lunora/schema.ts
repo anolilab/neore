@@ -493,6 +493,8 @@ export const schema = defineSchema({
         threadId: v.id("threads"),
         updatedAt: v.number(),
         userId: v.string(),
+        // Its agent works without the project's own settings, as its computer said when it opened: the chat says so.
+        withoutProject: v.optional(v.literal(true)),
         // The thread's own git worktree on the computer, when the session was started to run in one. `worktreeId` is eight hex digits of the thread's
         // id and is carried by every session of the thread (`acp/lib/worktree.ts`); `worktreeBranch` is the branch the computer reported (at most 100
         // characters, validated); `worktreeState` and `worktreeReason` (a fixed phrase, only while `failed`) say where it stands. Never a path, a commit

@@ -32,6 +32,7 @@
     "add-role-instructions-by-others-user-settings",
     "add-run-args-impersonated",
     "add-run-args-system-context",
+    "add-session-open-without-project",
     "add-simulator-tool-kind",
     "add-steer-text-length",
     "add-teammate-steer-fields",
@@ -6098,6 +6099,13 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "withoutProject": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "worktreeBranch": {
           "kind": "string",
@@ -24540,6 +24548,13 @@
                       "refined": true
                     }
                   }
+                },
+                "withoutProject": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
                 },
                 "worktree": {
                   "kind": "object",

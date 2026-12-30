@@ -237,6 +237,8 @@ export interface SessionSnapshot {
     saved?: boolean;
     status: SessionStatus;
     turns: TurnState[];
+    /** The agent works without the project's own settings (`without-project.ts`). */
+    withoutProject?: true;
 }
 
 /** A typed prompt that was refused after the window had cleared its text: the window shows it and puts the text back. */

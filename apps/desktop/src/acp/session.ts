@@ -349,8 +349,12 @@ export interface SessionOptions {
      * computer noted it: it is then put in the mode in which its agent asks. Absent for an agent on a server.
      */
     isOriginChat?: (nativeSessionId: string, opened: { from: string | undefined; isFork: boolean }) => boolean;
-    /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
-    lifecycle?: { ended: () => void; turnEnded: () => void; turnStarted: () => void };
+
+    /**
+     * Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. `isKeptOut`: it ended in its start, over a
+     * project that is not what the person accepted, and one of the same id may be started for them.
+     */
+    lifecycle?: { ended: (isKeptOut: boolean) => void; turnEnded: () => void; turnStarted: () => void };
     /** The person's own model server this agent is linked to (`inference/links.ts`): a turn waits for it, and is never sent anywhere else. */
     link?: SessionLink;
 
@@ -667,6 +671,9 @@ export class AgentSession {
     /** The turn whose prompt the agent answered, while what is left of it is done: a Stop has nothing to cancel in the agent, and no answer to wait for. */
     private answered: Turn | undefined;
 
+    /** The project kept the agent out before its session opened. */
+    private isKeptOut = false;
+
     /** The agent that answered took none of the project's own settings. */
     private isWithoutProject = false;
 
@@ -923,6 +930,7 @@ export class AgentSession {
             const hasDied = this.hasEnded();
             const message = this.startupFailure(error);
 
+            this.isKeptOut = error instanceof ProjectNotAcceptedError;
             this.end(message, "agent_ended");
             await this.stopping;
 
@@ -942,6 +950,7 @@ export class AgentSession {
                 ...(this.report !== undefined && { capabilities: this.report }),
                 ...(this.fork !== undefined && { fork: this.fork }),
                 ...(this.reattach !== undefined && { reattach: this.reattach }),
+                ...(this.isWithoutProject && { withoutProject: true as const }),
             };
 
             this.observe((observer) => observer.sessionOpened(this.id, opened, this.options.threadId));
@@ -1430,6 +1439,7 @@ export class AgentSession {
             queued: this.queue.map((entry) => entry.prompt),
             status: this.status,
             turns: this.turns.map((turn) => turn.toState()),
+            ...(this.isWithoutProject && { withoutProject: true }),
         };
     }
 
@@ -2147,11 +2157,7 @@ export class AgentSession {
             this.answered = turn;
             this.settleNotes(notes);
 
-            const turns = turnTokensOf(response);
-
-            if (turns !== undefined) {
-                void this.reportEstimate(turns);
-            }
+            this.countTaken(response);
 
             const reason = isRecord(response) ? response.stopReason : undefined;
 
@@ -2354,6 +2360,15 @@ export class AgentSession {
         });
 
         return await this.turnToAskIn();
+    }
+
+    /** Counts what the answered prompt took, when the agent says it. */
+    private countTaken(response: unknown): void {
+        const turns = turnTokensOf(response);
+
+        if (turns !== undefined) {
+            void this.reportEstimate(turns);
+        }
     }
 
     /**
@@ -2830,7 +2845,7 @@ export class AgentSession {
 
         this.current = undefined;
         this.options.lifecycle?.turnEnded();
-        this.options.lifecycle?.ended();
+        this.options.lifecycle?.ended(this.isKeptOut);
         this.observe((observer) => observer.sessionEnded(this.id, end));
         this.resumeHeld();
         this.options.onChange();

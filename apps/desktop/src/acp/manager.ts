@@ -652,15 +652,13 @@ export class AcpManager {
                         }),
                         ...(this.options.questions !== undefined && { questions: this.options.questions }),
                         lifecycle: {
-                            ended: () => {
+                            ended: (isKeptOut) => {
                                 runner?.stop();
                                 link?.close();
 
                                 // Once per session object, whatever ended it, a failed start included.
                                 if (remote !== undefined) {
-                                    this.options.openSessions?.closed(remote.sessionId);
-                                    // A normal end, a stop, a crash, a settings change and a sign-out all end here: the token is given back.
-                                    this.options.gateway?.release(remote.sessionId);
+                                    this.sessionOver(remote.sessionId, isKeptOut);
                                 }
                             },
                             turnEnded: () => runner?.turnEnded(),
@@ -1705,6 +1703,17 @@ export class AcpManager {
      */
     private planFor(agentKey: string, folder: string | null, ask: GatewayStart | undefined): Promise<SpawnPlan> | SpawnPlan {
         return ask === undefined ? this.options.plan(agentKey, folder) : ask.plan(this.options.plan, agentKey, folder);
+    }
+
+    /** What is given back once a session the backend started is over, whatever ended it. */
+    private sessionOver(sessionId: string, isKeptOut: boolean): void {
+        // The core keeps expecting one that the project kept out: it is started once more when a message the person typed waits for it (`requested-start.ts`).
+        if (!isKeptOut) {
+            this.options.openSessions?.closed(sessionId);
+        }
+
+        // A normal end, a stop, a crash, a settings change and a sign-out all end here: the token is given back.
+        this.options.gateway?.release(sessionId);
     }
 
     /** Whether the session goes without the project's own settings: one of a chat that nobody typed the start of, each time. A fork of one is the person's own chat. */

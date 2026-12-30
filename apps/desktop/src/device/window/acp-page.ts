@@ -1330,10 +1330,21 @@ const openerNodes = (turn: SessionSnapshot["turns"][number]): HTMLElement[] => {
     return [note, user];
 };
 
+const WITHOUT_PROJECT
+    = "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them.";
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
     const nodes: HTMLElement[] = [];
+
+    if (snapshot.withoutProject === true) {
+        const note = document.createElement("p");
+
+        note.className = "muted";
+        note.textContent = WITHOUT_PROJECT;
+        nodes.push(note);
+    }
 
     for (const turn of snapshot.turns) {
         nodes.push(...openerNodes(turn));

@@ -5831,6 +5831,10 @@ msgstr "Un agente trabaja la tarea por su cuenta y luego un verificador comprueb
 msgid "An AGENTS.md, CLAUDE.md or GEMINI.md file, or other Markdown files"
 msgstr "Un archivo AGENTS.md, CLAUDE.md o GEMINI.md, u otros archivos Markdown"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them."
+msgstr "Una clave de API u otro programa inició este chat, así que no usa los ajustes de agente propios del proyecto y pueden faltar habilidades del proyecto. Inicia tú un chat para usarlos."
+
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "An approval card asks to allow a tool. A pointer clicks Approve, the status changes to running, and the result appears."
 msgstr "Una tarjeta de aprobación pide permitir una herramienta. Un puntero hace clic en Aprobar, el estado cambia a en ejecución y aparece el resultado."

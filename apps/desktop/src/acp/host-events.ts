@@ -283,6 +283,8 @@ export interface HostSessionInfo {
     nativeSessionId?: string;
     /** For a session the backend started with a saved session id (harness switch S4): whether the agent loaded it, and why not. */
     reattach?: { loaded: boolean; reason?: "load_failed" | "load_unsupported" };
+    /** The agent works without the project's own settings (`without-project.ts`), and the chat says so. */
+    withoutProject?: true;
     /** The branch of the worktree this session works in (never a path), posted with `session_open` so the backend can show it. Absent when the session works in the approved folder itself. */
     worktreeBranch?: string;
     /** Set when the session works in a worktree of the folder: the folder's own path is then the worktree's, for what is read from the disk. Stays on this computer: `capSessionInfo` does not post it. */
@@ -421,6 +423,7 @@ export const capSessionInfo = (info: HostSessionInfo): HostSessionInfo => {
         ...(info.reattach !== undefined && {
             reattach: { loaded: info.reattach.loaded, ...(info.reattach.reason !== undefined && { reason: info.reattach.reason }) },
         }),
+        ...(info.withoutProject === true && { withoutProject: true }),
     };
 };
 

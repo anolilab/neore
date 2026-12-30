@@ -490,6 +490,9 @@ export class HostPoster implements SessionObserver {
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
         this.infos.set(sessionId, info);
         this.owed.opened(sessionId);
+        // One of the same id ended in its start, and a second start opened it: what waits for that end must not close this one (`requested-start.ts`).
+        this.closing.delete(sessionId);
+        this.endedSessions.delete(sessionId);
 
         const link = new SessionLink(sessionId, sessionOpenInfo(info), {
             bound: (id, thread) => this.bindThread(id, thread),

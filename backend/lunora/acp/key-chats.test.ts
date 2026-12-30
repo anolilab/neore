@@ -54,6 +54,7 @@ const { promptOriginOf } = await import("../chat/lib/attached-text");
 const { patchRow } = await import("../lib/patch");
 const { rerunIdOf, rerunPromptOf } = await import("./lib/stopped-turn");
 const { admitHostMcpRequest } = await import("./connected-servers");
+const { getHostSession } = await import("./functions");
 const { applyHostEvents } = await import("./ingest");
 const remote = await import("./remote");
 const { clearHostSessionHandler } = await import("./switch");
@@ -277,6 +278,40 @@ describe("a chat a key starts", () => {
 
         await report({ keyStarts: "cd".repeat(16) });
         await expect(start()).resolves.toMatchObject({ threadId: expect.any(String) });
+    });
+});
+
+describe("a chat that goes without the project's own settings", () => {
+    const opens = async (threadId: string, fields: Row = {}): Promise<Row> => {
+        const { hostSessionId } = await newestSession(threadId);
+
+        await internally(applyHostEvents, {
+            deviceId: state.deviceId,
+            events: [{ ...OFFERS[0], kind: "session_open", ...fields }],
+            sessionId: hostSessionId,
+        } as never);
+
+        return (await signedIn(state.harness, state.ownerId).query(getHostSession as never, { threadId } as never)) as Row;
+    };
+
+    it("says so once its computer did, until a clear, and any other says nothing", async () => {
+        const { threadId } = (await start()) as { threadId: string };
+
+        await expect(opens(threadId, { withoutProject: true })).resolves.toMatchObject({ withoutProject: true });
+        await settle();
+        await run(
+            async (ctx) =>
+                await clearHostSessionHandler({ ...ctx, log: { event: () => {} }, now: Date.now() } as never, {
+                    clientId: "c1",
+                    threadId: threadId as never,
+                    userId: state.ownerId,
+                }),
+        );
+        await expect(opens(threadId)).resolves.not.toHaveProperty("withoutProject");
+
+        const other = (await start()) as { threadId: string };
+
+        await expect(opens(other.threadId)).resolves.not.toHaveProperty("withoutProject");
     });
 });
 

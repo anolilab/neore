@@ -104,6 +104,8 @@ const vHostSessionDetail = v.object({
     signedOut: v.optional(v.union(v.literal("locked"), v.literal("sign_in"))),
     status: vAcpSessionStatus,
     threadId: v.string(),
+    // The agent works without the project's own settings and skills, because something nobody typed began the chat.
+    withoutProject: v.optional(v.literal(true)),
     // Present for a thread that runs in its own git worktree. `state` is unset until the computer reports; `reason` is one of the fixed phrases
     // of `lib/worktree.ts`, only while `failed`. Never a path, a commit or git's own words.
     worktree: v.optional(v.object({ branch: v.optional(v.string().max(100)), reason: v.optional(v.string().max(200)), state: v.optional(vWorktreeState) })),
@@ -237,6 +239,7 @@ export const getHostSession = authQuery
             ...(row.optionResult !== undefined && { optionResult: row.optionResult }),
             ...(row.startFailure === "project_untrusted" && row.status === "ended" && { projectUntrusted: true as const }),
             ...(thread && { signedOut: isThreadLocked(thread) ? ("locked" as const) : ("sign_in" as const) }),
+            ...(row.withoutProject === true && { withoutProject: true as const }),
         };
     });
 

@@ -1526,6 +1526,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     return (
         <div className={cn("not-prose relative flex w-full flex-col gap-2", className)}>
             <DiffCommentsDraft takesFocus threadId={threadId} />
+            {session?.withoutProject === true && (
+                <p className="text-muted-foreground text-sm">
+                    {t`An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them.`}
+                </p>
+            )}
             {starting && (
                 <div className="text-muted-foreground flex items-center gap-2 text-sm">
                     <p aria-live="polite" className="flex items-center gap-2" role="status">

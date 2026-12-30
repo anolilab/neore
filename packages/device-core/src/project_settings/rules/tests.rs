@@ -14,7 +14,7 @@ fn what_a_project_forbids_goes_with_the_agent_and_nothing_it_allows() {
         alone.deny,
         [
             "Read(./.env)".to_owned(),
-            format!("Read(/{}/.key)", from_the_top(&root)),
+            format!("Read(/{}/.key)", top(&root)),
             "Bash(/bin/x)".into(),
             "Read(//etc/x)".into()
         ]
@@ -50,8 +50,8 @@ fn every_folder_up_to_the_root_and_the_main_one_are_named_with_their_rules() {
         alone.deny,
         [
             "A".to_owned(),
-            format!("Read(/{}/x)", from_the_top(&text_of(&main).unwrap())),
-            format!("Read(/{}/x)", from_the_top(&text_of(&at).unwrap()))
+            format!("Read(/{}/x)", top(&text_of(&main).unwrap())),
+            format!("Read(/{}/x)", top(&text_of(&at).unwrap()))
         ]
     );
 
@@ -89,8 +89,81 @@ fn settings_that_cannot_be_read_leave_what_they_forbid_unknown() {
     }
 }
 
+/// Each name was measured: the rule for a file in such a folder holds.
+#[test]
+fn a_folder_with_signs_in_its_name_is_written_as_the_rules_read_it() {
+    for (name, written) in [
+        ("app [x]", "app \\[x\\]"),
+        ("[[...slug]]", "\\[\\[...slug\\]\\]"),
+        ("[!a-z]", "\\[!a-z\\]"),
+        ("(app)", "(app)"),
+        ("{a,b}", "{a,b}"),
+        ("a*b", "a*b"),
+        ("a?b", "a?b"),
+        ("#a", "#a"),
+        ("!a", "!a"),
+        (" a b ", " a b "),
+        ("$a+^", "$a+^"),
+    ] {
+        assert_eq!(
+            from_the_top(&format!("/work/{name}"), false),
+            Some(format!("/work/{written}")),
+            "{name}"
+        );
+    }
+
+    // A file of the project's own can be named by any pattern.
+    let dir = project(&[]);
+
+    put(
+        &dir,
+        "app [x]/.claude/settings.json",
+        r#"{"permissions":{"deny":["Read(/[a-z].env)"]}}"#,
+    );
+
+    let at = dir.join("app [x]");
+    let is_written = alone(&at, &[]).map(|alone| alone.deny);
+
+    assert_eq!(
+        is_written,
+        (!cfg!(windows)).then(|| vec![format!(
+            "Read(/{}/app \\[x\\]/[a-z].env)",
+            top(&text_of(&dir).unwrap())
+        )])
+    );
+}
+
+/// The project then counts with its settings, and is compared.
+#[test]
+fn a_folder_that_no_rule_can_name_leaves_what_the_project_forbids_unsaid() {
+    assert_eq!(from_the_top("/work/a\\b", false), None);
+    assert_eq!(from_the_top("C:\\work\\[x]", true), None);
+
+    #[cfg(unix)]
+    {
+        let dir = project(&[]);
+
+        put(
+            &dir,
+            "a\\b/.claude/settings.json",
+            r#"{"permissions":{"deny":["Read(./.env)"]}}"#,
+        );
+        // No path of the folder is needed for it.
+        assert!(alone(&dir.join("a\\b"), &[]).is_some());
+        put(
+            &dir,
+            "a\\b/.claude/settings.json",
+            r#"{"permissions":{"deny":["Read(/.env)"]}}"#,
+        );
+        assert_eq!(alone(&dir.join("a\\b"), &[]), None);
+    }
+}
+
 #[test]
 fn a_windows_path_is_written_as_the_rules_have_it() {
-    assert_eq!(from_the_top("C:\\work\\x"), "/c/work/x");
-    assert_eq!(from_the_top("/work/x"), "/work/x");
+    assert_eq!(from_the_top("C:\\work\\x", true), Some("/c/work/x".into()));
+}
+
+fn top(path: &str) -> String {
+    from_the_top(path, cfg!(windows)).unwrap()
 }

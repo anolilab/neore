@@ -5831,6 +5831,10 @@ msgstr "智能体会自主处理任务，然后由验证器根据你的成功标
 msgid "An AGENTS.md, CLAUDE.md or GEMINI.md file, or other Markdown files"
 msgstr "AGENTS.md、CLAUDE.md 或 GEMINI.md 文件，或其他 Markdown 文件"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them."
+msgstr "此聊天由 API 密钥或其他程序启动，因此不使用项目自己的代理设置，项目的技能也可能缺失。要使用它们，请自己新建聊天。"
+
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "An approval card asks to allow a tool. A pointer clicks Approve, the status changes to running, and the result appears."
 msgstr "批准卡片询问是否允许使用某个工具。指针点击“批准”，状态变为运行中，随后显示结果。"

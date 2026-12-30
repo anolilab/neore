@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { HostSessionInfo } from "./host-events";
 import type { OriginPrompt } from "./origin-prompts";
 import type { SessionOptions } from "./session";
 import { AgentSession } from "./session";
@@ -84,6 +85,7 @@ const open = async ({
     const sent: { id: number; method: string; params: Frame }[] = [];
     const ended: { error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
     const started: { typed?: boolean; user: string }[] = [];
+    const told: HostSessionInfo[] = [];
     let finish = (): void => {};
     const write = (frame: Frame): void => {
         child.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`);
@@ -154,11 +156,14 @@ const open = async ({
         ...firstParty === true && { firstParty },
         folder: "/work",
         gate: { ask: async () => { return { outcome: "cancelled" }; }, cancelRequest: () => false, cancelSession: () => {} },
+        hostInfo: { agentKey: "a", agentLabel: "My agent", folderId: "f1", folderLabel: "work" },
         observer: {
             permissionRequested: () => {},
             permissionResolved: () => {},
             sessionEnded: () => {},
-            sessionOpened: () => {},
+            sessionOpened: (_sessionId, info) => {
+                told.push(info);
+            },
             text: () => {},
             thought: () => {},
             tool: () => {},
@@ -191,6 +196,7 @@ const open = async ({
         sent,
         session,
         started,
+        told,
         written: () => frames.mock.calls.length,
     };
 };
@@ -668,6 +674,9 @@ describe("a session without the project's own settings", () => {
         // Nothing the project says reaches it, so nothing is compared, before or after.
         expect(project).not.toHaveBeenCalled();
         expect(rig.otherwise).not.toHaveBeenCalled();
+        // Said to whoever reads the chat, and to the backend as the session opened.
+        expect(rig.session.snapshot().withoutProject).toBe(true);
+        expect(rig.told).toMatchObject([{ withoutProject: true }]);
         // The chat does not show what is for the agent.
         expect(rig.session.snapshot().turns.map(({ text }) => text)).toEqual(["", ""]);
     });
@@ -686,6 +695,8 @@ describe("a session without the project's own settings", () => {
         const rig = await start({ isTaken: false });
 
         expect(rig.otherwise).toHaveBeenCalledOnce();
+        expect(rig.session.snapshot()).not.toHaveProperty("withoutProject");
+        expect(rig.told[0]).not.toHaveProperty("withoutProject");
         send(rig.session, "u1", key({ project }));
         await settle();
         expect(rig.ended).toMatchObject([{ originRefusal: "project_untrusted" }]);

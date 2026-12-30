@@ -229,6 +229,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
                 ...worktreeFields,
                 ...(newerReport && open.capabilities && { capabilities: { ...open.capabilities, reportedAt } }),
                 ...(learnedNativeId !== undefined && { nativeSessionId: learnedNativeId }),
+                ...(opened && open.withoutProject === true && { withoutProject: true }),
                 ...(opened && { lastEventAt: now, status: opening ? ("busy" as const) : ("idle" as const) }),
             });
         }
