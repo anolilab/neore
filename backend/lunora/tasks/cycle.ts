@@ -11,7 +11,8 @@ import { patchById } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { notifyQuietly } from "../notifications/notify";
 import type { TaskStatus } from "./logic";
-import { canTransition, findUnblockedDependents, firstStuckCheckAt, initialRunStatus, MAX_TASKS_PER_USER, taskLink } from "./logic";
+import { taskLink } from "./link";
+import { canTransition, findUnblockedDependents, firstStuckCheckAt, initialRunStatus, MAX_TASKS_PER_USER } from "./logic";
 import type { TaskBegunBy, TaskRunOrigin } from "./validators";
 import { startsBehind } from "./worker";
 
@@ -41,6 +42,7 @@ const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, { begunBy, origi
         activeCycle: cycle,
         cycleBegunBy: begunBy,
         cycleOrigin: origin,
+        lastEnd: undefined,
         lastError: undefined,
         status: "queued",
         updatedAt: now,
@@ -81,6 +83,7 @@ export const startTask = async (
     if (target === "blocked") {
         await patchById(ctx.db, "tasks", task._id, {
             activeCycle: undefined,
+            lastEnd: undefined,
             status: "blocked",
             stuckCheckAt: firstStuckCheckAt(now),
             updatedAt: now,

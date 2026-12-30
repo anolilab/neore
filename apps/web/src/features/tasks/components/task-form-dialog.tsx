@@ -20,6 +20,9 @@ import { findModelById } from "@/components/model-picker/utilities";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import { nextFiring } from "@/features/chat/thread/follow-up-schedule";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
+import ComputerObstacleNote from "@/features/devices/components/computer-obstacle-note";
+import ComputerPlaceFields from "@/features/devices/components/computer-place-fields";
+import { useComputerPlaces } from "@/features/devices/hooks/use-computer-places";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
@@ -29,10 +32,8 @@ import { usePersonZone } from "@/features/time-zone/hooks/use-person-zone";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { useComputerPlaces } from "../hooks/use-computer-places";
 import useNewerVersion from "../hooks/use-newer-version";
 import useTaskProjects from "../hooks/use-task-projects";
-import { computerObstacle } from "../lib/computer-places";
 import { isChangedRefusal } from "../lib/newer-version";
 import type { BoardGoal, BoardTask, SchedulePresetKey, TaskAssignee, TaskFormErrorKey, TaskFormValues, TaskRunDestination } from "../lib/task-board";
 import {
@@ -53,12 +54,15 @@ import {
     TITLE_MAX,
     toTaskPayload,
     validateTaskForm,
+    workerOf,
+    workerOfAssignee,
+    WORKERS,
 } from "../lib/task-board";
 import { DEFAULT_WAIT_MINUTES, MIN_WAIT_MINUTES } from "../lib/wait-after-run";
 import InstructionsLimitNote from "./instructions-limit-note";
 import ScheduleFields from "./schedule-fields";
 import TaskChangedNote from "./task-changed-note";
-import TaskComputerFields from "./task-computer-fields";
+import TaskComputerNotes from "./task-computer-notes";
 import TaskScopeFields from "./task-scope-fields";
 import WaitAfterRunField from "./wait-after-run-field";
 
@@ -259,12 +263,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         fresh_context: t`Each run is added to the last run's chat after a divider. The history stays, but the agent is not sent earlier runs.`,
         new_thread: t`Each run starts its own chat.`,
     };
-    const isCodingAgent = values.assignee !== "chat";
+    const { isChecked, takesRunSettings } = WORKERS[workerOfAssignee(values.assignee)];
     const isOnComputer = values.assignee === "computer";
-    const savedComputer = base?.computerAgent ?? null;
-    const computers = useComputerPlaces(isOnComputer, savedComputer);
-    const isComputerListRead = isOnComputer && !computers.isLoading && !computers.hasFailed;
-    const obstacle = isComputerListRead ? computerObstacle(computers.places, values.computer, savedComputer) : undefined;
+    const computers = useComputerPlaces({ choice: values.computer, isWanted: isOnComputer, saved: base?.computerAgent ?? null });
+    const { obstacle } = computers;
 
     // The note belongs to the prefill: once the person picks another project, it no longer describes what the field shows.
     const showNotice = notice !== undefined && values.projectId === (prefill?.projectId ?? "");
@@ -307,7 +309,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             return;
         }
 
-        if (hasPendingTool && !isCodingAgent) {
+        if (hasPendingTool && takesRunSettings) {
             toast.error(t`Add the tool you typed, or clear the field, before saving.`);
 
             return;
@@ -345,9 +347,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             <DialogHeader>
                 <DialogTitle>{editingTask ? t`Edit task` : t`New task`}</DialogTitle>
                 <DialogDescription>
-                    {isOnComputer
-                        ? t`An agent works the task on your computer. You look at the result yourself.`
-                        : t`An agent works the task on its own, then a verifier checks the result against your success criteria.`}
+                    {isChecked
+                        ? t`An agent works the task on its own, then a verifier checks the result against your success criteria.`
+                        : t`An agent works the task on your computer. You look at the result yourself.`}
                 </DialogDescription>
             </DialogHeader>
             <form
@@ -427,9 +429,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             />
                             <p className="text-muted-foreground text-xs" id={`${ids.criteria}-hint`}>
                                 {fieldError("successCriteria") ??
-                                    (isOnComputer
-                                        ? t`The agent is told them. Nothing checks that they are met.`
-                                        : t`The verifier passes the result only if every criterion is met.`)}
+                                    (isChecked
+                                        ? t`The verifier passes the result only if every criterion is met.`
+                                        : t`The agent is told them. Nothing checks that they are met.`)}
                             </p>
                         </div>
 
@@ -469,12 +471,15 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                         </div>
 
                         {isOnComputer && (
-                            <TaskComputerFields
-                                error={fieldError("computer")}
-                                listed={computers}
-                                onChange={(computer) => set("computer", computer)}
-                                value={values.computer}
-                            />
+                            <div className="space-y-3">
+                                <ComputerPlaceFields
+                                    error={fieldError("computer")}
+                                    listed={computers}
+                                    onChange={(computer) => set("computer", computer)}
+                                    value={values.computer}
+                                />
+                                <TaskComputerNotes />
+                            </div>
                         )}
 
                         {isCloudAgent(values.assignee) && (
@@ -535,7 +540,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                         )}
 
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="space-y-2" hidden={isCodingAgent}>
+                            <div className="space-y-2" hidden={!takesRunSettings}>
                                 <Label id={ids.skill}>{t`Agent`}</Label>
                                 <Select
                                     items={[
@@ -588,7 +593,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </div>
                         </div>
 
-                        <div aria-labelledby={ids.model} className="space-y-2" hidden={isCodingAgent} role="group">
+                        <div aria-labelledby={ids.model} className="space-y-2" hidden={!takesRunSettings} role="group">
                             <Label id={ids.model}>{t`Model`}</Label>
                             <PromptModelSelector onChange={(model) => setModel(model)} value={values.model} />
                             <div className="flex items-center justify-between gap-2">
@@ -608,7 +613,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             )}
                         </div>
 
-                        <div className="space-y-2" hidden={isCodingAgent}>
+                        <div className="space-y-2" hidden={!takesRunSettings}>
                             <Label id={ids.project}>{t`Project`}</Label>
                             <Select
                                 items={[
@@ -658,12 +663,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </p>
                         </div>
 
-                        {isCodingAgent && limitsAnything(values.scope) && (
+                        {!takesRunSettings && limitsAnything(values.scope) && (
                             <p className="text-muted-foreground text-xs" role="status">
                                 {t`A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them.`}
                             </p>
                         )}
-                        {!isCodingAgent && (
+                        {takesRunSettings && (
                             <TaskScopeFields
                                 onChange={(scope) => set("scope", scope)}
                                 onPendingChange={setHasPendingTool}
@@ -815,7 +820,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                         timezone={values.timezone}
                                     />
                                 )}
-                                {preset !== "none" && !isCodingAgent && (
+                                {preset !== "none" && takesRunSettings && (
                                     <div className="space-y-1">
                                         <Label id={ids.destination}>{t`Where each run goes`}</Label>
                                         <Select
@@ -844,11 +849,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </div>
 
                             {/* Offered from what is SAVED, not the draft (the server checks the saved task): a recurring task no coding agent works; kept while one has a destination, so it can be seen and cleared. */}
-                            {editingTask &&
-                                ((isRepeating(editingTask) && editingTask.codingAgent === null && editingTask.computerAgent === null) ||
-                                    deliverTo !== null) && <DeliverToSelect kind="task" onSaved={setDeliverTo} taskId={editingTask._id} value={deliverTo} />}
+                            {editingTask && ((isRepeating(editingTask) && WORKERS[workerOf(editingTask)].takesRunSettings) || deliverTo !== null) && (
+                                <DeliverToSelect kind="task" onSaved={setDeliverTo} taskId={editingTask._id} value={deliverTo} />
+                            )}
 
-                            <div className="space-y-2" hidden={isOnComputer}>
+                            <div className="space-y-2" hidden={!isChecked}>
                                 <Label htmlFor={ids.repairs}>{t`Repair rounds`}</Label>
                                 <Input
                                     aria-describedby={ids.repairsHint}
@@ -869,12 +874,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </div>
                         </div>
 
-                        {preset !== "none" && isCodingAgent && values.precheck.enabled && (
+                        {preset !== "none" && !takesRunSettings && values.precheck.enabled && (
                             <p className="text-muted-foreground text-xs" role="status">
                                 {t`A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check.`}
                             </p>
                         )}
-                        {preset !== "none" && !isCodingAgent && (
+                        {preset !== "none" && takesRunSettings && (
                             <div>
                                 <PrecheckFields
                                     onChange={(precheck) => set("precheck", precheck)}
@@ -887,11 +892,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                     </div>
                 </DialogPanel>
                 <DialogFooter className="border-border/50 border-t" variant="bare">
-                    <p className="text-muted-foreground text-xs empty:hidden sm:mr-auto sm:self-center" id={ids.obstacle} role="status">
-                        {obstacle === "none_free" &&
-                            t`No agent on your computers can take a task yet. What is missing is said under “Agent, computer and folder”.`}
-                        {obstacle === "chosen_refused" && t`The agent you chose cannot take a task any more. Why is said under “Agent, computer and folder”.`}
-                    </p>
+                    <ComputerObstacleNote id={ids.obstacle} obstacle={obstacle} />
                     <Button onClick={onClose} type="button" variant="outline">
                         {t`Cancel`}
                     </Button>

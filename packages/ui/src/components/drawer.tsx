@@ -1,10 +1,11 @@
 "use client";
 
+import { holdsOpenPopup } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
-import { DrawerLayerContext } from "./drawer-layer-context";
+import PopupContainer from "./popup-container";
 
 const Drawer = ({ ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) => <DrawerPrimitive.Root data-slot="drawer" {...props} />;
 
@@ -34,8 +35,8 @@ const focusSheet = (event: Event): void => {
     (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
 };
 
-const DrawerContent = ({ children, className, onOpenAutoFocus, ...props }: React.ComponentProps<typeof DrawerPrimitive.Content>) => {
-    const [layer, setLayer] = React.useState<HTMLElement | null>(null);
+const DrawerContent = ({ children, className, onEscapeKeyDown, onOpenAutoFocus, ...props }: React.ComponentProps<typeof DrawerPrimitive.Content>) => {
+    const popups = React.useRef<HTMLElement>(null);
 
     return (
         <DrawerPortal data-slot="drawer-portal">
@@ -46,6 +47,13 @@ const DrawerContent = ({ children, className, onOpenAutoFocus, ...props }: React
                     className,
                 )}
                 data-slot="drawer-content"
+                onEscapeKeyDown={(event) => {
+                    onEscapeKeyDown?.(event);
+
+                    if (holdsOpenPopup(popups.current)) {
+                        event.preventDefault();
+                    }
+                }}
                 onOpenAutoFocus={(event) => {
                     onOpenAutoFocus?.(event);
 
@@ -56,8 +64,7 @@ const DrawerContent = ({ children, className, onOpenAutoFocus, ...props }: React
                 {...props}
             >
                 <div className="bg-muted bg-muted mx-auto mt-4 hidden h-1.5 w-[100px] shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
-                <DrawerLayerContext value={layer}>{children}</DrawerLayerContext>
-                <div className="contents" data-slot="drawer-layer" ref={setLayer} />
+                <PopupContainer ref={popups}>{children}</PopupContainer>
             </DrawerPrimitive.Content>
         </DrawerPortal>
     );

@@ -2,6 +2,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { useLingui } from "@lingui/react/macro";
 import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 
@@ -31,7 +32,9 @@ const SheetTrigger = ({ ...props }: SheetPrimitive.Trigger.Props) => <SheetPrimi
 
 const SheetClose = ({ ...props }: SheetPrimitive.Close.Props) => <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
 
-const SheetPortal = ({ ...props }: SheetPrimitive.Portal.Props) => <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
+const SheetPortal = ({ ...props }: SheetPrimitive.Portal.Props) => (
+    <SheetPrimitive.Portal container={usePopupContainer()} data-slot="sheet-portal" {...props} />
+);
 
 const SheetOverlay = ({ className, ...props }: SheetPrimitive.Backdrop.Props) => (
     <SheetPrimitive.Backdrop

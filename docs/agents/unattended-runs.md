@@ -28,8 +28,8 @@ on names the pairing it was confirmed under.
   that for (`unattendedOffFor`), so only the computer's window turns it on again, with a new id.
 - Off stops what comes next. For what is at work for that pair the window asks (`unattended-switch.ts`), as it does for keys.
 
-**On the web.** The task form lists every approved pair of the person's computers, those that cannot be chosen too, each with its reason (`apps/web/src/features/tasks/lib/computer-places.ts`). It only spares the
-person a refusal: the backend judges the choice again (`placeRefusal`). The page of the devices switches a pair off. A notice of a run opens the task's own history (`/tasks?task=<id>`, `taskLink`).
+**On the web.** The form lists every approved pair of the person's computers, those that cannot be chosen too, each with its reason (`apps/web/src/features/devices/lib/computer-places.ts`, for whatever starts
+runs). The reason is the backend's own: `listDevices` returns `unattendedRefusal` from the rule a save and a start are judged by (`placeRefusal`). The page of the devices switches a pair off. A notice of a run opens the task's own history (`/tasks?task=<id>`, `taskLink`).
 
 ## When it is judged
 
@@ -51,8 +51,8 @@ The core's words: `unattended_off`, `unattended_not_here`, `unattended_late`, `u
 The backend knows them all (`ORIGIN_REFUSALS`), and has one of its own for a call that waits to be taken: `unattended_called_off`, when its round is over by then.
 
 **Thirty minutes.** What a run has to ask waits for the person as in any turn. When nobody answers a request (`WAIT` in `acp_permission.rs`) or a form in that time, the agent hears a cancel,
-as before, and the app stops the turn (`origin-guard.ts#stopUnanswered`): there is nobody it could go on for. The session stays open and the chat can go on. For a task it is no failure: its run is `cancelled`, which the web calls stopped,
-and the task is `todo` again with the reason in `lastError` (`tasks/computer.ts`). A turn the person typed, or one
+as before, and the app stops the turn (`origin-guard.ts#stopUnanswered`): there is nobody it could go on for. The session stays open and the chat can go on. For a task it is no failure: its run is `cancelled`, and the task is `todo`
+again with the reason in `lastError` and `lastEnd.how: "stopped"`, which the web shows as "Stopped". What the run had changed until then is told all the same. A turn the person typed, or one
 of a key's, goes on without the answer, as it always did.
 
 ## The computer's own record

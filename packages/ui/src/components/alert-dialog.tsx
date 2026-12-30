@@ -1,6 +1,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { Button } from "@ui/components/button";
 import { DialogAction } from "@ui/components/dialog-action";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import { useComposedRefs } from "@ui/lib/compose-refs";
 import cn from "@ui/utils/cn";
 import dialogInitialFocus from "@ui/utils/dialog-initial-focus";
@@ -30,7 +31,9 @@ const AlertDialog = ({ onOpenChange, onOpenChangeWithDetails, open, ...props }: 
 
 const AlertDialogTrigger = ({ ...props }: AlertDialogPrimitive.Trigger.Props) => <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />;
 
-const AlertDialogPortal = ({ ...props }: AlertDialogPrimitive.Portal.Props) => <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />;
+const AlertDialogPortal = ({ ...props }: AlertDialogPrimitive.Portal.Props) => (
+    <AlertDialogPrimitive.Portal container={usePopupContainer()} data-slot="alert-dialog-portal" {...props} />
+);
 
 const AlertDialogOverlay = ({ className, ...props }: AlertDialogPrimitive.Backdrop.Props) => (
     <AlertDialogPrimitive.Backdrop

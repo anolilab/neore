@@ -19,6 +19,7 @@ import { patchRow } from "../../lib/patch";
 import type { PromptOrigin, vOriginRefusal } from "../validators";
 import { NOT_SENT } from "./host-stop";
 import { liveKeyOf } from "./key-origin";
+import { SWITCH_NAME } from "./run-facts";
 import { livePlaceOfRun } from "./run-origin";
 import { ANSWER_MINUTES } from "./constants";
 import { sessionOfThread } from "./sessions";
@@ -128,7 +129,7 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
     unattended_not_here: { reachedAgent: false, text: () => "Agents on that machine cannot be started while nobody is there." },
     unattended_off: {
         reachedAgent: false,
-        text: () => "“May be started without me” is switched off for this agent and folder on the computer, so the message was not sent.",
+        text: () => `“${SWITCH_NAME}” is switched off for this agent and folder on the computer, so the message was not sent.`,
     },
     unattended_turns_full: { reachedAgent: false, text: () => "As many runs that nobody is there for as may work at once are at work on this computer." },
     unattended_unanswered: {

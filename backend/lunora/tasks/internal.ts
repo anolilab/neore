@@ -43,6 +43,7 @@ import { liveComputerTurn } from "./computer-rounds";
 import { admitRound, claimableTask } from "./claim";
 import { begunByOf, BY_SCHEDULE, isTaskPaused, loadUserTasks, releaseTask, startTask, statusMap } from "./cycle";
 import type { TaskRunNoticeReason, TaskSkipReason, TaskStatus } from "./logic";
+import { taskLink } from "./link";
 import {
     decideAfterVerdict,
     FINAL_ANSWER_MAX,
@@ -62,7 +63,6 @@ import {
     STUCK_OWNER_RECHECK_MS,
     STUCK_RETRY_MS,
     stuckNoticeDue,
-    taskLink,
 } from "./logic";
 import { failedTaskPatch, failTask, finishTask, nextWait, notifyTaskRound, summarise } from "./round-end";
 import { afterStart } from "./schedule-pause";
@@ -155,8 +155,8 @@ const WAIT_SCAN_MAX = 20;
 
 /**
  * What a blocked task waits on, followed through its dependencies and the blocked tasks between them (at most
- * `WAIT_SCAN_MAX` tasks are read). `owner` when the chain ends in a `needs_review` task or a failed task that nothing
- * retries; `slot` when it ends in a failed recurring task, which the schedule runs again at that time.
+ * `WAIT_SCAN_MAX` tasks are read). `owner` when the chain ends in a `needs_review` task or one that failed or was stopped and that nothing
+ * starts again; `slot` when it ends in such a task that repeats, which the schedule runs again at that time.
  */
 const waitOf = async (ctx: MutationCtx, dependsOn: ReadonlyArray<string>): Promise<{ owner: boolean; slot?: number }> => {
     const seen = new Set<string>();
@@ -179,7 +179,7 @@ const waitOf = async (ctx: MutationCtx, dependsOn: ReadonlyArray<string>): Promi
             continue;
         }
 
-        switch (dependency.status) {
+        switch (dependency.lastEnd?.how === "stopped" && dependency.status === "todo" ? "failed" : dependency.status) {
             case "blocked": {
                 queue.push(...dependency.dependsOn);
 
@@ -734,7 +734,7 @@ export const completeRound = internalMutation
             const error = outcome.error.slice(0, 2000);
 
             await ctx.db.patch("taskRuns", run._id, { ...runResult, error, status: "error" });
-            await failTask(ctx, ended, { error, outcome: outcome.counts ?? "transient" });
+            await failTask(ctx, ended, { error, leaves: "failed", outcome: outcome.counts ?? "transient" });
 
             return "failed";
         }

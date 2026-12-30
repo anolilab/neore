@@ -8,7 +8,7 @@ schedule ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-idea
 - Every hand-off is a mutation: `claimRound` inserts the `taskRuns` row and charges the daily limits in one
   transaction; `completeRound` finishes only a run still `running` whose cycle is still the task's. A late or
   redelivered result is a no-op (`cancelled`), never a second run. Rounds go on the jobs queue (`enqueueJob`), not the scheduler.
-- **A round on the person's own computer** (`tasks.computerAgent`; `computer*.ts`; read "The tasks that start one" in `docs/agents/unattended-runs.md` first): set up, changed and started from the person's own sign-in alone (`worker.ts#requireMayStart`; a new way to start a task asks it too, and says who began the cycle: `CycleCause`; one that waited goes through `releaseTask`). `startComputerRound` judges, charges and sends it in ONE transaction, so `claimRound` only names it. It is a new chat in a worktree there, with one attempt, and ends as its turn does (`computer.ts#roundOwner`): status `finished`, which nothing checked, or `cancelled` with the task `todo` when nobody answered. A slot the computer cannot use goes through `skipComputerRound` (one row and one notice for all in a row with one reason, never made up for), never through `refuseRound`. A reader of run statuses knows `finished` and `skipped`. An absent `computerAgent` in an edit KEEPS it.
+- **A round on the person's own computer** (`tasks.computerAgent`; `computer*.ts`; read "The tasks that start one" in `docs/agents/unattended-runs.md` first): set up, changed and started from the person's own sign-in alone (`worker.ts#requireMayStart`; a new way to start a task asks it too, and says who began the cycle: `CycleCause`; one that waited goes through `releaseTask`). `startComputerRound` judges, charges and sends it in ONE transaction, so `claimRound` only names it. It is a new chat in a worktree there, with one attempt, and ends as its turn does (`computer.ts#roundOwner`): status `finished`, which nothing checked, or `cancelled` with the task `todo` when nobody answered. `tasks.lastEnd` says how the last run ended and WHO worked it: never judge a result by who has the task now. A slot the computer cannot use goes through `skipComputerRound` (one row and one notice for all in a row with one reason, never made up for), never through `refuseRound`. A reader of run statuses knows `finished` and `skipped`. An absent `computerAgent` in an edit KEEPS it.
 
 ## RECURRING TASKS: MISSED AND OVERLAPPING SLOTS
 
@@ -40,7 +40,7 @@ Read [docs/agents/tasks-check-first.md](../../../docs/agents/tasks-check-first.m
 - Three writers fail a run, and each writes `failedTaskPatch` (`status: "failed"`, `lastError`, no
   `resultSummary`): `refuseRound` (the claim refused the round), `completeRound` on an `error` outcome, and the
   stale sweep (`failStaleTask` in `checkDueTasks`). An earlier run's result would otherwise read as the outcome of
-  the run that failed; that answer stays on its own `taskRuns` row. Every worker's round ends through `failTask` and `finishTask` (`round-end.ts`), which count toward the pause; what differs between workers is in `WORKERS` (`worker.ts`).
+  the run that failed; that answer stays on its own `taskRuns` row. Every worker's round ends through `failTask` (its `leaves` says whether the task failed or is free again) and `finishTask` (`round-end.ts`), which count toward the pause; what differs between workers is in `WORKERS` (`worker.ts`).
 - `reviewTask` rejecting a result is the one other writer of `failed`: `lastError: "Rejected in review"`, and `resultSummary` stays, as what the person rejected.
 - The stale sweep also sends an inbox failure: a catch-up in the same sweep clears `lastError`, and a round that never started has no run row.
 - A run is `passed` only on a verifier pass. An unchecked answer is an `error` run and a `needs_review` task; an empty one is an error.
@@ -51,7 +51,7 @@ Read [docs/agents/tasks-check-first.md](../../../docs/agents/tasks-check-first.m
 
 - A `blocked` or `failed` task with no progress gets the owner's notice at 2 and 7 idle days, once per level and episode (`escalateStuckTasks`).
 - Only tasks whose `stuckCheckAt` is due are read (index `by_status_and_stuckCheckAt`, `gt(0)`). **A write that moves a task into or keeps it in `blocked`/`failed` and sets `updatedAt` also sets `stuckCheckAt` (`firstStuckCheckAt`) and calls `noteShardDue`**, or the task is never looked at, or waits for housekeeping.
-- A blocked task waiting, through its dependencies, on a `needs_review` or failed task is re-checked daily, not notified (`waitOf`); rejecting or retrying that review restarts its clock. A failed recurring task is re-checked after its next slot.
+- A blocked task waiting, through its dependencies, on a `needs_review`, failed or stopped (`lastEnd`) task is re-checked daily, not notified (`waitOf`); rejecting or retrying that review restarts its clock. A failed recurring task is re-checked after its next slot.
 - A notice is written before its level is recorded; a failed write is retried in an hour. The notice carries the title only (`task_stuck`).
 
 ## WHAT A RUN MAY USE

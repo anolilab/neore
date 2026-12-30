@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { rulesShown, switchRule } from "./unattended-rules";
+import { rulesShown, switchRule, whyThingsWait } from "./unattended-rules";
 
 const CONSENT = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work" };
 const NONE = { changeFiles: null, readPullRequest: "not yet", runCommands: "outside the sandbox" };
@@ -44,6 +44,24 @@ describe("the rules under May be started without me", () => {
             ["changeFiles", false, undefined],
             ["runCommands", true, "outside the sandbox"],
         ]);
+    });
+
+    it("say why the rest waits in the words of the core, each reason once", () => {
+        const codex = { ...NONE, changeFiles: "names no change" };
+
+        expect(
+            whyThingsWait([
+                { agentLabel: "Claude", isKnown: true, unavailable: NONE },
+                { agentLabel: "Codex", isKnown: true, unavailable: codex },
+                { agentLabel: "New", isKnown: false, unavailable: { ...codex, changeFiles: "check the version first" } },
+                { agentLabel: "Unread", isKnown: true, unavailable: undefined },
+            ]),
+        ).toEqual([
+            "Changing files (Codex): names no change",
+            "Running commands (Claude, Codex): outside the sandbox",
+            "Reading the linked pull request (Claude, Codex): not yet",
+        ]);
+        expect(whyThingsWait([])).toEqual([]);
     });
 
     it("go on after a yes that names what still waits, under the pairing read before the question", async () => {

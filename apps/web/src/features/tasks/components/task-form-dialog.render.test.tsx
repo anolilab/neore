@@ -52,10 +52,10 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
-vi.mock("../hooks/use-computer-places", () => {
+vi.mock("@/features/devices/hooks/use-computer-places", () => {
     return {
         useComputerPlaces: () => {
-            return { hasFailed: false, isLoading: true, places: [] };
+            return { hasFailed: false, isLoading: true, obstacle: undefined, places: [] };
         },
     };
 });
@@ -325,6 +325,7 @@ describe("the messenger destination of a task", () => {
             codingAgent: null,
             computerAgent: null,
             computerRun: null,
+            lastEnd: null,
             createdAt: 1,
             cronExpression: null,
             deliverTo: null,

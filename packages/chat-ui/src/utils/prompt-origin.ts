@@ -6,20 +6,27 @@ export type PromptOrigin =
           name: string;
       }
     | {
-          /** A run nobody was there for. */
-          kind: "unattended";
-          /** What started it: the name of a task. */
+          /** A run of a task of the person's, which nobody was there for. */
+          kind: "task";
+          /** The task's name. */
           name: string;
       }
     /** Something this app does not know: an installed app can be older than what a message names. */
     | { kind: "other" };
 
-const readOrigin = ({ kind, name }: { kind?: unknown; name?: unknown }): PromptOrigin => {
-    if ((kind === "api_key" || kind === "unattended") && typeof name === "string") {
+/** What starts the run of a task (`vRunSource` in the backend's `acp/validators.ts`). Whatever else starts one is no task of the person's. */
+const TASK_SOURCES: ReadonlySet<unknown> = new Set(["dependency", "manual", "schedule"]);
+
+const readOrigin = ({ kind, name, source }: { kind?: unknown; name?: unknown; source?: unknown }): PromptOrigin => {
+    if (typeof name !== "string") {
+        return { kind: "other" };
+    }
+
+    if (kind === "api_key") {
         return { kind, name };
     }
 
-    return { kind: "other" };
+    return kind === "unattended" && TASK_SOURCES.has(source) ? { kind: "task", name } : { kind: "other" };
 };
 
 export const promptOriginOf = (parts: ReadonlyArray<unknown>): PromptOrigin | undefined => {

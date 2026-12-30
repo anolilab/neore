@@ -80,6 +80,21 @@ export const rulesShown = (consent: AcpConsent, { agentLabel, hasWorktrees, isKn
     return { rows, waits: waiting.length === 0 ? undefined : `Always waits for you: ${waiting.join(", ")}.` };
 };
 
+/** Why some things wait whatever is ticked: each reason of the core once, with what it is about and the agents it holds for. An agent nobody knows yet says so in its own row. */
+export const whyThingsWait = (agents: ReadonlyArray<Pick<AgentFacts, "agentLabel" | "isKnown" | "unavailable">>): string[] => {
+    const known = agents.filter(({ isKnown }) => isKnown);
+
+    return ORDER.flatMap((rule) =>
+        [...new Set(known.map(({ unavailable }) => unavailable?.[rule] ?? undefined))].flatMap((reason) => {
+            const labels = known.filter(({ unavailable }) => unavailable?.[rule] === reason).map(({ agentLabel }) => agentLabel);
+
+            const { waits } = RULES[rule];
+
+            return reason === undefined ? [] : [`${waits.charAt(0).toUpperCase()}${waits.slice(1)} (${labels.join(", ")}): ${reason}`];
+        }),
+    );
+};
+
 /** Ticks or clears one rule. Ticking it is a question first. */
 export const switchRule = async (
     device: Pick<DeviceWindowApi, "confirm" | "settingsGet" | "settingsUpdate">,

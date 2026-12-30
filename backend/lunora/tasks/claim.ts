@@ -18,7 +18,8 @@ import { ACCOUNT_GONE_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, DAILY_LIMIT_SCH
 import { RELEASED_CHECK } from "./check-state";
 import { isTaskPaused } from "./cycle";
 import type { TaskStatus } from "./logic";
-import { firstStuckCheckAt, isTaskModelAllowed, taskLink } from "./logic";
+import { taskLink } from "./link";
+import { firstStuckCheckAt, isTaskModelAllowed } from "./logic";
 import { failedTaskPatch, nextWait } from "./round-end";
 import { isByPerson, judgeRefusal } from "./schedule-pause";
 import type { TaskRunOrigin, TaskStartRefusal } from "./validators";

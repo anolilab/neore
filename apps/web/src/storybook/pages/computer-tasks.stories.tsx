@@ -4,7 +4,7 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as TasksRoute } from "@/routes/_shortcut/tasks";
 import { chatFixtures } from "@/storybook/fixtures/chat";
-import { COMPUTERS, computerTasksFixtures, SWITCHED_OFF } from "@/storybook/fixtures/computer-tasks";
+import { COMPUTERS, computerTasksFixtures, LAPTOP_REMOVED, SWITCHED_OFF } from "@/storybook/fixtures/computer-tasks";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -18,7 +18,7 @@ const LEVELS = [
     { path: "tasks", route: TasksRoute },
 ] as const;
 
-const laptop = { isOn: true };
+const laptop = { list: COMPUTERS };
 
 const withComputers = (...args: Parameters<typeof computerTasksFixtures>) => {
     return {
@@ -47,6 +47,14 @@ export const Board: Story = {
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/^Waits for your answer in the Neore window on Ada's MacBook Pro/u, undefined, PAGE_WAIT)).toBeVisible();
         await expect(canvas.getByText("At work on Ada's MacBook Pro")).toBeVisible();
+        await expect(canvas.getByText(/^Has a question for you/u)).toBeVisible();
+
+        // The column calls it done; nobody checked it.
+        const unchecked = within(canvas.getByRole("article", { name: "Correct the shop's docs" }));
+
+        await expect(unchecked.getByText("Finished")).toBeInTheDocument();
+        await expect(within(canvas.getByRole("article", { name: "Tidy the old branches" })).getByText("Stopped")).toBeInTheDocument();
+        await expect(within(canvas.getByRole("article", { name: "Check the broken links" })).queryByText("Running")).toBeNull();
     },
 };
 
@@ -58,7 +66,9 @@ export const Details: Story = {
         await waitFor(() => {
             const dialog = within(screen.getByRole("dialog", { name: "Correct the shop's docs" }));
 
-            expect(dialog.getByText("Finished")).toBeVisible();
+            expect(dialog.getAllByText("Finished")[0]).toBeVisible();
+            // The run that was stopped had changed files too.
+            expect(dialog.getByText(/^Changed 2 files by your rules/u)).toBeInTheDocument();
             expect(dialog.getByText(/Room for 2 more runs/u)).toBeVisible();
             expect(dialog.getByText("Stopped")).toBeInTheDocument();
             expect(dialog.getByText(/^Changed 4 files by your rules/u)).toBeInTheDocument();
@@ -96,23 +106,26 @@ export const FormWithoutComputer: Story = {
 
         await expect(await form.findByText(/^No coding agent is approved on a computer of yours yet/u, undefined, PAGE_WAIT)).toBeInTheDocument();
         await expect(form.getByRole("button", { name: /^Create task/u })).toBeDisabled();
-        await expect(form.getByText(/^No agent on your computers can take a task yet/u)).toBeVisible();
+        await expect(form.getByText(/^No agent on your computers can be started without you yet/u)).toBeVisible();
     },
 };
 
-/** The one that was chosen is switched off on the computer while the form is open. */
+/** The computer of the chosen one is removed while the form is open, and one that is switched off there. */
 export const FormSwitchedOff: Story = {
     beforeEach: () => {
-        laptop.isOn = true;
+        laptop.list = COMPUTERS;
     },
-    parameters: withComputers(() => (laptop.isOn ? COMPUTERS : SWITCHED_OFF)),
+    parameters: withComputers(() => laptop.list),
     play: async ({ canvas }) => {
         const form = await openForm(canvas);
 
         await userEvent.click(await form.findByRole("radio", { name: "Claude Code · storefront · Ada's MacBook Pro" }, PAGE_WAIT));
         await expect(form.getByRole("button", { name: /^Create task/u })).toBeEnabled();
-        laptop.isOn = false;
-        await expect(await form.findByText(/^The agent you chose cannot take a task any more/u, undefined, PAGE_WAIT)).toBeVisible();
+        laptop.list = LAPTOP_REMOVED;
+        await expect(await form.findByText(/^The agent you chose is not there any more/u, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(form.getByRole("button", { name: /^Create task/u })).toBeDisabled();
+        laptop.list = SWITCHED_OFF;
+        await expect(await form.findByText(/^The agent you chose cannot be started without you any more/u, undefined, PAGE_WAIT)).toBeVisible();
         await expect(form.getByRole("button", { name: /^Create task/u })).toBeDisabled();
     },
 };

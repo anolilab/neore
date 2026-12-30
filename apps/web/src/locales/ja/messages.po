@@ -148,7 +148,7 @@ msgstr "「常に」はアシスタントへの指針であり、厳密なルー
 msgid "“Clause 14b: after the first year, with four weeks’ notice.” Now you know which page to read again."
 msgstr "「第 14 条 b：1 年目以降、4 週間前の通知で」。どのページを読み直せばよいかが分かります。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents."
 msgstr "「May be started without me」がオフです。そのコンピューターのNeoreウィンドウの「Coding agents」でオンにしてください。"
 
@@ -802,6 +802,11 @@ msgstr "対象 {0} 件 · 削除 {1} 件 · {2}ms"
 #: src/features/tasks/components/goal-list.tsx
 msgid "{0} failed"
 msgstr "{0} 件失敗"
+
+#. placeholder {0}: progress.unchecked
+#: src/features/tasks/components/goal-list.tsx
+msgid "{0} finished, not checked"
+msgstr "{0}件は終了、未確認"
 
 #. placeholder {0}: modeLabels[mode]
 #. placeholder {1}: tool.name
@@ -2490,14 +2495,6 @@ msgstr "{rowsNeeded, plural, other {クリップボードの内容をすべて�
 #: src/features/tasks/components/task-computer.tsx
 msgid "{runLater, plural, one {# of them can run by itself later, for example a script or a setting.} other {# of them can run by themselves later, for example scripts or settings.}}"
 msgstr "{runLater, plural, other {そのうち#件は、スクリプトや設定などのように、後で自動的に実行されることがあります。}}"
-
-#: src/features/tasks/components/task-computer.tsx
-#~ msgid "{runLater, plural, one {# of them is run later by something else.} other {# of them are run later by something else.}}"
-#~ msgstr ""
-
-#: src/features/tasks/components/task-computer.tsx
-#~ msgid "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
-#~ msgstr "{runLater, plural, other {そのうち#件は後で実行されます。}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
@@ -5123,7 +5120,7 @@ msgstr "エージェントのオプション"
 msgid "Agent settings updated"
 msgstr "エージェント設定を更新しました"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "Agent, computer and folder"
 msgstr "エージェント、コンピューター、フォルダー"
 
@@ -13470,8 +13467,7 @@ msgstr "モデルを切り替えられませんでした。もう一度お試し
 msgid "Could not try reading this document again. Try again in a moment."
 msgstr "このドキュメントを再度読み取れませんでした。しばらくしてからもう一度お試しください。"
 
-#: src/features/devices/components/device-key-starts.tsx
-#: src/features/devices/components/device-unattended.tsx
+#: src/features/devices/components/switch-off-row.tsx
 msgid "Could not turn it off. Try again."
 msgstr "オフにできませんでした。もう一度お試しください。"
 
@@ -15525,6 +15521,10 @@ msgstr "音声入力の言語を更新しました"
 msgid "Did not pass"
 msgstr "不合格"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Did not start"
+msgstr "開始されませんでした"
+
 #: src/features/chat/thread/widgets/wolfram-widget.tsx
 msgid "Did you mean: {suggestion}?"
 msgstr "もしかして: {suggestion}？"
@@ -16412,17 +16412,13 @@ msgstr "各実行は前回の実行のチャットに追加され、エージェ
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 msgstr "毎回の実行には、新着メッセージごとに差出人、件名、短い抜粋が渡され、メッセージ全文が渡されることはありません。抜粋には非公開のメール内容が含まれることがあります。抜粋は実行ログに 28 日間保存され、実行のチャットには、そのチャットを削除するまで残ります。実行前には、実行がキューにある間も保持されます。通常はごく短時間ですが、キューからの応答が失われた場合、実行が届けられていても、そのコピーは、このトリガーの次の確認、またはトリガーのオフや一時停止によって消去されるまで残ります。届けられなかった実行には、28 日間の自動削除で消えないコピーが残ることがあります。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
 msgid "Each run starts a new chat and does not know the earlier ones. Write what it needs into the instructions."
 msgstr "実行のたびに新しいチャットが始まり、以前の実行の内容は引き継がれません。必要なことは指示に書いてください。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Each run starts its own chat."
 msgstr "各実行は独自のチャットを開始します。"
-
-#: src/features/tasks/components/task-computer.tsx
-#~ msgid "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
-#~ msgstr "何かを変更した実行は、それぞれ1つを使い続けます。下の実行のチャットを開いて変更をコミットまたは破棄するか、不要なチャットを削除してください。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each speaker runs as a full agent reply in the same chat, and a marker shows who is talking."
@@ -20174,8 +20170,8 @@ msgid "Finished chats with no activity for this long move to a collapsed Settled
 msgstr "この期間アクティビティのない完了したチャットは、チャット一覧の折りたたまれた「休止中」グループに移動します。新しいメッセージ、実行、またはリクエストがあると元に戻ります。アーカイブや削除は行われません。"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
-msgid "Finished, not checked"
-msgstr "完了、未確認"
+#~ msgid "Finished, not checked"
+#~ msgstr "完了、未確認"
 
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
@@ -22060,6 +22056,10 @@ msgstr "コンピューターがあります。ボットの最初のコマンド
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a home project"
 msgstr "ホームプロジェクトあり"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
+msgstr "質問があります。{until}までに、チャットまたは{deviceName}のNeoreウィンドウで回答してください"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "has a value"
@@ -24335,15 +24335,11 @@ msgstr "保存されませんでした。もう一度貼り付けて保存して
 msgid "It will be visible once approved by a moderator"
 msgstr "モデレーターの承認後に表示されます"
 
-#: src/features/tasks/components/task-computer-fields.tsx
-#~ msgid "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
-#~ msgstr "専用のワークツリーで作業し、プロジェクト独自のスキル、コマンド、サーバー、フックは使いません。CLAUDE.mdとAGENTS.mdは、エージェントが自分で読むよう指示されます。"
-
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
 msgstr "フォルダーの専用コピーで作業するため、同じリポジトリの別のチャットがそのファイルを変更することはありません。コピーを削除してもブランチは残ります。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
 msgid "It works in its own copy of the project (a git worktree), without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
 msgstr "プロジェクト専用のコピー（gitワークツリー）で作業し、プロジェクト独自のスキル、コマンド、サーバー、フックは使いません。CLAUDE.mdとAGENTS.mdは、エージェントが自分で読むよう指示されます。"
 
@@ -26330,7 +26326,7 @@ msgstr "共有中の項目を読み込んでいます"
 msgid "Loading workflow..."
 msgstr "ワークフローを読み込んでいます..."
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "Loading your computers…"
 msgstr "コンピューターを読み込んでいます…"
 
@@ -29947,9 +29943,9 @@ msgstr "アクティブなセッションが見つかりません。もう一度
 msgid "No additional users have access to this chat."
 msgstr "このチャットにアクセスできる他のユーザーはいません。"
 
-#: src/features/tasks/components/task-form-dialog.tsx
-msgid "No agent on your computers can take a task yet. What is missing is said under “Agent, computer and folder”."
-msgstr "タスクを引き受けられるエージェントが、まだどのコンピューターにもありません。足りないものは「エージェント、コンピューター、フォルダー」に表示されています。"
+#: src/features/devices/components/computer-obstacle-note.tsx
+msgid "No agent on your computers can be started without you yet. What is missing is said under “Agent, computer and folder”."
+msgstr "不在時に開始できるエージェントが、まだどのコンピューターにもありません。足りないものは「エージェント、コンピューター、フォルダー」に表示されています。"
 
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
@@ -30125,7 +30121,7 @@ msgstr "クリーンアップの実行履歴はまだありません"
 msgid "No code block in the latest reply"
 msgstr "最新の返信にコードブロックがありません"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents, approve a folder for an agent, and tick “May be started without me” beside it."
 msgstr "まだどのコンピューターでもコーディングエージェントが承認されていません。そのコンピューターのNeoreアプリで「Coding agents」を開き、エージェントにフォルダーを承認して、横の「May be started without me」にチェックを入れてください。"
 
@@ -31692,7 +31688,7 @@ msgstr "既定では無効です。チャットのコンテキストがモデル
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "デフォルトではオフです。長いチャットがしばらく使われていない間、古いメッセージをノートに要約して、アシスタントが覚えておけるようにします。少量のクレジットを使用します。オフにすると、作成済みの要約は削除されます。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "Off or not connected right now. A run waits a while for it and is skipped then."
 msgstr "現在オフか、接続されていません。実行はしばらく待ち、その後スキップされます。"
 
@@ -32334,7 +32330,7 @@ msgstr "{until} まで、あなただけが読めます。チャットには含�
 msgid "Only you can see and use it."
 msgstr "あなただけが表示・使用できます。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
 msgid "Only you can set up, change or start such a task, signed in to the Neore app."
 msgstr "このようなタスクを設定、変更、開始できるのは、Neoreアプリにサインインしたあなただけです。"
 
@@ -34551,10 +34547,6 @@ msgstr "プレースホルダー: {PAYLOAD_TOKEN} は本文全体を生テキス
 #: src/features/layout/components/mobile-places.tsx
 msgid "Places"
 msgstr "セクション"
-
-#: src/features/tasks/components/task-computer.tsx
-#~ msgid "Places left for worktrees"
-#~ msgstr "ワークツリーの空き"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -40023,7 +40015,7 @@ msgstr "新機能を見る →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "AI ツールがコンピューターに保存しているスキルを確認し、必要なものをアカウントに取り込めます。何かを伝えたり送ったりする前にコンピューターが確認を求め、コンピューター側は何も変更されません。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "See your devices"
 msgstr "デバイスを見る"
 
@@ -42081,7 +42073,7 @@ msgstr "チャットのエクスポートではないファイルをスキップ
 
 #: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: “May be started without me” is off on the computer"
-msgstr "スキップ: コンピューターで「自分がいなくても開始できる」がオフ"
+msgstr "スキップ: コンピューターで「May be started without me」がオフ"
 
 #: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: a change it had nothing to do for"
@@ -43599,7 +43591,7 @@ msgstr "「{name}」が残したものを停止しますか？"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
-#: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/tasks/components/task-status.tsx
 msgid "Stopped"
 msgstr "停止しました"
 
@@ -45868,9 +45860,13 @@ msgstr "以前のスキルとルールはもう適用されないとエージェ
 msgid "The agent was working on a message."
 msgstr "エージェントがメッセージの処理中でした。"
 
-#: src/features/tasks/components/task-form-dialog.tsx
-msgid "The agent you chose cannot take a task any more. Why is said under “Agent, computer and folder”."
-msgstr "選んだエージェントはタスクを引き受けられなくなりました。理由は「エージェント、コンピューター、フォルダー」に表示されています。"
+#: src/features/devices/components/computer-obstacle-note.tsx
+msgid "The agent you chose cannot be started without you any more. Why is said under “Agent, computer and folder”."
+msgstr "選んだエージェントは不在時に開始できなくなりました。理由は「エージェント、コンピューター、フォルダー」に表示されています。"
+
+#: src/features/devices/components/computer-obstacle-note.tsx
+msgid "The agent you chose is not there any more. Choose another one under “Agent, computer and folder”."
+msgstr "選んだエージェントはもうありません。「エージェント、コンピューター、フォルダー」で別のものを選んでください。"
 
 #: src/features/chat/thread/host-stop-note.tsx
 msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
@@ -46361,7 +46357,7 @@ msgstr "作業を保存したコンピュータはオフラインです。ブラ
 msgid "The computer this chat runs on cannot save its files. A server, or a computer paired by code, cannot."
 msgstr "このチャットが動いているコンピュータはファイルを保存できません。サーバーや、コードでペアリングしたコンピュータではできません。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "The computer was removed, or the agent is not approved for this folder any more. Choose another one."
 msgstr "コンピューターが削除されたか、エージェントがこのフォルダーで承認されなくなりました。別のものを選んでください。"
 
@@ -46706,13 +46702,9 @@ msgstr "ワークツリー用のフォルダーを作成できませんでした
 msgid "The folder for worktrees is not one this app made."
 msgstr "ワークツリー用のフォルダーは、このアプリが作成したものではありません。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "The folder has no room for another run. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
 msgstr "フォルダーに次の実行の空きがありません。以前の実行のチャットで変更をコミットまたは破棄するか、不要なチャットを削除してください。"
-
-#: src/features/tasks/components/task-computer-fields.tsx
-#~ msgid "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
-#~ msgstr "フォルダーに新しいワークツリーの空きがありません。以前の実行のチャットで変更をコミットまたは破棄するか、不要なチャットを削除してください。"
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "The folder has no supported documents."
@@ -47251,7 +47243,7 @@ msgstr "そのコンピュータの Neore アプリが古くなっています�
 msgid "The Neore app on that computer is too old for this."
 msgstr "そのコンピューターの Neore アプリは古いため、この操作に対応していません。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "The Neore app on that computer is too old for this. Update it there."
 msgstr "そのコンピューターのNeoreアプリは古いため対応していません。そのコンピューターで更新してください。"
 
@@ -49057,7 +49049,7 @@ msgstr "このコンピューターは一部のプロジェクトでのみ使用
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "このコンピューターは一部のプロジェクトでのみ使用できます。エージェントを開始するプロジェクトを選択してください。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "This computer may only be used in some projects. Let it be used everywhere in its settings under Devices."
 msgstr "このコンピューターは一部のプロジェクトでのみ使用できます。デバイスの設定で、どこでも使えるようにしてください。"
 
@@ -51166,8 +51158,7 @@ msgid "Turn it on"
 msgstr "オンにする"
 
 #: src/features/develop/components/merge-panel.tsx
-#: src/features/devices/components/device-key-starts.tsx
-#: src/features/devices/components/device-unattended.tsx
+#: src/features/devices/components/switch-off-row.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "オフにする"
@@ -53957,10 +53948,6 @@ msgstr "上限の残りと、それぞれのリセット時刻"
 msgid "What is the canvas?"
 msgstr "キャンバスとは何ですか？"
 
-#: src/features/tasks/components/task-computer-fields.tsx
-msgid "What it asks waits for you in the Neore window on that computer, unless you ticked a rule for it there. When nobody answers in time the run is stopped, and its chat can go on."
-msgstr "質問や許可の依頼は、そこでルールにチェックを入れていない限り、そのコンピューターのNeoreウィンドウであなたを待ちます。時間内に回答がないと実行は停止され、チャットは続けられます。"
-
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "What it can do"
 msgstr "できること"
@@ -53976,6 +53963,10 @@ msgstr "確認が必要な操作は、通常のチャットと同じく {deviceN
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "What it runs on"
 msgstr "何で動くか"
+
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What it wants to do waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
+msgstr "実行したい操作は、そのコンピューターのNeoreウィンドウであなたの許可を待ちます（そこでルールにチェックを入れた場合を除く）。エージェントからの質問には、チャットでも回答できます。時間内に誰も回答しないと実行は停止され、チャットは続けられます。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "What members of this organization may use. Only an organization owner can change it."
@@ -54727,7 +54718,7 @@ msgstr "このフォルダーではワークツリーがオフになっていま
 msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
 msgstr "このフォルダーではワークツリーがオフです。そのコンピュータのNeoreデスクトップアプリで、フォルダー機能からこのフォルダーのワークツリーをオンにしてください。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents."
 msgstr "このフォルダーではワークツリーがオフです。そのコンピューターのNeoreウィンドウの「Coding agents」でオンにしてください。"
 
@@ -55768,7 +55759,7 @@ msgstr "お使いのコンピュータがオフラインになりました。"
 msgid "Your computers could not be loaded."
 msgstr "コンピューターを読み込めませんでした。"
 
-#: src/features/tasks/components/task-computer-fields.tsx
+#: src/features/devices/components/computer-place-fields.tsx
 msgid "Your computers could not be loaded. Close the form and open it again."
 msgstr "コンピューターを読み込めませんでした。フォームを閉じてもう一度開いてください。"
 

@@ -1413,6 +1413,19 @@ describe("stuck blocked tasks", () => {
         expect(await stuckNotices()).toStrictEqual([{ outcome: undefined, title: "Broken", type: "task_stuck" }]);
     });
 
+    it.each([
+        ["nothing starts it again: looks daily", {}, T0 + 3 * DAY],
+        ["it repeats: looks after its next slot", { nextRunAt: T0 + 5 * DAY, recurring: true }, T0 + 6 * DAY],
+    ])("does not notify a task behind one that was stopped, and %s", async (_what, more, next) => {
+        const stopped = await insertTask({ lastEnd: { by: "computer", how: "stopped" }, status: "todo", title: "Stopped", updatedAt: T0, ...more });
+        const taskId = await insertTask({ dependsOn: [stopped], status: "blocked", stuckCheckAt: T0 + 2 * DAY, title: "Waiting", updatedAt: T0 });
+
+        await sweepAt(T0 + 2 * DAY);
+
+        expect(await stuckNotices()).toStrictEqual([]);
+        await expect(getTask(taskId)).resolves.toMatchObject({ stuckCheckAt: next });
+    });
+
     it("asks once more at 7 idle days, and not again within that episode", async () => {
         const dependency = await insertTask({ status: "todo", title: "First" });
 

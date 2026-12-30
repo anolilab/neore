@@ -9,21 +9,18 @@ import { MAX_DEVICE_INPUT_BYTES } from "../../devices/lib/constants";
 import { utf8Length } from "../../devices/lib/signing";
 import type { AgentPlace } from "../../devices/lib/state";
 import { folderFactsOf, isDeviceOnline, isUnattendedCapable, unattendedSwitchOf, worktreeRefusalOf } from "../../devices/lib/state";
+import type { PlaceRefusal } from "../../devices/validators";
 import type { RunOutcome } from "../../triggers/failure-streak";
 import { ORIGINS, originTurnsOn, saysUnreached } from "./origin";
+import { MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
 import { sessionOfThread } from "./sessions";
 import { offerOf } from "./start";
-
-const RUN_WAIT_MINUTES = 15;
 
 /** How long a run waits for a computer that is off, or has as many at work as it takes, and how long the prompt then has to leave there. It is not made up for. */
 export const RUN_WAIT_MS = RUN_WAIT_MINUTES * 60_000;
 
 /** How often the wait looks again. */
 export const RUN_LOOK_MS = 60_000;
-
-/** As many runs as leave on one computer in {@link DAY_MS}. The computer counts them itself (`MAX_A_DAY` in `unattended/runs.rs`) and has the last word. */
-export const MAX_RUNS_A_DAY = 24;
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -36,19 +33,8 @@ const CALL_ROOM_BYTES = 1024;
 /** Whether the signed call takes this text: counted as it is written there, where a letter can be three bytes and a line end two. */
 export const fitsRunCall = (text: string): boolean => utf8Length(JSON.stringify(text)) <= MAX_DEVICE_INPUT_BYTES - CALL_ROOM_BYTES;
 
-/** Why a run does not go to its computer. */
-export type RunRefusal =
-    | "busy"
-    | "day_full"
-    | "late"
-    | "limited"
-    | "no_room"
-    | "not_approved"
-    | "offline"
-    | "outdated"
-    | "removed"
-    | "switch_off"
-    | "worktrees_off";
+/** Why a run does not go to its computer: the place takes none ({@link placeRefusal}), or not at this time. */
+export type RunRefusal = PlaceRefusal | "busy" | "day_full" | "late" | "no_room" | "offline";
 
 /** Those that may pass within {@link RUN_WAIT_MS}. */
 export type RunWait = Extract<RunRefusal, "busy" | "offline">;
@@ -77,13 +63,13 @@ export const RUN_REFUSALS: Readonly<Record<RunRefusal, { outcome: RunOutcome; te
     removed: { outcome: "permanent", text: "The computer was removed from your account. Choose another one." },
     switch_off: {
         outcome: "user-fixable",
-        text: `“May be started without me” is switched off for this agent and folder. Turn it on ${ASK_THERE}.`,
+        text: `“${SWITCH_NAME}” is switched off for this agent and folder. Turn it on ${ASK_THERE}.`,
     },
     worktrees_off: { outcome: "user-fixable", text: `Worktrees are off for this folder. Turn them on ${ASK_THERE}.` },
 };
 
 /** Why this agent cannot be started in this folder of this computer, whatever the time: what the person has to change there or here first. */
-export const placeRefusal = (device: Doc<"devices"> | null, place: AgentPlace): RunRefusal | undefined => {
+export const placeRefusal = (device: Doc<"devices"> | null, place: AgentPlace): PlaceRefusal | undefined => {
     if (!device?.encryptedSecret) {
         return "removed";
     }

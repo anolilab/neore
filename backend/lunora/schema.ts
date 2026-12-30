@@ -120,6 +120,7 @@ import {
     vTaskRunNoticeReason,
     vTaskComputerAgent,
     vTaskComputerWait,
+    vTaskLastEnd,
     vTaskRunComputer,
     vTaskBegunBy,
     vTaskRunOrigin,
@@ -5220,6 +5221,8 @@ export const schema = defineSchema({
         dependsOn: v.array(v.id("tasks")),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
+        // How the last run ended and who worked it, until the next one is asked for. Unset too where a person decided on the result, or no run came to an end.
+        lastEnd: v.optional(vTaskLastEnd),
         lastError: v.optional(v.string()),
         // Why the last run did not go where the task says, and when (`vTaskRunNoticeReason`); cleared by a run that did.
         lastRunNotice: v.optional(v.object({ at: v.number(), reason: vTaskRunNoticeReason })),

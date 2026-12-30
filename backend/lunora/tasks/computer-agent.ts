@@ -4,13 +4,11 @@ import { LunoraError } from "lunorash/server";
 import type { QueryCtx } from "../_generated/server";
 import { ANSWER_MINUTES } from "../acp/lib/constants";
 import { namesCommand } from "../acp/lib/origin";
+import { FEW_PLACES } from "../acp/lib/run-facts";
 import { CLEAN_UP, fitsRunCall, placeRefusal, RUN_REFUSALS } from "../acp/lib/run-place";
 import { offerOf } from "../acp/lib/start";
 import type { RunCounts } from "../acp/validators";
 import type { TaskComputerAgent } from "./validators";
-
-/** From this many places left for worktrees on, the person is told. */
-const FEW_PLACES = 2;
 
 /** The person's choice with what the computer calls it, or a refusal in words. A computer that is off can be chosen; one that could not take a run at all cannot. */
 export const resolveComputerAgent = async (
@@ -80,17 +78,20 @@ const roomText = (placesLeft: number): string => {
 const placesText = ({ placesLeft }: RunCounts): string | undefined =>
     placesLeft === undefined || placesLeft > FEW_PLACES ? undefined : `The folder has ${roomText(placesLeft)}. ${CLEAN_UP}`;
 
-/** What the notice of a finished run says, from the computer's own count. Never a name of a file: those stay there. */
-export const finishedText = (counts: RunCounts | undefined): string => {
+/** The files the rules let a run change, however it ended, and what to do before anything there is used. Nothing when there were none. Never a name of a file: those stay there. */
+export const changesText = (counts: RunCounts | undefined): string | undefined => {
     if (counts === undefined || counts.changed === 0) {
-        return ["Finished. Nothing was changed by your rules.", counts && placesText(counts)].filter(Boolean).join(" ");
+        return undefined;
     }
 
     const { changed, runLater } = counts;
     const files = changed === 1 ? "1 file" : `${String(changed)} files`;
     const themselves = runLater === 1 ? "itself" : "themselves";
     const later = runLater > 0 ? ` ${String(runLater)} of them can run by ${themselves} later, for example a script or a setting.` : "";
-    const done = `Finished. Changed ${files} by your rule.${later} Look at the changes in the chat before you build or run anything there. You can commit them or open a pull request there too.`;
 
-    return [done, placesText(counts)].filter(Boolean).join(" ");
+    return `Changed ${files} by your rule.${later} Look at the changes in the chat before you build or run anything there. You can commit them or open a pull request there too.`;
 };
+
+/** What the notice of a finished run says, from the computer's own count. */
+export const finishedText = (counts: RunCounts | undefined): string =>
+    ["Finished.", changesText(counts) ?? "Nothing was changed by your rules.", counts && placesText(counts)].filter(Boolean).join(" ");

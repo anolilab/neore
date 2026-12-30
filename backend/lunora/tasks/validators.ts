@@ -31,6 +31,19 @@ export const vTaskBegunBy = v.union(v.literal("owner"), v.literal("other"));
 
 export type TaskBegunBy = Infer<typeof vTaskBegunBy>;
 
+/** Who works a task (`worker.ts#workerOf`). */
+export const vTaskWorker = v.union(v.literal("chat"), v.literal("cloud"), v.literal("computer"));
+
+export type TaskWorker = Infer<typeof vTaskWorker>;
+
+/**
+ * How the last run ended, and who worked it then: the task may have another worker since. `done` of a computer was checked by nobody. `stopped`: it was ended before it was
+ * done and nothing is broken, so the task is free again.
+ */
+export const vTaskLastEnd = v.object({ by: vTaskWorker, how: v.union(v.literal("done"), v.literal("failed"), v.literal("stopped")) });
+
+export type TaskLastEnd = Infer<typeof vTaskLastEnd>;
+
 export type TaskRunOrigin = "dependency" | "manual" | "repair" | "retry" | "schedule";
 
 /**
@@ -124,8 +137,13 @@ export const vTaskComputerWait = v.object({
 export const vTaskComputerRun = v.union(
     v.object({ reason: v.union(v.literal("computer_busy"), v.literal("computer_offline")), state: v.literal("waiting_for_computer"), until: v.number() }),
     v.object({ state: v.literal("running"), threadId: v.union(v.string(), v.null()) }),
-    // The agent asked something. It can be allowed at that computer alone, and the run is stopped at `until`.
-    v.object({ state: v.literal("waiting_for_person"), threadId: v.union(v.string(), v.null()), until: v.number() }),
+    // The agent asked something, and the run is stopped at `until`. A request can be allowed at that computer alone; a question of its own can be answered in the chat too.
+    v.object({
+        answerIn: v.union(v.literal("chat"), v.literal("window")),
+        state: v.literal("waiting_for_person"),
+        threadId: v.union(v.string(), v.null()),
+        until: v.number(),
+    }),
 );
 
 export type TaskComputerRun = Infer<typeof vTaskComputerRun>;

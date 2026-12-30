@@ -28,8 +28,24 @@ export const COMPUTERS = [
         _id: "device_laptop",
         acpOffers: [
             { agentKey: "claude", agentLabel: "Claude Code", folderId: "storefront", folderLabel: "storefront", unattended: true, worktreesLeft: 2 },
-            { agentKey: "codex", agentLabel: "Codex", folderId: "storefront", folderLabel: "storefront", unattended: false, worktreesLeft: 2 },
-            { agentKey: "claude", agentLabel: "Claude Code", folderId: "notes", folderLabel: "notes", unattended: true, worktreeRefusal: "worktrees_off" },
+            {
+                agentKey: "codex",
+                agentLabel: "Codex",
+                folderId: "storefront",
+                folderLabel: "storefront",
+                unattended: false,
+                unattendedRefusal: "switch_off",
+                worktreesLeft: 2,
+            },
+            {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                folderId: "notes",
+                folderLabel: "notes",
+                unattended: true,
+                unattendedRefusal: "worktrees_off",
+                worktreeRefusal: "worktrees_off",
+            },
         ],
         appVersion: "1.24.0",
         createdAt: ago(60 * DAY),
@@ -54,8 +70,15 @@ export const COMPUTERS = [
 
 /** The same computers after the person switched the laptop's pairs off. */
 export const SWITCHED_OFF: Devices = COMPUTERS.map((computer) => {
-    return computer._id === "device_laptop" ? { ...computer, acpOffers: computer.acpOffers?.map((offer) => ({ ...offer, unattended: false })) } : computer;
+    return computer._id === "device_laptop"
+        ? { ...computer, acpOffers: computer.acpOffers?.map((offer) => ({ ...offer, unattended: false, unattendedRefusal: "switch_off" })) }
+        : computer;
 });
+
+const UNANSWERED = "The agent asked something and nobody answered for 30 minutes, so the run was stopped. The chat can go on.";
+
+/** The same without the laptop. */
+export const LAPTOP_REMOVED = COMPUTERS.filter((computer) => computer._id !== "device_laptop");
 
 const nightly = (overrides: Parameters<typeof boardTask>[0]) =>
     boardTask({
@@ -70,13 +93,38 @@ const nightly = (overrides: Parameters<typeof boardTask>[0]) =>
     });
 
 const BOARD = {
-    goals: [],
+    goals: [
+        {
+            _id: "goal_shop",
+            createdAt: ago(30 * DAY),
+            description: "What nobody gets to during the day.",
+            progress: { blocked: 0, done: 1, failed: 0, inProgress: 2, needsReview: 0, percent: 20, total: 5, unchecked: 1 },
+            revision: "1",
+            status: "active",
+            successCriteria: null,
+            title: "Keep the shop in order",
+            updatedAt: ago(HOUR),
+        },
+    ],
     tasks: [
         nightly({
             _id: "task_waits_person",
-            computerRun: { state: "waiting_for_person", threadId: "thread_1", until: ago(-22 * MINUTE) },
+            computerRun: { answerIn: "window", state: "waiting_for_person", threadId: "thread_1", until: ago(-22 * MINUTE) },
             status: "running",
             title: "Read the new support mails",
+        }),
+        nightly({
+            _id: "task_question",
+            computerRun: { answerIn: "chat", state: "waiting_for_person", threadId: "thread_5", until: ago(-12 * MINUTE) },
+            status: "running",
+            title: "Draft the release notes",
+        }),
+        nightly({
+            _id: "task_stopped",
+            lastEnd: { by: "computer", how: "stopped" },
+            lastError: UNANSWERED,
+            status: "todo",
+            title: "Tidy the old branches",
         }),
         nightly({ _id: "task_runs", computerRun: { state: "running", threadId: "thread_2" }, status: "running", title: "Check the broken links" }),
         nightly({
@@ -87,6 +135,7 @@ const BOARD = {
         }),
         nightly({
             _id: "task_done",
+            lastEnd: { by: "computer", how: "done" },
             lastSkippedAt: LAST_SLOT - DAY,
             lastSkipReason: "computer_offline",
             resultSummary:
@@ -129,7 +178,8 @@ const RUNS: Runs = [
         threadId: null,
     }),
     run("r3", 4 * DAY, {
-        error: "The agent asked something and nobody answered for 30 minutes, so the run was stopped. The chat can go on.",
+        ...counted({ changed: 2, placesLeft: 2, placesTaken: 8, runLater: 0 }),
+        error: UNANSWERED,
         origin: "manual",
         status: "cancelled",
     }),

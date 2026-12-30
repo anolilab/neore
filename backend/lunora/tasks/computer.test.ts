@@ -51,7 +51,8 @@ const { setEverythingPaused } = await import("../chat/pause-scope");
 const { collectTasksForExport } = await import("./gdpr");
 const { checkDueTasks, claimRound, completeRound } = await import("./internal");
 const { taskRevision } = await import("./revision");
-const { CLEAN_UP, MAX_RUNS_A_DAY } = await import("../acp/lib/run-place");
+const { CLEAN_UP } = await import("../acp/lib/run-place");
+const { MAX_RUNS_A_DAY } = await import("../acp/lib/run-facts");
 const { endHostThread } = await import("../acp/lib/thread-removed");
 
 const SWITCH_ID = "cd".repeat(16);
@@ -528,6 +529,9 @@ describe("a run that goes to its computer", () => {
         const isOn = async (): Promise<unknown> => {
             const [device] = (await own().query(devices.listDevices as never, {} as never)) as Row[];
 
+            // The list says what a start would: one rule for both.
+            expect(device!.acpOffers[0].unattendedRefusal).toBe(device!.acpOffers[0].unattended ? undefined : "switch_off");
+
             return device!.acpOffers[0].unattended;
         };
 
@@ -600,6 +604,26 @@ describe("how a run ends", () => {
         const [notice] = await notices();
 
         expect((notice?.body as string).split("there too.", 2)[1]).toBe(room === undefined ? "" : ` The folder has ${room}. ${CLEAN_UP}`);
+    });
+
+    it.each([
+        ["was stopped", "unattended_unanswered", "todo"],
+        ["failed", undefined, "failed"],
+    ])("says what a run had changed until it %s", async (_what, stop, status) => {
+        const { ids, taskId } = await started();
+
+        await ends(ids, { reason: "failed", run: { changed: 2, placesLeft: 5, placesTaken: 5, runLater: 0 }, ...(stop && { stop }) });
+        await expect(taskOf(taskId)).resolves.toMatchObject({ lastError: expect.not.stringContaining("Changed 2 files"), status });
+        await expect(notices()).resolves.toMatchObject([{ body: expect.stringContaining(" Changed 2 files by your rule. Look at the changes") }]);
+        await expect(history(taskId)).resolves.toMatchObject([{ computer: { counts: { changed: 2 } } }]);
+    });
+
+    it("stays unchecked when the task goes to the chat agent afterwards", async () => {
+        const { ids, taskId } = await started();
+
+        await ends(ids, {});
+        await patch("tasks", taskId, { computerAgent: null });
+        await expect(board(taskId)).resolves.toMatchObject({ computerAgent: null, lastEnd: { by: "computer", how: "done" }, status: "done" });
     });
 
     it("starts the tasks that waited for it", async () => {
@@ -737,7 +761,7 @@ describe("how a run ends", () => {
 
         const until = Date.now() + 30 * MINUTE;
 
-        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { state: "waiting_for_person", threadId: ids.threadId, until } });
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { answerIn: "window", state: "waiting_for_person", threadId: ids.threadId, until } });
         await internally(raiseHostPermissionAlert, { pauseSeq: 1, requestId: "q1", streamId: ids.streamId });
 
         const [alert] = await notices();
@@ -756,7 +780,11 @@ describe("how a run ends", () => {
             2,
         );
         // Told with its reason, and no failure of the task.
-        await expect(taskOf(taskId)).resolves.toMatchObject({ lastError: expect.stringContaining("nobody answered for 30 minutes"), status: "todo" });
+        await expect(board(taskId)).resolves.toMatchObject({
+            lastEnd: { by: "computer", how: "stopped" },
+            lastError: expect.stringContaining("nobody answered for 30 minutes"),
+            status: "todo",
+        });
         await expect(taskOf(taskId)).resolves.not.toHaveProperty("stuckCheckAt");
         await expect(notices()).resolves.toContainEqual(expect.objectContaining({ body: expect.stringContaining("nobody answered"), type: "task" }));
         await expect(history(taskId)).resolves.toMatchObject([{ error: expect.not.stringContaining("ann"), status: "cancelled" }]);
@@ -942,6 +970,32 @@ describe("how a run ends", () => {
         // Nothing was open any more: the next one begins a time of its own.
         await post(ids, [asks("q3")], 5);
         await expect(board(taskId)).resolves.toMatchObject({ computerRun: { until: first + 5 * MINUTE } });
+    });
+
+    it("says that a question of its own can be answered in the chat, unless a request waits too", async () => {
+        const { ids, taskId } = await started();
+        const fields = [{ id: "f0", kind: "text", label: "Branch", required: true }];
+
+        await post(ids, [
+            { kind: "turn_start", text: "x" },
+            { fields, kind: "question_request", message: "Which branch?", requestId: "q1" },
+        ]);
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { answerIn: "chat", state: "waiting_for_person" } });
+
+        await post(
+            ids,
+            [
+                {
+                    command: "pnpm up",
+                    kind: "permission_request",
+                    options: [{ kind: "allow_once", name: "Allow", optionId: "y" }],
+                    requestId: "q1",
+                    tool: "Bash",
+                },
+            ],
+            2,
+        );
+        await expect(board(taskId)).resolves.toMatchObject({ computerRun: { answerIn: "window" } });
     });
 
     it("is told of a request with the place it can be allowed at, and of a question with the places it can be answered at", () => {

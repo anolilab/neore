@@ -653,6 +653,15 @@ li:last-child {
     color: var(--muted);
 }
 
+/* A line of the help above it, not a row with something to press. */
+#acp-unattended-why li {
+    display: list-item;
+    border-bottom: 0;
+    list-style: disc inside;
+    padding: 2px 0;
+    word-break: normal;
+}
+
 .audit li {
     display: block;
     font-size: 12px;

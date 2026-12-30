@@ -1,6 +1,7 @@
 "use client";
 
 import { Plural, useLingui } from "@lingui/react/macro";
+import { FEW_PLACES } from "@neore/backend/acp/run-facts";
 import { LaptopIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -11,9 +12,6 @@ import type { BoardTask, TaskRun } from "../lib/task-board";
 
 type ComputerAgent = NonNullable<BoardTask["computerAgent"]>;
 type ComputerRun = NonNullable<BoardTask["computerRun"]>;
-
-/** From room for this many runs on, it is said how to make more. */
-const FEW_PLACES = 2;
 
 /** Where the run under way stands on its computer. */
 const RunState: FC<{ agent: ComputerAgent; run: ComputerRun }> = ({ agent: { deviceName }, run }) => {
@@ -26,7 +24,13 @@ const RunState: FC<{ agent: ComputerAgent; run: ComputerRun }> = ({ agent: { dev
     const until = i18n.date(new Date(run.until), { timeStyle: "short" });
 
     if (run.state === "waiting_for_person") {
-        return <span className="text-warning-foreground font-medium">{t`Waits for your answer in the Neore window on ${deviceName}, until ${until}`}</span>;
+        return (
+            <span className="text-warning-foreground font-medium">
+                {run.answerIn === "chat"
+                    ? t`Has a question for you. Answer it in its chat or in the Neore window on ${deviceName}, until ${until}`
+                    : t`Waits for your answer in the Neore window on ${deviceName}, until ${until}`}
+            </span>
+        );
     }
 
     return run.reason === "computer_offline"

@@ -8,7 +8,8 @@ import type { RunSource } from "../validators";
 import { ANSWER_MINUTES, HOST_TURN_MAX_MS } from "./constants";
 import { ORIGINS } from "./origin";
 import { NO_ROOM_PHRASES } from "./run-end";
-import { MAX_RUNS_A_DAY, RUN_REFUSALS, RUN_WAIT_MS } from "./run-place";
+import { FEW_PLACES, MAX_RUNS_A_DAY, RUN_WAIT_MINUTES, SWITCH_NAME } from "./run-facts";
+import { RUN_REFUSALS } from "./run-place";
 
 /** A new one does not compile until it is here. */
 const SOURCES: Readonly<Record<RunSource, true>> = { dependency: true, manual: true, schedule: true };
@@ -16,6 +17,8 @@ const SOURCES: Readonly<Record<RunSource, true>> = { dependency: true, manual: t
 const DESKTOP_TURNS = /^ {4}unattended: \{\n(?: {8}.*\n)*? {8}maxTurns: (\d+),$/mu;
 const CORE_SOURCES = /pub enum RunSource \{(.*?)\n\}/su;
 const DESKTOP_SOURCES = /SOURCE_WORDS[^{]*\{(.*?)\n\};/su;
+
+const CORE_WORKTREES = /const MAX_PER_FOLDER: usize = (\d+);/u;
 
 const ROOT = join(import.meta.dirname, "../../../..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -33,8 +36,46 @@ describe("the limits of a run nobody is there for", () => {
     it("are the numbers the person reads", () => {
         expect(RUN_REFUSALS.busy.text).toContain(`${String(ORIGINS.unattended.maxTurns)} runs were at work`);
         expect(RUN_REFUSALS.day_full.text).toContain(`${String(MAX_RUNS_A_DAY)} runs have started`);
-        expect(RUN_REFUSALS.late.text).toContain(`within ${String(RUN_WAIT_MS / 60_000)} minutes`);
-        expect(RUN_REFUSALS.offline.text).toContain(`for ${String(RUN_WAIT_MS / 60_000)} minutes`);
+        expect(RUN_REFUSALS.late.text).toContain(`within ${String(RUN_WAIT_MINUTES)} minutes`);
+        expect(RUN_REFUSALS.offline.text).toContain(`for ${String(RUN_WAIT_MINUTES)} minutes`);
+    });
+
+    it("are the numbers of the user docs", () => {
+        const [, section = ""] = read("docs/devices.mdx").replaceAll(/\s+/gu, " ").split("## Starts from your tasks", 2);
+        const placesOfAFolder = Number(CORE_WORKTREES.exec(core("acp_worktree.rs"))?.[1]);
+
+        expect(section).toContain(`If nobody answers for ${String(ANSWER_MINUTES)} minutes`);
+        expect(section).toContain(`is waited for up to ${String(RUN_WAIT_MINUTES)} minutes`);
+        expect(section).toContain(`when ${String(MAX_RUNS_A_DAY)} runs have started on that computer within 24 hours`);
+        // Written as words there.
+        expect([ORIGINS.unattended.maxTurns, placesOfAFolder]).toEqual([3, 10]);
+        expect(section).toContain("has three runs at work");
+        expect(section).toContain("has room for ten worktrees");
+        expect(FEW_PLACES).toBeLessThan(placesOfAFolder);
+    });
+
+    it("call the switch what the window calls it, there, on the web and in the docs", () => {
+        const texts = [
+            "apps/desktop/src/device/window/acp-page.ts",
+            "apps/desktop/src/device/window/device.html",
+            "apps/desktop/src/acp/origin-prompts.ts",
+            "apps/web/src/features/devices/components/computer-place-fields.tsx",
+            "apps/web/src/features/tasks/hooks/use-skip-reasons.ts",
+            "docs/devices.mdx",
+        ];
+
+        for (const path of texts) {
+            expect(read(path)).toContain(SWITCH_NAME);
+        }
+
+        // The window has one language, so no translation may change the name.
+        for (const locale of ["de", "es", "fr", "it", "ja", "pl", "pt", "zh"]) {
+            const named = read(`apps/web/src/locales/${locale}/messages.po`)
+                .split("\n\n")
+                .filter((entry) => entry.includes(`“${SWITCH_NAME}”`));
+
+            expect(named.map((entry) => entry.split("msgstr", 2)[1])).toEqual(named.map(() => expect.stringContaining(SWITCH_NAME)));
+        }
     });
 
     it("know a folder without room by the words of the core and of the app", () => {

@@ -47,7 +47,8 @@ import { vPrecheck, vPrecheckCursor } from "../triggers/validators";
 import { loadTaskAccount, taskAccessProblem } from "./account";
 import { checkKeys, skipPatch } from "./check-state";
 import { BY_SCHEDULE, isTaskPaused, loadUserTasks, startTask, statusMap } from "./cycle";
-import { initialRunStatus, recurrenceSkipReason, taskLink } from "./logic";
+import { taskLink } from "./link";
+import { initialRunStatus, recurrenceSkipReason } from "./logic";
 import type { TaskGiven } from "./validators";
 import { vTaskGivenPart } from "./validators";
 

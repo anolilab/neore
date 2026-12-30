@@ -198,9 +198,6 @@ export const areDependenciesDone = (dependsOn: ReadonlyArray<string>, statusById
 export const initialRunStatus = (dependsOn: ReadonlyArray<string>, statusById: ReadonlyMap<string, TaskStatus>): "blocked" | "queued" =>
     areDependenciesDone(dependsOn, statusById) ? "queued" : "blocked";
 
-/** Where the details of a task and its runs are, for a notice to open (`apps/web/src/features/tasks/lib/tasks-search.ts`). */
-export const taskLink = (taskId: string): string => `/tasks?task=${encodeURIComponent(taskId)}`;
-
 /**
  * Blocked tasks that `completedTaskId` finishing unblocks: they depend on it and
  * every other dependency is done too. `statusById` must already record the
@@ -484,12 +481,18 @@ export interface GoalProgress {
     /** 0-100, done over total; 0 for a goal with no tasks. */
     percent: number;
     total: number;
+    /** Of `done`: those whose result nobody checked. */
+    unchecked: number;
 }
 
+/** Whether the last run of a task that is done was one on a computer, whose result nobody checked. */
+export const isUnchecked = ({ lastEnd, status }: { lastEnd?: { by: string; how: string }; status: TaskStatus }): boolean =>
+    status === "done" && lastEnd?.by === "computer";
+
 /** Derived, never stored: a goal's progress is whatever its tasks say right now. */
-export const computeGoalProgress = (statuses: ReadonlyArray<TaskStatus>): GoalProgress => {
-    const count = (predicate: (status: TaskStatus) => boolean): number => statuses.filter((status) => predicate(status)).length;
-    const total = statuses.length;
+export const computeGoalProgress = (tasks: ReadonlyArray<Parameters<typeof isUnchecked>[0]>): GoalProgress => {
+    const count = (predicate: (status: TaskStatus) => boolean): number => tasks.filter(({ status }) => predicate(status)).length;
+    const total = tasks.length;
     const done = count((status) => status === "done");
 
     return {
@@ -500,6 +503,7 @@ export const computeGoalProgress = (statuses: ReadonlyArray<TaskStatus>): GoalPr
         needsReview: count((status) => status === "needs_review"),
         percent: total === 0 ? 0 : Math.round((done / total) * 100),
         total,
+        unchecked: tasks.filter((task) => isUnchecked(task)).length,
     };
 };
 

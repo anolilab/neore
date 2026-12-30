@@ -2,12 +2,12 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
-import { Button } from "@neore/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
-import { toast } from "sonner";
 
 import { useCRPC } from "@/lib/lunora/crpc";
+
+import SwitchOffRow from "./switch-off-row";
 
 interface UnattendedOffer {
     agentKey: string;
@@ -16,7 +16,7 @@ interface UnattendedOffer {
     folderLabel: string;
 }
 
-/** The agents that the person's tasks may start on this computer while they are away. Off can be chosen here; on only in the computer's own window. */
+/** The agents that the person's tasks may start on this computer while they are away. */
 const DeviceUnattended: FC<{ deviceId: string; name: string; offers: ReadonlyArray<UnattendedOffer> }> = ({ deviceId, name, offers }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -29,31 +29,17 @@ const DeviceUnattended: FC<{ deviceId: string; name: string; offers: ReadonlyArr
             </p>
             <ul aria-label={t`Agents that may be started without you on ${name}`} className="space-y-2">
                 {offers.map(({ agentKey, agentLabel, folderId, folderLabel }) => (
-                    <li className="flex flex-wrap items-center justify-between gap-2" key={`${agentKey}:${folderId}`}>
-                        <span className="min-w-0 text-sm break-words">
-                            {agentLabel} · {folderLabel}
-                        </span>
-                        <Button
-                            aria-label={t`Turn off starts of ${agentLabel} without you in ${folderLabel} on ${name}`}
-                            disabled={switchOff.isPending}
-                            onClick={() => {
-                                switchOff.mutate(
-                                    { agentKey, deviceId: deviceId as Id<"devices">, folderId },
-                                    {
-                                        onError: () => {
-                                            toast.error(t`Could not turn it off. Try again.`);
-                                        },
-                                        onSuccess: () => {
-                                            toast.success(t`Off. A run that is already at work goes on until you stop it in its chat.`);
-                                        },
-                                    },
-                                );
-                            }}
-                            size="sm"
-                            variant="outline"
+                    <li key={`${agentKey}:${folderId}`}>
+                        <SwitchOffRow
+                            args={{ agentKey, deviceId: deviceId as Id<"devices">, folderId }}
+                            done={t`Off. A run that is already at work goes on until you stop it in its chat.`}
+                            label={t`Turn off starts of ${agentLabel} without you in ${folderLabel} on ${name}`}
+                            switchOff={switchOff}
                         >
-                            {t`Turn off`}
-                        </Button>
+                            <span className="min-w-0 text-sm break-words">
+                                {agentLabel} · {folderLabel}
+                            </span>
+                        </SwitchOffRow>
                     </li>
                 ))}
             </ul>

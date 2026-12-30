@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { CaretUpDownIcon, XIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { ScrollArea } from "@ui/components/scroll-area";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 
@@ -134,7 +135,7 @@ const ComboboxPopup = ({
     const { chipsRef } = React.use(ComboboxContext);
 
     return (
-        <ComboboxPrimitive.Portal>
+        <ComboboxPrimitive.Portal container={usePopupContainer()}>
             <ComboboxPrimitive.Positioner anchor={chipsRef} className="z-50 select-none" data-slot="combobox-positioner" sideOffset={sideOffset}>
                 <span
                     className={cn(

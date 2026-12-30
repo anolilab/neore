@@ -19,14 +19,14 @@ import { useScheduleLabel } from "../hooks/use-schedule-label";
 import { useSkipReasons } from "../hooks/use-skip-reasons";
 import { useWaitLabel } from "../hooks/use-wait-label";
 import type { BoardTask } from "../lib/task-board";
-import { isRepeating, limitsAnything, NOTE_MAX, reviewReason } from "../lib/task-board";
+import { isRepeating, limitsAnything, NOTE_MAX, reviewReason, shownStatusOf, shownStatusOfRun } from "../lib/task-board";
 import TaskCheckFirst from "./task-check-first";
 import { RunChanges, TaskComputerDetails } from "./task-computer";
 import TaskRunNotice from "./task-run-notice";
 import TaskSchedulePaused from "./task-schedule-paused";
 import TaskScopeSummary from "./task-scope-summary";
 import TaskSkippedSlot from "./task-skipped-slot";
-import { TaskStatusBadge } from "./task-status";
+import { TaskStatusBadge, useTaskStatusLabels } from "./task-status";
 import TaskUnavailableTools from "./task-unavailable-tools";
 
 interface TaskDetailDialogProps {
@@ -132,6 +132,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
     const crpc = useCRPC();
     const headingId = useId();
     const skipReasons = useSkipReasons();
+    const statusLabels = useTaskStatusLabels();
     const { data: runs, isLoading } = useQuery(crpc.tasks.functions.getTaskRuns.queryOptions({ limit: RUNS_SHOWN, taskId: task._id }));
 
     const originLabels = {
@@ -146,7 +147,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
         cancelled: t`Cancelled`,
         error: t`Error`,
         failed: t`Did not pass`,
-        finished: t`Finished, not checked`,
+        finished: statusLabels.finished,
         passed: t`Passed`,
         running: t`Running`,
         skipped: t`Skipped`,
@@ -170,15 +171,18 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
                         const attempt = run.round === 0 ? t`Attempt` : t`Repair ${run.round}`;
                         // A slot that passed was no attempt.
                         const label = run.skipped ? undefined : attempt;
-                        const isStopped = run.status === "cancelled";
+                        const shown = shownStatusOfRun(run);
+                        const counts = run.computer?.counts;
 
                         return (
                             <li className="border-border space-y-2 rounded-md border p-3 text-xs" key={run._id}>
                                 <div className="flex flex-wrap items-center gap-2">
                                     {label !== undefined && <span className="font-medium">{label}</span>}
-                                    <Badge variant={RUN_BADGE_VARIANT[run.status]}>
-                                        {isStopped && run.computer ? t`Stopped` : runStatusLabels[run.status]}
-                                    </Badge>
+                                    {shown === undefined ? (
+                                        <Badge variant={RUN_BADGE_VARIANT[run.status]}>{runStatusLabels[run.status]}</Badge>
+                                    ) : (
+                                        <TaskStatusBadge status={shown} />
+                                    )}
                                     <span className="text-muted-foreground">
                                         <time dateTime={new Date(run.startedAt).toISOString()}>{started}</time>
                                         {run.skipped === null && ` · ${originLabels[run.origin]}`}
@@ -205,8 +209,8 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
                                         )}
                                     </p>
                                 )}
-                                {run.status === "finished" && run.computer?.counts && <RunChanges counts={run.computer.counts} />}
-                                {run.error && <p className={isStopped ? "text-muted-foreground" : "text-destructive"}>{run.error}</p>}
+                                {run.error && <p className={run.status === "cancelled" ? "text-muted-foreground" : "text-destructive"}>{run.error}</p>}
+                                {counts && (shown === "finished" || counts.changed > 0) && <RunChanges counts={counts} />}
                                 {run.unavailableTools && <TaskUnavailableTools {...run.unavailableTools} />}
                                 {run.verdict && (
                                     <div className="space-y-1">
@@ -276,8 +280,9 @@ const TaskSchedule = ({ cronExpression, task }: { cronExpression: string; task: 
 
 const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
     const { t } = useLingui();
-    // A run that was only stopped leaves its reason on a task that is free again.
+    // A task that is free again keeps why its last run was stopped, or why it could not start at all.
     const hasFailed = task?.status !== "todo";
+    const freeLabel = task?.lastEnd?.how === "stopped" ? t`Last run` : t`Did not start`;
 
     return (
         <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={task !== null}>
@@ -287,7 +292,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                         <DialogTitle>{task.title}</DialogTitle>
                         <DialogDescription>{t`Task details, your review and the run history.`}</DialogDescription>
                         <div>
-                            <TaskStatusBadge task={task} />
+                            <TaskStatusBadge status={shownStatusOf(task)} />
                         </div>
                     </DialogHeader>
                     <DialogPanel className="max-h-[70vh] min-h-0 flex-1 overflow-y-auto">
@@ -336,7 +341,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                 )}
                                 {task.lastError && (
                                     <div>
-                                        <dt className="text-xs font-medium">{hasFailed ? t`Last error` : t`Last run`}</dt>
+                                        <dt className="text-xs font-medium">{hasFailed ? t`Last error` : freeLabel}</dt>
                                         <dd className={hasFailed ? "text-destructive" : "text-muted-foreground"}>{task.lastError}</dd>
                                     </div>
                                 )}

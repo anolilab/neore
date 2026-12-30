@@ -19,7 +19,7 @@ const PromptOriginNote: FC<{ parts: ReadonlyArray<object> }> = ({ parts }) => {
         const { name } = origin;
 
         words = t`Sent with the API key “${name}”`;
-    } else if (origin.kind === "unattended") {
+    } else if (origin.kind === "task") {
         const { name } = origin;
 
         words = t`Sent by your task “${name}”`;
