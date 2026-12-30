@@ -1,7 +1,6 @@
 "use client";
 
 import { Plural, useLingui } from "@lingui/react/macro";
-import cn from "@neore/ui/utils/cn";
 import { LaptopIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -17,30 +16,22 @@ type ComputerRun = NonNullable<BoardTask["computerRun"]>;
 const FEW_PLACES = 2;
 
 /** Where the run under way stands on its computer. */
-const useRunText = (): ((run: ComputerRun, deviceName: string) => string) => {
+const RunState: FC<{ agent: ComputerAgent; run: ComputerRun }> = ({ agent: { deviceName }, run }) => {
     const { i18n, t } = useLingui();
 
-    return (run, deviceName) => {
-        if (run.state === "running") {
-            return t`At work on ${deviceName}`;
-        }
+    if (run.state === "running") {
+        return t`At work on ${deviceName}`;
+    }
 
-        const until = i18n.date(new Date(run.until), { timeStyle: "short" });
+    const until = i18n.date(new Date(run.until), { timeStyle: "short" });
 
-        if (run.state === "waiting_for_person") {
-            return t`Waits for your answer in the Neore window on ${deviceName}, until ${until}`;
-        }
+    if (run.state === "waiting_for_person") {
+        return <span className="text-warning-foreground font-medium">{t`Waits for your answer in the Neore window on ${deviceName}, until ${until}`}</span>;
+    }
 
-        return run.reason === "computer_offline"
-            ? t`Waits until ${until} for ${deviceName} to come online`
-            : t`Waits until ${until} for the other runs on ${deviceName}`;
-    };
-};
-
-const RunState: FC<{ agent: ComputerAgent; run: ComputerRun }> = ({ agent, run }) => {
-    const runText = useRunText();
-
-    return <span className={cn(run.state === "waiting_for_person" && "text-warning-foreground font-medium")}>{runText(run, agent.deviceName)}</span>;
+    return run.reason === "computer_offline"
+        ? t`Waits until ${until} for ${deviceName} to come online`
+        : t`Waits until ${until} for the other runs on ${deviceName}`;
 };
 
 /** On the card: who works the task, and where the run stands. */

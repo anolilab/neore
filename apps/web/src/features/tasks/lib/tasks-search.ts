@@ -1,5 +1,5 @@
 /** The task whose details `/tasks` shows, in its address: what a notice of a run links to. */
-export interface TasksSearch {
+interface TasksSearch {
     task?: string;
 }
 

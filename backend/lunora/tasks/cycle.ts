@@ -34,7 +34,7 @@ export interface CycleCause {
 export const BY_SCHEDULE: CycleCause = { begunBy: "owner", origin: "schedule" };
 
 /** Mints a new cycle and schedules its first round. The caller has checked the transition. */
-export const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, { begunBy, origin }: CycleCause, now: number): Promise<void> => {
+const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, { begunBy, origin }: CycleCause, now: number): Promise<void> => {
     const cycle = crypto.randomUUID();
 
     await patchById(ctx.db, "tasks", task._id, {

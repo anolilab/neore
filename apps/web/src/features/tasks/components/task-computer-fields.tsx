@@ -1,7 +1,6 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import type { Id } from "@neore/backend/dataModel";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { useQuery } from "@tanstack/react-query";
@@ -92,7 +91,7 @@ const TaskComputerFields: FC<TaskComputerFieldsProps> = ({ error, onChange, save
                             const place = places.find((candidate) => candidate.key === key);
 
                             if (place !== undefined) {
-                                onChange({ agentKey: place.agentKey, deviceId: place.deviceId as Id<"devices">, folderId: place.folderId });
+                                onChange({ agentKey: place.agentKey, deviceId: place.deviceId, folderId: place.folderId });
                             }
                         }}
                         value={value === undefined ? "" : computerKey(value)}
