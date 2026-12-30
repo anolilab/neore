@@ -167,7 +167,7 @@ impl GitSettings {
 
                 self.runs_programs |= !is_lfs_filter(key, value)
                     && match owner {
-                        Owner::Repository => !is_plain(key) && !is_own_reading(key),
+                        Owner::Repository => !is_plain(key) && *key != SHOWS_NEW_FILES,
                         Owner::Person => starts_what_it_should_not(key, value, root, home),
                     };
             }
@@ -197,11 +197,7 @@ fn starts_what_it_should_not(key: &str, value: &str, root: &Path, home: &Path) -
     runs(key).is_some_and(|runs| !command::stays_away(value, runs, root, home))
 }
 
-/// Settings that are judged apart, wherever they are set.
-fn is_own_reading(key: &str) -> bool {
-    key == SHOWS_NEW_FILES
-}
-
+/// Judged apart, wherever it is set ([`hides_new_files`]).
 const SHOWS_NEW_FILES: &str = "status.showuntrackedfiles";
 
 /// Whether `git status` leaves files out that are not in the index yet. A value nobody here knows counts as that.

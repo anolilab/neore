@@ -78,6 +78,15 @@ pub struct Allowed {
 }
 
 impl Grants {
+    /// What `change` makes of what is known of the session, if a run began it.
+    fn with<T>(&self, session_id: &str, change: impl FnOnce(&mut Known) -> T) -> Option<T> {
+        self.by_session
+            .lock()
+            .unwrap()
+            .get_mut(session_id)
+            .map(change)
+    }
+
     /// A verified start names this session. `run`: the call and the switch of a run that makes its chat with it and asks for no saved session. Any other start of the same
     /// session takes that back; the same call again changes nothing.
     pub(crate) fn announced(&self, session_id: &str, run: Option<(&str, &str)>, is_open: bool) {
@@ -109,17 +118,17 @@ impl Grants {
 
     /// A verified call brought a message for this session.
     pub(crate) fn prompt_came(&self, session_id: &str, call_id: &str) {
-        if let Some(known) = self.by_session.lock().unwrap().get_mut(session_id) {
+        self.with(session_id, |known| {
             known.first_prompt.get_or_insert_with(|| call_id.to_owned());
-        }
+        });
     }
 
     /// No rule answers for the turn any more.
     pub fn end(&self, session_id: &str) {
-        if let Some(known) = self.by_session.lock().unwrap().get_mut(session_id) {
+        self.with(session_id, |known| {
             known.open = None;
             known.ready = None;
-        }
+        });
     }
 
     /// The session is over.
@@ -132,12 +141,7 @@ impl Grants {
     }
 
     fn opened(&self, session_id: &str, call_id: &str) -> Option<Arc<Grant>> {
-        self.by_session
-            .lock()
-            .unwrap()
-            .get(session_id)?
-            .open
-            .clone()
+        self.with(session_id, |known| known.open.clone())?
             .filter(|grant| grant.call_id == call_id)
     }
 
@@ -157,11 +161,7 @@ impl Grants {
 
     /// Whether the session was started for a run and has heard nothing yet.
     fn is_fresh(&self, session_id: &str) -> bool {
-        self.by_session
-            .lock()
-            .unwrap()
-            .get(session_id)
-            .is_some_and(|known| known.open.is_none())
+        self.with(session_id, |known| known.open.is_none()) == Some(true)
     }
 }
 
@@ -188,32 +188,19 @@ impl DeviceState {
             return;
         };
         let read = home_folders(&root).and_then(|home| GitSettings::read(&root, git, &home));
-        let with_known = |change: &mut dyn FnMut(&mut Known)| {
-            if let Some(known) = self
-                .unattended_grants
-                .by_session
-                .lock()
-                .unwrap()
-                .get_mut(session_id)
-            {
-                change(known);
-            }
-        };
+        let grants = &self.unattended_grants;
         let Some(call_id) = call_id else {
-            with_known(&mut |known| known.git = read.clone());
+            grants.with(session_id, |known| known.git = read);
 
             return;
         };
-        let mut before = None;
-
-        with_known(&mut |known| before = known.git.clone());
-
+        let before = grants.with(session_id, |known| known.git.clone()).flatten();
         // It walks the worktree, so nothing is held meanwhile.
-        let mut ready = before
+        let ready = before
             .zip(read)
             .map(|(before, now)| (call_id.to_owned(), Place::new(root, before.join(now))));
 
-        with_known(&mut |known| known.ready = ready.take());
+        grants.with(session_id, |known| known.ready = ready);
     }
 
     /// The prompt of a run leaves and is noted: from here on its rules answer, if it has any.
@@ -236,15 +223,8 @@ impl DeviceState {
                     switch_id: switch_id.to_owned(),
                 });
 
-                if let Some(known) = self
-                    .unattended_grants
-                    .by_session
-                    .lock()
-                    .unwrap()
-                    .get_mut(session.session_id)
-                {
-                    known.open = Some(grant);
-                }
+                self.unattended_grants
+                    .with(session.session_id, |known| known.open = Some(grant));
             }
             Err(why) => self.audit_rule(&approval.agent_key, "acp: a run", "ask", why, ""),
         }
