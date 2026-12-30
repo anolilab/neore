@@ -273,13 +273,10 @@ impl Agent {
         }
     }
 
+    /// Counts what a call that ended cost, saves the new total (before it is reported, so a load never reports less), and
+    /// reports it with the context the call used.
     pub(super) fn usage(&mut self, turn: &Turn, completion: &Completion) {
-        let (input, output) = (completion.usage.input, completion.usage.output);
-
-        if input + output == 0 {
-            return;
-        }
-
+        let usage = completion.usage;
         let size = self.window(turn);
         let (fallback_price, named_cache_price) = (self.cfg.price, self.cfg.cache_price);
         let session = self.session(turn);
@@ -288,34 +285,52 @@ impl Agent {
             .iter()
             .find(|entry| entry.value == session.model);
         let price = entry.and_then(|entry| entry.price).or(fallback_price);
-        // A cache price the starter named goes before the catalog's.
-        let cache_price = named_cache_price.or(entry.and_then(|entry| entry.cache_price));
+        // A cache price the starter named goes before the list's.
+        let cache_price = named_cache_price
+            .map(|(read, write)| CachePrice {
+                read: Some(read),
+                write: Some(write),
+            })
+            .or(entry.map(|entry| entry.cache_price))
+            .unwrap_or_default();
+        let charge = cost::charge(&usage, price, cache_price);
+
+        if let Some(charge) = charge {
+            session.cost.add(charge.dollars);
+        }
+
+        let total = session.cost;
+
+        self.save(&turn.session.clone(), Record::Cost { spent: total.spent });
+
+        let used = usage.input + usage.output;
+
+        if used == 0 {
+            return;
+        }
+
         let mut update = json!({
             "sessionUpdate": "usage_update",
-            "used": input + output,
+            "used": used,
             "size": size,
         });
 
-        // A cost is reported only where a price is known. Tokens a provider's prompt cache served or took are counted in
-        // `input` (the context meter has them too) and priced apart: at the cache price where one is known, else at the
-        // input rate, which the update says.
-        if let Some((per_input, per_output)) = price {
-            let usage = completion.usage;
-            let (read, write) = cache_price.unwrap_or((per_input, per_input));
-            let cached = usage.cache_read + usage.cache_creation;
-            let fresh = input.saturating_sub(cached);
-
-            session.cost += fresh as f64 * per_input
-                + usage.cache_read as f64 * read
-                + usage.cache_creation as f64 * write
-                + output as f64 * per_output;
-            update["cost"] = json!({ "amount": session.cost, "currency": "USD" });
-
-            if cached > 0 && cache_price.is_none() {
+        // A cost is reported only where this call's is known, and only while every earlier one was counted: the host keeps the
+        // cost it has when an update names none, and a part of the session's cost must not replace it.
+        if let Some(charge) = charge {
+            if !total.whole {
                 update["_meta"] = json!({
-                    "neore/cacheTokens": { "read": usage.cache_read, "creation": usage.cache_creation },
-                    "neore/costApproximate": "cached tokens are priced at the input rate",
+                    "neore/costUnknown": "earlier calls of this session were saved without their cost",
                 });
+            } else {
+                update["cost"] = json!({ "amount": total.dollars(), "currency": "USD" });
+
+                if charge.approximate {
+                    update["_meta"] = json!({
+                        "neore/cacheTokens": { "read": usage.cache_read, "creation": usage.cache_creation },
+                        "neore/costApproximate": "cached tokens with no price of their own are priced at the input rate",
+                    });
+                }
             }
         }
 
