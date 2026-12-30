@@ -26,7 +26,7 @@ import { PricingService } from "../../providers/pricing.js";
 import type { ModelFilterRules } from "../../routing/filters.js";
 import { getModelRejectionReason, hasActiveFilters } from "../../routing/filters.js";
 import { resolveBillingMode, resolveByokFeeRate } from "../../usage/billing.js";
-import { priceCall } from "../../usage/call-cost.js";
+import { listPriceOf, priceCall } from "../../usage/call-cost.js";
 import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 
@@ -302,7 +302,7 @@ generateRouter.openapi(
             const tokens = extractTokenCounts(result.usage);
 
             // Calculate cost
-            const pricing = await pricingService.getPricing(body.modelApiId, body.provider);
+            const pricing = await listPriceOf(pricingService.getPricing(body.modelApiId, body.provider));
             const { costMicrodollars, pricingAvailable } = priceCall({ pricing, provider: body.provider, tokens, usage: result.usage });
 
             // Record usage (non-blocking)

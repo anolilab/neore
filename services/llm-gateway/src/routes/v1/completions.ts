@@ -33,7 +33,7 @@ import { PricingService } from "../../providers/pricing.js";
 import { candidatesForRequest, classifyFailure, extractProviderErrorInfo, selectFallback } from "../../routing/fallback.js";
 import { scoreQuery } from "../../routing/scorer.js";
 import { selectModel } from "../../routing/selector.js";
-import { priceCall } from "../../usage/call-cost.js";
+import { listPriceOf, priceCall } from "../../usage/call-cost.js";
 import type { BudgetedCall, CallCharge } from "../../usage/key-budget.js";
 import { startBudgetedCall } from "../../usage/key-budget.js";
 import { UsageReporter } from "../../usage/reporter.js";
@@ -667,7 +667,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
     const maxOutputTokens = budget?.maxOutputTokens ?? body.max_tokens;
     const costOf = async (tokens: TokenCounts, usage: LanguageModelUsage): Promise<number> =>
-        priceCall({ pricing: await pricingService.getPricing(modelApiId, provider), provider, tokens, usage }).costMicrodollars;
+        priceCall({ pricing: await listPriceOf(pricingService.getPricing(modelApiId, provider)), provider, tokens, usage }).costMicrodollars;
 
     try {
         const model = await createProviderModelForEnv(c.env, provider, modelApiId, apiKey);
@@ -1194,7 +1194,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                 controller.enqueue(encoder.encode("data: [DONE]\n\n"));
 
                                 const latencyMs = Date.now() - startTime;
-                                const pricing = await pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider);
+                                const pricing = await listPriceOf(pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider));
                                 const { costMicrodollars } = priceCall({ pricing, provider: fallbackCandidate.provider, tokens, usage: finalUsage });
 
                                 execContext.waitUntil(
@@ -1267,7 +1267,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                 const latencyMs = Date.now() - startTime;
                 const tokens = extractTokenCounts(fbResult.usage);
-                const pricing = await pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider);
+                const pricing = await listPriceOf(pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider));
                 const { costMicrodollars } = priceCall({ pricing, provider: fallbackCandidate.provider, tokens, usage: fbResult.usage });
 
                 const outputScan = scanOutput(fbResult.text, DEFAULT_GUARDRAIL_CONFIG);

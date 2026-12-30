@@ -27,6 +27,21 @@ export interface CallToPrice {
     usage?: { raw?: unknown };
 }
 
+/**
+ * The list price for a call the provider has answered or is answering, or `null` when the read fails: by then the reply exists,
+ * so a price store that is down must not lose it or its record. The cost is then what the provider reports, else unknown.
+ * Not for a budget's reserve, which is taken before the call and refuses it without a price (`startBudgetedCall`).
+ */
+export const listPriceOf = async (read: Promise<ModelPricing | null>): Promise<ModelPricing | null> => {
+    try {
+        return await read;
+    } catch (error) {
+        logger.error("[CallCost] The list price could not be read", error instanceof Error ? error : undefined);
+
+        return null;
+    }
+};
+
 const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 /**

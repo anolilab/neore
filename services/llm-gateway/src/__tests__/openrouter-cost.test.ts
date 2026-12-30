@@ -91,6 +91,15 @@ const pricedKv = async (): Promise<MockKVNamespace> => {
     return kv;
 };
 
+/** A price store that is down. */
+const BROKEN_KV = {
+    get: async () => {
+        throw new Error("KV is down");
+    },
+};
+
+const openRouterCalls = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input).startsWith("https://openrouter.ai/"));
+
 const post = (path: string, body: object): Request =>
     new Request(`http://localhost${path}`, {
         body: JSON.stringify(body),
@@ -162,6 +171,32 @@ describe.each(ROUTES)("$name through OpenRouter", ({ cost, request }) => {
     });
 });
 
+describe.each(ROUTES)("$name when the price store is down", ({ cost, request }) => {
+    it.each([
+        ["with the cost OpenRouter reported", { cost: 0.0125, is_byok: false }, { microdollars: 12_500, pricingAvailable: true }],
+        ["with no known cost when it reported none", {}, { microdollars: 0, pricingAvailable: false }],
+    ])("still sends the reply and records it, %s", async (_name, charged, expected) => {
+        const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const reports = stubOpenRouter(usageOf(charged));
+        const env = { ...createMockEnv({ apiKeyCacheRows: [await makeVirtualKeyRow(TOKEN)] }), PRICING_KV: BROKEN_KV };
+        const response = await fetchApp(request(), bindingEnv(env));
+        const text = await response.text();
+
+        expect(response.status).toBe(200);
+        expect(text).not.toContain('"error"');
+        await vi.waitFor(() => {
+            expect(reports).toEqual([expect.objectContaining({ completionTokens: 500, costMicrodollars: expected.microdollars, promptTokens: 1000 })]);
+        });
+        expect(openRouterCalls()).toHaveLength(1);
+
+        if (cost) {
+            expect(cost(response, text)).toEqual(expected);
+        }
+
+        log.mockRestore();
+    });
+});
+
 describe("a budgeted key through OpenRouter", () => {
     /** The gateway on a real database, with the real provider and the list price above. */
     const budgetedEnv = async (budget: number) => {
@@ -202,12 +237,16 @@ describe("a budgeted key through OpenRouter", () => {
         expect(keyRow(db, keyHash).spent).toBe(200_000);
     });
 
-    it("cannot call a model with no list price: there is nothing to reserve", async () => {
-        const reports = stubOpenRouter(usageOf({ cost: 0.0125, is_byok: false }));
+    it.each([
+        ["with no list price", new MockKVNamespace()],
+        ["whose list price cannot be read", BROKEN_KV],
+    ])("cannot call a model %s: there is nothing to reserve", async (_name, pricingKv) => {
+        stubOpenRouter(usageOf({ cost: 0.0125, is_byok: false }));
+
         const { env } = await budgetedEnv(1_000_000);
-        const response = await fetchApp(chatRequest(TOKEN, { messages: MESSAGES, model: MODEL }), { ...env, PRICING_KV: new MockKVNamespace() });
+        const response = await fetchApp(chatRequest(TOKEN, { messages: MESSAGES, model: MODEL }), { ...env, PRICING_KV: pricingKv });
 
         expect(response.status).toBe(503);
-        expect(reports).toEqual([]);
+        expect(openRouterCalls()).toEqual([]);
     });
 });
