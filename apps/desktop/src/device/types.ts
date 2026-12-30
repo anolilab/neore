@@ -350,8 +350,14 @@ export interface DeviceCore {
     acpPermissions: () => string;
     /** A relayed coding-agent command, checked but not acted on (`acp/commands.ts`). */
     acpPrepare: (envelope: string, signature: string) => string;
-    /** The files of an approved folder that tell coding agents to run something by themselves (JSON, a list of names). */
+    /** What an agent needs to work in a folder without the project's own settings (`acp/without-project.ts#ProjectAlone`, JSON; `null` where that cannot be said). */
+    acpProjectAloneAsync: (agentKey: string, folder: string) => Promise<string>;
+    /** What the question whether to trust the project of an approved folder names, and what a yes to it trusts (`acp/types.ts#ProjectLook`, JSON). */
+    acpProjectLookAsync: (folderId: string) => Promise<string>;
+    /** The files of an approved folder that tell coding agents to run something by themselves (JSON, a list of names). Quick, and less than `acpProjectLookAsync`. */
     acpProjectSettingsAsync: (folderId: string) => Promise<string>;
+    /** Whether the project in an agent's folder is what the person accepted (`acp/untrusted-project.ts#ProjectStanding`). */
+    acpProjectStandingAsync: (agentKey: string, folder: string) => Promise<string>;
     acpQuestionAnswer: (id: number, answers: string) => void;
     acpQuestionAnswerRemote: (sessionId: string, requestId: string, answers: string) => void;
     acpQuestionAsk: (request: string) => Promise<string>;
@@ -483,6 +489,8 @@ export interface DeviceCore {
     originRefusal: (kind: OriginKind, switchId: string) => string | null;
     /** Notes a session that opened, by the agent's own id of it, and answers whether an API key began its chat. */
     originSessionOpened: (nativeSessionId: string, byOrigin: boolean, from: string | undefined, isFork: boolean) => boolean;
+    /** Whether a prompt nobody typed began the chat of an agent's saved session, by the agent's own id of it. */
+    originSessionStarted: (nativeSessionId: string) => boolean;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     /** Moves with every pairing and unpair: what a confirmation was given under. */
     pairingEpoch: () => number;

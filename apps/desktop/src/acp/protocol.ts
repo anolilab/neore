@@ -385,15 +385,16 @@ export const initialize = async (
 
 /**
  * Opens a session in `cwd`; `response` is the agent's whole answer, which carries the options it offers. `mcpServers` (here and in a load and a fork) are
- * the person's own servers (`connected-servers.ts`), never one a repository or the agent's configuration names.
+ * the person's own servers (`connected-servers.ts`), never one a repository or the agent's configuration names. `meta` (here and in a load) is the request's `_meta`.
  */
 export const openNewSession = async (
     connection: JsonRpcConnection,
     cwd: string,
     timeoutMs = STARTUP_TIMEOUT_MS,
     mcpServers: McpServer[] = [],
+    meta?: Record<string, unknown>,
 ): Promise<{ response: Record<string, unknown>; sessionId: string }> => {
-    const params: NewSessionRequest = { cwd, mcpServers };
+    const params: NewSessionRequest = { cwd, mcpServers, ...(meta !== undefined && { _meta: meta }) };
 
     try {
         const response = await withTimeout(connection.request(METHOD.newSession, params), timeoutMs, "the agent did not open a session");
@@ -538,8 +539,9 @@ export const loadSession = async (
     cwd: string,
     mcpServers: McpServer[] = [],
     watch = new LoadWatch(),
+    meta?: Record<string, unknown>,
 ): Promise<unknown> => {
-    const params: LoadSessionRequest = { cwd, mcpServers, sessionId };
+    const params: LoadSessionRequest = { cwd, mcpServers, sessionId, ...(meta !== undefined && { _meta: meta }) };
 
     try {
         return await watch.wait(connection.request(METHOD.loadSession, params));

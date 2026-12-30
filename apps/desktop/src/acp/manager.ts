@@ -53,13 +53,17 @@ import { initialize } from "./protocol";
 import type { QuestionGate } from "./question";
 import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
-import type { SendResult, SessionCheckpoints } from "./session";
+import type { SendResult, SessionCheckpoints, SessionOptions } from "./session";
 import { AgentSession, NO_ORIGIN } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
 import type { StartModel } from "./start-model";
 import type { TerminalHost } from "./terminals";
 import type { AcpApprovals, AcpUpdate, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
+import type { ProjectStanding } from "./untrusted-project";
+import { ProjectNotAcceptedError, unaccepted } from "./untrusted-project";
+import type { ProjectAlone, WithoutProject } from "./without-project";
+import { withoutProject } from "./without-project";
 
 /** The window is told about changes at most this often; streamed text would otherwise re-render per chunk. */
 const CHANGE_INTERVAL_MS = 50;
@@ -267,6 +271,8 @@ export interface ManagerOptions {
 
     /** Notes a session that opened on this computer and answers whether an API key began its chat (`origin_sessions.rs`). Absent on a server, where none can. */
     originSessionOpened?: (nativeSessionId: string, opened: { byOrigin: boolean; from: string | undefined; isFork: boolean }) => boolean;
+    /** Whether a prompt nobody typed began the chat of an agent's saved session, as this computer noted it. */
+    originSessionStarted?: (nativeSessionId: string) => boolean;
 
     /**
      * `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. `gateway` is a minted token and the gateway's address,
@@ -276,8 +282,13 @@ export interface ManagerOptions {
 
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
+
     /** What sharing an open preview with the person's other devices needs. Absent in a build without a relay: nothing is offered then. */
     previewShare?: Pick<ShareDependencies, "confirm" | "connect" | "domain" | "isDirectOn" | "post">;
+    /** What an agent needs to work in a folder without the project's own settings, or undefined where that cannot be said. Absent on a server. */
+    projectAlone?: (agentKey: string, folder: string) => Promise<ProjectAlone | undefined>;
+    /** Whether the project in a folder is what the person accepted of it (`untrusted-project.ts#projectStanding`). Absent on a server, where nothing unwatched starts. */
+    projectStanding?: (agentKey: string, folder: string) => Promise<ProjectStanding>;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
     /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
@@ -289,6 +300,17 @@ export interface ManagerOptions {
     /** The core's terminals (`terminals.ts`), offered to agents whose folder is on this computer. Without it, none is. */
     terminals?: TerminalHost;
 }
+
+interface PlanOptions {
+    /** The session goes without the project's own settings, where that is known of the agent (`without-project.ts`). */
+    isAlone?: boolean;
+    /** Nobody typed what the start is for. */
+    isUnwatched?: boolean;
+    takesPrompts?: boolean;
+}
+
+/** What a session has to know when it goes without the project's own settings. */
+type ProjectFields = Pick<SessionOptions, "withoutProject">;
 
 /** The agent session a backend start opens from: one to load again (`nativeSessionId`) or one to fork (`forkSessionId`). */
 const savedSessionFields = (remote: {
@@ -541,6 +563,8 @@ export class AcpManager {
             /** An API key made the chat with this start. */
             startedByOrigin?: boolean;
             threadId: string;
+            /** Nobody typed what this start is for: no process starts in a project that is not what the person accepted ({@link ManagerOptions.projectStanding}). */
+            unwatched?: boolean;
         },
         /** Asked in the step that starts the agent's process: throws when the start was called off meanwhile. */
         assertStillWanted?: () => void,
@@ -578,7 +602,7 @@ export class AcpManager {
         try {
             // Spawned and registered in the continuation that checked the plan is current: a revocation queued behind
             // the plan finds the session and closes it, instead of missing a process not registered yet.
-            session = await this.planCurrent(agentKey, folder, (plan, link) => {
+            session = await this.planCurrent(agentKey, folder, (plan, link, projectFields) => {
                 requireSupported(plan, this.options.platform);
                 firstParty = plan.firstParty;
                 // The session takes over the place the start held.
@@ -655,6 +679,7 @@ export class AcpManager {
                         ...remoteFields,
                         ...resumeFields,
                         ...hostFields,
+                        ...projectFields,
                     });
                 } catch (error) {
                     // Nothing holds the agent yet: no session was registered, so nothing else would stop it. It is stopped here, and the
@@ -692,7 +717,7 @@ export class AcpManager {
                 }
 
                 return created;
-            }, ask, true);
+            }, ask, { isAlone: this.isAlone(remote), isUnwatched: remote?.unwatched, takesPrompts: true });
         } catch (error) {
             // A start that failed with a token asked for never reaches a session's end: the revoke is owed here.
             if (remote !== undefined) {
@@ -1655,14 +1680,14 @@ export class AcpManager {
     private async planCurrent<Started>(
         agentKey: string,
         folder: string | null,
-        start: (plan: SpawnPlan, link?: SessionLink) => Started,
+        start: (plan: SpawnPlan, link?: SessionLink, projectFields?: ProjectFields) => Started,
         ask?: GatewayStart,
-        takesPrompts = false,
+        options: PlanOptions = {},
     ): Promise<Started> {
         this.planning.set(agentKey, (this.planning.get(agentKey) ?? 0) + 1);
 
         try {
-            return await this.planUntilCurrent(agentKey, folder, start, ask, takesPrompts);
+            return await this.planUntilCurrent(agentKey, folder, start, ask, options);
         } finally {
             const left = (this.planning.get(agentKey) ?? 1) - 1;
 
@@ -1682,6 +1707,72 @@ export class AcpManager {
         return ask === undefined ? this.options.plan(agentKey, folder) : ask.plan(this.options.plan, agentKey, folder);
     }
 
+    /** Whether the session goes without the project's own settings: one of a chat that nobody typed the start of, each time. A fork of one is the person's own chat. */
+    private isAlone(remote: { forkSessionId?: string; nativeSessionId?: string; startedByOrigin?: boolean } | undefined): boolean {
+        if (remote?.nativeSessionId !== undefined) {
+            return this.options.originSessionStarted?.(remote.nativeSessionId) === true;
+        }
+
+        return remote?.startedByOrigin === true && remote.forkSessionId === undefined;
+    }
+
+    /**
+     * What a start is to do about the project it runs in: go without its settings, or, when nobody typed what it is for, be held to what the person accepted. The last wait
+     * before the process: a project's hooks and servers run as it starts, before any prompt is judged.
+     */
+    private async planInProject(
+        agentKey: string,
+        plan: SpawnPlan,
+        { isAlone, isUnwatched, link }: { isAlone: boolean; isUnwatched: boolean; link: SessionLink | undefined },
+    ): Promise<{ fields?: ProjectFields; plan: SpawnPlan }> {
+        try {
+            const without = isAlone ? await this.withoutProject(agentKey, plan) : undefined;
+
+            if (isUnwatched && without === undefined) {
+                await this.requireAccepted(agentKey, plan.cwd);
+            }
+
+            if (without === undefined) {
+                return { plan };
+            }
+
+            return {
+                fields: {
+                    withoutProject: {
+                        isTakenBy: without.isTakenBy,
+                        otherwise: async () => {
+                            if (isUnwatched) {
+                                await this.requireAccepted(agentKey, plan.cwd);
+                            }
+                        },
+                        sessionMeta: without.sessionMeta,
+                    },
+                },
+                plan: { ...plan, env: { ...plan.env, ...without.env } },
+            };
+        } catch (error) {
+            await dropPlan(plan, link);
+
+            throw error;
+        }
+    }
+
+    /** How to start the agent without the project's own settings, where that is known of it. Asked last: a linked server is told in the same variables. */
+    private async withoutProject(agentKey: string, plan: SpawnPlan): Promise<WithoutProject | undefined> {
+        const alone = await this.options.projectAlone?.(agentKey, plan.cwd);
+
+        return alone === undefined ? undefined : withoutProject(plan, alone);
+    }
+
+    /** Throws unless the project is what the person accepted of it. */
+    private async requireAccepted(agentKey: string, folder: string): Promise<void> {
+        const standing = unaccepted((await this.options.projectStanding?.(agentKey, folder)) ?? "unknown");
+
+        if (standing !== undefined) {
+            throw new ProjectNotAcceptedError(standing);
+        }
+    }
+
     /** The plan of an agent linked to a model server, with what sends its requests there. */
     private async withServer(plan: SpawnPlan, agentKey: string): Promise<{ link?: SessionLink; plan: SpawnPlan }> {
         const linked = await this.options.links?.start(agentKey);
@@ -1692,9 +1783,9 @@ export class AcpManager {
     private async planUntilCurrent<Started>(
         agentKey: string,
         folder: string | null,
-        start: (plan: SpawnPlan, link?: SessionLink) => Started,
+        start: (plan: SpawnPlan, link?: SessionLink, projectFields?: ProjectFields) => Started,
         ask: GatewayStart | undefined,
-        takesPrompts: boolean,
+        { isAlone = false, isUnwatched = false, takesPrompts = false }: PlanOptions,
     ): Promise<Started> {
         for (let attempt = 0; ; attempt += 1) {
             const before = this.revocations.get(agentKey) ?? 0;
@@ -1704,11 +1795,14 @@ export class AcpManager {
             // linked, as for one with no gateway to ask (`planFor`).
             const isLinked = takesPrompts && this.options.links?.isLinked(agentKey) === true;
             // eslint-disable-next-line no-await-in-loop -- as above
-            const { link, plan } = isLinked ? await this.withServer(planned, agentKey) : { plan: planned };
+            const { link, plan: linked } = isLinked ? await this.withServer(planned, agentKey) : { plan: planned };
+            const isHeld = isAlone || isUnwatched;
+            // eslint-disable-next-line no-await-in-loop -- as above, and nothing is awaited for a start that is held to nothing
+            const { fields, plan }: { fields?: ProjectFields; plan: SpawnPlan } = isHeld ? await this.planInProject(agentKey, linked, { isAlone, isUnwatched, link }) : { plan: linked };
 
             if (before === (this.revocations.get(agentKey) ?? 0)) {
                 try {
-                    return start(plan, link);
+                    return start(plan, link, fields);
                 } catch (error) {
                     // The folder exists before anything starts; a start that fails must not leave it behind.
                     // eslint-disable-next-line no-await-in-loop -- the loop ends here either way

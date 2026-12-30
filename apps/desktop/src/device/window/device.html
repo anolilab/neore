@@ -320,9 +320,12 @@
                 <p id="key-starts-help" class="muted">
                     Off by default. When on, an API key of yours that may use computer chats can start a coding agent in the folders you approved here, and send messages to your
                     chats on this computer. Whoever holds the key can do that, and a key that may also read gets the agent's reply. You did not type such a message, so every request
-                    the agent makes in that chat is answered in this window only, from then on. What the agent may do without asking still holds: the rules in its own settings files
-                    are not Neore's, and most agents read files without a question. An agent in a mode that does not ask you gets no message from a key. Pairing or unpairing turns
-                    this off.
+                    the agent makes in that chat is answered in this window only, from then on. An agent in a mode that does not ask you gets no message from a key, nor does a chat of
+                    yours in a project whose agent settings changed since you trusted them, and no message may name a slash command or a skill. A chat that a key starts works without the
+                    project's own agent settings. What you allowed an agent yourself still holds
+                    and is not asked about: the rules in its settings in your home folder, agents and hooks of yours there, and in a chat of yours those of a project you trust. For example, an agent file in
+                    <code>~/.claude/agents</code> with <code>permissionMode: acceptEdits</code> writes files without a question, also for a key. Most agents read files without one. Pairing or
+                    unpairing turns this off.
                 </p>
                 <label class="check touch">
                     <input type="checkbox" id="key-starts" aria-describedby="key-starts-help" disabled />

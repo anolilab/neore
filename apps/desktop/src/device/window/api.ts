@@ -119,7 +119,7 @@ export interface DeviceWindowApi extends InferenceWindowApi {
 
     /**
      * Trusts what an approved folder's project tells coding agents to run by itself, after a native question the main process words, or takes it
-     * back at once. `deviceId` for a folder of a server. Resolves to whether it is trusted now.
+     * back at once. For one that is trusted already it asks about what is new since. `deviceId` for a folder of a server. Resolves to whether it is trusted now.
      */
     acpTrustProject: (folderId: string, trusted: boolean, deviceId?: string) => Promise<boolean>;
     acpUpdate: (update: AcpUpdate) => Promise<AcpView>;

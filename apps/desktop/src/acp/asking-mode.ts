@@ -9,6 +9,8 @@
  * The ids are read from the messages as they came, not from what is kept to show and report (`agent-options.ts`), which leaves out what it cannot read: a mode the
  * agent did not list, or one that is no id at all, is the mode it is in all the same.
  */
+import { beginsWithCommand, namesCodexSkill } from "@neore/ai/utils";
+
 import type { RawOptions } from "./agent-options";
 
 interface AskingModes {
@@ -18,6 +20,8 @@ interface AskingModes {
     label: string;
     /** The mode the agent reports does not say who answers its questions. It counts only once the agent took it from this app, in the session that is open. */
     mustBeSet?: true;
+    /** Whether a text the agent is given names a command or a skill, which can allow tools in advance (`@neore/ai/utils`, `named-command.ts`). */
+    namesCommand: (text: string) => boolean;
     /** The one the computer puts a chat of a key's own in. */
     prefer: string;
 }
@@ -37,13 +41,22 @@ interface AskingModes {
  * Codex says `read-only` for its sandbox alone: a session it loads or forks keeps the approvals it had, a reviewing model's among them (`AgentMode.initialSelection`,
  * `restoredPermissions`), and nothing it sends names the reviewer. A mode it is given resets them (`applyModeChange`).
  */
-const ASKING_MODES: ReadonlyMap<string, AskingModes> = new Map([
-    ["@agentclientprotocol/claude-agent-acp", { ids: new Set(["default"]), label: "Manual", prefer: "default" }],
-    ["@agentclientprotocol/codex-acp", { ids: new Set(["read-only"]), label: "Read-only", mustBeSet: true, prefer: "read-only" }],
+const ASKING_MODES: ReadonlyMap<string, AskingModes> = new Map<string, AskingModes>([
+    ["@agentclientprotocol/claude-agent-acp", { ids: new Set(["default"]), label: "Manual", namesCommand: beginsWithCommand, prefer: "default" }],
+    [
+        "@agentclientprotocol/codex-acp",
+        {
+            ids: new Set(["read-only"]),
+            label: "Read-only",
+            mustBeSet: true,
+            namesCommand: (text) => beginsWithCommand(text) || namesCodexSkill(text),
+            prefer: "read-only",
+        },
+    ],
 ]);
 
-/** Neore's own agent (`device-core/src/agent/acp/session.rs`, `MODES`): it asks in the first, and changes nothing in the second. */
-const OWN_AGENT_MODES: AskingModes = { ids: new Set(["default", "plan"]), label: "Default", prefer: "default" };
+/** Neore's own agent (`device-core/src/agent/acp/session.rs`, `MODES`): it asks in the first, and changes nothing in the second. It has no commands. */
+const OWN_AGENT_MODES: AskingModes = { ids: new Set(["default", "plan"]), label: "Default", namesCommand: () => false, prefer: "default" };
 
 /** Sessions whose words are kept while one opens: a failed load's, and the one that opened instead. */
 const MAX_SESSIONS = 4;
@@ -170,6 +183,11 @@ export class AskingMode {
     /** Whether the agent says it is in a mode in which it asks, and that word alone is not enough of it. */
     public get needsChoice(): boolean {
         return this.table?.mustBeSet === true && this.isReportedToAsk && this.taken === undefined;
+    }
+
+    /** Whether any of these texts names a command or a skill of the agent's. */
+    public namesCommand(...texts: string[]): boolean {
+        return texts.some((text) => this.table?.namesCommand(text) === true);
     }
 
     /** How often the agent said something of its mode by itself: {@link answered} is told what it was when the change was asked for. */

@@ -31,6 +31,9 @@ pub mod acp_install_uv;
 pub mod acp_move;
 mod acp_options;
 pub mod acp_permission;
+#[cfg(feature = "keychain")]
+pub mod acp_project;
+#[cfg(feature = "keychain")]
 pub mod acp_question;
 #[cfg(feature = "keychain")]
 pub mod acp_retire;

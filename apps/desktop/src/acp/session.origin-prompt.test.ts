@@ -10,6 +10,9 @@ import type { OriginPrompt } from "./origin-prompts";
 import type { SessionOptions } from "./session";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
+import type { ProjectStanding } from "./untrusted-project";
+import { ProjectNotAcceptedError } from "./untrusted-project";
+import { WITHOUT_PROJECT_NOTE } from "./without-project";
 
 const CLAUDE = "@agentclientprotocol/claude-agent-acp";
 const CODEX = "@agentclientprotocol/codex-acp";
@@ -41,12 +44,28 @@ const confirmed = (agent: string, value: string): Frame => {
 };
 
 /** An agent that opens in `mode`, answers a change of it as `set` says, and ends each prompt when it is told to (`finish`) or at once. */
-const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = false, isOriginChat, open: opened, resume, set, startModel }: {
+const open = async ({
+    agent,
+    before = [],
+    behind = [],
+    cancelGraceMs,
+    firstParty,
+    fork,
+    hold = false,
+    isOriginChat,
+    open: opened,
+    resume,
+    set,
+    startModel,
+    version = "1",
+    withoutProject,
+}: {
     agent: string;
     /** What it says of the session before it answers. */
     before?: Frame[];
     /** What it says of the session right behind its answer, in one piece with it. */
     behind?: Frame[];
+    cancelGraceMs?: number;
     firstParty?: boolean;
     /** The agent's saved session to fork. */
     fork?: string;
@@ -57,8 +76,11 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
     resume?: string;
     set?: (value: string) => Frame | undefined;
     startModel?: SessionOptions["startModel"];
+    version?: string;
+    withoutProject?: SessionOptions["withoutProject"];
 }) => {
     const { child } = stubProcess();
+    const frames = vi.spyOn(child.stdin, "write");
     const sent: { id: number; method: string; params: Frame }[] = [];
     const ended: { error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
     const started: { typed?: boolean; user: string }[] = [];
@@ -74,7 +96,7 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
 
         switch (method) {
             case "initialize": {
-                write({ id, result: { agentCapabilities: { loadSession: true, sessionCapabilities: { fork: {} } }, agentInfo: { name: agent, version: "1" }, protocolVersion: 1 } });
+                write({ id, result: { agentCapabilities: { loadSession: true, sessionCapabilities: { fork: {} } }, agentInfo: { name: agent, version }, protocolVersion: 1 } });
                 break;
             }
             case "session/cancel": {
@@ -153,6 +175,8 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
         process: child,
         ...resume !== undefined && { resumeSessionId: resume },
         ...startModel !== undefined && { startModel },
+        ...cancelGraceMs !== undefined && { cancelGraceMs },
+        ...withoutProject !== undefined && { withoutProject },
     });
 
     await session.start();
@@ -167,6 +191,7 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
         sent,
         session,
         started,
+        written: () => frames.mock.calls.length,
     };
 };
 
@@ -180,9 +205,9 @@ const settle = async (): Promise<void> => {
 };
 
 const key = (more: Partial<OriginPrompt> = {}): OriginPrompt => {
-    return { isAllowed: () => true, kind: "api_key", leaves: () => undefined, name: "CI", ...more };
+    return { isAllowed: () => true, kind: "api_key", leaves: () => undefined, name: "CI", project: async () => "same", ...more };
 };
-const send = (session: AgentSession, turnId: string, prompt?: OriginPrompt) => session.send("do it", { origin: prompt, turnId });
+const send = (session: AgentSession, turnId: string, prompt?: OriginPrompt, text = "do it") => session.send(text, { origin: prompt, turnId });
 
 const sessions: AgentSession[] = [];
 const opened = async (options: Parameters<typeof open>[0]) => {
@@ -442,6 +467,239 @@ describe("a key's message and the person's own", () => {
             { typed: false, user: "of a key" },
             { typed: true, user: "typed" },
         ]);
+    });
+});
+
+describe("a key's message that names something the agent runs", () => {
+    const inMode = async (agent: string) => {
+        const rig = await opened({ agent, isOriginChat: () => true, open: { configOptions: [modeOption(agent, MODES[agent]?.decides[0] ?? "")] } });
+
+        await settle();
+
+        return rig;
+    };
+
+    it.each([
+        [CLAUDE, "/deploy now"],
+        [CLAUDE, " \n/deploy"],
+        [CODEX, "/review"],
+        [CODEX, "please $deploy it"],
+    ])("stays, and the core is not told of it: %s, %j", async (agent, text) => {
+        const leaves = vi.fn();
+        const rig = await inMode(agent);
+
+        send(rig.session, "u1", key({ leaves }), text);
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(leaves).not.toHaveBeenCalled();
+        expect(rig.ended).toMatchObject([{ neverSent: true, originRefusal: "names_command", reason: "failed" }]);
+        expect(rig.ended[0]?.error).toContain("A slash command or a skill of My agent can allow tools in advance");
+    });
+
+    it("stays also when a note or the handed over conversation goes before it, and when that names a skill of Codex's", async () => {
+        const claude = await inMode(CLAUDE);
+
+        claude.session.send("/deploy", { handoff: "Earlier: hello", origin: key(), turnId: "u1" });
+        await settle();
+        expect(claude.ended).toMatchObject([{ originRefusal: "names_command" }]);
+
+        const codex = await inMode(CODEX);
+
+        codex.session.send("go on", { handoff: "Earlier: run $deploy", origin: key(), turnId: "u1" });
+        await settle();
+        expect(codex.ended).toMatchObject([{ originRefusal: "names_command" }]);
+    });
+
+    it("goes out where the agent takes it for text, and one the person typed always does", async () => {
+        const rig = await inMode(CLAUDE);
+
+        send(rig.session, "u1", key(), "look at $deploy in a/b");
+        send(rig.session, "u2", undefined, "/deploy");
+        await settle();
+        expect(rig.prompts()).toBe(2);
+    });
+});
+
+describe("a key's message in a project", () => {
+    /** A look at the project that goes on until it is told to end. */
+    const pending = () => {
+        let end = (): void => {};
+        const looked = new Promise<"same">((resolve) => {
+            end = () => resolve("same");
+        });
+
+        return { end: () => end(), project: async () => await looked };
+    };
+
+    it("stays when the project is not as the person trusted it, looked at in the folder the agent works in", async () => {
+        const leaves = vi.fn();
+        const project = vi.fn(async () => "changed" as const);
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key({ leaves, project }));
+        await settle();
+
+        expect(project).toHaveBeenCalledExactlyOnceWith({ agentKey: "a", folder: "/work" });
+        expect(rig.prompts()).toBe(0);
+        expect(leaves).not.toHaveBeenCalled();
+        expect(rig.ended).toMatchObject([{ error: expect.stringContaining("Choose “Look again” for it under Coding agents"), neverSent: true, originRefusal: "project_untrusted" }]);
+    });
+
+    it("is judged by the switch and the mode as they are after the look, which takes time", async () => {
+        const look = pending();
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key({ project: look.project }));
+        await settle();
+        expect(rig.prompts()).toBe(0);
+        rig.say({ currentModeId: "auto", sessionUpdate: "current_mode_update" });
+        await settle();
+        look.end();
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+    });
+
+    it("can be stopped during the look: the agent hears of neither", async () => {
+        const look = pending();
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key({ project: look.project }));
+        await settle();
+        rig.session.cancel();
+        look.end();
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ neverSent: true, reason: "cancelled" }]);
+        expect(rig.sent.map(({ method }) => method)).not.toContain("session/cancel");
+        expect(rig.prompts()).toBe(0);
+    });
+
+    it("says at its end that the project changed while the agent worked, and nothing when it did not", async () => {
+        const project = vi.fn(async (): Promise<ProjectStanding> => "same");
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key({ project }));
+        await settle();
+        project.mockResolvedValueOnce("same").mockResolvedValueOnce("changed");
+        send(rig.session, "u2", key({ project }));
+        await settle();
+        project.mockResolvedValueOnce("same").mockResolvedValueOnce("unknown");
+        send(rig.session, "u3", key({ project }));
+        await settle();
+
+        const [before, after, unsure] = rig.session.snapshot().turns;
+
+        expect(before?.text).toBe("");
+        expect(after?.text).toContain("files changed that tell coding agents in this project to run something");
+        // A look that took too long found no change.
+        expect(unsure?.text).toContain("could not look at all of this project's agent settings");
+        expect(unsure?.text).not.toContain("files changed");
+        expect(rig.ended).toMatchObject([{ reason: "end_turn" }, { reason: "end_turn" }, { reason: "end_turn" }]);
+    });
+
+    it("can be stopped during the look after it: the agent has answered, so nothing is waited for and the session goes on", async () => {
+        const look = pending();
+        const project = vi.fn(async (): Promise<ProjectStanding> => "same");
+        const rig = await opened({ agent: CLAUDE, cancelGraceMs: 20, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        project.mockResolvedValueOnce("same").mockImplementationOnce(look.project);
+        send(rig.session, "u1", key({ project }));
+        await settle();
+        rig.session.cancel({ keepQueue: true });
+        send(rig.session, "u2");
+        await new Promise((resolve) => {
+            setTimeout(resolve, 60);
+        });
+        look.end();
+        await vi.waitFor(() => expect(rig.ended).toHaveLength(2), { timeout: 5000 });
+
+        expect(rig.sent.map(({ method }) => method)).not.toContain("session/cancel");
+        expect(rig.ended).toMatchObject([{ turnId: "u1" }, { reason: "end_turn", turnId: "u2" }]);
+        expect(rig.session.snapshot().status).toBe("idle");
+    });
+
+    it("is not looked at for what the person types, which goes to the agent at once", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const written = rig.written();
+
+        send(rig.session, "u1");
+        expect(rig.written()).toBe(written + 1);
+
+        // One that is looked at is not.
+        await settle();
+        send(rig.session, "u2", key());
+        expect(rig.written()).toBe(written + 1);
+        await settle();
+        expect(rig.prompts()).toBe(2);
+    });
+});
+
+describe("a session without the project's own settings", () => {
+    const META = { claudeCode: { options: { settingSources: ["user"] } } };
+    const start = async (options: { isTaken?: boolean; otherwise?: () => Promise<void>; resume?: string } = {}) => {
+        const otherwise = vi.fn(options.otherwise ?? (async () => {}));
+        const rig = await opened({
+            agent: CLAUDE,
+            isOriginChat: () => true,
+            open: { configOptions: [modeOption(CLAUDE, "default")] },
+            ...options.resume !== undefined && { resume: options.resume },
+            version: "0.120.1",
+            withoutProject: { isTakenBy: ({ agentVersion }) => options.isTaken !== false && agentVersion === "0.120.1", otherwise, sessionMeta: META },
+        });
+        const prompts = (): string[] => rig.sent.filter(({ method }) => method === "session/prompt").map(({ params }) => (params.prompt as { text: string }[])[0]?.text ?? "");
+
+        return { ...rig, otherwise, texts: prompts };
+    };
+
+    it("is opened so, and its agent reads once what it goes without", async () => {
+        const project = vi.fn(async (): Promise<ProjectStanding> => "changed");
+        const rig = await start();
+
+        expect(rig.sent.find(({ method }) => method === "session/new")?.params).toMatchObject({ _meta: META });
+        send(rig.session, "u1", key({ project }));
+        await settle();
+        send(rig.session, "u2", key({ project }));
+        await settle();
+
+        expect(rig.texts()).toEqual([`${WITHOUT_PROJECT_NOTE}\n\ndo it`, "do it"]);
+        // Nothing the project says reaches it, so nothing is compared, before or after.
+        expect(project).not.toHaveBeenCalled();
+        expect(rig.otherwise).not.toHaveBeenCalled();
+        // The chat does not show what is for the agent.
+        expect(rig.session.snapshot().turns.map(({ text }) => text)).toEqual(["", ""]);
+    });
+
+    it("is loaded so too, with nothing to tell again", async () => {
+        const rig = await start({ resume: "saved" });
+
+        expect(rig.sent.find(({ method }) => method === "session/load")?.params).toMatchObject({ _meta: META, sessionId: "saved" });
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.texts()).toEqual(["do it"]);
+    });
+
+    it("counts as one with them when another agent answers than was asked for", async () => {
+        const project = vi.fn(async (): Promise<ProjectStanding> => "changed");
+        const rig = await start({ isTaken: false });
+
+        expect(rig.otherwise).toHaveBeenCalledOnce();
+        send(rig.session, "u1", key({ project }));
+        await settle();
+        expect(rig.ended).toMatchObject([{ originRefusal: "project_untrusted" }]);
+    });
+
+    it("does not open where the project keeps such an agent out", async () => {
+        await expect(
+            start({
+                isTaken: false,
+                otherwise: async () => {
+                    throw new ProjectNotAcceptedError("changed");
+                },
+            }),
+        ).rejects.toThrow(ProjectNotAcceptedError);
     });
 });
 

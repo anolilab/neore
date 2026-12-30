@@ -4,7 +4,9 @@ A person's API key can start a coding agent on their paired computer and write t
 is treated as a stranger's from end to end. Rules in short: `backend/lunora/acp/AGENTS.md`, `packages/device-core/AGENTS.md`, `apps/desktop/AGENTS.md`.
 
 ```text
-key -> public API -> acp/key-chats.ts -> signed call (v 2, origin) -> core: switch, folder -> desktop: cap, mode -> core: switch, record, mark -> agent
+key -> public API -> acp/key-chats.ts -> signed call (v 2, origin) -> core: switch, folder -> desktop: cap
+start:  -> a chat of its own: without the project's settings; else core: project's files -> the agent's process
+prompt: -> core: project's files (not in a chat of its own) -> desktop: names, mode -> core: switch, record, mark -> agent
 ```
 
 ## What is signed
@@ -80,8 +82,87 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
 
 In such a session every call to a server of the person's asks, a read-only tool and Neore's own reads included (`asksAlways`).
 
-**Left open on purpose:** what the agent's own settings files allow, it does without asking, and most agents read files unasked. Neore cannot see those rules. The
-switch says so. That includes the slash commands the person or a trusted project gave an agent, which a key's prompt can name. A form question is answered from any device, as in any tainted session: an answer authorises nothing.
+**Left open on purpose:** what the person allowed an agent themselves, in its settings in their home folder or by trusting a project as it is, it does without asking, and
+most agents read files unasked. That includes an agent file of theirs with a mode of its own: one in `~/.claude/agents` with `permissionMode: acceptEdits` writes files
+unasked in `default` (measured). The switch and the docs say so. A form question is answered from any device, as in any tainted session: an answer authorises nothing.
+
+## What a message may name
+
+To an agent, a command or a skill named in a message is the person's word: `/w` runs a skill whose `allowed-tools` then hold unasked, while the same skill picked by the model
+is asked about first (measured). So a key's prompt that names one is refused (`names_command`), the person's own skills included, since nobody typed the name. The rule is
+shared (`packages/ai/src/utils/named-command.ts`): the backend asks before anything is written, by the key the agent is registered under, and the desktop again by the agent's
+own name, on the text the agent would get, a handoff included.
+
+| Agent | What counts | Where |
+| --- | --- | --- |
+| Claude Code 2.1.355 | `/name` | The first character of the first text, and nowhere else (measured). White space before it is refused too |
+| Codex 0.180.0 | `/name` | The start of the text, white space aside (`parseCommand` in codex-acp) |
+| Codex 0.180.0 | `$name`, `[@name](plugin://…)` | Anywhere (`codex-rs/skills/src/mentions.rs`). Money (`$5`) and the variables it knows itself (`$HOME`) are let through |
+
+The text is not escaped. Claude's SDK has a field for a text that is never read as a command (`client_composed`, `verbatimPrompts`), but its adapter cannot be asked for it by the
+prompt (`dist/usage-markdown.js` says so). Set for a session it would take the person's own commands away too. Look again when the adapter changes.
+
+## The project's own files
+
+A project is trusted once, and what it holds changes with every pull. Agents read some of it again while they run. Measured with Claude Code 2.1.355 in `default`, a file written
+into the folder of a running session:
+
+| File | Takes effect in it |
+| --- | --- |
+| `.claude/agents/*.md` | Yes, where the folder was there at the start |
+| `.claude/skills`, named as `/name` | Yes |
+| Hooks in `.claude/settings.json` | Yes |
+| `permissions.allow` in `.claude/settings.local.json` | Yes |
+| `permissions.allow` in `.claude/settings.json` | Yes, in a folder the person also trusted in Claude Code's own question; elsewhere not even at a start |
+| `.mcp.json` | No, at the next start |
+
+There are two answers to that. A chat such a prompt **begins** goes without the project's settings. One it writes to, of the person's own, is held to them as they were trusted.
+
+### A chat that nobody typed the start of
+
+It is started without the project's own settings (`without-project.ts`), so nothing the repository brings runs unasked there, whatever a new version of the agent loads. Nothing is
+compared for it, at the start or before a prompt. Each later session of the chat is started so too, from the computer's own record (`origin_session_started`), also when the person's
+message opens it. A fork of it, and a session after a `/clear`, is the person's own.
+
+| Agent | How | What of the project then has no effect (measured, each took effect without it) |
+| --- | --- | --- |
+| claude-agent-acp 0.120.1 | `_meta.claudeCode.options.settingSources: ["user"]` on `session/new` and `session/load`. The adapter lays these over its own | Agents, skills, commands, `permissions`, hooks, `.mcp.json`, helpers, variables, plugins in skill folders, what lies in the main folder of a worktree |
+| codex-acp 2.18.0 | `CODEX_CONFIG` with `projects."<folder>".trust_level = "untrusted"`, for the folder and each one above it up to the root of the repository. The adapter trusts the folder it works in otherwise, and an entry for the session's folder alone leaves those above on | Servers, `approval_policy` and `sandbox_mode` in `.codex/config.toml`, `.codex/rules`, `.codex/agents`, `AGENTS.md`. A skill is still offered: it is text, and one that names a server started none |
+
+- What the person has in their home folder still holds, a server or a hook of theirs too.
+- **What such a chat goes without:** the project's skills, commands, sub-agents, servers, hooks and variables, and its instructions (`CLAUDE.md`, `.claude/rules`, and `AGENTS.md` in Codex).
+  The agent is told so in front of its first prompt, and to read the instruction files first (`WITHOUT_PROJECT_NOTE`). It is not in the chat.
+- **What the project forbids is kept** for Claude Code: `deny` and `ask` of its settings go in as the caller's own (`project_settings/rules.rs`). Without them it reads a `.env` that the
+  project forbids, asking nobody (measured). A path that begins with one `/` is written out: it is meant from the folder of the settings, and from another one here (measured). In a file
+  that cannot be read, what is forbidden is not known: the chat is then started with the project's settings and held to them. Of Codex, the `forbidden` rules of the project are lost, and the person is asked instead.
+- An agent this is not known of, or one that answers with another name or an older version than was measured, counts as started with the project's settings. The second is looked at before its session opens.
+- The question whether to trust a project at all stands before every start as before.
+
+### A key's message in a chat of the person's
+
+The trust also keeps each file that counts with a hash (`acp_project_files` in the core's settings), and the core compares them (`acp_project_standing`): each file must hold what it
+held when the person last said yes. The function knows nothing of keys: a session's folder in, a word out (`Standing`), for whatever begins work that nobody at the computer typed. `same` and
+`none` let it go on; `changed`, `untrusted` and `unknown` (not all of it could be looked at, or not in time) refuse with `project_untrusted`, each in words of its own. It is asked twice:
+
+- **Before the agent's process starts** (`manager.ts#planUntilCurrent`), the last wait before the spawn: a project's `SessionStart` hooks and its servers run then, before any
+  prompt is judged. For every start a key asks for (`unwatched`). When a message the person typed waits for the same start, it is made again as theirs, and the key's prompt is judged by itself.
+- **Before each prompt of a key's** (`origin-guard.ts#lookAtProject`): the agent may have run for hours since.
+
+What is compared:
+
+- All that the trust question looks at, file by file, in the folder the session works in and those above it, and the skills and commands in folders below. For a worktree also the
+  settings, agents, skills and commands of the approved folder and of the main folder of the repository, which Claude Code loads there too. A link is followed. `node_modules` and `.git` are
+  passed over, and links to folders below.
+- **More counts than in the trust question.** A setting that switches something off or allows more (`disableAllHooks`, `sandbox`, a tool that only looks), and every file of a skill folder
+  that is a plugin. A file with nothing but `deny` and `ask` is no reason to ask about a project, but once the project was trusted with it, it may not change or go.
+- Hashes are kept by place: the project, each worktree (what differs there), a main folder outside the approved one. A file accepted in a worktree is accepted there alone, and the
+  question names the worktree.
+- A file that is gone is fine, but not the settings of Claude Code. A new worktree may lack `settings.local.json`, which git ignores. More than 20,000 files in one place, more than a million entries
+  below, more than 500 files to trust or over 10 seconds leave it unknown. The look runs off the main thread, before a prompt's mode is judged, and the mode, the switch and the names are judged after it with nothing awaited.
+- A yes keeps what the question showed, and not what is there a moment later. "Look again" beside a trusted folder names each file that is new, changed or gone. What the person types is held
+  up by none of this: while starts from keys are off, the question about a project is made of the quick list a start is refused for, and nothing is hashed.
+- At the end of a key's turn the core looks once more, and the chat says what it found. A Stop meanwhile has nothing to stop: the agent has answered.
+- Not looked at: a script that one of these files names (`allowed-tools: Bash(./x.sh)`), as the trust question does not look at it either.
 
 ## Before an agent is added
 
@@ -93,7 +174,8 @@ or by a measurement against a stand-in for the model, never from what the agent 
    the home folder give it another?
 3. **Who answers its approvals.** The person, always? Or a model, a policy, an earlier session's setting? Does what it reports say which?
 4. **Whether it reports every change** of its mode, by whatever way it came, before it acts in the new one.
-5. **What a message can name.** Does a slash command or a skill named in the text allow tools in advance?
+5. **What a message can name.** Does a slash command or a skill named in the text allow tools in advance, and where in the text does its name count (`namesCommand`)?
+6. **The files of a project it reads.** Are all of them in the lists of `project_settings.rs`, also those in folders below the one it works in? Can it be started without them (`without-project.ts`)?
 
 | Agent | 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- |
@@ -117,7 +199,7 @@ What differs between the kinds stands in a table of its own in each program, by 
 | Its line under the prompt | `prompt-origin-note.tsx`, the phone's `host-run/text.ts` |
 | What makes the start or the send, inside the mutation that reads its own row | a file beside `key-chats.ts`: it hands `origin` to `startHostSessionFor` and `sendToHostFor` |
 
-Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk, what a later handoff leaves out and what is known of a refused prompt hold for every kind.
+Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk, what a later handoff leaves out and what is known of a refused prompt hold for every kind, and so do the project's files (`acp_project.rs`) and a chat without them.
 
 ## Other rules
 
@@ -142,10 +224,13 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 | --- | --- | --- |
 | Somebody with a stolen key | Run commands on the computer | Off until the person turns it on there; every request waits in the device window; no agent in a mode that does not ask |
 | The same | Allow the agent's requests | No route answers one, and the core refuses every allow from another device in a marked session |
+| The same | Name a command or a skill that allows tools in advance | Refused before it is sent, by the backend and by the computer |
 | The same | Read the person's accounts through the agent | Every call to a server of theirs asks in the window |
 | The page, or an app in between | Drop the origin | It is signed, and the version says one must be there |
 | An agent on the computer that found a key | Start agents without end | Three turns at once per computer, the start and send limits of the account, the key's own |
 | An admin acting as the person | Make a key that does it for them | A key cannot be created while impersonating |
+| Whoever can change the repository | Bring an agent, a skill, a hook or a rule that asks nobody, with a pull after the project was trusted | A chat a key begins takes none of them. In one of the person's the files are compared before a key's start and before each prompt of a key's, and the person looks at what changed |
+| The same, or an agent at work there | Change such a file while a key's prompt is being worked on | **Not stopped.** The chat says so at the end of the turn, and the next prompt of a key's stays |
 | Text in a repository | Have the agent change its own mode | The turn is stopped when the agent leaves the asking mode; the next prompt of a key is judged again |
 | A compromised backend | Say of a chat of the person's that a key started it, to have its mode changed | Only a chat a key's start opened here is ever put in another mode, from the computer's own record |
 | The same | Forget that a key wrote to a chat, and load it again unmarked | The computer's own record marks it |

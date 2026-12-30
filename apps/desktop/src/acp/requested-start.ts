@@ -1,11 +1,13 @@
 import type { AcpCommand } from "./commands";
 import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
+import type { OriginRefusal } from "./origin-prompts";
 import type { SetupStart } from "./setup/worktree-setup";
 import { SETUP_OPEN_WAIT_MS, SETUP_SKIPPED_NOTES } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
 import type { StartModel } from "./start-model";
 import { StartModelError } from "./start-model";
-import { isUntrustedProject, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
+import type { UnacceptedStanding } from "./untrusted-project";
+import { isUntrustedProject, ProjectNotAcceptedError, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { worktreeKey } from "./worktree-locks";
 import { WorktreeStartFailed } from "./worktree-start";
 
@@ -36,7 +38,9 @@ export interface RequestedStartDependencies {
     /** Looked up when needed, inside the start: a platform that cannot run agents fails this start, as any other, and its receipt still leaves the log. */
     early: () => {
         expect: (sessionId: string, waitMs: number) => void;
-        failed: (sessionId: string, reason: string) => void;
+        failed: (sessionId: string, reason: string, originRefusal?: OriginRefusal) => void;
+        /** Whether a message the person typed waits for this session. */
+        holdsTyped: (sessionId: string) => boolean;
         opened: (sessionId: string) => void;
     };
     /** The command's receipt can leave the log: the agent opened, or failed to. */
@@ -53,7 +57,7 @@ export interface RequestedStartDependencies {
     log: (message: string, error: unknown) => void;
 
     manager: () => {
-        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; model?: StartModel; nativeSessionId?: string; sessionId: string; startedByOrigin?: boolean; threadId: string }, assertStillWanted?: () => void) => Promise<string>;
+        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; model?: StartModel; nativeSessionId?: string; sessionId: string; startedByOrigin?: boolean; threadId: string; unwatched?: boolean }, assertStillWanted?: () => void) => Promise<string>;
         /** Says one of the app's own lines in the thread's session: to the chat, and to the agent with `isForAgent`. */
         tellThread: (threadId: string, note: string, options: { isForAgent: boolean }) => void;
     };
@@ -61,8 +65,12 @@ export interface RequestedStartDependencies {
     modelNotTaken: (sessionId: string, problem: StartModelError["problem"]) => void;
     /** Told that the start runs, before anything else: a session of this id that an earlier run left is neither closed nor refused a message meanwhile (`owed-sessions.ts`). */
     poster: () => { startBegins: (sessionId: string) => void; startCalledOff: (sessionId: string) => void; startFailed: (sessionId: string) => void };
-    /** Tells the backend, as a code the chat words itself, that the project's own agent settings are not trusted here, and the person at this computer, who alone can trust it. */
-    projectUntrusted: (command: StartCommand) => void;
+
+    /**
+     * Tells the backend, as a code the chat words itself, that the project's own agent settings are not trusted here, and the person at this computer, who alone can
+     * trust it.
+     */
+    projectUntrusted: (command: StartCommand, standing: UnacceptedStanding) => void;
 
     /** The repository's setup script in this start's worktree (`setup/worktree-setup.ts`). Absent where none is run: a server has no worktrees. */
     setup?: {
@@ -74,6 +82,9 @@ export interface RequestedStartDependencies {
     };
     /** An API key made the chat with this start. */
     startedByOrigin: boolean;
+
+    /** Nobody typed what this start is for: the agent starts only in a project that is what the person accepted, or without what the project tells it. */
+    unwatched: boolean;
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
     worktreeFailed: (sessionId: string, phrase: string) => void;
 
@@ -123,6 +134,41 @@ const setUpWorktree = async (command: StartCommand, folder: string, dependencies
     }
 };
 
+/** Tells the backend, the messages that wait and, over the project, the person here why no agent was started. */
+const reportFailure = (command: StartCommand, dependencies: RequestedStartDependencies, error: unknown): void => {
+    dependencies.log("[neore-desktop] a requested coding agent did not start:", error);
+
+    if (error instanceof WorktreeStartFailed) {
+        dependencies.worktreeFailed(command.sessionId, error.phrase);
+    }
+
+    if (error instanceof AgentSignedOutError) {
+        dependencies.agentSignedOut(command.sessionId);
+    }
+
+    if (error instanceof StartModelError) {
+        dependencies.modelNotTaken(command.sessionId, error.problem);
+    }
+
+    const isRefusedByCore = isUntrustedProject(error);
+    const standing = error instanceof ProjectNotAcceptedError ? error.standing : isRefusedByCore && "untrusted";
+
+    if (standing !== false) {
+        dependencies.projectUntrusted(command, standing);
+    }
+
+    dependencies.early().failed(
+        command.sessionId,
+        isRefusedByCore ? UNTRUSTED_FOR_CHAT : (error as Error).message,
+        ...(standing === false ? [] : ["project_untrusted" as const]),
+    );
+    dependencies.poster().startFailed(command.sessionId);
+
+    if (error instanceof StartCalledOff) {
+        dependencies.poster().startCalledOff(command.sessionId);
+    }
+};
+
 /**
  * Opens the session the backend asked for. The agent is started in the folder `folderOf` names and nowhere else; a failure to find or make that
  * folder ends the start, and the held messages fail with its reason.
@@ -150,7 +196,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
 
             dependencies.assertStillWanted(command);
 
-            return await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
+            const start = async (unwatched: boolean): Promise<string> => await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
                 ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
                 ...(command.model !== undefined && { model: command.model }),
                 ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
@@ -159,7 +205,19 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
                 sessionId: command.sessionId,
                 ...(dependencies.startedByOrigin && { startedByOrigin: true }),
                 threadId: command.threadId,
+                ...(unwatched && { unwatched: true }),
             }, () => dependencies.assertStillWanted(command));
+
+            try {
+                return await start(dependencies.unwatched);
+            } catch (error) {
+                // What the person typed into the chat meanwhile runs in the project as it is. What nobody typed is judged by itself when its turn comes.
+                if (error instanceof ProjectNotAcceptedError && dependencies.early().holdsTyped(command.sessionId)) {
+                    return await start(false);
+                }
+
+                throw error;
+            }
         };
         // The folder is resolved and the session registered in one hold of the worktree's lock; a start that asks for no worktree has none to hold.
         const sessionId =
@@ -169,32 +227,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
 
         dependencies.early().opened(sessionId);
     } catch (error) {
-        dependencies.log("[neore-desktop] a requested coding agent did not start:", error);
-
-        if (error instanceof WorktreeStartFailed) {
-            dependencies.worktreeFailed(command.sessionId, error.phrase);
-        }
-
-        if (error instanceof AgentSignedOutError) {
-            dependencies.agentSignedOut(command.sessionId);
-        }
-
-        if (error instanceof StartModelError) {
-            dependencies.modelNotTaken(command.sessionId, error.problem);
-        }
-
-        const isUntrusted = isUntrustedProject(error);
-
-        if (isUntrusted) {
-            dependencies.projectUntrusted(command);
-        }
-
-        dependencies.early().failed(command.sessionId, isUntrusted ? UNTRUSTED_FOR_CHAT : (error as Error).message);
-        dependencies.poster().startFailed(command.sessionId);
-
-        if (error instanceof StartCalledOff) {
-            dependencies.poster().startCalledOff(command.sessionId);
-        }
+        reportFailure(command, dependencies, error);
     } finally {
         await dependencies.finished();
     }

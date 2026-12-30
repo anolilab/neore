@@ -20,6 +20,7 @@ use serde_json::Value;
 use crate::acp::AcpConsent;
 use crate::actions::now_ms;
 use crate::engine::DeviceState;
+use crate::project_settings::files::TrustedFiles;
 use crate::store::Settings;
 
 /// The most worktrees this computer registers, and the most for one folder.
@@ -236,11 +237,13 @@ pub(crate) fn project_trusted(settings: &Settings, folder_id: &str) -> bool {
         .is_some_and(|features| features.agent_settings)
 }
 
-/// Sets or takes back the trust in a project's own agent settings. The folder must be one an agent is approved for.
+/// Sets or takes back the trust in a project's own agent settings. The folder must be one an agent is approved for. `files` is what the person was shown
+/// of them; without it the project is trusted for what they type, and for nothing an API key sends.
 pub(crate) fn trust_project(
     settings: &mut Settings,
     folder_id: &str,
     trusted: bool,
+    files: Option<TrustedFiles>,
 ) -> Result<(), String> {
     if !settings
         .acp_consents
@@ -255,6 +258,13 @@ pub(crate) fn trust_project(
         .entry(folder_id.to_owned())
         .or_default()
         .agent_settings = trusted;
+
+    match files.filter(|_| trusted) {
+        Some(files) => settings
+            .acp_project_files
+            .insert(folder_id.to_owned(), files),
+        None => settings.acp_project_files.remove(folder_id),
+    };
 
     Ok(())
 }
@@ -756,6 +766,9 @@ pub(crate) fn prune(settings: &mut Settings) {
         .cloned()
         .collect();
 
+    settings
+        .acp_project_files
+        .retain(|folder_id, _| features.get(folder_id).is_some_and(|on| on.agent_settings));
     settings.folder_features = features;
     settings.acp_updated_folders = updated;
     settings.acp_worktrees = worktrees;

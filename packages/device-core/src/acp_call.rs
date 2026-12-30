@@ -624,6 +624,11 @@ impl DeviceState {
         )
     }
 
+    /// Whether a prompt nobody typed began the chat of an agent's saved session: asked before an agent starts to load it.
+    pub fn origin_session_started(&self, id: &str) -> bool {
+        self.origin_sessions.was_started(id, now_ms())
+    }
+
     /// Step 3: the signed result of a call. `outcome` is `accepted` or the reason the command was not carried out.
     /// The call is verified again, so this signs a result only for a command the backend really sent.
     pub fn acp_sign(&self, signed: &Signed, outcome: &str) -> Result<Signed, String> {

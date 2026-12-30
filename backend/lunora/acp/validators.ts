@@ -242,7 +242,9 @@ export const vOriginRefusal = v.union(
     v.literal("key_starts_not_here"),
     v.literal("key_starts_off"),
     v.literal("key_turns_full"),
+    v.literal("names_command"),
     v.literal("not_recorded"),
+    v.literal("project_untrusted"),
 );
 
 /**

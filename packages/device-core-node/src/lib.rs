@@ -1266,6 +1266,12 @@ impl DeviceCore {
             .origin_session_opened(&id, by_origin, from.as_deref(), is_fork)
     }
 
+    /// Whether a prompt nobody typed began the chat of an agent's saved session, by the agent's own id of it, as this computer noted it.
+    #[napi]
+    pub fn origin_session_started(&self, id: String) -> bool {
+        self.state.origin_session_started(&id)
+    }
+
     /// The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
     /// and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
     /// under (`acpPrepare`), and is dropped at dispatch if this is another.
@@ -1823,8 +1829,8 @@ impl DeviceCore {
         })
     }
 
-    /// The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
-    /// question whether to trust it names. Off the calling thread: it reads files.
+    /// The files of an approved folder that tell coding agents to run something by themselves, by their place in the project, as the refusal of a start names them.
+    /// Off the calling thread: it reads files.
     #[napi]
     pub fn acp_project_settings_async<'env>(
         &self,
@@ -1835,6 +1841,56 @@ impl DeviceCore {
 
         blocking(env, move || {
             serde_json::to_string(&state.acp_project_settings(&folder_id)?)
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// What an agent needs to work at `folder` without the project's own settings (`Alone`, JSON; `null` where that cannot be said). Off the calling thread: it
+    /// reads files.
+    #[napi]
+    pub fn acp_project_alone_async<'env>(
+        &self,
+        env: &'env Env,
+        agent_key: String,
+        folder: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.acp_project_alone(&agent_key, &folder)?)
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// Whether the project an agent works in, at `folder`, is what the person accepted of it: a word of `Standing` (`project_settings/files.rs`). Rejects for a folder the agent is not approved for. Off the calling thread: it reads files.
+    #[napi]
+    pub fn acp_project_standing_async<'env>(
+        &self,
+        env: &'env Env,
+        agent_key: String,
+        folder: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let standing = state.acp_project_standing(&agent_key, &folder)?;
+
+            Ok(standing.word().to_owned())
+        })
+    }
+
+    /// What the question whether to trust the project of an approved folder names, and what a yes to it trusts (`ProjectLook`, JSON). Off the calling
+    /// thread: it reads files.
+    #[napi]
+    pub fn acp_project_look_async<'env>(
+        &self,
+        env: &'env Env,
+        folder_id: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.acp_project_look(&folder_id)?)
                 .map_err(|error| error.to_string())
         })
     }

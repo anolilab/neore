@@ -27,8 +27,8 @@ use crate::acp_question::{
     PendingView as QuestionView, QuestionRequest, Waiting as QuestionWaiting,
 };
 use crate::acp_worktree::{
-    consent_for, consent_for_id, drop_agent_approvals, forget_updated_folder, project_trusted,
-    prune, trust_project, AcpWorktree, FolderFeatures,
+    consent_for, drop_agent_approvals, forget_updated_folder, project_trusted, prune,
+    trust_project, AcpWorktree, FolderFeatures,
 };
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
@@ -41,6 +41,7 @@ pub use crate::agent_policy::{first_party, is_secret_name, SENTINEL_COMMAND};
 use crate::engine::{now_ms, validate_roots, DeviceState, Event};
 use crate::fs::{self as confined_fs, MediaRead};
 use crate::hmac::to_hex;
+use crate::project_settings::files::TrustedFiles;
 
 pub(crate) const MAX_AGENTS: usize = 20;
 pub(crate) const MAX_CONSENTS: usize = 100;
@@ -284,6 +285,9 @@ pub enum AcpUpdate {
     /// Trusts what a project tells coding agents to run by itself (`project_settings.rs`), or takes that back. The main process asks the person
     /// in a dialog of its own words first.
     TrustProject {
+        /// What the person was shown of its files (`ProjectLook::files`), on this computer.
+        #[serde(default)]
+        files: Option<TrustedFiles>,
         folder_id: String,
         trusted: bool,
     },
@@ -790,8 +794,12 @@ impl DeviceState {
                         drop_tree_pins(settings, agent_key.as_deref());
                     }
                 }
-                AcpUpdate::TrustProject { folder_id, trusted } => {
-                    trust_project(settings, &folder_id, trusted)?;
+                AcpUpdate::TrustProject {
+                    files,
+                    folder_id,
+                    trusted,
+                } => {
+                    trust_project(settings, &folder_id, trusted, files)?;
                 }
             }
 
@@ -1129,15 +1137,6 @@ impl DeviceState {
         }
 
         confined_fs::read_media(&roots, reference)
-    }
-
-    /// The files of an approved folder that tell coding agents to run something by themselves (`project_settings.rs`), for the question whether
-    /// the person trusts the project.
-    pub fn acp_project_settings(&self, folder_id: &str) -> Result<Vec<String>, String> {
-        let root = consent_for_id(&self.settings(), None, folder_id, None)
-            .ok_or("that folder is not approved for any agent")?;
-
-        Ok(crate::project_settings::found(Path::new(root.path())))
     }
 
     /// Registers a request from a coding agent and blocks until it is answered, cancelled or times out.

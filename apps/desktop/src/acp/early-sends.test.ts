@@ -10,9 +10,11 @@ import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, HANDOFF_OPEN_WAIT_MS
 import type { OriginCall } from "./origin-prompts";
 import type { SessionStatus } from "./types";
 
+const ONLY_THE_WORD = /^project_untrusted$/u;
+
 interface Rig {
     early: EarlySends;
-    ended: { error?: string; reason: string; turnId: string }[];
+    ended: { error?: string; originRefusal?: string; reason: string; turnId: string }[];
     finished: string[];
     held: { threadId: string; turnId: string; user: string }[];
     /** Whether the backend was told of each end that the agent never got the message. */
@@ -48,9 +50,9 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
         isLost: overrides.isLost,
         log: () => undefined,
         observer: {
-            turnEnded: (_sessionId, turnId, reason, error, { neverSent } = {}) => {
+            turnEnded: (_sessionId, turnId, reason, error, { neverSent, originRefusal } = {}) => {
                 result.neverSent.push(neverSent);
-                result.ended.push({ turnId, ...error !== undefined && { error }, reason });
+                result.ended.push({ turnId, ...error !== undefined && { error }, ...originRefusal !== undefined && { originRefusal }, reason });
             },
             turnHeld: (_sessionId, turnId, user, threadId) => {
                 result.held.push({ threadId, turnId, user });
@@ -232,6 +234,20 @@ describe("a message for a session that is not open", () => {
         subject.early.opened("s1");
         subject.setStatus("s1", "idle");
         expect(subject.early.submit(message(), call("c2"))).not.toBe(HELD);
+    });
+
+    it("says of a start refused over an API key why, to the messages of keys alone", () => {
+        const subject = rig();
+        const origin: OriginCall = { kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" };
+
+        subject.early.submit(message(), { ...call("c1"), origin });
+        subject.early.submit({ ...message(), turnId: "u2" }, call("c2"));
+        subject.early.failed("s1", "it changed", "project_untrusted");
+
+        expect(subject.ended).toMatchObject([{ originRefusal: "project_untrusted", turnId: "u1" }, { turnId: "u2" }]);
+        expect(subject.ended[1]).not.toHaveProperty("originRefusal");
+        expect(() => subject.early.submit(message(), { ...call("c3"), origin })).toThrow(ONLY_THE_WORD);
+        expect(() => subject.early.submit(message(), call("c4"))).toThrow("the agent did not start: it changed");
     });
 
     it("forgets a failed start once its envelope lifetime has passed", () => {

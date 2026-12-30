@@ -224,6 +224,8 @@ export declare class DeviceCore {
    * saved session its start asked for, to be forked when `isFork`. Answers whether such a prompt began the chat, as this computer noted it.
    */
   originSessionOpened(id: string, byOrigin: boolean, from: string | undefined | null, isFork: boolean): boolean
+  /** Whether a prompt nobody typed began the chat of an agent's saved session, by the agent's own id of it, as this computer noted it. */
+  originSessionStarted(id: string): boolean
   /**
    * The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
    * and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
@@ -384,10 +386,22 @@ export declare class DeviceCore {
    */
   acpSetupEnvAsync(folder: string): Promise<string>
   /**
-   * The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
-   * question whether to trust it names. Off the calling thread: it reads files.
+   * The files of an approved folder that tell coding agents to run something by themselves, by their place in the project, as the refusal of a start names them.
+   * Off the calling thread: it reads files.
    */
   acpProjectSettingsAsync(folderId: string): Promise<string>
+  /**
+   * What an agent needs to work at `folder` without the project's own settings (`Alone`, JSON; `null` where that cannot be said). Off the calling thread: it
+   * reads files.
+   */
+  acpProjectAloneAsync(agentKey: string, folder: string): Promise<string>
+  /** Whether the project an agent works in, at `folder`, is what the person accepted of it: a word of `Standing` (`project_settings/files.rs`). Rejects for a folder the agent is not approved for. Off the calling thread: it reads files. */
+  acpProjectStandingAsync(agentKey: string, folder: string): Promise<string>
+  /**
+   * What the question whether to trust the project of an approved folder names, and what a yes to it trusts (`ProjectLook`, JSON). Off the calling
+   * thread: it reads files.
+   */
+  acpProjectLookAsync(folderId: string): Promise<string>
   /**
    * Registers, changes or removes a coding agent of a server, or approves it for a folder shared with the server
    * (an `acpUpdate` operation, JSON; JSON back: `{ agents, consents }` of that server). Local window only.

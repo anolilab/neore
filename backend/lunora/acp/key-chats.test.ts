@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { REFUSED, SWITCH, WRITE, type Row, state } from "../../test/key-chat-fixtures";
+import { CODEX, OFFERS, REFUSED, SWITCH, WRITE, type Row, state } from "../../test/key-chat-fixtures";
 import { signedIn } from "../../test/signed-in";
 import { MIN_KEY_START_PROTOCOL } from "../devices/lib/constants";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
@@ -159,6 +159,22 @@ describe("a chat a key starts", () => {
         await expect(rows("threads")).resolves.toHaveLength(0);
     });
 
+    // Each agent by its own way to name what it runs; the computer judges again by the agent's own name.
+    it.each([
+        ["/deploy", "claude"],
+        ["\u{200B} /deploy it", "claude"],
+        ["use $deploy for it", "codex"],
+        ["use $deploy for it", "my-codex-acp"],
+    ])("refuses one that names a command or a skill before anything is written: %j to %s", async (text, agentKey) => {
+        await report({ acpOffers: [...OFFERS, CODEX] });
+        await expect(refusedStart({ agentKey, text })).resolves.toBe("HOST_START_NAMES_COMMAND");
+        await expect(rows("threads")).resolves.toHaveLength(0);
+    });
+
+    it("takes what the agent reads as text", async () => {
+        await expect(start({ text: "why is $deploy unset in a/b?" })).resolves.toMatchObject({ threadId: expect.any(String) });
+    });
+
     it.each<[string, () => Promise<Row | void>, string]>([
         ["the switch is off on the computer", async () => await report({ keyStarts: null }), "HOST_START_KEY_STARTS_OFF"],
         [
@@ -301,6 +317,15 @@ describe("a message a key sends", () => {
         }
 
         await expect(send(threadId)).resolves.toMatchObject({ threadId });
+    });
+
+    it("is refused when it names a command or a skill of the chat's agent", async () => {
+        const { threadId } = await start();
+
+        await settle();
+        await expect(send(threadId, { text: "/deploy" })).resolves.toStrictEqual({ refused: "names_command" });
+        await patchNewest(threadId as string, { agentKey: "codex" });
+        await expect(send(threadId, { text: "use $deploy" })).resolves.toStrictEqual({ refused: "names_command" });
     });
 
     it("waits for nobody: a running turn refuses it", async () => {
@@ -576,6 +601,26 @@ describe("a prompt the computer did not hand over", () => {
 
         expect(ended).toMatchObject({ status: "error" });
         expect(reply.error).toContain("does not ask you first");
+    });
+
+    it("says why when no agent was started for it, in a project that changed since the person trusted it", async () => {
+        const { streamId, threadId } = await start();
+        const { hostSessionId } = await sessionOf(threadId as string);
+
+        await internally(applyHostEvents, {
+            deviceId: state.deviceId,
+            events: [{ code: "project_untrusted", kind: "start_failed" }],
+            firstSeq: 0,
+            sessionId: hostSessionId,
+        } as never);
+
+        const [ended] = await rows("persistentStreams", { _id: streamId });
+
+        expect(ended).toMatchObject({ status: "error" });
+        await expect(messageOf(threadId as string, "assistant")).resolves.toMatchObject({
+            error: expect.stringContaining("has not trusted on the computer as they are now"),
+        });
+        await expect(sessionOf(threadId as string)).resolves.not.toHaveProperty("originPrompted");
     });
 
     it("leaves the session unmarked, in one post or in two, until one reaches the agent", async () => {

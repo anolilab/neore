@@ -24,7 +24,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { firstMessageRefusal, promptRefusal, readPrompt, type SendRefusalOutcome } from "./lib/first-message";
 import { isHostRunThread } from "./lib/host-thread";
 import { liveKeyOf } from "./lib/key-origin";
-import { ORIGINS, originTurnsOn, refusalText, type TurnOrigin } from "./lib/origin";
+import { namesCommand, ORIGINS, originTurnsOn, refusalText, type TurnOrigin } from "./lib/origin";
 import { sessionOfThread } from "./lib/sessions";
 import { hostStartError, OUTDATED_NOTICE } from "./lib/start";
 import { startHostSessionFor } from "./remote";
@@ -49,6 +49,7 @@ const vSendRefusal = v.object({
         v.literal("key_starts_off"),
         v.literal("key_turns_full"),
         v.literal("left_organization"),
+        v.literal("names_command"),
         v.literal("not_allowed"),
         v.literal("not_found"),
         v.literal("offline"),
@@ -94,6 +95,7 @@ const KEY_START_CODES = {
     key_revoked: "HOST_START_KEY_REVOKED",
     key_starts_off: "HOST_START_KEY_STARTS_OFF",
     key_turns_full: "HOST_START_KEY_TURNS_FULL",
+    names_command: "HOST_START_NAMES_COMMAND",
 } as const;
 
 const keyStartError = (refusal: keyof typeof KEY_START_CODES, message: string): LunoraError =>
@@ -165,6 +167,10 @@ export const startWithKey = internalMutation
 
         if ("refused" in read) {
             throw promptRefusal(read.refused);
+        }
+
+        if (namesCommand(read.text, agentKey)) {
+            throw keyStartError("names_command", refusalText("names_command", "api_key"));
         }
 
         const asked = { agentKey, deviceId: args.deviceId, folderId, model: model ?? null, projectId: args.projectId ?? null, text: read.text };
@@ -296,6 +302,10 @@ export const sendWithKey = internalMutation
 
         if (!device) {
             return { refused: "session_ended" as const };
+        }
+
+        if (namesCommand(read.text, session.agentKey)) {
+            return { refused: "names_command" as const };
         }
 
         const unavailable = await computerRefusal(ctx, device);

@@ -7,7 +7,7 @@ import type { SetupStart } from "./setup/worktree-setup";
 import { SETUP_NOTES, SETUP_OPEN_WAIT_MS } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
 import { StartModelError } from "./start-model";
-import { UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
+import { ProjectNotAcceptedError, UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
 import { WorktreeStartFailed } from "./worktree-start";
 
 const COMMAND: StartCommand = {
@@ -24,7 +24,7 @@ const WORKTREE_COMMAND: StartCommand = { ...COMMAND, worktree: { id: "0a1b2c3d" 
 
 const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => void) => Promise<string>) => {
     const startSession = vi.fn(async (_agent: string, _label: string, _folder: string, _remote: object) => "local-1");
-    const early = { expect: vi.fn(), failed: vi.fn(), opened: vi.fn() };
+    const early = { expect: vi.fn(), failed: vi.fn(), holdsTyped: vi.fn(() => false), opened: vi.fn() };
     const finished = vi.fn(async () => {});
     const worktreeFailed = vi.fn();
     const agentSignedOut = vi.fn();
@@ -50,6 +50,7 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
             poster: () => poster,
             projectUntrusted,
             startedByOrigin: false,
+            unwatched: false,
             worktreeFailed,
         },
         early,
@@ -193,9 +194,38 @@ describe("a start the backend asked for", () => {
 
         await runRequestedStart(COMMAND, deps);
 
-        expect(projectUntrusted).toHaveBeenCalledExactlyOnceWith(COMMAND);
-        expect(early.failed).toHaveBeenCalledWith("s1", UNTRUSTED_FOR_CHAT);
+        expect(projectUntrusted).toHaveBeenCalledExactlyOnceWith(COMMAND, "untrusted");
+        expect(early.failed).toHaveBeenCalledWith("s1", UNTRUSTED_FOR_CHAT, "project_untrusted");
         expect(finished).toHaveBeenCalledTimes(1);
+    });
+
+    it("that nobody typed is said to be so, and reports a project that is not what the person trusted", async () => {
+        const { deps, early, projectUntrusted, startSession } = dependenciesFor(async (command) => command.folderPath);
+
+        startSession.mockRejectedValueOnce(new ProjectNotAcceptedError("changed"));
+
+        await runRequestedStart(COMMAND, { ...deps, unwatched: true });
+
+        expect(startSession.mock.calls[0]?.[3]).toMatchObject({ unwatched: true });
+        expect(projectUntrusted).toHaveBeenCalledExactlyOnceWith(COMMAND, "changed");
+        expect(early.failed).toHaveBeenCalledExactlyOnceWith("s1", expect.stringContaining("Choose “Look again”"), "project_untrusted");
+        expect(startSession).toHaveBeenCalledOnce();
+    });
+
+    it("that such a project refuses is made again for what the person typed meanwhile, as they would have started it", async () => {
+        const { deps, early, poster, projectUntrusted, startSession } = dependenciesFor(async (command) => command.folderPath);
+
+        early.holdsTyped.mockReturnValue(true);
+        startSession.mockRejectedValueOnce(new ProjectNotAcceptedError("changed"));
+
+        await runRequestedStart(COMMAND, { ...deps, unwatched: true });
+
+        expect(startSession).toHaveBeenCalledTimes(2);
+        expect(startSession.mock.calls[1]?.[3]).not.toHaveProperty("unwatched");
+        expect(early.opened).toHaveBeenCalledExactlyOnceWith("local-1");
+        expect(early.failed).not.toHaveBeenCalled();
+        expect(poster.startFailed).not.toHaveBeenCalled();
+        expect(projectUntrusted).not.toHaveBeenCalled();
     });
 
     it("starts the agent on the model the start names, and reports one it did not take as a code, with nothing sent", async () => {

@@ -7,6 +7,7 @@
  * Everything that follows from "nobody typed it" asks whether there is an origin. What differs between the kinds is said in {@link ORIGINS} alone, so a new kind
  * does not compile until it is.
  */
+import { beginsWithCommand, namesCodexSkill } from "@neore/ai/utils";
 import type { Infer } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -78,11 +79,29 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
     key_starts_not_here: { reachedAgent: false, text: () => "API keys cannot start agents on that machine." },
     key_starts_off: { reachedAgent: false, text: () => "Starts from API keys are switched off on this computer, so the message was not sent." },
     key_turns_full: { reachedAgent: false, text: () => `At most ${String(ORIGINS.api_key.maxTurns)} messages from API keys run on one computer at once.` },
+    names_command: {
+        reachedAgent: false,
+        text: (message) =>
+            `A slash command or a skill can allow tools in advance, so ${message} must not name one. This one does, or the conversation that goes with it, so it was not sent.`,
+    },
     not_recorded: { reachedAgent: false, text: (message) => `The computer could not note where ${message} came from, so it was not sent.` },
+    project_untrusted: {
+        reachedAgent: false,
+        text: (message) =>
+            `The project tells coding agents to run something, or allows it in advance, in files that the person has not trusted on the computer as they are now, or that could not all be looked at, so ${message} was not sent.`,
+    },
 };
 
 export const originRefusalOf = (word: unknown): OriginRefusal | undefined =>
     typeof word === "string" && Object.hasOwn(ORIGIN_REFUSALS, word) ? (word as OriginRefusal) : undefined;
+
+const CODEX = /codex/iu;
+
+/**
+ * Whether such a message names a command or a skill, as far as can be told before the computer judges what the agent would get: the agent's own name is known there
+ * alone, so Codex's way to name a skill is looked for by the key the person registered the agent under.
+ */
+export const namesCommand = (text: string, agentKey: string): boolean => beginsWithCommand(text) || (CODEX.test(agentKey) && namesCodexSkill(text));
 
 /** Whether the word a computer ends a turn with says that the agent never got its prompt. */
 export const saysUnreached = (stop: unknown): boolean => {

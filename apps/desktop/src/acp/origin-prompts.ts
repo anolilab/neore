@@ -5,6 +5,9 @@
  * What differs between the kinds of origin is said in {@link ORIGINS}, once for each: a new kind does not compile until it is.
  */
 
+import type { ProjectStanding, UnacceptedStanding } from "./untrusted-project";
+import { UNACCEPTED_WORDS } from "./untrusted-project";
+
 /** The kinds the core lets through (`envelope.rs#OriginKind`). */
 export type OriginKind = "api_key";
 
@@ -28,7 +31,7 @@ interface OriginRules {
 }
 
 /** Why such a prompt was not handed to the agent, or its turn was cut: fixed words the backend matches (`backend/lunora/acp/validators.ts#vOriginRefusal`), some of them the core's own. */
-export const ORIGIN_REFUSALS = ["agent_mode", "agent_mode_left", "not_recorded", "key_starts_not_here", "key_starts_off", "key_turns_full"] as const;
+export const ORIGIN_REFUSALS = ["agent_mode", "agent_mode_left", "not_recorded", "key_starts_not_here", "key_starts_off", "key_turns_full", "names_command", "project_untrusted"] as const;
 
 export type OriginRefusal = (typeof ORIGIN_REFUSALS)[number];
 
@@ -69,6 +72,12 @@ export interface OriginPrompt {
      */
     leaves: (nativeSessionId: string) => OriginRefusal | undefined;
     name: string;
+
+    /**
+     * Looks at what the project the agent works in tells it to run by itself, beside what the person trusted of it. Reads files, so it is asked before the steps above,
+     * which wait for nothing.
+     */
+    project: (session: { agentKey: string; folder: string }) => Promise<ProjectStanding>;
 }
 
 interface RefusalContext {
@@ -77,7 +86,11 @@ interface RefusalContext {
     askingMode?: string;
     /** Left out for a refusal that is told after a restart, when only the call's receipt is left. */
     kind?: OriginKind;
+    /** What the project was found to be, when that is why. */
+    standing?: UnacceptedStanding;
 }
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What the person and the caller read: the agent and the mode to choose, and nothing else of the chat. */
 const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & { message: string }) => string>> = {
@@ -90,7 +103,10 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
     key_starts_not_here: () => "API keys cannot start agents on that machine.",
     key_starts_off: () => "Starts from API keys are switched off on this computer, so the message was not sent.",
     key_turns_full: () => `At most ${String(ORIGINS.api_key.maxTurns)} messages from API keys run on one computer at once.`,
+    names_command: ({ agentLabel, message }) =>
+        `A slash command or a skill of ${agentLabel} can allow tools in advance, so ${message} must not name one. This one does, or the conversation that goes with it, so it was not sent.`,
     not_recorded: ({ message }) => `This computer could not note where ${message} came from, so it was not sent.`,
+    project_untrusted: ({ message, standing = "changed" }) => `${capital(message)} was not sent. ${UNACCEPTED_WORDS[standing]}`,
 };
 
 export const refusalWords = (refusal: OriginRefusal, context: RefusalContext): string =>
