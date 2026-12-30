@@ -24,17 +24,23 @@ logs (`packages/device-core/src/usage/`) and posted to `POST /hosts/agent-usage`
 - Signed under its own domain, `agent_usage`. The sender needs a core function that signs nothing else (`DeviceCore.signAgentUsage`, with
   `Domain::AgentUsage`, prefix `neore-device:agent_usage:v1\n`): only a payload that names this computer and has the keys listed in `http.ts`.
 - `ingest.ts` reads the device again from the primary in the writing mutation. Rows are written and deleted by the owner's id AND the device's id. Only the desktop app
-  itself may post (`isDesktopApp`), and nothing is written once the account's deletion has begun.
+  itself may post (`isDesktopApp`). A report writes nothing once the account's deletion has begun, or after one that failed.
+- **A switch-off is always taken from a live, paired computer**, also while the account's deletion is open or has failed: ask no such question in `clearAgentUsage`. Only
+  the access check that every signed post of a computer passes (`acp/http.ts#deviceAccessRefusal`) can hold it up.
 - **Posts are ordered by their signed time** (`devices.agentUsage.issuedAt`). An older one is answered 409 `stale`: a delayed report must never bring rows
-  back after a switch-off. `clearedUpTo` is the time of the last switch-off; a reader must leave out rows signed up to it (they may wait for a job, `erase.ts`).
+  back after a switch-off. `clearedUpTo` is the time of the last switch-off; those rows may wait for a
+  job (`erase.ts`), and so may a removed computer's. Every reader, the export too, takes only what `current-rows.ts` lets through.
 
 ## DAYS
 
 - A post replaces whole days of that computer, so a repeat never adds; an empty day is cleared.
+- **The agents delete their old logs** (Claude Code after 30 days unless told otherwise), so "nothing found" of an old day does not mean that nothing was used. A computer sends a
+  day it has no rows for only when it is today, yesterday or, after `time_zone`, one of the last 14 days. An empty day further back is refused (`out_of_range`, the whole post).
 - Days are cut in the account's time zone (`readPersonTimeZone`, else UTC), as the rest of the usage page. A post cut in another zone is answered 409 with the right
-  one. The sender then counts again and sends every day of its range, the empty ones too, as the old rows were cut elsewhere.
-- Rows of one day, agent, model and origin with the same check code on two computers are the same answers and count once, on read (`merge.ts`). Rows that share only
-  a part of their answers add up, and so do equal answers whose origin differs (a session of Neore whose logs were copied to a computer that does not know it). An equal code with other counts keeps the higher row and logs how many.
+  one. The sender then counts again and sends only the last 14 days, the empty ones among them too. Older days stay as they were cut.
+- Rows of one day, agent and model with the same check code on two computers are the same answers and count once, on read (`merge.ts`), whatever their origin: the row is
+  `neore` if any computer says so, as one that only got the logs does not know the session. Rows that share only a part of their answers add up, per origin. An equal code with
+  other counts keeps the higher row and logs how many.
 
 ## WHAT THE SENDER SAYS, AND WHAT THE READER CALLS IT
 
@@ -51,10 +57,12 @@ logs (`packages/device-core/src/usage/`) and posted to `POST /hosts/agent-usage`
 
 - Names are kept in lower case, so two names of a day that differ only in case must be added up before they are sent (a day with one agent, model and origin twice is refused).
 - Limits: `post.ts` (31 days, 200 rows a day, 500 rows, 320 KiB) and 60 posts an hour. Sign each post later than the one before it and wait for its answer before the next.
-- A switch-off is repeated, signed anew, until it is answered `{ cleared: true }` or 403 `refused` (the computer or the account is going, and its rows with it). A 403
-  `access_refused` can be over in a minute: the computer still owes the switch-off.
+- A switch-off is repeated, signed anew, until it is answered `{ cleared: true }`, or until the computer knows that it was removed (the signed notice, `devices/AGENTS.md`): its
+  rows went with it. No other answer ends it, 403 `access_refused`, 409 `stale`, 429 and a bare 401 included.
 
 ## WHERE THE ROWS END
 
 - A switch-off and the computer's removal (`erase.ts`), the account's deletion and export (`gdpr.ts`, `gdpr/records-section.ts`), and the retention of `usageDaily`
-  (400 days, `gdpr/retention.ts`). A guest's rows move with the guest's shard (`lib/account-merge.ts`).
+  (400 days, `gdpr/retention.ts`).
+- A guest cannot pair a computer (`devices/lib/register.ts#assertMayPair`), so a guest has no rows to move into an account. If that changes, the merge copies them by itself, but
+  `usageWritten` in `lib/account-merge.ts` must name `agentUsageDaily` too: without it the new shard is not told when the moved rows end.

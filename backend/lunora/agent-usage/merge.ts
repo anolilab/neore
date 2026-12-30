@@ -1,8 +1,9 @@
 /**
  * The rows of several computers added up. Pure.
  *
- * Two computers can hold the same logs (a new one set up from the old one, a synced folder). Rows of one day, agent, model and origin with the same check code
- * are the same answers and count once. All others add up: rows that share only a part of their answers have different codes, so that one day can be too high.
+ * Two computers can hold the same logs (a new one set up from the old one, a synced folder). Rows of one day, agent and model with the same check code are the
+ * same answers and count once, whatever their origin: a computer that only got the logs does not know which sessions Neore started. All others add up for each
+ * origin: rows that share only a part of their answers have different codes, so that one day can be too high.
  */
 import type { UsageRow } from "./validators";
 
@@ -34,62 +35,63 @@ const isHigher = (a: ComputerRow, b: ComputerRow): boolean => {
     return difference !== undefined && difference > 0;
 };
 
+/** Rows with one check code across the computers: the higher one, as Neore's when any of the computers knows its sessions as Neore's. */
+const sameAnswers = (kept: ComputerRow, row: ComputerRow): ComputerRow => {
+    return { ...(isHigher(row, kept) ? row : kept), origin: kept.origin === "neore" ? kept.origin : row.origin };
+};
+
 /**
  * One row for each day, agent, model and origin, newest day first. `conflicts` counts the rows whose code was equal to another computer's and whose counts were
  * not: the higher one is kept. A cost alone may differ, as two computers can have had different price lists.
  */
 export const mergeComputers = (rows: ReadonlyArray<ComputerRow>): { conflicts: number; rows: MergedRow[] } => {
-    const groups = new Map<string, Map<string, ComputerRow>>();
+    const distinct = new Map<string, ComputerRow>();
     let conflicts = 0;
 
     for (const row of rows) {
-        const key = [row.date, row.agent, row.model, row.origin].join(" ");
-        const group = groups.get(key) ?? new Map<string, ComputerRow>();
-        const kept = group.get(row.checkCode);
-
-        groups.set(key, group);
+        const key = [row.date, row.agent, row.model, row.checkCode].join(" ");
+        const kept = distinct.get(key);
 
         if (kept !== undefined && !sameCounts(kept, row)) {
             conflicts += 1;
         }
 
-        if (kept === undefined || isHigher(row, kept)) {
-            group.set(row.checkCode, row);
-        }
+        distinct.set(key, kept === undefined ? row : sameAnswers(kept, row));
     }
 
-    const merged = [...groups.values()].map((group) => {
-        const [first, ...others] = [...group.values()] as [ComputerRow, ...ComputerRow[]];
-        const { agent, date, model, origin } = first;
-        const sum: MergedRow = {
+    const sums = new Map<string, MergedRow>();
+
+    for (const row of distinct.values()) {
+        const { agent, costMicrodollars, date, model, origin } = row;
+        const key = [date, agent, model, origin].join(" ");
+        // Field by field: a stored row has ids that are no part of the answer.
+        const sum = sums.get(key) ?? {
             agent,
-            answers: first.answers,
-            cacheRead: first.cacheRead,
-            cacheWrite1h: first.cacheWrite1h,
-            cacheWrite5m: first.cacheWrite5m,
-            costMicrodollars: first.costMicrodollars ?? 0,
-            costMissing: first.costMicrodollars === undefined,
+            answers: 0,
+            cacheRead: 0,
+            cacheWrite1h: 0,
+            cacheWrite5m: 0,
+            costMicrodollars: 0,
+            costMissing: false,
             date,
-            input: first.input,
+            input: 0,
             model,
             origin,
-            output: first.output,
-            reasoning: first.reasoning,
+            output: 0,
+            reasoning: 0,
         };
 
-        for (const row of others) {
-            for (const count of COUNTS) {
-                sum[count] += row[count];
-            }
+        sums.set(key, sum);
 
-            sum.costMicrodollars += row.costMicrodollars ?? 0;
-            sum.costMissing ||= row.costMicrodollars === undefined;
+        for (const count of COUNTS) {
+            sum[count] += row[count];
         }
 
-        return sum;
-    });
+        sum.costMicrodollars += costMicrodollars ?? 0;
+        sum.costMissing ||= costMicrodollars === undefined;
+    }
 
     const nameOf = (row: MergedRow): string => [row.agent, row.model, row.origin].join(" ");
 
-    return { conflicts, rows: merged.toSorted((a, b) => b.date.localeCompare(a.date) || nameOf(a).localeCompare(nameOf(b))) };
+    return { conflicts, rows: [...sums.values()].toSorted((a, b) => b.date.localeCompare(a.date) || nameOf(a).localeCompare(nameOf(b))) };
 };

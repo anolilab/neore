@@ -20,7 +20,7 @@ interface ComputerRows {
     userId: string;
 }
 
-/** Deletes the rows, the first of them now and the rest in jobs of their own. No reader shows a row that waits for its job (`functions.ts`). */
+/** Deletes the rows, the first of them now and the rest in jobs of their own. No reader shows a row that waits for its job (`current-rows.ts`). */
 export const eraseComputerRows = async (ctx: MutationCtx, { deviceId, upTo, userId }: ComputerRows): Promise<void> => {
     const rows = await ctx.db
         .query("agentUsageDaily")

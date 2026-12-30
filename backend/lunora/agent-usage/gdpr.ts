@@ -6,6 +6,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { pickFields } from "../gdpr/records-export";
 import { MAX_LENGTH } from "../lib/validators";
+import { currentRowsOf } from "./current-rows";
 
 const ERASE_BATCH = 500;
 
@@ -44,7 +45,7 @@ export const collectAgentUsageForExport = internalQuery
 
         return {
             cursor: page.isDone ? null : (page.continueCursor ?? null),
-            rows: page.page.map((row) => {
+            rows: page.page.filter(currentRowsOf(devices.page)).map((row) => {
                 return {
                     computer: names.get(row.deviceId),
                     // Not `checkCode`: a hash that says nothing without the computer's own logs.

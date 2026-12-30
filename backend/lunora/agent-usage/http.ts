@@ -9,8 +9,9 @@
  * - `days` replaces each named day whole for this computer: 200 `{ stored: true }`.
  * - `clear` deletes all this computer sent, when its owner switches the reporting off there: 200 `{ cleared: true }`. The computer repeats it until it reads that.
  * - 409 `{ error: "stale" }`: signed before the last accepted post. Sign a new one.
- * - 409 `{ error: "time_zone", timeZone }`: the account's days are cut in that zone. Count again in it, and send every day again.
- * - 400 `{ error: "malformed" }` or `{ error: "out_of_range" }` (a day more than 400 days back, or after tomorrow): nothing of the post was stored.
+ * - 409 `{ error: "time_zone", timeZone }`: the account's days are cut in that zone. Count again in it, and send the last 14 days again, the empty ones too.
+ * - 400 `{ error: "malformed" }` or `{ error: "out_of_range" }` (a day more than 400 days back or after tomorrow, or an empty one more than 14 days back):
+ *   nothing of the post was stored.
  *
  * The checks are the ingest's (`acp/http.ts#verifyDevicePost`), then the form of the post (`post.ts`), then the device's limit and its state (`ingest.ts`).
  */

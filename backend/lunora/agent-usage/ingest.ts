@@ -39,7 +39,7 @@ type Refused = Infer<typeof vRefused>;
 
 /**
  * The device a verified post comes from, or why nothing is written for it: it is gone, or is not the desktop app itself (a server over SSH, a machine paired by
- * code and a browser have no window to switch the reporting on in), its owner's account is being deleted, or it posted too often.
+ * code and a browser have no window to switch the reporting on in), or it posted too often.
  */
 const admit = async (ctx: MutationCtx, id: string, limit: "hosts/agent-usage" | "hosts/agent-usage-clear"): Promise<Doc<"devices"> | Refused> => {
     const deviceId = ctx.db.normalizeId("devices", id);
@@ -54,12 +54,14 @@ const admit = async (ctx: MutationCtx, id: string, limit: "hosts/agent-usage" | 
     // Keyed by the VERIFIED device, so a forged post cannot spend a victim's budget.
     const limited = await checkRateLimit(ctx, limit, { key: id });
 
-    if (!limited.ok) {
-        return { outcome: "limited" };
-    }
-
-    return (await deletionUnderwayOnPrimary(ctx, device.userId)) ? { outcome: "refused" } : device;
+    return limited.ok ? device : { outcome: "limited" };
 };
+
+/**
+ * How many days back a day without rows is taken. The agents delete their old logs, so a computer that finds nothing of an older day has most likely lost its
+ * logs, and the day it told of before stays.
+ */
+const EMPTY_DAYS_BACK = 14;
 
 const vRecorded = v.union(
     v.object({ outcome: v.union(v.literal("out_of_range"), v.literal("stored")) }),
@@ -81,6 +83,11 @@ export const recordAgentUsage = internalMutation
 
         const { _id, agentUsage: last, userId } = device;
 
+        // Asked for a report alone: what was sent can be taken back whatever becomes of the account, also after a deletion that failed.
+        if (await deletionUnderwayOnPrimary(ctx, userId)) {
+            return { outcome: "refused" };
+        }
+
         if (last !== undefined && (issuedAt < last.issuedAt || issuedAt <= (last.clearedUpTo ?? 0))) {
             return { outcome: "stale" };
         }
@@ -95,8 +102,9 @@ export const recordAgentUsage = internalMutation
         const today = usageDayOf(ctx.now, zone);
         const first = addDays(today, -USAGE_DAILY_RETENTION_DAYS);
         const tomorrow = addDays(today, 1);
+        const firstEmpty = addDays(today, -EMPTY_DAYS_BACK);
 
-        if (days.some(({ date }) => date < first || date > tomorrow)) {
+        if (days.some(({ date, rows }) => date > tomorrow || date < (rows.length === 0 ? firstEmpty : first))) {
             return { outcome: "out_of_range" };
         }
 

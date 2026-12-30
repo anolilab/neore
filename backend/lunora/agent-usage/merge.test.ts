@@ -67,11 +67,24 @@ describe("mergeComputers", () => {
         expect(mergeComputers([row("a"), row("b", { costMicrodollars: undefined })]).rows).toMatchObject([{ costMicrodollars: 500, costMissing: true }]);
     });
 
-    it("keeps days, agents, models and origins apart, whatever their codes, newest day first", () => {
+    it.each([
+        ["first", [row("a", { origin: "neore" }), row("a")]],
+        ["last", [row("a"), row("a", { origin: "neore" })]],
+        ["with the lower counts", [row("a", { input: 99 }), row("a", { origin: "neore" })]],
+    ])("counts the same answers once when only one computer knows them as Neore's, which comes %s", (_place, rows) => {
+        const merged = mergeComputers([...rows, row("b", { answers: 1 })]);
+
+        expect(merged.rows).toMatchObject([
+            { answers: 2, origin: "neore" },
+            { answers: 1, origin: "outside" },
+        ]);
+    });
+
+    it("keeps days, agents and models apart whatever their codes, and origins by their codes, newest day first", () => {
         const { rows } = mergeComputers([
             row("a", { date: "2026-12-29" }),
             row("a"),
-            row("a", { origin: "neore" }),
+            row("b", { origin: "neore" }),
             row("a", { model: "claude-haiku-5" }),
             row("a", { agent: "codex", model: "gpt-5.4" }),
         ]);

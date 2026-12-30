@@ -28,6 +28,7 @@ const { resetFloodGuard, resetOwnerCache } = await import("../acp/http");
 const devices = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { pruneRetainedActivity } = await import("../gdpr/retention");
+const { runInShard } = await import("../lib/shard-context");
 const { addDays } = await import("../usage/activity-logic");
 const erase = await import("./erase");
 const { getAgentUsage } = await import("./functions");
@@ -89,7 +90,14 @@ const stored = async (where: Row = {}): Promise<Row[]> =>
 const page = async (userId = state.owner, args: Row = {}) =>
     (await as(userId).query(getAgentUsage as never, { fromDate: "2026-01-01", ...args } as never)) as { computers: Row[]; rows: Row[]; truncated: boolean };
 
+const exported = async (cursor?: string) =>
+    (await run(async (ctx) => await ctx.runQuery(collectAgentUsageForExport, { ...(cursor !== undefined && { cursor }), userId: state.owner }))) as {
+        cursor: string | null;
+        rows: Row[];
+    };
+
 const STORED = { json: { stored: true }, status: 200 };
+const CLEARED = { json: { cleared: true }, status: 200 };
 const STALE = { json: { error: "stale" }, status: 409 };
 const REFUSED = { json: { error: "refused" }, status: 403 };
 
@@ -180,24 +188,47 @@ describe("a computer's report", () => {
         expect(await stored()).toHaveLength(0);
     });
 
-    it("refuses a server over SSH and an account that is being deleted", async () => {
+    it("refuses a server over SSH", async () => {
         const [desktop, server] = [await pair(state.owner), await pair(state.owner)];
 
         await run(async (ctx) => await ctx.db.patch("devices", server.deviceId, { transport: "ssh", viaDeviceId: desktop.deviceId }));
         await expect(report(server, today(usage()))).resolves.toStrictEqual(REFUSED);
+        expect(await stored()).toHaveLength(0);
+    });
 
+    it.each(["processing", "failed"])("is refused once the account's deletion is %s, and what was sent can still be taken back", async (status) => {
+        const device = await pair(state.owner);
+
+        await report(device, today(usage()));
         await run(
             async (ctx) =>
                 await ctx.db.insert("gdprRequests", {
                     requestedAt: NOW,
                     requestType: "deletion",
-                    status: "processing",
+                    status,
                     userEmail: "u@example.com",
                     userId: state.owner,
                 }),
         );
-        await expect(report(desktop, today(usage()))).resolves.toStrictEqual(REFUSED);
+
+        await expect(report(device, today(usage({ answers: 3 })))).resolves.toStrictEqual(REFUSED);
+        expect(await stored()).toMatchObject([{ answers: 2 }]);
+        await expect(clear(device)).resolves.toStrictEqual(CLEARED);
         expect(await stored()).toHaveLength(0);
+    });
+
+    it("clears a day only within the last 14 days: an agent deletes its old logs, and the days they told of stay", async () => {
+        const device = await pair(state.owner);
+        const at = (offset: number, ...rows: Row[]): Row => {
+            return { date: addDays(TODAY, offset), rows };
+        };
+
+        await report(device, [at(-15, usage()), at(-14, usage()), at(0, usage())]);
+
+        await expect(report(device, [at(-15), at(0)])).resolves.toStrictEqual({ json: { error: "out_of_range" }, status: 400 });
+        expect(await stored()).toHaveLength(3);
+        await expect(report(device, [at(-15, usage({ answers: 3 })), at(-14), at(0)])).resolves.toStrictEqual(STORED);
+        expect(await stored()).toMatchObject([{ answers: 3, date: addDays(TODAY, -15) }]);
     });
 
     it("takes days cut in the account's zone only, from 400 days back to its tomorrow", async () => {
@@ -235,7 +266,7 @@ describe("a computer's report", () => {
 
         await expect(report(device, today())).resolves.toStrictEqual({ json: { error: "rate_limited" }, status: 429 });
         expect(await stored()).toHaveLength(1);
-        await expect(clear(device)).resolves.toStrictEqual({ json: { cleared: true }, status: 200 });
+        await expect(clear(device)).resolves.toStrictEqual(CLEARED);
         expect(await stored()).toHaveLength(0);
     });
 });
@@ -248,7 +279,7 @@ describe("switching the reporting off at the computer", () => {
 
         const late = clock + 500;
 
-        await expect(clear(device)).resolves.toStrictEqual({ json: { cleared: true }, status: 200 });
+        await expect(clear(device)).resolves.toStrictEqual(CLEARED);
         expect(await stored()).toHaveLength(0);
         await expect(page()).resolves.toMatchObject({ computers: [] });
 
@@ -287,6 +318,7 @@ describe("switching the reporting off at the computer", () => {
         await report(device, [{ date: addDays(TODAY, -1), rows: [usage()] }]);
 
         await expect(page()).resolves.toMatchObject({ rows: [{ answers: 2, date: addDays(TODAY, -1) }] });
+        await expect(exported()).resolves.toMatchObject({ rows: [{ answers: 2, date: addDays(TODAY, -1) }] });
 
         await run(async (ctx) => await ctx.runMutation(erase.eraseComputerRowsJob, { deviceId: device.deviceId, upTo: cleared, userId: state.owner }));
 
@@ -385,19 +417,57 @@ describe("the end of the rows", () => {
             }
         });
 
-        const collect = async (cursor?: string) =>
-            (await run(async (ctx) => await ctx.runQuery(collectAgentUsageForExport, { ...(cursor !== undefined && { cursor }), userId: state.owner }))) as {
-                cursor: string | null;
-                rows: Row[];
-            };
-        const first = await collect();
-        const second = await collect(first.cursor ?? undefined);
+        const first = await exported();
+        const second = await exported(first.cursor ?? undefined);
         const { checkCode, ...numbers } = usage();
 
         expect(checkCode).toBeDefined();
         expect(first.rows[0]).toStrictEqual({ ...numbers, computer: "Laptop", date: TODAY });
         expect([first.rows.length, second.rows.length, second.cursor]).toStrictEqual([500, 1, null]);
         expect(JSON.stringify([first, second])).not.toContain("not-mine");
+    });
+
+    it("exports no row of a removed computer that still waits for its deletion", async () => {
+        const [gone, kept] = [await pair(state.owner), await pair(state.owner)];
+
+        await report(kept, today(usage()));
+        await signedIn(state.harness, state.owner).mutation(devices.revokeDevice as never, { deviceId: gone.deviceId } as never);
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("agentUsageDaily", {
+                    ...usage({ answers: 9 }),
+                    date: TODAY,
+                    deviceId: gone.deviceId,
+                    issuedAt: clock,
+                    userId: state.owner,
+                }),
+        );
+
+        await expect(exported()).resolves.toMatchObject({ rows: [{ answers: 2 }] });
+        await expect(page()).resolves.toMatchObject({ rows: [{ answers: 2 }] });
+    });
+
+    it("wakes a shard nobody visits when its oldest row ends, and after that for the next one", async () => {
+        const device = await pair(state.owner);
+        const old = addDays(TODAY, -300);
+        const endOf = (date: string): number => Date.parse(`${addDays(date, 401)}T00:00:00Z`);
+        const retentionDue = async (): Promise<unknown> =>
+            await run(async (ctx) => {
+                const census = await ctx.db.shardActivity.findFirst({ where: { shardKey: state.owner } });
+
+                return census?.retentionDueAt;
+            });
+
+        await runInShard(state.owner, async () => {
+            await report(device, [...today(usage()), { date: old, rows: [usage()] }]);
+            await expect(retentionDue()).resolves.toBe(endOf(old));
+
+            vi.setSystemTime(endOf(old));
+            await run(async (ctx) => await ctx.runMutation(pruneRetainedActivity, {}));
+            await expect(retentionDue()).resolves.toBe(endOf(TODAY));
+        });
+
+        expect(await stored()).toMatchObject([{ date: TODAY }]);
     });
 
     it("is pruned with the usage rows, after 400 days", async () => {
