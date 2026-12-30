@@ -491,14 +491,14 @@ const HumanCheckCardBody: FC<HumanCheckCardProps> = ({ liveViewHere = true, part
                         ref={headingRef}
                         tabIndex={-1}
                     >{t`Needs you`}</h3>
-                    <p className="text-foreground text-xs">
+                    <p className="text-warning-foreground text-xs">
                         {site === undefined
                             ? t`The agent's browser reached a page only a person can clear. The agent waits and will not try to get around it.`
                             : t`The agent's browser reached a page on ${site} only a person can clear. The agent waits and will not try to get around it.`}
                     </p>
-                    {hint !== undefined && <p className="text-foreground text-xs">{hint}</p>}
+                    {hint !== undefined && <p className="text-warning-foreground text-xs">{hint}</p>}
                     {/* Mounted throughout, so a screen reader announces the text when it changes. */}
-                    <p className={`text-foreground mt-1 text-xs empty:mt-0 ${MOVED_FOCUS}`} ref={statusRef} role="status" tabIndex={-1}>
+                    <p className={`text-warning-foreground mt-1 text-xs empty:mt-0 ${MOVED_FOCUS}`} ref={statusRef} role="status" tabIndex={-1}>
                         {state}
                     </p>
                 </div>
@@ -588,7 +588,7 @@ const HumanCheckCardBody: FC<HumanCheckCardProps> = ({ liveViewHere = true, part
             </div>
             {shown &&
                 (screenshot === undefined ? (
-                    <p className="border-warning/30 text-foreground border-t px-3 py-2 text-xs">
+                    <p className="border-warning/30 text-warning-foreground border-t px-3 py-2 text-xs">
                         {/* Take control is offered only while the card can ask: an answered or settled ask has no button to point at. */}
                         {canAsk
                             ? t`No picture of the page could be taken. Take control to see it in the live view.`

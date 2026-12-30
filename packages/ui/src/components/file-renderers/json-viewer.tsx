@@ -254,7 +254,7 @@ const JsonViewer: FC<JsonViewerProps> = memo(({ className, data, defaultExpandDe
     }, [data]);
 
     return (
-        <div className={`overflow-auto font-mono text-sm leading-relaxed ${className ?? ""}`}>
+        <div className={`bg-card overflow-auto font-mono text-sm leading-relaxed ${className ?? ""}`}>
             <JsonNode
                 defaultExpandDepth={defaultExpandDepth}
                 depth={0}
