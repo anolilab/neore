@@ -82,16 +82,21 @@ const MAKER_LISTS: Readonly<Record<string, string>> = {
  * The retired models a maker still sells: those its own list on models.dev names. One it marks deprecated counts, since it answers
  * until the maker shuts it down and takes it off the list. A `:thinking` id is ours or OpenRouter's, so no maker lists it.
  */
-export const retiredModelsStillSold = (makerLists: unknown): CatalogModel[] =>
+const retiredModelsStillSold = (makerLists: unknown): CatalogModel[] =>
     Object.entries(RETIRED_MODELS).flatMap(([id, { name }]) => {
         const [prefix = "", model = ""] = id.split("/", 2);
         const provider = MAKER_LISTS[prefix];
-        const list = provider !== undefined && isRecord(makerLists) ? makerLists[provider] : undefined;
+
+        if (provider === undefined || !isRecord(makerLists)) {
+            return [];
+        }
+
+        const list = makerLists[provider];
         const models = isRecord(list) && isRecord(list.models) ? list.models : {};
-        // Anthropic writes its versions with dashes, and lists a dated id beside each.
+        // Anthropic writes its versions with dashes.
         const sold = models[model] ?? models[model.replaceAll(".", "-")];
 
-        if (provider === undefined || !isRecord(sold) || !isRecord(sold.limit) || !isWindow(sold.limit.context)) {
+        if (!isRecord(sold) || !isRecord(sold.limit) || !isWindow(sold.limit.context)) {
             return [];
         }
 
