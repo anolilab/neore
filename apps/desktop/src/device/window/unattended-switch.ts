@@ -10,7 +10,7 @@ const stopQuestion = (count: number, agentLabel: string, folderLabel: string): s
         ? `One run that started without you is still at work or waits: ${agentLabel} in “${folderLabel}”. Stop it now?`
         : `${String(count)} runs that started without you are still at work or wait: ${agentLabel} in “${folderLabel}”. Stop them now?`);
 
-export interface UnattendedPair {
+interface UnattendedPair {
     agentKey: string;
     agentLabel: string;
     folderId: string;

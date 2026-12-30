@@ -320,18 +320,14 @@ fn an_origin_names_what_its_kind_needs_and_nothing_else() {
             }))
             .is_ok()
     };
-    let without = |field: &'static str| {
-        world
-            .state
-            .acp_prepare(&world.call("acp_start", "claude", &id, |call| {
-                call["origin"].as_object_mut().unwrap().remove(field);
-            }))
-            .is_ok()
-    };
 
     assert!(is_read(|_| {}));
-    assert!(!without("source"));
-    assert!(!without("leaveBy"));
+    assert!(!is_read(|origin| {
+        origin.as_object_mut().unwrap().remove("source");
+    }));
+    assert!(!is_read(|origin| {
+        origin.as_object_mut().unwrap().remove("leaveBy");
+    }));
     assert!(!is_read(|origin| origin["source"] = json!("somebody")));
     // A key's call says neither.
     assert!(!is_read(|origin| origin["kind"] = json!("api_key")));
@@ -453,9 +449,9 @@ fn the_day_is_the_last_24_hours_and_is_counted_again_after_a_restart() {
     let start = 40 * 24 * HOUR;
     let runs = Runs::open(&path, start);
 
-    for hour in 0..MAX_A_DAY as u64 {
-        assert!(!runs.is_full(start + hour));
-        runs.leaves(run_at(start + hour)).unwrap();
+    for nth in 0..MAX_A_DAY as u64 {
+        assert!(!runs.is_full(start + nth));
+        runs.leaves(run_at(start + nth)).unwrap();
     }
 
     let runs = Runs::open(&path, start + HOUR);
