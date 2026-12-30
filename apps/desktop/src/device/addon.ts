@@ -1,4 +1,5 @@
 import type { AgentRuns } from "../acp/process";
+import type { ProcessReader } from "./load-agents";
 import type { DeviceCoreConstructor } from "./types";
 
 interface Addon {
@@ -9,6 +10,7 @@ interface Addon {
     DeviceCore: DeviceCoreConstructor;
     gitReceive: (request: string) => Promise<boolean>;
     isSecretPath: (path: string) => boolean;
+    processUsage: ProcessReader["table"];
     toolIdentity: (path: string) => string | null;
 }
 
@@ -34,6 +36,9 @@ export const loadGitReceive = (): Addon["gitReceive"] => loadAddon().gitReceive;
 
 /** The core's `isSecretPath`: whether a relative path holds a credential name on the shared list (`secret_names.rs`). */
 export const loadSecretPath = (): Addon["isSecretPath"] => loadAddon().isSecretPath;
+
+/** The core's `processUsage`: what the processes of a few trees use (`usage.rs`). */
+export const loadProcessUsage = (): Addon["processUsage"] => loadAddon().processUsage;
 
 /** The core's hold on what the agents start (`agent_run.rs`). `killAll` ends every agent and terminal with it, before it returns. */
 export const loadAgentRuns = (): AgentRuns & { killAll: () => void } => {

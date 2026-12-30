@@ -239,7 +239,9 @@ keyring = { version = "3", features = ["windows-native"], optional = true }
 # file handle checks of `fs.rs`; and the confinement of the agent's tools (`winconfine/`): AppContainer profiles, descriptors,
 # the process container's library and the build number in the registry, and the system's own folders from the profile list in the
 # registry and the kernel's Windows folder (`winconfine/win.rs`: never an environment variable, which a process of the same user can set).
+# The list of processes that `usage/windows.rs` reads is one call of `Wdk`; `WindowsProgramming` only names its type.
 windows-sys = { version = "0.101", features = [
+    "Wdk_System_SystemInformation",
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
@@ -256,4 +258,5 @@ windows-sys = { version = "0.101", features = [
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
 ] }

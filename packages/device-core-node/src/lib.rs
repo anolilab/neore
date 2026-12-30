@@ -33,6 +33,7 @@ use device_core::fs::MediaRead;
 use device_core::install::{Bundle, Root};
 use device_core::media::Kind;
 use device_core::shell::{self, Terminal};
+use device_core::usage::{self, Identity};
 use device_core::{DeviceState, Event};
 use napi::bindgen_prelude::{
     spawn_blocking, Buffer, Env, Error, Function, PromiseRaw, Result, ToNapiValue,
@@ -129,6 +130,57 @@ pub fn agent_run_end<'env>(env: &'env Env, mark: String) -> Result<PromiseRaw<'e
 pub fn agent_runs_kill() {
     #[cfg(unix)]
     device_core::agent_run::kill_all();
+}
+
+/// A process by its pid and its start (`device_core::usage::Identity`). `started` is opaque: only to be compared and given back.
+#[napi(object)]
+pub struct ProcessIdentity {
+    pub pid: u32,
+    pub started: f64,
+}
+
+/// What one process uses (`device_core::usage`), times in seconds and memory in KiB. The three figures are missing where the system
+/// does not tell them; `reaped`, the time of the children it has waited for, always is on Windows.
+#[napi(object)]
+pub struct ProcessUsage {
+    pub pid: u32,
+    pub ppid: u32,
+    pub started: f64,
+    pub cpu: Option<f64>,
+    pub reaped: Option<f64>,
+    pub memory_kb: Option<f64>,
+}
+
+/// One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
+/// now. On Linux an agent in a scope of its own is one row, its root's, with the figures of the whole scope.
+#[napi]
+pub fn process_usage<'env>(
+    env: &'env Env,
+    roots: Vec<u32>,
+    known: Vec<ProcessIdentity>,
+) -> Result<PromiseRaw<'env, Vec<ProcessUsage>>> {
+    blocking(env, move || {
+        let known: Vec<Identity> = known
+            .iter()
+            .map(|id| Identity {
+                pid: id.pid,
+                started: id.started as u64,
+            })
+            .collect();
+        let rows = usage::read(&roots, &known).map_err(|error| error.to_string())?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| ProcessUsage {
+                pid: row.id.pid,
+                ppid: row.parent,
+                started: row.id.started as f64,
+                cpu: row.figures.as_ref().map(|figures| figures.cpu),
+                reaped: row.figures.as_ref().and_then(|figures| figures.reaped),
+                memory_kb: row.figures.map(|figures| figures.memory_kb as f64),
+            })
+            .collect())
+    })
 }
 
 /// A request id from JS: an exact positive integer.
