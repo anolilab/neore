@@ -558,19 +558,12 @@
         "backend/lunora/acp/ingest.test.ts": 1
     },
     "pixel-text-size": {
-        "apps/web/src/components/settings/dashboard-card.tsx": 1,
-        "apps/web/src/components/settings/settings-card-header.tsx": 1,
-        "apps/web/src/components/settings/settings-search.tsx": 1,
-        "apps/web/src/components/settings/stat-card.tsx": 1,
         "apps/web/src/features/chat/thread/composer-mcp-selector.tsx": 5,
-        "apps/web/src/features/home/components/daily-brief-offer.tsx": 1,
-        "apps/web/src/features/home/components/home-page.tsx": 1,
         "apps/web/src/features/settings/components/chat/model-filter-settings.tsx": 4,
         "apps/web/src/features/settings/components/chat/models-settings.tsx": 7
     },
     "raw-palette-class": {
         "apps/web/src/features/chat/tags/thread-tag-colors.ts": 81,
-        "apps/web/src/features/chat/thread/message-item.tsx": 7,
         "apps/web/src/features/settings/components/chat/models-settings.tsx": 12
     },
     "real-delay-in-test": {

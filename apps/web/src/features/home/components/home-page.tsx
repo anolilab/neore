@@ -25,7 +25,7 @@ const Section: FC<{ action?: ReactNode; children: ReactNode; count?: number; ico
     return (
         <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between gap-2 px-1">
-                <h2 className="flex items-center gap-2 text-[15px] font-semibold" id={headingId}>
+                <h2 className="flex items-center gap-2 text-sm font-semibold" id={headingId}>
                     <span className="text-muted-foreground">{icon}</span>
                     {title}
                     {count !== undefined && count > 0 && (
