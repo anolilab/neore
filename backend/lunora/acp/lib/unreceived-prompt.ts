@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { walkPath } from "../../agent/branch-rows";
 import { patchMessage } from "../../agent/table-writes";
+import { apiKeyNameOf, messageCarriesOutsideAgentText } from "../../chat/lib/attached-text";
 import type { HostReplyReason } from "./reply";
 
 /**
@@ -36,13 +37,23 @@ export const recordReceipt = async (ctx: MutationCtx, prompt: Doc<"messages">, u
     await patchMessage(ctx.db, prompt._id, { providerMetadata: { ...metadata, neore: { ...metadata.neore, unreceived } } as never });
 };
 
+/**
+ * Whether a row is a prompt an API key sent that no agent ever took. It stands in the chat, and goes to no agent with the conversation either: refused for the
+ * agent's mode, its words would reach that same agent in a handoff, with nothing that says whose they are. The person's own prompt goes along, taken or not.
+ */
+export const isUnreceivedKeyPrompt = (row: Doc<"messages">): boolean => {
+    const message = row.message as Parameters<typeof messageCarriesOutsideAgentText>[0];
+
+    return isMarked(row) && messageCarriesOutsideAgentText(message) && apiKeyNameOf(message) !== undefined;
+};
+
 /** Rows read up from the leaf for the last prompt: its reply, and the few dividers and own turns of the agent that can follow it. */
 const ROWS_AFTER_PROMPT = 20;
 
-/** Whether the last prompt on the path that ends at `leaf` was never taken by its agent. */
+/** Whether the last prompt on the path that ends at `leaf` was never taken by its agent. One of an API key's that nobody took is passed over: it misses nothing. */
 export const isLastPromptUnreceived = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, leaf: Doc<"messages">): Promise<boolean> => {
     const { rows } = await walkPath(ctx, threadId, leaf, { limit: ROWS_AFTER_PROMPT });
-    const prompt = rows.find((row) => isPrompt(row));
+    const prompt = rows.find((row) => isPrompt(row) && !isUnreceivedKeyPrompt(row));
 
     return prompt !== undefined && isMarked(prompt);
 };

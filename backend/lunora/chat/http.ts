@@ -8,6 +8,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { isHostRunThread } from "../acp/lib/host-thread";
+import { isRerunId } from "../acp/lib/stopped-turn";
 import { getFile } from "../agent/client";
 import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, isAttachWindowExpired, MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
@@ -55,7 +56,15 @@ import {
 } from "../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
 import { splitAttachedParts } from "../lib/attached-parts";
-import { attachmentContentPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
+import {
+    apiKeyNameOf,
+    attachmentContentPart,
+    guestNoteIdOfMessage,
+    guestTextPart,
+    outsideAgentTextPart,
+    unreadDocumentPart,
+    withKeyName,
+} from "./lib/attached-text";
 import { type ExtractedDocument, readDocumentTexts } from "../lib/extracted-text";
 import { eligibleBackupModels, supportsBackupFallback } from "./lib/backup-model";
 import { documentBudgetBytes, type DocumentBudgetOptions } from "./lib/document-budget";
@@ -1537,7 +1546,12 @@ const runChatStartOnShard = async (
         throw new Error("The prompt part was not found to mark");
     }
 
-    messageContent[promptIndex] = withNotTypedMarks(promptPart, notTyped);
+    // "Run it again" of what an API key wrote, on a cloud model: the person's own act, and the key's name stays with its words.
+    const rerunKeyName = isRerunId(body.clientMessageId)
+        ? await context.runQuery(internal.acp.usage_limit_offer.rerunKeyName, { requestId: body.clientMessageId, userId })
+        : null;
+
+    messageContent[promptIndex] = rerunKeyName === null ? withNotTypedMarks(promptPart, notTyped) : withKeyName(promptPart, rerunKeyName, notTyped);
 
     if (transcriptPart) {
         messageContent[messageContent.indexOf(transcriptPart)] = withNotTypedMarks(transcriptPart, notTyped);
@@ -2459,6 +2473,8 @@ const editMessageAttached = async (
 
         // An edit of a guest's note the owner sent on is still the guest's words: it keeps the mark and the note's id.
         const guestNoteId = guestNoteIdOfMessage(message.message as Parameters<typeof guestNoteIdOfMessage>[0]);
+        // An edit of what an API key wrote keeps the key's name.
+        const keyName = apiKeyNameOf(message.message as Parameters<typeof apiKeyNameOf>[0]);
         // So does text the owner did not type (`lib/not-typed-text.ts`), and an admin acting as the owner marks the edit.
         const notTyped = mergeNotTypedMarks(
             notTypedMarksOfMessage(message.message as Parameters<typeof notTypedMarksOfMessage>[0]),
@@ -2623,7 +2639,9 @@ const editMessageAttached = async (
                         break;
                     }
 
-                    messageContent.push(withNotTypedMarks(guestNoteId === undefined ? { text, type: "text" } : guestTextPart(text, guestNoteId), notTyped));
+                    const edited = guestNoteId === undefined ? { text, type: "text" as const } : guestTextPart(text, guestNoteId);
+
+                    messageContent.push(keyName === undefined ? withNotTypedMarks(edited, notTyped) : withKeyName(edited, keyName, notTyped));
 
                     break;
                 }

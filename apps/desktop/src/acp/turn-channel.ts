@@ -1,8 +1,6 @@
 /** One turn's output on its way to the backend, in order, one batch at a time (`ingest.ts` has the rules). */
-import type { HostEvent, PostResult, TurnSummary } from "./host-events";
-import { jitteredBackoff, reportedStopOf, turnEndEvent, wireBytes } from "./host-events";
-import type { StopReason } from "./types";
-import type { UsageLimit } from "./usage-limit";
+import type { HostEvent, PostResult, TurnEndEvent } from "./host-events";
+import { jitteredBackoff, turnEndEvent, wireBytes } from "./host-events";
 
 /** At most one post per turn in this interval. */
 export const POST_INTERVAL_MS = 250;
@@ -202,15 +200,15 @@ export class TurnChannel {
         }
     }
 
-    /** Queues the end of the turn, with the agent's own stop reason when it says why there is no whole answer. The channel takes nothing after it. */
-    public end(reason: "cancelled" | "failed" | "finished" | "interrupted", error?: string, summary?: TurnSummary, usageLimit?: UsageLimit, stopReason?: StopReason | "failed"): void {
+    /** Queues the end of the turn. The channel takes nothing after it. */
+    public end(reason: TurnEndEvent["reason"], error?: string, details?: Pick<TurnEndEvent, "stop" | "summary" | "usageLimit">): void {
         if (this.sealed) {
             return;
         }
 
         const lost = reason === "finished" && this.droppedText ? LOST_TEXT : undefined;
 
-        this.enqueue(turnEndEvent(reason, error ?? lost, summary, usageLimit, stopReason && reportedStopOf(stopReason)));
+        this.enqueue(turnEndEvent(reason, error ?? lost, details));
         this.sealed = true;
     }
 

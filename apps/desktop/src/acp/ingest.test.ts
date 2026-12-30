@@ -897,7 +897,7 @@ describe("a turn that changed files", () => {
 
         await open(host);
         host.turnStarted("s1", "t1", "edit it");
-        host.turnEnded("s1", "t1", "end_turn", undefined, summary);
+        host.turnEnded("s1", "t1", "end_turn", undefined, { summary });
         await settle(POST_INTERVAL_MS);
 
         expect(backend.chunks.get("t1")?.at(-1)).toEqual({ kind: "turn_end", reason: "finished", summary });
@@ -913,7 +913,7 @@ describe("a turn that changed files", () => {
             post.events.some((event) => event.kind === "turn_end" && event.summary !== undefined)
                 ? Response.json({ error: "bad" }, { status: 400 })
                 : undefined;
-        host.turnEnded("s1", "t1", "end_turn", undefined, { files: [{ added: 1, path: "a.ts", removed: 0 }], patch: "+x\n" });
+        host.turnEnded("s1", "t1", "end_turn", undefined, { summary: { files: [{ added: 1, path: "a.ts", removed: 0 }], patch: "+x\n" } });
         await settle(POST_INTERVAL_MS);
         await settle(POST_INTERVAL_MS);
 

@@ -240,7 +240,7 @@ describe("coding agents on a server", () => {
         const runtime = servers.get(SERVER);
         const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
-        runtime.acp.send(sessionId, "hello", "turn-1");
+        runtime.acp.send(sessionId, "hello", { key: undefined, turnId: "turn-1" });
 
         await expect.poll(() => posts.some(({ post }) => post.events.some((event) => event.kind === "turn_end")), { timeout: 8000 }).toBe(true);
 
@@ -275,7 +275,7 @@ describe("coding agents on a server", () => {
         const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
         // The send command's path: the server's own early sends, not the manager.
-        expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-1" })).toBe(
+        expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, key: undefined, threadId: "thread-1" })).toBe(
             "accepted",
         );
         await expect.poll(() => posts.some(({ post }) => post.events.some((event) => event.kind === "turn_end")), { timeout: 8000 }).toBe(true);
@@ -291,6 +291,18 @@ describe("coding agents on a server", () => {
         expect(scratch.violations()).toEqual([]);
     });
 
+    it("hands a server's agent nothing an API key sent, should such a message ever come this far", async () => {
+        const { servers } = setup();
+        const runtime = servers.get(SERVER);
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
+        const key = { name: "CI", startsChat: false, switchId: "on-1" };
+
+        expect(() => runtime.early.submit({ sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, key, threadId: "thread-1" })).toThrow(
+            "key_starts_not_here",
+        );
+        expect(promptsReceived()).toEqual([]);
+    });
+
     it("takes a guidance block of the largest size down the connection whole, and a send without one stays a single block", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
@@ -298,9 +310,9 @@ describe("coding agents on a server", () => {
         const largest = `${"rule line\n".repeat(6553)}${"x".repeat(64 * 1024 - 65_530)}`;
 
         expect(Buffer.byteLength(largest)).toBe(64 * 1024);
-        runtime.early.submit({ context: largest, sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+        runtime.early.submit({ context: largest, sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, key: undefined, threadId: "thread-1" });
         await expect.poll(() => posts.filter(({ post }) => post.events.some((event) => event.kind === "turn_end")).length, { timeout: 8000 }).toBe(1);
-        runtime.early.submit({ sessionId, text: "hello", turnId: "turn-2" }, { callId: "c2", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+        runtime.early.submit({ sessionId, text: "hello", turnId: "turn-2" }, { callId: "c2", expiresAt: Date.now() + 60_000, key: undefined, threadId: "thread-1" });
         await expect.poll(() => posts.filter(({ post }) => post.events.some((event) => event.kind === "turn_end")).length, { timeout: 8000 }).toBe(2);
 
         const [guided, plain] = promptsReceived();
@@ -401,7 +413,7 @@ describe("coding agents on a server", () => {
         const read = await servers.readLeftovers();
 
         expect(() =>
-            servers.get(SERVER).early.submit({ sessionId: "session-2", text: "go on", turnId: "t1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-2" }),
+            servers.get(SERVER).early.submit({ sessionId: "session-2", text: "go on", turnId: "t1" }, { callId: "c1", expiresAt: Date.now() + 60_000, key: undefined, threadId: "thread-2" }),
         ).toThrow(LEFT_BEHIND);
 
         posts = [];
@@ -471,7 +483,7 @@ describe("coding agents on a server", () => {
         const runtime = servers.get(SERVER);
         const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-4", threadId: "thread-4" });
 
-        runtime.acp.send(sessionId, "tool", "turn-4");
+        runtime.acp.send(sessionId, "tool", { key: undefined, turnId: "turn-4" });
         await expect.poll(() => posts.some(({ post }) => post.turnId === "turn-4"), { timeout: 8000 }).toBe(true);
         expect(posts.some(({ post }) => post.events.some((event) => event.kind === "turn_end"))).toBe(false);
 
@@ -494,7 +506,7 @@ describe("coding agents on a server", () => {
         const runtime = servers.get(SERVER);
 
         // A session nobody has heard of yet: the message waits for it, with its signed envelope as the only copy of the guidance.
-        expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-1", expiresAt: Date.now() + 60_000, threadId: "thread-1" })).toEqual({ held: true });
+        expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-1", expiresAt: Date.now() + 60_000, key: undefined, threadId: "thread-1" })).toEqual({ held: true });
         expect(finished).not.toHaveBeenCalled();
 
         await servers.remove(SERVER);
@@ -516,7 +528,7 @@ describe("coding agents on a server", () => {
         const { servers } = setup({ finished, guidanceEpoch });
         const runtime = servers.get(SERVER);
 
-        runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-3", expiresAt: Date.now() + 60_000, guidanceEpoch: 3, threadId: "thread-1" });
+        runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-3", expiresAt: Date.now() + 60_000, guidanceEpoch: 3, key: undefined, threadId: "thread-1" });
 
         // The server was paired again (its epoch moved) before the session opened.
         epoch = 5;
@@ -549,7 +561,7 @@ describe("coding agents on a server", () => {
         const { servers } = setup({ finished, settleRevocations });
         const runtime = servers.get(SERVER);
 
-        runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-2", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+        runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-2", expiresAt: Date.now() + 60_000, key: undefined, threadId: "thread-1" });
 
         await expect(servers.remove(SERVER)).rejects.toThrow("could not be written");
         // The server is still there, and starts are allowed again.
@@ -567,7 +579,7 @@ describe("coding agents on a server", () => {
         const runtime = servers.get(SERVER);
         const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-5", threadId: "thread-5" });
 
-        runtime.acp.send(sessionId, "tool", "turn-5");
+        runtime.acp.send(sessionId, "tool", { key: undefined, turnId: "turn-5" });
         await expect.poll(() => posts.some(({ post }) => post.turnId === "turn-5"), { timeout: 8000 }).toBe(true);
 
         const removal = servers.remove(SERVER);
@@ -663,7 +675,7 @@ describe("coding agents on a server", () => {
         const runtime = servers.get(SERVER);
         const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-7", threadId: "thread-7" });
 
-        runtime.acp.send(sessionId, "tool", "turn-7");
+        runtime.acp.send(sessionId, "tool", { key: undefined, turnId: "turn-7" });
         await expect.poll(() => posts.some(({ post }) => post.turnId === "turn-7"), { timeout: 8000 }).toBe(true);
 
         const first = servers.remove(SERVER);

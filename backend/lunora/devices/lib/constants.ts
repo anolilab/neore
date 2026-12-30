@@ -291,6 +291,12 @@ export const USAGE_CALL_DEADLINE_MS = 30_000;
 /** The longest an answer about what a computer's programs use is kept when nobody took it. */
 export const USAGE_ANSWER_KEPT_MS = 60_000;
 
+/**
+ * The first wire protocol (`BACKEND_PROTOCOL_VERSION` in `device-core/src/envelope.rs`) that takes a call an API key made: an envelope of version 2 with an
+ * `origin`. An older build reads version 1 alone and refuses it without a word, so none is sent there. Unreported is NOT capable.
+ */
+export const MIN_KEY_START_PROTOCOL = 22;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 

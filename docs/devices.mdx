@@ -951,6 +951,53 @@ told the device is offline.
 Device actions cost nothing extra: you pay only for the assistant's
 reply, as in any chat.
 
+## Starts from API keys
+
+An API key that may use computer chats can start a coding agent on
+your computer and send messages to your chats there. This is off until
+you turn on **Let my API keys start agents and write to them** in the
+desktop app's device window, on that computer. In the web app you can
+see it under **Settings → Chat → Devices** and turn it off, but not on.
+Pairing or unpairing the computer turns it off.
+
+Whoever holds the key decides what the agent is asked to do, so Neore
+treats the message as one you did not type:
+
+- **Every request of the agent waits in the device window.** You
+  cannot allow it from the web or your phone; you can decline it there.
+  This stays so for messages you type later in the same chat. `/clear`
+  ends it, because it opens a fresh agent.
+- **The agent must be in a mode that asks you.** Claude Code gets such
+  a message only in its mode **Manual** and Codex only in **Read-only**.
+  Other agents get none, because Neore cannot be sure that they ask. For
+  a chat you already have, choose the mode first: open the chat in the
+  device window on that computer and pick it under **Mode**. Codex needs
+  that each time its chat is opened again, even when it shows the mode
+  already, because it does not say who answers its questions. A chat the
+  key starts is put in the mode for you, and your own chats keep theirs.
+- **An agent that leaves that mode is stopped** while it works on such a
+  message, and the chat says so. Only a mode you pick in the device window
+  yourself is left alone.
+- **Nothing is sent again by itself.** After a usage limit, a message from
+  a key does not go on when the limit resets. You can run it again.
+- **Your apps and MCP servers ask too**, even for a tool that only reads.
+- **Only folders you approved** for that agent on that computer, and at
+  most three messages from API keys at once.
+- The chat names the key beside the message, and the computer shows a
+  notice when a key starts an agent.
+
+What the agent's own settings files allow it to do, it does without
+asking, and most agents read files without a question. Neore does not
+see those rules. A key that may also read gets the agent's reply.
+
+Turning the switch off stops what comes next. What already runs goes
+on: the device window tells you how many there are and offers to stop
+them. If you revoke the key, messages the computer has not taken yet are
+not run.
+
+It works on a computer with the desktop app, not on a server you added
+over SSH or a machine paired by code.
+
 ## Where devices work
 
 Device tools are only offered in **your own private chats**, while

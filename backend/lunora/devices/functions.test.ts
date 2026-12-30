@@ -326,7 +326,7 @@ describe("a computer too old for the backend", () => {
                 async (ctx: any) =>
                     await createAcpCall(
                         ctx,
-                        { deviceId: deviceId as never, input: {}, kind: "acp_send", threadId: threadId as never, userId: ownerId },
+                        { deviceId: deviceId as never, input: {}, key: undefined, kind: "acp_send", threadId: threadId as never, userId: ownerId },
                         Date.now(),
                     ),
             ),
@@ -547,6 +547,7 @@ describe("a send queued with guidance when the computer opts out before it is cl
                 {
                     deviceId: deviceId as never,
                     input: { sessionId: "s", text: "hi", turnId, ...(withContext && { context: "the account's guidance" }) },
+                    key: undefined,
                     kind: "acp_send",
                     threadId: threadId as never,
                     userId: ownerId,

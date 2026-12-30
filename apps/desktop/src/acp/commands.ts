@@ -33,6 +33,7 @@ import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
 import type { Period } from "../device/usage/view";
 import type { HandoffRequest } from "./handoff/types";
+import type { KeyCall } from "./key-prompts";
 import type { HostAnswer } from "./question";
 import type { RetireRequest } from "./retire";
 import type { StartModel } from "./start-model";
@@ -162,6 +163,8 @@ interface Prepared {
     expiresAt: number;
     /** The core's guidance epoch when the call was prepared; absent for a core that does not say. */
     guidanceEpoch?: number;
+    /** An API key of the person's made the call. */
+    key?: KeyCall;
     pairingEpoch: number;
     refusal: string | null;
     /** The server's name when the command is for a server; null for this computer. */
@@ -188,6 +191,8 @@ export interface AppliedCall {
     expiresAt: number;
     /** The core's guidance epoch when the call was prepared: a command that carries guidance is dropped at dispatch if it has moved. */
     guidanceEpoch?: number;
+    /** The API key of the person's that made the call, if one did: its prompt is judged again right before the agent gets it (`key-prompts.ts`). */
+    key: KeyCall | undefined;
     /** The core's pairing epoch when the call was prepared: a start in a worktree is called off once it has moved. */
     pairingEpoch: number;
     /** The server's name, with `deviceId`. */
@@ -347,6 +352,7 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
         ...(prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch }),
+        key: prepared.key,
         pairingEpoch: prepared.pairingEpoch,
         threadId: threadOf(envelope),
     };

@@ -141,6 +141,8 @@ pub struct DeviceState {
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
     agent_usage_reading: agent_usage::Reading,
+    /// The agents' saved sessions that an API key began or wrote to, kept on disk.
+    pub(crate) key_sessions: crate::key_sessions::KeySessions,
     audit_path: PathBuf,
     /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
     files_limiter: folder_files::FilesLimiter,
@@ -155,7 +157,7 @@ pub struct DeviceState {
     /// Manifest tool name → the MCP tool it names.
     mcp_tools: Mutex<HashMap<String, McpToolRef>>,
     /// Held across every read-change-save of the settings, so two writers cannot each save the other's stale copy.
-    save_lock: Mutex<()>,
+    pub(crate) save_lock: Mutex<()>,
     /// Bumped by every `settings_update` that is saved, under the save lock. A call remembers the value it was planned under, so
     /// anything the owner changed since (folders, shell policy, servers, rules) is seen as one number.
     generation: AtomicU64,
@@ -309,6 +311,10 @@ impl DeviceState {
             acp_repo_keys: Mutex::new(BTreeMap::new()),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
             agent_usage_reading: agent_usage::Reading::default(),
+            key_sessions: crate::key_sessions::KeySessions::open(
+                &data_dir.join("acp-key-sessions.json"),
+                now_ms(),
+            ),
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
             jobs: Jobs::default(),
@@ -665,6 +671,12 @@ impl DeviceState {
         }
     }
 
+    /// Why a call an API key made may not run now, or `None` when it may: the switch is off, or was switched off since the call was signed.
+    pub fn key_start_refusal(&self, switch_id: &str) -> Option<&'static str> {
+        (self.settings().key_starts.as_deref() != Some(switch_id))
+            .then_some(crate::acp_call::KEY_STARTS_OFF)
+    }
+
     /// The epoch that moves with every pairing and unpair (`SettingsView::pairing_epoch` without building the view).
     pub fn pairing_epoch(&self) -> u64 {
         self.pairing_epoch.load(Ordering::SeqCst)
@@ -853,6 +865,7 @@ impl DeviceState {
             acp_ssh_agent: settings.acp_ssh_agent,
             agent_steering: settings.agent_steering,
             agent_usage: settings.agent_usage_since.is_some(),
+            key_starts: settings.key_starts.is_some(),
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -1050,6 +1063,20 @@ impl DeviceState {
 
             if let Some(allowed) = update.agent_steering {
                 settings.agent_steering = allowed;
+            }
+
+            if let Some(allowed) = update.key_starts {
+                if !allowed {
+                    settings.key_starts = None;
+                } else if update.expect_pairing_epoch.is_none() {
+                    // It lets text the person did not type reach an agent: never without the pairing the person said yes under.
+                    return Err("starts from API keys are turned on from the device window, which names the pairing it read".into());
+                } else if settings.key_starts.is_none() {
+                    settings.key_starts = Some(
+                        crate::random::hex::<16>()
+                            .map_err(|_| "no random number could be read".to_owned())?,
+                    );
+                }
             }
 
             if let Some(allowed) = update.acp_ssh_agent {
@@ -1740,6 +1767,8 @@ impl DeviceState {
                 "acpContext": self.settings().acp_context,
                 // Whether the person lets their other devices check and start a coding agent's sign-in here.
                 "acpSignIn": self.settings().acp_remote_sign_in,
+                // The id of the person's switch for starts from API keys, or null while it is off: a call made with a key names it.
+                "keyStarts": self.settings().key_starts,
                 // The approved folders whose files view the person switched on: ids only, so the backend can tell a ticket
                 // for such a folder from one the computer would refuse.
                 "filesFolders": self.files_folders(),
@@ -2334,6 +2363,8 @@ pub struct SettingsView {
     pub agent_steering: bool,
     /// Whether this computer tells the person's account what Claude Code and Codex used here.
     pub agent_usage: bool,
+    /// Whether an API key of the person's may start a coding agent here and send it messages.
+    pub key_starts: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -2431,6 +2462,9 @@ pub struct SettingsUpdate {
     /// Lets this computer tell the person's account what Claude Code and Codex used here (`engine/agent_usage.rs`). Only the local window sends a
     /// settings update; turning it on names `expect_pairing_epoch`.
     pub agent_usage: Option<bool>,
+    /// Lets an API key of the person's start a coding agent on this computer and send it messages. Local window only; turning it on names
+    /// `expect_pairing_epoch`.
+    pub key_starts: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -2504,6 +2538,7 @@ fn turned_on(update: &SettingsUpdate) -> Option<&'static str> {
             update.agent_steering,
             "sending a message into a running turn",
         ),
+        (update.key_starts, "starting agents with an API key"),
         (update.acp_ssh_agent, "the use of your SSH keys"),
         (update.sudo_prompts, "asking for your password"),
         (update.sudo_touch_id, "Touch ID for sudo"),
@@ -2523,6 +2558,7 @@ fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.acp_remote_sign_in = false;
     settings.agent_steering = false;
+    settings.key_starts = None;
     settings.acp_ssh_agent = false;
     settings.mcp_import = false;
     settings.sudo_prompts = false;
@@ -4693,6 +4729,7 @@ mod tests {
                 acp_context: true,
                 acp_remote_sign_in: true,
                 agent_steering: true,
+                key_starts: Some("k".into()),
                 mcp_import: true,
                 allow_rules: vec!["fs_read".to_owned()],
                 folder_features: [(
@@ -4774,6 +4811,7 @@ mod tests {
         assert!(!state.settings().acp_context);
         assert!(!state.settings().acp_remote_sign_in);
         assert!(!state.settings().agent_steering);
+        assert!(state.settings().key_starts.is_none());
         assert!(!state.mcp_import_allowed());
         // The switches of the folders are that account's consent too.
         assert!(state.settings().folder_features.is_empty());
@@ -4936,6 +4974,43 @@ mod tests {
         update(json!({ "agentSteering": true, "expectPairingEpoch": epoch })).unwrap();
         update(json!({ "unpair": true })).unwrap();
         assert!(!state.settings().agent_steering);
+    }
+
+    #[test]
+    fn starts_from_keys_are_off_until_switched_on_names_its_pairing_and_get_a_new_id_each_time() {
+        let (state, _dir, _) = paired_state_as("key-starts", "dev-key-starts");
+        let epoch = state.settings_view().pairing_epoch;
+        let update =
+            |json: serde_json::Value| state.settings_update(serde_json::from_value(json).unwrap());
+        let reported = || {
+            serde_json::from_str::<Value>(&state.manifest().unwrap().payload).unwrap()["keyStarts"]
+                .clone()
+        };
+
+        assert!(!state.settings_view().key_starts);
+        assert_eq!(reported(), Value::Null);
+
+        // A confirmation given under another pairing, or one that names none, turns nothing on.
+        assert!(update(json!({ "keyStarts": true, "expectPairingEpoch": epoch + 1 })).is_err());
+        assert!(update(json!({ "keyStarts": true })).is_err());
+        assert!(!state.settings_view().key_starts);
+
+        update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
+        let first = reported();
+        assert!(first.as_str().is_some_and(|id| id.len() == 32));
+        assert_eq!(state.key_start_refusal(first.as_str().unwrap()), None);
+
+        // Saying yes again changes nothing; off and on again is another switch-on.
+        update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
+        assert_eq!(reported(), first);
+        update(json!({ "keyStarts": false })).unwrap();
+        assert!(state.key_start_refusal(first.as_str().unwrap()).is_some());
+        update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
+        assert_ne!(reported(), first);
+        assert!(state.key_start_refusal(first.as_str().unwrap()).is_some());
+
+        update(json!({ "unpair": true })).unwrap();
+        assert!(!state.settings_view().key_starts);
     }
 
     #[test]

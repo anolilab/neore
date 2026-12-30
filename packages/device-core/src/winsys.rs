@@ -372,18 +372,9 @@ impl StartEvent {
     /// A new event and its name. Fails when the name is already taken (someone else made it first, or this is not the first
     /// object of that name), and when the system's random numbers or the descriptor are not there.
     pub fn new() -> Result<(StartEvent, String), String> {
-        let mut random = [0u8; 16];
-
-        fill_random(&mut random)
+        let random = crate::random::hex::<16>()
             .map_err(|error| format!("no random number for the start event ({error})"))?;
-
-        let name = format!(
-            "Local\\neore-shell-{}",
-            random
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>()
-        );
+        let name = format!("Local\\neore-shell-{random}");
         let descriptor =
             Descriptor::from_sddl(&format!("D:P(A;;GA;;;{})(A;;GA;;;SY)", own_sid_text()?))?;
         let attributes = SECURITY_ATTRIBUTES {

@@ -6,6 +6,7 @@ import { isContextResetRow } from "../../agent/context-reset-shape";
 import { walkPath } from "../../agent/branch-rows";
 import type { AgentSwitchPart } from "../../agent/agent-switch-validators";
 import { STOPPED_NOTICES } from "./stopped-notice";
+import { isUnreceivedKeyPrompt } from "./unreceived-prompt";
 
 /**
  * The most a handoff to a coding agent may weigh, in UTF-8 bytes as the signed call carries it. The call's whole input
@@ -69,7 +70,8 @@ export const pendingHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): P
 
             // A prompt saved in a session that never opened (it ended `openFailed`, so no turn of it was ever taken) reached no agent, with or without
             // the stream row that would say so: the handoff it was to carry is still owed, and the try uses up none of the rows read.
-            if (isPrompt && wasSavedInUnopenedSession(row, sessions)) {
+            // Nor does one of an API key's that no agent took: whoever holds a key could end the wait with prompts that are all refused.
+            if (isPrompt && (isUnreceivedKeyPrompt(row) || wasSavedInUnopenedSession(row, sessions))) {
                 skipped += 1;
 
                 continue;

@@ -31,6 +31,7 @@ import type { ForkRenewal } from "./host-events";
 import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
+import type { KeyPrompt } from "./key-prompts";
 import type { MoveRefusal } from "./move/types";
 import type { PermissionGate } from "./permission";
 import { declineGate } from "./permission";
@@ -53,7 +54,7 @@ import type { QuestionGate } from "./question";
 import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
-import { AgentSession } from "./session";
+import { AgentSession, NO_KEY } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
 import type { StartModel } from "./start-model";
@@ -234,6 +235,9 @@ export interface ManagerOptions {
 
     /** Whether the account removed the computer or the server this manager runs agents for (`RemovedDevices`): none starts there then. */
     isRemoved?: () => boolean | "unknown";
+
+    /** Notes a session that opened on this computer and answers whether an API key began its chat (`key_sessions.rs`). Absent on a server, where none can. */
+    keySessionOpened?: (nativeSessionId: string, opened: { byKey: boolean; from: string | undefined; isFork: boolean }) => boolean;
 
     /**
      * The agents linked to a model server of the person's own (`inference/links.ts`). A start of one gets what it is handed here or does not happen:
@@ -533,6 +537,8 @@ export class AcpManager {
             model?: StartModel;
             nativeSessionId?: string;
             sessionId: string;
+            /** An API key made the chat with this start. */
+            startedByKey?: boolean;
             threadId: string;
         },
     ): Promise<string> {
@@ -611,6 +617,11 @@ export class AcpManager {
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
                         heldForMove: () => this.moving.has(created.id),
+                        ...(this.options.keySessionOpened !== undefined && {
+                            isKeyChat: (native, opened) =>
+                                // A start that asks for a saved session makes no chat, whatever the call says.
+                                this.options.keySessionOpened?.(native, { ...opened, byKey: remote?.startedByKey === true && opened.from === undefined }) === true,
+                        }),
                         ...(this.options.questions !== undefined && { questions: this.options.questions }),
                         lifecycle: {
                             ended: () => {
@@ -800,11 +811,27 @@ export class AcpManager {
         return this.sessions.get(sessionId)?.threadId;
     }
 
-    /** `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does. */
-    public send(sessionId: string, prompt: string, turnId?: string, context?: string): SendResult {
+    /**
+     * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
+     * `key` says an API key of the person's sent the prompt (`acp/key-prompts.ts`).
+     */
+    public send(sessionId: string, prompt: string, options: { context?: string; key: KeyPrompt | undefined; turnId?: string } = NO_KEY): SendResult {
         this.refuseWhileMoving(sessionId);
 
-        return this.require(sessionId).send(prompt, { context, turnId });
+        return this.require(sessionId).send(prompt, options);
+    }
+
+    /** The turns of API keys that run or wait in the sessions here (`AgentSession.keyTurns`). */
+    public keyTurns(): { sessionId: string; turnId: string }[] {
+        const turns: { sessionId: string; turnId: string }[] = [];
+
+        for (const [sessionId, session] of this.sessions) {
+            for (const turnId of session.keyTurns()) {
+                turns.push({ sessionId, turnId });
+            }
+        }
+
+        return turns;
     }
 
     /**
@@ -959,7 +986,7 @@ export class AcpManager {
             const session = this.require(sessionId);
             // A Stop after this point drops the words, whether the agent hands them back or no turn is left to steer into.
             const epoch = session.submissionEpoch;
-            const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true, ...(report !== undefined && { report }) });
+            const result = await session.steer(words, NO_KEY, { expectTurnId: turnId, handBack: true, ...(report !== undefined && { report }) });
 
             if (result.status === "handed_back" && session.submissionEpoch === epoch) {
                 // The turn's own Stop leaves the session's submission epoch alone, so `sendLocal` judges it too, as often as it asks the backend.
@@ -998,9 +1025,9 @@ export class AcpManager {
         await this.require(sessionId).setRemoteOption(optionId, valueId);
     }
 
-    /** Changes an option the session's agent offers (`AgentSession.setOption`). Throws the reason it was not changed. */
-    public async setOption(sessionId: string, optionId: string | undefined, valueId: string): Promise<void> {
-        await this.require(sessionId).setOption(optionId, valueId);
+    /** The person chooses the mode of a session's agent in the device window (`AgentSession.pickMode`). Throws the reason it was not changed. */
+    public async pickMode(sessionId: string, valueId: string): Promise<void> {
+        await this.require(sessionId).pickMode(valueId);
     }
 
     public async close(sessionId: string): Promise<void> {
@@ -1892,7 +1919,10 @@ export class AcpManager {
                 }
             };
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, onDropped: dropped, onTurn, typed: options.typed }) };
+            sent = {
+                recorded: recording.recorded,
+                result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, key: undefined, onDropped: dropped, onTurn, typed: options.typed }),
+            };
 
             return sent;
         } finally {

@@ -418,6 +418,9 @@ const makeCore = () => {
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostUpgrade: vi.fn(async (_deviceId: string) => JSON.stringify({ alreadyCurrent: false, version: "0.1.0" })),
         keepShellServers: vi.fn(),
+        keyPromptLeaves: vi.fn((_sessionId: string, _nativeSessionId: string, _switchId: string): string | null => null),
+        keySessionOpened: vi.fn((_nativeSessionId: string, _byKey: boolean, _from: string | undefined, _isFork: boolean): boolean => false),
+        keyStartRefusal: vi.fn((_switchId: string): string | null => null),
         manifest: vi.fn(async (_deviceId?: string, _takesSimulators?: boolean) => JSON.stringify({ payload: "{}", signature: "m" })),
         mcpCommandsAdd: vi.fn(async (_id: number, ids: string[]) => JSON.stringify({ added: ids.map(() => "tool"), skipped: [] })),
         mcpCommandsDiscard: vi.fn(),
@@ -1816,6 +1819,78 @@ describe("coding agents on a server", () => {
         });
     });
 
+    describe("messages of API keys", () => {
+        const arrives = async (id: string, isOfKey = true): Promise<void> => {
+            const envelope = JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_send" });
+
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({ callId: id, command: { kind: "send", sessionId: `s-${id}`, text: "go", turnId: `u-${id}` }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, ...isOfKey && { key: { name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
+        };
+        const outcome = (): unknown => core.acpSign.mock.lastCall?.[2];
+
+        beforeEach(() => {
+            vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ended: false, next: 0, threadId: "thread-1" })));
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        });
+
+        it("takes three at once, the person's own beside them, and more once those are stopped", async () => {
+            for (const id of ["k1", "k2", "k3"]) {
+                // eslint-disable-next-line no-await-in-loop -- one after the other, as they arrive
+                await arrives(id);
+                expect(outcome()).toBe("accepted");
+            }
+
+            await arrives("k4");
+            expect(outcome()).toBe("key_turns_full");
+
+            await arrives("own", false);
+            expect(outcome()).toBe("accepted");
+            expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 3 });
+
+            expect(await invoke(LOCAL_CHANNEL.stopKeyTurns, localEvent())).toBe(3);
+            await arrives("k5");
+            expect(outcome()).toBe("accepted");
+        });
+
+        it("are stopped from the device window alone", () => {
+            expect(() => invoke(LOCAL_CHANNEL.stopKeyTurns, siteEvent())).toThrow();
+        });
+
+        it("tell the person that a key starts an agent, and a click opens this window", async () => {
+            const notify = vi.fn();
+            const before = fake.windows.length;
+
+            fake.handlers.clear();
+            registerDeviceIpc({ ...options, notify });
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({
+                    callId: "s1",
+                    command: { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: "s1", threadId: "t1" },
+                    deviceId: "desk-1",
+                    expiresAt: Date.now() + 60_000,
+                    key: { name: "CI", startsChat: true, switchId: "on-1" },
+                    refusal: null,
+                    server: null,
+                }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "s1", threadId: "t1", tool: "acp_start" }), signature: ACP_SIGNATURE });
+
+            expect(notify).toHaveBeenCalledExactlyOnceWith("Started by the API key “CI”", expect.stringContaining("Claude works in neore"), expect.any(Function));
+            (notify.mock.lastCall?.[2] as () => void)();
+            expect(fake.windows).toHaveLength(before + 1);
+        });
+    });
+
+    it("lets the mode of an agent be picked in the device window alone", async () => {
+        expect(() => invoke(LOCAL_CHANNEL.acpSessionMode, siteEvent(), "s1", "auto")).toThrow();
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        await expect(invoke(LOCAL_CHANNEL.acpSessionMode, localEvent(), "s1", "auto")).rejects.toThrow("no longer exists");
+        await expect(invoke(LOCAL_CHANNEL.acpSessionMode, localEvent(), "s1", "")).rejects.toThrow("mode");
+    });
+
     describe("a message held with account guidance", () => {
         const HELD_ENVELOPE = JSON.stringify({ callId: "c9", threadId: "t9", tool: "acp_send" });
         const send = (extra: Record<string, unknown>): string =>
@@ -1869,7 +1944,7 @@ describe("coding agents on a server", () => {
 
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
         });
 
         it("answers a settings update with the settings as they are after the cleanup, not the snapshot taken when the core saved", async () => {
@@ -1986,7 +2061,7 @@ describe("coding agents on a server", () => {
 
             // The end of the turn had gone to the backend before the core dropped the pairing, not after.
             expect(endsWhenUnpaired).toBe(1);
-            expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]);
+            expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]);
         });
 
         it("still reviews the servers' approvals when writing the command log fails, since the settings are already saved", async () => {
@@ -2278,7 +2353,7 @@ describe("coding agents on a server", () => {
             fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
 
             // Guidance is not switched on again while the withdrawn message could still be replayed: the core is not even asked.
             const asked = core.settingsUpdate.mock.calls.length;
@@ -2354,7 +2429,7 @@ describe("coding agents on a server", () => {
             // The same device pairs again: it keeps its servers, and the core asks each one again.
             core.pair.mockResolvedValue(true);
             await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "a".repeat(64) });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
         });
 
         it("asks the core for the switch alone when it checks before dispatch, never for the whole settings view", async () => {
@@ -2376,7 +2451,7 @@ describe("coding agents on a server", () => {
 
             core.pair.mockResolvedValue(true);
             await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-2", secret: "a".repeat(64) });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
         });
 
         it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
@@ -2391,7 +2466,7 @@ describe("coding agents on a server", () => {
 
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed", stop: "not_sent" }]));
             // The change itself went to the core as the window sent it: the core saves it and reports it in the signed manifest.
             expect(core.settingsUpdate).toHaveBeenLastCalledWith(JSON.stringify({ acpContext: false }));
         });
@@ -3800,6 +3875,48 @@ describe("a restart that finds a running turn and a held message", () => {
     });
 });
 
+describe("a restart that finds a message of an API key's", () => {
+    it.each([
+        ["key_starts_off", "Starts from API keys are switched off on this computer, so the message was not sent."],
+        ["the request is not for this device", "the message was not sent: the request is not for this device"],
+    ])("ends its turn with the reason %s, as a refusal the backend knows where it is one", async (refusal, error) => {
+        const posts: { events: { error?: string; kind: string; reason?: string; stop?: string }[]; turnId?: string }[] = [];
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                posts.push(JSON.parse(payload) as (typeof posts)[number]);
+
+                return Response.json({ ended: true, next: 0, threadId: "thread-2" });
+            }),
+        );
+        const firstFolder = fake.userData;
+
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+
+        const held = (callId: string, tool: string, input: Record<string, unknown>) => [callId, Date.now() + 60_000, null, JSON.stringify({ callId, input, threadId: "thread-2", tool }), "sig"];
+
+        writeFileSync(
+            path.join(fake.userData, "acp-host-receipts.json"),
+            JSON.stringify({ receipts: [held("c1", "acp_start", { sessionId: "s2" }), held("c2", "acp_send", { sessionId: "s2", text: "go", turnId: "t2" })] }),
+        );
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        // Switched off while the app was closed.
+        core.acpPrepare.mockReturnValue(JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal }));
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+
+        await vi.waitFor(() => {
+            expect(posts.find((post) => post.turnId === "t2")?.events).toEqual([
+                { error, kind: "turn_end", reason: "failed", ...refusal === "key_starts_off" && { stop: "key_starts_off" } },
+            ]);
+        });
+    });
+});
+
 describe("a restart that finds a session the last run left", () => {
     let posts: { close?: boolean; events: { kind: string; reason?: string }[]; reason?: string; sessionId?: string; threadId?: string; turnId?: string }[];
 
@@ -3897,6 +4014,67 @@ describe("a restart that finds a session the last run left", () => {
             await vi.waitFor(() => {
                 expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [{ deviceId: "dev1", end: "app_stopped", sessionId: "s5" }], turns: [] });
             });
+        } finally {
+            scratch.dispose();
+        }
+    });
+});
+
+describe("a message for a session that is open", () => {
+    it.each<[string, boolean, string[], object]>([
+        ["an API key's", true, [], { reason: "failed", stop: "agent_mode" }],
+        ["the person's own", false, ["session/prompt"], { reason: "finished" }],
+    ])("is judged as %s on its way to the agent", async (_whose, isOfKey, prompts, end) => {
+        const scratch = new Scratch();
+        const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+        const posts: { events?: { kind: string; reason?: string; stop?: string }[]; turnId?: string }[] = [];
+        const kinds = (): string[] => posts.flatMap(({ events = [] }) => events.map(({ kind }) => kind));
+        const arrives = async (callId: string, tool: string, command: object): Promise<void> => {
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({ callId, command, deviceId: "dev1", expiresAt: Date.now() + 60_000, ...isOfKey && { key: { name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId, threadId: "thread-7", tool }), signature: ACP_SIGNATURE });
+        };
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                posts.push(JSON.parse(payload) as (typeof posts)[number]);
+
+                return Response.json({ ended: false, next: 0, threadId: "thread-7" });
+            }),
+        );
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work }], envNames: [] }),
+        );
+        core.acpSpawnPlanAsync.mockImplementation(async () => JSON.stringify(scratch.plan({}, scratch.work)));
+        spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
+
+        try {
+            await arrives("c7", "acp_start", { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work, kind: "start", sessionId: "s7", threadId: "thread-7" });
+            await vi.waitFor(
+                () => {
+                    const told = kinds();
+
+                    expect(told).toContain("session_open");
+                },
+                { timeout: 8000 },
+            );
+            await arrives("c8", "acp_send", { kind: "send", sessionId: "s7", text: "go", turnId: "t7" });
+            await vi.waitFor(
+                () => {
+                    const events = posts.flatMap((post) => (post.turnId === "t7" ? (post.events ?? []) : []));
+
+                    expect(events.at(-1)).toMatchObject({ kind: "turn_end", ...end });
+                },
+                { timeout: 8000 },
+            );
+
+            // The agent is in no table of those that ask, so a key's message stays: it would have run had its key been lost on the way.
+            expect(scratch.methods().filter((method) => method === "session/prompt")).toEqual(prompts);
         } finally {
             scratch.dispose();
         }

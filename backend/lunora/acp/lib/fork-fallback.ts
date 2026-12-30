@@ -29,6 +29,8 @@ export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
 /** What a fork that fell back is handed: the row its divider follows, and the summary of the copied history. */
 export interface ForkFallbackPlan {
     handoff: string;
+    /** The summary holds what an API key wrote (`HandoffSource.keyPrompted`). */
+    keyPrompted: boolean;
     leaf: NonNullable<Awaited<ReturnType<typeof leafRowOf>>>;
     thread: Doc<"threads">;
 }
@@ -100,11 +102,11 @@ export const planForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessio
         handoff = composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] });
     }
 
-    return { handoff, leaf, thread };
+    return { handoff, keyPrompted: source.keyPrompted, leaf, thread };
 };
 
 /** Writes the divider and marks the chat as handed over, for a plan made by {@link planForkFallback}. */
-const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, { handoff, leaf, thread }: ForkFallbackPlan): Promise<void> => {
+const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, { handoff, keyPrompted, leaf, thread }: ForkFallbackPlan): Promise<void> => {
     const agent = {
         agentKey: session.agentKey,
         agentLabel: session.agentLabel,
@@ -113,7 +115,7 @@ const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
         hostId: session.deviceId as string,
         kind: "host" as const,
     };
-    const part = { from: agent, handoff, mode: "portable" as const, to: agent };
+    const part = { from: agent, handoff, ...(keyPrompted && { keyPrompted: true as const }), mode: "portable" as const, to: agent };
     const dividerId = await insertAgentSwitchRow(ctx.db, {
         order: leaf.order + 1,
         parentMessageId: leaf._id,
@@ -168,5 +170,6 @@ export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSess
         forkFallbackAt: now,
         forkSourceThreadId: undefined,
         ...(fallback !== null && { taintedBy: forkFallbackTaint(session, fallback) }),
+        ...(fallback?.keyPrompted === true && { keyPrompted: true as const }),
     });
 };

@@ -11,7 +11,7 @@ import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } f
 import { hasLiveDocumentJob } from "../../lib/document-job-id";
 import { extractionFailureNote } from "../../lib/extraction-reason";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
-import { hasNotTypedMarks, isUnclaimedByComputer, notTypedMarksOfMessage } from "../../lib/not-typed-text";
+import { hasNotTypedMarks, isUnclaimedByComputer, type NotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { PAGE_CONTEXT_LABEL } from "./page-context";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
 
@@ -350,6 +350,46 @@ const isTypedPart = (part: ContentPart): part is ContentPart & { text: string } 
  */
 export const outsideAgentTextPart = (text: string): { providerOptions: { neore: { outsideAgent: true } }; text: string; type: "text" } => {
     return { providerOptions: { neore: { outsideAgent: true } }, text, type: "text" };
+};
+
+/**
+ * An outside agent's text ({@link outsideAgentTextPart}) that an API key sent to a chat on a computer: the key's name goes with it, for the person to see who
+ * wrote it, and the not-typed mark, which an edit, a resend and a recalled prompt keep. That mark is the one of any text from a sign-in that is not the
+ * person's own (`extension`): it only restricts, and a kind of its own would not fit the marks already stored.
+ */
+export const apiKeyTextPart = (
+    text: string,
+    keyName: string,
+): { providerOptions: { neore: { apiKey: string; notTyped: NotTypedMarks; outsideAgent: true } }; text: string; type: "text" } => {
+    return { providerOptions: { neore: { apiKey: keyName, notTyped: { draft: "extension" }, outsideAgent: true } }, text, type: "text" };
+};
+
+/** The name of the API key that wrote a stored message, or undefined. */
+export const apiKeyNameOf = (message: { content?: unknown } | undefined): string | undefined =>
+    (Array.isArray(message?.content) ? (message.content as ReadonlyArray<ContentPart>) : [])
+        .map((part) => (part.providerOptions as { neore?: { apiKey?: unknown } } | undefined)?.neore?.apiKey)
+        .find((name): name is string => typeof name === "string");
+
+/**
+ * A prompt an API key wrote that the person sends again, as it was or edited: their own act, so no outside agent's text, but the key's name stays with it and it
+ * was not typed.
+ */
+export const sentAgainTextPart = (
+    text: string,
+    keyName: string,
+    marks: NotTypedMarks,
+): { providerOptions: { neore: { apiKey: string; notTyped: NotTypedMarks } }; text: string; type: "text" } =>
+    withKeyName({ text, type: "text" }, keyName, marks);
+
+/** `part` as {@link sentAgainTextPart} saves it, with what its `providerOptions.neore` already holds. */
+export const withKeyName = <P extends object>(
+    part: P,
+    keyName: string,
+    marks: NotTypedMarks,
+): P & { providerOptions: { neore: { apiKey: string; notTyped: NotTypedMarks } } } => {
+    const { neore } = ((part as { providerOptions?: unknown }).providerOptions ?? {}) as { neore?: Record<string, unknown> };
+
+    return { ...part, providerOptions: { neore: { ...neore, apiKey: keyName, notTyped: { draft: "extension", ...marks } } } };
 };
 
 /** Whether one stored part is an outside agent's text (`outsideAgentTextPart`). */

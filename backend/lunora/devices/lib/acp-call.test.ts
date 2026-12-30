@@ -144,6 +144,7 @@ describe("createAcpCall for a clone", () => {
                     {
                         deviceId: deviceId as never,
                         input: { sessionId: "s", text: "hi", turnId: "t" },
+                        key: undefined,
                         kind: "acp_send",
                         threadId: threadId as never,
                         userId: OWNER,
@@ -232,6 +233,7 @@ describe("createAcpCall taint", () => {
                     {
                         deviceId: deviceId as never,
                         input: { sessionId: "s", text: "hi", turnId: "t" },
+                        key: undefined,
                         kind: "acp_send",
                         taintedBy: taintedBy as never,
                         threadId: threadId as never,
@@ -278,7 +280,8 @@ describe("createAcpCall input cap", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("devices", deviceId, { lastSeenAt: NOW, ...fields }));
     const call = async (kind: "acp_cancel" | "acp_send" | "acp_start", input: Record<string, boolean | string>) =>
         await harness.run(
-            async (ctx: any) => await createAcpCall(ctx, { deviceId: deviceId as never, input, kind, threadId: threadId as never, userId: OWNER }, NOW),
+            async (ctx: any) =>
+                await createAcpCall(ctx, { deviceId: deviceId as never, input, key: undefined, kind, threadId: threadId as never, userId: OWNER }, NOW),
         );
     const callCount = async () =>
         ((await harness.run(async (ctx: any) => await ctx.db.deviceCalls.findMany({ where: {} }))) as { page: unknown[] }).page.length;

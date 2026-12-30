@@ -3,6 +3,7 @@
  * Everything in a transcript came from an agent: the window renders it with `textContent` only.
  */
 
+import type { ModeChoice } from "./asking-mode";
 import type { HostQuestionField } from "./question";
 
 /** What the Rust core returns for `acpSpawnPlanAsync`; the environment holds secrets and stays in the main process. */
@@ -180,6 +181,8 @@ export interface TurnState {
     /** The person's words the agent took into the turn, which are not in `text`: shown after the reply. */
     added?: string[];
     id: string;
+    /** An API key of the person's sent the prompt, by this name: nobody typed it. */
+    keyName?: string;
     /** The agent began the turn itself, between two prompts: `user` is empty. */
     own?: boolean;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
@@ -205,6 +208,8 @@ export interface SessionSnapshot {
     endReason?: string;
     folder: string;
     id: string;
+    /** The agent's mode and the ones it offers. Changed in the device window alone. */
+    mode?: ModeChoice;
     queued: string[];
 
     /**

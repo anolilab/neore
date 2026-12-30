@@ -5,6 +5,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { AGENT_SWITCH_UNSUPPORTED } from "../../chat/agent-switch";
 import { HostStartRefused, switchForResume } from "../switch";
 import type { StoppedBy } from "../validators";
+import type { KeyOrigin } from "./key-origin";
 import { sessionOfThread } from "./sessions";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
 
@@ -44,7 +45,15 @@ const SWITCH_REFUSALS: Readonly<Record<string, "outdated" | "session_ended">> = 
  */
 export const resumeStoppedSession = async (
     ctx: MutationCtx,
-    args: { device: Device; leaf: Doc<"messages">; offer: Offer; session: Doc<"acpSessions">; stoppedBy: StoppedBy; thread: Doc<"threads"> },
+    args: {
+        device: Device;
+        key: KeyOrigin | undefined;
+        leaf: Doc<"messages">;
+        offer: Offer;
+        session: Doc<"acpSessions">;
+        stoppedBy: StoppedBy;
+        thread: Doc<"threads">;
+    },
     now: number,
 ): Promise<{ awaitingLoad: boolean; session: Doc<"acpSessions"> | null } | { outcome: "busy" | "offline" | "outdated" | "session_ended" }> => {
     try {

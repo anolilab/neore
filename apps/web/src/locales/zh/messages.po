@@ -13400,6 +13400,10 @@ msgstr "无法切换模型。请重试。"
 msgid "Could not try reading this document again. Try again in a moment."
 msgstr "无法重新读取此文档。请稍后再试。"
 
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Could not turn it off. Try again."
+msgstr "无法关闭。请重试。"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
 msgstr "无法开启每日简报。请重试。"
@@ -31584,6 +31588,10 @@ msgstr "关闭：不允许工具调用"
 msgid "Off: none of your domains is verified."
 msgstr "已关闭：你的域名均未验证。"
 
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Off. What an API key already started goes on until you stop it in its chat."
+msgstr "已关闭。API 密钥已启动的任务会继续运行，直到你在相应聊天中将其停止。"
+
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Offer at most 10 different answers, and wait at most 30 days for one"
 msgstr "最多提供 10 个不同的答案，并且最多等待 30 天"
@@ -40441,6 +40449,10 @@ msgstr "发送自 <0>{0}</0>"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Sent to {device}…"
 msgstr "已发送到 {device}…"
+
+#: src/features/chat/thread/api-key-note.tsx
+msgid "Sent with the API key “{name}”"
+msgstr "使用 API 密钥“{name}”发送"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Separate tags with commas."
@@ -50910,6 +50922,7 @@ msgid "Turn it on"
 msgstr "开启"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/devices/components/device-key-starts.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "关闭"
@@ -50934,6 +50947,10 @@ msgstr "要关闭自动合并吗？"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Turn off for this chat"
 msgstr "在此聊天中关闭"
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Turn off starts from API keys on {name}"
+msgstr "在 {name} 上关闭 API 密钥启动"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
@@ -54460,6 +54477,10 @@ msgstr "写入"
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "为电商网站写一段有吸引力的产品描述"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "Write a message first."
+msgstr "请先输入一条消息。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "提交此审查之前，请写一段摘要或添加一条评论。"
@@ -55282,6 +55303,10 @@ msgstr "你的 Anthropic 或 OpenAI 密钥"
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "你的 API 密钥已创建。请立即复制，之后将无法再次查看。"
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Your API keys can start coding agents on this computer and write to its chats. To turn this on again later, use the Neore app there."
+msgstr "你的 API 密钥可以在这台电脑上启动编程智能体并向其聊天发送消息。以后要重新开启，请使用该电脑上的 Neore 应用。"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."

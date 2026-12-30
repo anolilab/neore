@@ -226,7 +226,13 @@ describe("a chat whose first session never opened", () => {
         const device = await pairedDevice();
         const started = (await run(
             async (ctx) =>
-                await remote.startHostSessionFor(ctx, ownerId, { agentKey: "claude", clientId: "tap-1", deviceId: device.deviceId as never, folderId: "f1" }),
+                await remote.startHostSessionFor(ctx, ownerId, {
+                    agentKey: "claude",
+                    clientId: "tap-1",
+                    deviceId: device.deviceId as never,
+                    folderId: "f1",
+                    key: undefined,
+                }),
         )) as { threadId: string };
 
         await lapse(started.threadId);
@@ -425,7 +431,15 @@ describe("what the chat says of the agent and the computer it runs on", () => {
             async (ctx) =>
                 await openHostSessionOrNone(
                     ctx,
-                    { device: deviceRow as never, hostSessionId: "refused-1", offer: CODEX as never, threadId: threadId as never, userId: ownerId },
+                    {
+                        device: deviceRow as never,
+                        hostSessionId: "refused-1",
+                        key: undefined,
+                        keyPrompted: false,
+                        offer: CODEX as never,
+                        threadId: threadId as never,
+                        userId: ownerId,
+                    },
                     Date.now(),
                 ),
         );
@@ -470,7 +484,8 @@ describe("a switch between two agents of a computer", () => {
                 return await switchModule.writeSwitch(ctx, {
                     clientId: `ask-${JSON.stringify(worktree)}`,
                     current: { agent: ref(CLAUDE) as never, session: (await sessionOfThread(ctx, threadId as never)) ?? undefined },
-                    handoff: "carried",
+                    handoff: { keyPrompted: false, text: "carried" },
+                    key: undefined,
                     leaf: leaf as never,
                     native: undefined,
                     now: Date.now(),

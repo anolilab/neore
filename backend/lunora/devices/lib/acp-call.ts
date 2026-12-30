@@ -11,6 +11,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
+import type { KeyOrigin } from "../../acp/lib/key-origin";
 import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 import { decryptKey } from "../../lib/encryption";
 import {
@@ -45,11 +46,13 @@ import {
     isDeviceOnline,
     isDeviceOutdated,
     isHandoffCapable,
+    isKeyStartCapable,
     isLongRunningAcpCall,
     isMoveCapable,
     isRetireCapable,
     isSteerCapable,
     isUsageCapable,
+    keySwitchOf,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
@@ -222,12 +225,17 @@ export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id
     return open + calls <= limit;
 };
 
+/**
+ * What a call is, and for the two an API key can make the key behind it or a plain `undefined`: signed into the call, in an envelope of its own version, so neither
+ * the page nor an older app can take it for the person's. Said by every caller, since one that forgot it would send a key's prompt as the person's.
+ */
+type KindOfCall = { key: KeyOrigin | undefined; kind: "acp_send" | "acp_start" } | { key?: undefined; kind: Exclude<AcpCallKind, "acp_send" | "acp_start"> };
+
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
-    args: {
+    args: KindOfCall & {
         deviceId: Id<"devices">;
         input: Record<string, CallInputValue>;
-        kind: AcpCallKind;
         /** Untrusted content the call's text carries (`lib/taint.ts`); signed into the envelope. Absent = the user's own words. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         /** Every call names a thread but those of a computer's own screens (`devices/auth.ts`, `devices/usage.ts`): they belong to no chat. */
@@ -238,7 +246,7 @@ export const createAcpCall = async (
     },
     now: number,
 ): Promise<AcpCallResult> => {
-    const { deviceId, kind, threadId, userId } = args;
+    const { deviceId, key, kind, threadId, userId } = args;
 
     // No other call may be made without the chat it belongs to.
     if (threadId === undefined && !isAcpAuthTool(kind) && !isAcpUsageTool(kind)) {
@@ -283,6 +291,17 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    const keySwitch = key === undefined ? undefined : keySwitchOf(device);
+
+    if (key !== undefined && !isKeyStartCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    // The caller judged the switch in this transaction and worded it (`acp/key-chats.ts`): no call is signed without one, whoever forgot to.
+    if (key !== undefined && keySwitch === undefined) {
+        return { error: "ineligible" };
+    }
+
     // Words added to a running turn go only to a desktop that reads the key: an older build drops it and would run them as a second prompt behind the turn.
     if (kind === "acp_send" && Object.hasOwn(args.input, "steer") && !isSteerCapable(device)) {
         return { error: "outdated" };
@@ -319,6 +338,7 @@ export const createAcpCall = async (
     const deadline = now + (isAcpUsageTool(kind) ? USAGE_CALL_DEADLINE_MS : DEVICE_CALL_DEADLINE_MS);
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: the call is written only for a device `userId` owns (the read above), so the row's owner is the device's
     const callId = await ctx.db.insert("deviceCalls", {
+        ...(key !== undefined && { apiKeyId: key.apiKeyId }),
         createdAt: now,
         deadline,
         deviceId,
@@ -346,11 +366,12 @@ export const createAcpCall = async (
         issuedAt: now,
         kind: "call",
         nonce: crypto.randomUUID(),
+        ...(key !== undefined && { origin: { keyName: key.name, kind: "api_key", startsChat: key.startsChat === true, switchId: keySwitch } }),
         taintedBy,
         threadId,
         threadTitle: args.withoutTitle === true ? "" : (thread?.title ?? "").slice(0, 200),
         tool: kind,
-        v: 1,
+        v: key === undefined ? 1 : 2,
     });
     const secret = await decryptKey(device.encryptedSecret, "device-secrets");
 

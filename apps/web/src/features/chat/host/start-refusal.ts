@@ -16,6 +16,7 @@ const START_FAILED = msg`The agent could not be started on that computer.`;
  */
 const REFUSALS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
     ["HOST_START_BUSY", msg`Your computer is busy. Try again in a moment.`],
+    ["HOST_START_EMPTY", msg`Write a message first.`],
     ["HOST_START_FAILED", START_FAILED],
     ["HOST_START_FAN_OUT_FULL", msg`One message can go to three agents at most.`],
     ["HOST_START_LEFT_ORGANIZATION", msg`You are no longer a member of that organization, so no agent can run for it.`],

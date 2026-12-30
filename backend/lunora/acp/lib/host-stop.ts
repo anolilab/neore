@@ -15,6 +15,9 @@ export const HOST_STOP_TEXT: Readonly<Record<HostStop, string>> = {
     refusal: "The agent declined to go on with this message.",
 };
 
+/** What a computer reports of a turn whose prompt its agent never got: dropped while it waited, or its session never opened (`apps/desktop/src/acp/host-events.ts`). */
+export const NOT_SENT = "not_sent";
+
 /** The words a computer may report. Any other is read as none: a newer app's word must not cost the turn its end. */
 const REPORTED: ReadonlyArray<HostStop> = ["max_tokens", "max_turn_requests", "refusal"];
 

@@ -982,6 +982,8 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
                 {
                     device: host.device,
                     hostSessionId: `sub-${await sha256Hex(`${args.userId}:${childThreadId}`)}`,
+                    key: undefined,
+                    keyPrompted: false,
                     offer: host.offer,
                     threadId: childThreadId,
                     userId: args.userId,

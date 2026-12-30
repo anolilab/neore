@@ -67,6 +67,8 @@ export const vAgentSwitch = v.object({
     fallbackReason: v.optional(v.union(v.literal("load_failed"), v.literal("load_unsupported"), v.literal("not_reattached"), v.literal("other_session"))),
     from: vSwitchAgentRef,
     handoff: v.optional(v.string().max(HANDOFF_MAX_CHARACTERS)),
+    // What is handed over holds what an API key wrote (`handoff-source.ts#HandoffSource`), also where the rows it came from are in another chat.
+    keyPrompted: v.optional(v.literal(true)),
     mode: vAgentSwitchMode,
     // Set when the divider is the note of a move into a worktree (`acp/move.ts`): how it ended, the branch and how many files were copied. The same
     // switch row, so everything that reads a divider (the handoff, a switch back) reads it as it always did.

@@ -553,6 +553,23 @@ describe("/chat/start with text the owner did not type", () => {
         expect(vi.mocked(enqueueJob).mock.calls.at(-1)?.[1]).toMatchObject({ impersonated: true });
     });
 
+    it("keeps the name of the API key on a prompt of its own the person runs again, and asks for it only then", async () => {
+        const rerunKeyName = vi.fn(async (): Promise<string | null> => "CI");
+        const byKey = { "acp_usage_limit_offer:rerunKeyName": rerunKeyName };
+
+        expect((await start({ clientMessageId: "rerun-p1-r1", draftFrom: "extension" }, byKey)).status).toBe(200);
+        expect(rerunKeyName).toHaveBeenCalledExactlyOnceWith({ requestId: "rerun-p1-r1", userId: expect.any(String) });
+        expect(saved.prompts[0]?.message.content).toStrictEqual([
+            expect.objectContaining({ providerOptions: { neore: { apiKey: "CI", notTyped: { draft: "extension" } } } }),
+        ]);
+
+        rerunKeyName.mockResolvedValue(null);
+        await start({ clientMessageId: "rerun-p2-r2" }, byKey);
+        await start({ clientMessageId: "another-1" }, byKey);
+        expect(rerunKeyName).toHaveBeenCalledTimes(2);
+        expect(JSON.stringify(saved.prompts.slice(1))).not.toContain("apiKey");
+    });
+
     it("refuses a draft source nobody named, before anything is saved or charged", async () => {
         expect((await start({ draftFrom: "typed" })).status).toBe(400);
         expect(saved.prompts).toStrictEqual([]);

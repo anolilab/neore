@@ -1206,6 +1206,7 @@ describe("size and well-formedness", () => {
                         ctx,
                         {
                             context: { digest: "d", stamp: "s", tainted: true, text },
+                            key: undefined,
                             session: session as never,
                             text: "fix it",
                             threadId: threadId as never,

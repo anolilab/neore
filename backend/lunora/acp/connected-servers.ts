@@ -114,7 +114,8 @@ export const admitHostMcpRequest = internalMutation
     .input({ deviceId: v.string().max(MAX_LENGTH.id), nonce: v.optional(v.string().max(MAX_LENGTH.id)), sessionId: v.string().max(MAX_LENGTH.id) })
     .output(
         v.union(
-            v.object({ allowed: v.array(v.string()), outcome: v.literal("admitted"), threadId: v.union(v.string(), v.null()) }),
+            // `asksAlways`: the session holds what an API key sent, so its agent asks about every call, one that only reads included.
+            v.object({ allowed: v.array(v.string()), asksAlways: v.boolean(), outcome: v.literal("admitted"), threadId: v.union(v.string(), v.null()) }),
             v.object({ outcome: v.literal("limited") }),
             v.object({
                 outcome: v.literal("refused"),
@@ -182,5 +183,5 @@ export const admitHostMcpRequest = internalMutation
 
         const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
 
-        return { allowed: settings?.codingAgentServers ?? [], outcome: "admitted" as const, threadId };
+        return { allowed: settings?.codingAgentServers ?? [], asksAlways: session?.keyPrompted === true, outcome: "admitted" as const, threadId };
     });

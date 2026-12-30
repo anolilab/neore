@@ -34,8 +34,8 @@ import { guarded } from "../guarded";
 import { readState as readStateText } from "../state-file";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnMarks, TurnSummary } from "./host-events";
-import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnEndDetails, TurnEndEvent, TurnMarks, TurnSummary } from "./host-events";
+import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, NOT_SENT, reportedStopOf, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
@@ -611,7 +611,7 @@ export class HostPoster implements SessionObserver {
     }
 
     /** Ends a turn whose message was held while the app went down: a stream waiting for it ends with the reason instead of reaping as silent. */
-    public endLapsedTurn(sessionId: string, turnId: string, threadId: string, end: { error?: string; reason: "failed" | "interrupted" }): void {
+    public endLapsedTurn(sessionId: string, turnId: string, threadId: string, end: Pick<TurnEndEvent, "error" | "stop"> & { reason: "failed" | "interrupted" }): void {
         if (this.stopped || this.channels.has(turnId)) {
             return;
         }
@@ -619,7 +619,7 @@ export class HostPoster implements SessionObserver {
         const channel = new TurnChannel(this.channelHost, sessionId, turnId, threadId, true);
 
         this.channels.set(turnId, channel);
-        channel.end(end.reason, end.error);
+        channel.end(end.reason, end.error, { stop: end.stop });
     }
 
     /** The first call for a turn opens its channel with the user's prompt; a later one (the turn it was queued for now running) finds it open. */
@@ -763,7 +763,7 @@ export class HostPoster implements SessionObserver {
         this.channels.get(turnId)?.enqueue(capQuestionRefused(event));
     }
 
-    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number): void {
+    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { keyRefusal, neverSent, resetAt, summary }: TurnEndDetails = {}): void {
         const channel = this.channels.get(turnId);
 
         if (channel === undefined) {
@@ -777,7 +777,11 @@ export class HostPoster implements SessionObserver {
 
         // A turn that failed leaves no reply to show files in; one without an image reference has nothing to read.
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
-            channel.end(endReasonOf(reason), error, summary, reason === "usage_limit" ? { ...(resetAt !== undefined && { resetAt }) } : undefined, reason);
+            channel.end(endReasonOf(reason), error, {
+                stop: keyRefusal ?? (neverSent === true ? NOT_SENT : reportedStopOf(reason)),
+                summary,
+                ...(reason === "usage_limit" && { usageLimit: { ...(resetAt !== undefined && { resetAt }) } }),
+            });
 
             return;
         }
@@ -1000,7 +1004,7 @@ export class HostPoster implements SessionObserver {
         } catch (error_) {
             this.options.log?.(`[acp-host] a reply's files could not be attached: ${(error_ as Error).name}`);
         } finally {
-            channel.end(endReasonOf(reason), error, summary, undefined, reason);
+            channel.end(endReasonOf(reason), error, { stop: reportedStopOf(reason), summary });
         }
     }
 

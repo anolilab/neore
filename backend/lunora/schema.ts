@@ -21,6 +21,7 @@ import {
     vCheckpointStateRecord,
     vGatewayTokenState,
     vHostEndReason,
+    vKeyRefusal,
     vHostEvent,
     vHostState,
     vLastRestore,
@@ -426,6 +427,9 @@ export const schema = defineSchema({
         // holds, `importState` whether the host has sent the end. Unset on a session that ran here.
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
+        // An API key of the person's sent something to this session or to one it took over from (`acp/lib/key-origin.ts`): its agent asks about every call to
+        // a server of the person's, one that only reads included. Goes with the taint: a `/clear` ends it.
+        keyPrompted: v.optional(v.literal(true)),
         lastEventAt: v.optional(v.number()),
         // The owner asked for this chat to continue when its usage limit resets (`acp/usage-limit-continue.ts`). Removed by the job,
         // a cancel, the next turn and a switch.
@@ -1453,6 +1457,8 @@ export const schema = defineSchema({
     // record. `envelope`/`signature` are what the device verifies; `input` and
     // `output` are capped copies for the activity list. Pruned after 30 days.
     deviceCalls: defineTable({
+        // The API key that made the call (`acp/lib/key-origin.ts`): judged again when the computer takes it, so a key revoked meanwhile starts nothing.
+        apiKeyId: v.optional(v.string()),
         claimedAt: v.optional(v.number()),
         // Who holds the claim: the relay window that took it names itself, so its own retry (the answer was lost)
         // is told it still holds it, and another window is not.
@@ -1585,6 +1591,10 @@ export const schema = defineSchema({
         folderRepoKeys: v.optional(v.array(v.object({ folderId: v.string().max(128), key: v.string().max(32) }))),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
+        // The computer's own switch for starts from API keys, from the signed manifest (`keyStarts`): the id of this switch-on, unset while it is off. A
+        // switch-off made in the web keeps the id it was made for (`keyStartsOffFor`), so only the computer's window turns it on again. Read through `keySwitchOf`.
+        keyStarts: v.optional(v.string().max(64)),
+        keyStartsOffFor: v.optional(v.string().max(64)),
         lastSeenAt: v.optional(v.number()),
         // The coding agent session that used the most when the latest load report raised its memory or processor warning
         // (`devices/lib/load-agents.ts`): replaced or cleared with `loadWarnings`. Display only.
@@ -3442,6 +3452,11 @@ export const schema = defineSchema({
         hostEndReason: v.optional(vHostEndReason),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
+        // The API key that sent this turn's prompt, and why the prompt never reached the agent, if it did not (`acp/lib/key-origin.ts`).
+        hostKeyId: v.optional(v.string()),
+        // This prompt is what marked its session (`acpSessions.keyPrompted`), so the mark goes again when the agent never got it.
+        hostKeyMarked: v.optional(v.literal(true)),
+        hostKeyRefusal: v.optional(vKeyRefusal),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),

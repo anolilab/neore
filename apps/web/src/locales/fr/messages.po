@@ -13400,6 +13400,10 @@ msgstr "Impossible de changer de modèle. Veuillez réessayer."
 msgid "Could not try reading this document again. Try again in a moment."
 msgstr "Impossible de relire ce document. Réessayez dans un instant."
 
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Could not turn it off. Try again."
+msgstr "Impossible de le désactiver. Réessayez."
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
 msgstr "Impossible d’activer le Daily Brief. Réessaie."
@@ -31584,6 +31588,10 @@ msgstr "Désactivé : aucun appel d'outil"
 msgid "Off: none of your domains is verified."
 msgstr "Désactivé : aucun de vos domaines n’est vérifié."
 
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Off. What an API key already started goes on until you stop it in its chat."
+msgstr "Désactivé. Ce qu’une clé API a déjà lancé continue jusqu’à ce que vous l’arrêtiez dans son chat."
+
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Offer at most 10 different answers, and wait at most 30 days for one"
 msgstr "Proposez au plus 10 réponses différentes et attendez-en une 30 jours au maximum"
@@ -40441,6 +40449,10 @@ msgstr "Envoyé depuis <0>{0}</0>"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Sent to {device}…"
 msgstr "Envoyé à {device}…"
+
+#: src/features/chat/thread/api-key-note.tsx
+msgid "Sent with the API key “{name}”"
+msgstr "Envoyé avec la clé API « {name} »"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Separate tags with commas."
@@ -50910,6 +50922,7 @@ msgid "Turn it on"
 msgstr "L’activer"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/devices/components/device-key-starts.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "Désactiver"
@@ -50934,6 +50947,10 @@ msgstr "Désactiver la fusion automatique ?"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Turn off for this chat"
 msgstr "Désactiver pour ce chat"
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Turn off starts from API keys on {name}"
+msgstr "Désactiver les démarrages par clé API sur {name}"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
@@ -54460,6 +54477,10 @@ msgstr "Écriture"
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Rédiger une description produit convaincante pour un site e-commerce"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "Write a message first."
+msgstr "Écrivez d’abord un message."
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "Rédigez un résumé ou ajoutez un commentaire avant d’envoyer cette revue."
@@ -55282,6 +55303,10 @@ msgstr "Votre clé Anthropic ou OpenAI"
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "Votre clé API a été créée avec succès. Copiez-la dès maintenant, car vous ne pourrez plus la voir."
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Your API keys can start coding agents on this computer and write to its chats. To turn this on again later, use the Neore app there."
+msgstr "Vos clés API peuvent lancer des agents de code sur cet ordinateur et écrire dans ses chats. Pour réactiver cela plus tard, utilisez l’application Neore de cet ordinateur."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."

@@ -19,6 +19,7 @@ import {
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
+    MIN_KEY_START_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
     MIN_START_MODEL_PROTOCOL,
@@ -120,6 +121,14 @@ export const isSteerCapable = (device: DeviceKind): boolean =>
 /** Whether the computer reports what became of words added to a turn (a steer's `report: true`): the desktop app itself, at the protocol that reads the key. */
 export const isSteerReporting = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_STEER_EVENT_PROTOCOL;
+
+/** Whether the computer takes a call an API key made: the desktop app itself, with a protocol that knows its envelope. Unreported is NOT capable. */
+export const isKeyStartCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_KEY_START_PROTOCOL;
+
+/** The id of the switch-on that lets API keys start agents on this computer, or undefined while it is off, there or by the web. */
+export const keySwitchOf = (device: Pick<Doc<"devices">, "keyStarts" | "keyStartsOffFor">): string | undefined =>
+    device.keyStarts === device.keyStartsOffFor ? undefined : device.keyStarts;
 
 /** What the computer's signed manifest said of an approved folder: what stands for its repository, whether work may be checked out beside it, and how often still. */
 export const folderFactsOf = (

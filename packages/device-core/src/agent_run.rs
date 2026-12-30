@@ -36,13 +36,7 @@ const LONGEST_OUTER: usize = 1024;
 
 /// A mark no other run has.
 pub fn new_mark() -> std::io::Result<String> {
-    use std::io::Read;
-
-    let mut random = [0u8; 16];
-
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
-
-    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
+    crate::random::hex::<16>()
 }
 
 /// The value of [`MARK`] for a run with `mark`: its own and those of the runs this process is itself part of.

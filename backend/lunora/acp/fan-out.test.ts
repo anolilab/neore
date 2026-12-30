@@ -308,7 +308,7 @@ describe("a start that is one of several", () => {
         ["the app cannot be told to use nothing but a worktree", "HOST_START_OUTDATED", { hostProtocol: MIN_WORKTREE_ONLY_PROTOCOL - 1 }, {}],
         ["the computer is a server", "HOST_START_NO_WORKTREES_HERE", { transport: "ssh" }, {}],
         ["the message is too long", "HOST_START_TOO_LARGE", {}, { text: "x".repeat(30_001) }],
-        ["the message is nothing but hidden characters", "HOST_START_TOO_LARGE", {}, { text: "\u{200B}\u{200B}" }],
+        ["the message is nothing but hidden characters", "HOST_START_EMPTY", {}, { text: "\u{200B}\u{200B}" }],
     ])("is refused also when %s, and leaves nothing behind", async (_name, reason, device, extra) => {
         await patchDevice(device);
 
@@ -416,7 +416,15 @@ describe("a later session of such a chat", () => {
 
             return await openHostSession(
                 ctx,
-                { device, hostSessionId: `next-${nextClick()}`, offer: OFFERS[0]!, threadId: threadId as never, userId: ownerId },
+                {
+                    device,
+                    hostSessionId: `next-${nextClick()}`,
+                    key: undefined,
+                    keyPrompted: false,
+                    offer: OFFERS[0]!,
+                    threadId: threadId as never,
+                    userId: ownerId,
+                },
                 ctx.now,
             );
         });
@@ -638,6 +646,8 @@ describe("a start on a chosen model", () => {
                     {
                         device: await ctx.db.devices.findFirst({ where: { _id: deviceId } }),
                         hostSessionId: `next-${nextClick()}`,
+                        key: undefined,
+                        keyPrompted: false,
                         offer: OFFERS.find((offer) => offer.agentKey === agentKey)!,
                         threadId: threadId as never,
                         userId: ownerId,

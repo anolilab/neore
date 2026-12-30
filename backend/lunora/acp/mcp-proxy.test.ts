@@ -275,6 +275,22 @@ describe("what a call may do", () => {
         expect(provider.connected[0]?.headers).toEqual(TRACKER.headers);
     });
 
+    it("asks before a read-only tool too in a session that holds what an API key sent", async () => {
+        const { device } = await ready();
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: {} });
+
+            await ctx.db.patch("acpSessions", page[0]._id, { keyPrompted: true });
+        });
+
+        const asked = await call(device, "search_tickets");
+
+        expect(asked.json.outcome).toBe("ask");
+        expect(provider.calls).toEqual([]);
+        await expect(call(device, "search_tickets", { approved: asked.json.fingerprint })).resolves.toMatchObject({ json: { outcome: "ran" } });
+    });
+
     it("never rewrites a tool's name or input, and leaves out one that holds a credential there", async () => {
         const { device } = await ready();
 

@@ -45,8 +45,8 @@ const open = async (options: { cancelGraceMs?: number; checkpoints?: SessionChec
         text: () => {},
         thought: () => {},
         tool: () => {},
-        turnEnded: (_id, _turn, reason) => {
-            calls.push(`turnEnded:${reason}`);
+        turnEnded: (_id, _turn, reason, _error, { neverSent } = {}) => {
+            calls.push(`turnEnded:${reason}${neverSent === true ? ":never sent" : ""}`);
         },
         turnStarted: () => {
             calls.push("turnStarted");
@@ -162,14 +162,14 @@ describe("a session that records the folder around its turns", () => {
 
         expect(promptSent()).toBe(false);
         expect(agent.written.some((frame) => frame.method === "session/cancel")).toBe(false);
-        expect(calls).toEqual(["turnStarted", "checkpoint:before:recorded", "checkpoint:after:recorded", "turnEnded:cancelled"]);
+        expect(calls).toEqual(["turnStarted", "checkpoint:before:recorded", "checkpoint:after:recorded", "turnEnded:cancelled:never sent"]);
     });
 
     it("stops the turn the backend names while its folder is being recorded", async () => {
         const { checkpoints, release, seen } = gated();
         const { promptSent, session } = await open({ checkpoints });
 
-        session.send("say hi", { turnId: "turn-1" });
+        session.send("say hi", { key: undefined, turnId: "turn-1" });
         await expect.poll(() => seen.length).toBe(1);
 
         expect(session.cancelTurn("turn-1")).toBe(true);
@@ -185,6 +185,7 @@ describe("a session that records the folder around its turns", () => {
 
         session.send("say hi");
         session.send("second", {
+            key: undefined,
             onDropped: () => {
                 dropped.push("onDropped");
             },

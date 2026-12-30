@@ -7,6 +7,7 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
+import { apiKeyOf } from "@neore/chat-ui/utils/api-key";
 import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -228,7 +229,10 @@ const toRow = (
     const voiceTranscript = voiceTranscriptOf(message.parts);
     const text = displayTextOf(message.parts, isFilePart);
     // Beside the agent's own words, never in them; with none, the reason is the row's text (`withFailure`).
+    const keyName = apiKeyOf(message.parts);
     const stopNote = text !== "" && message.hostStop !== undefined ? hostStopText(message.hostStop) ?? message.error : undefined;
+    // A prompt an API key sent says so in the same place: nobody typed it.
+    const note = keyName === undefined ? stopNote : hostRunText().sentWithKey.replace("{name}", () => keyName);
 
     return {
         createdAt: message._creationTime,
@@ -243,7 +247,7 @@ const toRow = (
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
-        ...stopNote !== undefined && { stopNote },
+        ...note !== undefined && { note },
         syncedAt,
         text: withFailure(text, message),
         threadId,

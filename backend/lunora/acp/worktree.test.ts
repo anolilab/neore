@@ -130,6 +130,7 @@ const startFor = async (device: Device, options: { clientId?: string; folderId?:
                 clientId: options.clientId ?? "tap-1",
                 deviceId: device.deviceId as never,
                 folderId: options.folderId ?? "f1",
+                key: undefined,
                 ...(options.worktree !== false && { worktree: true }),
             }),
     );

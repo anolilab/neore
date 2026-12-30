@@ -87,6 +87,47 @@ pub struct Signed {
     pub signature: String,
 }
 
+/// Where a call came from when an API key made it. It is part of what is signed, and rides in an envelope of its own version: a build
+/// from before it reads `v: 1` alone and refuses the call, where an unknown field would be dropped and the prompt run as the person's.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CallOrigin {
+    pub kind: OriginKind,
+    /// The key's name, shown to the person.
+    pub key_name: String,
+    /// The id the computer's "Starts from API keys" switch had when the backend read it: a call signed under an earlier one is refused.
+    pub switch_id: String,
+    /// The key made the chat this call belongs to, and the call is part of making it.
+    #[serde(default)]
+    pub starts_chat: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OriginKind {
+    ApiKey,
+}
+
+/// The calls an API key can be behind.
+const KEY_TOOLS: [&str; 2] = ["acp_send", "acp_start"];
+const KEY_NAME_MAX: usize = 200;
+
+impl CallOrigin {
+    /// Whether the envelope's version, origin and tool belong together: `v: 1` names no origin, `v: 2` names one, and only on a start or a send.
+    fn fits(call: &CallEnvelope) -> bool {
+        match (call.v, &call.origin) {
+            (1, None) => true,
+            (2, Some(origin)) => {
+                KEY_TOOLS.contains(&call.tool.as_str())
+                    && !origin.switch_id.is_empty()
+                    && origin.key_name.len() <= KEY_NAME_MAX
+                    && !origin.key_name.chars().any(char::is_control)
+            }
+            _ => false,
+        }
+    }
+}
+
 /// A call the backend signed for this device.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +146,9 @@ pub struct CallEnvelope {
     pub shell_jobs: bool,
     pub kind: String,
     pub nonce: String,
+    /// Who asked, when it was not the person in the app: an API key of theirs. Only ever with `v: 2`, see [`CallOrigin::fits`].
+    #[serde(default)]
+    pub origin: Option<CallOrigin>,
     #[serde(default)]
     pub tainted_by: Vec<String>,
     /// The agent that asks, and its name: which browser profile it uses. Absent for the plain assistant, and from an older backend.
@@ -271,7 +315,8 @@ impl NonceSet {
 /// 19: a start's `model`, taken before the first prompt or nothing is sent, the backend's `MIN_START_MODEL_PROTOCOL`.
 /// 20: `acp_retire` and a start's `worktree.run`, the backend's `MIN_RETIRE_PROTOCOL`.
 /// 21: what the agents use, for a page on another device (`acp_usage_read`, `acp_usage_stop`), the backend's `MIN_USAGE_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 21;
+/// 22: a call an API key made (`v: 2` with an `origin`) and the manifest's `keyStarts`, the backend's `MIN_KEY_START_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 22;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;
@@ -334,7 +379,7 @@ pub fn verify_call_unrecorded(
     let call: CallEnvelope =
         serde_json::from_str(&signed.payload).map_err(|_| "the request is malformed")?;
 
-    if call.v != 1 || call.kind != "call" || call.device_id != device_id {
+    if !CallOrigin::fits(&call) || call.kind != "call" || call.device_id != device_id {
         return Err("the request is not for this device".into());
     }
 

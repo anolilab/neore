@@ -121,6 +121,11 @@ pub struct Settings {
     /// and a pairing or an unpair switches it off.
     #[serde(default)]
     pub agent_steering: bool,
+    /// The person lets an API key of theirs start a coding agent here and send it messages. The value is the id of this switch-on: a call names
+    /// the one it was signed under, so what was signed before a switch-off never runs after the next switch-on. `None` (off) unless switched on in
+    /// the local window; a signed call cannot change it, and a pairing or an unpair switches it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_starts: Option<String>,
     /// The person lets the coding agents on this computer use their ssh agent, so `git` over ssh and signed commits work in a chat: an agent's
     /// environment gets `SSH_AUTH_SOCK` (`login_path::agent_socket`). It lets every command an agent runs log in with every key loaded there,
     /// so it is off unless switched on in the local window; a signed call cannot change it, and a pairing or an unpair switches it off. For a

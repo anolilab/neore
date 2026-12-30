@@ -157,6 +157,23 @@ describe("the switch", () => {
         expect(provider.hostOpened).toBe(0);
     });
 
+    it("asks for a read too in a session that holds what an API key sent, whatever the person set, and keeps Off off", async () => {
+        const { device } = await ready();
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: {} });
+
+            await ctx.db.patch("acpSessions", page[0]._id, { keyPrompted: true });
+            await ctx.db.insert("aiUserPreferences", {
+                toolPermissions: { "builtin:readFailingChecks": "off", "builtin:readPullRequest": "auto" },
+                userId: state.owner,
+            });
+        });
+
+        await expect(call(device, "read_pull_request", { number: 7, repository: "acme/site" })).resolves.toMatchObject({ json: { outcome: "ask" } });
+        await expect(call(device, "read_failing_checks", { number: 7, repository: "acme/site" })).resolves.toMatchObject({ json: { outcome: "refused" } });
+    });
+
     it("asks when the person set a tool to Ask, and runs it only with the fingerprint they were asked with, whatever the chat's mode", async () => {
         const { device, threadId } = await ready();
 

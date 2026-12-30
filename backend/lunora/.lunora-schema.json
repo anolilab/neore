@@ -4874,6 +4874,13 @@
           "optional": true,
           "unique": false
         },
+        "keyPrompted": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "lastEventAt": {
           "kind": "number",
           "nullable": false,
@@ -10873,6 +10880,12 @@
     "deviceCalls": {
       "commitOrdered": false,
       "fields": {
+        "apiKeyId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "claimId": {
           "kind": "string",
           "nullable": false,
@@ -11751,6 +11764,20 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "keyStarts": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
+        "keyStartsOffFor": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
         },
         "lastSeenAt": {
           "kind": "number",
@@ -29299,6 +29326,76 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "hostKeyId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostKeyMarked": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
+        "hostKeyRefusal": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"agent_mode\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"agent_mode_left\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"key_not_recorded\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"key_revoked\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"key_starts_not_here\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"key_starts_off\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"key_turns_full\""
+            }
+          ]
         },
         "hostPendingPermissions": {
           "kind": "array",

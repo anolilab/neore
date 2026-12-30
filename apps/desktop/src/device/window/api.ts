@@ -95,6 +95,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** `typed`: the person typed all of it in this window. */
     acpSend: (sessionId: string, prompt: string, typed: boolean) => Promise<{ position?: number; status: "queued" | "started" }>;
     acpSession: (sessionId: string) => Promise<SessionSnapshot>;
+    /** Puts the session's agent in another of the modes it offers. */
+    acpSessionMode: (sessionId: string, mode: string) => Promise<void>;
     acpSessions: () => Promise<SessionSummary[]>;
     /** The setup script of an approved folder, run in its new worktrees once approved here (`acp/setup/`). */
     acpSetup: (folderId: string) => Promise<SetupView>;
@@ -230,6 +232,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     savedSessionsForget: () => Promise<number>;
     settingsGet: () => Promise<SettingsView>;
     settingsUpdate: (update: Record<string, unknown>) => Promise<SettingsView>;
+    /** Stops the turns of API keys that run or wait on this computer; answers how many it stopped. */
+    stopKeyTurns: () => Promise<number>;
     terminalAvailability: () => Promise<Availability>;
     /** Whether a terminal on a server is offered (not on Windows yet). */
     terminalSshAvailability: () => Promise<Availability>;

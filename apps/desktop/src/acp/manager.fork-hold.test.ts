@@ -920,7 +920,7 @@ describe("a prompt typed here in a chat whose agent is still owed a handoff", ()
 
         const id = await start();
 
-        manager.send(id, "from the backend", "turn-1");
+        manager.send(id, "from the backend", { key: undefined, turnId: "turn-1" });
         await manager.steerRemote(id, "go left instead", "turn-gone");
         await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(2);
         await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");

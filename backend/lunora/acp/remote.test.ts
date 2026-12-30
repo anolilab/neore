@@ -7805,7 +7805,7 @@ describe("answerHostPermission", () => {
                 async (ctx) =>
                     await queueHostTurn(
                         ctx,
-                        { session: opened as never, taintedBy: ["files"], text: "use my skill", threadId: threadId as never, userId: ownerId },
+                        { key: undefined, session: opened as never, taintedBy: ["files"], text: "use my skill", threadId: threadId as never, userId: ownerId },
                         Date.now(),
                     ),
             );

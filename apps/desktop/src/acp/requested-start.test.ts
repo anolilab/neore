@@ -49,6 +49,7 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
             modelNotTaken,
             poster: () => poster,
             projectUntrusted,
+            startedByKey: false,
             worktreeFailed,
         },
         early,

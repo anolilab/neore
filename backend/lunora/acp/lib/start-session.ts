@@ -5,6 +5,7 @@ import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { isStartModelCapable } from "../../devices/lib/state";
 import { TAINT_VERSION } from "../../devices/lib/taint-version";
+import { KEY_TAINT, type KeyOrigin } from "./key-origin";
 import { sessionOfThread } from "./sessions";
 import { carriedModel, type StartModel } from "./start-model";
 import { type WorktreeAsk, worktreeStartFor } from "./worktree";
@@ -26,6 +27,10 @@ export const openHostSession = async (
         /** The agent's own session id this session asks the computer to fork (a new session that continues it); the source is left as it is. */
         forkSessionId?: string;
         hostSessionId: string;
+        /** The API key that asked for the start, if one did (`key-origin.ts`). */
+        key: KeyOrigin | undefined;
+        /** What the session is handed, or forks, holds what an API key wrote. What the session before it in the chat holds is read off that one, whatever is passed here. */
+        keyPrompted: boolean;
         /** The model the chat is started for. A later session of the agent in this chat is on the one it was on last, whatever is passed here. */
         model?: StartModel;
         /** The agent's own session id this one asks the computer to load again (harness switch S4). */
@@ -47,7 +52,7 @@ export const openHostSession = async (
 ): Promise<AcpCallResult> => {
     const { device, forkOfThreadId, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
     const resumed = args.resumed === true && nativeSessionId !== undefined && forkSessionId === undefined;
-    const taintedBy = mergeTaint(args.taintedBy);
+    const handed = mergeTaint(args.taintedBy);
     const previous = await sessionOfThread(ctx, threadId);
     const fanOutId = previous?.fanOutId ?? args.fanOutId;
     const model = (await carriedModel(ctx, threadId, offer.agentKey)) ?? args.model;
@@ -70,6 +75,12 @@ export const openHostSession = async (
     // The thread's files were restored since its agent last took a prompt: the next session of the same thread (a switch of agent, a clear) is owed the notice too.
     const restoreNoticeOwed = previous?.restoreNoticePending === true;
 
+    // Goes where the taint goes: a session that is handed nothing of the one before it (`/clear`) holds nothing a key sent. A start by a key holds nothing of it
+    // yet either: its prompt says so (`queueHostTurn`).
+    const keyPrompted = args.keyPrompted || (previous?.keyPrompted === true && handed.length > 0);
+    // Signed into the start too: the computer knows a session of its own that a key wrote to, and nothing of a conversation that comes from elsewhere.
+    const taintedBy = mergeTaint(handed, keyPrompted ? KEY_TAINT : undefined);
+
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: `userId` is the owner each caller checked the device and thread against (`startHostSessionFor` takes `ctx.user.userId`)
     await ctx.db.insert("acpSessions", {
         agentKey: offer.agentKey,
@@ -83,6 +94,7 @@ export const openHostSession = async (
         folderLabel: offer.folderLabel,
         ...(forkSessionId !== undefined && forkOfThreadId !== undefined && { forkSourceThreadId: forkOfThreadId }),
         hostSessionId,
+        ...(keyPrompted && { keyPrompted: true }),
         ...(model !== undefined && { model }),
         // Kept on the row so the agent's `session_open` can be checked against it: a session that opens under another id did
         // not load this one.
@@ -117,6 +129,7 @@ export const openHostSession = async (
                 threadId: threadId as string,
                 ...(worktree !== undefined && { worktree }),
             },
+            key: args.key,
             kind: "acp_start",
             // The computer marks the session at its start, so a prompt typed there before the first send is judged as the session is.
             taintedBy,

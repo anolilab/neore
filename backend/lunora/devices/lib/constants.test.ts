@@ -15,6 +15,7 @@ import {
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
+    MIN_KEY_START_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
     MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
@@ -38,6 +39,7 @@ import {
     isStartModelCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
+    isKeyStartCapable,
     isStartBranchCapable,
     isResumedAllowCapable,
     isSteerCapable,
@@ -78,6 +80,20 @@ describe("device protocol floor", () => {
 
         expect(Number.isSafeInteger(reported)).toBe(true);
         expect(MIN_DEVICE_PROTOCOL).toBeLessThanOrEqual(reported);
+    });
+});
+
+describe("key start protocol floor", () => {
+    it("is the protocol the desktop reports now, on the desktop app itself, and above every one before the envelope was known", () => {
+        const reported = Number(REPORTED.exec(rust("envelope.rs"))?.[1]);
+
+        expect(MIN_KEY_START_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_KEY_START_PROTOCOL).toBeGreaterThan(MIN_USAGE_PROTOCOL);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL })).toBe(true);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL - 1 })).toBe(false);
+        expect(isKeyStartCapable({})).toBe(false);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL, transport: "headless" })).toBe(false);
+        expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
     });
 });
 

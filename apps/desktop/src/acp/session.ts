@@ -20,6 +20,7 @@ import type { SessionLink } from "../inference/session-link";
 import type { RawOptions } from "./agent-options";
 import { configOptionsOf, idOf, isOffered, optionsOf, resolveOptions, withCurrentMode, withOptionValue } from "./agent-options";
 import { availableCommandsOf, usageOf } from "./agent-state";
+import { AskingMode, modeChoiceOf } from "./asking-mode";
 import { reportFromHandshake, withCheckpointCapabilities, withOptionCapabilities } from "./capabilities";
 import { TurnChanges } from "./changes";
 import type { CheckpointEvent } from "./checkpoints/types";
@@ -33,6 +34,8 @@ import type { AgentOption, AgentUsage, QuestionResolvedEvent, SessionEnd, Termin
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
+import type { KeyPrompt, KeyRefusal } from "./key-prompts";
+import { refusalWords } from "./key-prompts";
 import { KnownCalls } from "./known-calls";
 import { LoadWatch } from "./load-watch";
 import type { OwnTurnTimes } from "./own-turn";
@@ -206,6 +209,8 @@ interface QueuedPrompt {
     context?: string;
     /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
     handoff?: string;
+    /** The API key of the person's that sent it, if one did (`key-prompts.ts`): said by whoever hands a prompt over, since one without it runs as typed. */
+    key: KeyPrompt | undefined;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
     onDropped?: (reason: StopReason | "failed") => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
@@ -219,6 +224,9 @@ interface QueuedPrompt {
 
 /** What {@link AgentSession.send} is told beside the prompt. */
 type SendOptions = Omit<QueuedPrompt, "prompt">;
+
+/** No API key sent the prompt, and there is nothing else to say of it. */
+export const NO_KEY: SendOptions = { key: undefined };
 
 /** An update the agent sent while the session opened, with the session it names. */
 interface StartupUpdate {
@@ -331,6 +339,12 @@ export interface SessionOptions {
     heldForMove?: () => boolean;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
     hostInfo?: HostSessionInfo;
+
+    /**
+     * Told that the agent's session opened, by its own id, and what saved session it goes on from. Answers whether an API key began the chat, as this
+     * computer noted it: it is then put in the mode in which its agent asks. Absent for an agent on a server.
+     */
+    isKeyChat?: (nativeSessionId: string, opened: { from: string | undefined; isFork: boolean }) => boolean;
     /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
     lifecycle?: { ended: () => void; turnEnded: () => void; turnStarted: () => void };
     /** The person's own model server this agent is linked to (`inference/links.ts`): a turn waits for it, and is never sent anywhere else. */
@@ -640,6 +654,9 @@ export class AgentSession {
     /** The turn whose linked server is awaited or whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
     private unsent: Turn | undefined;
 
+    /** The mode the agent is in, for what an API key sent (`asking-mode.ts`). */
+    private readonly asking: AskingMode;
+
     /** How much of each turn's text has been handed to the observer, and the window of it that is still scrubbed per piece (`observeDelta`). */
     private readonly sent = new WeakMap<Turn, { text: DeltaWindow; thought: DeltaWindow }>();
 
@@ -704,7 +721,7 @@ export class AgentSession {
     private readonly optionRequests = new Map<string, number>();
 
     /** Whether the startup updates are the saved session's (while it loads) or a fresh session's (once it is opened). */
-    private startupPhase: "loading" | "opening" = "opening";
+    private startupPhase: "loaded" | "loading" | "opening" = "opening";
 
     /** Takes the model the session was started for; unset when it was started for none. */
     private readonly startModel: StartModelTaker | undefined;
@@ -720,6 +737,9 @@ export class AgentSession {
      * arrival order. Only the id the answer names counts (`openFresh`); the others are dropped then, and on a failed start.
      */
     private readonly startupReads = new Map<string, StartupRead[]>();
+
+    /** Those of {@link startupReads} that came before the answer that opened their session: the answer is newer than these, and what is still kept there newer than it. */
+    private readonly readsBeforeAnswer = new Map<string, StartupRead[]>();
 
     /** What happened to the saved session the backend asked to load; unset when it asked for none. */
     private reattach: HostSessionInfo["reattach"];
@@ -748,8 +768,10 @@ export class AgentSession {
             options.terminals === undefined || options.folderIsRemote === true || process.platform === "win32" || !options.terminals.available(options.folder)
                 ? undefined
                 : new SessionTerminals(options.terminals, (terminalId) => this.onTerminalPrinted(terminalId));
+        this.asking = new AskingMode({ firstParty: options.firstParty === true });
         this.startModel = options.startModel === undefined ? undefined : new StartModelTaker(options.startModel, options.process);
         this.connection = new JsonRpcConnection(options.process.stdout, options.process.stdin, {
+            answered: (method, params, result) => this.onOpeningAnswer(method, params, result),
             notification: (method, params) => this.onNotification(method, params),
             request: (method, params, requestId) => this.onRequest(method, params, requestId),
         });
@@ -799,6 +821,8 @@ export class AgentSession {
                 elicitationForm: this.options.questions !== undefined,
                 terminal: this.terminals !== undefined,
             });
+            this.asking.identify(this.agent.agentId ?? "");
+
             const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now(), this.steerAdvertised);
 
             this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
@@ -832,6 +856,13 @@ export class AgentSession {
             }
 
             this.replayEarlyUpdates();
+
+            const { forkSessionId, resumeSessionId } = this.options;
+            const isKeyChat = this.options.isKeyChat?.(agentSessionId, { from: resumeSessionId ?? forkSessionId, isFork: forkSessionId !== undefined }) === true;
+
+            if (isKeyChat) {
+                await this.takeAskingMode();
+            }
 
             // What the agent offered is known now, so the report says whether it has models, reasoning effort and modes.
             if (this.report !== undefined) {
@@ -906,70 +937,26 @@ export class AgentSession {
             throw new Error("this session is not open");
         }
 
-        if (!isOffered(this.offered, optionId, valueId)) {
-            throw new Error("the agent does not offer that choice");
+        await this.changeOption(optionId, valueId);
+    }
+
+    /** The person chooses the agent's mode in the device window, the one place where it can be changed. */
+    public async pickMode(valueId: string): Promise<void> {
+        const mode = modeChoiceOf(this.offered);
+
+        if (mode === undefined) {
+            throw new Error("the agent offers no modes");
         }
 
-        let answer: unknown;
-        const since = this.observed;
-
-        const key = optionId === undefined ? "mode" : `option:${optionId}`;
-        const request = (this.optionRequests.get(key) ?? 0) + 1;
-
-        this.optionRequests.set(key, request);
-
-        // The timeout does not cancel the agent's request: an answer that arrives after it is applied here and reported, so what the
-        // person sees follows what the agent did.
-        const onLate = (late: unknown): void => {
-            // An answer older than a list the agent has sent since, or than a later change of this option, is not applied: that is what is
-            // true now.
-            if (this.status === "ended" || this.changedSince(key, since) || request !== this.optionRequests.get(key)) {
-                return;
-            }
-
-            this.applyOptionAnswer(optionId, valueId, late, since);
-            this.reportOptions();
-        };
+        // Before the agent is asked: what it says of the change by itself can come first.
+        const settle = this.asking.pick(valueId);
 
         try {
-            answer =
-                optionId === undefined
-                    ? await setMode(this.connection, this.agentSessionId, valueId, undefined, onLate)
-                    : await setConfigOption(this.connection, this.agentSessionId, optionId, valueId, undefined, onLate);
-        } catch (error) {
-            // The agent's own words can quote its environment: only a fixed phrase leaves, and the cause stays out of it.
-            const timedOut = (error as Error).message === "the agent did not answer";
-
-            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error
-            throw new Error(timedOut ? "the agent did not answer" : "the agent did not accept the change");
+            await this.setOption(mode.optionId, valueId);
+        } finally {
+            settle();
+            this.stopIfModeLeft();
         }
-
-        // A later change of this option was asked for while this one was outstanding: its answer is the newer one, so this answer is not
-        // applied, and this change is not reported as made (the same as a late answer to an older change, `onLate`).
-        if (request !== this.optionRequests.get(key)) {
-            throw new Error("the agent did not apply the change");
-        }
-
-        // The agent sent its own value for this option while the change was outstanding, and that value is newer than the answer: it
-        // stands. It must show the value asked for, or the change was not made.
-        if (this.changedSince(key, since)) {
-            this.reportOptions();
-
-            if (!this.showsValue(optionId, valueId)) {
-                throw new Error("the agent did not apply the change");
-            }
-
-            return;
-        }
-
-        // The agent's list is what is true now; if it still shows another value, the change was not made.
-        if (!this.applyOptionAnswer(optionId, valueId, answer, since)) {
-            this.reportOptions();
-
-            throw new Error("the agent did not apply the change");
-        }
-
-        this.reportOptions();
     }
 
     /**
@@ -985,8 +972,9 @@ export class AgentSession {
      * `context` is the account guidance the backend sent beside the prompt: a block of its own in front of the prompt for the agent
      * only (`promptParams`). Like the handoff it is kept out of the turn, the observer and everything the window or the backend is told.
      * `typed` says the person typed the prompt in the agent's window on this computer; the observer is told so. Every other prompt goes without it.
+     * `key` says an API key sent the prompt: it is judged right before the agent gets it, however long it waited here ({@link takesKeyPrompt}).
      */
-    public send(prompt: string, options: SendOptions = {}): SendResult {
+    public send(prompt: string, options: SendOptions = NO_KEY): SendResult {
         const { turnId } = options;
 
         if (this.status === "ended") {
@@ -1062,10 +1050,18 @@ export class AgentSession {
         this.queue.splice(waiting, 1);
         // Words added to this turn are dropped too: it was stopped before it began.
         this.rememberStopped(turnId);
-        this.observe((observer) => observer.turnEnded(this.id, turnId, "cancelled"));
+        this.observe((observer) => observer.turnEnded(this.id, turnId, "cancelled", undefined, { neverSent: true }));
         this.options.onChange();
 
         return true;
+    }
+
+    /** The turns of API keys that run or wait in this session: what may run on one computer at once is counted over all of them, and a Stop names each. */
+    public keyTurns(): string[] {
+        return [
+            ...(this.current?.key === undefined ? [] : [this.current.id]),
+            ...this.queue.flatMap(({ key, turnId }) => (key === undefined || turnId === undefined ? [] : [turnId])),
+        ];
     }
 
     /** Stops the running turn. Prompts still waiting are dropped, so a stop releases nothing later, unless `keepQueue` keeps them to run after it. */
@@ -1293,7 +1289,7 @@ export class AgentSession {
      * A session that cannot be steered (no turn, the turn is the agent's own, not offered) sends them as an ordinary prompt at once. There is no time limit: a tool
      * can run for minutes, and the answer comes when the agent has decided. `fallback` is what {@link send} is given when the words become a prompt.
      */
-    public async steer(words: string, fallback: SendOptions = {}, options: SteerOptions = {}): Promise<SteerResult> {
+    public async steer(words: string, fallback: SendOptions = NO_KEY, options: SteerOptions = {}): Promise<SteerResult> {
         // A Stop ended (or is ending) the turn the words are for: they go with it, as the rest of the queue does.
         if (options.expectTurnId !== undefined && this.stoppedTurns.includes(options.expectTurnId)) {
             return { status: "dropped" };
@@ -1377,12 +1373,15 @@ export class AgentSession {
     }
 
     public snapshot(): SessionSnapshot {
+        const mode = modeChoiceOf(this.offered);
+
         return {
             agentKey: this.options.agentKey,
             agentLabel: this.options.agentLabel,
             endReason: this.endReason,
             folder: this.options.folder,
             id: this.sessionId,
+            ...(mode !== undefined && { mode: { ...mode, ...(this.asking.needsChoice && { needsChoice: true }) } }),
             queued: this.queue.map((entry) => entry.prompt),
             status: this.status,
             turns: this.turns.map((turn) => turn.toState()),
@@ -1540,6 +1539,92 @@ export class AgentSession {
         return (this.changedAt.get(key) ?? 0) > since;
     }
 
+    /** As {@link setOption}, for a session that may still be opening. */
+    private async changeOption(optionId: string | undefined, valueId: string): Promise<void> {
+        if (!isOffered(this.offered, optionId, valueId)) {
+            throw new Error("the agent does not offer that choice");
+        }
+
+        let answer: unknown;
+        const since = this.observed;
+
+        const key = optionId === undefined ? "mode" : `option:${optionId}`;
+        const request = (this.optionRequests.get(key) ?? 0) + 1;
+
+        this.optionRequests.set(key, request);
+
+        const modeOption = modeChoiceOf(this.offered);
+        const isMode = modeOption !== undefined && modeOption.optionId === optionId;
+        const { said } = this.asking;
+        // Told of every answer, also of one that is not applied: whatever the agent lists last is the mode it is in.
+        const hearAnswer = (heard: unknown): void => {
+            this.asking.answered(heard, { isNewest: request === this.optionRequests.get(key), since: said, value: isMode ? valueId : undefined });
+            this.stopIfModeLeft();
+        };
+
+        // The timeout does not cancel the agent's request: an answer that arrives after it is applied here and reported, so what the
+        // person sees follows what the agent did.
+        const onLate = (late: unknown): void => {
+            hearAnswer(late);
+
+            // An answer older than a list the agent has sent since, or than a later change of this option, is not applied: that is what is
+            // true now.
+            if (this.status === "ended" || this.changedSince(key, since) || request !== this.optionRequests.get(key)) {
+                return;
+            }
+
+            this.applyOptionAnswer(optionId, valueId, late, since);
+            this.reportOptions();
+        };
+
+        try {
+            answer =
+                optionId === undefined
+                    ? await setMode(this.connection, this.agentSessionId, valueId, undefined, onLate)
+                    : await setConfigOption(this.connection, this.agentSessionId, optionId, valueId, undefined, onLate);
+        } catch (error) {
+            // The agent's own words can quote its environment: only a fixed phrase leaves, and the cause stays out of it.
+            const timedOut = (error as Error).message === "the agent did not answer";
+
+            if (timedOut && isMode) {
+                this.asking.unanswered();
+                this.stopIfModeLeft();
+            }
+
+            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error
+            throw new Error(timedOut ? "the agent did not answer" : "the agent did not accept the change");
+        }
+
+        hearAnswer(answer);
+
+        // A later change of this option was asked for while this one was outstanding: its answer is the newer one, so this answer is not
+        // applied, and this change is not reported as made (the same as a late answer to an older change, `onLate`).
+        if (request !== this.optionRequests.get(key)) {
+            throw new Error("the agent did not apply the change");
+        }
+
+        // The agent sent its own value for this option while the change was outstanding, and that value is newer than the answer: it
+        // stands. It must show the value asked for, or the change was not made.
+        if (this.changedSince(key, since)) {
+            this.reportOptions();
+
+            if (!this.showsValue(optionId, valueId)) {
+                throw new Error("the agent did not apply the change");
+            }
+
+            return;
+        }
+
+        // The agent's list is what is true now; if it still shows another value, the change was not made.
+        if (!this.applyOptionAnswer(optionId, valueId, answer, since)) {
+            this.reportOptions();
+
+            throw new Error("the agent did not apply the change");
+        }
+
+        this.reportOptions();
+    }
+
     /** Counts a change of the option (`key`), so a request asked for before it knows it was superseded. */
     private markChanged(key: string): void {
         this.observed += 1;
@@ -1657,6 +1742,8 @@ export class AgentSession {
                 const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers, this.loadWatch);
 
                 this.offered = optionsOf(answer, this.options.process.scrub);
+                this.applyStartupReads(resumeSessionId, this.startupReads);
+                this.asking.opened(resumeSessionId);
                 this.startModel?.hear(resumeSessionId, "answer", isRecord(answer) ? answer : {});
                 // The answer's options already show the model the session runs on now (reported to the backend with the rest); the person is told once.
                 this.modelNotice = modelChangeNotice(answer, this.options.process.scrub);
@@ -1694,34 +1781,31 @@ export class AgentSession {
     private async takeStartModel(startModel: StartModelTaker, sessionId: string): Promise<void> {
         const configOptions = await startModel.take(
             sessionId,
-            async ({ optionId, valueId }) => await setConfigOption(this.connection, sessionId, optionId, valueId),
+            async ({ optionId, valueId }) => {
+                const { said } = this.asking;
+                const answer = await setConfigOption(this.connection, sessionId, optionId, valueId);
+
+                // It lists the mode too, and another model can have changed that.
+                this.asking.answered(answer, { isNewest: true, since: said, value: undefined });
+
+                return answer;
+            },
         );
 
         // What a new session sent since its answer.
-        const reads = this.startupReads.get(sessionId) ?? [];
-
-        for (const read of reads) {
-            this.applyStartupRead(sessionId, read);
-        }
-
-        this.startupReads.clear();
+        this.applyStartupReads(sessionId, this.startupReads);
 
         if (configOptions !== undefined) {
             this.offered = { ...this.offered, configOptions };
         }
     }
 
-    /** A fresh or forked session's answer: its options, with what the agent sent for the session before the answer (older, so the answer wins). */
+    /** A fresh or forked session's answer: its options, between what the agent sent for the session before the answer and what it sent right behind it. */
     private adoptOpened(sessionId: string, answer: Record<string, unknown>): string {
-        const reads = this.startupReads.get(sessionId) ?? [];
-
-        this.startupReads.clear();
-
-        for (const read of reads) {
-            this.applyStartupRead(sessionId, read);
-        }
-
+        this.applyStartupReads(sessionId, this.readsBeforeAnswer);
         this.offered = { ...this.offered, ...optionsOf(answer, this.options.process.scrub) };
+        this.applyStartupReads(sessionId, this.startupReads);
+        this.asking.opened(sessionId);
         this.startModel?.hear(sessionId, "answer", answer);
 
         return sessionId;
@@ -1756,6 +1840,38 @@ export class AgentSession {
         }
 
         return await this.openFresh(folder, startupTimeoutMs);
+    }
+
+    /** The answer that opens a session, as it arrives: what the agent says of the session behind it is newer, also when it comes in one piece with it. */
+    private onOpeningAnswer(method: string, params: unknown, result: unknown): void {
+        const isLoaded = method === METHOD.loadSession;
+        const names = isLoaded ? params : result;
+
+        if (!(isLoaded || method === METHOD.newSession || method === METHOD.forkSession) || !isRecord(names) || typeof names.sessionId !== "string") {
+            return;
+        }
+
+        const { sessionId } = names;
+
+        this.asking.openingAnswered(sessionId, result, { isLoaded });
+
+        if (isLoaded) {
+            this.startupPhase = "loaded";
+        } else {
+            this.readsBeforeAnswer.set(sessionId, this.startupReads.get(sessionId) ?? []);
+            this.startupReads.delete(sessionId);
+        }
+    }
+
+    /** Applies what startup kept for the session, in the order it came. What it kept for others is dropped with it. */
+    private applyStartupReads(sessionId: string, kept: Map<string, StartupRead[]>): void {
+        const reads = kept.get(sessionId) ?? [];
+
+        kept.clear();
+
+        for (const read of reads) {
+            this.applyStartupRead(sessionId, read);
+        }
     }
 
     /** Applies one update startup kept: an option list or mode is taken now, and the newest valid usage report is kept for `start` to report. */
@@ -1799,6 +1915,11 @@ export class AgentSession {
 
     /** Tells the backend what the agent offers now (it keeps the newest of each field and sends them in one post). */
     private reportOptions(): void {
+        // The backend hears of the session once it is open, with all of them.
+        if (this.status === "starting") {
+            return;
+        }
+
         const options = resolveOptions(this.offered);
 
         if (Object.keys(options).length > 0) {
@@ -1829,11 +1950,7 @@ export class AgentSession {
 
         const { turnId } = entry;
 
-        this.observe((observer) =>
-            resetAt === undefined
-                ? observer.turnEnded(this.id, turnId, reason, error)
-                : observer.turnEnded(this.id, turnId, reason, error, undefined, resetAt),
-        );
+        this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error, { neverSent: true, ...(resetAt !== undefined && { resetAt }) }));
     }
 
     /** What {@link send}'s `beforeRun` decides for the prompt at the head of the queue. The session stays busy meanwhile, so nothing starts ahead of it. */
@@ -1907,13 +2024,15 @@ export class AgentSession {
         }
     }
 
-    private run({ context, handoff, onTurn, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ context, handoff, key, onTurn, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
+
+        turn.key = key;
 
         this.ownTurnsInARow = 0;
         this.begin(turn);
         this.observe((observer) => {
-            observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt), { carriesHandoff: handoff !== undefined, typed: typed === true });
+            observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt), { carriesHandoff: handoff !== undefined, typed: typed === true && key === undefined });
         });
         onTurn?.(turn.id);
         this.adoptOpenCalls(turn);
@@ -1953,6 +2072,13 @@ export class AgentSession {
                 return;
             }
         }
+
+        // The last thing before the agent hears it: nothing may be awaited between this and the request.
+        if (turn.key !== undefined && !this.takesKeyPrompt(turn, turn.key)) {
+            return;
+        }
+
+        turn.leave();
 
         try {
             // Settled only once the agent answered: a prompt that failed, or a session that ended under it, leaves them owed.
@@ -2005,6 +2131,11 @@ export class AgentSession {
         const turn = new Turn("", this.options.process.scrub, undefined, undefined, true, this.options.process.secretLength);
         const { link } = this.options;
 
+        // What the agent goes on with after a prompt of a key's is still that key's doing.
+        if (this.turns.at(-1)?.mustAsk === true) {
+            turn.holdToAsking();
+        }
+
         this.spokeLast = false;
         this.ownTurnAt = Date.now();
         this.ownTurnsInARow += 1;
@@ -2020,6 +2151,7 @@ export class AgentSession {
         this.adoptOpenCalls(turn);
         this.resumeHeld();
         this.options.onChange();
+        this.stopIfModeLeft();
 
         return turn;
     }
@@ -2344,6 +2476,76 @@ export class AgentSession {
         return true;
     }
 
+    /**
+     * Whether the agent gets a prompt an API key sent: the person's switch is still the one the call was signed under, the agent asks the person in the mode it is in
+     * now, and the core noted the prompt. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing.
+     */
+    private takesKeyPrompt(turn: Turn, key: KeyPrompt): boolean {
+        const refusal = this.keyRefusal(key);
+
+        if (refusal === undefined) {
+            this.asking.promptLeaves();
+            turn.holdToAsking();
+
+            return true;
+        }
+
+        turn.refuseKey(refusal);
+        this.finishTurn(turn, "failed", this.wordsOf(refusal));
+
+        return false;
+    }
+
+    private keyRefusal(key: KeyPrompt): KeyRefusal | undefined {
+        if (!key.isAllowed()) {
+            return "key_starts_off";
+        }
+
+        return this.asking.asks ? key.leaves(this.agentSessionId) : "agent_mode";
+    }
+
+    private wordsOf(refusal: KeyRefusal): string {
+        return refusalWords(refusal, { agentLabel: this.options.agentLabel, ...(this.asking.label !== undefined && { askingMode: this.asking.label }) });
+    }
+
+    /**
+     * Puts a chat an API key began in the mode in which its agent asks, each time its session opens, for this session alone; one whose word on it is not enough
+     * (`AskingMode.needsChoice`) also when it says it is in it. An agent that refuses, or does not answer, is found in the mode it still says, and gets no prompt
+     * of a key's.
+     */
+    private async takeAskingMode(): Promise<void> {
+        const change = this.asking.asks ? undefined : this.asking.changeTo(this.offered);
+
+        if (change === undefined) {
+            return;
+        }
+
+        try {
+            await this.changeOption(change.optionId, change.valueId);
+        } catch (error) {
+            this.options.log?.(`the agent did not change to the mode in which it asks: ${(error as Error).message}`);
+        }
+    }
+
+    /** What the agent says of its mode by itself. */
+    private hearMode(update: Record<string, unknown>): void {
+        this.asking.hear(this.agentSessionId, update);
+        this.stopIfModeLeft();
+    }
+
+    /** Stops the agent when it no longer asks while it works on what an API key sent, unless the person chose that mode for it in the device window. */
+    private stopIfModeLeft(): void {
+        const turn = this.current;
+
+        if (turn?.mustAsk !== true || turn.keyRefusal !== undefined || this.cancelRequested || this.asking.isPermitted) {
+            return;
+        }
+
+        turn.refuseKey("agent_mode_left");
+        // What waits behind it is judged by itself when its turn comes.
+        this.cancel({ keepQueue: true });
+    }
+
     private tellLinkedServer(turn: Turn, link: SessionLink): void {
         const tell = (isWaiting: boolean): void => {
             // A request the agent gave up on can end after its turn.
@@ -2473,12 +2675,12 @@ export class AgentSession {
 
         const cancelled = this.cancelRequested || reason === "cancelled" || agentError;
 
-        turn.end(this.cancelRequested ? "cancelled" : reason);
+        turn.end(this.endOf(turn, reason));
         this.observeUnanswered(turn);
 
         // A turn that changed files ends once the reads for them have; the next queued prompt waits for that, so its
         // turn does not start before this one's end is queued.
-        const delivered = this.observeEnd(turn, error, true);
+        const delivered = this.observeEnd(turn, turn.keyRefusal === "agent_mode_left" ? this.wordsOf("agent_mode_left") : error, true);
 
         // A request the agent made during this turn and left unanswered must not stay answerable: an Allow now
         // would authorize something for a turn that is over. A queued turn asks for its own once it starts.
@@ -2517,6 +2719,15 @@ export class AgentSession {
         } else {
             void this.startNextAfter(delivered, settled);
         }
+    }
+
+    /** How a turn that ends for `reason` is told: a Stop is the person's wish, one because the agent left its mode is a failure with that reason. */
+    private endOf(turn: Turn, reason: StopReason | "failed"): StopReason | "failed" {
+        if (turn.keyRefusal === "agent_mode_left") {
+            return "failed";
+        }
+
+        return this.cancelRequested ? "cancelled" : reason;
     }
 
     /** The session is free: the next queued prompt runs, or the window is told it is idle. */
@@ -2608,7 +2819,7 @@ export class AgentSession {
         this.children.endAll(this.cancelRequested ? "cancelled" : "failed");
         this.finishChildren();
 
-        wasRunning?.end(this.cancelRequested ? "cancelled" : "failed");
+        wasRunning?.end(this.endOf(wasRunning, "failed"));
 
         if (wasRunning !== undefined) {
             this.observeUnanswered(wasRunning);
@@ -2901,12 +3112,13 @@ export class AgentSession {
     }
 
     private tellEnd(observer: SessionObserver, turn: Turn, reason: StopReason | "failed", error: string | undefined, summary?: TurnSummary): void {
-        if (summary === undefined && turn.resetAt === undefined) {
+        const { keyRefusal, resetAt } = turn;
+        const neverSent = !turn.own && !turn.hasLeft;
+
+        if (keyRefusal === undefined && !neverSent && resetAt === undefined && summary === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
-        } else if (turn.resetAt === undefined) {
-            observer.turnEnded(this.id, turn.id, reason, error, summary);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, summary, turn.resetAt);
+            observer.turnEnded(this.id, turn.id, reason, error, { keyRefusal, ...(neverSent && { neverSent }), resetAt, summary });
         }
     }
 
@@ -3016,7 +3228,7 @@ export class AgentSession {
     private keepStartupUpdate(params: Record<string, unknown>): void {
         const { resumeSessionId } = this.options;
         const counts =
-            resumeSessionId === undefined || (this.startupPhase === "loading" ? params.sessionId === resumeSessionId : params.sessionId !== resumeSessionId);
+            resumeSessionId === undefined || (this.startupPhase === "opening" ? params.sessionId !== resumeSessionId : params.sessionId === resumeSessionId);
 
         if (!counts) {
             return;
@@ -3100,8 +3312,12 @@ export class AgentSession {
 
         // While the session opens its id is not known yet, and an agent may send its updates before it answers.
         if (method === METHOD.sessionUpdate && this.agentSessionId === "" && this.status === "starting" && isRecord(params) && isRecord(params.update)) {
-            if (params.update.sessionUpdate === "config_option_update" && typeof params.sessionId === "string" && childParentOf(params.update) === undefined) {
-                this.startModel?.hear(params.sessionId, "update", params.update);
+            if (typeof params.sessionId === "string" && childParentOf(params.update) === undefined) {
+                this.asking.hear(params.sessionId, params.update);
+
+                if (params.update.sessionUpdate === "config_option_update") {
+                    this.startModel?.hear(params.sessionId, "update", params.update);
+                }
             }
 
             this.keepStartupUpdate(params);
@@ -3194,6 +3410,8 @@ export class AgentSession {
                     this.reportOptions();
                 }
 
+                this.hearMode(update);
+
                 return;
             }
             case "current_mode_update": {
@@ -3207,6 +3425,8 @@ export class AgentSession {
                     this.markChanged("mode");
                     this.reportOptions();
                 }
+
+                this.hearMode(update);
 
                 return;
             }

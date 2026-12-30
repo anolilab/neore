@@ -78,6 +78,8 @@ pub mod host;
 pub mod install;
 #[cfg(feature = "keychain")]
 pub mod jobs;
+#[cfg(feature = "keychain")]
+pub mod key_sessions;
 pub mod launch;
 #[cfg(feature = "keychain")]
 pub mod lifecycle;
@@ -96,6 +98,7 @@ pub mod panel_call;
 pub mod powershell;
 pub mod project_settings;
 pub mod protect;
+pub(crate) mod random;
 pub mod reads;
 pub mod request_rules;
 pub mod sandbox;

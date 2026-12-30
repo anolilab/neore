@@ -44,6 +44,8 @@ export const createHostStream = async (
         impersonated?: boolean;
         /** Nobody asked for the turn, so a chat put away stays away (a request that waits for the person brings it back). */
         keepArchived?: boolean;
+        /** The API key that sent the prompt (`acp/lib/key-origin.ts`), and whether this prompt is what marked the session. */
+        key?: { id: string; marksSession: boolean };
         messageId: string;
         regenerate?: boolean;
         threadId: Id<"threads">;
@@ -52,7 +54,8 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, messageId, regenerate, threadId, turnId, userId } = stream;
+    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, key, messageId, regenerate, threadId, turnId, userId } =
+        stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
     const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
@@ -68,6 +71,8 @@ export const createHostStream = async (
         userId,
         ...(regenerate && { hostRegenerate: true }),
         ...(impersonated && { hostImpersonated: true }),
+        ...(key !== undefined && { hostKeyId: key.id }),
+        ...(key?.marksSession === true && { hostKeyMarked: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(carriesRestoreNotice && { carriesRestoreNotice: true }),
         ...(context && { contextDigest: context.digest, contextStamp: context.stamp }),

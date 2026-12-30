@@ -12,7 +12,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { carryCallOf } from "../acp/lib/carry-calls";
 import { deleteShardRoute } from "../lib/shard-routes";
 import { MAX_DEVICES_PER_USER } from "./lib/constants";
-import { inputWithoutContext, isAcpAuthTool } from "./lib/state";
+import { inputWithoutContext, isAcpAuthTool, keySwitchOf } from "./lib/state";
 
 const BATCH = 200;
 
@@ -67,6 +67,8 @@ export const collectDevicesForExport = internalQuery
                     contextPush,
                     createdAt,
                     filesFolders,
+                    keyStarts,
+                    keyStartsOffFor,
                     lastSeenAt,
                     loadAgents,
                     loadAgentTurns,
@@ -90,6 +92,7 @@ export const collectDevicesForExport = internalQuery
                         contextPush,
                         createdAt,
                         filesFolders,
+                        keyStarts: keySwitchOf({ keyStarts, keyStartsOffFor }) !== undefined,
                         lastSeenAt,
                         loadAgents,
                         loadAgentTurns,

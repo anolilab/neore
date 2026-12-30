@@ -176,7 +176,8 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
 
     const prompt = await promptOfTurn(ctx, reply);
 
-    if (!prompt) {
+    // Never what an API key wrote (`continuableResetAt`), whoever asked for it and when.
+    if (!prompt || prompt.keyName !== undefined) {
         return "unavailable";
     }
 
@@ -191,6 +192,8 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
 
     const { outcome } = await sendToHostFor(ctx, {
         hostContext: true,
+        // Never a key's prompt (`promptOfTurn`).
+        key: undefined,
         notTyped: notTypedMarksOfDraftFrom(prompt.draftFrom),
         ...(marker.organizationId !== undefined && { organizationId: marker.organizationId }),
         plan: marker.plan,

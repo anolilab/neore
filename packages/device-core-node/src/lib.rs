@@ -1215,6 +1215,40 @@ impl DeviceCore {
         self.state.acp_context_allowed(device_id.as_deref())
     }
 
+    /// Why a call an API key made may not run now (`key_starts_off`), or nothing when it may. Asked right before the agent gets the prompt.
+    #[napi]
+    pub fn key_start_refusal(&self, switch_id: String) -> Option<String> {
+        self.state.key_start_refusal(&switch_id).map(str::to_owned)
+    }
+
+    /// The last step before the agent gets a prompt an API key sent: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
+    /// running session. Answers why the prompt must stay, or nothing when it may leave.
+    #[napi]
+    pub fn key_prompt_leaves(
+        &self,
+        session_id: String,
+        native_session_id: String,
+        switch_id: String,
+    ) -> Option<String> {
+        self.state
+            .key_prompt_leaves(&session_id, &native_session_id, &switch_id)
+            .map(str::to_owned)
+    }
+
+    /// A session of an agent on this computer opened, by the agent's own id of it. `byKey`: an API key made its chat, with no saved session to go on from; `from`: the
+    /// saved session its start asked for, to be forked when `isFork`. Answers whether a key began the chat, as this computer noted it.
+    #[napi]
+    pub fn key_session_opened(
+        &self,
+        id: String,
+        by_key: bool,
+        from: Option<String>,
+        is_fork: bool,
+    ) -> bool {
+        self.state
+            .key_session_opened(&id, by_key, from.as_deref(), is_fork)
+    }
+
     /// The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
     /// and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
     /// under (`acpPrepare`), and is dropped at dispatch if this is another.

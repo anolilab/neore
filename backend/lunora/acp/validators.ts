@@ -226,6 +226,20 @@ export const START_MODEL_NAME_MAX = 200;
 export const vStartModel = v.object({ ...startModelIds, name: v.string().max(START_MODEL_NAME_MAX) });
 
 /**
+ * Why a prompt of an API key's was refused, or its turn cut, in the words the computer signs or posts (`apps/desktop/src/acp/key-prompts.ts`). Whether the agent
+ * had it by then is said for each in one table (`lib/key-origin.ts#KEY_REFUSALS`).
+ */
+export const vKeyRefusal = v.union(
+    v.literal("agent_mode"),
+    v.literal("agent_mode_left"),
+    v.literal("key_not_recorded"),
+    v.literal("key_revoked"),
+    v.literal("key_starts_not_here"),
+    v.literal("key_starts_off"),
+    v.literal("key_turns_full"),
+);
+
+/**
  * Why a session that had opened ended without a person's wish, so the chat can go on in a new one: the app on the computer stopped (a quit, a crash, an
  * update), or the agent did not answer a Stop within its grace period. A closed list the computer's close names; any other word is read as no reason.
  * A person's close, a removed computer, a deleted chat and a revoked approval carry none and stay ended.

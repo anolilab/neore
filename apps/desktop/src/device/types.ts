@@ -251,6 +251,10 @@ export interface SettingsView {
     hosts: HostView[];
     /** This computer was removed from the account on the web, and its agents were stopped: added by the main process while that pairing stands. */
     isRemoved?: boolean;
+    /** Whether an API key of the person's may start a coding agent here and send it messages. Off until the person turns it on here. */
+    keyStarts: boolean;
+    /** How many turns of API keys run or wait on this computer now. Known to the main process alone. */
+    keyTurns?: number;
     /** Whether the Neore app may ask this computer to read the MCP servers other coding agents keep in their config files, for a review in this window. Off until the person turns it on here. */
     mcpImport: boolean;
     mcpServers: McpServer[];
@@ -453,6 +457,12 @@ export interface DeviceCore {
     hostUpgrade: (deviceId: string) => Promise<string>;
     /** These servers' chats are still there: they may go on without a read. */
     keepShellServers: (ids: string[]) => void;
+    /** The last step before the agent gets a prompt an API key sent: notes it on disk and marks the session. Answers why it must stay, or null when it may leave. */
+    keyPromptLeaves: (sessionId: string, nativeSessionId: string, switchId: string) => string | null;
+    /** Notes a session that opened, by the agent's own id of it, and answers whether an API key began its chat. */
+    keySessionOpened: (nativeSessionId: string, byKey: boolean, from: string | undefined, isFork: boolean) => boolean;
+    /** Why a call an API key made under this switch-on may not run now (`key_starts_off`), or null when it may. */
+    keyStartRefusal: (switchId: string) => string | null;
     manifest: (deviceId?: string, takesSimulators?: boolean) => Promise<string>;
     /** The program that connects a coding agent to this app's own MCP server (`neore-host`), after its file was checked; rejects when this build has none. */
     mcpBridgeProgram: () => Promise<string>;

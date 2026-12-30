@@ -15,6 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, REFUSAL_PREFIX } from "../acp/lib/calls";
+import { type KeyRefusal, liveKeyOf } from "../acp/lib/key-origin";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
@@ -69,6 +70,7 @@ import {
     isCheckpointCapable,
     folderFactsOf,
     isHandoffCapable,
+    isKeyStartCapable,
     isMoveCapable,
     isRetireCapable,
     isContextCapable,
@@ -76,6 +78,7 @@ import {
     isDeviceOutdated,
     isForwardPhase,
     isLongRunningAcpCall,
+    keySwitchOf,
     worktreeRefusalOf,
 } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, utf8Length, verifyDevicePayload } from "./lib/signing";
@@ -251,6 +254,7 @@ export const listDevices = authQuery
                     }),
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
                 ...(device.contextPush !== undefined && { contextPush: device.contextPush }),
+                ...(isKeyStartCapable(device) && { keyStarts: keySwitchOf(device) !== undefined }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
                 ...(load !== undefined && { load }),
                 ...(device.projectIds !== undefined && {
@@ -265,6 +269,30 @@ export const listDevices = authQuery
                 ...(device.viaDeviceId !== undefined && { viaDeviceId: device.viaDeviceId as string }),
             };
         });
+    });
+
+/**
+ * Switches starts from API keys off for one computer. Off only: the computer's own window is the one place that turns them on, and doing so there makes a new
+ * switch-on this does not hold for. What a key started already goes on, until it is stopped.
+ */
+export const switchOffKeyStarts = authMutation
+    .use(rateLimit("devices/manage"))
+    .input({ deviceId: v.id("devices") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId: ctx.user.userId } });
+
+        if (!device) {
+            throw new LunoraError("NOT_FOUND", "Device not found");
+        }
+
+        if (device.keyStarts !== undefined) {
+            await ctx.db.patch("devices", device._id, { keyStartsOffFor: device.keyStarts });
+        }
+
+        ctx.log.event("devices.switch_off_key_starts", {});
+
+        return null;
     });
 
 export const renameDevice = authMutation
@@ -449,6 +477,11 @@ const parseAcpContext = (value: unknown): boolean | undefined => (typeof value =
 /** The computer's switch for sign-ins from other devices (`acpSignIn`): a non-boolean (or an absent key) is dropped, never read as on. */
 const parseAcpSignIn = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
 
+const SWITCH_ID = /^[\da-f]{1,64}$/u;
+
+/** The id of the computer's switch-on for starts from API keys (`keyStarts`): anything but a short id is read as off. */
+const parseKeyStarts = (value: unknown): string | undefined => (typeof value === "string" && SWITCH_ID.test(value) ? value : undefined);
+
 /** A document a device signed, as it is relayed: the exact string and its signature. */
 interface SignedDocument {
     payload: string;
@@ -524,6 +557,7 @@ export const storeSignedManifest = async (
         // The same: a manifest that names none has none, and a folder that lost its remote must not keep the old one's.
         folderRepoKeys: folderRepoKeys.length > 0 ? folderRepoKeys : undefined,
         hostProtocol: protocol,
+        keyStarts: parseKeyStarts(facts.keyStarts),
         lastSeenAt: now,
         manifest: tools,
         manifestIssuedAt: issuedAt,
@@ -813,6 +847,19 @@ const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
     return session?.retire?.callId === (call._id as string) && session.retire.state === "running" ? undefined : "failed";
 };
 
+/** Why a call an API key made is not handed out now: the key is gone, off, past its time or without the permission, or the switch is off since. */
+const keyRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<KeyRefusal | undefined> => {
+    if (call.apiKeyId === undefined) {
+        return undefined;
+    }
+
+    if (keySwitchOf(device) === undefined) {
+        return "key_starts_off";
+    }
+
+    return (await liveKeyOf(ctx, call.userId, call.apiKeyId)) === null ? "key_revoked" : undefined;
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     // A move's reason is kept as a closed code, however the backend worded it.
@@ -867,7 +914,7 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal = await guidanceRefusal(ctx, call, holder);
+            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await keyRefusalNow(ctx, call, holder));
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -901,7 +948,7 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal = await guidanceRefusal(ctx, call, device);
+        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await keyRefusalNow(ctx, call, device));
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);
@@ -1075,7 +1122,7 @@ export const recordSignedResult = async (
     await onAcpCallEnded(
         ctx,
         call,
-        { status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isPassedOn) && output && { output: output.text }) },
+        { signed: true, status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isPassedOn) && output && { output: output.text }) },
         now,
     );
 

@@ -209,6 +209,18 @@ export declare class DeviceCore {
    * No folder is touched, so it is cheap enough to ask right before a message is handed to an agent.
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
+  /** Why a call an API key made may not run now (`key_starts_off`), or nothing when it may. Asked right before the agent gets the prompt. */
+  keyStartRefusal(switchId: string): string | null
+  /**
+   * The last step before the agent gets a prompt an API key sent: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
+   * running session. Answers why the prompt must stay, or nothing when it may leave.
+   */
+  keyPromptLeaves(sessionId: string, nativeSessionId: string, switchId: string): string | null
+  /**
+   * A session of an agent on this computer opened, by the agent's own id of it. `byKey`: an API key made its chat, with no saved session to go on from; `from`: the
+   * saved session its start asked for, to be forked when `isFork`. Answers whether a key began the chat, as this computer noted it.
+   */
+  keySessionOpened(id: string, byKey: boolean, from: string | undefined | null, isFork: boolean): boolean
   /**
    * The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
    * and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged

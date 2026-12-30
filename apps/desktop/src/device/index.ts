@@ -41,6 +41,8 @@ import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
+import type { KeyCall, KeyPrompt, KeyRefusal } from "../acp/key-prompts";
+import { keyRefusalOf, MAX_KEY_TURNS, refusalWords } from "../acp/key-prompts";
 import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
@@ -151,6 +153,7 @@ import {
     readMcpImportRequest,
     readMcpImportReviewId,
     readMcpImportTicks,
+    readModeId,
     readNativeSessionId,
     readOptionalDeviceId,
     readOptionId,
@@ -549,6 +552,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** An API key begins to work with an agent here: nobody at this computer asked for it, so the person is told. */
+    const announceKeyStart = (key: KeyCall | undefined, { agentLabel, folderLabel }: { agentLabel: string; folderLabel: string }): void => {
+        if (key !== undefined && Notification.isSupported()) {
+            options.notify?.(`Started by the API key “${key.name}”`, `${agentLabel} works in ${folderLabel}. What it asks is answered in the device window only.`, openLocalWindow);
+        }
+    };
+
     /** A panel's answer. One that failed answers too: the call ends now, instead of when the core gives up waiting. */
     const answerOf = async <T>(answer: Promise<T>): Promise<T | { error: string }> => {
         try {
@@ -745,6 +755,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return {
             ...view,
             hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
+            keyTurns: keyTurns().length,
             ...isRemoved && { isRemoved: true },
             canGoOnWithout: canGoOnWithout(),
             storageNote: [view.storageNote, lostNote()].filter(Boolean).join(" ") || null,
@@ -1018,6 +1029,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
             isRemoved: standing,
+            keySessionOpened: (nativeSessionId, { byKey, from, isFork }) => core.keySessionOpened(nativeSessionId, byKey, from, isFork),
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
@@ -1079,6 +1091,45 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.importer;
     };
 
+    /** Whether a call an API key made may still run: the person's switch is the one it was signed under, and no unpair has begun. */
+    const isKeyAllowed = (key: KeyCall): boolean => !unpairing && requireCore().keyStartRefusal(key.switchId) === null;
+
+    /** A key's prompt as its session judges it once more, right before the agent gets it. */
+    const keyPromptOf = (sessionId: string, key: KeyCall): KeyPrompt => {
+        return {
+            isAllowed: () => isKeyAllowed(key),
+            leaves: (nativeSessionId) => {
+                const reason = requireCore().keyPromptLeaves(sessionId, nativeSessionId, key.switchId);
+
+                // A word this app does not know keeps the prompt here too.
+                return reason === null ? undefined : keyRefusalOf(reason) ?? "key_not_recorded";
+            },
+            name: key.name,
+        };
+    };
+
+    /** Every turn of an API key that runs, is queued or waits for its session on this computer. */
+    const keyTurns = (): { sessionId: string; turnId: string }[] => [...state.acp?.keyTurns() ?? [], ...state.early?.keyTurns() ?? []];
+
+    /** Refuses one more turn of an API key where as many as may be are under way: an agent here can hold a key itself, and start more agents with it. */
+    const refuseKeyTurnsFull = (key: KeyCall | undefined): void => {
+        if (key !== undefined && keyTurns().length >= MAX_KEY_TURNS) {
+            throw new Error("key_turns_full" satisfies KeyRefusal);
+        }
+    };
+
+    /** Stops them all. What the person typed behind one stays queued, and runs next. */
+    const stopKeyTurns = (): number => {
+        const turns = keyTurns();
+
+        for (const { sessionId, turnId } of turns) {
+            state.acp?.cancelTurn(sessionId, turnId, { keepQueue: true });
+            state.early?.cancel(sessionId, turnId);
+        }
+
+        return turns.length;
+    };
+
     /** Messages that arrived before their session opened (`acp/early-sends.ts`). */
     const requireEarly = (): EarlySends => {
         const core = requireCore();
@@ -1090,8 +1141,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, turnId, context) => {
-                requireAcp().send(sessionId, text, turnId, context);
+            send: (sessionId, text, { context, key, turnId }) => {
+                requireAcp().send(sessionId, text, { context, key: key && keyPromptOf(sessionId, key), turnId });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -1249,6 +1300,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             log: (message, error) => console.error(message, (error as Error).message),
             manager: () => server?.acp ?? requireAcp(),
             poster: () => server?.poster ?? requireHost(requireCore()),
+            startedByKey: call.key?.startsChat === true,
             // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
             ...(server === undefined && {
                 setup: {
@@ -1904,6 +1956,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return retireCall(command, call, server !== undefined);
             }
             case "send": {
+                refuseKeyTurnsFull(call.key);
+
                 return sendCommand(command, call, server);
             }
             case "setConfig": {
@@ -1918,6 +1972,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
                 // agent has opened (or failed to); the backend learns the session is open from its own `session_open`. It runs up to its
                 // first wait here: a message replayed after it finds the session starting, not left behind.
+                refuseKeyTurnsFull(call.key);
+                announceKeyStart(call.key, command);
+
                 void startRequestedSession(command, call, server);
 
                 return HELD;
@@ -1956,11 +2013,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             lapsed: (held) => posterOfHeld(held.deviceId)?.endLapsedTurn(held.sessionId, held.turnId, held.threadId, { error: NEVER_OPENED, reason: "failed" }),
             log: (message) => console.error(message),
             receiptFile: path.join(app.getPath("userData"), "acp-host-receipts.json"),
-            refused: (held, reason) =>
+            refused: (held, reason) => {
+                const keyRefusal = keyRefusalOf(reason);
+
                 posterOfHeld(held.deviceId)?.endLapsedTurn(held.sessionId, held.turnId, held.threadId, {
-                    error: `the message was not sent: ${reason}`.slice(0, 1000),
+                    error: keyRefusal === undefined ? `the message was not sent: ${reason}`.slice(0, 1000) : refusalWords(keyRefusal, { agentLabel: "The agent" }),
                     reason: "failed",
-                }),
+                    stop: keyRefusal,
+                });
+            },
         });
 
         return state.commands;
@@ -2604,6 +2665,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return note !== undefined && failure instanceof Error ? new Error(`${failure.message} ${note}`, { cause: failure }) : failure;
     };
 
+    local(LOCAL_CHANNEL.stopKeyTurns, () => stopKeyTurns());
+
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
         const { acpContext, folderFeatures, host, unpair } = JSON.parse(json) as {
@@ -3195,6 +3258,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPreviewUnshare, (id) => requireAcp().unsharePreview(readSessionId(id)));
 
     local(LOCAL_CHANNEL.acpSession, (id) => requireAcp().snapshot(readSessionId(id)));
+    // The one way to change an agent's mode: from this window. The web and the phone are refused (`AgentSession.setRemoteOption`).
+    local(LOCAL_CHANNEL.acpSessionMode, async (id, mode) => {
+        await requireAcp().pickMode(readSessionId(id), readModeId(mode));
+    });
 
     // A prompt typed in this window waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`); the page sees the refusal's own words.
     local(LOCAL_CHANNEL.acpSend, async (id, prompt, typed) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt), { typed: typed === true }));
@@ -3359,6 +3426,8 @@ export interface DeviceIpcOptions {
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */
     isTrusted: (event: IpcMainInvokeEvent) => boolean;
+    /** Shows one of the shell's own notices (`notifier.ts`); a click runs `open`. Absent in tests that do not cover it. */
+    notify?: (title: string, body: string, open: () => void) => void;
     /** Called once the core has loaded, with what the shell knows of this computer's shared folders (`open-folder.ts`). */
     onFolders?: (folders: LocalFolders) => void;
     /** Called once the core has loaded, with the resets of the Codex agents here (`acp/codex-resets.ts`). Needs `quotas`. */

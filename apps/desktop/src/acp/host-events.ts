@@ -3,6 +3,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
+import type { KeyRefusal } from "./key-prompts";
 import type { PlanEntry } from "./plan";
 import type { HostAnswer, HostQuestionField } from "./question";
 import { cutText, QUESTION_LIMITS, QUESTION_WAIT_MS } from "./question";
@@ -145,7 +146,7 @@ export interface TurnEndEvent {
      * Why the agent stopped without a whole answer, as the protocol names it. A field and not a reason of its own, so a backend that does not know it drops it
      * and records the end as before.
      */
-    stop?: ReportedStop;
+    stop?: KeyRefusal | ReportedStop | typeof NOT_SENT;
     summary?: TurnSummary;
 
     /**
@@ -331,6 +332,17 @@ export type SessionEnd = "agent_ended" | "closed" | "stop_unanswered";
 /** What a close post may name (`backend/lunora/acp/validators.ts#vStoppedBy`): the causes the backend lets a chat go on from. */
 export type CloseReason = "app_stopped" | "stop_unanswered";
 
+/** What the end of a turn says beside its reason and its error. */
+export interface TurnEndDetails {
+    /** Why a prompt of an API key's never reached the agent. */
+    keyRefusal?: KeyRefusal;
+    /** The agent never got the prompt: it was dropped, stopped or refused while it waited here. Said only when it is certain. */
+    neverSent?: boolean;
+    /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
+    resetAt?: number;
+    summary?: TurnSummary;
+}
+
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
     /** The folder's files were recorded before a turn's prompt went to the agent, or after the turn ended. Posted apart from the turn's output (`turn-channel.ts`). */
@@ -369,7 +381,7 @@ export interface SessionObserver {
     thought: (sessionId: string, turnId: string, delta: string) => void;
     /** `output` is the tail of what the call printed, masked and cut (`tool-output.ts`); `exit` is set once its terminal has exited. */
     tool: (sessionId: string, turnId: string, tool: ToolReport) => void;
-    turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number) => void;
+    turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, details?: TurnEndDetails) => void;
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
     turnStarted: (sessionId: string, turnId: string, user: string, marks?: TurnMarks) => void;
@@ -629,10 +641,8 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
  */
 export const turnEndEvent = (
     reason: TurnEndEvent["reason"],
-    error: string | undefined,
-    summary: TurnSummary | undefined,
-    usageLimit?: UsageLimit,
-    stop?: ReportedStop,
+    error?: string,
+    { stop, summary, usageLimit }: Pick<TurnEndEvent, "stop" | "summary" | "usageLimit"> = {},
 ): TurnEndEvent => {
     const base: TurnEndEvent = {
         kind: "turn_end",
@@ -673,6 +683,9 @@ export const endReasonOf = (reason: StopReason | "failed"): "cancelled" | "faile
 };
 
 const REPORTED_STOPS: ReadonlyArray<ReportedStop> = ["max_tokens", "max_turn_requests", "refusal"];
+
+/** What the backend is told of a turn whose prompt its agent never got ({@link TurnEndDetails.neverSent}); it matches the word (`NOT_SENT` in `backend/lunora/acp/lib/host-stop.ts`). */
+export const NOT_SENT = "not_sent";
 
 /** The stop reason the backend is told beside {@link endReasonOf}, or undefined for an end that needs no reason. */
 export const reportedStopOf = (reason: StopReason | "failed"): ReportedStop | undefined => REPORTED_STOPS.find((stop) => stop === reason);

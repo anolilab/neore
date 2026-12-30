@@ -10,7 +10,7 @@ import type { AgentChanges } from "./agent-changes/agent-patches";
  * - `hostChanges` is what a turn on the person's own computer changed: never saved to the offline copy, and absent for anyone but its person.
  * - `hostQuestions` is what a coding agent asked during that reply: shown read-only, never saved to the offline copy.
  * - `hostSteers` is where the person added words to that reply's turn: drawn as dividers in its text, never saved to the offline copy.
- * - `stopNote` says why a coding agent's words are not the whole answer: ours, so shown apart from them, and not saved either.
+ * - `note` is a line of ours under the message, not saved either: why a coding agent's words are not the whole answer, or which API key sent a prompt.
  * - `isFromDeletedUser` marks what somebody wrote whose account is gone since. Never saved, as the rows beside it.
  * - `isClear` marks a `/clear` divider: what was said before it is no longer in the chat's context. Never saved either.
  */
@@ -21,7 +21,7 @@ export type ShownRow = MessageRow & {
     hostSteers?: SavedHostSteer[];
     isClear?: true;
     isFromDeletedUser?: true;
-    stopNote?: string;
+    note?: string;
 };
 
 /**

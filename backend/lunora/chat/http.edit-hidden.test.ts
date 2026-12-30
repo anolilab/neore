@@ -58,7 +58,7 @@ vi.mock("./lib/enabled-model", () => {
 });
 
 const { editMessageHttpAction } = await import("./http");
-const { guestTextPart } = await import("./lib/attached-text");
+const { guestTextPart, sentAgainTextPart } = await import("./lib/attached-text");
 
 /** The claims an attached file takes on both shards. */
 const ATTACH_CLAIM = /(?:File|Thread)Attach$/u;
@@ -191,6 +191,17 @@ describe("editMessageHttpAction while a pull request watch is waking the chat", 
 
         expect(allowed.status).toBe(200);
         expect(state.saved).toHaveLength(1);
+    });
+});
+
+describe("editMessageHttpAction of a prompt an API key wrote", () => {
+    it("keeps the key's name on the edit, and that nobody typed it", async () => {
+        state.row = { content: [sentAgainTextPart("fix the build", "CI", {})], role: "user" };
+
+        const response = await edit("fix the tests");
+
+        expect(response.status).toBe(200);
+        expect(state.saved[0]?.message.content).toStrictEqual([sentAgainTextPart("fix the tests", "CI", {})]);
     });
 });
 

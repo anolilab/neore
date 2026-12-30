@@ -7,10 +7,12 @@ import { CHARACTERS_PER_TOKEN, estimateTokensFromCharacters } from "@neore/ai/mo
 import type { ModelMessage } from "ai";
 
 import { readHostSteers, splitAtSteers } from "../acp/lib/host-steers";
+import { isUnreceivedKeyPrompt } from "../acp/lib/unreceived-prompt";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { agentKeyOf, agentSwitchOf } from "./agent-switch-logic";
 import type { AgentSwitchPart } from "./agent-switch-validators";
+import { apiKeyNameOf } from "../chat/lib/attached-text";
 import { FILE_TOKEN_ESTIMATE_CHARS, IMAGE_TOKEN_ESTIMATE_CHARS } from "../chat/lib/auto-continue";
 import { type ByteMeter, walkPath } from "./branch-rows";
 import { isContextResetRow } from "./context-reset-shape";
@@ -106,6 +108,11 @@ const joinSameRole = (turns: HandoffTurn[]): HandoffTurn[] => {
 export interface HandoffSource {
     /** Who wrote the rows the turns came from: a computer is never handed text someone else wrote. */
     authorIds: string[];
+    /**
+     * The turns, or a handoff among them, hold what an API key wrote (`apiKeyNameOf`), so the session that takes them over is marked as one a key wrote to
+     * (`acpSessions.keyPrompted`).
+     */
+    keyPrompted: boolean;
     /** Rows older than the ones read exist, so the summary does not cover the whole thread. */
     omittedEarlier: boolean;
     /** The handoff of the divider a thread that took over from another begins with, when the walk read up to it: the conversation of before, in no turn of its own. */
@@ -122,7 +129,8 @@ export interface HandoffSource {
  * files), so the walk also stops after `maxPages` pages of rows ({@link MAX_SEARCH_PAGES} unless a caller sets fewer) and says it left earlier ones out.
  * Rows weigh up to 2 MB, so a page count does not bound the bytes: a `meter` does. Its pages end when the stored bytes read pass its limit,
  * the next page starts at the row that ended the last (none skipped), and once it is spent the walk stops and says it left earlier rows out.
- * `successOnly` leaves out the text of a row that did not finish; the row still counts as a message seen.
+ * `successOnly` leaves out the text of a row that did not finish; the row still counts as a message seen. What an API key sent and no agent ever took is no
+ * part of the conversation (`isUnreceivedKeyPrompt`).
  */
 export const collectHandoffSource = async (
     context: Reader,
@@ -139,6 +147,7 @@ export const collectHandoffSource = async (
     // The newest context reset (`/clear`) on the path ends what is handed over, whatever `stopAtId` says: nothing the
     // person cleared reaches another agent or a computer. Stopping there is not leaving turns out.
     let reachedReset = false;
+    let keyPrompted = false;
     let opening: string | undefined;
     let pages = 0;
     let sawMessage = false;
@@ -170,6 +179,14 @@ export const collectHandoffSource = async (
                 opening = divider.handoff;
             }
 
+            keyPrompted ||= divider?.keyPrompted === true;
+
+            if (isUnreceivedKeyPrompt(row)) {
+                continue;
+            }
+
+            keyPrompted ||= apiKeyNameOf(row.message as Parameters<typeof apiKeyNameOf>[0]) !== undefined;
+
             const role = (row.message as { role?: string } | undefined)?.role;
 
             sawMessage ||= role === "user" || role === "assistant";
@@ -199,6 +216,7 @@ export const collectHandoffSource = async (
     // The walk stops AT `stopAtId`, leaving it as `cursor`: not a row that was left unread.
     return {
         authorIds: [...authorIds],
+        keyPrompted,
         omittedEarlier: !reachedReset && (cutShort || (cursor !== null && cursor._id !== options.stopAtId)),
         ...(opening && { opening }),
         sawMessage,

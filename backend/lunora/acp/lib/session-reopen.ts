@@ -13,6 +13,7 @@ import { reopenDeviceOf, reopenDeviceUsable } from "./sessions";
 import { awaitsSavedSession, markReattachFailed } from "./reattach";
 import { taintOfHandedOver } from "./session-taint";
 import { resumeStoppedSession, START_REFUSALS } from "./session-resume";
+import type { KeyOrigin } from "./key-origin";
 import { offerOf, webSessionId } from "./start";
 import { modelProblemOf } from "./start-model";
 import { openHostSessionOrNone } from "./start-session";
@@ -55,10 +56,10 @@ type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" 
  */
 export const reopenEndedSession = async (
     ctx: MutationCtx,
-    args: { requestId: string; session: Doc<"acpSessions">; thread: Doc<"threads"> },
+    args: { key: KeyOrigin | undefined; requestId: string; session: Doc<"acpSessions">; thread: Doc<"threads"> },
     now: number,
 ): Promise<{ outcome: Refusal } | { awaitingLoad?: boolean; session: Doc<"acpSessions"> | null }> => {
-    const { requestId, session, thread } = args;
+    const { key, requestId, session, thread } = args;
     const { userId } = session;
 
     // From the primary, as a start reads them: the pairing and the scope decide the start, and a replica can show them as they were.
@@ -109,7 +110,7 @@ export const reopenEndedSession = async (
     const leaf = await leafRowOf(ctx, thread);
 
     if (leaf && session.stoppedBy !== undefined && session.awaitingForkResult !== true) {
-        return await resumeStoppedSession(ctx, { device, leaf, offer, session, stoppedBy: session.stoppedBy, thread }, now);
+        return await resumeStoppedSession(ctx, { device, key, leaf, offer, session, stoppedBy: session.stoppedBy, thread }, now);
     }
 
     // Read only, and before the start is signed: the new session is warned about what the copied history carries as the old one now is, and the
@@ -124,6 +125,8 @@ export const reopenEndedSession = async (
             {
                 device,
                 hostSessionId,
+                key,
+                keyPrompted: plan?.keyPrompted === true,
                 ...(keepsSaved && { nativeSessionId: session.nativeSessionId, resumed: session.resumed === true }),
                 offer,
                 // A start that was to load the agent's saved session and never did hands the conversation over instead. Any session that opened has an id of

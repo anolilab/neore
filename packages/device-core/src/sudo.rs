@@ -208,14 +208,6 @@ impl Drop for Socket {
     }
 }
 
-fn random_name() -> io::Result<String> {
-    let mut bytes = [0u8; 16];
-
-    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
 /// A folder only this user can enter. One that is there already is taken only as such.
 fn private_folder(path: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
@@ -231,7 +223,7 @@ fn quoted(text: &str) -> String {
 }
 
 fn write_script(path: &Path, text: &str) -> io::Result<()> {
-    let temporary = path.with_extension(random_name()?);
+    let temporary = path.with_extension(crate::random::hex::<16>()?);
 
     fs::write(
         &temporary,
@@ -351,7 +343,7 @@ impl Broker {
             }
         }
 
-        let name = random_name()?;
+        let name = crate::random::hex::<16>()?;
         let mut socket = Socket {
             folder: None,
             path: own.join(format!("{}.sock", &name[..12])),
@@ -402,7 +394,7 @@ impl Broker {
     /// Starts a session for an agent about to run, and points its environment at it. Its commands are answered once
     /// [`Self::agent_started`] said which process it is.
     pub fn open_session(&self, env: &mut BTreeMap<String, String>, agent: &str) -> io::Result<()> {
-        let id = random_name()?;
+        let id = crate::random::hex::<16>()?;
         let scripts = self.write_scripts(&id)?;
         let scripts = scripts.to_string_lossy();
 

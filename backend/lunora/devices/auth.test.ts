@@ -480,6 +480,7 @@ describe("a sign-in call", () => {
                     {
                         deviceId: deviceId as never,
                         input: { sessionId: "s1", text: "hi", turnId: "t1" },
+                        key: undefined,
                         kind: "acp_send",
                         threadId: thread as never,
                         userId: ownerId,
@@ -497,7 +498,7 @@ describe("a sign-in call", () => {
             async (ctx: any) =>
                 await createAcpCall(
                     ctx,
-                    { deviceId: deviceId as never, input: { sessionId: "s1", text: "hi", turnId: "t1" }, kind: "acp_send", userId: ownerId },
+                    { deviceId: deviceId as never, input: { sessionId: "s1", text: "hi", turnId: "t1" }, key: undefined, kind: "acp_send", userId: ownerId },
                     Date.now(),
                 ),
         );

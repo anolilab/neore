@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { cutText } from "@neore/ai/utils/cut-text";
 
+import type { KeyPrompt, KeyRefusal } from "./key-prompts";
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -26,6 +27,18 @@ export class Turn implements TurnState {
     public readonly added: string[] = [];
 
     public truncated = false;
+
+    /** An API key of the person's sent the prompt: nobody typed it. */
+    public key: KeyPrompt | undefined;
+
+    /** Why a key's prompt was never handed to the agent, or why the agent was stopped while it worked on it. */
+    public keyRefusal: KeyRefusal | undefined;
+
+    /** The agent works on what an API key sent, so it has to stay in a mode in which it asks: a key's turn, or one of the agent's own right after. */
+    public mustAsk = false;
+
+    /** The prompt went to the agent ({@link leave}). */
+    public hasLeft = false;
 
     /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
     public isHandedOver = false;
@@ -96,6 +109,7 @@ export class Turn implements TurnState {
         return {
             ...(this.added.length > 0 && { added: this.added.map((words) => this.scrub(words)) }),
             id: this.id,
+            ...(this.key !== undefined && { keyName: this.key.name }),
             ...(this.own && { own: true }),
             stopReason: this.stopReason,
             ...(this.resetAt !== undefined && { resetAt: this.resetAt }),
@@ -111,6 +125,21 @@ export class Turn implements TurnState {
     /** Records when the agent said its account can run again; {@link end} is what ends the turn. */
     public reachLimit(resetAt: number | undefined): void {
         this.resetAt = resetAt;
+    }
+
+    /** Records why a key's prompt never went to the agent, or why its turn is stopped; {@link end} is what ends the turn. */
+    public refuseKey(refusal: KeyRefusal): void {
+        this.keyRefusal = refusal;
+    }
+
+    /** From here on the agent works on what an API key sent ({@link mustAsk}). */
+    public holdToAsking(): void {
+        this.mustAsk = true;
+    }
+
+    /** The prompt goes to the agent now: whatever ends the turn from here on, the agent may have it. */
+    public leave(): void {
+        this.hasLeft = true;
     }
 
     public handOver(): void {

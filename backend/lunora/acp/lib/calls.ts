@@ -34,19 +34,30 @@ import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
 import { onHandoffEnded } from "./handoff-end";
 import { onMoveEnded, settleFailedMove } from "./move-end";
+import { KEY_REFUSALS, type KeyRefusal, keyRefusalOf, noteKeyRefusal } from "./key-origin";
 import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
 import { onRetireEnded } from "./retire";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
 import { modelProblemOf } from "./start-model";
+import { withdrawSend } from "./withdraw";
 import { dropUnstoppedWork } from "./work-checkpoint";
 import { markWorktreeFailed } from "./worktree";
 
 type Call = Doc<"deviceCalls">;
 
 /** `output` is the computer's signed answer of an `acp_restore` only (judged, and dropped unless it is a closed document, by `onRestoreEnded`): no other call passes one. */
-export type AcpCallEnd = { error?: string; output?: string; status: "completed" | "denied" | "expired" | "failed" };
+export type AcpCallEnd = {
+    error?: string;
+    output?: string;
+    /** The computer signed this end itself: what it says it refused did not happen. Any other end is this side's own conclusion. */
+    signed?: true;
+    status: "completed" | "denied" | "expired" | "failed";
+};
+
+/** Whether what a call asked for is known not to have been done: its computer signed that, or nobody ever claimed it. A claim that lapsed may have been acted on. */
+const isKnownUndone = (call: Call, end: AcpCallEnd): boolean => end.status !== "completed" && (end.signed === true || call.claimedAt === undefined);
 
 export const HOST_DID_NOT_ANSWER = "host did not answer";
 
@@ -65,13 +76,19 @@ export const CONTEXT_OFF_REASON = "context_off";
 
 export const REFUSAL_PREFIX = /^(The device refused the request|refused): ?/u;
 
-/** The words a thread shows for a command that was not carried out. */
-const reasonOf = (end: AcpCallEnd): string => {
-    if (end.status === "expired") {
+/** Why the computer did not carry a command out, in its own words. */
+const refusedFor = (end: AcpCallEnd): string => (end.error ?? "").replace(REFUSAL_PREFIX, "").trim();
+
+/** The words a thread shows for a command that was not carried out. `keyRefusal`: the reason is one of an API key's (`key-origin.ts`). */
+const reasonOf = (end: AcpCallEnd, reason: string, keyRefusal: KeyRefusal | undefined): string => {
+    // One that was claimed before and is refused only on a second look is no refusal of the first: nobody can say what came of that.
+    if (end.status === "expired" || (keyRefusal === undefined && keyRefusalOf(reason) !== undefined)) {
         return "The host did not answer.";
     }
 
-    const reason = (end.error ?? "").replace(REFUSAL_PREFIX, "").trim();
+    if (keyRefusal !== undefined) {
+        return KEY_REFUSALS[keyRefusal].text;
+    }
 
     return reason === "" ? "The host did not carry out the message." : `The host did not carry out the message: ${reason.slice(0, 300)}.`;
 };
@@ -83,7 +100,14 @@ export const SESSION_NEVER_OPENED = "The agent did not start, so the message was
  * while the session is `starting`): its stream fails with the reason instead of waiting for the reaper. One that
  * opened meanwhile is left alone.
  */
-export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices">, hostSessionId: string, now: number): Promise<void> => {
+export const endStartingSession = async (
+    ctx: MutationCtx,
+    deviceId: Id<"devices">,
+    hostSessionId: string,
+    now: number,
+    /** `neverOpened`: it is known that no agent opened or will. `keyRefusal`: why a start an API key asked for was refused, when that is what ends it. */
+    { keyRefusal, neverOpened = false }: { keyRefusal?: KeyRefusal; neverOpened?: boolean } = {},
+): Promise<void> => {
     const session = await ctx.db.acpSessions.findFirst({ where: { deviceId, hostSessionId } });
 
     if (session?.status !== "starting") {
@@ -115,7 +139,23 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
     });
 
     if (held) {
-        await finishHostTurn(ctx, held, { error: SESSION_NEVER_OPENED, reason: "failed" }, now);
+        // Not delivered to a session that is over here: an agent that opens later all the same would run it unseen.
+        const withdrawn = held.hostState === "accepted" && (await withdrawSend(ctx, held, now));
+
+        if (keyRefusal !== undefined) {
+            await noteKeyRefusal(ctx, held, keyRefusal);
+        }
+
+        await finishHostTurn(
+            ctx,
+            held,
+            {
+                error: keyRefusal === undefined ? SESSION_NEVER_OPENED : KEY_REFUSALS[keyRefusal].text,
+                neverSent: neverOpened || withdrawn,
+                reason: "failed",
+            },
+            now,
+        );
     }
 };
 
@@ -261,8 +301,8 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         // The computer's own owner switched guidance off since its last manifest: it refused the block, and with it the whole send. The row
         // says so now, so the next send carries none (whether or not the turn is still there to end). Matched exactly, and only for a send
         // that carried guidance: any other refusal keeps its own wording.
-        const refusedGuidance =
-            end.status !== "completed" && (end.error ?? "").replace(REFUSAL_PREFIX, "").trim() === CONTEXT_OFF_REASON && carriesContext(call);
+        const reason = refusedFor(end);
+        const refusedGuidance = end.status !== "completed" && reason === CONTEXT_OFF_REASON && carriesContext(call);
 
         if (refusedGuidance) {
             await clearContextPush(ctx, call.deviceId, call.manifestIssuedAt);
@@ -281,9 +321,21 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         } else if (stream.hostState === "accepted") {
             // The person is told to send again: their text is the saved message. A claim that was refused for the same reason
             // (`refuseClaim`) already carries the notice, which is shown as it is.
+            const neverSent = isKnownUndone(call, end);
+            const keyRefusal = neverSent ? keyRefusalOf(reason) : undefined;
+
+            if (keyRefusal !== undefined) {
+                await noteKeyRefusal(ctx, stream, keyRefusal);
+            }
+
             const refusedAtClaim = end.error === CONTEXT_OFF_NOTICE || end.error === CONTEXT_SCOPE_NOTICE ? end.error : undefined;
 
-            await finishHostTurn(ctx, stream, { error: (refusedGuidance ? CONTEXT_OFF_NOTICE : refusedAtClaim) ?? reasonOf(end), reason: "failed" }, now);
+            await finishHostTurn(
+                ctx,
+                stream,
+                { error: (refusedGuidance ? CONTEXT_OFF_NOTICE : refusedAtClaim) ?? reasonOf(end, reason, keyRefusal), neverSent, reason: "failed" },
+                now,
+            );
         }
 
         return;
@@ -311,6 +363,11 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
             await markWorktreeFailed(ctx, refused, (end.error ?? "").replace(REFUSAL_PREFIX, ""));
         }
 
-        await endStartingSession(ctx, call.deviceId, input.sessionId, now);
+        const neverOpened = isKnownUndone(call, end);
+
+        await endStartingSession(ctx, call.deviceId, input.sessionId, now, {
+            keyRefusal: neverOpened ? keyRefusalOf(refusedFor(end)) : undefined,
+            neverOpened,
+        });
     }
 };
