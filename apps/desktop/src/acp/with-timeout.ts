@@ -3,8 +3,7 @@
  * for it: the caller has already been answered.
  */
 const deliverLate = <Value>(promise: Promise<Value>, isExpired: () => boolean, onLate: (value: Value) => void): void => {
-    // Fire and forget: nothing awaits the late answer, and the caller has already been answered.
-    /* eslint-disable unicorn/prefer-await */
+    /* eslint-disable unicorn/prefer-await -- fire and forget: nothing awaits the late answer, and the caller has already been answered */
     promise
         .then((value) => isExpired() ? onLate(value) : undefined)
         .catch(() => {});
