@@ -558,12 +558,7 @@
         "backend/lunora/acp/ingest.test.ts": 1
     },
     "pixel-text-size": {
-        "apps/web/src/features/chat/thread/composer-mcp-selector.tsx": 5,
-        "apps/web/src/features/settings/components/chat/model-filter-settings.tsx": 4,
-        "apps/web/src/features/settings/components/chat/models-settings.tsx": 7
-    },
-    "raw-palette-class": {
-        "apps/web/src/features/settings/components/chat/models-settings.tsx": 12
+        "apps/web/src/features/chat/thread/composer-mcp-selector.tsx": 5
     },
     "real-delay-in-test": {
         "apps/desktop/src/acp/changes.test.ts": 1,

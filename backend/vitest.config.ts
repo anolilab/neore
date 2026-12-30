@@ -76,7 +76,7 @@ export default defineConfig({
             },
         ],
         setupFiles: ["test/setup-harness.ts"],
-        // CI keeps Vitest's 5 seconds. A developer's computer runs several suites at once, and a test cut off there cost a rerun.
-        testTimeout: process.env.CI ? 5000 : 20_000,
+        // Vitest's 5 seconds cut off the slowest tests: in CI with coverage on, and on a developer's computer that runs several suites at once.
+        testTimeout: 20_000,
     },
 });

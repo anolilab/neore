@@ -24,41 +24,13 @@ const handed = vi.hoisted(() => {
     };
 });
 
-vi.mock("@lingui/react/macro", () => {
-    return {
-        useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
-        },
-    };
-});
+const kit = await vi.hoisted(async () => await import("./composer-tiptap-editor-test-kit"));
 
-vi.mock("@/features/auth/hooks/use-user-settings", () => {
-    return {
-        useUserSettings: () => {
-            return { data: null };
-        },
-    };
-});
-
-vi.mock("@/features/chat/core/hooks/use-favorite-models", () => {
-    return {
-        default: () => {
-            return { favoriteModelIds: [] };
-        },
-    };
-});
-
-vi.mock("@/hooks/use-feature-flagged-models", () => {
-    return { default: () => [] };
-});
-
-vi.mock("@lingui/core/macro", () => {
-    return {
-        msg: (strings: TemplateStringsArray) => {
-            return { id: strings.join("") };
-        },
-    };
-});
+vi.mock("@lingui/react/macro", () => kit.lingui);
+vi.mock("@/features/auth/hooks/use-user-settings", () => kit.noUserSettings);
+vi.mock("@/features/chat/core/hooks/use-favorite-models", () => kit.noFavoriteModels);
+vi.mock("@/hooks/use-feature-flagged-models", () => kit.noFlaggedModels);
+vi.mock("@lingui/core/macro", () => kit.linguiCore);
 
 // The signed-out composer's chrome around the input row; the input row and editor stay real.
 vi.mock("@/features/chat/thread/composer", () => {
@@ -112,9 +84,7 @@ vi.mock("./file-mention-popup", () => {
 });
 
 // Its reads are covered in `file-mention-popup.prefetch.render.test.tsx`; here it would need a query client and auth.
-vi.mock("./use-mention-prefetch", () => {
-    return { default: () => false };
-});
+vi.mock("./use-mention-prefetch", () => kit.noMentionPrefetch);
 
 vi.mock("./variable-autocomplete-popup", () => {
     return {
