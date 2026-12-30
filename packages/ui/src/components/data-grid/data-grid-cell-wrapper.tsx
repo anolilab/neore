@@ -168,12 +168,12 @@ const DataGridCellWrapper = <TData extends RowData>({
                     "**:data-[slot=grid-cell-content]:line-clamp-2": !isEditing && rowHeight === "medium",
                     "**:data-[slot=grid-cell-content]:line-clamp-3": !isEditing && rowHeight === "tall",
                     "**:data-[slot=grid-cell-content]:line-clamp-4": !isEditing && rowHeight === "extra-tall",
-                    "bg-muted ring-foreground ring-2 ring-inset": isActiveSearchMatch,
                     "bg-primary/10": isSelected && !isEditing,
-                    "bg-muted": isSearchMatch && !isActiveSearchMatch,
                     "cursor-default": !isEditing,
                     "ring-ring ring-1 ring-inset": isFocused,
                 },
+                // After the object, so a match shows on a selected cell too.
+                isSearchMatch && (isActiveSearchMatch ? "bg-foreground/20" : "bg-muted"),
                 className,
             )}
             onClick={onClick}

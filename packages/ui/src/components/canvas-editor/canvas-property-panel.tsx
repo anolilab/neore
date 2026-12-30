@@ -5,8 +5,8 @@
 
 "use client";
 
-import cn from "@ui/utils/cn";
 import { useLingui } from "@lingui/react/macro";
+import cn from "@ui/utils/cn";
 import type { Canvas, FabricObject } from "fabric";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useState } from "react";

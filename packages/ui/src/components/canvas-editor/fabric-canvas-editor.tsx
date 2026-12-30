@@ -23,7 +23,6 @@
 
 "use client";
 
-import cn from "@ui/utils/cn";
 import { useLingui } from "@lingui/react/macro";
 import {
     ArrowLeftIcon,
@@ -40,6 +39,7 @@ import {
     TextTIcon,
     TrashIcon,
 } from "@phosphor-icons/react";
+import cn from "@ui/utils/cn";
 import type { Canvas, CanvasEvents, FabricObject, TOptions } from "fabric";
 import { ActiveSelection, Circle, IText, Line, PencilBrush, Rect } from "fabric";
 import type { FC, ReactNode } from "react";

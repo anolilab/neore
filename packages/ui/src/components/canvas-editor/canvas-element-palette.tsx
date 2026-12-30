@@ -5,11 +5,11 @@
 
 "use client";
 
-import cn from "@ui/utils/cn";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { CircleIcon, DiamondIcon, ImageIcon, MinusIcon, SquareIcon, StarIcon, TextTIcon, TriangleIcon } from "@phosphor-icons/react";
+import cn from "@ui/utils/cn";
 import type { Canvas } from "fabric";
 import type { ChangeEvent, FC } from "react";
 import { memo, useCallback, useRef, useState } from "react";
