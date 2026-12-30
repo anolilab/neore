@@ -30,7 +30,9 @@ export class Lane {
             return;
         }
 
-        this.timer = setTimeout(async () => await this.run(), Math.ceil(wait));
+        this.timer = setTimeout(() => {
+            void this.run();
+        }, Math.ceil(wait));
         this.timer.unref();
     }
 
