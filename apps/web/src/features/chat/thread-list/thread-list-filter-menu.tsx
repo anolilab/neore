@@ -45,7 +45,7 @@ interface ThreadListFilterMenuProperties {
     side?: "bottom" | "top";
 }
 
-/** The dock's filter menu: the category, computer and tag filters, and the list-wide actions. What to search in is the top bar's switch. */
+/** The dock's filter menu: the category, computer and tag filters, and the list-wide actions. */
 const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassName, buttonReference, onNewGroupChat, side = "top" }) => {
     const { i18n, t } = useLingui();
     const tags = useThreadTags() ?? [];

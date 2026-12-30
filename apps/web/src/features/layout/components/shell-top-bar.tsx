@@ -10,7 +10,6 @@ import { useMediaMatch } from "rooks";
 import { useShallow } from "zustand/react/shallow";
 
 import Neore from "@/assets/logo/neore.svg?react";
-import { focusFirstResult } from "@/features/chat/search/result-focus";
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import useRecentSearches from "@/features/chat/thread-list/hooks/use-recent-searches";
 import useShortcutHint from "@/features/chat/thread-list/hooks/use-shortcut-hint";
@@ -47,11 +46,27 @@ const DesktopShellTopBar: FC = () => {
     const recent = useRecentSearches();
     // The server render and the hydrating render are the web's; the shell's follows right after.
     const isNative = useIsHydrated() && isNativeShell();
-    const { searchQuery, setSearchOpen, setSearchQuery } = useThreadListUIStore(
+    const { reopenResults, searchQuery, setEnteringResults, setSearchQuery, setSharedQuery, sharedQuery } = useThreadListUIStore(
         useShallow((state) => {
-            return { searchQuery: state.searchQuery, setSearchOpen: state.setSearchOpen, setSearchQuery: state.setSearchQuery };
+            return {
+                reopenResults: state.reopenResults,
+                searchQuery: state.searchQuery,
+                setEnteringResults: state.setEnteringResults,
+                setSearchQuery: state.setSearchQuery,
+                setSharedQuery: state.setSharedQuery,
+                sharedQuery: state.sharedQuery,
+            };
         }),
     );
+
+    const filterShared = (query: string): void => {
+        setSharedQuery(query);
+
+        // The Shared list is searched in place: folded away, it opens to show what is left of it.
+        if (query !== "" && !isOpen) {
+            setState({ isOpen: true });
+        }
+    };
 
     return (
         // `max-md:hidden` keeps a phone's first paint free of the bar until the query above has settled.
@@ -86,22 +101,11 @@ const DesktopShellTopBar: FC = () => {
                     <SearchBar
                         hint={hint}
                         isShared={isShared}
-                        onEnterResults={isShared ? undefined : () => focusFirstResult(document)}
-                        onReopen={() => {
-                            if (searchQuery.trim() !== "") {
-                                setSearchOpen(true);
-                            }
-                        }}
-                        onSearchQueryChange={(query) => {
-                            setSearchQuery(query);
-
-                            // The Shared list is searched in place: folded away, it opens to show what is left of it.
-                            if (isShared && query !== "" && !isOpen) {
-                                setState({ isOpen: true });
-                            }
-                        }}
+                        onEnterResults={isShared ? undefined : () => setEnteringResults(true)}
+                        onReopen={isShared ? undefined : reopenResults}
+                        onSearchQueryChange={isShared ? filterShared : setSearchQuery}
                         recent={recent}
-                        searchQuery={searchQuery}
+                        searchQuery={isShared ? sharedQuery : searchQuery}
                     />
                 </div>
             </div>

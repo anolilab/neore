@@ -112,15 +112,18 @@ describe("useChatSearch", () => {
         expect(result.current.messages.isPending).toBe(true);
 
         await answer("messages", "launch", [chat("b", found("the launch"))]);
-        expect(result.current).toMatchObject({ isLoading: false, shownQuery: "launch" });
+        expect(result.current).toMatchObject({ isLoading: false, messages: { query: "launch" } });
 
         rerender({ query: "launch day" });
         await wait(SEARCH_DEBOUNCE_MS);
-        expect(result.current).toMatchObject({ isLoading: true, shownQuery: "launch" });
+        expect(result.current).toMatchObject({ chats: { query: "launch" }, isLoading: true, messages: { query: "launch" } });
         expect(result.current.messages.chats[0]?.messages[0]?.text).toBe("the launch");
 
+        await answer("titles", "launch day", []);
+        expect(result.current).toMatchObject({ chats: { chats: [], query: "launch day" }, messages: { query: "launch" } });
+
         await answer("messages", "launch day", [chat("c", found("launch day"))]);
-        expect(result.current.shownQuery).toBe("launch day");
+        expect(result.current.messages.query).toBe("launch day");
         expect(result.current.messages.chats.map(({ _id }) => _id)).toStrictEqual(["c"]);
     });
 

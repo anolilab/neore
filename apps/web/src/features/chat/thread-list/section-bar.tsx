@@ -37,6 +37,8 @@ const SectionBar: FC = () => {
     const ownCounts = useThreadListUIStore(selectSectionCounts);
     const setSectionFilter = useThreadListUIStore((state) => state.setSectionFilter);
     const exitSelectionMode = useThreadListUIStore((state) => state.exitSelectionMode);
+    const closeResults = useThreadListUIStore((state) => state.closeResults);
+    const setSharedQuery = useThreadListUIStore((state) => state.setSharedQuery);
     const { count: sharedCount, isOffered: hasShared, isShared, setShared } = useSharedView();
 
     // The saved choice is read after mount, so the server render and the first client render agree.
@@ -69,6 +71,8 @@ const SectionBar: FC = () => {
         if (key === "shared") {
             // A selection made in one list would stay selected, unseen, in the other, and bulk delete acts on all of it.
             exitSelectionMode();
+            // The field narrows the shared rows now, so what it found before no longer lies over the chat.
+            closeResults();
             setShared(true);
 
             return;
@@ -77,6 +81,7 @@ const SectionBar: FC = () => {
         if (isShared) {
             exitSelectionMode();
             setShared(false);
+            setSharedQuery("");
 
             // Coming back from the other list there is nothing on screen to add a section to.
             // Opened even if it is the section shown before Shared: the person asks to see it again.

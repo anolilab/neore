@@ -16,7 +16,6 @@ const viewport = vi.hoisted(() => {
     return { isMobile: false };
 });
 
-// The phone sheet's Threads | Messages switch asks which list is open.
 const searchScreen = vi.hoisted(() => {
     return { isOpen: false };
 });

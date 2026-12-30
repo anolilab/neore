@@ -1,14 +1,11 @@
-import { phrasesOf } from "@neore/backend/chat/search-phrases";
-
-/** What stands between two words of a search, the quotation marks of a phrase among it. */
-const BETWEEN_WORDS = /[\s"“”„]+/u;
+import { phrasesOf, withoutPhrases } from "@neore/backend/chat/search-phrases";
 
 const SPECIAL = /[$()*+.?[\\\]^{|}]/g;
 
 /** What to mark for a search: its quoted phrases whole, and every other word. The longest first, so a word inside a phrase does not split it. */
 export const termsOf = (query: string): string[] => {
-    const phrases = phrasesOf(query).map(({ text }) => text.trim());
-    const words = query.split(BETWEEN_WORDS);
+    const phrases = phrasesOf(query).map(({ text }) => text);
+    const words = withoutPhrases(query).split(" ");
 
     return [...new Set([...phrases, ...words].filter(Boolean).map((term) => term.toLowerCase()))].toSorted((a, b) => b.length - a.length);
 };

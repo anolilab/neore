@@ -1,15 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import { useRouter } from "@tanstack/react-router";
-import type { ComponentProps, FC, ReactNode, RefObject } from "react";
+import type { FC, ReactNode, RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useMediaMatch } from "rooks";
 
-import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
-import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { focusThreadSearch } from "@/features/keyboard/lib/thread-search-target";
 
+import { claimKey } from "./result-focus";
 import SearchResultsLazy from "./search-results-lazy";
 import { useAskedQuery } from "./use-chat-search";
 
@@ -17,7 +16,6 @@ import { useAskedQuery } from "./use-chat-search";
 const FoundOverChat: FC<{ asked: string; chat: RefObject<HTMLElement | null>; onClose: () => void; query: string }> = ({ asked, chat, onClose, query }) => {
     const { t } = useLingui();
     const router = useRouter();
-    const { data: activeOrganization } = useAuthActiveOrganization();
 
     // The chat underneath cannot be reached meanwhile. Before the paint, and undone before the focus goes back into it (`SearchBar`, Escape).
     useLayoutEffect(() => {
@@ -46,24 +44,17 @@ const FoundOverChat: FC<{ asked: string; chat: RefObject<HTMLElement | null>; on
                         return;
                     }
 
-                    event.preventDefault();
+                    claimKey(event);
                     // Back in the field, where a second Escape clears the search.
                     focusThreadSearch();
                 }}
                 role="presentation"
             >
                 <h2 className="ph-no-capture mb-3 truncate px-3 text-base font-semibold">{t`Results for “${query.trim()}”`}</h2>
-                <SearchResultsLazy asked={asked} key={activeOrganization?.id ?? ""} onLeaveUp={focusThreadSearch} onOpened={onClose} query={query} />
+                <SearchResultsLazy asked={asked} onLeaveUp={focusThreadSearch} onOpened={onClose} query={query} />
             </div>
         </section>
     );
-};
-
-/** The Shared list filters itself, so there is nothing to lay over the chat. Asked only while somebody searches. */
-const FoundUnlessShared: FC<ComponentProps<typeof FoundOverChat>> = (props) => {
-    const { isShared } = useSharedView();
-
-    return isShared ? null : <FoundOverChat {...props} />;
 };
 
 /**
@@ -74,7 +65,7 @@ const SearchPanel: FC<{ children: ReactNode }> = ({ children }) => {
     const chatReference = useRef<HTMLDivElement>(null);
     const query = useThreadListUIStore((state) => state.searchQuery);
     const isSearchOpen = useThreadListUIStore((state) => state.isSearchOpen);
-    const setSearchOpen = useThreadListUIStore((state) => state.setSearchOpen);
+    const closeResults = useThreadListUIStore((state) => state.closeResults);
     const isMobile = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
     const asked = useAskedQuery(query);
 
@@ -83,7 +74,7 @@ const SearchPanel: FC<{ children: ReactNode }> = ({ children }) => {
             <div className="contents" ref={chatReference}>
                 {children}
             </div>
-            {isSearchOpen && !isMobile && <FoundUnlessShared asked={asked} chat={chatReference} onClose={() => setSearchOpen(false)} query={query} />}
+            {isSearchOpen && !isMobile && <FoundOverChat asked={asked} chat={chatReference} onClose={closeResults} query={query} />}
         </>
     );
 };

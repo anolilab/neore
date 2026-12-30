@@ -36,7 +36,10 @@ const readRaw = (userId: string): string | null => {
 
 const parsed: { raw: string | null; searches: ReadonlyArray<RecentSearch> } = { raw: null, searches: NO_SEARCHES };
 
-/** The account's searches, newest first. The same stored text gives the same array, as `useSyncExternalStore` needs. */
+/**
+ * The account's searches, newest first. The same stored text gives the same array, as `useSyncExternalStore` needs. Older ones were kept
+ * apart for titles and for messages: the same words are one search now, the newer of the two.
+ */
 export const readRecentSearches = (userId: string | undefined): ReadonlyArray<RecentSearch> => {
     const raw = userId === undefined ? null : readRaw(userId);
 
@@ -46,7 +49,11 @@ export const readRecentSearches = (userId: string | undefined): ReadonlyArray<Re
 
     if (raw !== parsed.raw) {
         parsed.raw = raw;
-        parsed.searches = parseRecentSearches(raw);
+        parsed.searches = NO_SEARCHES;
+
+        for (const { query } of parseRecentSearches(raw).toReversed()) {
+            parsed.searches = addRecentSearch(parsed.searches, { query, type: "threads" });
+        }
     }
 
     return parsed.searches;
@@ -71,6 +78,7 @@ export const startRecentSearches = (userId: string): (() => void) => {
 
     if (current.lastUserId !== undefined && current.lastUserId !== userId) {
         useThreadListUIStore.getState().setSearchQuery("");
+        useThreadListUIStore.getState().setSharedQuery("");
     }
 
     current.account = account;
@@ -97,23 +105,17 @@ export const subscribeToRecentSearches = (listener: () => void): (() => void) =>
 };
 
 /**
- * Keeps the search in the field. Called when the person submits it or opens a chat it found, never per keystroke; with an empty field
- * there is no search and nothing happens.
+ * Keeps a search. Called when the person submits it or opens a chat it found, never per keystroke; an empty text is no search and nothing
+ * happens.
  */
-export const recordCurrentSearch = (): void => {
+export const recordSearch = (query: string): void => {
     const { account } = current;
-    const { searchQuery } = useThreadListUIStore.getState();
 
-    if (!account || searchQuery.trim() === "" || clearMarksOf(account.userId) !== account.clearMarks) {
+    if (!account || query.trim() === "" || clearMarksOf(account.userId) !== account.clearMarks) {
         return;
     }
 
-    const search: RecentSearch = { query: searchQuery, type: "threads" };
-
-    // Kept before there was one search for both, as one of messages: the newer one takes its place.
-    const others = removeRecentSearch(readRecentSearches(account.userId), { ...search, type: "messages" });
-
-    write(account.userId, addRecentSearch(others, search));
+    write(account.userId, addRecentSearch(readRecentSearches(account.userId), { query, type: "threads" }));
 };
 
 /** Removes these searches from the account's list. What is no longer stored stays that way. */

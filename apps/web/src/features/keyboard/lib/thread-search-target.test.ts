@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { focusThreadListEntry, focusThreadSearch, hasThreadSearchTarget } from "./thread-search-target";
 
@@ -50,6 +50,23 @@ describe("thread search target", () => {
 
             expect(focusThreadListEntry()).toBe(true);
             expect(document.activeElement?.id).toBe("sheet-new");
+        });
+
+        it("opens the search where a button stands for the field, as in a phone's sheet", () => {
+            const opener = document.createElement("button");
+            const onClick = vi.fn();
+
+            opener.dataset.searchOpener = "";
+            opener.addEventListener("click", onClick);
+            document.querySelector("#sheet")?.appendChild(opener);
+
+            expect(hasThreadSearchTarget()).toBe(false);
+
+            drawn(opener);
+
+            expect(hasThreadSearchTarget()).toBe(true);
+            expect(focusThreadSearch()).toBe(true);
+            expect(onClick).toHaveBeenCalledTimes(1);
         });
 
         it("focuses the search field once it is drawn", () => {

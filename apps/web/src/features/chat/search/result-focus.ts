@@ -3,13 +3,18 @@ import type { KeyboardEvent } from "react";
 /** Every result of a search: the links the arrow keys walk. Apart from the results themselves, which load only once somebody searches. */
 const RESULT_SELECTOR = "[data-search-result]";
 
-/** Moves the focus to the first result. False when there is none. */
-export const focusFirstResult = (root: Document | HTMLElement | null): boolean => {
-    const first = root?.querySelector<HTMLElement>(RESULT_SELECTOR);
+/** Moves the focus to a result, the first one by default. */
+export const focusResult = (root: HTMLElement | null, index = 0): void => {
+    root?.querySelectorAll<HTMLElement>(RESULT_SELECTOR)[index]?.focus();
+};
 
-    first?.focus();
-
-    return Boolean(first);
+/**
+ * The key is this widget's alone. The app's own shortcuts listen on the document and take no notice of `preventDefault`: they would move the
+ * focus a second time.
+ */
+export const claimKey = (event: KeyboardEvent): void => {
+    event.preventDefault();
+    event.nativeEvent.stopImmediatePropagation();
 };
 
 /** The arrow keys walk the results; up from the first one goes back to the field. */
@@ -25,7 +30,7 @@ export const walkResults = (event: KeyboardEvent<HTMLElement>, onLeaveUp: () => 
         return;
     }
 
-    event.preventDefault();
+    claimKey(event);
 
     if (event.key === "ArrowUp" && at === 0) {
         onLeaveUp();

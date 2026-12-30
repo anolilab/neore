@@ -55,7 +55,6 @@ import useStableCallback from "./hooks/use-stable-callback";
 import useThreadGroups from "./hooks/use-thread-groups";
 import useThreadHandlers from "./hooks/use-thread-handlers";
 import useThreadListKeyboard from "./hooks/use-thread-list-keyboard";
-import { recordCurrentSearch } from "./lib/recent-searches";
 import { CLOUD_RUNNER } from "./lib/runner-filter";
 import { ancestorsOf, countSections, EMPTY_SECTION_COUNTS, filterGroupsBySection, groupsToOpenOnPick, sameSectionCounts } from "./lib/section-filter";
 import { renameFocusTarget } from "./rename-focus-target";
@@ -659,7 +658,7 @@ const HierarchicalThreadList: FC<
         // A saved default may name a model Cloudflare removed: the row compares it as the model that now runs it.
         return new Set([DEFAULT_CHAT_MODEL, ...Object.values(saved).flatMap((model) => (typeof model === "string" ? [resolveRetiredModelId(model)] : []))]);
     }, [aiPreferences, preferencesFailed]);
-    // The project list is one page. When it is cut, the projects of the rows on screen (search results included, collapsed
+    // The project list is one page. When it is cut, the projects of the rows on screen (collapsed
     // groups and closed branches not) that the page lacks are read by id, a few at most: each costs a request.
     const { hasMore: projectListCut } = useProjectList();
     // A string first: the shown groups are rebuilt on every thread switch, and a new array each time would re-render every row.
@@ -911,8 +910,6 @@ const HierarchicalThreadList: FC<
         flattenedThreads,
         navigate: useCallback(
             ({ threadId }: { threadId: string }) => {
-                recordCurrentSearch();
-
                 // Use startTransition to make thread switch non-blocking
                 startTransition(() => {
                     void navigate({

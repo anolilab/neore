@@ -18,9 +18,9 @@ interface SearchBarProperties {
     inputRef?: RefObject<HTMLInputElement | null>;
     /** The Shared view: the field narrows the shared rows by title and owner. */
     isShared?: boolean;
-    /** Enter, or the down arrow: moves the focus into what was found. */
+    /** Enter, or the down arrow: the focus is wanted in what was found. */
     onEnterResults?: () => void;
-    /** The field that still holds a search is chosen again: its results come back. */
+    /** The field is chosen again: the results of a search it still holds come back. */
     onReopen?: () => void;
     onSearchQueryChange: (query: string) => void;
     /** The past searches the empty field offers. */
@@ -37,8 +37,8 @@ interface SearchBarProperties {
 const NO_SEARCHES: ReadonlyArray<RecentSearch> = [];
 
 /**
- * The one search field of the chat shell: the top bar's on a computer, the sidebar sheet's on a phone. It writes the thread list's
- * `searchQuery`; the results show over the chat (`search/search-panel.tsx`). The input carries `data-search-input` for the Focus Search shortcut.
+ * The one search field of the chat shell: the top bar's on a computer, the search screen's on a phone. Its host holds the text; the
+ * results show over the chat (`search/search-panel.tsx`), and in the Shared view it narrows the shared rows. The input carries `data-search-input` for the Focus Search shortcut.
  *
  * While it is empty the field is a combobox over the past searches: arrows pick one, Enter runs it, Delete removes it, Escape
  * closes the list. The top bar's opens as it takes the focus; the sheet's waits for a tap or an arrow key, since the sheet can
@@ -170,8 +170,13 @@ const SearchBar: FC<SearchBarProperties> = ({
                 event.preventDefault();
                 runSearch(activeSearch);
             } else {
-                recent.onSubmit();
-                onEnterResults?.();
+                recent.onSubmit(searchQuery);
+
+                if (onEnterResults && searchQuery.trim() !== "") {
+                    // The focus moves during the key press, and Firefox gives the rest of it to the link that has the focus then.
+                    event.preventDefault();
+                    onEnterResults();
+                }
             }
         } else if (searchQuery === "") {
             if (searches.length > 0) {
@@ -230,8 +235,12 @@ const SearchBar: FC<SearchBarProperties> = ({
                         onReopen?.();
                     }
 
-                    // Not a place in the results: they are gone by the time Escape goes back.
-                    if (event.relatedTarget instanceof HTMLElement && !event.relatedTarget.closest("[data-focus-area='search-results']")) {
+                    // Not a place in the results or a button of the field's own: they are gone by the time Escape goes back.
+                    if (
+                        event.relatedTarget instanceof HTMLElement &&
+                        !event.relatedTarget.closest("[data-focus-area='search-results']") &&
+                        !rootReference.current?.contains(event.relatedTarget)
+                    ) {
                         cameFrom.current = event.relatedTarget;
                     }
                 }}

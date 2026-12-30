@@ -5,7 +5,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useCRPCClient } from "@/lib/lunora/crpc";
 
-import { forgetRecentSearches, readRecentSearches, recordCurrentSearch, startRecentSearches, subscribeToRecentSearches } from "../lib/recent-searches";
+import { forgetRecentSearches, readRecentSearches, recordSearch, startRecentSearches, subscribeToRecentSearches } from "../lib/recent-searches";
 import { useCacheUserId } from "./use-thread-list-cache";
 
 /** The past searches a search field offers while it is empty, and what the person can do with them. */
@@ -13,8 +13,8 @@ export interface RecentSearchesControl {
     /** Removes the offered ones. */
     onClear: () => void;
     onRemove: (search: RecentSearch) => void;
-    /** The person submitted what the field holds. */
-    onSubmit: () => void;
+    /** The person submitted this text. */
+    onSubmit: (query: string) => void;
     searches: ReadonlyArray<RecentSearch>;
 }
 
@@ -49,8 +49,6 @@ const useRecentSearches = (): RecentSearchesControl => {
     }, [client, userId]);
 
     return useMemo(() => {
-        // Older ones were kept apart for titles and messages: the same words are one search now.
-        const searches = stored.filter((search, index) => stored.findIndex(({ query }) => query === search.query) === index);
         const forget = (forgotten: ReadonlyArray<RecentSearch>): void => {
             if (userId !== undefined) {
                 forgetRecentSearches(userId, forgotten);
@@ -61,13 +59,11 @@ const useRecentSearches = (): RecentSearchesControl => {
             onClear: () => {
                 forget(stored);
             },
-            onRemove: ({ query }) => {
-                forget(stored.filter((search) => search.query === query));
+            onRemove: (search) => {
+                forget([search]);
             },
-            onSubmit: () => {
-                recordCurrentSearch();
-            },
-            searches,
+            onSubmit: recordSearch,
+            searches: stored,
         };
     }, [stored, userId]);
 };
