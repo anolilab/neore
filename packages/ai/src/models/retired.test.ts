@@ -37,9 +37,7 @@ describe("retired model ids", () => {
         ];
 
         for (const retired of wasFree) {
-            const replacement = RETIRED_MODEL_ALIASES[retired];
-
-            expect(replacement !== undefined && FREE_TIER_TEXT_MODELS.has(replacement), `${retired} -> ${String(replacement)}`).toBe(true);
+            expect(FREE_TIER_TEXT_MODELS.has(resolveRetiredModelId(retired)), retired).toBe(true);
         }
     });
 

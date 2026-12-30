@@ -271,7 +271,7 @@ export const getModelContextWindow = (modelId: string): number => {
         return 200_000;
     }
 
-    // Below the 128K fallback, which the older MiniMax models it runs the chats of were given.
+    // OpenRouter lists 65K, below the 128K fallback the MiniMax models it replaced had.
     if (canonicalId === "minimax/minimax-m2.5") {
         return 65_536;
     }
