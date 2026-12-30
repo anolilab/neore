@@ -365,3 +365,20 @@ fn a_line_that_cannot_be_right_and_a_file_that_is_no_session_are_unread() {
 
     assert_eq!((usage.rows[0].answers, usage.unread_lines), (1, 4));
 }
+
+#[test]
+fn a_session_whose_header_has_an_impossible_time_is_unread() {
+    let logs = Logs::new("pi-header");
+
+    logs.file(
+        "pi/--work--/a_s1.jsonl",
+        &[
+            session("s1", "1970-01-01T00:00:00.000Z", None),
+            answer("e1", 1),
+        ],
+    );
+
+    let usage = logs.read();
+
+    assert_eq!((usage.rows.len(), usage.unread_lines), (0, 2));
+}

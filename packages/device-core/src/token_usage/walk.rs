@@ -83,8 +83,12 @@ impl Folders {
         };
         let own_sessions = set("PI_CODING_AGENT_SESSION_DIR")
             .and_then(expanded)
-            // Not the home folder or one around it: that would be a search of everything the person has.
-            .filter(|path| home.as_ref().is_none_or(|home| !home.starts_with(path)));
+            // Not the home folder or one around it, however it is spelled: that would be a search of everything the person has.
+            .filter(|path| {
+                home.as_ref().is_none_or(|home| {
+                    !home.starts_with(path) && !real(home).starts_with(real(path))
+                })
+            });
 
         Folders {
             claude: claude.iter().map(|path| path.join("projects")).collect(),
@@ -114,6 +118,11 @@ impl Folders {
 
         self
     }
+}
+
+/// Where `path` leads, or itself while nothing is there.
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// A log file to read. No `Debug`: a path must not get into a log line.

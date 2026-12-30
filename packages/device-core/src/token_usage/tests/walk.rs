@@ -1,6 +1,7 @@
 //! Which files are read, and which are counted as unread.
 
 use std::ffi::OsString;
+use std::path::Path;
 
 use serde_json::json;
 
@@ -236,6 +237,39 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
     );
     assert_eq!(home.clone().only(&[Agent::Pi]).pi, home.pi);
     assert_eq!(folders(Platform::Other, &[]), Folders::default());
+}
+
+#[test]
+fn a_folder_of_sessions_that_only_looks_like_another_one_than_the_home_folder_is_not_read() {
+    let base = TestDir::new("usage-home").canonical();
+    let home = base.join("me");
+    let sessions_of = |folder: &Path| {
+        let set = [
+            ("HOME", home.clone()),
+            ("PI_CODING_AGENT_SESSION_DIR", folder.to_owned()),
+        ];
+
+        Folders::of(Platform::Other, move |name| {
+            set.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.clone().into_os_string())
+        })
+        .pi
+    };
+
+    std::fs::create_dir_all(home.join("sessions")).unwrap();
+
+    assert_eq!(sessions_of(&home.join("sessions").join("..")).len(), 1);
+    assert_eq!(sessions_of(&home.join("sessions")).len(), 2);
+
+    #[cfg(unix)]
+    {
+        let link = base.join("link");
+
+        std::os::unix::fs::symlink(&home, &link).unwrap();
+
+        assert_eq!(sessions_of(&link).len(), 1);
+    }
 }
 
 #[test]

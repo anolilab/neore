@@ -154,8 +154,8 @@ impl Session {
         let (model, usage, of_sub_agent) = match (line.kind.as_deref(), line.message) {
             (Some("session"), _) => {
                 if let (None, Some(own)) = (self.id, line.id) {
+                    self.made = time.ok_or(Broken)?;
                     self.id = Some(id(&[own.as_bytes()]));
-                    self.made = time.unwrap_or(i64::MIN);
                     self.parent = line.parent_session.as_deref().and_then(|path| {
                         let name = path.rsplit(['/', '\\']).next()?;
 
