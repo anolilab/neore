@@ -355,7 +355,7 @@ describe("one agent among others", () => {
 
         await expect(report(device, today(usage({ agent: "pi" })), PI)).resolves.toStrictEqual(STORED);
         await expect(report(device, today(usage({ agent: "opencode" })), openCode)).resolves.toStrictEqual(STORED);
-        expect(agentsOf(await stored())).toStrictEqual(["opencode", "pi"]);
+        expect(agentsOf(await stored())).toStrictEqual(["pi", "opencode"]);
 
         await expect(clear(device, openCode)).resolves.toStrictEqual(CLEARED);
         expect(agentsOf(await stored())).toStrictEqual(["pi"]);

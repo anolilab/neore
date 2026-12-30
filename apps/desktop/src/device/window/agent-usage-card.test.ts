@@ -25,7 +25,7 @@ it("says of each agent when it was sent, what went wrong and how much could not 
 
 it("says that nothing new was sent when a database could not be read", () => {
     expect(said({ sources: [{ sentAt: 1, source: "opencode", trouble: "unread", unreadFiles: 1, unreadLines: 0 }] })).toEqual([
-        expect.stringMatching(/^OpenCode: last sent today\. Its database could not be read, so nothing new was sent\..* 1 file and 0 lines /u),
+        "OpenCode: last sent today. Its database could not be read, so nothing new was sent. It may be of a version Neore does not know yet. Neore tries again by itself. 1 file and 0 lines of the logs could not be read, so the numbers may be too low.",
     ]);
 });
 

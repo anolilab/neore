@@ -639,7 +639,7 @@ fn the_program_that_writes() {
                 assert_eq!(busy, 0);
             }
 
-            std::thread::sleep(Duration::from_micros(500));
+            std::thread::sleep(Duration::from_millis(1));
         }
     });
 

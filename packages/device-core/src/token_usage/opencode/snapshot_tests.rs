@@ -183,6 +183,34 @@ fn what_was_read_holds_until_a_checkpoint_changes_it() {
     }));
 }
 
+/// Windows notes the time of a write late, so it is not asked there.
+#[cfg(unix)]
+#[test]
+fn a_page_that_is_newer_in_the_log_alone_was_read_right_while_the_database_is_not_written_to() {
+    let never = AtomicBool::new(false);
+    let stop = going(&never);
+    let written = written("told");
+
+    written.checkpoint("TRUNCATE");
+    // Its last write was a while ago, so the time of another would differ.
+    File::options()
+        .write(true)
+        .open(written.path())
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(60))
+        .unwrap();
+    written.writer.execute("UPDATE b SET n = 2", []).unwrap();
+
+    let snapshot = written.take(&stop);
+    let connected = snapshot.connect(&stop).unwrap();
+
+    assert_eq!(sum(&connected, "a"), 50);
+    written.writer.execute("UPDATE a SET n = 5", []).unwrap();
+    assert_eq!(snapshot.is_whole(&written.open(), &stop), Ok(true));
+    written.checkpoint("PASSIVE");
+    assert_eq!(snapshot.is_whole(&written.open(), &stop), Ok(false));
+}
+
 #[test]
 fn a_database_whose_last_writer_is_gone_is_read_and_one_that_came_back_is_noticed() {
     let never = AtomicBool::new(false);

@@ -225,19 +225,15 @@ fn word(bytes: &[u8], at: usize) -> u32 {
 }
 
 fn checksum(is_big: bool, [mut a, mut b]: [u32; 2], bytes: &[u8]) -> [u32; 2] {
-    let number = |bytes: &[u8]| {
-        let bytes = [bytes[0], bytes[1], bytes[2], bytes[3]];
-
-        if is_big {
-            u32::from_be_bytes(bytes)
-        } else {
-            u32::from_le_bytes(bytes)
-        }
+    let number = if is_big {
+        u32::from_be_bytes
+    } else {
+        u32::from_le_bytes
     };
 
-    for pair in bytes.chunks_exact(8) {
-        a = a.wrapping_add(number(&pair[..4])).wrapping_add(b);
-        b = b.wrapping_add(number(&pair[4..])).wrapping_add(a);
+    for [c, d, e, f, g, h, i, j] in bytes.as_chunks::<8>().0 {
+        a = a.wrapping_add(number([*c, *d, *e, *f])).wrapping_add(b);
+        b = b.wrapping_add(number([*g, *h, *i, *j])).wrapping_add(a);
     }
 
     [a, b]
