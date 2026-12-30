@@ -558,18 +558,24 @@ namespace that shows those paths read-only.
 - Neore's agent sends the path as the model wrote it, from the session's folder, and trims it. A path with a blank at either end is refused.
 
 **What is kept out** (`kept.rs`). Every name with a leading dot but a few, since most are settings of a tool that acts by itself and the next such tool brings one
-more; agents' instructions, CI files, git hooks, lock files and patches, folders a tool fills with other people's code, and the names of keys. A file that such a name
-links to is kept out as well (`CLAUDE.md -> docs/ai/guide.md`): `Place::new` walks the worktree for them once, so a caller makes one for each turn. `package.json`, build
+more; agents' instructions, CI files, git hooks, lock files and patches, folders a tool fills with other people's code, and the names of keys. So is an
+ordinary file that stands for one of them (`targets.rs`): the end of a link with such a name (`CLAUDE.md -> docs/ai/guide.md`), the end of any link in a folder of
+hooks, inside the worktree or not, and what instructions bring in with `@path`, five hops far (Claude Code follows four). `Place::new` walks the worktree for them
+once, so a caller makes one for each turn. What cannot be followed to its end makes every change wait: a link that leads nowhere, a folder that cannot be read, more
+than 200,000 entries, 2,000 texts or 20,000 imports. `package.json`, build
 files and tests are not kept out, because the rule would be of no use; `runs_later` names them so the person can be told.
 
 **What nobody would see** (`ignored.rs`). A file git ignores shows in no diff, and the next build runs it. The answer comes from the ignore files alone, without git: each
 `.gitignore` down to the file's folder, `info/exclude`, and the person's global file. None can be changed under a rule. The matcher is the search tools' (`src/gitignore.rs`),
 used so that it can only err one way: a rule that brings a path back is not believed, and a line it may read otherwise than git makes everything it covers wait. A test
-holds it against `git check-ignore`. So a project whose `.gitignore` lists `*` and brings its folders back gets nothing from this rule. A file in a repository inside
-the worktree waits too. Not seen: a tracked file the person marked `assume-unchanged`.
+holds it against `git check-ignore`, on a list of rules and on a thousand random ones from a fixed seed. So a project whose `.gitignore` lists `*` and brings its folders back gets nothing from this rule. A file in a repository inside
+the worktree waits too, and so does what the index says git shows no change of: a submodule, which in our worktrees is never set up and then is not even listed by
+`git status -uall --ignored`, and a file marked `skip-worktree` or `assume-unchanged`.
 
-**What the caller reads from git** (`GitSettings`), from every scope and before the agent starts: `core.hooksPath`, whether any `hook.<name>.command` is set (then every
-change waits, since git runs it whatever changed), and the two ignore files outside the worktree.
+**What the caller reads from git** (`GitSettings`), before the agent starts: the folders of hooks, the two ignore files outside the worktree, the entries of the index
+that git shows no change of, and whether git runs a program by itself that a changed file may decide. Then every change waits. The field lists the settings. Those of the
+person's own scopes count only with a relative path: git has a `credential.helper` on every Mac, and a rule that waited for that would never answer. A program such a
+setting starts from its own place may still read the worktree; that is the person's choice of program.
 
 **Spelling.** A path is refused by its text on every system for what Windows alone would misread (a stream, a device, a trailing dot, a short name). Then each part that
 exists must be spelled as it is on the disk. That settles letter case and the two ways to write an accent without a table of Unicode's normalisation; the names in

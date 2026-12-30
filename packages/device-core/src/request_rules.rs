@@ -27,6 +27,7 @@ mod ignored;
 mod kept;
 mod place;
 mod reader;
+mod targets;
 
 pub use self::kept::{is_kept_out, runs_later};
 pub use self::place::{GitSettings, Place};
@@ -91,8 +92,8 @@ pub enum Decision {
 pub enum Why {
     /// A part of the request is missing.
     Cut,
-    /// Git runs a hook its configuration names, whatever the file.
-    GitHooks,
+    /// Git runs a program its configuration names, whatever the file.
+    GitPrograms,
     /// It holds a character nobody sees.
     HiddenText,
     /// The file is one that runs, or tells an agent or an editor what to do, by itself, or holds a key.
@@ -117,7 +118,7 @@ pub enum Why {
     Unknown,
     /// The disk, or what git ignores, could not be read for certain.
     Unreadable,
-    /// The person would not see the change: git ignores the file, or it lies in a repository of its own.
+    /// The person would not see the change: git ignores the file, shows no change of it, or it lies in a repository of its own.
     Unseen,
 }
 

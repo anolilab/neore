@@ -115,16 +115,31 @@ fn lists(base: &Path, text: &str, way: &[PathBuf], work: &mut Work<'_>) -> Resul
     Ok(false)
 }
 
-/// Whether the matcher reads a rule as git does. Not: a space kept by a backslash, a named class or a backslash in brackets; and for a path beyond ASCII, which git
-/// matches byte by byte and in one of two forms of an accent, a rule beyond ASCII or one for a single character.
+/// Whether the matcher reads a rule as git does. Not: a NUL, three stars in a row, a space kept by a backslash; in brackets a named class, a backslash, or a range that
+/// runs backwards in either letter case; and for a path beyond ASCII, which git matches byte by byte and in one of two forms of an accent, a rule beyond ASCII or one
+/// for a single character.
 fn is_certain(rule: &str, is_path_ascii: bool) -> bool {
     let has_class = rule.contains('[');
     let has_odd_class = has_class
-        && (rule.contains('\\') || ["[:", "[.", "[="].iter().any(|class| rule.contains(class)));
+        && (rule.contains('\\')
+            || ["[:", "[.", "[="].iter().any(|class| rule.contains(class))
+            || runs_backwards(rule)
+            || runs_backwards(&rule.to_lowercase()));
 
     !rule.ends_with('\\')
+        && !rule.contains('\0')
+        && !rule.contains("***")
         && !has_odd_class
         && (is_path_ascii || (rule.is_ascii() && !has_class && !rule.contains('?')))
+}
+
+/// Whether the rule has an `x-y` with `y` before `x`, in brackets or not.
+fn runs_backwards(rule: &str) -> bool {
+    let letters: Vec<char> = rule.chars().collect();
+
+    letters
+        .windows(3)
+        .any(|range| range[1] == '-' && range[0] > range[2])
 }
 
 /// A `.gitignore` of the worktree. Git does not follow one that is a link, so what it says is nobody's word.
@@ -157,17 +172,18 @@ fn read_outside(file: &Path) -> Result<Option<String>, Unsure> {
 }
 
 fn text_of(file: fs::File) -> Result<String, Unsure> {
+    read_capped(file)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .ok_or(Unsure)
+}
+
+/// The whole file, or `None` when it cannot be read or is longer than any of its kind should be.
+pub(super) fn read_capped(file: fs::File) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
 
-    file.take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Unsure)?;
+    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).ok()?;
 
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(Unsure);
-    }
-
-    String::from_utf8(bytes).map_err(|_| Unsure)
+    (bytes.len() as u64 <= MAX_FILE_BYTES).then_some(bytes)
 }
 
 #[cfg(test)]

@@ -367,16 +367,16 @@ fn a_short_name_of_a_kept_file_is_refused() {
 }
 
 #[test]
-fn a_hook_the_configuration_names_makes_every_change_wait() {
-    let dir = worktree("rules-place-hook-commands");
+fn a_program_git_runs_by_itself_makes_every_change_wait() {
+    let dir = worktree("rules-place-programs");
     let git = GitSettings {
-        has_hook_commands: true,
+        runs_programs: true,
         ..GitSettings::default()
     };
 
     assert_eq!(
         Place::new(root_of(&dir), git).judge(&below(&dir, "src/a.txt"), false),
-        Err(Why::GitHooks)
+        Err(Why::GitPrograms)
     );
 }
 
@@ -461,13 +461,36 @@ fn a_file_a_kept_out_link_leads_to_is_kept_out_too() {
 }
 
 #[test]
-fn a_worktree_too_large_to_look_through_has_no_known_links() {
-    let dir = worktree("rules-place-many");
-    let root = root_of(&dir);
+fn what_git_shows_no_change_of_is_not_changed() {
+    let dir = worktree("rules-place-unshown");
+    let judge = |relative: &str| {
+        let git = GitSettings {
+            unshown: ["libs/sub", "config/local.txt", "caf\u{e9}/a.txt"]
+                .map(str::to_owned)
+                .to_vec(),
+            ..GitSettings::default()
+        };
 
-    // `src` and `a.txt`.
-    assert_eq!(kept_targets(&root, &[], 2), Some(Vec::new()));
-    assert_eq!(kept_targets(&root, &[], 1), None);
+        Place::new(root_of(&dir), git).judge(&below(&dir, relative), false)
+    };
+
+    // A submodule that is not set up is an empty folder.
+    fs::create_dir_all(root_of(&dir).join("libs/sub")).unwrap();
+
+    for relative in [
+        "libs/sub/index.txt",
+        "libs/sub/deep/new.txt",
+        "libs/sub",
+        "Config/LOCAL.txt",
+        // One of two forms of the same name.
+        "cafe\u{301}/a.txt",
+    ] {
+        assert_eq!(judge(relative), Err(Why::Unseen), "{relative}");
+    }
+
+    for relative in ["libs/subject/a.txt", "libs/a.txt", "config/other.txt"] {
+        assert_eq!(judge(relative).as_deref(), Ok(relative));
+    }
 }
 
 #[test]

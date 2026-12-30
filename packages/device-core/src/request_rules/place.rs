@@ -2,10 +2,11 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use super::ignored::is_ignored;
-use super::kept::{is_filled_folder, is_kept_out};
+use super::kept::is_kept_out;
+use super::targets::{find, real_place, LIMITS};
 use super::Why;
 use crate::agent_policy::Resolved;
 use crate::folder_view::{check_relative, is_short_name};
@@ -14,20 +15,29 @@ use crate::sandbox::{self, NetworkTier, Policy};
 use crate::unseen::{self, TextKind};
 use crate::{actions, protect, winpath};
 
-/// The most entries of a worktree looked at for links. One with more has none that is known, so everything in it waits.
-const MAX_ENTRIES: usize = 200_000;
-
-/// What git's configuration says of the repository, read by the caller before the agent starts and from every scope git reads. A caller that cannot read
-/// it makes no [`Place`].
+/// What git's configuration and index say of the worktree, read by the caller before the agent starts. A caller that cannot read them makes no [`Place`].
 #[derive(Clone, Debug, Default)]
 pub struct GitSettings {
-    /// A `hook.<name>.command` is set (git 2.54 and later): git runs it, whatever file changes.
-    pub has_hook_commands: bool,
-    /// `core.hooksPath`, absolute: folders git runs hooks from, beside the usual one.
+    /// Every folder git runs hooks from, absolute, there or not: `core.hooksPath` of each scope, and the repository's own `hooks`.
     pub hook_folders: Vec<PathBuf>,
     /// The ignore files git reads beside every `.gitignore`, absolute, there or not: `info/exclude` of the repository's common git folder, and
     /// `core.excludesFile` or else git's own default for it (`$XDG_CONFIG_HOME/git/ignore`, `~/.config/git/ignore`).
     pub ignore_files: Vec<PathBuf>,
+    /// Git runs a program by itself that a changed file may decide, so every change waits:
+    ///
+    /// - a `hook.<name>.command` (git 2.54 and later) of any scope;
+    /// - of the repository's own scopes (`local`, `worktree`) any `filter.<name>.clean`, `.smudge` or `.process`, `core.fsmonitor` that is no boolean, `diff.external`,
+    ///   `diff.<name>.command` or `.textconv`, `merge.<name>.driver`, `core.sshCommand`, `core.askPass`, `core.pager`, `core.editor`, `credential.helper` with or
+    ///   without an address, `gpg.program`, `gpg.<format>.program`, `gpg.ssh.defaultKeyCommand`, `trailer.<name>.cmd` or `.command`;
+    /// - of the person's own scopes one of these that names a file by a relative path, which git looks for in the worktree. The others are programs of the person's,
+    ///   and there is one on every Mac (`credential.helper`);
+    /// - an `include.path` of any scope that leads into the worktree.
+    ///
+    /// Not the values git-lfs itself writes (`apps/desktop/src/acp/git-env.ts`), and not an alias, which git runs only when it is asked for by its name.
+    pub runs_programs: bool,
+    /// What the index holds and git shows no change of, as it writes the paths: a submodule (mode `160000`), set up or not, and each file marked `skip-worktree` or
+    /// `assume-unchanged`. All are in one `git ls-files -v -s -z` of the worktree's root: the mode, and a tag that is `S` or a small letter.
+    pub unshown: Vec<String>,
 }
 
 /// The worktree a session works in, by its real path, as it is when a turn begins.
@@ -35,16 +45,15 @@ pub struct GitSettings {
 pub struct Place {
     confines_commands: bool,
     git: GitSettings,
-    /// Where a kept-out name leads that is a link, and any ignore file of `git` in the worktree: changing it there changes the other. `None` when that is not
-    /// known for certain.
+    /// The files that stand for a kept-out one (`targets.rs`). `None` when they are not known for certain.
     kept_targets: Option<Vec<PathBuf>>,
     root: PathBuf,
 }
 
 impl Place {
-    /// `root` is the session's folder: canonical, or nothing in it is ever allowed. Walks it for links, so a caller makes one for a turn and not for a request.
+    /// `root` is the session's folder: canonical, or nothing in it is ever allowed. Walks it once, so a caller makes one for a turn and not for a request.
     pub fn new(root: PathBuf, git: GitSettings) -> Place {
-        let kept_targets = kept_targets(&root, &git.ignore_files, MAX_ENTRIES);
+        let kept_targets = find(&root, &git, LIMITS);
 
         Place {
             confines_commands: false,
@@ -100,8 +109,8 @@ impl Place {
             return Err(Why::Outside);
         }
 
-        if self.git.has_hook_commands {
-            return Err(Why::GitHooks);
+        if self.git.runs_programs {
+            return Err(Why::GitPrograms);
         }
 
         if unseen::spell(path, TextKind::Command).marks {
@@ -135,6 +144,10 @@ impl Place {
             .any(|kept| protect::is_below_in_any_case(&target, kept))
         {
             return Err(Why::KeptOut);
+        }
+
+        if self.is_unshown(&relative) {
+            return Err(Why::Unseen);
         }
 
         self.judge_on_disk(&names)?;
@@ -189,6 +202,14 @@ impl Place {
             .any(|folder| real_place(folder).is_none_or(|real| holds(folder) || holds(&real)))
     }
 
+    /// Whether the index says that git shows no change of the file. Beyond ASCII a name has more than one form, so there one such entry stands for all.
+    fn is_unshown(&self, relative: &str) -> bool {
+        self.git.unshown.iter().any(|entry| {
+            protect::is_below_in_any_case(Path::new(relative), Path::new(entry))
+                || !(entry.is_ascii() || relative.is_ascii())
+        })
+    }
+
     fn judge_on_disk(&self, names: &[&str]) -> Result<(), Why> {
         let mut there = self.root.clone();
 
@@ -239,74 +260,6 @@ impl Place {
             Err(Why::Spelling)
         }
     }
-}
-
-/// Where a path that may not be there yet would be: its nearest part that is there by its real path, and the rest as written. `None` when that cannot be said.
-fn real_place(path: &Path) -> Option<PathBuf> {
-    if !path.is_absolute()
-        || path
-            .components()
-            .any(|part| matches!(part, Component::ParentDir))
-    {
-        return None;
-    }
-
-    let mut rest = Vec::new();
-    let mut there = path;
-
-    loop {
-        match fs::symlink_metadata(there) {
-            // A link that leads nowhere ends here too.
-            Ok(_) => {
-                let real = fs::canonicalize(there).ok()?;
-
-                return Some(rest.iter().rev().fold(real, |path, name| path.join(name)));
-            }
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                rest.push(there.file_name()?);
-                there = there.parent()?;
-            }
-            Err(_) => return None,
-        }
-    }
-}
-
-/// The places in `root` that a kept-out link there leads to, and the ignore files that lie in it. `None` when one of them leads nowhere, a folder cannot be
-/// read, or there are more than `max` entries. Not looked into: git's own folder, and those a tool fills, whose links are the tool's.
-fn kept_targets(root: &Path, ignore_files: &[PathBuf], max: usize) -> Option<Vec<PathBuf>> {
-    let mut targets: Vec<PathBuf> = ignore_files
-        .iter()
-        .map(|file| real_place(file))
-        .collect::<Option<_>>()?;
-    let mut folders = vec![root.to_owned()];
-    let mut left = max;
-
-    while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(&folder).ok()? {
-            let entry = entry.ok()?;
-            let kind = entry.file_type().ok()?;
-            let path = entry.path();
-
-            left = left.checked_sub(1)?;
-
-            if kind.is_symlink() {
-                let relative = path.strip_prefix(root).ok()?;
-
-                if is_kept_out(&relative.to_string_lossy()) {
-                    targets.push(fs::canonicalize(&path).ok()?);
-                }
-            } else if kind.is_dir() {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-
-                if name != ".git" && !is_filled_folder(&name) {
-                    folders.push(path);
-                }
-            }
-        }
-    }
-
-    Some(targets)
 }
 
 /// One separator, and one letter for a drive: how a path is compared with the root, whose other names must match exactly.
