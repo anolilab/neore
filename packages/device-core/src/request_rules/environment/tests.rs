@@ -134,11 +134,15 @@ fn a_step_up_in_path_is_followed_on_the_disk() {
         )
     };
 
-    assert!(is_known(&world.at("home/../home")));
-    assert!(is_known(&world.at("work/../home")));
-    assert!(!is_known(&world.at("home/../work/bin")));
+    // Put together as text: joined to a canonical folder of Windows, the step would be taken before anybody looks at it.
+    let base = crate::winpath::strip_verbatim(&world.dir.path().to_string_lossy());
+    let at = |relative: &str| format!("{base}/{relative}");
+
+    assert!(is_known(&at("home/../home")));
+    assert!(is_known(&at("work/../home")));
+    assert!(!is_known(&at("home/../work/bin")));
     // Not there, or from the folder somebody is in.
-    assert!(!is_known(&world.at("home/../gone")));
+    assert!(!is_known(&at("home/../gone")));
     assert!(!is_known("../home"));
 }
 
