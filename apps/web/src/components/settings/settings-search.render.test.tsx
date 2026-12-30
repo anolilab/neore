@@ -254,9 +254,9 @@ describe("settings search combobox", () => {
     });
 
     it("announces where the last pick led while the field is empty", () => {
-        render(<Harness announcement="Opened Agent: Task Planning Module" />);
+        render(<Harness announcement="Opened Agent: Make a plan first" />);
 
-        expect(screen.getByRole("status").textContent).toBe("Opened Agent: Task Planning Module");
+        expect(screen.getByRole("status").textContent).toBe("Opened Agent: Make a plan first");
 
         type("model");
         expect(screen.getByRole("status").textContent).toMatch(ENDS_IN_RESULTS);

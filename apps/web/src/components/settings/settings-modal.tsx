@@ -25,11 +25,13 @@ import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import { jumpToSettingsRow } from "@/features/settings/lib/settings-jump";
 import { scrollToAnchorWhenRendered } from "@/features/settings/lib/settings-link";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
-import { isSettingsTab, resolveSettingsNavigation, SETTINGS_NAVIGATION } from "@/features/settings/lib/settings-navigation";
+import { isSettingsTab, labelOfTab, pageOfTab, resolveSettingsNavigation, SETTINGS_NAVIGATION } from "@/features/settings/lib/settings-navigation";
 import { useSettingsRequest } from "@/features/settings/lib/settings-request";
 import type { SettingsSearchEntry } from "@/features/settings/lib/settings-search";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { hasNativeCapability } from "@/lib/native/bridge";
+
+import SettingsPageParts from "./settings-page-parts";
 
 // Lazy load settings components
 const AccountSettingsCards = lazy(() => import("@/features/auth/components/settings/account-settings-cards"));
@@ -230,6 +232,7 @@ export const SettingsModal: FC = () => {
     // Local tab state for instant switching — URL is updated in the background
     // for deep-link/back-button support only.
     const [currentTab, setCurrentTab] = useState<SettingsTab>(isSettingsTab(search.settingsTab) ? search.settingsTab : "app-customization");
+    const currentPage = pageOfTab(currentTab);
     // Incrementing this resets the error boundary for the current tab (retry).
     // Changing currentTab also resets it via the ScrollArea key below.
     const [tabRetryKey, setTabRetryKey] = useState(0);
@@ -312,6 +315,10 @@ export const SettingsModal: FC = () => {
 
         return resolveSettingsNavigation(flags, t);
     }, [t, apiKey, organization, activeOrganization, hasDesktop]);
+    // The search lists every tab; the menu lists a page with parts once.
+    const menuGroups = navigationGroups.map((group) => {
+        return { ...group, items: group.items.filter((item) => item.page === item.tab) };
+    });
     const settingsSearch = useSettingsSearch(navigationGroups);
     const { query: searchQuery, setQuery: setSearchQuery } = settingsSearch;
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -471,16 +478,21 @@ export const SettingsModal: FC = () => {
         }
     };
 
-    const handleTabChange = (tab: SettingsTab) => {
+    const showTab = (tab: SettingsTab) => {
         // Update local state only — no navigation. Navigating on every tab click
         // can trigger Base UI's dialog dismiss logic during rapid re-renders.
         // The current tab is not written to the URL during a session; the initial
         // tab is read from the URL on mount so deep-links (?settingsTab=privacy) still work.
         setCurrentTab(tab);
-        setMobileView("detail");
-        focusAfterViewChange(() => backButtonRef.current);
         // A jump still waiting on the old tab is over.
         setPendingJump(null);
+    };
+
+    /** Opens a tab from the menu or the search, which a phone hides for it. */
+    const handleTabChange = (tab: SettingsTab) => {
+        showTab(tab);
+        setMobileView("detail");
+        focusAfterViewChange(() => backButtonRef.current);
     };
 
     const handleSearchSelect = (entry: SettingsSearchEntry) => {
@@ -546,15 +558,15 @@ export const SettingsModal: FC = () => {
     }
 
     // From every tab, not only the listed ones: a link can open a tab whose nav entry is hidden (API keys without the plugin).
-    const getTabTitle = (): string => {
-        const item = SETTINGS_NAVIGATION.flatMap((group) => group.items).find((i) => i.tab === currentTab);
+    const titleOf = (tab: SettingsTab): string => {
+        const label = labelOfTab(tab);
 
-        return item ? i18n._(item.label) : t`Settings`;
+        return label ? i18n._(label) : t`Settings`;
     };
 
     const renderContent = (): ReactNode => {
         if (lockedTabs.has(currentTab)) {
-            return <AnonymousUpgradeGate label={getTabTitle()} />;
+            return <AnonymousUpgradeGate label={titleOf(currentTab)} />;
         }
 
         if (currentTab === "chat-diagnostics") {
@@ -726,12 +738,12 @@ export const SettingsModal: FC = () => {
                         />
                         {!settingsSearch.isSearching && (
                             <nav className="flex flex-col px-3 pb-3" ref={navRef}>
-                                {navigationGroups.map((group, index) => (
+                                {menuGroups.map((group, index) => (
                                     <div className={cn("flex flex-col gap-px", index > 0 && "mt-4")} key={group.label}>
                                         <div className="text-muted-foreground mb-1 px-2 font-mono text-xs">{group.label}</div>
                                         {group.items.map((item) => {
                                             const Icon = item.icon;
-                                            const isActive = currentTab === item.tab;
+                                            const isActive = currentPage === item.tab;
                                             const isLocked = lockedTabs.has(item.tab);
 
                                             // The light nav is white like the row-active fill, so light uses the pressed-in well instead.
@@ -748,14 +760,7 @@ export const SettingsModal: FC = () => {
                                                     )}
                                                     key={item.tab}
                                                     onClick={() => handleTabChange(item.tab)}
-                                                    onMouseEnter={() => {
-                                                        if (isLocked) {
-                                                            return;
-                                                        }
-
-                                                        preload(preloadTab[item.tab]);
-                                                        prefetchTabData(item.tab);
-                                                    }}
+                                                    onMouseEnter={() => previewTab(item.tab)}
                                                     type="button"
                                                 >
                                                     <Icon aria-hidden="true" className="size-4" />
@@ -792,8 +797,16 @@ export const SettingsModal: FC = () => {
                             {t`Settings`}
                             <span className="text-muted-foreground/60 px-2">/</span>
                         </p>
-                        <h2 className="min-w-0 truncate text-sm font-medium">{getTabTitle()}</h2>
+                        <h2 className="min-w-0 truncate text-sm font-medium">{titleOf(currentPage)}</h2>
                     </div>
+                    <SettingsPageParts
+                        current={currentTab}
+                        lockedTabs={lockedTabs}
+                        onChange={showTab}
+                        onPreview={previewTab}
+                        page={currentPage}
+                        title={titleOf(currentPage)}
+                    />
                     <ScrollArea className="flex-1" key={`${currentTab}-${tabRetryKey}`}>
                         <DialogPanel className="mx-auto w-full max-w-3xl px-4 py-6 md:px-8 md:py-8">
                             <ErrorBoundary

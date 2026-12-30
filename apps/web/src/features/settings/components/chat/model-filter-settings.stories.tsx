@@ -30,7 +30,7 @@ type Story = StoryObj<typeof meta>;
 
 /** The switch is off until the preferences and the session have both been read: a click before then does nothing. */
 const readyZdrSwitch = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) => {
-    const find = async () => await canvas.findByRole("switch", { name: /zero data retention/i });
+    const find = async () => await canvas.findByRole("switch", { name: "Never store my prompts" });
 
     await waitFor(
         async () => {
@@ -101,7 +101,7 @@ export const SaveFails: Story = {
         },
     },
     play: async ({ canvas }) => {
-        const zdr = async () => await canvas.findByRole("switch", { name: /zero data retention/i });
+        const zdr = async () => await canvas.findByRole("switch", { name: "Never store my prompts" });
 
         await userEvent.click(await readyZdrSwitch(canvas));
         // The toast shows once the save is answered, which a loaded runner can take longer than `findByText` waits for.
@@ -117,7 +117,7 @@ export const SaveFails: Story = {
 export const ToggleZeroDataRetention: Story = {
     // The unchecked switch track meets 3:1 (non-text contrast) in every mode since the `--input` token was darkened.
     play: async ({ canvas }) => {
-        const zdr = async () => await canvas.findByRole("switch", { name: /zero data retention/i });
+        const zdr = async () => await canvas.findByRole("switch", { name: "Never store my prompts" });
 
         await userEvent.click(await readyZdrSwitch(canvas));
         await lunoraAnswered(api.auth.functions.updateAIUserPreferences);
