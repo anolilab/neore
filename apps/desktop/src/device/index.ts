@@ -59,6 +59,7 @@ import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import { KeptChats, retireWorktree } from "../acp/retire";
+import { RunRulesOfCore } from "../acp/run-rules";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor, fetchedFolders } from "../acp/session-root";
@@ -127,7 +128,7 @@ import { SavedSessions } from "./saved-sessions";
 import { readSshConfig } from "./ssh-config";
 import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
-import type { CoreEvent, DeviceCore, Prompt, SettingsView } from "./types";
+import type { CoreEvent, DeviceCore, Prompt, SettingsView, UnavailableRules } from "./types";
 import { remoteDocument, stopDocument } from "./usage/remote";
 import { createMeasuringSetting } from "./usage/setting";
 import type { StopOutcome } from "./usage/stop";
@@ -1060,6 +1061,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             originSessionOpened: (nativeSessionId, { byOrigin, from, isFork }) => core.originSessionOpened(nativeSessionId, byOrigin, from, isFork),
             originSessionStarted: (nativeSessionId) => core.originSessionStarted(nativeSessionId),
             ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
+            beforeUnwatched: async (sessionId, folder) => await runRules.lookAt(sessionId, null, folder),
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
@@ -1116,13 +1118,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const standingOf = async (agentKey: string, folder: string): Promise<ProjectStanding> =>
         await projectStanding(requireCore().acpProjectStandingAsync(agentKey, folder), console.error);
 
+    const runRules = new RunRulesOfCore(requireCore, (message) => {
+        console.error(`[neore-desktop] ${message}`);
+    });
+
     /** Such a prompt as its session judges it once more, right before the agent gets it. */
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
             kind: origin.kind,
-            leaves: (nativeSessionId, { agentKey, folder }) => {
+            leaves: (nativeSessionId, { agentKey, agentName, folder, isFirst }) => {
                 const { callId, ...signed } = origin;
-                const reason = requireCore().originPromptLeaves(JSON.stringify(signed), { agentKey, callId, folder, nativeSessionId, sessionId });
+                const reason = requireCore().originPromptLeaves(JSON.stringify(signed), { agentKey, agentName, callId, folder, isFirst, nativeSessionId, sessionId });
 
                 // A word this app does not know keeps the prompt here too.
                 return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
@@ -1130,6 +1136,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             name: origin.name,
             project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
             refusal: (place) => originRefusalNow(origin, place),
+            rules: runRules.of(sessionId, origin),
             ...origin.source !== undefined && { source: origin.source },
         };
     };
@@ -2770,13 +2777,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.stopUnattendedWork, (agentKey, folderId) => stopOriginWork("unattended", sessionsOf(readAgentKey(agentKey), readFolderId(folderId))));
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
-        const json = readSettingsUpdate(update);
-        const { acpContext, folderFeatures, host, unpair } = JSON.parse(json) as {
+        const asked = JSON.parse(readSettingsUpdate(update)) as {
             acpContext?: unknown;
             folderFeatures?: unknown;
             host?: { acpContext?: unknown };
+            unattended?: { agentKey?: unknown };
             unpair?: unknown;
         };
+        const { acpContext, folderFeatures, host, unattended, unpair } = asked;
+        // Which rules an agent can have goes by the name it gave when it started, and only this process heard it.
+        const json = JSON.stringify(
+            typeof unattended?.agentKey === "string" ? { ...asked, unattended: { ...unattended, agentName: state.acp?.nameOf(unattended.agentKey) } } : asked,
+        );
         const enabling = acpContext === true || host?.acpContext === true;
 
         const apply = async (): Promise<SettingsView> => {
@@ -3345,6 +3357,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     local(LOCAL_CHANNEL.acpReports, () => requireAcp().allReports());
+    local(LOCAL_CHANNEL.unattendedRules, (agentKey) => {
+        const key = readAgentKey(agentKey);
+
+        return JSON.parse(requireCore().unattendedRulesOf(key, requireAcp().nameOf(key) ?? null)) as UnavailableRules;
+    });
 
     local(LOCAL_CHANNEL.acpImportList, (agentKey, folder) => {
         const [key, cwd] = [readAgentKey(agentKey), readFolder(folder)];

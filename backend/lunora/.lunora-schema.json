@@ -22,6 +22,7 @@
     "add-group-pause-file-ids",
     "add-headless-approved",
     "add-headless-resume-bounds",
+    "add-permission-by-rule",
     "add-plan-permission-chunks",
     "add-preview-places-acp-sessions",
     "add-project-runner-thread-at",
@@ -27856,6 +27857,64 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "byRule": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"permission_resolved\""
+                },
+                "outcome": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"allowed\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"cancelled\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"declined\""
+                    }
+                  ]
+                },
+                "requestId": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "callId": {
                   "kind": "string",
                   "nullable": false,
@@ -28981,57 +29040,6 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false
-                }
-              }
-            },
-            {
-              "kind": "object",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "fields": {
-                "kind": {
-                  "kind": "literal",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "literal": "\"permission_resolved\""
-                },
-                "outcome": {
-                  "kind": "union",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "members": [
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"allowed\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"cancelled\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"declined\""
-                    }
-                  ]
-                },
-                "requestId": {
-                  "kind": "string",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "refined": true
                 }
               }
             },

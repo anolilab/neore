@@ -211,6 +211,8 @@ interface HandedOver {
 
 export interface ManagerOptions {
     appVersion: string;
+    /** Told where the agent of a start nobody typed is about to run, before its process starts (`unattended/grants.rs`). Never rejects. */
+    beforeUnwatched?: (sessionId: string, folder: string) => Promise<void>;
     cancelGraceMs?: number;
     /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
     checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
@@ -306,6 +308,8 @@ interface PlanOptions {
     isAlone?: boolean;
     /** Nobody typed what the start is for. */
     isUnwatched?: boolean;
+    /** Of a start the backend asked for. */
+    sessionId?: string;
     takesPrompts?: boolean;
 }
 
@@ -391,8 +395,8 @@ export class AcpManager {
     /** The hook runner of each session that has one; it lives and dies with the session. */
     private readonly runners = new Map<string, HookRunner>();
 
-    /** What each agent reported at its last handshake, by key. Forgotten when the agent's command may have changed. */
-    private readonly reports = new Map<string, CapabilityReport>();
+    /** What each agent said of itself at its last handshake, by key. Forgotten when the agent's command may have changed. */
+    private readonly introductions = new Map<string, { name: string; report: CapabilityReport }>();
 
     /** Sessions with a prompt typed on this computer that is not yet recorded as a turn by the backend, with how many (the window and a hook can overlap). */
     private readonly sendReservations = new Map<string, number>();
@@ -531,20 +535,25 @@ export class AcpManager {
 
             const report = reportFromHandshake(handshake.capabilities, Date.now(), steers(handshake, plan.firstParty, this.options.folderIsRemote === true));
 
-            this.reports.set(agentKey, report);
+            this.introductions.set(agentKey, { name: handshake.agentId, report });
 
             return await use({ connection, handshake, plan, report, scrub: child.scrub, secretLength: child.secretLength });
         });
     }
 
+    /** What the agent called itself the last time it was started, since this app began. */
+    public nameOf(agentKey: string): string | undefined {
+        return this.introductions.get(agentKey)?.name;
+    }
+
     /** What each agent reported the last time it was started; an agent not started since this app began has none. */
     public allReports(): Record<string, CapabilityReport> {
-        return Object.fromEntries(this.reports);
+        return Object.fromEntries([...this.introductions].map(([agentKey, { report }]) => [agentKey, report]));
     }
 
     /** The agent's command may have changed: what it reported no longer says what it can do. */
     public forgetReport(agentKey: string): void {
-        this.reports.delete(agentKey);
+        this.introductions.delete(agentKey);
         this.changed();
     }
 
@@ -715,7 +724,7 @@ export class AcpManager {
                 }
 
                 return created;
-            }, ask, { isAlone: this.isAlone(remote), isUnwatched: remote?.unwatched, takesPrompts: true });
+            }, ask, { isAlone: this.isAlone(remote), isUnwatched: remote?.unwatched, sessionId: remote?.sessionId, takesPrompts: true });
         } catch (error) {
             // A start that failed with a token asked for never reaches a session's end: the revoke is owed here.
             if (remote !== undefined) {
@@ -753,7 +762,12 @@ export class AcpManager {
         } finally {
             // A start that failed after the handshake still told what the agent can do.
             if (session.handshake !== undefined) {
-                this.reports.set(agentKey, reportFromHandshake(session.handshake.capabilities, Date.now(), steers(session.handshake, firstParty, this.options.folderIsRemote === true)));
+                const { agentId, capabilities } = session.handshake;
+
+                this.introductions.set(agentKey, {
+                    name: agentId,
+                    report: reportFromHandshake(capabilities, Date.now(), steers(session.handshake, firstParty, this.options.folderIsRemote === true)),
+                });
             }
         }
 
@@ -1732,9 +1746,13 @@ export class AcpManager {
     private async planInProject(
         agentKey: string,
         plan: SpawnPlan,
-        { isAlone, isUnwatched, link }: { isAlone: boolean; isUnwatched: boolean; link: SessionLink | undefined },
+        { isAlone, isUnwatched, link, sessionId }: { isAlone: boolean; isUnwatched: boolean; link: SessionLink | undefined; sessionId: string | undefined },
     ): Promise<{ fields?: ProjectFields; plan: SpawnPlan }> {
         try {
+            if (isUnwatched && sessionId !== undefined) {
+                await this.options.beforeUnwatched?.(sessionId, plan.cwd);
+            }
+
             const without = isAlone ? await this.withoutProject(agentKey, plan) : undefined;
 
             if (isUnwatched && without === undefined) {
@@ -1794,7 +1812,7 @@ export class AcpManager {
         folder: string | null,
         start: (plan: SpawnPlan, link?: SessionLink, projectFields?: ProjectFields) => Started,
         ask: GatewayStart | undefined,
-        { isAlone = false, isUnwatched = false, takesPrompts = false }: PlanOptions,
+        { isAlone = false, isUnwatched = false, sessionId, takesPrompts = false }: PlanOptions,
     ): Promise<Started> {
         for (let attempt = 0; ; attempt += 1) {
             const before = this.revocations.get(agentKey) ?? 0;
@@ -1807,7 +1825,7 @@ export class AcpManager {
             const { link, plan: linked } = isLinked ? await this.withServer(planned, agentKey) : { plan: planned };
             const isHeld = isAlone || isUnwatched;
             // eslint-disable-next-line no-await-in-loop -- as above, and nothing is awaited for a start that is held to nothing
-            const { fields, plan }: { fields?: ProjectFields; plan: SpawnPlan } = isHeld ? await this.planInProject(agentKey, linked, { isAlone, isUnwatched, link }) : { plan: linked };
+            const { fields, plan }: { fields?: ProjectFields; plan: SpawnPlan } = isHeld ? await this.planInProject(agentKey, linked, { isAlone, isUnwatched, link, sessionId }) : { plan: linked };
 
             if (before === (this.revocations.get(agentKey) ?? 0)) {
                 try {

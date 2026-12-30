@@ -36,7 +36,7 @@ import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { OverlayResult } from "../overlay-peers";
 import type { ServerRemoval } from "../saved-sessions";
-import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView, TouchIdAnswer } from "../types";
+import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView, TouchIdAnswer, UnavailableRules } from "../types";
 
 /** What the cleanup card needs: the held-back worktrees, and whether this is a development build. */
 export type CleanupWindow = CleanupView & { dev: boolean };
@@ -239,6 +239,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     terminalAvailability: () => Promise<Availability>;
     /** Whether a terminal on a server is offered (not on Windows yet). */
     terminalSshAvailability: () => Promise<Availability>;
+    /** Why each rule for such runs would answer nothing for this agent, in words for the person; null for one it can have. */
+    unattendedRules: (agentKey: string) => Promise<UnavailableRules>;
     /** How many runs nobody is there for this agent works on, or is to, in this approved folder. */
     unattendedWork: (agentKey: string, folderId: string) => Promise<number>;
     /** Whether this computer keeps a week of what the coding agents used. */

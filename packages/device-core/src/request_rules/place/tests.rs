@@ -581,3 +581,97 @@ fn a_start_as_it_is_made_today_confines_no_command() {
     strict.shell.allow_unsandboxed = true;
     assert!(!with(&strict));
 }
+
+#[test]
+fn a_file_git_reads_as_attributes_is_kept_out_whatever_it_is_called() {
+    let dir = worktree("place-attributes");
+    let judge =
+        |git: GitSettings| Place::new(root_of(&dir), git).judge(&below(&dir, "src/a.txt"), false);
+
+    assert_eq!(judge(GitSettings::default()), Ok("src/a.txt".into()));
+    assert_eq!(
+        judge(GitSettings {
+            attribute_files: vec![root_of(&dir).join("src").join("a.txt")],
+            ..GitSettings::default()
+        }),
+        Err(Why::KeptOut)
+    );
+}
+
+#[test]
+fn a_file_git_does_not_know_waits_where_git_shows_no_new_ones() {
+    let dir = worktree("place-untracked");
+    let place = Place::new(
+        root_of(&dir),
+        GitSettings {
+            only_shown: Some(["src/a.txt".to_owned()].into()),
+            ..GitSettings::default()
+        },
+    );
+
+    fs::write(root_of(&dir).join("src/untracked.txt"), "x").unwrap();
+    assert_eq!(
+        place.judge(&below(&dir, "src/a.txt"), false),
+        Ok("src/a.txt".into())
+    );
+
+    for relative in ["src/new.txt", "src/untracked.txt"] {
+        assert_eq!(
+            place.judge(&below(&dir, relative), false),
+            Err(Why::Unseen),
+            "{relative}"
+        );
+    }
+}
+
+/// On a disk that tells `A` from `a` git would not say a word of it; on any other the name is another way to write the file that is there.
+#[test]
+fn a_file_waits_beside_one_git_takes_for_the_same() {
+    let dir = worktree("place-letters");
+    let place = |spelled: Option<&[&str]>| {
+        Place::new(
+            root_of(&dir),
+            GitSettings {
+                spelled: spelled.map(|paths| paths.iter().map(|path| (*path).to_owned()).collect()),
+                ..GitSettings::default()
+            },
+        )
+    };
+    let known = place(Some(&["src/index.ts", "docs/guide.md"]));
+
+    for relative in ["src/Index.ts", "Docs/other.md"] {
+        assert_eq!(
+            known.judge(&below(&dir, relative), false),
+            Err(Why::Unseen),
+            "{relative}"
+        );
+        assert!(
+            place(None).judge(&below(&dir, relative), false).is_ok(),
+            "{relative}"
+        );
+    }
+
+    for relative in ["src/index.ts", "src/other.ts", "docs/new.md", "Index.ts"] {
+        assert_eq!(
+            known.judge(&below(&dir, relative), false),
+            Ok(relative.into())
+        );
+    }
+}
+
+#[test]
+fn nothing_may_change_where_git_shows_no_text() {
+    let dir = worktree("place-large");
+    let place = Place::new(
+        root_of(&dir),
+        GitSettings {
+            hides_changes: true,
+            ..GitSettings::default()
+        },
+    );
+
+    assert_eq!(
+        place.judge(&below(&dir, "src/a.txt"), false),
+        Err(Why::Unseen)
+    );
+}

@@ -10,11 +10,13 @@ const guarded = (turns: { current: Turn; last?: Turn }) => {
     const session = {
         agentKey: "a",
         agentLabel: "My agent",
+        agentName: () => CLAUDE,
         agentSessionId: () => "native",
         changeOption: vi.fn(),
         current: () => turns.current,
         failTurn: vi.fn(),
         folder: "/work",
+        isFirst: () => true,
         isStopping: () => false,
         isWithoutProject: () => false,
         lastAtWork: () => turns.last,

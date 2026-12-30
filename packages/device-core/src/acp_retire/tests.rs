@@ -14,6 +14,7 @@ fn settings() -> Settings {
         folder_label: "app".into(),
         folder_path: "/code/app".into(),
         starts_unattended: None,
+        unattended_rules: crate::request_rules::Rules::default(),
     });
     settings.folder_features.insert(
         "f1".into(),

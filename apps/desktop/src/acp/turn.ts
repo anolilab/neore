@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { cutText } from "@neore/ai/utils/cut-text";
 
-import type { OriginKind, OriginPrompt, OriginRefusal } from "./origin-prompts";
+import type { AllowedChange, OriginKind, OriginPrompt, OriginRefusal } from "./origin-prompts";
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -26,6 +26,9 @@ export class Turn implements TurnState {
     /** The person's words the agent took into this turn (`steer`, reported to the backend, never in `text`): the window shows them after the reply. */
     public readonly added: string[] = [];
 
+    /** What a rule of the person's allowed the agent to change in this turn. */
+    public readonly allowed: AllowedChange[] = [];
+
     public truncated = false;
 
     /** Nobody typed the prompt: what sent it. */
@@ -39,6 +42,9 @@ export class Turn implements TurnState {
 
     /** The agent works on what this sent, so it has to stay in a mode in which it asks: the turn of such a prompt, or one of the agent's own right after. */
     public heldTo: OriginKind | undefined;
+
+    /** The calls the agent began in it since its prompt went out: what came before belongs to something else. */
+    public readonly begun = new Set<string>();
 
     /** The prompt went to the agent ({@link leave}). */
     public hasLeft = false;
@@ -111,6 +117,7 @@ export class Turn implements TurnState {
     public toState(): TurnState {
         return {
             ...(this.added.length > 0 && { added: this.added.map((words) => this.scrub(words)) }),
+            ...(this.allowed.length > 0 && { allowed: [...this.allowed] }),
             id: this.id,
             ...(this.origin !== undefined && { sentBy: { kind: this.origin.kind, name: this.origin.name, ...(this.origin.source !== undefined && { source: this.origin.source }) } }),
             ...(this.own && { own: true }),

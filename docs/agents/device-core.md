@@ -536,7 +536,8 @@ trusted the project, once, in the local window. It is one check in the one place
 
 ## Fixed rules for permission requests
 
-`src/request_rules.rs` decides which of an agent's permission requests three fixed rules could answer. **Nothing calls it, and no setting turns a rule on.**
+`src/request_rules.rs` decides which of an agent's permission requests three fixed rules may answer. Its one caller is a run nobody is there for
+([unattended-runs.md](unattended-runs.md), "What a run may do without asking"). Of the three, only the one for files can be ticked today.
 
 **Why commands are not matched.** A request describes a command, and the agent then runs it itself. `claude-agent-acp` 0.120.1 and `codex-acp` 2.18.0 use no
 terminal of ours, so what they run has the person's full access, and the text of `pnpm test` says nothing of what the project's files make of it. Only Neore's own
@@ -562,7 +563,7 @@ more; agents' instructions, CI files, git hooks, lock files and patches, folders
 ordinary file that stands for one of them (`targets.rs`): the end of a link with such a name (`CLAUDE.md -> docs/ai/guide.md`), the end of any link in a folder of
 hooks, inside the worktree or not, and what instructions bring in with `@path`, five hops far (Claude Code follows four). `Place::new` walks the worktree for them
 once, so a caller makes one for each turn. What cannot be followed to its end makes every change wait: a link that leads nowhere, a folder that cannot be read, more
-than 200,000 entries, 2,000 texts or 20,000 imports. `package.json`, build
+than 200,000 entries, 20,000 texts or 20,000 imports. `package.json`, build
 files and tests are not kept out, because the rule would be of no use; `runs_later` names them so the person can be told.
 
 **What nobody would see** (`ignored.rs`). A file git ignores shows in no diff, and the next build runs it. The answer comes from the ignore files alone, without git: each
@@ -572,16 +573,18 @@ holds it against `git check-ignore`, on a list of rules and on a thousand random
 the worktree waits too, and so does what the index says git shows no change of: a submodule, which in our worktrees is never set up and then is not even listed by
 `git status -uall --ignored`, and a file marked `skip-worktree` or `assume-unchanged`.
 
-**What the caller reads from git** (`GitSettings`), before the agent starts: the folders of hooks, the two ignore files outside the worktree, the entries of the index
-that git shows no change of, and whether git runs a program by itself that a changed file may decide. Then every change waits. The field lists the settings. Those of the
-person's own scopes count only with a relative path: git has a `credential.helper` on every Mac, and a rule that waited for that would never answer. A program such a
-setting starts from its own place may still read the worktree; that is the person's choice of program.
+**What is read from git** (`GitSettings`, parsed from git's own output in `git.rs`), before the agent starts and before each prompt: the folders of hooks, the ignore and attributes files outside the worktree, the entries of the index
+that git shows no change of, and whether git runs a program by itself that a changed file may decide. Then every change waits. Of the repository's own
+settings every one counts that is not known by name to start nothing. Of the person's, a program counts unless no file of the worktree can decide what it does: git has a
+`credential.helper` on every Mac, and a rule that waited for that would never answer. Such a program may still read the worktree; that is the person's choice of program. How both are told, and what
+their terminal adds, is in [unattended-runs.md](unattended-runs.md). The files git reads as attributes are kept out like the ignore files (`* -diff` hides a change), and where git is told
+to show no new files (`status.showUntrackedFiles`) only a file it knows may change.
 
 **Spelling.** A path is refused by its text on every system for what Windows alone would misread (a stream, a device, a trailing dot, a short name). Then each part that
 exists must be spelled as it is on the disk. That settles letter case and the two ways to write an accent without a table of Unicode's normalisation; the names in
 `kept.rs` are ASCII, and the two letters that Unicode folds onto ASCII ones (`ſ`, the Kelvin sign) are folded.
 
-**Known limits.** The file is judged a moment before the agent writes it. And a sandboxed command can write every file of the worktree, those that are kept out too:
+**Known limits.** The file is judged a moment before the agent writes it (what that leaves open is in [unattended-runs.md](unattended-runs.md)). And a sandboxed command can write every file of the worktree, those that are kept out too:
 a caller that allows commands has to look for them after the turn, with `is_kept_out`.
 
 ## What an agent leaves running

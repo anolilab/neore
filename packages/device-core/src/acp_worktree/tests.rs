@@ -138,6 +138,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 folder_label: "repo".into(),
                 folder_path: "/code/repo".into(),
                 starts_unattended: None,
+                unattended_rules: crate::request_rules::Rules::default(),
             });
         }
 

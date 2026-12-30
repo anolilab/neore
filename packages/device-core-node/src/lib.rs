@@ -33,6 +33,7 @@ use device_core::envelope::Signed;
 use device_core::fs::MediaRead;
 use device_core::install::{Bundle, Root};
 use device_core::media::Kind;
+use device_core::request_rules::GitOutput;
 use device_core::shell::{self, Terminal};
 use device_core::token_usage::Source;
 use device_core::unattended::OriginPlace;
@@ -55,6 +56,10 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<String> {
 #[napi(object, js_name = "OriginSession")]
 pub struct OriginSessionJs {
     pub agent_key: String,
+    /// What the agent called itself in its handshake.
+    pub agent_name: String,
+    /// The agent's process has had no prompt before, and its session was opened anew.
+    pub is_first: bool,
     /// The id of the call that brought the prompt.
     pub call_id: String,
     /// The folder it runs in.
@@ -62,6 +67,14 @@ pub struct OriginSessionJs {
     /// The agent's own id of it.
     pub native_session_id: String,
     pub session_id: String,
+}
+
+/// What git printed in a session's worktree (`GitOutput` in `request_rules/git.rs`).
+#[napi(object)]
+pub struct WorktreeGit {
+    pub config: String,
+    pub folders: String,
+    pub index: String,
 }
 
 /// The origin of a call, as `acpPrepare` gave it (JSON).
@@ -1285,6 +1298,8 @@ impl DeviceCore {
             .origin_prompt_leaves(
                 &OriginSession {
                     agent_key: &session.agent_key,
+                    agent_name: &session.agent_name,
+                    is_first: session.is_first,
                     call_id: &session.call_id,
                     folder: &session.folder,
                     native_session_id: &session.native_session_id,
@@ -1903,6 +1918,94 @@ impl DeviceCore {
             serde_json::to_string(&state.acp_project_alone(&agent_key, &folder)?)
                 .map_err(|error| error.to_string())
         })
+    }
+
+    /// The `PATH` with the person's own git, where what it says of this session's worktree is needed for a rule of theirs; nothing where it is not, or cannot be told. Off the
+    /// calling thread: it may ask the login shell.
+    #[napi]
+    pub fn unattended_git_path_async<'env>(
+        &self,
+        env: &'env Env,
+        session_id: String,
+    ) -> Result<PromiseRaw<'env, Option<String>>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || Ok(state.unattended_git_path(&session_id)))
+    }
+
+    /// Whether the grant of this call still stands: asked right before a rule's yes goes to the agent.
+    #[napi]
+    pub fn unattended_grant_stands(&self, session_id: String, call_id: String) -> bool {
+        self.state.unattended_grant_stands(&session_id, &call_id)
+    }
+
+    /// Takes what git printed in a session's worktree: before its agent starts (no `callId`), and again before the prompt of a run leaves. Off the calling thread: it
+    /// walks the worktree.
+    #[napi]
+    pub fn unattended_git_async<'env>(
+        &self,
+        env: &'env Env,
+        session_id: String,
+        call_id: Option<String>,
+        git: WorktreeGit,
+    ) -> Result<PromiseRaw<'env, ()>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state.unattended_git(
+                &session_id,
+                call_id.as_deref(),
+                &GitOutput {
+                    config: &git.config,
+                    folders: &git.folders,
+                    index: &git.index,
+                },
+            );
+
+            Ok(())
+        })
+    }
+
+    /// Whether a rule of the person's answers a request (its parameters as the agent sent them, JSON) of the turn that came with this call: `{ change, optionId }`
+    /// (JSON), or nothing when it waits. Off the calling thread: it reads the disk, and writes the change down first.
+    #[napi]
+    pub fn unattended_allows_async<'env>(
+        &self,
+        env: &'env Env,
+        session_id: String,
+        call_id: String,
+        params: String,
+    ) -> Result<PromiseRaw<'env, Option<String>>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let params = serde_json::from_str(&params).map_err(|error| error.to_string())?;
+
+            state
+                .unattended_allows(&session_id, &call_id, &params)
+                .map(|allowed| serde_json::to_string(&allowed).map_err(|error| error.to_string()))
+                .transpose()
+        })
+    }
+
+    /// No rule answers for the turn of this session any more.
+    #[napi]
+    pub fn unattended_rules_end(&self, session_id: String) {
+        self.state.unattended_rules_end(&session_id);
+    }
+
+    /// Why each rule would answer nothing for this agent, in words for the person (JSON). `agentName` is what it called itself, if it has started.
+    #[napi]
+    pub fn unattended_rules_of(
+        &self,
+        agent_key: String,
+        agent_name: Option<String>,
+    ) -> Result<String> {
+        to_json(
+            &self
+                .state
+                .unattended_rules_of(&agent_key, agent_name.as_deref()),
+        )
     }
 
     /// Whether the project an agent works in, at `folder`, is what the person accepted of it: a word of `Standing` (`project_settings/files.rs`). Rejects for a folder the agent is not approved for. Off the calling thread: it reads files.

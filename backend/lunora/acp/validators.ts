@@ -753,6 +753,8 @@ export const vHostEvent = v.union(
         toolKind: v.optional(v.string().max(64)),
     }),
     v.object({
+        // A rule of the person's on the computer answered: nobody was asked, and no request came before it. What it was about stays there.
+        byRule: v.optional(v.literal(true)),
         kind: v.literal("permission_resolved"),
         outcome: v.union(v.literal("allowed"), v.literal("declined"), v.literal("cancelled")),
         requestId: v.string().max(128),

@@ -174,6 +174,7 @@ const api: DeviceWindowApi = {
     stopUnattendedWork: (agentKey, folderId) => ipcRenderer.invoke(LOCAL_CHANNEL.stopUnattendedWork, agentKey, folderId),
     terminalAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalAvailability),
     terminalSshAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalSshAvailability),
+    unattendedRules: (agentKey) => ipcRenderer.invoke(LOCAL_CHANNEL.unattendedRules, agentKey),
     unattendedWork: (agentKey, folderId) => ipcRenderer.invoke(LOCAL_CHANNEL.unattendedWork, agentKey, folderId),
     usageMeasuringGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringGet),
     usageMeasuringSet: (isOn) => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringSet, isOn),

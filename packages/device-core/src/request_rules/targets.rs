@@ -1,5 +1,5 @@
 //! The ordinary files of a worktree that stand for one that is kept out: a kept-out name is a link to it, a hook is, an agent's instructions bring it in with
-//! `@path`, or git reads it as an ignore file. Whoever changes it there has changed the other.
+//! `@path`, or git reads it as an ignore file or as attributes. Whoever changes it there has changed the other.
 //!
 //! Found once, when a [`super::Place`] is made. Whatever cannot be followed to its end makes the answer `None`, and then every change waits: a link that leads
 //! nowhere, a folder that cannot be read, more than a bound allows.
@@ -31,7 +31,7 @@ pub(super) struct Limits {
 pub(super) const LIMITS: Limits = Limits {
     entries: 200_000,
     imports: 20_000,
-    texts: 2_000,
+    texts: 20_000,
 };
 
 /// Instructions to look through: the file, the folder its imports start from, and the hops that led here.
@@ -59,6 +59,7 @@ pub(super) fn find(root: &Path, git: &GitSettings, limits: Limits) -> Option<Vec
         targets: git
             .ignore_files
             .iter()
+            .chain(&git.attribute_files)
             .map(|file| real_place(file))
             .collect::<Option<_>>()?,
         texts: Vec::new(),
