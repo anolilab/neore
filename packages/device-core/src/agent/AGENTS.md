@@ -16,7 +16,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **Scrubbing**: every tool result and recording is scrubbed of the values of key- and token-named variables (`secrets.rs#is_secret_name`; a model name or an address on the same line is not hidden). A macOS tool can read its parent's environment (`kern.procargs2`), which is why keys never sit in it.
 - **HTTP**: the client and the event-stream reader are `src/net/`, shared with the MCP bridge: no redirect, no proxy, and a line, an event and a stream each have a limit.
 - **The protocol loop** is `acp/` (event pump and dispatch, `session`, `turn`, `model`, `exec`, `together`, `out`). One writer (the main thread) sends every frame, so nothing follows a prompt's answer.
-- **Limits**: 50 model calls per prompt, not per session; the end of standard input ends everything, also in the middle of a turn.
+- **Limits**: 50 model calls per prompt, not per session; the end of standard input ends everything, also in the middle of a turn. **Cost** ("What a session cost"; `acp/cost.rs`): cumulative, saved as a `cost` line for every call that ended. The provider's own `usage.cost` goes before any price list; a cost that is only a part of the session's is not sent.
 - **A turn whose model could not answer** ends `end_turn` with `_meta["neore/turnFailed"]`, never a JSON-RPC error: the host ends a whole session on an error answer.
 - **A request for permission** always offers reject-once, never an "always", and only a selection of the allow option is approval.
 - **Cancel**: a cancel ends tool processes first. It sets the turn's flag, then kills the shell group, and `bash` takes its owner before it reads the flag.

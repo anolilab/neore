@@ -779,7 +779,7 @@ fn catalog() -> Arc<Catalog> {
         Catalog::parse(
             r#"{"schema":1,"generatedAt":"2026-01-02","models":[
             {"id":"vendor/claude-x","modelApiId":"vendor/claude-x","context_window":200000,
-             "pricing":{"input_per_million":3,"output_per_million":15,"cached_input_per_million":0.3}},
+             "pricing":{"input_per_million":3,"output_per_million":15,"cached_input_per_million":0.3,"cache_write_per_million":3.75}},
             {"id":"vendor/m1","modelApiId":"vendor/m1","context_window":1047576,
              "pricing":{"input_per_million":3,"output_per_million":15}}]}"#,
         )
@@ -882,13 +882,13 @@ fn the_catalog_fills_what_the_list_and_the_starter_left_out_and_nothing_else() {
 }
 
 #[test]
-fn the_catalogs_cached_price_prices_a_cached_turn_unless_the_starter_named_one() {
+fn the_catalogs_cache_prices_price_a_cached_turn_unless_the_starter_named_them() {
     let typed = |config: &mut Config| config.typed_model = Some("anthropic:claude-x".into());
-    // 10 fresh tokens, 1,000 read at 0.3 dollars per million, 500 written at the input price, 5 out.
+    // 10 fresh tokens, 1,000 read at 0.3 dollars per million, 500 written at 3.75, 5 out.
     let from_catalog = usage_of(true, true, typed);
 
     assert!(
-        (amount(&from_catalog) - (10.0 * 3e-6 + 1_000.0 * 0.3e-6 + 500.0 * 3e-6 + 5.0 * 15e-6))
+        (amount(&from_catalog) - (10.0 * 3e-6 + 1_000.0 * 0.3e-6 + 500.0 * 3.75e-6 + 5.0 * 15e-6))
             .abs()
             < 1e-12
     );
@@ -933,6 +933,7 @@ fn a_compaction_is_in_the_record_and_a_new_agent_loads_the_history_the_live_one_
 
     config.step_cap = 500;
     config.cache = true;
+    config.price = Some((3e-6, 15e-6));
     config.context_policy = Some(policy.clone());
     config.sessions = Some(live_record.clone());
 
@@ -956,6 +957,8 @@ fn a_compaction_is_in_the_record_and_a_new_agent_loads_the_history_the_live_one_
         file.lines().any(|line| line.contains(r#""t":"splice""#)),
         "no splice in the record"
     );
+
+    let paid_before = model.mock.posts().len();
 
     // A copy of the record as it is now is what a new agent loads; the live one goes on with the next prompt.
     std::fs::create_dir_all(loaded_record.path()).unwrap();
@@ -989,6 +992,7 @@ fn a_compaction_is_in_the_record_and_a_new_agent_loads_the_history_the_live_one_
 
     config.step_cap = 500;
     config.cache = true;
+    config.price = Some((3e-6, 15e-6));
     config.context_policy = Some(policy);
     config.sessions = Some(loaded_record);
 
@@ -1019,4 +1023,16 @@ fn a_compaction_is_in_the_record_and_a_new_agent_loads_the_history_the_live_one_
         unmarked(&live_next["messages"]),
         "what a new agent sends is what the live one sent"
     );
+
+    // Its cost goes on from the live one's: every request so far, the summaries' too, at 10 tokens in and 5 out.
+    let requests = paid_before + again.mock.posts().len();
+    let cost = loaded
+        .updates()
+        .iter()
+        .rev()
+        .find(|update| update["sessionUpdate"] == "usage_update")
+        .map(amount)
+        .unwrap();
+
+    assert!((cost - requests as f64 * (10.0 * 3e-6 + 5.0 * 15e-6)).abs() < 1e-12);
 }

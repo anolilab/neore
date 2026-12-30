@@ -41,6 +41,8 @@ enum Chat {
     Body(u16, String),
     /// This text, then the chunk the gateway ends a failed stream with: `finish_reason: "error"`, usage, `[DONE]`.
     Failed(Option<&'static str>),
+    /// The word "hello", then this usage.
+    Used(Value),
 }
 
 fn chunk(delta: Value, finish: Value) -> String {
@@ -57,6 +59,13 @@ impl Chat {
                 200,
                 "text/event-stream",
                 chunk(json!({ "content": "hello" }), json!("stop")) + "data: [DONE]\n\n",
+            ),
+            Chat::Used(usage) => (
+                200,
+                "text/event-stream",
+                chunk(json!({ "content": "hello" }), json!("stop"))
+                    + &format!("data: {}\n\n", json!({ "choices": [], "usage": usage }))
+                    + "data: [DONE]\n\n",
             ),
             Chat::Status(status) => (
                 *status,
@@ -181,7 +190,10 @@ fn catalogue() -> (u16, &'static str, String) {
     data.extend([
         json!({
             "id": "gw-model", "name": "Gateway model", "tier": "frontier", "context_window": 100_000,
-            "pricing": { "input_per_million": 3.0, "output_per_million": 15.0 },
+            "pricing": {
+                "input_per_million": 3.0, "output_per_million": 15.0,
+                "cached_input_per_million": 0.3, "cache_write_per_million": 3.75,
+            },
         }),
         json!({ "id": "gw-unpriced", "name": "Unpriced", "tier": "frontier" }),
         json!({
@@ -778,4 +790,48 @@ fn an_effort_chosen_for_another_provider_is_never_sent_to_the_gateway() {
         "{}",
         chats[0].body
     );
+}
+
+#[test]
+fn cached_tokens_cost_the_lists_cache_prices_and_a_call_the_gateway_priced_costs_that() {
+    let dir = TestDir::new("gateway-cost").canonical();
+    let usage = |cost: Value| {
+        let mut usage = json!({
+            "prompt_tokens": 10_000, "completion_tokens": 100,
+            "prompt_tokens_details": { "cached_tokens": 8_000, "cache_write_tokens": 1_000 },
+        });
+
+        if !cost.is_null() {
+            usage["cost"] = cost;
+        }
+
+        Chat::Used(usage)
+    };
+    let gateway = Gateway::scripted(vec![
+        usage(Value::Null),
+        usage(json!(0.5)),
+        usage(json!(0)),
+        // Not a charge: the list prices this call.
+        usage(json!(-1)),
+    ]);
+    let (mut run, session) = session_on(&gateway, &dir);
+
+    for _ in 0..4 {
+        run.prompt(&session, "hi");
+    }
+
+    let updates: Vec<&Value> = run
+        .seen
+        .iter()
+        .map(|frame| &frame["params"]["update"])
+        .filter(|update| update["sessionUpdate"] == "usage_update")
+        .collect();
+    let costs: Vec<f64> = updates
+        .iter()
+        .map(|update| update["cost"]["amount"].as_f64().unwrap())
+        .collect();
+
+    // 1,000 fresh tokens at 3 dollars per million, 8,000 read at 0.3, 1,000 written at 3.75 and 100 out at 15: 0.01065.
+    assert_eq!(costs, [0.01065, 0.51065, 0.51065, 0.5213]);
+    assert!(updates.iter().all(|update| update.get("_meta").is_none()));
 }

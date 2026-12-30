@@ -832,8 +832,7 @@ tool, and the history is sent as it was.
 
 **Caching.** With the arm on, an Anthropic request marks the system prompt, the last tool and the last block of the last two messages
 (never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
-priced at `NEORE_AGENT_CACHE_PRICE` (`<read>,<write>` dollars per million tokens) when given; otherwise at the input rate, and the
-usage update's `_meta` says so (`neore/costApproximate`) with the counts (`neore/cacheTokens`). The context meter counts them all.
+priced apart, see "What a session cost" below. The context meter counts them all.
 
 **Result cap** (`toolkit/spill.rs`). A tool result over `ContextPolicy::result_cap` (`cap_share` of the window at three bytes to a
 token, within `cap_floor` and `cap_ceiling`) reaches the model as its head, its tail and the path of a file that holds the whole.
@@ -846,23 +845,33 @@ cap cut covers no lines and blocks nothing, so it cannot license `write_file`. A
 agents that are gone (no process with the id in `agent-<pid>-…`) and untouched for `STALE_AFTER`. A fold note of a kept result
 names the file and the whole size (`fold::kept_whole`).
 
-**Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the cached-input price of the models the gateway lists,
+**Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the prompt-cache prices of the models the gateway lists,
 compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the file as checked in is a seed with no prices; the
 gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
-and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
+and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache prices, unless
 `NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
 default window and no cost line. A `NEORE_AGENT_CONTEXT` the starter named is the window of every model (`session.rs#window`) and goes
 before the provider's own figure too, so the thresholds of arm `s3a`, which are shares of the window, follow it (a model with a long-context
 mode lists 1,000,000 and would otherwise move them fivefold); not named, nothing changed. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
-`MIN_WINDOW`, and a price only with both halves above zero.
+`MIN_WINDOW`, and a price only with both halves above zero; the two cache prices are optional (a file without them loads), and 0 is a price.
+
+## What a session cost
+
+`usage_update.cost` is the session's cumulative cost in ACP (`agent/acp/cost.rs`, `turn.rs#usage`).
+
+- **One call**: what the provider says it charged goes first (`usage.cost` of a chat completion, US dollars, finite and not below zero). Else its tokens at the model's price: fresh input, cache reads (`prompt_tokens_details.cached_tokens`, Anthropic's `cache_read_input_tokens`), cache writes (`cache_write_tokens`, `cache_creation_input_tokens`) and output each at their own.
+- **The cache prices** are `NEORE_AGENT_CACHE_PRICE` (`<read>,<write>` dollars per million tokens) when given, else those of the list the model's price came from (the gateway's `cached_input_per_million` and `cache_write_per_million`, or the catalog's). Tokens with neither are priced at the input rate, and the update's `_meta` says so (`neore/costApproximate`) with the counts (`neore/cacheTokens`). A list's price for prompts above a size is not known here, so such a call is priced too low unless the provider states its cost.
+- **The sum** is kept in whole picodollars, so many small steps do not drift.
+- **Saved** as a `cost` line with the total so far, before the total is reported, for every call that ended (a compaction's summary, an empty reply that is asked for again, one with no known price and one whose turn was then cut off or refused included). A load goes on from the last one.
+- **A record with a reply that has no `cost` line before it in its turn** was written, or added to, by an older build. Its total is only a part, so the updates name no cost at all and `_meta["neore/costUnknown"]` says why: the backend keeps the last cost it was given, which is then never replaced by a lower one but also does not grow.
 
 ## Saved sessions
 
 What `packages/device-core/AGENTS.md` summarises. S3b of the first-party agent plan; on by default, not an eval arm (it is judged by its tests, not by a gain).
 
 - **Where**: `agent_data_dir()` is `~/.neore/agent` and, on Windows, the user's local application data (`%LOCALAPPDATA%\Neore\agent`, which a roaming profile does not copy). The records are in `sessions/` there (mode 0700, files 0600; an existing folder with wider rights is set to 0700), the agent's scratch folder in `tmp/`. `NEORE_AGENT_SESSIONS_DIR` names another folder (a starter's choice: the eval puts it inside its own data folder, and the test harnesses give each run one of its own). They are on the machine the agent runs on: the computer, or the server for a server session. They are not on the backend.
-- **Format** (`agent/acp/saved.rs`, `Record`): `neore-<32 lowercase hex>.jsonl`, one JSON object per line, `v: 1` in the `header` line. The kinds are `header`, `cfg` (model, effort, mode), `prompt`, `steer` (the person's words added to a running turn between the results of one reply and the next request: joined to the last user message in both views by `add_prompt`, and it moves no `turn_start`, `turn_open` or `unfinished`, so a `blocked` end and an abandon still cut the whole turn; an older build skips the line), `assistant` (the reply, a `message` in the shared block codec of `provider.rs`), `start`, `result`, `end`, `splice` (a compaction: the `cut` and the `lead` the arm `s3a` keeps, from which the first message is made again), `resume`, `abandon`, `stopped`. The file is made at the first prompt. An unknown kind is skipped.
-- **Order**: the reply is written before its calls run, `start` before each call, `result` as each call ends, `end` when the turn is over. A crash can lose only the line being written; a torn last line is dropped and the file cut back to the last whole line before anything is added.
+- **Format** (`agent/acp/saved.rs`, `Record`): `neore-<32 lowercase hex>.jsonl`, one JSON object per line, `v: 1` in the `header` line. The kinds are `header`, `cfg` (model, effort, mode), `prompt`, `cost` (`picoUsd`: what every call has cost so far; "What a session cost"), `steer` (the person's words added to a running turn between the results of one reply and the next request: joined to the last user message in both views by `add_prompt`, and it moves no `turn_start`, `turn_open` or `unfinished`, so a `blocked` end and an abandon still cut the whole turn; an older build skips the line), `assistant` (the reply, a `message` in the shared block codec of `provider.rs`), `start`, `result`, `end`, `splice` (a compaction: the `cut` and the `lead` the arm `s3a` keeps, from which the first message is made again), `resume`, `abandon`, `stopped`. The file is made at the first prompt. An unknown kind is skipped.
+- **Order**: a call's `cost` is written before its reply, the reply before its calls run, `start` before each call, `result` as each call ends, `end` when the turn is over. A crash can lose only the line being written; a torn last line is dropped and the file cut back to the last whole line before anything is added.
 - **Derived, not stored twice**: `restore` runs every line through one `State::apply`, also the lines a load adds, and gives the *transcript* (everything: what `session/load` replays) and the *history* (what the model is sent: compaction splices applied). The prompt of a turn that was cut off joins the last message in both, by the one function `add_prompt` (so an index in a later `splice` means the same message live and restored). Folds are not recorded: they are made again from the history when the arm `s3a` wants them.
 - **Cut off**: a call with a `start` and no result is told to the model as "interrupted; its effect is unknown; check before repeating it", a call with no `start` as "interrupted before it started; it was not run"; neither is run again. A turn is not given up because it was loaded: a turn that ended the agent and was gone on with, three times in all, is given up at the third load that finds it cut off (`MAX_ENDS`): the model's history is cut back to the turn's first prompt and a note, the transcript keeps everything. Words that open a new turn (the last one ended, or was given up) start the count again.
 - **Not saved**: reasoning blocks (their signatures bind them to the exact request), the person's variables, a server's environment, the first standard-input line, `session/new`'s `mcpServers`. Strings over 512 KiB are cut with a note. A line over 2 MiB or a file over 32 MiB ends the saving of that session (said once on standard error) with a `stopped` line, kept room for; `session/load` refuses such a record, so the host opens a new session and the backend falls back to a full handover.
@@ -880,7 +889,7 @@ written (that page is outside S3b, and it must carry every sentence below, in th
 text (`window/device.html`) says the same in short; `device/saved-sessions-text.test.ts` ties the number of days in both to `RETENTION`.
 
 - **What is kept.** Neore's own agent saves each session as one file on the machine the agent runs on: the conversation (what
-  you wrote, what the agent said, the tools it called and what they returned), the folder, and three settings. It never saves
+  you wrote, what the agent said, the tools it called and what they returned), the folder, three settings and what it has cost. It never saves
   your variables, the token of a Neore-served model, or a server's environment. **Keys the agent itself holds are removed from
   what it writes. A key you paste into a prompt, or one an approved read of a file such as `.env` shows the agent, is saved as it
   is, in clear text.** It exists so a thread can pick the conversation up again.

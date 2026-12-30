@@ -111,6 +111,7 @@ fn every_kind_of_line_goes_through_json_and_back() {
         },
         prompt("p"),
         steer("s"),
+        Record::Cost { spent: u64::MAX },
         reply(vec![Block::Text("t".into()), call("c")]),
         start("c"),
         Record::Result {
@@ -859,4 +860,68 @@ fn a_steer_the_record_wrote_before_a_result_closes_the_open_calls_first() {
 #[test]
 fn a_steer_line_with_no_text_is_left_out_like_any_line_that_lacks_a_field() {
     assert_eq!(Record::from_json(&json!({ "t": "steer" })), None);
+}
+
+fn cost(spent: u64) -> Record {
+    Record::Cost { spent }
+}
+
+fn tally(records: &[Record]) -> (u64, bool) {
+    let cost = restore(&lines(records)).unwrap().cost;
+
+    (cost.spent, cost.whole)
+}
+
+#[test]
+fn the_last_cost_line_is_what_the_session_cost_whatever_became_of_its_turn() {
+    // A turn the provider refused leaves the conversation; what its calls cost was spent all the same.
+    let refused = [
+        header(),
+        prompt("a"),
+        cost(5),
+        reply(vec![call("c")]),
+        start("c"),
+        result("c", "r"),
+        Record::End {
+            why: "blocked".into(),
+        },
+    ];
+
+    assert_eq!(tally(&refused), (5, true));
+
+    // The summary of a compaction has a cost and no reply; a call can end the agent before its reply is written.
+    let summary = [
+        header(),
+        prompt("a"),
+        cost(5),
+        said("1"),
+        end(),
+        prompt("b"),
+        cost(7),
+        cost(9),
+    ];
+
+    assert_eq!(tally(&summary), (9, true));
+    assert_eq!(tally(&[header(), prompt("a")]), (0, true));
+}
+
+#[test]
+fn a_reply_with_no_cost_line_of_its_own_turn_makes_the_total_a_part() {
+    assert_eq!(
+        tally(&[header(), prompt("a"), said("1"), end()]),
+        (0, false)
+    );
+
+    // The cost of a call whose reply was never written does not stand for the reply an older build then added.
+    let taken_over = [
+        header(),
+        prompt("a"),
+        cost(5),
+        Record::Resume,
+        prompt("go on"),
+        said("1"),
+        end(),
+    ];
+
+    assert_eq!(tally(&taken_over), (5, false));
 }

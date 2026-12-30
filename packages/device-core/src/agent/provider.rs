@@ -202,6 +202,15 @@ pub struct Usage {
     pub cache_read: u64,
     /// Of `input`, the tokens written to the provider's prompt cache.
     pub cache_creation: u64,
+    /// US dollars this call was charged, when the provider says so: finite and never below zero.
+    pub cost: Option<f64>,
+}
+
+/// US dollars per token for what a provider's prompt cache serves and takes, each `None` where it is not known.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CachePrice {
+    pub read: Option<f64>,
+    pub write: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -269,6 +278,8 @@ pub struct ModelInfo {
     pub context: Option<u64>,
     /// US dollars per token, input and output, only when the provider's own list says so.
     pub price: Option<(f64, f64)>,
+    /// What its prompt cache costs, from the same list.
+    pub cache_price: CachePrice,
 }
 
 pub trait Provider: Send + Sync {

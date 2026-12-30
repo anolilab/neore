@@ -12,6 +12,8 @@ use std::sync::{Arc, OnceLock};
 
 use serde::Deserialize;
 
+use super::provider::CachePrice;
+
 const FILE: &str = include_str!("../../model-catalog.json");
 
 /// The smallest context window an entry may state: below it the entry is a typing mistake, not a model.
@@ -45,14 +47,17 @@ struct Pricing {
     input_per_million: f64,
     output_per_million: f64,
     cached_input_per_million: Option<f64>,
+    /// What a token written to the provider's prompt cache costs; a file made before this was known has none.
+    cache_write_per_million: Option<f64>,
 }
 
 impl Model {
     /// The one rule for an entry (`apps/desktop/src/acp/model-catalog.ts` states the same): a window of at least
     /// [`MIN_WINDOW`] tokens, and a price only when both its halves are above zero (a zero or half a price is a gap in the
-    /// source, never a free model).
+    /// source, never a free model). A cache price of zero is a price: some providers charge nothing for a cached token.
     fn problem(&self) -> Option<String> {
         let positive = |value: f64| value.is_finite() && value > 0.0;
+        let cache_price = |value: f64| value.is_finite() && value >= 0.0;
 
         if self.context_window < MIN_WINDOW {
             return Some(format!("{}: context_window is not a window", self.id));
@@ -62,9 +67,13 @@ impl Model {
             Some(price)
                 if !(positive(price.input_per_million)
                     && positive(price.output_per_million)
-                    && price.cached_input_per_million.is_none_or(positive)) =>
+                    && price.cached_input_per_million.is_none_or(cache_price)
+                    && price.cache_write_per_million.is_none_or(cache_price)) =>
             {
-                Some(format!("{}: pricing needs both halves above zero", self.id))
+                Some(format!(
+                    "{}: pricing needs both halves above zero and no cache price below it",
+                    self.id
+                ))
             }
             _ => None,
         }
@@ -79,10 +88,8 @@ pub struct Known {
     /// US dollars per token, input and output; `None` when the snapshot has no price (a seed, or a model models.dev does
     /// not price).
     pub price: Option<(f64, f64)>,
-    /// US dollars per token for what the provider's prompt cache serves and takes: the snapshot's cached-input price for a
-    /// read, and the input price for a write (the snapshot has no write price, and without a cache price the agent prices
-    /// cached tokens at the input rate). `None` unless the model has a price and a cached-input price.
-    pub cache_price: Option<(f64, f64)>,
+    /// What the provider's prompt cache costs, each half only where the snapshot has it.
+    pub cache_price: CachePrice,
 }
 
 struct Entry {
@@ -178,11 +185,14 @@ impl Catalog {
                         price.output_per_million / 1e6,
                     )
                 });
-                let cache_read = model
+                let cache_price = model
                     .pricing
                     .as_ref()
-                    .and_then(|price| price.cached_input_per_million)
-                    .map(|read| read / 1e6);
+                    .map(|price| CachePrice {
+                        read: price.cached_input_per_million.map(|read| read / 1e6),
+                        write: price.cache_write_per_million.map(|write| write / 1e6),
+                    })
+                    .unwrap_or_default();
 
                 Entry {
                     exact: names.iter().map(|name| name.to_lowercase()).collect(),
@@ -190,9 +200,7 @@ impl Catalog {
                     known: Known {
                         context: model.context_window,
                         price,
-                        cache_price: price
-                            .zip(cache_read)
-                            .map(|((input, _), read)| (read, input)),
+                        cache_price,
                     },
                 }
             })
@@ -236,7 +244,7 @@ impl Catalog {
                     .min()
                     .unwrap_or(first.context),
                 price: None,
-                cache_price: None,
+                cache_price: CachePrice::default(),
             },
         })
     }
@@ -285,7 +293,7 @@ mod tests {
 
     const TWO: &str = r#"{"schema":1,"generatedAt":"2026-01-02","models":[
         {"id":"anthropic/claude-sonnet-4.5","modelApiId":"anthropic/claude-sonnet-4.5","context_window":200000,
-         "pricing":{"input_per_million":3,"output_per_million":15,"cached_input_per_million":0.3}},
+         "pricing":{"input_per_million":3,"output_per_million":15,"cached_input_per_million":0.3,"cache_write_per_million":3.75}},
         {"id":"openai/gpt-4.1","provider":"openrouter","modelApiId":"openai/gpt-4.1","context_window":1047576}]}"#;
 
     #[test]
@@ -308,8 +316,10 @@ mod tests {
             );
             assert_eq!(
                 found.cache_price,
-                Some((0.3 / 1e6, 3.0 / 1e6)),
-                "a read at its price, a write at the input price"
+                CachePrice {
+                    read: Some(0.3 / 1e6),
+                    write: Some(3.75 / 1e6)
+                }
             );
         }
 
@@ -318,7 +328,10 @@ mod tests {
             None,
             "a model with no price has none"
         );
-        assert_eq!(catalog.find("gpt-4.1").unwrap().cache_price, None);
+        assert_eq!(
+            catalog.find("gpt-4.1").unwrap().cache_price,
+            CachePrice::default()
+        );
         assert!(
             catalog.find("claude-sonnet-4").is_none(),
             "a different model is not matched by a prefix"
@@ -343,6 +356,7 @@ mod tests {
         let bare = catalog.find("gpt-oss-20b").unwrap();
 
         assert_eq!((bare.context, bare.price), (65_536, None));
+        assert_eq!(bare.cache_price, CachePrice::default());
         // The id as the gateway writes it is one model, whatever its bare name is shared with.
         assert_eq!(catalog.find("openai/gpt-oss-20b").unwrap().context, 131_072);
         assert_eq!(
@@ -360,11 +374,30 @@ mod tests {
         };
 
         assert!(Catalog::parse(&with(r#"{"id":"a/b","context_window":2000}"#)).is_ok());
+        // A file from before the cache-write price was known.
+        assert!(Catalog::parse(&with(
+            r#"{"id":"a/b","context_window":2000,"pricing":{"input_per_million":1,"output_per_million":2,"cached_input_per_million":0.1}}"#
+        ))
+        .is_ok());
+
+        let free = Catalog::parse(&with(
+            r#"{"id":"a/b","context_window":2000,"pricing":{"input_per_million":1,"output_per_million":2,"cached_input_per_million":0,"cache_write_per_million":0}}"#,
+        ))
+        .unwrap();
+
+        assert_eq!(
+            free.find("a/b").unwrap().cache_price,
+            CachePrice {
+                read: Some(0.0),
+                write: Some(0.0)
+            }
+        );
 
         for bad in [
             r#"{"id":"a/b","context_window":5}"#,
             r#"{"id":"a/b","context_window":2000,"pricing":{"input_per_million":0,"output_per_million":0}}"#,
-            r#"{"id":"a/b","context_window":2000,"pricing":{"input_per_million":1,"output_per_million":2,"cached_input_per_million":0}}"#,
+            r#"{"id":"a/b","context_window":2000,"pricing":{"input_per_million":1,"output_per_million":2,"cached_input_per_million":-1}}"#,
+            r#"{"id":"a/b","context_window":2000,"pricing":{"input_per_million":1,"output_per_million":2,"cache_write_per_million":-1}}"#,
             r#"{"id":"a/b","context_window":2000,"pricing":{"input_per_million":1}}"#,
             r#"{"id":"a/ok","context_window":2000}"#,
             r#"{"context_window":2000}"#,

@@ -45,7 +45,7 @@ describe("catalogFrom", () => {
             id: "anthropic/claude-sonnet-4",
             modelApiId: "anthropic/claude-sonnet-4",
             name: "Claude Sonnet 4",
-            pricing: { input_per_million: 3, output_per_million: 15 },
+            pricing: { cache_write_per_million: 3.75, cached_input_per_million: 0.3, input_per_million: 3, output_per_million: 15 },
             provider: "openrouter",
         });
         expect(catalog.models[1].pricing).toEqual({ cached_input_per_million: 0.5, input_per_million: 2, output_per_million: 8 });
@@ -57,6 +57,14 @@ describe("catalogFrom", () => {
 
         // The first listing of an id wins: the repeated one (a window of 5) is not taken.
         expect(catalog.models.find((model) => model.id === "openai/gpt-4.1")?.context_window).toBe(1_047_576);
+        expect(problemsOf(catalog)).toEqual([]);
+    });
+
+    it("keeps a cache price of zero, which is a price", () => {
+        const pricing = { cache_write_per_million: 0, cached_input_per_million: 0, input_per_million: 1, output_per_million: 2 };
+        const catalog = catalogFrom({ data: [{ context_window: 4000, id: "a", modelApiId: "a", pricing, provider: "p" }] }, now);
+
+        expect(catalog.models[0].pricing).toEqual(pricing);
         expect(problemsOf(catalog)).toEqual([]);
     });
 
@@ -116,5 +124,14 @@ describe("the catalog as checked in", () => {
         expect(problemsOf({ generatedAt: "2026-12-22", models: [{ context_window: 2000, id: "a", pricing: { input_per_million: 1 } }], schema: 1 })).toEqual([
             expect.stringContaining("pricing needs both"),
         ]);
+
+        const withCacheWrite = (price: number): unknown => {
+            const pricing = { cache_write_per_million: price, input_per_million: 1, output_per_million: 2 };
+
+            return { generatedAt: "2026-12-22", models: [{ context_window: 2000, id: "a", pricing }], schema: 1 };
+        };
+
+        expect(problemsOf(withCacheWrite(-1))).toEqual([expect.stringContaining("cache_write_per_million")]);
+        expect(problemsOf(withCacheWrite(0))).toEqual([]);
     });
 });

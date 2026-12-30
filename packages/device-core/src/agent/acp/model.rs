@@ -201,6 +201,8 @@ impl Agent {
 
             match self.call_model(turn, provider, request, true) {
                 Ok(completion) if completion.is_empty() => {
+                    // The provider charges for it all the same.
+                    self.usage(turn, &completion);
                     empties += 1;
 
                     if empties > self.cfg.empty_retries {
