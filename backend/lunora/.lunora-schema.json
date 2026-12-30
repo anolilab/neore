@@ -66,6 +66,7 @@
     "widen-oauth-client-source-own-on-states",
     "widen-pull-request-watch-triggers",
     "widen-start-failure-model-persistent-chunks",
+    "widen-start-failure-origin-refused",
     "widen-start-failure-persistent-chunks",
     "widen-teammate-message-notifications"
   ],
@@ -4874,13 +4875,6 @@
           "optional": true,
           "unique": false
         },
-        "keyPrompted": {
-          "kind": "literal",
-          "nullable": false,
-          "optional": true,
-          "unique": false,
-          "literal": "true"
-        },
         "lastEventAt": {
           "kind": "number",
           "nullable": false,
@@ -5440,6 +5434,13 @@
             }
           }
         },
+        "originPrompted": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "preview": {
           "kind": "object",
           "nullable": false,
@@ -5900,49 +5901,64 @@
               "nullable": false,
               "optional": false,
               "unique": false,
-              "literal": "\"agent_signed_out\""
+              "literal": "\"origin_refused\""
             },
             {
-              "kind": "literal",
+              "kind": "union",
               "nullable": false,
               "optional": false,
               "unique": false,
-              "literal": "\"model_gone\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"model_refused\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"model_unanswered\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"model_unconfirmed\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"model_unlisted\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"project_untrusted\""
+              "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"agent_signed_out\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"model_gone\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"model_refused\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"model_unanswered\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"model_unconfirmed\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"model_unlisted\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"project_untrusted\""
+                }
+              ]
             }
           ]
         },
@@ -10880,12 +10896,6 @@
     "deviceCalls": {
       "commitOrdered": false,
       "fields": {
-        "apiKeyId": {
-          "kind": "string",
-          "nullable": false,
-          "optional": true,
-          "unique": false
-        },
         "claimId": {
           "kind": "string",
           "nullable": false,
@@ -10982,6 +10992,33 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "origin": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "id": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "kind": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"api_key\""
+            },
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "output": {
           "kind": "string",
@@ -29327,75 +29364,39 @@
           "optional": true,
           "unique": false
         },
-        "hostKeyId": {
-          "kind": "string",
+        "hostOrigin": {
+          "kind": "object",
           "nullable": false,
           "optional": true,
-          "unique": false
+          "unique": false,
+          "fields": {
+            "id": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "kind": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"api_key\""
+            },
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
-        "hostKeyMarked": {
+        "hostOriginMarked": {
           "kind": "literal",
           "nullable": false,
           "optional": true,
           "unique": false,
           "literal": "true"
-        },
-        "hostKeyRefusal": {
-          "kind": "union",
-          "nullable": false,
-          "optional": true,
-          "unique": false,
-          "members": [
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"agent_mode\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"agent_mode_left\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"key_not_recorded\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"key_revoked\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"key_starts_not_here\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"key_starts_off\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "literal": "\"key_turns_full\""
-            }
-          ]
         },
         "hostPendingPermissions": {
           "kind": "array",
