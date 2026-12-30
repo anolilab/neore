@@ -195,9 +195,7 @@ describe("the days of both reads", () => {
         preferences.mockResolvedValue({ timezone: "Asia/Tokyo" });
 
         try {
-            const answer = await call(procedure, { days: 2 });
-
-            expect(procedure === getMyUsage || (answer as { today: string }).today === "2026-12-30").toBe(true);
+            await call(procedure, { days: 2 });
         } finally {
             vi.useRealTimers();
         }
@@ -208,6 +206,17 @@ describe("the days of both reads", () => {
             { from: Date.UTC(2026, 11, 29, 15), name: "2026-12-30", to: Date.UTC(2026, 11, 30, 15) },
         ]);
         expect(preferences).toHaveBeenCalledExactlyOnceWith(expect.anything(), { userId: CALLER });
+    });
+
+    it("getMyUsageByDay names the day it ends with", async () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 29, 20, 30) });
+        preferences.mockResolvedValue({ timezone: "Asia/Tokyo" });
+
+        try {
+            await expect(call(getMyUsageByDay, { days: 2 })).resolves.toMatchObject({ today: "2026-12-30" });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

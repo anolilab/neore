@@ -133,7 +133,7 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
     const [days, setDays] = useState<Period>(30);
     const { backfilling } = useUsageBackfill();
     const query = useUsageByDay(days);
-    const { before, rows, today } = query.data ?? {};
+    const { data } = query;
 
     return (
         <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-8">
@@ -161,9 +161,9 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
                     {/* Limits are as they are now: they have no period. */}
                     {view !== "limits" && (
                         <div className="flex items-center gap-3">
-                            {rows && rows.length > 0 && today !== undefined && (
+                            {data && data.rows.length > 0 && (
                                 <span className="text-muted-foreground text-xs">
-                                    {t`${formatDay(firstDay(rows) ?? today, locale)} to ${formatDay(today, locale)}`}
+                                    {t`${formatDay(firstDay(data.rows) ?? data.today, locale)} to ${formatDay(data.today, locale)}`}
                                 </span>
                             )}
                             <ToggleGroup
@@ -208,7 +208,7 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
                                         </Button>
                                     </div>
                                 )}
-                                {rows && today !== undefined && <Overview before={before} days={days} metric={value} rows={rows} today={today} />}
+                                {data && <Overview before={data.before} days={days} metric={value} rows={data.rows} today={data.today} />}
                             </>
                         )}
                     </TabsContent>
