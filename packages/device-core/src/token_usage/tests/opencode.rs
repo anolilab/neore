@@ -13,10 +13,10 @@ const NOON: i64 = MONDAY + 12 * HOUR;
 const SAID: &str = "a private word";
 
 /// A database OpenCode has open, with what it wrote last still in its log.
-pub(super) struct Database(pub(super) Connection);
+struct Database(Connection);
 
 impl Database {
-    pub(super) fn open(logs: &Logs, name: &str) -> Database {
+    fn open(logs: &Logs, name: &str) -> Database {
         let path = logs.at(&format!("opencode/{name}"));
 
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -36,7 +36,7 @@ impl Database {
     }
 
     /// Of version 2.
-    pub(super) fn new(logs: &Logs) -> Database {
+    fn new(logs: &Logs) -> Database {
         let database = Database::open(logs, "opencode.db");
 
         database.run(
@@ -62,7 +62,7 @@ impl Database {
         self
     }
 
-    pub(super) fn run(&self, statements: &str) {
+    fn run(&self, statements: &str) {
         self.0.execute_batch(statements).unwrap();
     }
 
@@ -80,7 +80,7 @@ impl Database {
             .unwrap();
     }
 
-    pub(super) fn message(&self, id: &str, session: &str, kind: &str, time: i64, data: &Value) {
+    fn message(&self, id: &str, session: &str, kind: &str, time: i64, data: &Value) {
         self.0
             .execute(
                 "INSERT INTO session_message VALUES (?1, ?2, ?3, (SELECT count(*) FROM session_message), ?4, ?4, ?5)",
@@ -122,7 +122,7 @@ fn tokens(input: u64, output: u64) -> Value {
 }
 
 /// What a message of an answer holds in version 2: 10 tokens in and `output` out, complete a second after `time`.
-pub(super) fn said(time: i64, output: u64) -> Value {
+fn said(time: i64, output: u64) -> Value {
     json!({
         "agent": "build",
         "model": { "providerID": "anthropic", "id": "claude-a", "variant": "default" },

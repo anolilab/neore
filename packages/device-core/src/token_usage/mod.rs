@@ -359,9 +359,8 @@ impl Context<'_> {
     }
     fn database(&self, file: &LogFile, days: (i64, i64), seen: &mut Seen) -> Result<(), Stopped> {
         match opencode::read_database(file, days, self)? {
-            opencode::Read::Done(found) => seen.opencode.add(found),
-            opencode::Read::Old => {}
-            opencode::Read::Unreadable => seen.unread_databases += 1,
+            Some(found) => seen.opencode.add(found),
+            None => seen.unread_databases += 1,
         }
 
         Ok(())

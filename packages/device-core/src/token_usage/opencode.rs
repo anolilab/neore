@@ -207,24 +207,15 @@ impl Fields {
     }
 }
 
-/// How a database was read.
-pub(super) enum Read {
-    Done(Found),
-    /// Nothing in it is from the days asked for.
-    Old,
-    Unreadable,
-}
-
-/// The answers of `days` in a database. [`Stopped::Busy`]: OpenCode wrote to it too often to see it whole.
+/// The answers of `days` in a database, `None` for one that cannot be read. [`Stopped::Busy`]: OpenCode wrote to it too often to see it whole.
 pub(super) fn read_database(
     file: &LogFile,
     days: (i64, i64),
     context: &Context,
-) -> Result<Read, Stopped> {
+) -> Result<Option<Found>, Stopped> {
     match database::read(file, days, context) {
-        Ok(Some(found)) => Ok(Read::Done(found)),
-        Ok(None) => Ok(Read::Old),
-        Err(Failed::Unreadable) => Ok(Read::Unreadable),
+        Ok(found) => Ok(Some(found)),
+        Err(Failed::Unreadable) => Ok(None),
         Err(Failed::Changed) => Err(Stopped::Busy),
         Err(Failed::Stopped(stopped)) => Err(stopped),
     }
@@ -246,7 +237,6 @@ pub(super) fn read_file(
     found: &mut Found,
 ) -> Result<bool, Stopped> {
     #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
     struct SessionFile {
         #[serde(rename = "parentID")]
         parent: Option<String>,
@@ -271,7 +261,7 @@ pub(super) fn read_file(
         completed: Option<i64>,
     }
 
-    #[derive(Deserialize)]
+    #[derive(Default, Deserialize)]
     struct Counts {
         input: Option<Count>,
         output: Option<Count>,
@@ -279,7 +269,7 @@ pub(super) fn read_file(
         cache: Option<Cached>,
     }
 
-    #[derive(Deserialize)]
+    #[derive(Default, Deserialize)]
     struct Cached {
         read: Option<Count>,
         write: Option<Count>,
@@ -328,16 +318,8 @@ pub(super) fn read_file(
     let Some(created) = message.time.as_ref().and_then(|time| time.created) else {
         return Ok(false);
     };
-    let counts = message.tokens.unwrap_or(Counts {
-        input: None,
-        output: None,
-        reasoning: None,
-        cache: None,
-    });
-    let cache = counts.cache.unwrap_or(Cached {
-        read: None,
-        write: None,
-    });
+    let counts = message.tokens.unwrap_or_default();
+    let cache = counts.cache.unwrap_or_default();
     let fields = Fields(
         message.provider,
         message.model,

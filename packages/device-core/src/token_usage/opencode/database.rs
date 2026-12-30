@@ -27,16 +27,16 @@ const OF_MESSAGE: &str = "'$.providerID', '$.modelID', '$.time.completed', '$.fi
 const OF_EVENT: &str = "'$.none', '$.none', '$.none', '$.none', \
     '$.tokens.input', '$.tokens.output', '$.tokens.reasoning', '$.tokens.cache.read', '$.tokens.cache.write', '$.tokens.total'";
 
-/// What the answers from `from` to `to` say, if the database can be read. `Ok(None)`: nothing in it is from `from` or later.
+/// What the answers from `from` to `to` say, if the database can be read.
 pub(super) fn read(
     file: &LogFile,
     (from, to): (i64, i64),
     context: &Context,
-) -> Result<Option<Found>, Failed> {
+) -> Result<Found, Failed> {
     let open = |path: &Path| file.open_beside(path);
 
     if is_old(file, from, context) {
-        return Ok(None);
+        return Ok(Found::default());
     }
 
     let sizes = Sizes {
@@ -48,7 +48,7 @@ pub(super) fn read(
         context.stop.check()?;
 
         let Some(snapshot) = Snapshot::take(&file.path, &open, sizes, context.stop)? else {
-            return Ok(Some(Found::default()));
+            return Ok(Found::default());
         };
         let found = snapshot.connect(context.stop).and_then(|connected| {
             Reader {
@@ -63,7 +63,7 @@ pub(super) fn read(
         context.stop.check()?;
 
         if snapshot.is_whole(&open, context.stop)? {
-            return found.map(Some);
+            return found;
         }
     }
 
@@ -124,7 +124,6 @@ impl Reader<'_> {
         }
 
         let messages = [
-            // The old form first: what was carried over from it has lost a field ([`Fields::tokens`]).
             (
                 "message",
                 Kept::Message,
@@ -132,7 +131,7 @@ impl Reader<'_> {
                     "SELECT id, session_id, time_created, {}, NULL FROM message
                      WHERE id IN (SELECT id FROM message WHERE time_created >= ?1 AND time_created < ?2)
                      AND CASE WHEN json_valid(data) THEN json_extract(data, '$.role') = 'assistant' ELSE 1 END",
-                    fields(OF_MESSAGE)
+                    fields("data", OF_MESSAGE)
                 ),
             ),
             (
@@ -141,7 +140,7 @@ impl Reader<'_> {
                 format!(
                     "SELECT id, session_id, time_created, {}, type FROM session_message
                      WHERE time_created >= ?1 AND time_created < ?2 AND type IN ('assistant', 'compaction')",
-                    fields(OF_SESSION_MESSAGE)
+                    fields("data", OF_SESSION_MESSAGE)
                 ),
             ),
         ];
@@ -165,7 +164,7 @@ impl Reader<'_> {
                  WHERE e.aggregate_id = s.id AND e.type >= 'session.usage.recorded.' AND e.type < 'session.usage.recorded/'
                  AND e.created >= ?1 AND e.created < ?2
                  AND CASE WHEN json_valid(e.data) THEN json_extract(e.data, '$.source') <> 'compaction' ELSE 1 END",
-                fields(OF_EVENT).replace("(data", "(e.data")
+                fields("e.data", OF_EVENT)
             );
 
             self.answers(&query, Kept::Event, &mut found)?;
@@ -257,9 +256,9 @@ impl Reader<'_> {
     }
 }
 
-/// The fields of the column `data` as one JSON list, `NULL` when it holds no JSON.
-fn fields(paths: &str) -> String {
-    format!("CASE WHEN json_valid(data) THEN json_extract(data, {paths}) END")
+/// The fields of a column as one JSON list, `NULL` when it holds no JSON.
+fn fields(column: &str, paths: &str) -> String {
+    format!("CASE WHEN json_valid({column}) THEN json_extract({column}, {paths}) END")
 }
 
 /// `session_v3`, `session_message_v2`: OpenCode names the tables of a new form so, and leaves the old ones.
