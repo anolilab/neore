@@ -162,6 +162,7 @@ vi.mock("./addon", () => {
 
             return CoreStub;
         },
+        loadProcessUsage: () => async () => [],
         loadToolIdentity: () => (file: string) => `identity of ${file}`,
     };
 });
