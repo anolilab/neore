@@ -20,7 +20,9 @@ const MANIFEST = join(CLIENT_DIRECTORY, ".vite", "manifest.json");
 // 200 -> 201 with the snapshot page changes (#1279): the entry chunk measured 200.2 on main at e3176f98a5, just over the old line.
 // 201 -> 238 with the Phosphor icons: the bundler folds ~50 small shared chunks into the entry since then (87 -> 38 chunks). What a page loads
 // first went down with it, from 597 to 590, and that is the number to watch.
-const ENTRY_GZIP_BUDGET_KIB = 238;
+// 238 -> 239 with the phone menu on every page: it shares the chat's thread list, so the bundler splits 13 more shared chunks, and the entry holds
+// the names of all chunks for preloading (237.7 -> 238.1). None of the menu's code is in the entry, and what a page loads first stays at 592.
+const ENTRY_GZIP_BUDGET_KIB = 239;
 // 600 -> 675 with the dependency refresh (#589): c15t 3 (@c15t/core + schema, ~+30),
 // posthog-js 1.447 (~+14), TanStack Start's createServerFn as its own chunk (+11), and
 // ~25 of small shared chunks the new chunk split hoists into the first load.
