@@ -93,6 +93,7 @@ A run that left no whole answer ends in `error`, and its `code` says whether you
 | `project_untrusted` | The agent never got it, because files of the project that tell coding agents to run something are not as you trusted them, or could not all be looked at. Look at it under **Coding agents** in the Neore window on that computer, then send it again |
 | `names_command` | The agent never got it, because it names a slash command or a skill. Put it in other words |
 | `agent_mode_left` | The agent left that mode while it worked, so it was stopped |
+| `already_sent` | The agent did get the message, but the Neore app on that computer stopped right then, so nobody knows how far the agent came. Do not send it again: look at the chat and the files first |
 | `refusal`, `max_tokens`, `max_turn_requests` | The agent declined, or stopped at a limit |
 | `lost` | The agent finished, but its answer did not arrive |
 | `usage_limit`, `failed`, `interrupted`, `timeout`, `revoked` | The run broke off |
