@@ -23,7 +23,7 @@ export const useAgentUsage = (days: number, isOpen: boolean) => {
     const [picked, setPicked] = useState<string | undefined>();
     const { data: known, isError: isUnknown } = useQuery({ ...getAgentUsage.queryOptions({ fromDate: NO_DAYS }, { live: false }), ...REFRESH });
     const computers = known?.computers ?? [];
-    // A computer that no longer reports leaves the choice, and with it the picked place.
+    // All computers again when the picked one no longer reports.
     const deviceId = computers.find((computer) => computer.deviceId === picked)?.deviceId;
     const fromDate = isOpen && today !== undefined ? periodStart(today, days) : undefined;
     const daysQuery = getAgentUsage.queryOptions(fromDate === undefined ? skipToken : { fromDate, ...(deviceId !== undefined && { deviceId }) }, {

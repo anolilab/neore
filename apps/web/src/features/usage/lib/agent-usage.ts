@@ -10,7 +10,7 @@ export type AgentUsage = ReturnOf<typeof api.agent_usage.functions.getAgentUsage
 /** One day of one agent and model, in Neore or outside it. */
 export type AgentUsageRow = AgentUsage["rows"][number];
 
-export const AGENT_NAMES: Record<AgentUsageRow["agent"], string> = { claude: "Claude Code", codex: "Codex" };
+const AGENT_NAMES: Record<AgentUsageRow["agent"], string> = { claude: "Claude Code", codex: "Codex" };
 
 /** The date some ids end with: `claude-haiku-4-5-20251001`, `gpt-4o-2024-11-20`. */
 const DATE_SUFFIX = /-\d{4}-?\d{2}-?\d{2}$/;
