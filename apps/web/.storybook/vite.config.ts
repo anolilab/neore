@@ -91,6 +91,7 @@ export default defineConfig({
             "@lobehub/icons/es/Goose/components/Mono",
             "@lobehub/icons/es/Grok/components/Mono",
             "@lobehub/icons/es/OpenCode/components/Mono",
+            "@lobehub/icons/es/Pi/components/Mono",
             "@lobehub/icons/es/Qwen/components/Mono",
             "@neore/ui > @rive-app/react-webgl2",
             "@neore/ui > @tanstack/react-table",
