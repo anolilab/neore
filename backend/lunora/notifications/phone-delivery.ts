@@ -22,6 +22,7 @@ import { expoAccessToken, isAndroidDataOnlyPushOn } from "./native-push-config";
 import { MAX_PUSH_DEVICES_PER_USER } from "./push-device-writes";
 import { threadIdOfLink } from "./locked-link";
 import { approvalToolFallback, PHONE_PLACEHOLDER_TITLE, phonePlaceholderBody, pushUrgency } from "./push-text";
+import type { NotificationOutcome } from "./validators";
 import { cutText } from "../lib/cut-text";
 
 const vPlatform = v.union(v.literal("android"), v.literal("ios"));
@@ -413,7 +414,7 @@ const REPLY_IN_CHAT: ReadonlySet<string> = new Set(["sub_agent", "task", "trigge
  * question, which has its card there. Everything else keeps its alert even over that chat, because the phone's screen says nothing of it:
  * a cloud run's approval, question or secret request, a waiting command, a teammate's held message, a pull request's news, a failed run.
  */
-const isShownInChat = ({ dedupeKey, outcome, type }: { dedupeKey?: string; outcome?: "failure" | "success"; type: string }, hasHostRequest: boolean): boolean =>
+const isShownInChat = ({ dedupeKey, outcome, type }: { dedupeKey?: string; outcome?: NotificationOutcome; type: string }, hasHostRequest: boolean): boolean =>
     hasHostRequest ||
     (type === "ask_user" && dedupeKey !== undefined && parseHostPermissionKey(dedupeKey) !== undefined) ||
     (outcome === "success" && REPLY_IN_CHAT.has(type));

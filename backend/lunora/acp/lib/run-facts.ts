@@ -1,5 +1,5 @@
 /**
- * What a run nobody is there for is held to, as every place that tells the person of it says it: the backend, the web and, by a test (`run-facts.test.ts`), the computer's
+ * What a run nobody is there for is held to, as every place that tells the person of it says it: the backend, the web and, by a test (`run-limits.test.ts`), the computer's
  * window, its core and the docs. Imports nothing, so the web can read it.
  */
 

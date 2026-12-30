@@ -644,10 +644,17 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * Statuses the stuck ladder covers: `blocked` (waiting on dependencies that nothing moves on its own) and `failed`
- * (nothing retries it). `queued` and `running` are failed by the stale sweep within an hour, `todo` is a task the
- * owner has not started, and `needs_review` waits on the owner.
+ * (nothing retries it), and `todo` after a run that was stopped (`isStopped`), as nothing starts that one again either. Any other `todo` is a
+ * task the owner has not started, `queued` and `running` are failed by the stale sweep within an hour, and `needs_review` waits on the owner.
  */
-export const STUCK_CHECK_STATUSES = ["blocked", "failed"] as const;
+export const STUCK_CHECK_STATUSES = ["blocked", "failed", "todo"] as const;
+
+/** Whether the last run of a task was ended before it was done, and nothing has asked for another since. */
+export const isStopped = ({ lastEnd, status }: { lastEnd?: { how: string }; status: TaskStatus }): boolean => status === "todo" && lastEnd?.how === "stopped";
+
+/** Whether the owner is still to be asked about a task in this episode, or was. */
+export const isWatched = (task: { stuckCheckAt?: number; stuckNotice?: { since: number }; updatedAt: number }): boolean =>
+    task.stuckCheckAt !== undefined || task.stuckNotice?.since === task.updatedAt;
 
 /** How long a stuck-check waits when the owner must decide first, before it looks again. */
 export const STUCK_OWNER_RECHECK_MS = DAY_MS;

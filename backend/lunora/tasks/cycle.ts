@@ -84,6 +84,7 @@ export const startTask = async (
         await patchById(ctx.db, "tasks", task._id, {
             activeCycle: undefined,
             lastEnd: undefined,
+            lastError: undefined,
             status: "blocked",
             stuckCheckAt: firstStuckCheckAt(now),
             updatedAt: now,
@@ -108,7 +109,7 @@ const holdForPerson = async (ctx: MutationCtx, task: Doc<"tasks">, now: number):
         body: "Nothing holds this task back any more. Start it yourself: it works on your computer, and what it waited for was started, approved or deleted from another sign-in than your own.",
         dedupeKey: `task-held:${task._id}:${String(now)}`,
         link: taskLink(task._id),
-        outcome: "failure",
+        outcome: "waiting",
         title: task.title,
         type: "task",
         userId: task.userId,

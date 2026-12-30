@@ -11,9 +11,11 @@ import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
+import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import { useQuery } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import { useId, useMemo, useState } from "react";
+import { useMediaMatch } from "rooks";
 import { toast } from "sonner";
 
 import { findModelById } from "@/components/model-picker/utilities";
@@ -23,6 +25,7 @@ import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import ComputerObstacleNote from "@/features/devices/components/computer-obstacle-note";
 import ComputerPlaceFields from "@/features/devices/components/computer-place-fields";
 import { useComputerPlaces } from "@/features/devices/hooks/use-computer-places";
+import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
@@ -911,10 +914,17 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     );
 };
 
-const TaskFormDialog = ({ open, ...props }: TaskFormDialogProps) => (
-    <Dialog onOpenChange={(nextOpen) => !nextOpen && props.onClose()} open={open}>
-        {open && <TaskFormDialogBody key={props.editingTask?._id ?? "new"} {...props} />}
-    </Dialog>
-);
+const TaskFormDialog = ({ open, ...props }: TaskFormDialogProps) => {
+    const isMobile = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+    const { isOpen: isSettingsOpen } = useModalState("settings");
+
+    return (
+        // The sheet of a phone holds the focus and every tap, so settings opened over it (a link in the form) could not be used. It steps aside for them, and
+        // the body, which keeps what was typed, stays mounted.
+        <Dialog onOpenChange={(nextOpen) => !nextOpen && props.onClose()} open={open && !(isMobile && isSettingsOpen)}>
+            {open && <TaskFormDialogBody key={props.editingTask?._id ?? "new"} {...props} />}
+        </Dialog>
+    );
+};
 
 export default TaskFormDialog;

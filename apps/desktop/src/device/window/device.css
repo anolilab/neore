@@ -639,6 +639,18 @@ li:last-child {
     border-bottom: 0;
 }
 
+/* A row of switches and buttons breaks between them. Its path, the first of them, may break anywhere. */
+#acp-folders li {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    word-break: normal;
+}
+
+#acp-folders li > span:first-child {
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
+}
+
 /* A rule of the switch above it. */
 #acp-agents .rule {
     padding-left: 28px;

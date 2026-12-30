@@ -52,7 +52,8 @@ The backend knows them all (`ORIGIN_REFUSALS`), and has one of its own for a cal
 
 **Thirty minutes.** What a run has to ask waits for the person as in any turn. When nobody answers a request (`WAIT` in `acp_permission.rs`) or a form in that time, the agent hears a cancel,
 as before, and the app stops the turn (`origin-guard.ts#stopUnanswered`): there is nobody it could go on for. The session stays open and the chat can go on. For a task it is no failure: its run is `cancelled`, and the task is `todo`
-again with the reason in `lastError` and `lastEnd.how: "stopped"`, which the web shows as "Stopped". What the run had changed until then is told all the same. A turn the person typed, or one
+again with the reason in `lastError` and `lastEnd.how: "stopped"`, which the web shows as "Stopped". Its notice says "Task stopped", goes by the "needs you" switch and is never told as a failure; a slot that was skipped is
+"Task skipped" in the same way. As nothing starts a stopped task again, the owner is reminded after 2 and 7 days as of a failed one. What the run had changed until then is told all the same. A turn the person typed, or one
 of a key's, goes on without the answer, as it always did.
 
 ## The computer's own record

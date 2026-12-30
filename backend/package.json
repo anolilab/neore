@@ -90,6 +90,7 @@
         "./memory/import-file-limits": "./lunora/memory/import-file-limits.ts",
         "./messenger/reply-tools": "./lunora/messenger/lib/reply-tools.ts",
         "./notifications/push-events": "./lunora/notifications/push-events.ts",
+        "./notifications/validators": "./lunora/notifications/validators.ts",
         "./package.json": "./package.json",
         "./project-agent-update-input": "./lunora/projects/agent-update-input.ts",
         "./organization-security/audit-kinds": "./lunora/organization-security/audit-kinds.ts",

@@ -3919,6 +3919,10 @@ msgstr "Une tâche nécessite un compte."
 msgid "A task needs words and cannot take files. Pick “Now” to send a file."
 msgstr "Une tâche a besoin de texte et n’accepte pas de fichiers. Choisissez « Maintenant » pour envoyer un fichier."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A task waits for you"
+msgstr "Une tâche vous attend"
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "Un coéquipier"
@@ -44810,6 +44814,14 @@ msgstr "Tours de tâches"
 msgid "Task runs"
 msgstr "Exécutions de tâches"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task skipped"
+msgstr "Tâche ignorée"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task stopped"
+msgstr "Tâche arrêtée"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Task views"
 msgstr "Vues des tâches"
@@ -53948,6 +53960,10 @@ msgstr "Ce qu'il reste de vos limites et quand chacune se réinitialise"
 msgid "What is the canvas?"
 msgstr "Qu’est-ce que le canevas ?"
 
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What it asks for waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
+msgstr "Ce qu’il demande vous attend dans la fenêtre Neore de cet ordinateur, sauf si vous y avez coché une règle. Une question de l’agent peut aussi recevoir une réponse dans son chat. Si personne ne répond à temps, l’exécution est arrêtée et son chat peut continuer."
+
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "What it can do"
 msgstr "Ce qu’il sait faire"
@@ -53963,10 +53979,6 @@ msgstr "Ce qu’il doit vous demander attend sur {deviceName}, comme dans toute 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "What it runs on"
 msgstr "Avec quoi il tourne"
-
-#: src/features/tasks/components/task-computer-notes.tsx
-msgid "What it wants to do waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
-msgstr "Ce qu’elle veut faire vous attend dans la fenêtre Neore de cet ordinateur, sauf si vous y avez coché une règle. Une question de l’agent peut aussi recevoir une réponse dans son chat. Si personne ne répond à temps, l’exécution est arrêtée et son chat peut continuer."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "What members of this organization may use. Only an organization owner can change it."
@@ -54033,6 +54045,10 @@ msgstr "Ce que voit le navigateur de l’agent"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees on {site}"
 msgstr "Ce que voit le navigateur de l’agent sur {site}"
+
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
+msgstr "Ce que les réglages propres de l’agent autorisent sur cet ordinateur, il le fait sans demander, et Neore ne peut pas voir ces règles."
 
 #: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "What the field is (optional)"

@@ -24,6 +24,13 @@ describe("pushEventOf", () => {
         expect(pushEventOf("task", "failure")).toBe("failed");
     });
 
+    it("puts no run that was stopped, skipped or never started under failed", () => {
+        expect(pushEventOf("task", "stopped")).toBe("input");
+        expect(pushEventOf("task", "waiting")).toBe("input");
+        expect(pushEventOf("task", "skipped")).toBe("finished");
+        expect(pushEventOf("task", "skipped", true)).toBe("input");
+    });
+
     it("puts a run's result under finished or failed by its outcome", () => {
         for (const type of ["task", "trigger", "coding_agent", "eval", "sub_agent"]) {
             expect(pushEventOf(type, "success")).toBe("finished");

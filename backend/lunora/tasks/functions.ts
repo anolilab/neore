@@ -1193,15 +1193,23 @@ export const cancelTask = authMutation
             throw new LunoraError("CONFLICT", "Only a queued, blocked or running task can be cancelled");
         }
 
+        const isStopped = task.status === "running" && task.computerAgent !== undefined;
+
         await patchById(ctx.db, "tasks", task._id, {
             ...RELEASED_CHECK,
             ...(await nextWait(ctx, task, ctx.now)),
             activeCycle: undefined,
             // The agent was at work there, and may have changed files.
-            ...(task.status === "running" && task.computerAgent !== undefined && { lastEnd: { by: "computer" as const, how: "stopped" as const } }),
+            ...(isStopped && { lastEnd: { by: "computer" as const, how: "stopped" as const } }),
             status: "todo",
+            stuckCheckAt: isStopped ? firstStuckCheckAt(ctx.now) : undefined,
             updatedAt: ctx.now,
         });
+
+        if (isStopped) {
+            await noteShardDue(ctx, firstStuckCheckAt(ctx.now), task.userId);
+        }
+
         // After the task let go of the round, which then ends as cancelled and changes nothing more about it.
         await stopComputerRound(ctx, task);
 

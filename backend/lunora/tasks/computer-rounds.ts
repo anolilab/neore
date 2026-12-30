@@ -97,10 +97,12 @@ export const skipComputerRound = async (
             dedupeKey: `task-skipped:${task._id}:${cycle}`,
             emailOutcome: true,
             link: taskLink(task._id),
-            outcome: "failure",
+            outcome: "skipped",
             title: task.title,
             type: "task",
             userId: task.userId,
+            // The schedule is off until they have cured the cause.
+            ...(pause !== undefined && { waitsForPerson: true }),
         });
     }
 };

@@ -7,9 +7,10 @@ import type { MutationCtx } from "../_generated/server";
 import type { livePlaceOfRun, RunEnd } from "../acp/lib/run-origin";
 import type { AgentPlace } from "../devices/lib/state";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
+import { noteShardDue } from "../lib/shard-housekeeping";
 import { changesText, finishedText } from "./computer-agent";
 import { skipComputerRound } from "./computer-rounds";
-import { FINAL_ANSWER_MAX } from "./logic";
+import { FINAL_ANSWER_MAX, firstStuckCheckAt } from "./logic";
 import { failTask, finishTask, nextWait, stoppedTaskPatch } from "./round-end";
 
 type Round = Doc<"taskRuns">;
@@ -76,6 +77,7 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
             // Stopped: the person ended it, so nobody is told.
             await ctx.db.patch("taskRuns", run._id, { ...result, status: "cancelled" });
             await patchById(ctx.db, "tasks", task._id, { ...stoppedTaskPatch(task, undefined, now), ...(await nextWait(ctx, task, now)) });
+            await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
             break;
         }
     }

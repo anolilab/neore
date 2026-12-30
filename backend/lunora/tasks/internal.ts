@@ -53,6 +53,8 @@ import {
     latestSlotAtOrBefore,
     pickFairRecurrences,
     isPassingFallback,
+    isStopped,
+    isWatched,
     pickRunThread,
     waitEndsAt,
     recurrenceSkipReason,
@@ -179,7 +181,8 @@ const waitOf = async (ctx: MutationCtx, dependsOn: ReadonlyArray<string>): Promi
             continue;
         }
 
-        switch (dependency.lastEnd?.how === "stopped" && dependency.status === "todo" ? "failed" : dependency.status) {
+        // One the owner stopped before anything waited behind it is asked about no more (`isHalted`): then this one is.
+        switch (isStopped(dependency) && isWatched(dependency) ? "failed" : dependency.status) {
             case "blocked": {
                 queue.push(...dependency.dependsOn);
 
@@ -210,7 +213,29 @@ const waitOf = async (ctx: MutationCtx, dependsOn: ReadonlyArray<string>): Promi
 };
 
 /**
- * Asks the owner, once per level and stuck episode, about a blocked or failed task that has made no progress for 2 or
+ * Whether the sweep has something to ask about a task it watches. One that was stopped has when nobody answered it. One the owner stopped themselves is their own decision,
+ * unless something waits behind it, which nothing would tell of otherwise.
+ */
+const isHalted = async (ctx: MutationCtx, task: Doc<"tasks">): Promise<boolean> => {
+    if (task.status !== "todo") {
+        return true;
+    }
+
+    if (!isStopped(task)) {
+        return false;
+    }
+
+    if (task.lastError !== undefined) {
+        return true;
+    }
+
+    const owned = await loadUserTasks(ctx, task.userId);
+
+    return owned.some(({ dependsOn, status }) => status === "blocked" && dependsOn.includes(task._id));
+};
+
+/**
+ * Asks the owner, once per level and stuck episode, about a blocked, failed or stopped task that has made no progress for 2 or
  * 7 days (`STUCK_NOTICE_DAYS`). Only tasks whose `stuckCheckAt` has come due are read, so a task whose notices are
  * out costs nothing until its episode changes. A blocked task waiting, through its dependencies, on the owner's review
  * or on a failed task is looked at again daily, so the owner is asked once about the task that needs them, not about
@@ -225,15 +250,15 @@ const escalateStuckTasks = async (ctx: MutationCtx, now: number): Promise<void> 
             .take(SWEEP_BATCH);
 
         for (const task of due) {
-            // Its owner was told when the schedule paused, and there is nothing newer to say.
-            if (task.status === "failed" && task.schedulePaused !== undefined) {
+            // Its owner was told when the schedule paused, and there is nothing newer to say. Nor is there of a task that is only not started.
+            if ((task.status !== "blocked" && task.schedulePaused !== undefined) || !(await isHalted(ctx, task))) {
                 await patchById(ctx.db, "tasks", task._id, { stuckCheckAt: undefined });
 
                 continue;
             }
 
-            // A failed recurring task runs again at its next slot, so the owner has nothing to decide yet: look after that slot.
-            if (task.status === "failed" && task.recurring && task.nextRunAt !== undefined) {
+            // A failed or stopped recurring task runs again at its next slot, so the owner has nothing to decide yet: look after that slot.
+            if (task.status !== "blocked" && task.recurring && task.nextRunAt !== undefined) {
                 await recheckStuckTask(ctx, task, Math.max(task.nextRunAt, now) + STUCK_OWNER_RECHECK_MS);
 
                 continue;

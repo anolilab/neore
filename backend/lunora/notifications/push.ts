@@ -24,6 +24,7 @@ import { isAllowedPushEndpoint } from "./push-endpoint";
 import { isPushWanted } from "./push-events";
 import { pushHeadline, pushUrgency } from "./push-text";
 import { isSupersededByRead } from "./read-suppression";
+import { vNotificationOutcome } from "./validators";
 
 /** Browsers one user may register; the one not seen for longest is dropped past this. */
 export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10;
@@ -160,7 +161,7 @@ export const loadPushNotification = internalQuery
                 body: v.optional(v.string()),
                 dedupeKey: v.optional(v.string()),
                 link: v.optional(v.string()),
-                outcome: v.optional(v.union(v.literal("success"), v.literal("failure"))),
+                outcome: v.optional(vNotificationOutcome),
                 title: v.string(),
                 type: v.string(),
             }),

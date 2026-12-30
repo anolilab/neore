@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { SettingsModal } from "@/components/settings/settings-modal";
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as TasksRoute } from "@/routes/_shortcut/tasks";
 import { chatFixtures } from "@/storybook/fixtures/chat";
@@ -107,6 +108,34 @@ export const FormWithoutComputer: Story = {
         await expect(await form.findByText(/^No coding agent is approved on a computer of yours yet/u, undefined, PAGE_WAIT)).toBeInTheDocument();
         await expect(form.getByRole("button", { name: /^Create task/u })).toBeDisabled();
         await expect(form.getByText(/^No agent on your computers can be started without you yet/u)).toBeVisible();
+    },
+};
+
+/** On a phone the form is a sheet that holds every tap: it steps aside for the settings its link opens, and comes back with what was typed. */
+export const FormAndSettings: Story = {
+    args: { levels: LEVELS, overlay: SettingsModal, url: "/tasks" },
+    parameters: withComputers([]),
+    play: async ({ canvas }) => {
+        const form = await openForm(canvas);
+
+        await userEvent.type(form.getByRole("textbox", { name: "Title" }), "Nightly update");
+        await userEvent.click(await form.findByRole("link", { name: "See your devices" }, PAGE_WAIT));
+
+        const settings = await screen.findByRole("dialog", { name: "Settings" }, PAGE_WAIT);
+
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).toBeNull(), PAGE_WAIT);
+        }
+
+        // It can be used: the click lands on it, and closes nothing else.
+        await userEvent.click(await within(settings).findByRole("button", { name: "Close" }, PAGE_WAIT));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull(), PAGE_WAIT);
+
+        const again = within(await screen.findByRole("dialog", { name: "New task" }, PAGE_WAIT));
+
+        await waitFor(() => expect(again.getByRole("textbox", { name: "Title" })).toBeVisible(), PAGE_WAIT);
+        await expect(again.getByRole("textbox", { name: "Title" })).toHaveValue("Nightly update");
+        await expect(again.getByRole("link", { name: "See your devices" })).toBeInTheDocument();
     },
 };
 

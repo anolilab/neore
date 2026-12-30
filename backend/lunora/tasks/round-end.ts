@@ -64,14 +64,13 @@ export const failedTaskPatch = (lastError: string, now: number) => {
     };
 };
 
-/** A run ended before it was done, and nothing about the task is broken: it is free for its next one. `lastError`: why, where nobody stopped it themselves. */
+/** A run ended before it was done, and nothing about the task is broken: it is free for its next one. The stuck sweep watches it as a failed one, so what waits behind it is not forgotten. `lastError`: why, where nobody stopped it themselves. */
 export const stoppedTaskPatch = (task: Doc<"tasks">, lastError: string | undefined, now: number) => {
     return {
         ...failedTaskPatch("", now),
         lastEnd: { by: workerOf(task), how: "stopped" as const },
         lastError,
         status: "todo" as const,
-        stuckCheckAt: undefined,
     };
 };
 
@@ -85,7 +84,7 @@ export const notifyTaskRound = async (
     ctx: MutationCtx,
     task: Doc<"tasks">,
     run: Doc<"taskRuns">,
-    outcome: "failure" | "success",
+    outcome: "failure" | "stopped" | "success",
     detail: string | undefined,
     threadId: string | undefined,
     {
@@ -169,11 +168,12 @@ export const failTask = async (
         runStreak: count > 0 ? { count } : undefined,
     });
 
-    if (leaves === "failed") {
-        await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-    }
+    await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
 
-    await notifyTaskRound(ctx, task, run, "failure", [pause?.notice ?? error, left].filter(Boolean).join(" "), threadId, { news, opensChat });
+    await notifyTaskRound(ctx, task, run, leaves === "free" ? "stopped" : "failure", [pause?.notice ?? error, left].filter(Boolean).join(" "), threadId, {
+        news,
+        opensChat,
+    });
 };
 
 /** A round reached the end of the task, whoever worked it: what waits for the task goes on, and the person is told. `detail`: in place of the answer's first words. */

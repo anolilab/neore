@@ -785,8 +785,10 @@ describe("how a run ends", () => {
             lastError: expect.stringContaining("nobody answered for 30 minutes"),
             status: "todo",
         });
-        await expect(taskOf(taskId)).resolves.not.toHaveProperty("stuckCheckAt");
-        await expect(notices()).resolves.toContainEqual(expect.objectContaining({ body: expect.stringContaining("nobody answered"), type: "task" }));
+        await expect(taskOf(taskId)).resolves.toMatchObject({ stuckCheckAt: expect.any(Number) });
+        await expect(notices()).resolves.toContainEqual(
+            expect.objectContaining({ body: expect.stringContaining("nobody answered"), outcome: "stopped", type: "task" }),
+        );
         await expect(history(taskId)).resolves.toMatchObject([{ error: expect.not.stringContaining("ann"), status: "cancelled" }]);
         // The chat can go on.
         await expect(typed(ids.threadId as string)).resolves.toMatchObject({ outcome: "sent" });
@@ -796,7 +798,7 @@ describe("how a run ends", () => {
         const inChat = await started();
 
         await run(async (ctx) => await stopHostTurn(ctx, (await ctx.db.get("persistentStreams", inChat.ids.streamId)) as never, Date.now()));
-        await expect(taskOf(inChat.taskId)).resolves.toMatchObject({ status: "todo" });
+        await expect(taskOf(inChat.taskId)).resolves.toMatchObject({ status: "todo", stuckCheckAt: expect.any(Number) });
         await expect(history(inChat.taskId)).resolves.toMatchObject([{ status: "cancelled" }]);
 
         const onTask = await started();
@@ -804,6 +806,7 @@ describe("how a run ends", () => {
         await own().mutation(tasks.cancelTask as never, { taskId: onTask.taskId } as never);
         await expect(rows("persistentStreams", { _id: onTask.ids.streamId })).resolves.toMatchObject([{ hostEndReason: "stopped" }]);
         await expect(history(onTask.taskId)).resolves.toMatchObject([{ status: "cancelled" }]);
+        await expect(taskOf(onTask.taskId)).resolves.toMatchObject({ status: "todo", stuckCheckAt: expect.any(Number) });
         await expect(notices()).resolves.toHaveLength(0);
     });
 
@@ -1055,6 +1058,8 @@ describe("a slot the computer cannot use", () => {
         await deliver(taskId);
         await expect(taskOf(taskId)).resolves.toMatchObject({ lastSkipReason: "computer_offline", nextRunAt: expect.any(Number), status: "todo" });
         await expect(rows("threads")).resolves.toHaveLength(0);
+        // Nothing ran, so nothing failed.
+        await expect(notices()).resolves.toMatchObject([{ outcome: "skipped" }]);
     });
 
     it("is taken when the computer comes back within that time", async () => {
@@ -1140,8 +1145,13 @@ describe("a slot the computer cannot use", () => {
         }
 
         await expect(board(taskId)).resolves.toMatchObject({ nextRunAt: null, schedulePausedReason: expect.stringContaining("switched off") });
-        // The first of them, and the pause.
-        await expect(notices()).resolves.toHaveLength(2);
+        // The first of them, and the pause, which only they can end.
+        const told = await notices();
+
+        expect(told.toSorted((a, b) => a._creationTime - b._creationTime)).toMatchObject([
+            { outcome: "skipped" },
+            { outcome: "skipped", waitsForPerson: true },
+        ]);
 
         const other = await create({ ...DAILY, computerAgent: undefined });
 

@@ -1,7 +1,8 @@
+import type { NotificationOutcome } from "@neore/backend/notifications/validators";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { useNotificationBody, useNotificationSubject } from "./notification-labels";
+import useNotificationHeadline, { useNotificationBody, useNotificationSubject } from "./notification-labels";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/core/macro", () => {
@@ -16,6 +17,22 @@ vi.mock("@lingui/react/macro", () => {
             return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
         },
     };
+});
+
+describe("useNotificationHeadline", () => {
+    it("names each end of a task by its own words", () => {
+        const { result } = renderHook(() => useNotificationHeadline());
+        const labelOf = (outcome: NotificationOutcome | undefined) => result.current({ outcome, type: "task" });
+
+        expect((["failure", "skipped", "stopped", "success", "waiting", undefined] as const).map((outcome) => labelOf(outcome))).toStrictEqual([
+            "Task failed",
+            "Task skipped",
+            "Task stopped",
+            "Task finished",
+            "A task waits for you",
+            "Task finished",
+        ]);
+    });
 });
 
 describe("useNotificationSubject", () => {

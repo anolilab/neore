@@ -49,9 +49,10 @@ Read [docs/agents/tasks-check-first.md](../../../docs/agents/tasks-check-first.m
 
 ## STUCK TASKS: 2 AND 7 DAYS
 
-- A `blocked` or `failed` task with no progress gets the owner's notice at 2 and 7 idle days, once per level and episode (`escalateStuckTasks`).
-- Only tasks whose `stuckCheckAt` is due are read (index `by_status_and_stuckCheckAt`, `gt(0)`). **A write that moves a task into or keeps it in `blocked`/`failed` and sets `updatedAt` also sets `stuckCheckAt` (`firstStuckCheckAt`) and calls `noteShardDue`**, or the task is never looked at, or waits for housekeeping.
-- A blocked task waiting, through its dependencies, on a `needs_review`, failed or stopped (`lastEnd`) task is re-checked daily, not notified (`waitOf`); rejecting or retrying that review restarts its clock. A failed recurring task is re-checked after its next slot.
+- A `blocked`, `failed` or stopped task (`isStopped`: `todo` with `lastEnd.how: "stopped"`) with no progress gets the owner's notice at 2 and 7 idle days, once per level and episode (`escalateStuckTasks`).
+- Only tasks whose `stuckCheckAt` is due are read (index `by_status_and_stuckCheckAt`, `gt(0)`). **A write that moves a task into or keeps it in `blocked`/`failed`, or stops it, and sets `updatedAt` also sets `stuckCheckAt` (`firstStuckCheckAt`) and calls `noteShardDue`**, or the task is never looked at, or waits for housekeeping.
+- A blocked task waiting, through its dependencies, on a `needs_review`, failed or stopped (`lastEnd`) task is re-checked daily, not notified (`waitOf`); rejecting or retrying that review restarts its clock. A failed or stopped recurring task is re-checked after its next slot.
+- One the person stopped themselves (no `lastError`) is asked about only while something waits behind it (`isHalted`); once it is no longer watched, what comes to wait for it later is told of itself (`isWatched`).
 - A notice is written before its level is recorded; a failed write is retried in an hour. The notice carries the title only (`task_stuck`).
 
 ## WHAT A RUN MAY USE

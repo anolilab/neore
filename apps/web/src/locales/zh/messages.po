@@ -3919,6 +3919,10 @@ msgstr "任务需要账户。"
 msgid "A task needs words and cannot take files. Pick “Now” to send a file."
 msgstr "任务需要文字，且不能带文件。要发送文件，请选择“现在”。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A task waits for you"
+msgstr "有任务在等您处理"
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "团队成员"
@@ -44810,6 +44814,14 @@ msgstr "任务轮次"
 msgid "Task runs"
 msgstr "任务运行"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task skipped"
+msgstr "任务已跳过"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task stopped"
+msgstr "任务已停止"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Task views"
 msgstr "任务视图"
@@ -53948,6 +53960,10 @@ msgstr "限额剩余情况以及各自的重置时间"
 msgid "What is the canvas?"
 msgstr "画布是什么？"
 
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What it asks for waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
+msgstr "它请求批准的操作会在那台电脑的 Neore 窗口中等你确认，除非你在那里勾选了相应规则。它自己提出的问题，你也可以在它的聊天中回答。如果没有人及时回答，运行会被停止，其聊天可以继续。"
+
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "What it can do"
 msgstr "它能做什么"
@@ -53963,10 +53979,6 @@ msgstr "它需要征求你同意的操作会在 {deviceName} 上等待，与平�
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "What it runs on"
 msgstr "用什么运行"
-
-#: src/features/tasks/components/task-computer-notes.tsx
-msgid "What it wants to do waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
-msgstr "它想执行的操作会在那台电脑的 Neore 窗口中等你确认，除非你在那里勾选了相应规则。它自己提出的问题，你也可以在它的聊天中回答。如果没有人及时回答，运行会被停止，其聊天可以继续。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "What members of this organization may use. Only an organization owner can change it."
@@ -54033,6 +54045,10 @@ msgstr "代理的浏览器看到的内容"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees on {site}"
 msgstr "代理的浏览器在 {site} 上看到的内容"
+
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
+msgstr "代理自身在该计算机上的设置所允许的操作，它会直接执行而不询问，Neore 无法看到这些规则。"
 
 #: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "What the field is (optional)"

@@ -462,6 +462,7 @@ interface BoardTask {
     dependsOn: unknown[];
     goalId: unknown;
     instructions: string;
+    lastEnd: { by: "chat" | "cloud" | "computer"; how: "done" | "failed" | "stopped" } | null;
     lastError: string | null;
     lastRunThreadId: unknown;
     lastSkippedAt: number | null;
@@ -498,6 +499,7 @@ const toPublicTask = (task: BoardTask) => {
         goalId: task.goalId as string | null,
         id: task._id as string,
         instructions: task.instructions,
+        lastEnd: task.lastEnd,
         lastError: task.lastError,
         lastRunThreadId: task.lastRunThreadId as string | null,
         lastSkippedAt: task.lastSkippedAt,

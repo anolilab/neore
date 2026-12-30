@@ -3919,6 +3919,10 @@ msgstr "タスクにはアカウントが必要です。"
 msgid "A task needs words and cannot take files. Pick “Now” to send a file."
 msgstr "タスクには文章が必要で、ファイルは使えません。ファイルを送るには「今すぐ」を選んでください。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A task waits for you"
+msgstr "タスクがあなたを待っています"
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "チームメンバー"
@@ -44810,6 +44814,14 @@ msgstr "タスクのラウンド"
 msgid "Task runs"
 msgstr "タスクの実行"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task skipped"
+msgstr "タスクをスキップしました"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Task stopped"
+msgstr "タスクを停止しました"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Task views"
 msgstr "タスクの表示"
@@ -53948,6 +53960,10 @@ msgstr "上限の残りと、それぞれのリセット時刻"
 msgid "What is the canvas?"
 msgstr "キャンバスとは何ですか？"
 
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What it asks for waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
+msgstr "許可を求めた操作は、そのコンピューターのNeoreウィンドウであなたの許可を待ちます（そこでルールにチェックを入れた場合を除く）。エージェントからの質問には、チャットでも回答できます。時間内に誰も回答しないと実行は停止され、チャットは続けられます。"
+
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "What it can do"
 msgstr "できること"
@@ -53963,10 +53979,6 @@ msgstr "確認が必要な操作は、通常のチャットと同じく {deviceN
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "What it runs on"
 msgstr "何で動くか"
-
-#: src/features/tasks/components/task-computer-notes.tsx
-msgid "What it wants to do waits for you in the Neore window on that computer, unless you ticked a rule for it there. A question of its own you can answer in its chat too. When nobody answers in time the run is stopped, and its chat can go on."
-msgstr "実行したい操作は、そのコンピューターのNeoreウィンドウであなたの許可を待ちます（そこでルールにチェックを入れた場合を除く）。エージェントからの質問には、チャットでも回答できます。時間内に誰も回答しないと実行は停止され、チャットは続けられます。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "What members of this organization may use. Only an organization owner can change it."
@@ -54033,6 +54045,10 @@ msgstr "エージェントのブラウザーに表示されている内容"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees on {site}"
 msgstr "{site} でエージェントのブラウザーに表示されている内容"
+
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
+msgstr "そのコンピューター上のエージェント自身の設定で許可されていることは、確認なしで実行されます。Neore はそれらのルールを見ることができません。"
 
 #: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "What the field is (optional)"
