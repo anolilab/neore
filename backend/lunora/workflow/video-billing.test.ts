@@ -591,6 +591,37 @@ describe("the clip's reservation against the real ledger", () => {
         }
     });
 
+    it("gives back exactly the fraction of a credit it took, from a balance that has one", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const balances = await harness.run(async (ctx: any) => {
+                const orgId = await ctx.db.insert("organization", { createdAt: Date.now(), name: "Org", slug: "org" });
+                const recordId = await ctx.db.insert("memberCredits", {
+                    creditOverride: 1000,
+                    memberId: "member-1",
+                    organizationId: orgId,
+                    usedCredits: 0.3,
+                    userId: "u1",
+                });
+
+                await ctx.runMutation(reserveGatewayCredits, { costMicrodollars: 100, modelId: PAID, orgId, requestId: "r-1", userId: "u1" });
+
+                const taken = await ctx.db.get("memberCredits", recordId);
+
+                await ctx.runMutation(releaseGatewayCredits, { requestId: "r-1" });
+
+                const released = await ctx.db.get("memberCredits", recordId);
+
+                return [taken.usedCredits, released.usedCredits];
+            });
+
+            expect(balances).toEqual([0.4, 0.3]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("refuses a negative cost, so a reservation can never take nothing and pass", async () => {
         const harness = lunoraTest(schema as never);
 
