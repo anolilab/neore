@@ -140,6 +140,14 @@ msgstr "\"{truncatedName}\" e mais {moreCount} rejeitados"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "\"{truncatedName}\" foi rejeitado"
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
+msgstr "“Also by webhooks, with text others wrote” está desligado. Liga-o na janela do Neore nesse computador, em Coding agents → Agents, abaixo de “May be started without me”."
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "“Also by webhooks, with text others wrote” is on"
+msgstr "“Also by webhooks, with text others wrote” está ligado"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models."
 msgstr "\"Sempre\" é uma orientação para o assistente, não uma regra rígida. Se você pedir que ele faça algo por conta própria, ele fará. As conversas mantêm o modelo que você escolheu para elas; só os subagentes usam estes modelos."
@@ -3314,6 +3322,10 @@ msgstr "Um agente de programação no seu computador também os recebe, se você
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "Um agente de código que comunica o seu plano, como o Claude Code ou o Codex, aparece aqui após a próxima resposta."
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A coding agent works on each delivery on your own computer, while you are away too. You look at the result yourself."
+msgstr "Um agente de programação trabalha em cada entrega no teu próprio computador, também quando não estás. O resultado vês tu."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
 msgstr "Um agente de programação trabalha a tarefa numa pasta do teu próprio computador, também quando não estás. Nada verifica o resultado: vês as alterações tu mesmo."
@@ -5869,6 +5881,7 @@ msgstr "Um agente"
 msgid "An agent (skill)"
 msgstr "Um agente (habilidade)"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent on my computer"
 msgstr "Um agente no meu computador"
@@ -7163,7 +7176,7 @@ msgstr "A este ritmo, esgotado: {at}"
 msgid "At this pace, it lasts until the reset"
 msgstr "A este ritmo, dura até à reposição"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "At work on {deviceName}"
 msgstr "A trabalhar em {deviceName}"
 
@@ -16376,6 +16389,10 @@ msgstr "Cada código só pode ser usado uma vez. Guarde-os com segurança e trat
 msgid "Each connection gets its own webhook address, and the app sends new messages to it."
 msgstr "Cada conexão recebe seu próprio endereço de webhook, e o app envia as novas mensagens para ele."
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Each delivery starts a new chat in its own copy of the project (a git worktree), one at a time and at most {MAX_OTHERS_RUNS_A_DAY} within 24 hours. While the computer is off or busy, a delivery waits {RUN_WAIT_MINUTES} minutes and is skipped then."
+msgstr "Cada entrega inicia um novo chat na sua própria cópia do projeto (um worktree do git), uma de cada vez e no máximo {MAX_OTHERS_RUNS_A_DAY} em 24 horas. Com o computador desligado ou ocupado, a entrega espera {RUN_WAIT_MINUTES} minutos e depois é ignorada."
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel."
 msgstr "Cada canal do Discord cria um chat separado no Neore Chat. A IA vai responder automaticamente no canal."
@@ -20165,6 +20182,7 @@ msgstr "Concluir revisão"
 msgid "Finish setting up \"{0}\""
 msgstr "Conclua a configuração de \"{0}\""
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Finished"
 msgstr "Terminada"
@@ -22061,7 +22079,7 @@ msgstr "Tem um computador. Ele inicia com o primeiro comando do bot."
 msgid "Has a home project"
 msgstr "Tem um projeto principal"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
 msgstr "Tem uma pergunta para ti. Responde no chat ou na janela do Neore em {deviceName}, até {until}"
 
@@ -26679,6 +26697,10 @@ msgstr "Veja o que a revisão do {requestNoun} {address} ainda pede: as revisõe
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
 msgstr "Procurar skills"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Look into the reported error, fix it, and add a test."
+msgstr "Analisa o erro comunicado, corrige-o e acrescenta um teste."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Look it over, then import"
@@ -31692,6 +31714,10 @@ msgstr "Desativado por padrão. Quando o contexto de um chat atingir essa parte 
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "Desativado por padrão. Enquanto um chat longo fica ocioso, condensa as mensagens mais antigas em notas para que o assistente as mantenha em mente. Usa uma pequena quantidade de créditos. Desativar exclui os resumos já feitos."
 
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off for webhooks. A run that is already at work goes on until you stop it in its chat."
+msgstr "Desligado para webhooks. Uma execução já em curso continua até a parares no chat."
+
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "Off or not connected right now. A run waits a while for it and is skipped then."
 msgstr "Desligado ou sem ligação neste momento. Uma execução espera um pouco por ele e depois é ignorada."
@@ -32337,6 +32363,10 @@ msgstr "Só você pode ver e usar."
 #: src/features/tasks/components/task-computer-notes.tsx
 msgid "Only you can set up, change or start such a task, signed in to the Neore app."
 msgstr "Só tu podes criar, alterar ou iniciar uma tarefa destas, com sessão iniciada na aplicação Neore."
+
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Only you can set up, change or switch on such a trigger, signed in to the Neore app. Switching it off or replacing its secret ends what waits."
+msgstr "Só tu podes configurar, alterar ou ligar um gatilho destes, com sessão iniciada na app Neore. Desligá-lo ou substituir o segredo termina o que está à espera."
 
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
@@ -40595,6 +40625,10 @@ msgstr "Enviado por você"
 msgid "Sent by your task “{name}”"
 msgstr "Enviado pela tua tarefa “{name}”"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your trigger “{name}”, with text others wrote"
+msgstr "Enviado pelo teu gatilho “{name}”, com texto escrito por outros"
+
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Sent from <0>{0}</0>"
@@ -43592,6 +43626,7 @@ msgstr "Parar o que “{name}” deixou em execução?"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
@@ -50948,6 +50983,14 @@ msgstr "A execução do gatilho falhou"
 msgid "Trigger run finished"
 msgstr "Execução do gatilho concluída"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run skipped"
+msgstr "Execução do gatilho ignorada"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run stopped"
+msgstr "Execução do gatilho interrompida"
+
 #: src/features/settings/components/chat/trigger-type-picker.tsx
 msgid "Trigger type"
 msgstr "Tipo de gatilho"
@@ -51199,6 +51242,10 @@ msgstr "Desativar neste chat"
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Turn off starts from API keys on {name}"
 msgstr "Desativar os inícios com chaves de API em {name}"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} by webhooks in {folderLabel} on {name}"
+msgstr "Desligar os inícios de {agentLabel} por webhooks em {folderLabel} em {name}"
 
 #: src/features/devices/components/device-unattended.tsx
 msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
@@ -53572,7 +53619,7 @@ msgstr "Aguardando sua aprovação"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "Aguardando seu servidor de modelos, posição {0} na fila"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
 msgstr "Espera a tua resposta na janela do Neore em {deviceName}, até às {until}"
 
@@ -53581,11 +53628,11 @@ msgstr "Espera a tua resposta na janela do Neore em {deviceName}, até às {unti
 msgid "Waits on: {0}"
 msgstr "Aguarda: {0}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for {deviceName} to come online"
 msgstr "Espera até às {until} que {deviceName} fique online"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for the other runs on {deviceName}"
 msgstr "Espera até às {until} pelas outras execuções em {deviceName}"
 
@@ -54034,6 +54081,10 @@ msgstr "O que fica para trás?"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "O que o agente pediu aos seus dispositivos nos últimos 30 dias."
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "What the agent should do"
+msgstr "O que o agente deve fazer"
+
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "What the agent should do…"
 msgstr "O que o agente deve fazer…"
@@ -54046,6 +54097,7 @@ msgstr "O que o navegador do agente vê"
 msgid "What the agent's browser sees on {site}"
 msgstr "O que o navegador do agente vê em {site}"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
 #: src/features/tasks/components/task-computer-notes.tsx
 msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
 msgstr "O que as configurações do próprio agente nesse computador permitem, ele faz sem perguntar, e o Neore não consegue ver essas regras."
@@ -54429,6 +54481,10 @@ msgstr "Quem o plano cobre"
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Who works on it"
 msgstr "Quem trabalha nisso"
+
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Whoever can send to this webhook writes part of what the agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: what it asks for waits for you in the Neore window on that computer."
+msgstr "Quem puder enviar para este webhook escreve parte do que o agente lê e pode tentar levá-lo a fazer outra coisa. Por isso, nenhuma regra que marcaste responde numa execução destas: o que ele pede espera por ti na janela do Neore nesse computador."
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
@@ -56127,6 +56183,10 @@ msgstr "Sua própria chave da OpenAI — usada nos modelos da OpenAI e necessár
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your own usage stays free, under Mine."
 msgstr "Seu próprio uso continua grátis, em “Meus”."
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Your own words, sent as they are. What the webhook brought follows them as one quoted text, marked as written by others: at most {bodyLimit} characters, and no placeholder is filled in. Do not name a slash command or a skill."
+msgstr "As tuas próprias palavras, enviadas tal como estão. O que o webhook trouxe segue-se como um único texto citado, marcado como escrito por outros: no máximo {bodyLimit} caracteres, e nenhum marcador é preenchido. Não menciones um comando de barra nem uma habilidade."
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

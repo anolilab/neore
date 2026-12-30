@@ -19,6 +19,7 @@ const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {
     const refusals: Record<ComputerRefusal, string> = {
         limited: t`This computer may only be used in some projects. Let it be used everywhere in its settings under Devices.`,
         not_approved: gone,
+        others_off: t`“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”.`,
         outdated: t`The Neore app on that computer is too old for this. Update it there.`,
         removed: gone,
         switch_off: t`“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents.`,
@@ -40,13 +41,15 @@ const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {
 
 interface ComputerPlaceFieldsProps {
     error?: string;
+    /** In the settings, where the link to the devices would leave the form and lose what was typed. */
+    isInSettings?: boolean;
     listed: ComputerPlaces;
     onChange: (choice: ComputerChoice) => void;
     value: ComputerChoice | undefined;
 }
 
 /** Which agent on which of the person's computers does the work, and in which folder. */
-const ComputerPlaceFields: FC<ComputerPlaceFieldsProps> = ({ error, listed: { hasFailed, isLoading, places }, onChange, value }) => {
+const ComputerPlaceFields: FC<ComputerPlaceFieldsProps> = ({ error, isInSettings = false, listed: { hasFailed, isLoading, places }, onChange, value }) => {
     const { t } = useLingui();
     const baseId = useId();
     const noteOf = usePlaceNote();
@@ -68,9 +71,11 @@ const ComputerPlaceFields: FC<ComputerPlaceFieldsProps> = ({ error, listed: { ha
             {!isLoading && !hasFailed && places.length === 0 && (
                 <p className="text-muted-foreground text-xs">
                     {t`No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents → Agents, approve a folder for an agent, and tick “May be started without me” beside it.`}{" "}
-                    <SettingsLink className="text-primary-text hover:underline" tab="chat-devices">
-                        {t`See your devices`}
-                    </SettingsLink>
+                    {!isInSettings && (
+                        <SettingsLink className="text-primary-text hover:underline" tab="chat-devices">
+                            {t`See your devices`}
+                        </SettingsLink>
+                    )}
                 </p>
             )}
             {places.length > 0 && (

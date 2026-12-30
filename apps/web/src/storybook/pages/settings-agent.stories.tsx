@@ -1,12 +1,12 @@
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen } from "storybook/test";
+import { expect, screen, userEvent, within } from "storybook/test";
 
 import { SettingsModal } from "@/components/settings/settings-modal";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY } from "@/storybook/clock";
-import { agentSettingsFixtures, triggerFixtures } from "@/storybook/fixtures/agent-settings";
+import { agentSettingsFixtures, computerTriggerFixtures, triggerFixtures } from "@/storybook/fixtures/agent-settings";
 import { apiKeyHandlers } from "@/storybook/fixtures/api-keys";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
@@ -112,6 +112,57 @@ export const Bots: Story = {
     play: async () => {
         await settingsDialog();
         await expect(await screen.findByText("Docs helper", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+const withComputerTrigger = {
+    msw: { handlers: { lunora: lunoraHandlers(...shellFixtures(), ...chatFixtures(), ...computerTriggerFixtures()) } },
+};
+
+/** What became of the deliveries an agent on the person's computer works on. */
+export const TriggerOnComputerHistory: Story = {
+    args: openAt("chat-triggers"),
+    parameters: withComputerTrigger,
+    play: async () => {
+        const modal = within(await settingsDialog());
+
+        await userEvent.click(await modal.findByRole("button", { name: "Execution History" }, PAGE_WAIT));
+        await expect(await modal.findByText(/^Waits for your answer in the Neore window on Ada's MacBook Pro/u, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(modal.getByText(/^Waits until .* for the other runs on Ada's MacBook Pro$/u)).toBeInTheDocument();
+        // Nobody checked it, and nothing of one that was stopped is broken.
+        await expect(modal.getByText("Finished")).toBeInTheDocument();
+        await expect(modal.getByText("Stopped")).toBeInTheDocument();
+        await expect(modal.queryByText("Completed")).toBeNull();
+        await expect(modal.getByText("Pending")).toBeInTheDocument();
+        await expect(modal.getAllByText("Running")).toHaveLength(1);
+    },
+};
+
+/** The form: a webhook alone can start one, and each place says what is missing. */
+export const TriggerOnComputerForm: Story = {
+    args: openAt("chat-triggers"),
+    parameters: withComputerTrigger,
+    play: async () => {
+        const modal = within(await settingsDialog());
+
+        await userEvent.click(await modal.findByRole("button", { name: "New Trigger" }, PAGE_WAIT));
+        await userEvent.type(modal.getByRole("textbox", { name: "Name" }), "Shop issues");
+        await expect(modal.queryByRole("combobox", { name: "Starts" })).toBeNull();
+        await userEvent.click(modal.getByRole("button", { name: /^Webhook/u }));
+        await userEvent.click(await modal.findByRole("combobox", { name: "Starts" }, PAGE_WAIT));
+        await userEvent.click(await screen.findByRole("option", { name: "An agent on my computer" }, PAGE_WAIT));
+
+        const free = await modal.findByRole("radio", { name: "Claude Code · storefront · Ada's MacBook Pro" }, PAGE_WAIT);
+        const save = modal.getByRole("button", { name: "Create Trigger" });
+
+        await expect(modal.getByRole("radio", { name: "Claude Code · api · Studio desktop" })).toHaveAttribute("aria-disabled", "true");
+        await expect(modal.getByText(/^“Also by webhooks, with text others wrote” is off/u)).toBeInTheDocument();
+        await expect(save).toBeDisabled();
+        await userEvent.click(free);
+        await expect(save).toBeDisabled();
+        await userEvent.type(modal.getByRole("textbox", { name: "What the agent should do" }), "Look into the reported issue.");
+        await expect(save).toBeEnabled();
+        await expect(modal.queryByRole("textbox", { name: "System Prompt (optional)" })).toBeNull();
     },
 };
 
