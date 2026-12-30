@@ -401,7 +401,7 @@ fn every_agent_setting_is_kept_from_a_change_nobody_was_asked_about() {
         .map(|folder| format!("{folder}/any/file.md"));
     let any_agent = ANY_AGENT_FILES
         .iter()
-        .chain(["hooks/run.sh"].iter())
+        .chain(&["hooks/run.sh"])
         .map(|path| format!(".some-agent/{path}"));
 
     for path in files.chain(folders).chain(any_agent) {

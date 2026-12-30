@@ -574,19 +574,13 @@ fn a_request_that_was_cut_or_hides_text_is_asked() {
         let params = own("execute", json!({ "command": command }));
         let request = Request {
             agent: Agent::Neore,
+            is_whole: true,
+            own_tool: None,
             params: &params,
-            ..cut
         };
 
         assert_eq!(
-            decide(
-                ALL,
-                &Request {
-                    is_whole: true,
-                    ..request
-                },
-                &confined
-            ),
+            decide(ALL, &request, &confined),
             Decision::Ask(Why::HiddenText),
             "{command:?}"
         );
