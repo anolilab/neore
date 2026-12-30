@@ -129,9 +129,9 @@ const HomePage: FC = () => {
 
     return (
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
-            <header className="space-y-1">
-                <h1 className="text-xl font-semibold tracking-tight">{t`Home`}</h1>
-                <p className="text-muted-foreground text-sm">{t`What needs you, what's running, and where you left off.`}</p>
+            <header>
+                <h1 className="text-2xl font-semibold tracking-tight">{t`Home`}</h1>
+                <p className="text-muted-foreground mt-1 text-sm">{t`What needs you, what's running, and where you left off.`}</p>
             </header>
 
             <HomeComposer />

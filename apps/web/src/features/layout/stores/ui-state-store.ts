@@ -110,6 +110,8 @@ export type UserPreferences = {
     onboardingCompleted: boolean;
     /** Opt-in, this browser only: a chat opens at the last message the person sent, not at its end (`thread-viewport.tsx`). Absent in settings saved before it existed, which counts as off. */
     openAtLastMessage?: boolean;
+    /** Which entries of a message's menu stand under it as buttons, by their ids (`message-entry.tsx`). This device only. */
+    quickEntries?: { prompt?: ReadonlyArray<string>; reply?: ReadonlyArray<string> };
     /** The accounts (by user id) that switched image resizing off in this browser (`resizesImageAttachments`). Unset is on; an unknown account is on too. */
     resizeOffUsers?: Record<string, true>;
     /** Labs, this browser only: the split view's panes keep their width and scroll sideways (`features/chat/split/scrolling-panes`). Absent means off. */

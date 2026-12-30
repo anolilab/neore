@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UIMessage } from "@/lib/agent";
 import { showError, showSuccess } from "@/lib/toast";
 
-import CopyPromptLinkAction from "./copy-prompt-link-action";
+import CopyPromptLinkItem from "./copy-prompt-link-item";
+import InMenu from "./in-menu-test-kit";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray) => strings.join("");
@@ -67,7 +68,7 @@ afterEach(() => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
 });
 
-describe(CopyPromptLinkAction, () => {
+describe(CopyPromptLinkItem, () => {
     it.each([
         [
             "refuses the write",
@@ -82,9 +83,13 @@ describe(CopyPromptLinkAction, () => {
         const user = userEvent.setup();
 
         clipboardWith(clipboard as Partial<Clipboard> | undefined);
-        render(<CopyPromptLinkAction message={message} />);
+        render(
+            <InMenu>
+                <CopyPromptLinkItem message={message} />
+            </InMenu>,
+        );
 
-        await user.click(screen.getByRole("button", { name: "Copy prompt link" }));
+        await user.click(screen.getByRole("menuitem", { name: "Copy prompt link" }));
 
         await waitFor(() => expect(showError).toHaveBeenCalledOnce());
         expect(showSuccess).not.toHaveBeenCalled();
@@ -101,9 +106,13 @@ describe(CopyPromptLinkAction, () => {
         chat.model = textModel!.id;
         chat.group = group;
         clipboardWith({ writeText });
-        render(<CopyPromptLinkAction message={message} />);
+        render(
+            <InMenu>
+                <CopyPromptLinkItem message={message} />
+            </InMenu>,
+        );
 
-        await user.click(screen.getByRole("button", { name: "Copy prompt link" }));
+        await user.click(screen.getByRole("menuitem", { name: "Copy prompt link" }));
 
         await waitFor(() => expect(showSuccess).toHaveBeenCalledOnce());
 

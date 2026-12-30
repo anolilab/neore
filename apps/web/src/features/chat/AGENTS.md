@@ -14,7 +14,7 @@ apps/web/src/features/chat/
 │   ├── utils/          # composer-submit, prompt-queue, mcp, readiness-gate, ...
 │   ├── stores/         # chat-ui-store.ts (activeRightSidebarTab), thread-store.ts, ...
 │   └── adapters/       # lunora-attachment-adapter.ts (upload + size limits)
-├── thread/             # Composer and message UI (message-item.tsx has the pin button)
+├── thread/             # Composer and message UI (message-item.tsx; what a message's menu holds: message-more-menu.tsx)
 ├── thread-list/        # Sidebar thread list (hierarchical-thread-list.tsx, hooks/, stores/); the list never shows a search: `search/` does, over the chat or on a phone's own screen
 ├── sidebar/            # thread-sidebar.tsx: right panel tabs summary, prompts, variables, pins
 ├── pins/               # pins-sidebar-tab.tsx, pin-item.tsx
@@ -40,7 +40,7 @@ apps/web/src/features/chat/
 | Thread tagging          | tags/                                   | Thread categorization                                         |
 | Chat context            | core/context/chat-context.tsx           | React context for chat state                                  |
 | Pinned goal             | goal/pinned-goal.tsx                    | Owner pin; `send-message.ts` applies it when no goal is armed |
-| **Pin messages**        | **pins/**                               | **Pin button in message-item.tsx action bar**                 |
+| **Pin messages**        | **pins/**                               | **"Pin message" in message-more-menu.tsx**                    |
 | **Right sidebar tabs**  | **core/stores/chat-ui-store.ts**        | **`activeRightSidebarTab` state + setter**                    |
 | **Right sidebar panel** | **sidebar/thread-sidebar.tsx**          | **Tabs: summary, prompts, variables, pins**                   |
 

@@ -911,6 +911,11 @@ msgstr "已完成 {0}/{1} 个任务"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "已选择 {0}/{MAX_PARALLEL} 个"
 
+#. placeholder {0}: picked.length
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "{0} of {MAX_QUICK_ENTRIES} picked"
+msgstr "已选 {0}/{MAX_QUICK_ENTRIES}"
+
 #. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
@@ -4037,7 +4042,6 @@ msgstr "适用于生产环境的实惠 Qwen3 品质"
 msgid "Accessing Veo 3.1 quality with audio at faster speeds and a more accessible price point"
 msgstr "以更快的速度和更实惠的价格获得带音频的 Veo 3.1 品质"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Account"
 msgstr "账号"
@@ -4719,7 +4723,6 @@ msgstr "管理员"
 #: src/features/auth/components/team/team-switcher.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
@@ -4929,7 +4932,6 @@ msgstr "在外部内容之后"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/evals/components/dataset-panel.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -6156,7 +6158,6 @@ msgid "API key deleted"
 msgstr "API 密钥已删除"
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/routes/admin/route.tsx
 msgid "API Keys"
@@ -6170,7 +6171,6 @@ msgstr "模拟用户期间无法创建 API 密钥。"
 msgid "API version"
 msgstr "API 版本"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "App"
 msgstr "应用"
@@ -7066,7 +7066,6 @@ msgid "Audit log"
 msgstr "审计日志"
 
 #: src/features/admin/components/audit-log-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Audit Log"
 msgstr "审计日志"
@@ -7092,8 +7091,8 @@ msgid "Austria"
 msgstr "奥地利"
 
 #: src/features/layout/lib/dashboard-page-names.ts
-msgid "Auth"
-msgstr "身份验证"
+#~ msgid "Auth"
+#~ msgstr "身份验证"
 
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
@@ -7922,7 +7921,6 @@ msgstr "来自 @BotFather 的 Telegram 机器人 token"
 msgid "Bot token from the Discord Developer Portal"
 msgstr "来自 Discord Developer Portal 的机器人 token"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Bots"
 msgstr "机器人"
@@ -8246,6 +8244,14 @@ msgstr "商业"
 msgid "Business Card"
 msgstr "名片"
 
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Buttons under a reply"
+msgstr "回复下方的按钮"
+
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Buttons under your messages"
+msgstr "您的消息下方的按钮"
+
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "By {actor}"
 msgstr "操作人：{actor}"
@@ -8539,7 +8545,7 @@ msgstr "加拿大"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/fork-branch-dialog.tsx
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
@@ -8554,7 +8560,7 @@ msgstr "加拿大"
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
 #: src/features/evals/components/run-dialog.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
@@ -9078,7 +9084,6 @@ msgstr "聊天"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
@@ -9685,6 +9690,10 @@ msgstr "请在左侧选择一项以开始。"
 msgid "Choose prompt improvement style"
 msgstr "选择提示词优化风格"
 
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Choose quick buttons…"
+msgstr "选择快捷按钮…"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Choose Search Mode"
 msgstr "选择搜索模式"
@@ -10124,7 +10133,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
@@ -11585,7 +11594,6 @@ msgstr "连接器：{0}"
 msgid "connectors"
 msgstr "连接器"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/connectors/connectors-page.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Connectors"
@@ -12033,13 +12041,21 @@ msgstr "复制 {0} 到剪贴板"
 msgid "Copy {label}"
 msgstr "复制{label}"
 
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Copy and Edit are always there. Pick up to {MAX_QUICK_ENTRIES} more."
+msgstr "“复制”和“编辑”始终显示。最多可再选 {MAX_QUICK_ENTRIES} 个。"
+
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Copy and Regenerate are always there. Pick up to {MAX_QUICK_ENTRIES} more."
+msgstr "“复制”和“重新生成”始终显示。最多可再选 {MAX_QUICK_ENTRIES} 个。"
+
 #: src/components/command-palette.tsx
 #: src/features/chat/header/thread-download-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
 msgstr "复制为 Markdown"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Copy as plain text"
 msgstr "复制为纯文本"
 
@@ -12131,7 +12147,7 @@ msgstr "复制提示词"
 msgid "Copy Prompt"
 msgstr "复制提示词"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Copy prompt link"
 msgstr "复制提示词链接"
 
@@ -12494,7 +12510,7 @@ msgstr "无法复制链接"
 msgid "Could not copy the prompt"
 msgstr "无法复制提示词"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Could not copy the prompt link. Your browser did not allow access to the clipboard."
 msgstr "无法复制提示词链接。你的浏览器不允许访问剪贴板。"
 
@@ -12655,7 +12671,7 @@ msgstr "无法加载关联的 Issue。"
 msgid "Could not load the marketplace. Try again later."
 msgstr "无法加载市场，请稍后重试。"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "Could not load the memories."
 msgstr "无法加载记忆。"
 
@@ -13426,7 +13442,7 @@ msgstr "创建新组织或管理现有组织"
 msgid "Create new rows"
 msgstr "创建新行"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Create one on the Evals page."
 msgstr "请在评测页面中创建一个。"
 
@@ -13793,7 +13809,6 @@ msgstr "支持 LoRA 的自定义风格视频生成，成本最低、速度最快
 msgid "Customer messaging and support platform"
 msgstr "客户消息与支持平台"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Customization"
 msgstr "个性化"
@@ -13940,7 +13955,6 @@ msgstr "深色模式背景已更新"
 msgid "Darken"
 msgstr "变暗"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Dashboard"
 msgstr "仪表盘"
@@ -13984,7 +13998,7 @@ msgstr "数据摘要"
 msgid "database"
 msgstr "数据库"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Dataset"
 msgstr "数据集"
 
@@ -15155,7 +15169,6 @@ msgid "Device removed"
 msgstr "设备已移除"
 
 #: src/features/devices/components/devices-settings.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Devices"
 msgstr "设备"
@@ -15558,6 +15571,7 @@ msgstr "在此项目中不使用你的默认指令"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/quick-entries-dialog.tsx
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -15664,7 +15678,7 @@ msgstr "下载模型"
 msgid "Download as CSV"
 msgstr "下载为 CSV"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Download as Markdown"
 msgstr "下载为 Markdown"
 
@@ -16135,6 +16149,7 @@ msgstr "边缘检测"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/chat/thread/message-entry.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
@@ -18762,7 +18777,7 @@ msgid "Failed to save task"
 msgstr "保存任务失败"
 
 #: src/features/evals/components/case-form-dialog.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Failed to save the case"
 msgstr "保存用例失败"
 
@@ -20161,7 +20176,7 @@ msgstr "复刻"
 msgid "Fork {0} to edit a copy"
 msgstr "复刻 {0} 以编辑副本"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Fork conversation"
 msgstr "复刻对话"
 
@@ -20591,7 +20606,7 @@ msgstr "使用阿里巴巴最新一代 Wan 模型的通用视频生成"
 
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 #: src/features/skills/components/skill-generate-panel.tsx
 #: src/features/workflow/components/nodes/image-node.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
@@ -20638,7 +20653,7 @@ msgstr "根据描述生成"
 msgid "Generate ideas for a creative writing story"
 msgstr "为创意写作故事构思点子"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate image"
 msgstr "生成图像"
 
@@ -20662,7 +20677,7 @@ msgstr "生成随机种子"
 msgid "Generate unique business ideas for 2025"
 msgstr "为 2025 年构思独特的商业点子"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate video"
 msgstr "生成视频"
 
@@ -20674,7 +20689,7 @@ msgstr "生成视频"
 msgid "Generate videos from text or images"
 msgstr "根据文本或图像生成视频"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate voice"
 msgstr "生成语音"
 
@@ -20739,7 +20754,7 @@ msgstr "正在生成视频..."
 msgid "Generating..."
 msgstr "正在生成..."
 
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 msgid "Generating…"
 msgstr "正在生成…"
 
@@ -21802,7 +21817,7 @@ msgstr "隐藏密钥"
 msgid "Hide this side question. It is already being answered and still counts as a message."
 msgstr "隐藏此旁支问题。它已在回答中，仍计为一条消息。"
 
-#: src/features/chat/translation/translate-action.tsx
+#: src/features/chat/translation/translate-item.tsx
 msgid "Hide translation"
 msgstr "隐藏翻译"
 
@@ -22025,7 +22040,6 @@ msgstr "有效期至"
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 msgid "Home"
 msgstr "首页"
 
@@ -24259,7 +24273,6 @@ msgstr "密钥文件（可选，绝对路径）"
 msgid "Keyboard shortcuts"
 msgstr "键盘快捷键"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
@@ -24323,7 +24336,6 @@ msgid "Knowledge base"
 msgstr "知识库"
 
 #: src/features/chat/header/kb-attachment-button.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Knowledge Base"
@@ -25909,7 +25921,7 @@ msgstr "正在加载..."
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/host/host-guidance.tsx
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
@@ -26842,7 +26854,6 @@ msgid "MCP server: {0}"
 msgstr "MCP 服务器：{0}"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/mcp-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "MCP Servers"
@@ -27002,7 +27013,6 @@ msgid "Member: {subject}"
 msgstr "成员：{subject}"
 
 #: src/features/auth/components/organization/organization-members-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Members"
 msgstr "成员"
@@ -27115,9 +27125,15 @@ msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 msgid "Memories to forget"
 msgstr "要忘记的记忆"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Memories used"
 msgstr "使用的记忆"
+
+#. placeholder {0}: message.memoryUsage.count
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Memories used ({0})"
+msgstr "使用的记忆 ({0})"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Memories used (2)"
@@ -27125,8 +27141,8 @@ msgstr "已使用的记忆（2）"
 
 #. placeholder {0}: usage.count
 #: src/features/chat/thread/memory-usage-action.tsx
-msgid "Memories used for this reply ({0})"
-msgstr "此回复使用的记忆（{0}）"
+#~ msgid "Memories used for this reply ({0})"
+#~ msgstr "此回复使用的记忆（{0}）"
 
 #: src/features/marketing/data/tutorials.ts
 #: src/features/marketing/use-cases/use-case-data.ts
@@ -27339,6 +27355,10 @@ msgstr "正在合并…"
 msgid "Message"
 msgstr "消息"
 
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Message actions"
+msgstr "消息操作"
+
 #: ../../packages/chat-ui/src/chat/composer.tsx
 msgid "Message input"
 msgstr "消息输入"
@@ -27431,7 +27451,6 @@ msgstr "消息数：{messageCount}"
 msgid "Messaging apps"
 msgstr "消息应用"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Messenger"
@@ -27814,7 +27833,6 @@ msgstr "按工作类型选择模型"
 #~ msgid "Model pricing from models.dev, KV-cached for 24 hours. Automatic cost calculation in microdollars."
 #~ msgstr "模型价格来自 models.dev，KV 缓存 24 小时。以微美元自动计算成本。"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Model Restrictions"
@@ -27847,7 +27865,6 @@ msgstr "模型：OpenAI Whisper"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 #: src/features/evals/components/dataset-panel.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -28017,8 +28034,8 @@ msgid "More archived chats are available."
 msgstr "还有更多已归档聊天。"
 
 #: src/features/chat/thread/message-item.tsx
-msgid "More copy options"
-msgstr "更多复制选项"
+#~ msgid "More copy options"
+#~ msgstr "更多复制选项"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More creative variation"
@@ -32549,7 +32566,6 @@ msgstr "普通点击会先被检查，然后真实执行。页面可能在检查
 
 #: src/features/auth/components/organization/organization-logo.tsx
 #: src/features/auth/components/organization/organization-view.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/sharing-history/components/sharing-history-card.tsx
@@ -32633,7 +32649,6 @@ msgid "Organization slug updated successfully"
 msgstr "组织 slug 已更新"
 
 #: src/features/auth/components/organization/organizations-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Organizations"
 msgstr "组织"
@@ -33521,7 +33536,6 @@ msgstr "个人信息已隐藏"
 msgid "Personal information is now visible"
 msgstr "个人信息已显示"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Personalization"
 msgstr "个性化"
@@ -33562,7 +33576,7 @@ msgstr "逼真的照片"
 msgid "Pick a chat"
 msgstr "选择一个聊天"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Pick a dataset"
 msgstr "选择数据集"
 
@@ -33717,7 +33731,7 @@ msgid "Pin memory"
 msgstr "置顶记忆"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Pin message"
 msgstr "置顶消息"
 
@@ -34497,7 +34511,6 @@ msgid "privacy"
 msgstr "隐私"
 
 #: src/features/auth/components/auth/gate-page.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/components/chat/model-filter-settings.tsx
@@ -34506,7 +34519,6 @@ msgstr "隐私"
 msgid "Privacy"
 msgstr "隐私"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Privacy & Data"
 msgstr "隐私与数据"
@@ -34888,11 +34900,11 @@ msgstr "图像生成需要提示词"
 msgid "Prompt is required for inpainting"
 msgstr "局部重绘需要提示词"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Prompt link copied"
 msgstr "提示词链接已复制"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Prompt link copied. It names no model, so it opens on the reader's model."
 msgstr "提示词链接已复制。它未指定模型，因此会使用阅读者的模型打开。"
 
@@ -35577,7 +35589,7 @@ msgstr "阅读"
 msgid "Read & Write"
 msgstr "读写"
 
-#: src/features/chat/thread/read-aloud-action.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Read aloud"
 msgstr "朗读"
 
@@ -36232,7 +36244,7 @@ msgid "relay (another paired computer): {viaName}"
 msgstr "中继（另一台已配对的电脑）：{viaName}"
 
 #. placeholder {0}: Math.round(item.score * 100)
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "relevance {0}%"
 msgstr "相关度 {0}%"
 
@@ -37239,8 +37251,8 @@ msgstr "全部恢复"
 msgid "Restore files"
 msgstr "恢复文件"
 
-#: src/features/chat/checkpoints/restore-files-action.tsx
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Restore files to before this turn"
 msgstr "将文件恢复到此回合之前的状态"
 
@@ -37248,7 +37260,7 @@ msgstr "将文件恢复到此回合之前的状态"
 msgid "Restore this version"
 msgstr "恢复此版本"
 
-#: src/features/chat/thread/restore-to-input-action.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Restore to input"
 msgstr "恢复到输入框"
 
@@ -38272,7 +38284,8 @@ msgstr "保存并继续"
 msgid "Save anyway"
 msgstr "仍然保存"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/chat/thread/message-entry.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save as eval case"
 msgstr "保存为评测用例"
 
@@ -38288,7 +38301,7 @@ msgstr "保存屏蔽的网站"
 msgid "Save budget alert"
 msgstr "保存预算提醒"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save case"
 msgstr "保存用例"
 
@@ -38457,7 +38470,7 @@ msgid "Saved the title on {hostLabel}. The description was not saved."
 msgstr "已在 {hostLabel} 上保存标题。描述未保存。"
 
 #. placeholder {0}: chosen.name
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Saved to \"{0}\""
 msgstr "已保存到“{0}”"
 
@@ -39106,7 +39119,6 @@ msgstr "密钥已轮换"
 msgid "Sections"
 msgstr "分区"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
@@ -39163,7 +39175,6 @@ msgstr "种子"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
-#: src/features/chat/forward/select-messages-action.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/prompts/components/prompt-list.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
@@ -39266,7 +39277,7 @@ msgstr "选择语言"
 msgid "Select matching"
 msgstr "选择匹配项"
 
-#: src/features/chat/forward/select-messages-action.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Select messages to forward"
 msgstr "选择要转发的消息"
 
@@ -39942,7 +39953,6 @@ msgstr "设置双重验证登录"
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 msgid "Settings"
 msgstr "设置"
 
@@ -40946,7 +40956,7 @@ msgstr "{device} 上的模拟器屏幕"
 msgid "Since {since}"
 msgstr "自 {since} 起"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "since replaced"
 msgstr "已被替换"
 
@@ -42582,7 +42592,7 @@ msgstr "停止聆听"
 msgid "Stop preview"
 msgstr "停止预览"
 
-#: src/features/chat/thread/read-aloud-action.tsx
+#: src/features/chat/thread/read-aloud-controls.tsx
 msgid "Stop reading"
 msgstr "停止朗读"
 
@@ -43941,7 +43951,6 @@ msgstr "队友加入您回复的消息"
 
 #: src/components/organization-switcher.tsx
 #: src/features/auth/components/team/teams-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Teams"
 msgstr "团队"
@@ -46401,7 +46410,7 @@ msgstr "需要先由项目所有者重新开启共享。"
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "无法加载项目的仓库，因此暂时无法从仓库导入。"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "The prompt becomes the case input and this answer the expected answer. Edit either before saving."
 msgstr "提示词将作为用例输入，此回答将作为预期答案。保存前可以编辑两者。"
 
@@ -47202,7 +47211,7 @@ msgstr "这些说明有 {length} 个字符，超过了任务可容纳的 {INSTRU
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 msgstr "这些行不能共用一条评论:删除的行之后只能是删除的行，新增的行之后只能是新增或未更改的行。"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "These memories were added to the AI's context for this reply because they matched your message."
 msgstr "这些记忆因与你的消息相关，已被加入此回复的 AI 上下文。"
 
@@ -48402,7 +48411,7 @@ msgstr "此设备尚未就绪。"
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "无法恢复这条记忆。请稍后再试。"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "This memory has since been deleted."
 msgstr "此记忆已被删除。"
 
@@ -48433,7 +48442,7 @@ msgstr "无法留下此消息。请保持简短，不要以 / 开头或提及任
 msgid "This message cannot be sent in this chat."
 msgstr "此消息无法在此聊天中发送。"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "This message has no text to copy as a prompt link."
 msgstr "此消息没有可复制为提示词链接的文本。"
 
@@ -48454,7 +48463,7 @@ msgstr "此消息超过 {limit} 个字符的上限。请缩短它。"
 msgid "This message is still being sent. Wait a moment, then try again."
 msgstr "这条消息仍在发送中。请稍等片刻再试。"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "此消息过长，无法复制为提示词链接。"
 
@@ -49727,7 +49736,7 @@ msgstr "转换提示词"
 msgid "Transformed Image"
 msgstr "转换后的图像"
 
-#: src/features/chat/translation/translate-action.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Translate"
 msgstr "翻译"
 
@@ -49840,7 +49849,6 @@ msgid "Trigger updated"
 msgstr "触发器已更新"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Triggers"
@@ -51120,7 +51128,6 @@ msgstr "美国"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/lib/settings-navigation.ts
@@ -51477,7 +51484,6 @@ msgstr "请输入用户名或邮箱"
 msgid "Username: @{platformUsername}"
 msgstr "用户名：@{platformUsername}"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Users"
 msgstr "用户"
@@ -54057,7 +54063,7 @@ msgstr "你已离开团队"
 msgid "You have no collections."
 msgstr "你没有集合。"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "You have no eval datasets yet."
 msgstr "你还没有评测数据集。"
 

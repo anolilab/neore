@@ -8,8 +8,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";
 import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
-import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { LinkIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";
@@ -19,6 +17,8 @@ import { buildPromptLink, isPromptLinkTooLong, promptFromLink } from "@/features
 import { useGroupChat } from "@/features/chat/group/use-group-chat";
 import type { UIMessage } from "@/lib/agent";
 import { showError, showSuccess, showWarning } from "@/lib/toast";
+
+import { MessageEntry } from "./message-entry";
 
 /**
  * The one text model the composer sends to now, read at the click. A comparison, a media mode, Auto, a bot (whose model the
@@ -38,7 +38,7 @@ const composerLinkModel = ({ model, thread, threadId }: ChatThreadContextValue, 
     return model;
 };
 
-const CopyPromptLinkAction: FC<{ message: UIMessage }> = ({ message }) => {
+const CopyPromptLinkItem: FC<{ message: UIMessage }> = ({ message }) => {
     const { t } = useLingui();
     const chatThread = useChatThread();
     const isGroupChat = useGroupChat(chatThread.threadId) !== null;
@@ -75,10 +75,13 @@ const CopyPromptLinkAction: FC<{ message: UIMessage }> = ({ message }) => {
     };
 
     return (
-        <MessageAction label={t`Copy prompt link`} onClick={copy} tooltip={t`Copy prompt link`}>
-            <LinkIcon aria-hidden="true" className="size-4" />
-        </MessageAction>
+        <MessageEntry
+            id="promptLink"
+            onClick={() => {
+                void copy();
+            }}
+        />
     );
 };
 
-export default CopyPromptLinkAction;
+export default CopyPromptLinkItem;

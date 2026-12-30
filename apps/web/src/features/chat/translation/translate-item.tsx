@@ -1,21 +1,20 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { TranslateIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
+import { MessageEntry } from "@/features/chat/thread/message-entry";
 
 import { defaultTranslationLanguage, useTranslationStore } from "./translation-store";
 
 /**
- * Action-bar button that shows or hides a message's translation (rendered by
+ * The entry of a reply's menu that shows or hides its translation (rendered by
  * `MessageTranslation`). Not offered to guests: the server refuses them
  * (translating spends the daily text quota of an account).
  */
-const TranslateAction: FC<{ messageId: string }> = ({ messageId }) => {
+const TranslateItem: FC<{ messageId: string }> = ({ messageId }) => {
     const { i18n, t } = useLingui();
     const { isAnonymous } = useIsAnonymous();
     const isOpen = useTranslationStore((state) => Object.hasOwn(state.entries, messageId));
@@ -34,11 +33,7 @@ const TranslateAction: FC<{ messageId: string }> = ({ messageId }) => {
         return null;
     }
 
-    return (
-        <MessageAction aria-pressed={isOpen} onClick={handleClick} tooltip={isOpen ? t`Hide translation` : t`Translate`}>
-            <TranslateIcon aria-hidden="true" className="size-4" />
-        </MessageAction>
-    );
+    return <MessageEntry id="translate" label={isOpen ? t`Hide translation` : undefined} onClick={handleClick} />;
 };
 
-export default TranslateAction;
+export default TranslateItem;

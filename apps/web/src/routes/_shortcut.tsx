@@ -1,15 +1,10 @@
 import { Trans } from "@lingui/react/macro";
 import { Authenticated, AuthLoading, Unauthenticated } from "@lunora/react";
-import { SidebarInset } from "@neore/ui/components/sidebar";
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
-import GlobalCommandPalette from "@/components/command-palette";
-import { ModelPickerPopup } from "@/components/model-picker";
 import SignInRedirect from "@/features/auth/components/sign-in-redirect";
 import UnauthenticatedGate from "@/features/auth/components/unauthenticated-gate";
-import { KeyboardShortcutsManager } from "@/features/keyboard/components/keyboard-shortcuts-manager";
-import useKeyboardShortcutHandler from "@/features/keyboard/hooks/use-keyboard-shortcut-handler";
-import SidebarShortcut from "@/features/layout/components/sidebar-shortcut";
+import RailLayout from "@/features/layout/components/rail-layout";
 
 // A live region, so a screen reader hears that the page is loading or on its way to sign-in.
 const ShortcutLoading = () => (
@@ -17,25 +12,6 @@ const ShortcutLoading = () => (
         <Trans>Loading...</Trans>
     </div>
 );
-
-const ShortcutLayout = () => {
-    const handleShortcut = useKeyboardShortcutHandler();
-
-    return (
-        <>
-            <GlobalCommandPalette />
-            <ModelPickerPopup />
-            <KeyboardShortcutsManager onShortcut={handleShortcut}>
-                <div className="flex h-dvh w-full">
-                    <SidebarShortcut userDropdown />
-                    <SidebarInset className="bg-surface-main surface-edge overflow-hidden md:m-2 md:rounded-2xl">
-                        <Outlet />
-                    </SidebarInset>
-                </div>
-            </KeyboardShortcutsManager>
-        </>
-    );
-};
 
 export const Route = createFileRoute("/_shortcut")({
     staleTime: 30_000,
@@ -58,7 +34,7 @@ export const Route = createFileRoute("/_shortcut")({
                 />
             </Unauthenticated>
             <Authenticated>
-                <ShortcutLayout />
+                <RailLayout />
             </Authenticated>
         </>
     ),

@@ -199,10 +199,7 @@ vi.mock("./message-content", () => {
 for (const path of [
     "@/features/chat/voice-mode/auto-read-replies",
     "@/features/chat/voice-mode/voice-mode-button",
-    "@/features/chat/evals/components/save-eval-case-action",
-    "@/features/evals/components/save-eval-case-action",
     "@/features/chat/translation/message-translation",
-    "@/features/chat/translation/translate-action",
     "./composer-voice-input",
     "./completion-sound",
     "@/features/chat/fork/fork-command-source",
@@ -211,13 +208,8 @@ for (const path of [
     "./reply-complete-announcement",
     "./turn-step-announcement",
     "./host-changes-of-thread",
-    "./generation-model-menu",
-    "./read-aloud-action",
-    "./restore-to-input-action",
-    "@/features/chat/checkpoints/restore-files-action",
+    "./message-more-menu",
     "@/features/chat/checkpoints/restore-divider",
-    "./memory-usage-action",
-    "./fork-branch-dialog",
 ]) {
     vi.doMock(path, () => {
         return { default: () => null };

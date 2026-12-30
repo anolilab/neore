@@ -265,6 +265,8 @@ the README, where nobody can press anything: [`docs/brand`](docs/brand/README.md
 - **Chat row:** the title is ink, everything else quiet. Where the section does not name the project, the project stands above the title. Under
   it stands where the chat runs, by name, with a laptop or a server. The agent's mark is last, in its maker's chart colour or ink
   (`agent-mark.tsx`).
+- **Under a message:** the two things done most (copy, then regenerate or edit) and one menu with the rest. A new action goes into the menu
+  (`message-entry.tsx`), from where a person can put up to four beside the two. The way to stop something that runs now stands beside them too.
 - **Composer:** a white card on a grey tray. The card holds what the person says: the text, what is attached, dictate and send. The
   tray holds how it is done. Its top edge shows the one thing that matters now: what to make on a new chat, then what is running
   with its Stop, then the request that waits for an answer. Its bottom edge has the model and the settings used most, each said
