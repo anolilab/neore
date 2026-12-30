@@ -373,7 +373,7 @@ const ModelItemContent = memo<{
                 <div className="flex min-w-0 items-baseline gap-1.5">
                     <span className="truncate text-sm leading-none font-medium">{label}</span>
                     {model.isPremium ? (
-                        <span className="border-border text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-xs font-semibold tracking-wide uppercase">
+                        <span className="border-input text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-xs font-semibold tracking-wide uppercase">
                             <Trans>Pro</Trans>
                         </span>
                     ) : null}

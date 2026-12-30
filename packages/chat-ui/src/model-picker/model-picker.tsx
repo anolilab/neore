@@ -196,7 +196,7 @@ const ModelItemContent = memo<{
                 <div className="flex min-w-0 items-baseline gap-1.5">
                     <span className="truncate text-sm leading-none font-medium">{stripProviderPrefix(model.name ?? model.id)}</span>
                     {requiresPaidPlan(model) ? (
-                        <span className="border-border text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-xs font-semibold tracking-wide uppercase">
+                        <span className="border-input text-foreground shrink-0 rounded-[3px] border px-1 py-0 text-xs font-semibold tracking-wide uppercase">
                             {t`Pro`}
                         </span>
                     ) : null}
@@ -249,7 +249,7 @@ const ModelItemFavoriteToggle = memo<{
             aria-label={isFavorite ? t`Remove from starred` : t`Add to starred`}
             className={cn(
                 "absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 transition-all duration-100",
-                isFavorite ? "text-attention opacity-100" : "text-muted-foreground/30 opacity-0 group-hover/row:opacity-100 hover:text-attention",
+                isFavorite ? "text-foreground opacity-100" : "text-muted-foreground/30 opacity-0 group-hover/row:opacity-100 hover:text-foreground",
             )}
             onClick={() => onToggleFavorite(modelId)}
             tabIndex={-1}
@@ -685,7 +685,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             >
                                 <StarIcon
                                     aria-hidden="true"
-                                    className={cn("size-3", activeTab === "starred" ? "text-attention" : "opacity-50")}
+                                    className={cn("size-3", activeTab === "starred" ? "text-foreground" : "opacity-50")}
                                     weight={activeTab === "starred" ? "fill" : "regular"}
                                 />
                                 {t`Starred`}
