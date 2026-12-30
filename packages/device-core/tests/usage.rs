@@ -317,6 +317,33 @@ fn others() -> Others {
     Others(Vec::new())
 }
 
+/// How much more one small file of `/proc` costs here than on the computer the budget was set on, never less than 1. A sample on Linux is
+/// hundreds of them, and a runner that watches every file that is opened takes several times as long for each.
+#[cfg(target_os = "linux")]
+fn slowness() -> f64 {
+    /// Milliseconds of processor time for a file on that computer.
+    const USUAL: f64 = 0.0015;
+    const FILES: u32 = 2000;
+
+    let begun = thread_seconds();
+
+    for _ in 0..FILES {
+        let mut file = std::fs::File::open("/proc/self/statm").unwrap();
+
+        assert_ne!(file.read(&mut [0; 256]).unwrap(), 0);
+    }
+
+    let file = (thread_seconds() - begun) * 1000.0 / f64::from(FILES);
+
+    println!("one file: {file:.4} ms of processor time");
+    (file / USUAL).max(1.0)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn slowness() -> f64 {
+    1.0
+}
+
 /// The budget of one sample: 2 milliseconds of processor time with 800 processes, 50 of them ours, and 20 on Windows.
 #[test]
 fn a_sample_stays_in_its_budget() {
@@ -338,8 +365,9 @@ fn a_sample_stays_in_its_budget() {
         .fold(f64::INFINITY, f64::min);
 
     // The app ships optimised code; this build may take twice as long.
-    let budget =
-        if cfg!(windows) { 20.0 } else { 2.0 } * if cfg!(debug_assertions) { 2.0 } else { 1.0 };
+    let budget = if cfg!(windows) { 20.0 } else { 2.0 }
+        * if cfg!(debug_assertions) { 2.0 } else { 1.0 }
+        * slowness();
 
     println!("one sample: {best:.3} ms of processor time");
     assert!(
