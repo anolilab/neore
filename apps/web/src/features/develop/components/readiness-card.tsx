@@ -261,7 +261,7 @@ const ReadinessCard = ({
     return (
         <section aria-labelledby={titleId} className="surface-raised overflow-hidden rounded-xl">
             <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-                <h3 className="text-[15px] font-semibold" id={titleId}>
+                <h3 className="text-sm font-semibold" id={titleId}>
                     {t`Ready to merge?`}
                 </h3>
                 <p className="ms-auto flex items-center gap-1.5 text-sm" role="status">

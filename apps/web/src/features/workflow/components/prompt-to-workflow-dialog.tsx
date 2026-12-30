@@ -113,7 +113,7 @@ const PromptToWorkflowDialog = () => {
                         />
                     </div>
 
-                    {error && <div className="text-destructive rounded-lg bg-red-500/10 p-2 text-xs">{error}</div>}
+                    {error && <div className="text-destructive bg-destructive/10 rounded-lg p-2 text-xs">{error}</div>}
 
                     <div>
                         <p className="text-muted-foreground mb-2 font-mono text-xs">

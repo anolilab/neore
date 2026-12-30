@@ -59,7 +59,7 @@ const WorkflowListPage = () => {
                             <div aria-hidden="true" className="surface-well text-muted-foreground mb-4 flex size-12 items-center justify-center rounded-xl">
                                 <FlowArrowIcon className="size-6" />
                             </div>
-                            <h2 className="mb-1 text-[15px] font-semibold">{t`No workflows yet`}</h2>
+                            <h2 className="mb-1 text-sm font-semibold">{t`No workflows yet`}</h2>
                             <p className="text-muted-foreground mb-4 max-w-sm text-sm text-pretty">{t`Create your first workflow to automate AI tasks visually.`}</p>
                             <Button disabled={createWorkflow.isPending} onClick={handleCreateWorkflow}>
                                 <PlusIcon className="mr-2 size-4" />

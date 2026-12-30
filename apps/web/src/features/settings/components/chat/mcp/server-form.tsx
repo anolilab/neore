@@ -67,20 +67,17 @@ const TestResult: FC<{ info: ServerStatusInfo | undefined }> = ({ info }) => {
 
     if (info?.status === "connected") {
         return (
-            <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 dark:border-green-800 dark:bg-green-950/50 dark:text-green-300">
+            <div className="border-success/30 bg-success/10 text-success-foreground flex items-start gap-2 rounded-lg border px-3 py-2 text-xs">
                 <CheckCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                 <div>
                     <p className="font-medium">
                         {t`Connection successful`} &mdash; <Plural one="# tool found" other="# tools found" value={info.tools.length} />
-                        {info.latencyMs != null && <span className="text-green-600 dark:text-green-400"> ({info.latencyMs}ms)</span>}
+                        {info.latencyMs != null && <span className="text-success-foreground"> ({info.latencyMs}ms)</span>}
                     </p>
                     {info.tools.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
                             {info.tools.map((tool) => (
-                                <span
-                                    className="inline-flex rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-700 dark:bg-green-900/50 dark:text-green-300"
-                                    key={tool}
-                                >
+                                <span className="bg-success/10 text-success-foreground inline-flex rounded-full px-2 py-0.5 text-xs font-medium" key={tool}>
                                     {tool}
                                 </span>
                             ))}
@@ -93,7 +90,7 @@ const TestResult: FC<{ info: ServerStatusInfo | undefined }> = ({ info }) => {
 
     if (info?.status === "error") {
         return (
-            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
+            <div className="border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border px-3 py-2 text-xs">
                 <WarningIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                 <p>{info.error || t`Connection failed`}</p>
             </div>

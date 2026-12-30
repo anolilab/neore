@@ -48,7 +48,11 @@ const TwoFactorCard = ({ hasPassword = true, onShowBackupCodes, ...properties }:
                 }
                 header={
                     <div className="flex items-center gap-2">
-                        {isEnabled ? <ShieldCheckIcon className="size-4 text-green-600" /> : <ShieldSlashIcon className="text-muted-foreground size-4" />}
+                        {isEnabled ? (
+                            <ShieldCheckIcon className="text-success-foreground size-4" />
+                        ) : (
+                            <ShieldSlashIcon className="text-muted-foreground size-4" />
+                        )}
                         {t`Two-Factor Authentication`}
                         <Badge variant={isEnabled ? "default" : "secondary"}>{isEnabled ? t`Enabled` : t`Disabled`}</Badge>
                     </div>

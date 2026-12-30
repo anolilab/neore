@@ -316,7 +316,7 @@ const GroupNode = ({ data, id, selected }: NodeProps) => {
                             {labelIcon}
                             {groupData.label ?? t`Group`}
                             {isCollapsed && childCount > 0 && (
-                                <span className="bg-muted text-muted-foreground ml-1 rounded-full px-1.5 py-0 text-[10px] font-normal">
+                                <span className="bg-muted text-muted-foreground ml-1 rounded-full px-1.5 py-0 text-xs font-normal">
                                     <Plural one="# node" other="# nodes" value={childCount} />
                                 </span>
                             )}

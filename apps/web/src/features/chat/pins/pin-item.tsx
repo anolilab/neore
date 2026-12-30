@@ -204,7 +204,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                 <motion.div
                                     animate={{ height: needsExpand && !isExpanded ? COLLAPSED_HEIGHT : "auto" }}
                                     className={clsx(
-                                        "text-foreground/75 mb-2 overflow-hidden text-xs leading-relaxed [&_pre]:text-[10px] [&_table]:w-full [&_table]:text-[10px]",
+                                        "text-foreground/75 mb-2 overflow-hidden text-xs leading-relaxed [&_pre]:text-xs [&_table]:w-full [&_table]:text-xs",
                                         !isExpanded && needsExpand && "[mask-image:linear-gradient(to_bottom,black_60%,transparent_100%)]",
                                     )}
                                     initial={false}
@@ -239,7 +239,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                     )}
 
                     <textarea
-                        className="text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-ring/50 field-sizing-content w-full resize-none bg-transparent text-[11px] leading-relaxed outline-none placeholder:italic focus-visible:ring-1"
+                        className="text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-ring/50 field-sizing-content w-full resize-none bg-transparent text-xs leading-relaxed outline-none placeholder:italic focus-visible:ring-1"
                         onChange={handleNoteChange}
                         placeholder={t`Add a note…`}
                         rows={1}
@@ -249,14 +249,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
 
                     <div className="mt-2 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                            <span
-                                className={clsx(
-                                    "text-xs font-semibold tracking-widest uppercase",
-                                    isUser ? "text-blue-500 dark:text-blue-400" : "text-amber-600 dark:text-amber-400",
-                                )}
-                            >
-                                {isUser ? t`Prompt` : t`AI`}
-                            </span>
+                            <span className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{isUser ? t`Prompt` : t`AI`}</span>
                             <span className="text-muted-foreground/40 text-xs">·</span>
                             <span className="text-muted-foreground/50 text-xs">{i18n._(relativeTime(pin.createdAt))}</span>
                         </div>

@@ -280,7 +280,7 @@ const TasksPage = () => {
 
             {goals.length > 0 && (
                 <section aria-labelledby={`${headingId}-goals`} className="space-y-3">
-                    <h2 className="text-[15px] font-semibold" id={`${headingId}-goals`}>
+                    <h2 className="text-sm font-semibold" id={`${headingId}-goals`}>
                         {t`Goals`}
                     </h2>
                     <GoalList
@@ -307,7 +307,7 @@ const TasksPage = () => {
                 board && (
                     <section aria-labelledby={`${headingId}-tasks`} className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="text-[15px] font-semibold" id={`${headingId}-tasks`}>
+                            <h2 className="text-sm font-semibold" id={`${headingId}-tasks`}>
                                 {selectedGoalId ? t`Tasks for ${goalTitleById.get(selectedGoalId) ?? ""}` : t`All tasks`}
                             </h2>
                         </div>

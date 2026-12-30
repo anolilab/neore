@@ -115,7 +115,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                                     aria-hidden="true"
                                     className={cn(
                                         "bg-background absolute -right-1.5 -bottom-1.5 size-3 rounded-full",
-                                        item.outcome === "failure" ? "text-destructive" : "text-emerald-600 dark:text-emerald-400",
+                                        item.outcome === "failure" ? "text-destructive" : "text-success-foreground",
                                     )}
                                 />
                             )}
@@ -124,7 +124,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                             <span className={cn("block text-sm", item.read ? "text-muted-foreground" : "text-foreground font-medium")}>{headline(item)}</span>
                             <span className="text-muted-foreground block truncate text-xs">{subject(item)}</span>
                             {text && <span className="text-muted-foreground mt-0.5 line-clamp-3 block text-xs whitespace-pre-line">{text}</span>}
-                            <span className="text-muted-foreground mt-0.5 block text-[11px]">
+                            <span className="text-muted-foreground mt-0.5 block text-xs">
                                 <time dateTime={new Date(item.createdAt).toISOString()}>{time}</time>
                                 {!item.read && <span className="sr-only">{t`, unread`}</span>}
                             </span>

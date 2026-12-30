@@ -437,7 +437,7 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                 details={
                     // The memories are the owner's: anyone else viewing the chat sees how many, never what they say.
                     isOwner ? (
-                        <ul aria-label={t`Memories to forget`} className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900 dark:text-amber-100">
+                        <ul aria-label={t`Memories to forget`} className="text-warning-foreground mt-2 list-disc space-y-1 pl-5 text-sm">
                             {forgotten.map((entry: { key: string; text: string }) => (
                                 <li key={entry.key}>
                                     <UnseenText kind="prose" text={entry.text} />
@@ -445,7 +445,7 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                             ))}
                         </ul>
                     ) : (
-                        <p className="mt-2 text-sm text-amber-900 dark:text-amber-100">
+                        <p className="text-warning-foreground mt-2 text-sm">
                             <Plural
                                 one="# memory is waiting for the chat owner to confirm."
                                 other="# memories are waiting for the chat owner to confirm."

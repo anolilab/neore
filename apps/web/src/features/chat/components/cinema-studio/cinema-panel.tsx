@@ -59,7 +59,7 @@ const CinemaPanel: FC<CinemaPanelProps> = ({ onChange, value }) => {
                                     <div className="border-muted-foreground/40 absolute inset-0 rounded-full border" />
                                     <div className="bg-muted-foreground/40 h-1.5 w-1.5 rounded-full" />
                                 </div>
-                                <span className="text-muted-foreground text-[10px] font-bold tracking-[0.22em] uppercase select-none">
+                                <span className="text-muted-foreground text-xs font-bold tracking-[0.22em] uppercase select-none">
                                     <Trans>Cinema Studio</Trans>
                                 </span>
                             </div>
@@ -70,7 +70,7 @@ const CinemaPanel: FC<CinemaPanelProps> = ({ onChange, value }) => {
                                         animate={{ opacity: 1, scale: 1 }}
                                         className={cn(
                                             "flex items-center gap-1.5 rounded-md px-2 py-1",
-                                            "text-[10px] font-medium tracking-wide uppercase",
+                                            "text-xs font-medium tracking-wide uppercase",
                                             "border-border border",
                                             "text-muted-foreground hover:text-foreground hover:bg-muted",
                                             "transition-all duration-150",
@@ -136,10 +136,10 @@ const CinemaPanel: FC<CinemaPanelProps> = ({ onChange, value }) => {
 
                         {/* Footer */}
                         <div className="border-border flex items-center gap-1.5 border-t px-4 py-2">
-                            <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[9px] leading-none">
+                            <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-xs leading-none">
                                 ↑↓
                             </kbd>
-                            <span className="text-muted-foreground/60 text-[9px] tracking-wide">
+                            <span className="text-muted-foreground/60 text-xs tracking-wide">
                                 <Trans>navigate within each column</Trans>
                             </span>
                         </div>

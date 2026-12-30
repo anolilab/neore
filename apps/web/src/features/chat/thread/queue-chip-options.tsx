@@ -93,7 +93,7 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
                 }}
             />
             {skillNotice !== undefined && (
-                <span className="text-muted-foreground text-[11px]" id={noticeId} role="status">
+                <span className="text-muted-foreground text-xs" id={noticeId} role="status">
                     {skillNotice}
                 </span>
             )}

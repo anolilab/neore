@@ -567,7 +567,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                     <div className="flex items-center gap-2">
                         <span className="text-foreground text-sm font-medium">{t`Prompts`}</span>
                         {promptCount && !promptCount.isPremium && (
-                            <Badge className="text-xs" variant="secondary">
+                            <Badge variant="secondary">
                                 {promptCount.count}/{promptCount.limit}
                             </Badge>
                         )}
@@ -721,7 +721,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 {hasVariables && (
                                                                     <Badge className="ml-1 px-1 py-0" variant="outline">
                                                                         <BracketsCurlyIcon className="mr-0.5 size-2.5" />
-                                                                        <span className="text-[10px]">{variables.length}</span>
+                                                                        <span className="text-xs">{variables.length}</span>
                                                                     </Badge>
                                                                 )}
                                                             </div>
@@ -860,7 +860,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 {hasVariables && (
                                                                     <Badge className="ml-1 px-1 py-0" variant="outline">
                                                                         <BracketsCurlyIcon className="mr-0.5 size-2.5" />
-                                                                        <span className="text-[10px]">{variables.length}</span>
+                                                                        <span className="text-xs">{variables.length}</span>
                                                                     </Badge>
                                                                 )}
                                                             </div>

@@ -91,7 +91,7 @@ const DailyBriefOffer: FC<{ offered: boolean }> = ({ offered }) => {
 
     return (
         <section aria-labelledby={headingId} className="surface-raised flex flex-col gap-3 rounded-xl p-4">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold" id={headingId}>
+            <h2 className="flex items-center gap-2 text-sm font-semibold" id={headingId}>
                 <SunHorizonIcon aria-hidden="true" className="size-4" />
                 {t`Daily Brief`}
             </h2>

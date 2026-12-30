@@ -137,7 +137,7 @@ const RunStep = ({
             </button>
 
             {step.error !== undefined && (
-                <p className="text-destructive mt-2 ml-6 rounded-lg bg-red-500/10 p-2 text-xs whitespace-pre-wrap" role="alert">
+                <p className="text-destructive bg-destructive/10 mt-2 ml-6 rounded-lg p-2 text-xs whitespace-pre-wrap" role="alert">
                     {step.error}
                 </p>
             )}

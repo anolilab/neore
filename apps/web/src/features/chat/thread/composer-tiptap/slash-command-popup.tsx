@@ -662,7 +662,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                                         >
                                             <div className="flex min-w-0 flex-1 items-center gap-2">
                                                 {prompt.isFavorite ? (
-                                                    <StarIcon className="size-4 shrink-0 text-yellow-500" weight="fill" />
+                                                    <StarIcon className="text-foreground size-4 shrink-0" weight="fill" />
                                                 ) : (
                                                     <FileTextIcon className="text-muted-foreground size-4 shrink-0" />
                                                 )}

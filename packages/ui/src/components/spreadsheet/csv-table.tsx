@@ -119,7 +119,7 @@ const CsvTable = memo(({ className, columns, firstRow = 0, label, labels, onClea
             {/* As wide as its columns, not as its box: numbers stay beside what they belong to. */}
             <table
                 aria-rowcount={(rowCount ?? rows.length) + 1}
-                className="table-fixed border-separate border-spacing-0 text-[13px]"
+                className="table-fixed border-separate border-spacing-0 text-sm"
                 style={{ width: `calc(${String(columns.reduce((sum, { widthCh }) => sum + widthCh, 0))}ch + ${String(columns.length * COLUMN_PADDING_PX)}px)` }}
             >
                 <colgroup>
@@ -210,7 +210,7 @@ const CsvTable = memo(({ className, columns, firstRow = 0, label, labels, onClea
             <Popover onOpenChange={setIsOpen} open={isOpen}>
                 <PopoverContent align="start" anchor={opened?.cell} className="w-96 max-w-[90vw]">
                     <PopoverTitle>{opened?.label}</PopoverTitle>
-                    <p className="max-h-64 overflow-auto text-[13px] break-words whitespace-pre-wrap">{opened?.text}</p>
+                    <p className="max-h-64 overflow-auto text-sm break-words whitespace-pre-wrap">{opened?.text}</p>
                 </PopoverContent>
             </Popover>
         </div>

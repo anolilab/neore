@@ -29,7 +29,7 @@ export const GetStarted = () => (
         <div className="relative z-20 m-auto flex w-full max-w-[380px] flex-col">
             <div className="relative flex w-full flex-col text-center">
                 <div className="pb-4">
-                    <h2 className="text-[15px] font-semibold">
+                    <h2 className="text-sm font-semibold">
                         <Trans>Always find what you need</Trans>
                     </h2>
                 </div>

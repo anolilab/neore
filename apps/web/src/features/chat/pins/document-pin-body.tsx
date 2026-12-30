@@ -50,7 +50,7 @@ const DocumentPinBody: FC<DocumentPinBodyProps> = ({ documentId, documentKind, t
             <Icon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             <span className="min-w-0 flex-1">
                 <span className="text-foreground block truncate text-xs font-medium">{title}</span>
-                <span className="text-muted-foreground block text-[10px]">{kindDescriptor ? i18n._(kindDescriptor) : t`Document`}</span>
+                <span className="text-muted-foreground block text-xs">{kindDescriptor ? i18n._(kindDescriptor) : t`Document`}</span>
             </span>
         </button>
     );

@@ -93,7 +93,7 @@ const DiffCommentForm: FC<DiffCommentFormProps> = ({ box, full, label, onCancel,
                 value={text}
             />
             {(full || refused) && (
-                <p className="text-xs text-amber-700 dark:text-amber-300" role="alert">
+                <p className="text-warning-foreground text-xs" role="alert">
                     <Trans>The draft is full. Send or remove some comments before adding more.</Trans>
                 </p>
             )}

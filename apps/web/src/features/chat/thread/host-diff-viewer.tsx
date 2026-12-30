@@ -50,11 +50,11 @@ import ReviewKeysHint from "./review-keys-hint";
 import SideBySideToggle from "./side-by-side-toggle";
 
 const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
-    add: "bg-emerald-500/10",
+    add: "bg-success/10",
     context: undefined,
     header: "text-muted-foreground font-medium",
     hunk: "text-muted-foreground",
-    remove: "bg-red-500/10",
+    remove: "bg-destructive/10",
 };
 
 interface Selection {

@@ -43,11 +43,11 @@ export interface HostActivityBody {
 
 const StatusIcon: FC<{ status: HostPlanStatus }> = ({ status }) => {
     if (status === "completed") {
-        return <CheckCircleIcon aria-hidden="true" className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />;
+        return <CheckCircleIcon aria-hidden="true" className="text-success-foreground size-4 shrink-0" />;
     }
 
     if (status === "in_progress") {
-        return <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin text-blue-600 motion-reduce:animate-none dark:text-blue-400" />;
+        return <CircleNotchIcon aria-hidden="true" className="text-info-foreground size-4 shrink-0 animate-spin motion-reduce:animate-none" />;
     }
 
     return <CircleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />;
@@ -97,7 +97,7 @@ export const HostPlan: FC<{ entries: HostPlanEntry[] }> = memo(({ entries }) => 
     return (
         <section aria-label={t`The agent's plan`} className="surface-flat mb-4 rounded-xl p-3">
             <div className="mb-2 flex items-center gap-2 select-none">
-                <h3 className="text-xs font-medium text-gray-700 dark:text-gray-300">{t`Plan`}</h3>
+                <h3 className="text-foreground text-xs font-medium">{t`Plan`}</h3>
                 <QuotePlanButton plan={planMarkdown(entries)} />
             </div>
             {/* Only the progress is spoken, so a change is announced without reading the whole list again. */}
@@ -111,9 +111,7 @@ export const HostPlan: FC<{ entries: HostPlanEntry[] }> = memo(({ entries }) => 
                     // Entries carry no id and the plan is replaced whole: position and text together name an entry.
                     <li className="flex items-start gap-2 text-sm" data-status={entry.status} key={`${String(index)}:${entry.content}`}>
                         <StatusIcon status={entry.status} />
-                        <span
-                            className={`min-w-0 break-words ${entry.status === "completed" ? "text-muted-foreground line-through" : "text-gray-800 dark:text-gray-200"}`}
-                        >
+                        <span className={`min-w-0 break-words ${entry.status === "completed" ? "text-muted-foreground line-through" : "text-foreground"}`}>
                             {entry.content}
                         </span>
                         <span className="text-muted-foreground ms-auto shrink-0 text-xs select-none">{statusText(entry.status)}</span>
@@ -221,7 +219,7 @@ const HostToolCall: FC<{ tool: HostToolRow }> = memo(({ tool }) => {
     return (
         <li className="surface-well rounded-lg p-2" data-status={status} ref={rowRef} tabIndex={-1}>
             <div className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 font-mono break-all text-gray-800 dark:text-gray-200">{title}</span>
+                <span className="text-foreground min-w-0 flex-1 font-mono break-all">{title}</span>
                 <span className="text-muted-foreground shrink-0 text-xs">{statusText(status)}</span>
             </div>
             {exitText !== undefined && <p className="text-muted-foreground mt-1 text-xs">{exitText}</p>}
@@ -230,7 +228,7 @@ const HostToolCall: FC<{ tool: HostToolRow }> = memo(({ tool }) => {
                 // whose output it is.
                 <pre
                     aria-label={t`Output of ${title}`}
-                    className="mt-2 max-h-48 overflow-auto rounded bg-gray-100 p-2 font-mono text-xs whitespace-pre-wrap text-gray-800 dark:bg-gray-900 dark:text-gray-200"
+                    className="bg-card text-foreground mt-2 max-h-48 overflow-auto rounded p-2 font-mono text-xs whitespace-pre-wrap"
                     onBlur={() => {
                         inOutputRef.current = false;
                     }}

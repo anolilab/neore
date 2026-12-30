@@ -436,8 +436,8 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
             {/* Favorites Section */}
             {favoritePrompts.length > 0 && (
                 <div className="space-y-4">
-                    <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                        <StarIcon aria-hidden="true" className="text-warning size-4" weight="fill" />
+                    <h2 className="flex items-center gap-2 text-sm font-semibold">
+                        <StarIcon aria-hidden="true" className="text-foreground size-4" weight="fill" />
                         {t`Favorites`}
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -462,7 +462,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
 
             {/* All Prompts Section */}
             <div className="space-y-4">
-                {favoritePrompts.length > 0 && <h2 className="text-[15px] font-semibold">{t`All Prompts`}</h2>}
+                {favoritePrompts.length > 0 && <h2 className="text-sm font-semibold">{t`All Prompts`}</h2>}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {otherPrompts.map((prompt) => (
                         <PromptItem

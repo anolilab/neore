@@ -119,7 +119,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                 control={
                     <>
                         {statusBadge && (
-                            <Badge className="shrink-0 gap-1 text-xs" variant={statusBadge.variant}>
+                            <Badge className="shrink-0 gap-1" variant={statusBadge.variant}>
                                 <statusBadge.icon aria-hidden className="size-3" />
                                 {statusBadge.label}
                             </Badge>
@@ -168,19 +168,11 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                     <span className="flex flex-wrap items-center gap-2">
                         <Icon aria-hidden className="text-primary-text size-4 shrink-0" />
                         <span>{entry.name}</span>
-                        <Badge className="text-xs capitalize" variant="outline">
+                        <Badge className="capitalize" variant="outline">
                             {connectorCategoryLabel(entry.category, i18n)}
                         </Badge>
-                        {entry.status === "beta" && (
-                            <Badge className="text-xs" variant="secondary">
-                                {t`Beta`}
-                            </Badge>
-                        )}
-                        {entry.isPremium && (
-                            <Badge className="text-xs" variant="default">
-                                {t`Premium`}
-                            </Badge>
-                        )}
+                        {entry.status === "beta" && <Badge variant="secondary">{t`Beta`}</Badge>}
+                        {entry.isPremium && <Badge variant="default">{t`Premium`}</Badge>}
                     </span>
                 }
             >
@@ -214,7 +206,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                                         <ul aria-labelledby={scopesId} className="mt-1 flex flex-wrap gap-1">
                                             {scopes.map((scope) => (
                                                 <li key={scope}>
-                                                    <code className="bg-muted rounded px-1.5 py-0.5 text-[11px] break-all">
+                                                    <code className="bg-muted rounded px-1.5 py-0.5 text-xs break-all">
                                                         {scope.replace("https://www.googleapis.com/auth/", "")}
                                                     </code>
                                                 </li>

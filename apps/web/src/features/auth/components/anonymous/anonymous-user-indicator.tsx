@@ -29,7 +29,7 @@ const AnonymousUserIndicator = ({ className, classNames, showIcon = true, size =
     }
 
     return (
-        <Badge className={cn(size === "sm" ? "px-1 py-0.5 text-xs" : "text-xs", className, classNames?.base)} variant={variant}>
+        <Badge className={cn(size === "sm" && "px-1 py-0.5", className, classNames?.base)} variant={variant}>
             {showIcon && <UserMinusIcon className={cn(size === "sm" ? "mr-0.5 h-2.5 w-2.5" : "mr-1 h-3 w-3", classNames?.icon)} />}
             <span className={classNames?.text}>{t`Guest`}</span>
         </Badge>

@@ -328,3 +328,38 @@ export const translateTemplateFromArgument = {
         "A template given to a `t` that came as an argument is not extracted and is an empty string once compiled. Keep the message as `msg`…`` (`@lingui/core/macro`) and pass it: `t(descriptor)` or `i18n._(descriptor)`.",
     needs: "t`",
 };
+
+const inProduct = (path) => inWeb(/^(?:apps\/web\/src|packages\/(?:chat-ui|ui)\/src)\//u)(path) && !path.startsWith("apps/web/src/features/marketing/");
+
+/** Reports every match of `pattern` in a string or a piece of a template, wherever the class list is kept. */
+const inStrings = (pattern) => (node, _parents, file) => {
+    if (node.type === "TemplateElement" || (node.type === "Literal" && typeof node.value === "string")) {
+        for (const match of file.textOf(node).matchAll(pattern)) {
+            file.report(node.start + match.index);
+        }
+    }
+};
+
+const PALETTE_CLASS =
+    /(?<![\w-])(?:text|bg|border(?:-[trblxyse])?|ring(?:-offset)?|inset-ring|inset-shadow|drop-shadow|shadow|fill|stroke|from|via|to|outline|decoration|divide|placeholder|caret|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?![\w-])/gu;
+
+/** The colours a person picks from for a tag: content, not the app's own. */
+const TAG_COLORS = "apps/web/src/features/chat/tags/thread-tag-colors.ts";
+
+/** A colour picked from Tailwind's palette does not follow the theme and, in the app, says nothing (DESIGN.md). */
+export const rawPaletteClass = {
+    enter: inStrings(PALETTE_CLASS),
+    files: (path) => inProduct(path) && path !== TAG_COLORS,
+    id: "raw-palette-class",
+    message:
+        "Use a design token, not a palette colour: a state (`destructive`, `warning-foreground`, `success-foreground`, `info-foreground`), `muted` / `foreground` / `border` for anything else, `chart-1` to `chart-5` for series. See DESIGN.md.",
+};
+
+/** A size in pixels is a step the type scale does not have, and it does not grow with the person's font size. */
+export const pixelTextSize = {
+    enter: inStrings(/(?<![\w-])text-\[\d+(?:\.\d+)?px\]/gu),
+    files: inProduct,
+    id: "pixel-text-size",
+    message: "Use the type scale: `text-xs` for labels, `text-sm` for text. The app has no size in pixels (DESIGN.md).",
+    needs: "px]",
+};

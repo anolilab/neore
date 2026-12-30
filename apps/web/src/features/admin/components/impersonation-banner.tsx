@@ -48,20 +48,21 @@ const ImpersonationBanner = () => {
     };
 
     return (
-        <div className="bg-amber-500 px-4 py-2 text-sm text-amber-950">
+        // Loud on purpose, in both themes: everything done now is done as someone else.
+        <div className="bg-warning px-4 py-2 text-sm text-black">
             <div className="container mx-auto flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <WarningIcon className="size-4" />
                     <span className="font-medium">{t`You are currently impersonating a user`}</span>
-                    <span className="text-amber-800">{t`All actions are being logged.`}</span>
+                    <span>{t`All actions are being logged.`}</span>
                 </div>
 
                 <Button
-                    className="h-7 bg-amber-600 px-3 text-xs text-amber-50 hover:bg-amber-700"
+                    className="h-7 border border-black/40 px-3 text-xs text-black hover:bg-black/10 hover:text-black dark:hover:bg-black/10"
                     disabled={isStoppingImpersonation}
                     onClick={handleStopImpersonating}
                     size="sm"
-                    variant="secondary"
+                    variant="ghost"
                 >
                     {isStoppingImpersonation ? <CircleNotchIcon className="mr-1 size-3 animate-spin" /> : <XIcon className="mr-1 size-3" />}
                     {t`Stop Impersonating`}

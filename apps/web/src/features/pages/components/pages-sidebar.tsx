@@ -146,7 +146,7 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
     return (
         <aside aria-label={t`Pages`} className={cn("bg-background border-border/50 flex h-full w-64 shrink-0 flex-col border-r", className)}>
             <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
-                <h2 className="text-[15px] font-semibold">{t`Pages`}</h2>
+                <h2 className="text-sm font-semibold">{t`Pages`}</h2>
                 <Button
                     aria-label={t`New page`}
                     disabled={createPage.isPending}

@@ -218,6 +218,15 @@ const cases = {
         good: [`run: |\n    changed=$(git diff --name-only "$BASE")\n    grep -q x <<<"$changed"`, `run: printf '%s' "$changed" | grep -q x`],
         path: ".github/workflows/a.yml",
     },
+    "pixel-text-size": {
+        bad: [
+            `const a = <span className="text-muted-foreground text-[11px]" />;`,
+            `const a = cn("sm:text-[12.5px]", on && "font-medium");`,
+            `const PRE = \`[&_pre]:text-[10px]\`;`,
+        ],
+        good: [`const a = <span className="text-xs text-[0.85em] text-[length:var(--size)]" />;`, `const style = { fontSize: "11px" };`],
+        path: "apps/web/src/a.tsx",
+    },
     "private-plan-path": {
         bad: ["// See team/plans/neore/agent.md", "// It is in the plans-repo checkout"],
         good: ["// See the plan for the agent.", "// See docs/plans/neore-agent.md"],
@@ -227,6 +236,19 @@ const cases = {
         bad: [`const separator = "a\u0000b";`],
         good: [`const separator = "a\\u0000b";\r\n\tconst tab = 1;`],
         path: "packages/a/src/b.ts",
+    },
+    "raw-palette-class": {
+        bad: [
+            `const a = <span className="text-amber-600" />;`,
+            `const a = cn(on && "data-[state=open]:hover:bg-gray-200/60");`,
+            `const DOTS = { failed: "border-t-red-500" };`,
+            `const a = \`\${size} dark:from-zinc-950\`;`,
+        ],
+        good: [
+            `const a = <span className="text-warning-foreground bg-destructive/10 stroke-chart-2 text-white bg-black/30" />;`,
+            `// Not text-red-500.\nconst a = "bg-spectrum-red";`,
+        ],
+        path: "packages/ui/src/a.tsx",
     },
     "real-delay-in-test": {
         bad: [`await new Promise((resolve) => { setTimeout(resolve, 50); });`, `await sleep(200);`],

@@ -396,13 +396,9 @@ const AttachmentPreviewInner: FC<{
                 <div
                     className={cn(
                         "relative w-full max-w-md rounded-lg border p-3 transition-colors",
-                        isError
-                            ? "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/20"
-                            : "border-blue-200 bg-blue-50 dark:border-blue-900/30 dark:bg-blue-950/20",
+                        isError ? "border-destructive/30 bg-destructive/10" : "border-border bg-muted/50",
                         isUploading && "animate-pulse",
-                        canEdit &&
-                            !isUploading &&
-                            "cursor-pointer hover:border-blue-300 hover:bg-blue-100 dark:hover:border-blue-800 dark:hover:bg-blue-950/30",
+                        canEdit && !isUploading && "hover:border-input hover:bg-muted cursor-pointer",
                     )}
                     onClick={() => {
                         if (canEdit && !isUploading && onEdit) {
@@ -421,12 +417,12 @@ const AttachmentPreviewInner: FC<{
                     tabIndex={canEdit && !isUploading ? 0 : -1}
                 >
                     <div className="flex items-start gap-2">
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-900/30">
+                        <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-md">
                             <span className="text-xl">📝</span>
                         </div>
                         <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium text-blue-900 dark:text-blue-100">{attachment.name}</div>
-                            <div className="mt-0.5 text-xs text-blue-700 dark:text-blue-300">{canEdit ? t`Click to edit` : t`Text document`}</div>
+                            <div className="text-foreground truncate text-sm font-medium">{attachment.name}</div>
+                            <div className="text-muted-foreground mt-0.5 text-xs">{canEdit ? t`Click to edit` : t`Text document`}</div>
                         </div>
                         {canEdit && !isUploading && (
                             <Tooltip>
@@ -434,7 +430,7 @@ const AttachmentPreviewInner: FC<{
                                     render={
                                         <button
                                             aria-label={t`Edit content`}
-                                            className="shrink-0 rounded-md p-1.5 text-blue-600 hover:bg-blue-200 dark:text-blue-400 dark:hover:bg-blue-900/50"
+                                            className="text-muted-foreground hover:bg-accent hover:text-foreground shrink-0 rounded-md p-1.5"
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 onEdit?.();
@@ -453,7 +449,7 @@ const AttachmentPreviewInner: FC<{
                                 render={
                                     <button
                                         aria-label={t`Remove`}
-                                        className="shrink-0 rounded-full p-1 text-blue-600 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30"
+                                        className="text-muted-foreground hover:bg-accent hover:text-foreground shrink-0 rounded-full p-1"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             onRemove();
@@ -482,7 +478,7 @@ const AttachmentPreviewInner: FC<{
                 <div
                     className={cn(
                         "relative size-14 overflow-hidden rounded-lg border",
-                        isError ? "border-red-300 bg-red-50" : "border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800",
+                        isError ? "border-destructive/30 bg-destructive/10" : "border-border bg-muted",
                         isUploading && "animate-pulse",
                     )}
                 >
@@ -503,7 +499,7 @@ const AttachmentPreviewInner: FC<{
                                         onClick={onEdit}
                                         type="button"
                                     >
-                                        <span className="rounded bg-white/90 p-0.5 text-gray-800 shadow-sm group-hover:bg-white">
+                                        <span className="bg-background/90 text-foreground group-hover:bg-background rounded p-0.5 shadow-sm">
                                             <PencilSimpleIcon aria-hidden="true" className="size-3" />
                                         </span>
                                     </button>
@@ -527,7 +523,7 @@ const AttachmentPreviewInner: FC<{
                             render={
                                 <button
                                     aria-label={t`Remove`}
-                                    className="absolute -top-1 -right-1 rounded-full bg-white p-0.5 shadow-sm hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700"
+                                    className="bg-card hover:bg-muted absolute -top-1 -right-1 rounded-full p-0.5 shadow-sm"
                                     onClick={onRemove}
                                     ref={removeButtonRef}
                                     type="button"
@@ -572,12 +568,12 @@ const AttachmentPreviewInner: FC<{
                 </div>
             )}
             {isError && (
-                <div className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-red-700 dark:text-red-300">
+                <div className="text-destructive mt-1 flex max-w-md items-center gap-1.5 text-xs">
                     <span>{t`Upload failed`}</span>
                     {onRetry && canRetry && (
                         <button
                             aria-label={t`Retry upload of ${attachmentName}`}
-                            className="rounded-sm font-medium underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none"
+                            className="focus-visible:ring-ring rounded-sm font-medium underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:outline-none"
                             onClick={onRetry}
                             type="button"
                         >
@@ -3091,20 +3087,18 @@ const ComposerInput = ({
                                     <div
                                         className={cn(
                                             "mx-2 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2",
-                                            contextWarning.level === "error"
-                                                ? "border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30"
-                                                : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
+                                            contextWarning.level === "error" ? "border-destructive/30 bg-destructive/10" : "border-warning/30 bg-warning/10",
                                         )}
                                     >
                                         {contextWarning.level === "error" ? (
-                                            <WarningIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                                            <WarningIcon className="text-destructive mt-0.5 size-4 shrink-0" />
                                         ) : (
-                                            <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                            <InfoIcon className="text-warning-foreground mt-0.5 size-4 shrink-0" />
                                         )}
                                         <p
                                             className={cn(
                                                 "text-xs leading-relaxed",
-                                                contextWarning.level === "error" ? "text-red-800 dark:text-red-200" : "text-amber-800 dark:text-amber-200",
+                                                contextWarning.level === "error" ? "text-destructive" : "text-warning-foreground",
                                             )}
                                         >
                                             {contextWarning.message}
@@ -3230,8 +3224,8 @@ const ComposerInput = ({
 
             {/* Drag overlay */}
             {isDragging && (
-                <div className="absolute inset-0 flex items-center justify-center rounded-lg border-2 border-dashed border-blue-400 bg-blue-50/80 dark:bg-blue-900/30">
-                    <span className="text-blue-600 dark:text-blue-400">{t`Drop files here`}</span>
+                <div className="border-ring bg-muted/80 absolute inset-0 flex items-center justify-center rounded-lg border-2 border-dashed">
+                    <span className="text-foreground">{t`Drop files here`}</span>
                 </div>
             )}
         </div>

@@ -269,7 +269,7 @@ const SearchBar: FC<SearchBarProperties> = ({
                 hint && (
                     <kbd
                         aria-hidden="true"
-                        className="border-border text-muted-foreground pointer-events-none shrink-0 rounded-sm border px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium whitespace-nowrap"
+                        className="border-border text-muted-foreground pointer-events-none shrink-0 rounded-sm border px-1.5 py-0.5 font-mono text-xs leading-none font-medium whitespace-nowrap"
                     >
                         {hint}
                     </kbd>

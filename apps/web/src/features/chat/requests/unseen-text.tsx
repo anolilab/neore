@@ -30,7 +30,7 @@ export const UnseenPieces: FC<{ pieces: ReadonlyArray<UnseenPiece> }> = ({ piece
                     aria-label={unseenName(piece.codePoint)}
                     className={
                         piece.alarm
-                            ? "mx-px inline-block rounded-sm bg-amber-700 px-1 font-sans text-[0.85em] whitespace-nowrap text-white dark:bg-amber-300 dark:text-black"
+                            ? "bg-warning-foreground text-background mx-px inline-block rounded-sm px-1 font-sans text-[0.85em] whitespace-nowrap"
                             : "text-muted-foreground mx-px inline-block rounded-sm px-1 font-sans text-[0.85em] whitespace-nowrap outline outline-dotted"
                     }
                     // eslint-disable-next-line react-x/no-array-index-key -- the pieces of one text never move
@@ -69,7 +69,7 @@ export const UnseenWarning: FC<{ id: string }> = ({ id }) => {
     const { t } = useLingui();
 
     return (
-        <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" id={id} role="alert">
+        <p className="text-warning-foreground mt-1 text-xs" id={id} role="alert">
             {t`This request contains hidden characters. Where it is shown here, each one is written as its code. Check it before you allow it.`}
         </p>
     );

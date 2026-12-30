@@ -35,7 +35,7 @@ export const ComposerLengthNotice = ({ chars, id, onAttachAsFile, tooLongForFile
     // The alert holds only text that stays the same while the draft grows, so a screen reader announces it once, when the
     // draft crosses the cap. The changing count sits beside it, outside any live region.
     return (
-        <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-sm text-red-600 dark:text-red-400">
+        <div className="text-destructive flex flex-wrap items-center gap-2 px-3 pb-2 text-sm">
             <span id={id} role="alert">
                 {noticeText}
             </span>

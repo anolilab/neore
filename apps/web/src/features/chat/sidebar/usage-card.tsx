@@ -12,14 +12,14 @@ import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 
 const getColor = (percentage: number): string => {
     if (percentage > 50) {
-        return "bg-emerald-500";
+        return "bg-success";
     }
 
     if (percentage > 20) {
-        return "bg-amber-500";
+        return "bg-warning";
     }
 
-    return "bg-rose-500";
+    return "bg-destructive";
 };
 
 const getDots = (percentage: number): string => {
@@ -53,20 +53,20 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
         <HoverCard>
             <HoverCardTrigger
                 className={clsx(
-                    "group border-surface-edge relative flex w-10 shrink-0 cursor-pointer flex-col items-center overflow-hidden rounded-lg border",
+                    "group border-surface-edge relative flex w-10 shrink-0 rail-names:w-15 cursor-pointer flex-col items-center overflow-hidden rounded-lg border",
                     className,
                 )}
                 render={<Link search={{ view: "limits" }} to="/usage" />}
             >
                 <div className="z-1 flex w-full flex-col items-center gap-2.5 rounded-xl px-1.5 py-3 transition-colors [@media(max-height:700px)]:py-2">
-                    <span className="text-foreground text-[11px] tracking-tight tabular-nums">{percentage}%</span>
+                    <span className="text-foreground text-xs tracking-tight tabular-nums">{percentage}%</span>
                     <div className="bg-foreground/13 relative h-12 w-2 overflow-hidden rounded-[2px] [@media(max-height:700px)]:hidden">
                         <div
                             className={clsx("absolute bottom-0 w-full transition-[height] duration-700 ease-out", getColor(percentage))}
                             style={{ height: `${percentage}%` }}
                         />
                     </div>
-                    <span className="text-muted-foreground text-[10px] leading-none font-medium [@media(max-height:700px)]:sr-only">{t`Usage`}</span>
+                    <span className="text-muted-foreground text-xs leading-none font-medium [@media(max-height:700px)]:sr-only">{t`Usage`}</span>
                 </div>
                 <div
                     className={clsx(

@@ -52,7 +52,7 @@ const PageContextChip = ({ className, info, text }: PageContextChipProps) => {
             <div className="flex items-center gap-2 px-2.5 py-2">
                 <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
-                    <p className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium">
+                    <p className="text-muted-foreground flex items-center gap-1 text-xs font-medium">
                         {info.kind === "selection" && <QuotesIcon aria-hidden="true" className="size-3" />}
                         {label}
                     </p>

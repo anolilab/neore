@@ -208,10 +208,10 @@ const ControlNetNodeComponent = (props: NodeProps<Node<ControlNetNodeData>>) => 
                     <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
                             <div className="flex justify-between">
-                                <span className="text-muted-foreground text-[10px]">
+                                <span className="text-muted-foreground text-xs">
                                     <Trans>Start</Trans>
                                 </span>
-                                <span className="text-muted-foreground text-[10px]">{((data.startPercent ?? 0) * 100).toFixed(0)}%</span>
+                                <span className="text-muted-foreground text-xs">{((data.startPercent ?? 0) * 100).toFixed(0)}%</span>
                             </div>
                             <Slider
                                 className="nodrag"
@@ -225,10 +225,10 @@ const ControlNetNodeComponent = (props: NodeProps<Node<ControlNetNodeData>>) => 
                         </div>
                         <div className="space-y-1">
                             <div className="flex justify-between">
-                                <span className="text-muted-foreground text-[10px]">
+                                <span className="text-muted-foreground text-xs">
                                     <Trans>End</Trans>
                                 </span>
-                                <span className="text-muted-foreground text-[10px]">{((data.endPercent ?? 1) * 100).toFixed(0)}%</span>
+                                <span className="text-muted-foreground text-xs">{((data.endPercent ?? 1) * 100).toFixed(0)}%</span>
                             </div>
                             <Slider
                                 className="nodrag"
@@ -241,7 +241,7 @@ const ControlNetNodeComponent = (props: NodeProps<Node<ControlNetNodeData>>) => 
                             />
                         </div>
                     </div>
-                    <p className="text-muted-foreground text-[10px]">
+                    <p className="text-muted-foreground text-xs">
                         <Trans>Control when the ControlNet influence applies during generation</Trans>
                     </p>
                 </div>

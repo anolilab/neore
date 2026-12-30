@@ -86,10 +86,10 @@ const PresentationSlideCard = ({
 
     if (!slide.htmlContent) {
         return (
-            <div className={`group bg-background relative overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 ${className}`}>
+            <div className={`group bg-background relative overflow-hidden rounded-xl border ${className}`}>
                 <div className="border-border/40 bg-muted/20 flex items-center justify-between border-b px-3 py-2">
                     <div className="flex items-center gap-2">
-                        <Badge className="h-6 px-2 font-mono text-xs" variant="outline">
+                        <Badge className="h-6 px-2 font-mono" variant="outline">
                             #{slide.slideNumber}
                         </Badge>
                         {slide.title && <span className="text-muted-foreground truncate text-sm">{slide.title}</span>}
@@ -97,8 +97,8 @@ const PresentationSlideCard = ({
                 </div>
                 <div className="bg-muted/30 flex h-48 items-center justify-center">
                     <div className="text-center">
-                        <PresentationIcon className="mx-auto mb-4 h-12 w-12 text-zinc-400" />
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                        <PresentationIcon className="text-muted-foreground mx-auto mb-4 h-12 w-12" />
+                        <p className="text-muted-foreground text-sm">
                             <Trans>No slide content to preview</Trans>
                         </p>
                     </div>
@@ -109,12 +109,12 @@ const PresentationSlideCard = ({
 
     return (
         <div
-            className={`group bg-background relative overflow-hidden rounded-xl border border-zinc-200 transition-all duration-200 hover:scale-[1.01] hover:shadow-lg hover:shadow-black/5 dark:border-zinc-800 dark:hover:shadow-black/20 ${className}`}
+            className={`group bg-background relative overflow-hidden rounded-xl border transition-all duration-200 hover:scale-[1.01] hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/20 ${className}`}
         >
             {/* Slide header */}
             <div className="border-border/40 bg-muted/20 flex items-center justify-between border-b px-3 py-2">
                 <div className="flex items-center gap-2">
-                    <Badge className="h-6 px-2 font-mono text-xs" variant="outline">
+                    <Badge className="h-6 px-2 font-mono" variant="outline">
                         #{slide.slideNumber}
                     </Badge>
                     {slide.title && <span className="text-muted-foreground truncate text-sm">{slide.title}</span>}

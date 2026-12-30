@@ -82,7 +82,7 @@ const MarketplaceCard = ({ onOpen, skill }: { onOpen: (id: Id<"skills">) => void
                 <CardContent className="flex flex-wrap items-center gap-2 pt-0 text-xs">
                     {skill.category && <Badge variant="secondary">{skill.category}</Badge>}
                     <span className="text-muted-foreground inline-flex items-center gap-1">
-                        <StarIcon aria-hidden="true" className="text-warning size-3" weight="fill" />
+                        <StarIcon aria-hidden="true" className="text-foreground size-3" weight="fill" />
                         {skill.ratingCount > 0 ? t`${formatRating(skill.rating)} (${skill.ratingCount})` : t`Not rated`}
                     </span>
                     <span className="text-muted-foreground">{t`${skill.usageCount} uses`}</span>

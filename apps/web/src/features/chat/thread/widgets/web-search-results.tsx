@@ -51,12 +51,7 @@ const ResultCard: FC<{ result: SearchResult }> = memo(({ result }) => {
     const faviconUrl = `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`;
 
     return (
-        <a
-            className="group flex gap-3 rounded-lg p-2.5 transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50"
-            href={result.url}
-            rel="noopener noreferrer"
-            target="_blank"
-        >
+        <a className="group hover:bg-muted/50 flex gap-3 rounded-lg p-2.5 transition-colors" href={result.url} rel="noopener noreferrer" target="_blank">
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                     <img
@@ -67,8 +62,8 @@ const ResultCard: FC<{ result: SearchResult }> = memo(({ result }) => {
                         }}
                         src={faviconUrl}
                     />
-                    <span className="text-muted-foreground truncate text-[11px]">{domain}</span>
-                    {result.publishedDate && <span className="text-muted-foreground shrink-0 text-[10px]">· {formatDate(result.publishedDate)}</span>}
+                    <span className="text-muted-foreground truncate text-xs">{domain}</span>
+                    {result.publishedDate && <span className="text-muted-foreground shrink-0 text-xs">· {formatDate(result.publishedDate)}</span>}
                 </div>
                 <h4 className="group-hover:text-primary-text mt-0.5 line-clamp-1 text-sm font-medium transition-colors">
                     {result.title}

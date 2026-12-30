@@ -132,13 +132,9 @@ const PromptHistoryDialog = ({ onClose, open, prompt }: PromptHistoryDialogProps
                                                     <div className="flex items-center justify-between">
                                                         <div className="flex items-center gap-2">
                                                             <span className="font-medium">v{entry.version}</span>
-                                                            {isCurrent && (
-                                                                <Badge className="text-xs" variant="secondary">
-                                                                    {t`Current`}
-                                                                </Badge>
-                                                            )}
+                                                            {isCurrent && <Badge variant="secondary">{t`Current`}</Badge>}
                                                         </div>
-                                                        <Badge className={`${config.color} text-xs`}>
+                                                        <Badge className={config.color}>
                                                             <Icon className="mr-1 size-3" />
                                                             {i18n._(config.label)}
                                                         </Badge>

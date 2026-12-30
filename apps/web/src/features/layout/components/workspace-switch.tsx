@@ -10,7 +10,7 @@ import type { WorkspaceMode } from "@/features/layout/lib/workspace-memory";
 import { rememberWorkspaceRoute, workspaceOf, workspaceTarget } from "@/features/layout/lib/workspace-memory";
 
 const ITEM =
-    "inline-flex h-[26px] items-center gap-1.5 rounded-[7px] border border-transparent px-2.5 text-[12.5px] font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+    "inline-flex h-[26px] items-center gap-1.5 rounded-[7px] border border-transparent px-2.5 text-xs font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
 const ROOT_LINKS = { chat: "/chat", code: "/code" } as const satisfies Record<WorkspaceMode, string>;
 

@@ -9,6 +9,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { CircleIcon, DiamondIcon, ImageIcon, MinusIcon, SquareIcon, StarIcon, TextTIcon, TriangleIcon } from "@phosphor-icons/react";
+import cn from "@ui/utils/cn";
 import type { Canvas } from "fabric";
 import type { ChangeEvent, FC } from "react";
 import { memo, useCallback, useRef, useState } from "react";
@@ -280,13 +281,11 @@ const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, dark
         setImageUrl("");
     }, [imageUrl, addImageFromUrl]);
 
-    const sectionClass = `text-xs font-medium uppercase tracking-wider mb-1.5 ${darkMode ? "text-neutral-400" : "text-neutral-500"}`;
-    const itemClass = `flex items-center gap-2 rounded-md px-2 py-1.5 text-xs cursor-pointer transition-colors ${
-        darkMode ? "hover:bg-white/10 text-neutral-200" : "hover:bg-neutral-100 text-neutral-700"
-    }`;
+    const sectionClass = "text-muted-foreground text-xs font-medium uppercase tracking-wider mb-1.5";
+    const itemClass = "text-foreground hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5 text-xs cursor-pointer transition-colors";
 
     return (
-        <div className={`flex w-48 flex-col gap-4 overflow-y-auto border-r p-3 ${darkMode ? "border-white/10 bg-neutral-900" : "border-neutral-200 bg-white"}`}>
+        <div className={cn("border-border bg-card text-card-foreground flex w-48 flex-col gap-4 overflow-y-auto border-r p-3", darkMode && "dark")}>
             {/* Shapes */}
             <div>
                 <p className={sectionClass}>{t`Shapes`}</p>
@@ -297,15 +296,13 @@ const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, dark
                         return (
                             <button
                                 aria-label={t`Add ${shapeLabel}`}
-                                className={`flex flex-col items-center gap-1 rounded-md p-2 text-xs transition-colors ${
-                                    darkMode ? "text-neutral-300 hover:bg-white/10" : "text-neutral-600 hover:bg-neutral-100"
-                                }`}
+                                className="text-muted-foreground hover:bg-muted flex flex-col items-center gap-1 rounded-md p-2 text-xs transition-colors"
                                 key={shape.id}
                                 onClick={() => canvas && shape.create(canvas)}
                                 type="button"
                             >
                                 <shape.icon aria-hidden="true" className="size-5" />
-                                <span className="text-[10px]">{shapeLabel}</span>
+                                <span className="text-xs">{shapeLabel}</span>
                             </button>
                         );
                     })}

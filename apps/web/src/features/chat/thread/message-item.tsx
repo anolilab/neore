@@ -205,7 +205,7 @@ const DefaultAssistantMessage: FC<AssistantMessageRendererProps> = ({ actionBar,
                 className={cn(
                     // Full width, not the content wrapper's fit-to-content: cards in a reply (tool approvals, tool calls) span the column.
                     "message-text col-span-2 col-start-2 row-start-1 w-full text-[length:var(--assistant-body-size)] leading-(--assistant-body-leading) wrap-break-word",
-                    hasRateLimitError ? "text-destructive dark:text-red-400" : "text-foreground dark:text-white",
+                    hasRateLimitError ? "text-destructive" : "text-foreground",
                 )}
             >
                 <MessageRunByLine message={message} />
@@ -224,7 +224,7 @@ const DefaultAssistantMessage: FC<AssistantMessageRendererProps> = ({ actionBar,
  */
 const DefaultSystemMessage: FC<SystemMessageRendererProps> = ({ children }) => (
     <Message
-        className="message-text mx-auto mb-4 max-w-(--thread-max-width) rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400"
+        className="message-text border-border bg-muted text-muted-foreground mx-auto mb-4 max-w-(--thread-max-width) rounded-lg border p-4 text-sm"
         from="system"
     >
         <span className="sr-only">

@@ -158,7 +158,7 @@ export const SettingsSearchField: FC<
                 {query === "" && (
                     <kbd
                         aria-hidden="true"
-                        className="text-muted-foreground surface-edge pointer-events-none absolute top-1/2 right-2.5 z-10 grid size-5 -translate-y-1/2 place-items-center rounded-md font-mono text-[11px]"
+                        className="text-muted-foreground surface-edge pointer-events-none absolute top-1/2 right-2.5 z-10 grid size-5 -translate-y-1/2 place-items-center rounded-md font-mono text-xs"
                     >
                         /
                     </kbd>

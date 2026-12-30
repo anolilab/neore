@@ -5,6 +5,8 @@ import { formatNumber } from "@neore/ui/utils/locale-format";
 import { ArrowsLeftRightIcon, TrendUpIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
+import WidgetError from "./widget-error";
+
 export interface CurrencyData {
     conversion?: {
         amount: number;
@@ -50,21 +52,17 @@ const CurrencyWidget: FC<CurrencyWidgetProps> = ({ output }) => {
     const { i18n, t } = useLingui();
 
     if (!output.success || !output.conversion) {
-        return (
-            <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-red-50 p-4 dark:bg-red-950/20">
-                <p className="text-sm text-red-600 dark:text-red-400">{output.error ?? t`Failed to fetch currency conversion data.`}</p>
-            </div>
-        );
+        return <WidgetError>{output.error ?? t`Failed to fetch currency conversion data.`}</WidgetError>;
     }
 
     const { amount, convertedAmount, from, rate, relatedRates, reverseRate, timestamp, to } = output.conversion;
     const relatedEntries = relatedRates ? Object.entries(relatedRates).slice(0, 6) : [];
 
     return (
-        <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/20 dark:to-teal-950/20">
+        <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border">
             {/* Header */}
             <div className="flex items-center gap-2 p-4 pb-2">
-                <ArrowsLeftRightIcon aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <ArrowsLeftRightIcon aria-hidden="true" className="text-muted-foreground size-4" />
                 <h3 className="text-sm font-semibold">
                     <Trans>Currency Conversion</Trans>
                 </h3>
@@ -74,12 +72,12 @@ const CurrencyWidget: FC<CurrencyWidgetProps> = ({ output }) => {
             <div className="px-4 pb-3">
                 <div className="flex items-baseline gap-2">
                     <span className="text-2xl font-bold tabular-nums">{formatAmount(amount, i18n.locale)}</span>
-                    <span className="text-lg font-semibold text-emerald-700 dark:text-emerald-300">{from}</span>
+                    <span className="text-foreground text-lg font-semibold">{from}</span>
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
                     <span className="text-muted-foreground text-sm">=</span>
                     <span className="text-2xl font-bold tabular-nums">{formatAmount(convertedAmount, i18n.locale)}</span>
-                    <span className="text-lg font-semibold text-teal-700 dark:text-teal-300">{to}</span>
+                    <span className="text-foreground text-lg font-semibold">{to}</span>
                 </div>
             </div>
 
@@ -98,15 +96,15 @@ const CurrencyWidget: FC<CurrencyWidgetProps> = ({ output }) => {
                 <div className="border-t px-4 py-2.5">
                     <div className="mb-1.5 flex items-center gap-1">
                         <TrendUpIcon aria-hidden="true" className="text-muted-foreground size-3" />
-                        <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+                        <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
                             <Trans>1 {from} in other currencies</Trans>
                         </span>
                     </div>
                     <div className="grid grid-cols-3 gap-x-3 gap-y-1">
                         {relatedEntries.map(([currency, currencyRate]) => (
                             <div className="flex items-baseline justify-between gap-1" key={currency}>
-                                <span className="text-muted-foreground text-[11px]">{currency}</span>
-                                <span className="text-[11px] font-medium tabular-nums">{formatRate(currencyRate)}</span>
+                                <span className="text-muted-foreground text-xs">{currency}</span>
+                                <span className="text-xs font-medium tabular-nums">{formatRate(currencyRate)}</span>
                             </div>
                         ))}
                     </div>
@@ -116,7 +114,7 @@ const CurrencyWidget: FC<CurrencyWidgetProps> = ({ output }) => {
             {/* Timestamp */}
             {timestamp && (
                 <div className="border-t px-4 py-1.5">
-                    <span className="text-muted-foreground text-[10px]">
+                    <span className="text-muted-foreground text-xs">
                         <Trans>Updated: {timestamp}</Trans>
                     </span>
                 </div>

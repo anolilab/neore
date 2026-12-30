@@ -106,13 +106,17 @@
     --sidebar-border: var(--brand-silver);
     --sidebar-ring: var(--brand-ink);
 
-    --destructive-foreground: var(--color-red-400);
+    /*
+     * State colours. `--destructive-foreground` is the label on solid red. The other `-foreground` tokens are text on the page or on the
+     * 10% tint of their own state, and hold 4.5:1 there on every ground, grey trays included; the bare `--warning` is a fill, too light for text.
+     */
+    --destructive-foreground: var(--brand-white);
     --info: var(--color-blue-500);
     --info-foreground: var(--color-blue-700);
     --success: var(--color-emerald-500);
-    --success-foreground: var(--color-emerald-700);
+    --success-foreground: var(--color-emerald-800);
     --warning: oklch(0.7 0.18 65);
-    --warning-foreground: var(--color-amber-700);
+    --warning-foreground: var(--color-amber-800);
 
     /*
      * ── Surfaces ──────────────────────────────────────────────
@@ -144,8 +148,8 @@
     --diff-word-remove: #ffcccc;
     /* The open thread's card: the accent fading from its top-left corner. Ink is strong, so it takes less than a colour. */
     --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 6%, transparent), transparent 70%);
-    /* Text and icons for "needs you": 5:1 on white and on the row surface. */
-    --attention: #a15c00;
+    /* Text and icons for "needs you": the warning text, under the name of what it says. */
+    --attention: var(--warning-foreground);
 }
 
 /*
@@ -224,7 +228,7 @@
     --sidebar-border: rgb(214 224 255 / 7%);
     --sidebar-ring: var(--brand-frost);
 
-    --destructive-foreground: var(--color-red-400);
+    --destructive-foreground: var(--brand-ink);
     --info: var(--color-blue-500);
     --info-foreground: var(--color-blue-400);
     --success: var(--color-emerald-500);
@@ -250,7 +254,7 @@
     --diff-word-add: #004a30;
     --diff-word-remove: #7a1420;
     --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 70%);
-    --attention: #f5b84a;
+    --attention: var(--warning-foreground);
 }
 
 @theme inline {

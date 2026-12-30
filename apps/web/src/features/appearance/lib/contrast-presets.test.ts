@@ -40,6 +40,12 @@ const TEXT_PAIRS = [
     ["--accent-foreground", "--accent"],
     ["--destructive", "--background"],
     ["--destructive-foreground", "--destructive"],
+    ["--info-foreground", "--background"],
+    ["--info-foreground", "--muted"],
+    ["--success-foreground", "--background"],
+    ["--success-foreground", "--muted"],
+    ["--warning-foreground", "--background"],
+    ["--warning-foreground", "--muted"],
     ["--sidebar-foreground", "--sidebar"],
     ["--sidebar-accent-foreground", "--sidebar-accent"],
 ] as const;
@@ -85,7 +91,7 @@ describe("code on a selected line of a diff, in high contrast", () => {
         const values = tokens(type === "dark" ? ':root.dark[data-contrast="high"]' : ':root[data-contrast="high"]');
         // What `--surface-flat` stands for in `global.css` where high contrast does not set it.
         const card = values["--surface-flat"] ?? values[type === "dark" ? "--surface-row-active" : "--surface-panel"]!;
-        const rows = [card, mix("#00bc7d", 0.1, card), mix("#fb2c36", 0.1, card)]; // emerald-500, red-500
+        const rows = [card, mix("#00bc7d", 0.1, card), mix(values["--destructive"]!, 0.1, card)]; // emerald-500, and red as high contrast sets it
         // The accent nobody chose: high contrast leaves it as the theme has it.
         const selected = rows.map((row) => mix(type === "dark" ? "#f4f4f2" : "#0e0f11", 0.1, row));
 

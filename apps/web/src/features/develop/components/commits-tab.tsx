@@ -126,7 +126,7 @@ const CommitsTab = ({
     return inPanel(
         <div className="space-y-3">
             {leftOut > 0 && (
-                <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
+                <p className="border-warning/30 bg-warning/10 rounded-lg border px-3 py-2 text-sm" role="note">
                     {t`The host lists at most ${plural(commitLimit, { one: "# commit", other: "# commits" })} for one change. ${plural(leftOut, { one: "# more is not shown here.", other: "# more are not shown here." })}`}
                 </p>
             )}

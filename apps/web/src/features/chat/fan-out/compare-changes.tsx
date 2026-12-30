@@ -33,7 +33,7 @@ const takeFocus = (element: HTMLElement | null): void => {
 
 const Counts: FC<Pick<FileOfAgent, "added" | "removed">> = ({ added, removed }) => (
     <span className="font-mono whitespace-nowrap" dir="ltr">
-        <span className="text-green-700 dark:text-green-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span>
+        <span className="text-success-foreground">+{added}</span> <span className="text-destructive">−{removed}</span>
     </span>
 );
 

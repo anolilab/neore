@@ -723,10 +723,10 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
             <DialogBackdrop />
             <DialogPopup className="flex h-[90vh] w-[95vw] max-w-6xl flex-col overflow-hidden p-0" showCloseButton={false}>
                 {/* Header */}
-                <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-neutral-800">
+                <div className="border-border flex items-center justify-between border-b px-4 py-3">
                     <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-950">
-                            <FileTextIcon className="size-5 text-blue-600 dark:text-blue-400" />
+                        <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg">
+                            <FileTextIcon className="text-muted-foreground size-5" />
                         </div>
                         <div className="min-w-0 flex-1">
                             <InlineEdit
@@ -738,23 +738,21 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                                         <input
                                             {...props}
                                             className={clsx(
-                                                "rounded border bg-white px-2 py-1 text-base font-semibold dark:bg-neutral-900",
-                                                "focus:ring-2 focus:outline-none",
-                                                filenameError
-                                                    ? "border-red-300 focus:ring-red-500 dark:border-red-800"
-                                                    : "border-gray-300 focus:ring-blue-500 dark:border-neutral-700",
+                                                "bg-background rounded border px-2 py-1 text-base font-semibold",
+                                                "focus:ring-ring focus:ring-2 focus:outline-none",
+                                                filenameError ? "border-destructive/50" : "border-input",
                                             )}
                                             onChange={(e) => {
                                                 props.onChange(e);
                                                 validateFilename(e.target.value);
                                             }}
                                         />
-                                        {filenameError && <span className="text-xs text-red-600 dark:text-red-400">{filenameError}</span>}
+                                        {filenameError && <span className="text-destructive text-xs">{filenameError}</span>}
                                     </div>
                                 )}
                                 value={filename}
                             />
-                            <DialogDescription className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                            <DialogDescription className="text-muted-foreground flex items-center gap-2 text-xs">
                                 <span>
                                     <Plural one="# line" other="# lines" value={stats.lines} />
                                 </span>
@@ -769,7 +767,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                                 {hasChanges && (
                                     <>
                                         <span>•</span>
-                                        <span className="font-medium text-blue-600 dark:text-blue-400">
+                                        <span className="text-foreground font-medium">
                                             <Trans>Modified</Trans>
                                         </span>
                                     </>
@@ -781,7 +779,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                     <div className="flex items-center gap-1.5">
                         {/* Mode toggle */}
                         {!isFileTooLarge && (
-                            <div className="flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5 dark:bg-neutral-900">
+                            <div className="bg-muted flex items-center gap-0.5 rounded-lg p-0.5">
                                 <Button
                                     className="h-7 gap-1.5 px-2.5 text-xs"
                                     onClick={() => setMode("preview")}
@@ -827,23 +825,16 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                     <div
                         className={clsx(
                             "flex items-start gap-2.5 border-b px-4 py-2.5",
-                            contextWarning.level === "error"
-                                ? "border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30"
-                                : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
+                            contextWarning.level === "error" ? "border-destructive/30 bg-destructive/10" : "border-warning/30 bg-warning/10",
                         )}
                     >
                         {contextWarning.level === "error" ? (
-                            <WarningIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                            <WarningIcon className="text-destructive mt-0.5 size-4 shrink-0" />
                         ) : (
-                            <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <InfoIcon className="text-warning-foreground mt-0.5 size-4 shrink-0" />
                         )}
                         <div className="min-w-0 flex-1">
-                            <p
-                                className={clsx(
-                                    "text-sm leading-relaxed",
-                                    contextWarning.level === "error" ? "text-red-800 dark:text-red-200" : "text-amber-800 dark:text-amber-200",
-                                )}
-                            >
+                            <p className={clsx("text-sm leading-relaxed", contextWarning.level === "error" ? "text-destructive" : "text-warning-foreground")}>
                                 {contextWarning.message}
                             </p>
                         </div>
@@ -854,17 +845,15 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                 <div className="min-h-0 flex-1 overflow-hidden">
                     {isFileTooLarge && (
                         <div className="flex h-full flex-col items-center justify-center gap-4 p-8">
-                            <div className="flex size-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/30">
-                                <WarningIcon className="size-8 text-red-600 dark:text-red-400" />
+                            <div className="bg-destructive/10 flex size-16 items-center justify-center rounded-full">
+                                <WarningIcon className="text-destructive size-8" />
                             </div>
                             <div className="max-w-md text-center">
-                                <h3 className="mb-2 text-lg font-semibold text-gray-900 dark:text-gray-100">{t`File Too Large to Preview`}</h3>
-                                <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-400">
+                                <h3 className="text-foreground mb-2 text-lg font-semibold">{t`File Too Large to Preview`}</h3>
+                                <p className="text-muted-foreground text-sm leading-relaxed">
                                     {t`This file is too large (${(file.size / 1024).toFixed(0)} KB) to preview or edit in the browser. Files over ${(CONTEXT_ERROR_THRESHOLD / 1024).toFixed(0)} KB cannot be opened to prevent performance issues.`}
                                 </p>
-                                <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
-                                    {t`The file is still attached and will be sent with your message.`}
-                                </p>
+                                <p className="text-muted-foreground mt-3 text-sm">{t`The file is still attached and will be sent with your message.`}</p>
                             </div>
                             <Button onClick={() => onOpenChange(false)} size="sm" variant="default">
                                 {t`Close`}
@@ -873,7 +862,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                     )}
                     {!isFileTooLarge && isLoading && (
                         <div className="flex h-full items-center justify-center">
-                            <div className="text-sm text-gray-500 dark:text-gray-400">{t`Loading...`}</div>
+                            <div className="text-muted-foreground text-sm">{t`Loading...`}</div>
                         </div>
                     )}
                     {!isFileTooLarge && !isLoading && (
@@ -890,7 +879,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                                     <Suspense
                                         fallback={
                                             <div className="flex h-full items-center justify-center">
-                                                <div className="text-sm text-gray-500">{t`Loading preview...`}</div>
+                                                <div className="text-muted-foreground text-sm">{t`Loading preview...`}</div>
                                             </div>
                                         }
                                     >
@@ -915,7 +904,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                                     <Suspense
                                         fallback={
                                             <div className="flex h-full items-center justify-center">
-                                                <div className="text-sm text-gray-500">{t`Loading editor...`}</div>
+                                                <div className="text-muted-foreground text-sm">{t`Loading editor...`}</div>
                                             </div>
                                         }
                                     >

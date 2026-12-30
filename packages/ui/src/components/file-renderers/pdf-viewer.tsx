@@ -272,11 +272,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, data, filename, fill, h
             )}
 
             {/* PDF Content */}
-            <div
-                className={cn("overflow-auto bg-gray-100 p-4 dark:bg-gray-900", fill && "min-h-0 flex-1")}
-                ref={containerRef}
-                style={fill ? undefined : { maxHeight: "600px" }}
-            >
+            <div className={cn("bg-muted overflow-auto p-4", fill && "min-h-0 flex-1")} ref={containerRef} style={fill ? undefined : { maxHeight: "600px" }}>
                 {loadState === "failed" || refused ? (
                     <p className="text-muted-foreground py-12 text-center text-sm" role="status">
                         {t`This preview could not be loaded.`}

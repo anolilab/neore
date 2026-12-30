@@ -460,7 +460,7 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
     return (
         <section aria-labelledby={headingId} className="space-y-6">
             <div className="space-y-1">
-                <h2 className="text-[15px] font-semibold" id={headingId}>{t`Site logins`}</h2>
+                <h2 className="text-sm font-semibold" id={headingId}>{t`Site logins`}</h2>
                 <p className="text-muted-foreground text-sm">
                     {t`Logins saved for the agent's browser. Signing in with them comes in a later update: the server will type the password into the site, and the AI never sees it.`}
                 </p>

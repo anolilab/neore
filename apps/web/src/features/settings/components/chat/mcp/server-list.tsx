@@ -98,17 +98,17 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <span className="min-w-0 text-sm font-medium break-words">{server.name}</span>
-                                        <Badge className="px-1.5 py-0 text-[10px]" variant="outline">
+                                        <Badge className="px-1.5 py-0" variant="outline">
                                             {server.protocol.toUpperCase()}
                                         </Badge>
                                         {statusInfo && <StatusIndicator info={statusInfo} />}
                                         {isSignedIn && (
-                                            <Badge className="px-1.5 py-0 text-[10px]" variant="secondary">
+                                            <Badge className="px-1.5 py-0" variant="secondary">
                                                 {ownSignIn.accountLabel ? t`Signed in · ${ownSignIn.accountLabel}` : t`Signed in`}
                                             </Badge>
                                         )}
                                         {ownSignIn && !isSignedIn && (
-                                            <Badge className="px-1.5 py-0 text-[10px]" variant="destructive">
+                                            <Badge className="px-1.5 py-0" variant="destructive">
                                                 {t`Sign-in expired`}
                                             </Badge>
                                         )}

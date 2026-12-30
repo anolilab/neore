@@ -693,7 +693,7 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                             <div className="space-y-3">
                                 {pendingOp.op.params?.map((spec) => (
                                     <div key={spec.key}>
-                                        <div className="text-muted-foreground mb-1 flex items-center justify-between text-[11px]">
+                                        <div className="text-muted-foreground mb-1 flex items-center justify-between text-xs">
                                             <span>{getParameterLabel(pendingOp.op.id, spec)}</span>
                                             <span className="tabular-nums">{pendingOp.params[spec.key]?.toFixed(spec.step < 1 ? 2 : 0)}</span>
                                         </div>

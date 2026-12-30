@@ -88,7 +88,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                 cell: ({ row }) => {
                     const prompt = row.original;
 
-                    return prompt.isFavorite ? <StarIcon className="text-warning size-4" weight="fill" /> : null;
+                    return prompt.isFavorite ? <StarIcon className="text-foreground size-4" weight="fill" /> : null;
                 },
                 enableResizing: false,
                 header: "",
@@ -103,7 +103,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                     return (
                         <div className="flex items-center gap-2">
                             <span className="font-medium">{prompt.name}</span>
-                            {prompt.isFavorite && <StarIcon className="text-warning size-3" weight="fill" />}
+                            {prompt.isFavorite && <StarIcon className="text-foreground size-3" weight="fill" />}
                         </div>
                     );
                 },
@@ -162,11 +162,11 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                     return (
                         <div className="flex flex-wrap gap-1">
                             {prompt.tags.slice(0, 3).map((tag: string) => (
-                                <Badge className="h-5 px-1.5 text-[10px] font-normal" key={tag} variant="secondary">
+                                <Badge className="h-5 px-1.5 font-normal" key={tag} variant="secondary">
                                     {tag}
                                 </Badge>
                             ))}
-                            {prompt.tags.length > 3 && <span className="text-muted-foreground self-center text-[10px]">+{prompt.tags.length - 3}</span>}
+                            {prompt.tags.length > 3 && <span className="text-muted-foreground self-center text-xs">+{prompt.tags.length - 3}</span>}
                         </div>
                     );
                 },
@@ -182,7 +182,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                     const variables = extractVariables(prompt.content);
 
                     return variables.length > 0 ? (
-                        <Badge className="h-5 gap-1 px-1.5 text-[10px] font-normal" variant="outline">
+                        <Badge className="h-5 gap-1 px-1.5 font-normal" variant="outline">
                             <BracketsCurlyIcon className="size-3" />
                             {variables.length}
                         </Badge>

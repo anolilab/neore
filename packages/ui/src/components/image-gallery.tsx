@@ -219,8 +219,8 @@ const ImageGalleryItem = ({ className, item }: ImageGalleryItemProps) => {
                 {item.nsfwStatus === "blocked" || item.nsfwStatus === "checking" ? (
                     <div className="bg-muted flex aspect-square items-center justify-center">
                         <div className="flex flex-col items-center gap-1.5">
-                            <WarningCircleIcon className="size-6 text-amber-500" />
-                            <span className="text-muted-foreground text-[10px]">{item.nsfwStatus === "checking" ? "Scanning..." : "Flagged"}</span>
+                            <WarningCircleIcon className="text-warning-foreground size-6" />
+                            <span className="text-muted-foreground text-xs">{item.nsfwStatus === "checking" ? "Scanning..." : "Flagged"}</span>
                         </div>
                     </div>
                 ) : (
@@ -317,7 +317,7 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
 
     return (
         <div
-            className={cn("group relative overflow-hidden bg-zinc-900 dark:bg-[#111111]", isSelected && "ring-2 ring-white ring-inset", className)}
+            className={cn("bg-muted group relative overflow-hidden", isSelected && "ring-2 ring-white ring-inset", className)}
             data-selected={isSelected}
             data-slot="krea-gallery-item"
             style={{ aspectRatio: cellAspectRatio }}
@@ -328,10 +328,10 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
                 type="button"
             >
                 {item.nsfwStatus === "blocked" || item.nsfwStatus === "checking" ? (
-                    <div className="absolute inset-0 flex items-center justify-center bg-zinc-800">
+                    <div className="bg-muted absolute inset-0 flex items-center justify-center">
                         <div className="flex flex-col items-center gap-1.5">
-                            <WarningCircleIcon className="size-6 text-amber-500" />
-                            <span className="text-xs text-zinc-400">{item.nsfwStatus === "checking" ? "Scanning..." : "Flagged for review"}</span>
+                            <WarningCircleIcon className="text-warning-foreground size-6" />
+                            <span className="text-muted-foreground text-xs">{item.nsfwStatus === "checking" ? "Scanning..." : "Flagged for review"}</span>
                         </div>
                     </div>
                 ) : (
@@ -436,11 +436,11 @@ const GalleryBatchRow = ({ items }: { items: GalleryItem[] }) => {
     return (
         <div className="grid gap-1" style={{ gridTemplateColumns: "240px 1fr" }}>
             {/* ── Prompt card ── */}
-            <div className="flex flex-col overflow-hidden rounded-lg border border-black/[0.08] bg-zinc-100 dark:border-white/[0.05] dark:bg-[#161616]">
+            <div className="border-border bg-muted/50 flex flex-col overflow-hidden rounded-lg border">
                 {/* Model name header */}
                 {modelName && (
-                    <div className="flex items-center gap-2 border-b border-black/[0.06] px-3.5 py-2.5 dark:border-white/[0.04]">
-                        <span className="truncate text-[11px] font-medium tracking-wide text-zinc-600 dark:text-white/60">{modelName}</span>
+                    <div className="border-border flex items-center gap-2 border-b px-3.5 py-2.5">
+                        <span className="text-muted-foreground truncate text-xs font-medium tracking-wide">{modelName}</span>
                     </div>
                 )}
 
@@ -450,9 +450,9 @@ const GalleryBatchRow = ({ items }: { items: GalleryItem[] }) => {
                 </div>
 
                 {/* Footer: time + image count */}
-                <div className="flex items-center justify-between border-t border-black/[0.06] px-3.5 py-2 dark:border-white/[0.04]">
-                    <span className="text-[11px] text-zinc-600 dark:text-white/60">{createdAt ? formatRelativeDate(createdAt, i18n.locale) : ""}</span>
-                    <span className="text-[11px] text-zinc-600 dark:text-white/60">
+                <div className="border-border flex items-center justify-between border-t px-3.5 py-2">
+                    <span className="text-muted-foreground text-xs">{createdAt ? formatRelativeDate(createdAt, i18n.locale) : ""}</span>
+                    <span className="text-muted-foreground text-xs">
                         <Plural one="# image" other="# images" value={items.length} />
                     </span>
                 </div>

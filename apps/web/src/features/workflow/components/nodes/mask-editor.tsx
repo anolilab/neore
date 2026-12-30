@@ -249,7 +249,7 @@ const MaskEditor = ({ height = 512, imageUrl, onCancel, onSave, width = 512 }: M
 
                 {/* Brush size slider */}
                 <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground text-[10px]">
+                    <span className="text-muted-foreground text-xs">
                         <Trans>Size</Trans>
                     </span>
                     <input
@@ -261,7 +261,7 @@ const MaskEditor = ({ height = 512, imageUrl, onCancel, onSave, width = 512 }: M
                         type="range"
                         value={brushSize}
                     />
-                    <span className="text-muted-foreground w-6 text-[10px]">{brushSize}</span>
+                    <span className="text-muted-foreground w-6 text-xs">{brushSize}</span>
                 </div>
 
                 <div className="flex-1" />
@@ -305,7 +305,7 @@ const MaskEditor = ({ height = 512, imageUrl, onCancel, onSave, width = 512 }: M
                 <canvas className="hidden" ref={maskCanvasRef} />
             </div>
 
-            <p className="text-muted-foreground text-[10px]">
+            <p className="text-muted-foreground text-xs">
                 <Trans>Paint over the areas you want to edit. White regions will be regenerated, dark regions will be preserved.</Trans>
             </p>
         </div>

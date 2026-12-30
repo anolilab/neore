@@ -144,8 +144,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                 <Button
                                     className={clsx(
                                         "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-muted-foreground hover:text-foreground h-7 gap-1.5 px-1.5",
-                                        !allActive &&
-                                            "border-purple-500/30 bg-purple-500/10 text-purple-700 hover:border-purple-500/40 hover:bg-purple-500/20 dark:text-purple-300",
+                                        !allActive && "border-border bg-muted text-foreground hover:bg-muted",
                                     )}
                                     variant="ghost"
                                 >
@@ -186,8 +185,8 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                     <>
                         <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`MCP Servers`}</div>
                         <DropdownMenuItem className="flex flex-row items-center gap-2.5 py-2" onClick={selectAll}>
-                            <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-purple-100 dark:bg-purple-900/40">
-                                <MCPIcon className="size-3.5 text-purple-600 dark:text-purple-300" />
+                            <div className="bg-muted flex size-6 shrink-0 items-center justify-center rounded-full">
+                                <MCPIcon className="text-foreground size-3.5" />
                             </div>
                             <div className="flex grow flex-col items-start gap-0.5">
                                 <span className="font-medium">{t`All Servers`}</span>

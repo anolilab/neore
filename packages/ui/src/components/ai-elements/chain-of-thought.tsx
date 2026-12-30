@@ -125,7 +125,7 @@ export const ChainOfThoughtSearchResults = memo(({ className, ...props }: ChainO
 export type ChainOfThoughtSearchResultProps = ComponentProps<typeof Badge>;
 
 export const ChainOfThoughtSearchResult = memo(({ children, className, ...props }: ChainOfThoughtSearchResultProps) => (
-    <Badge className={cn("gap-1 px-2 py-0.5 text-xs font-normal", className)} variant="secondary" {...props}>
+    <Badge className={cn("gap-1 px-2 py-0.5 font-normal", className)} variant="secondary" {...props}>
         {children}
     </Badge>
 ));

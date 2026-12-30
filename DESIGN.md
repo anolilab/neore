@@ -186,7 +186,7 @@ disagree, `global.css` is what ships: fix one of them.
   the legal ones.
 - **A page opened by a link someone sent** has our name and what they shared, and nothing else to look at: `plain-page.tsx` in
   `apps/web/src/components`. An invitation stands in the gate, like signing in: `gate-page.tsx` in `apps/web/src/features/auth`.
-- **State colours** (error, warning, success, info) mean a state and nothing else.
+- **State colours** (error, warning, success, info) mean a state and nothing else. A favourite, a rating and a price tag are ink.
 - **Chart colours** are five steps taken from the spectrum and checked for colour-vision deficiency. Use them in order and
   label the series. Keep teal and rose apart. For "how much" (a heatmap), use steps of ink instead.
 
@@ -202,6 +202,9 @@ People can still pick a colour accent in Settings. Design with the ink default, 
 | Focus                      | `--ring`                               |
 | Brand art                  | `--spectrum-violet` … `--spectrum-red` |
 | Charts                     | `--chart-1` … `--chart-5`              |
+| Text of a state            | `--destructive`, `--warning-foreground`, `--success-foreground`, `--info-foreground` |
+| A notice about a state     | `--warning` and so on: 10% as its ground, 30% as its edge, the state's text on it |
+| Solid, for a mark or a bar | `--destructive` (label `--destructive-foreground`), `--warning`, `--success`, `--info` |
 
 ## Typography
 

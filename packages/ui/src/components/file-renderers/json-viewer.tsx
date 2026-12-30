@@ -7,7 +7,7 @@
  * Features:
  * - Expand/collapse nodes
  * - Copy value on click
- * - Type-aware coloring (strings=green, numbers=blue, booleans=purple, null=gray)
+ * - Type-aware coloring (`TYPE_COLORS`)
  * - Large array/object truncation with "show more" button
  * - Search/filter functionality
  */
@@ -43,13 +43,13 @@ interface JsonViewerProps {
 // ---------------------------------------------------------------------------
 
 const TYPE_COLORS = {
-    boolean: "text-purple-700 dark:text-purple-400",
-    bracket: "text-gray-600 dark:text-gray-400",
-    count: "text-gray-600 dark:text-gray-400 text-xs",
-    key: "text-rose-700 dark:text-rose-400",
-    null: "text-gray-600 dark:text-gray-400",
-    number: "text-blue-700 dark:text-blue-400",
-    string: "text-green-800 dark:text-green-400",
+    boolean: "text-chart-4",
+    bracket: "text-muted-foreground",
+    count: "text-muted-foreground text-xs",
+    key: "text-chart-5",
+    null: "text-muted-foreground",
+    number: "text-info-foreground",
+    string: "text-foreground",
 };
 
 const getValueColor = (value: unknown): string => {
@@ -133,13 +133,13 @@ const JsonNode: FC<{
 
     if (!isExpandable) {
         return (
-            <div className="group flex items-center hover:bg-gray-50 dark:hover:bg-gray-800/50" style={{ paddingLeft: indent }}>
+            <div className="group hover:bg-muted/30 flex items-center" style={{ paddingLeft: indent }}>
                 <span className={TYPE_COLORS.key}>&quot;{keyName}&quot;</span>
                 <span className={TYPE_COLORS.bracket}>: </span>
                 <span className={getValueColor(value)}>{formatValue(value)}</span>
                 <span className={TYPE_COLORS.bracket}>{comma}</span>
                 <button aria-label={t`Copy value`} className="ml-2 opacity-0 transition-opacity group-hover:opacity-100" onClick={handleCopy} type="button">
-                    <CopyIcon aria-hidden="true" className={`h-3 w-3 ${copied ? "text-green-500" : "text-gray-400"}`} />
+                    <CopyIcon aria-hidden="true" className={`h-3 w-3 ${copied ? "text-success-foreground" : "text-muted-foreground"}`} />
                 </button>
             </div>
         );
@@ -157,7 +157,7 @@ const JsonNode: FC<{
 
     return (
         <div>
-            <div className="group flex items-center hover:bg-gray-50 dark:hover:bg-gray-800/50" style={{ paddingLeft: indent }}>
+            <div className="group hover:bg-muted/30 flex items-center" style={{ paddingLeft: indent }}>
                 {/* The copy button is a sibling of the toggle: a button must not hold another focusable control. */}
                 <div
                     aria-expanded={expanded}
@@ -176,9 +176,9 @@ const JsonNode: FC<{
                     tabIndex={0}
                 >
                     {expanded ? (
-                        <CaretDownIcon aria-hidden="true" className="mr-1 h-3 w-3 flex-shrink-0 text-gray-400" />
+                        <CaretDownIcon aria-hidden="true" className="text-muted-foreground mr-1 h-3 w-3 flex-shrink-0" />
                     ) : (
-                        <CaretRightIcon aria-hidden="true" className="mr-1 h-3 w-3 flex-shrink-0 text-gray-400" />
+                        <CaretRightIcon aria-hidden="true" className="text-muted-foreground mr-1 h-3 w-3 flex-shrink-0" />
                     )}
                     {typeof keyName === "string" && <span className={TYPE_COLORS.key}>&quot;{keyName}&quot;</span>}
                     {typeof keyName === "string" && <span className={TYPE_COLORS.bracket}>: </span>}
@@ -197,7 +197,7 @@ const JsonNode: FC<{
                     )}
                 </div>
                 <button aria-label={t`Copy object`} className="ml-2 opacity-0 transition-opacity group-hover:opacity-100" onClick={handleCopy} type="button">
-                    <CopyIcon aria-hidden="true" className={`h-3 w-3 ${copied ? "text-green-500" : "text-gray-400"}`} />
+                    <CopyIcon aria-hidden="true" className={`h-3 w-3 ${copied ? "text-success-foreground" : "text-muted-foreground"}`} />
                 </button>
             </div>
             {expanded && (
@@ -217,7 +217,7 @@ const JsonNode: FC<{
                     ))}
                     {hasMore && (
                         <div style={{ paddingLeft: (depth + 1) * 16 }}>
-                            <button className="text-xs text-blue-700 hover:text-blue-900 dark:text-blue-400" onClick={() => setShowAll(true)} type="button">
+                            <button className="text-primary-text text-xs underline underline-offset-2" onClick={() => setShowAll(true)} type="button">
                                 … <Plural one="# more item" other="# more items" value={moreCount} />
                             </button>
                         </div>
@@ -254,7 +254,7 @@ const JsonViewer: FC<JsonViewerProps> = memo(({ className, data, defaultExpandDe
     }, [data]);
 
     return (
-        <div className={`overflow-auto font-mono text-sm leading-relaxed ${className ?? ""}`}>
+        <div className={`bg-card overflow-auto font-mono text-sm leading-relaxed ${className ?? ""}`}>
             <JsonNode
                 defaultExpandDepth={defaultExpandDepth}
                 depth={0}
