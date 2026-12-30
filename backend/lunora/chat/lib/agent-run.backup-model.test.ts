@@ -12,7 +12,7 @@ vi.mock("./agent-tools", () => {
 });
 
 const PAID_MODEL = "anthropic/claude-opus-4.6";
-const FREE_MODEL = "moonshotai/kimi-k2-0905";
+const FREE_MODEL = "google/gemini-2.5-flash-lite";
 const OTHER_FREE_MODEL = "openai/gpt-4.1-mini";
 
 const makeCtx = ({ plan = null, storedRules }: { plan?: "premium" | null; storedRules?: Record<string, string[]> } = {}) => {

@@ -122,6 +122,6 @@ export const FILE_UPLOAD_MODELS = [
     // Grok models
     "grok-3",
     "grok-3-mini",
-    "x-ai/grok-4-fast-thinking",
-    "x-ai/grok-4-fast",
+    "x-ai/grok-4.3",
+    "x-ai/grok-4.7",
 ] as const;

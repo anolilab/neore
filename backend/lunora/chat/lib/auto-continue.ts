@@ -258,6 +258,24 @@ export const getModelContextWindow = (modelId: string): number => {
         return 256_000;
     }
 
+    if (canonicalId === "x-ai/grok-4.3") {
+        return 1_000_000;
+    }
+
+    if (canonicalId === "x-ai/grok-4.7") {
+        return 500_000;
+    }
+
+    // They run the chats of o3 and o4-mini, which had this window; the models take more (400K, the reply included).
+    if (canonicalId === "openai/gpt-5.1" || canonicalId === "openai/gpt-5-mini") {
+        return 200_000;
+    }
+
+    // Below the 128K fallback, which the older MiniMax models it runs the chats of were given.
+    if (canonicalId === "minimax/minimax-m2.5") {
+        return 65_536;
+    }
+
     // Gemini models: 1M-2M context
     if (id.includes("gemini-2")) {
         return 1_000_000;

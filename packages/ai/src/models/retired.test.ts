@@ -21,13 +21,25 @@ describe("retired model ids", () => {
     });
 
     it("keep a free model free", () => {
-        // The Workers AI models were free; the replacement of each must be too.
-        const wasFree = new Set(["cf-gemma-3-12b", "cf-kimi-k2.5", "cf-nemotron-3-120b", "cf-qwen3-30b-a3b"]);
+        const wasFree = [
+            "cf-gemma-3-12b",
+            "cf-kimi-k2.5",
+            "cf-nemotron-3-120b",
+            "cf-qwen3-30b-a3b",
+            "gemma3-8b:free",
+            "google/gemini-2.0-flash-001",
+            "google/gemini-2.0-flash-lite-001",
+            "gpt-oss-20b:free",
+            "moonshotai/kimi-k2-0905",
+            "qwen3-8b:free",
+            "qwen/qwen3-4b",
+            "qwen/qwen3.5-flash",
+        ];
 
-        for (const [retired, replacement] of Object.entries(RETIRED_MODEL_ALIASES)) {
-            if (wasFree.has(retired)) {
-                expect(FREE_TIER_TEXT_MODELS.has(replacement), `${retired} -> ${replacement}`).toBe(true);
-            }
+        for (const retired of wasFree) {
+            const replacement = RETIRED_MODEL_ALIASES[retired];
+
+            expect(replacement !== undefined && FREE_TIER_TEXT_MODELS.has(replacement), `${retired} -> ${String(replacement)}`).toBe(true);
         }
     });
 
@@ -39,6 +51,14 @@ describe("retired model ids", () => {
         expect(resolveRetiredModelId("anthropic/claude-sonnet-4.6:thinking")).toBe("anthropic/claude-sonnet-4.6");
         expect(MODEL_LOOKUP.get("anthropic/claude-sonnet-4.6:thinking")?.filterCapabilities).toContain("reasoning");
         expect(MODEL_LOOKUP.get("anthropic/claude-sonnet-4.5:thinking")?.filterCapabilities).toContain("reasoning");
+    });
+
+    it("send a thinking variant to a model with the effort control, but for the two whose successor cannot reason", () => {
+        const withoutReasoning = Object.keys(RETIRED_MODEL_ALIASES).filter(
+            (retired) => retired.endsWith(":thinking") && !MODEL_LOOKUP.get(retired)?.filterCapabilities?.includes("reasoning"),
+        );
+
+        expect(new Set(withoutReasoning)).toStrictEqual(new Set(["cohere/command-a:thinking", "qwen/qwen3-next-80b-a3b:thinking"]));
     });
 
     it("resolve to the replacement, and leave every other id alone, an inherited property name included", () => {

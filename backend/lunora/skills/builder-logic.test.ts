@@ -19,7 +19,7 @@ import {
 const whitelist: BuilderWhitelist = {
     models: [
         { id: "openai/gpt-5", name: "GPT-5", tier: "frontier" },
-        { id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash", tier: "fast" },
+        { id: "google/gemini-3-flash-preview", name: "Gemini 3 Flash", tier: "fast" },
     ],
     searchModes: [
         { description: "Talk directly", id: "chat" },
@@ -171,11 +171,18 @@ describe("normalizeBuilderDraft whitelisting", () => {
 
     it("keeps a whitelisted model with its display name and rationale", () => {
         const draft = normalizeBuilderDraft(
-            { description: "d", instructions: "i", name: "n", preferredModel: "google/gemini-2.5-flash", preferredModelReason: "Fast\nand cheap", slug: "n" },
+            {
+                description: "d",
+                instructions: "i",
+                name: "n",
+                preferredModel: "google/gemini-3-flash-preview",
+                preferredModelReason: "Fast\nand cheap",
+                slug: "n",
+            },
             whitelist,
         );
 
-        expect(draft.preferredModel).toStrictEqual({ id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash", reason: "Fast and cheap" });
+        expect(draft.preferredModel).toStrictEqual({ id: "google/gemini-3-flash-preview", name: "Gemini 3 Flash", reason: "Fast and cheap" });
     });
 
     it("drops unknown tools, duplicates, and disables that conflict with enables", () => {

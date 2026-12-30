@@ -28,7 +28,7 @@ export const UTILITY_FALLBACK_MODELS: ReadonlyArray<string> = [
     "cf-qwen3.8-27b",
     "openai/gpt-4.1-mini",
     "anthropic/claude-haiku-4.5",
-    "mistralai/ministral-8b-2501",
+    "mistralai/ministral-14b-2512",
     "google/gemini-2.5-flash-lite",
 ];
 

@@ -1,4 +1,4 @@
-import { resolveRetiredModelId } from "@neore/ai/models";
+import { MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
 
 /**
  * Build the `providerOptions` bag for a reasoning-capable model.
@@ -32,10 +32,14 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 /**
  * The effort a run sends: the stored one, else, for an id that named an always-thinking variant a provider has since
  * removed (`anthropic/claude-sonnet-4.6:thinking`, now an alias of its own model), the slider's midpoint, so a chat
- * saved on that variant keeps thinking. Any other id without a stored effort sends none, as before.
+ * saved on that variant keeps thinking. A variant whose successor cannot reason sends none, and so does any other id
+ * without a stored effort.
  */
 export const effortForRun = (model: string, effort: number | undefined): number | undefined =>
-    effort ?? (model.endsWith(":thinking") && resolveRetiredModelId(model) !== model ? RETIRED_THINKING_EFFORT : undefined);
+    effort ??
+    (model.endsWith(":thinking") && resolveRetiredModelId(model) !== model && MODEL_LOOKUP.get(model)?.filterCapabilities?.includes("reasoning")
+        ? RETIRED_THINKING_EFFORT
+        : undefined);
 
 /** The slider's midpoint (`EFFORT_DEFAULT` in the web app), which reads as "medium". */
 const RETIRED_THINKING_EFFORT = 50;

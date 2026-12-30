@@ -151,7 +151,7 @@ describe("getUtilityModel", () => {
 describe("defaultModelUnderRules", () => {
     it("keeps the default when the user set no rules, or rules it passes", () => {
         expect(defaultModelUnderRules(DEFAULT_CHAT_MODEL, undefined, readsImagesAndCallsTools)).toBe(DEFAULT_CHAT_MODEL);
-        expect(defaultModelUnderRules(DEFAULT_CHAT_MODEL, { blockedModels: ["openai/o3"] }, readsImagesAndCallsTools)).toBe(DEFAULT_CHAT_MODEL);
+        expect(defaultModelUnderRules(DEFAULT_CHAT_MODEL, { blockedModels: ["openai/gpt-5.1"] }, readsImagesAndCallsTools)).toBe(DEFAULT_CHAT_MODEL);
     });
 
     it("moves the Workers AI default off under a privacy rule, which only OpenRouter's routing can honour", () => {

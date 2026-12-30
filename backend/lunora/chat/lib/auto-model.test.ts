@@ -1,5 +1,5 @@
-import { enabledModelOf, MODEL_REGISTRY } from "@neore/ai/models";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enabledModelOf, getModelRejectionReason, MODEL_LOOKUP, MODEL_REGISTRY, type ModelFilterRules } from "@neore/ai/models";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { ActionCtx } from "../../_generated/server";
 import { regenerateParentOf } from "../../agent/agent-switch";
@@ -27,7 +27,8 @@ const target = enabledText.find(
 )!;
 const noImages = enabledText.find((row) => row.id !== fallback.id && row.supportsImages !== true && row.filterCapabilities?.includes("vision") !== true)!;
 
-const filesOnly = enabledText.find((row) => row.id !== fallback.id && !backupCapabilities(row).images && backupCapabilities(row).files)!;
+// No live row reads files without images, so the lookup is given one for the test that needs it.
+const filesOnly = { ...noImages, id: "test/files-only", modelApiId: "test/files-only", provider: "openrouter" as const, supportsFileInput: true };
 const imagesOnly = enabledText.find((row) => row.id !== fallback.id && backupCapabilities(row).images && !backupCapabilities(row).files)!;
 
 const gate = (overrides: Partial<AutoGate> = {}, thread: Partial<AutoGate["thread"]> = {}): AutoGate => {
@@ -173,6 +174,12 @@ describe("resolveAutoModel", () => {
 
     it("accepts a model that reads files but not images when only files are in the conversation", async () => {
         routeViaGateway.mockResolvedValue(route(filesOnly.id));
+        const lookup = MODEL_LOOKUP.get.bind(MODEL_LOOKUP);
+        const withFilesOnly = vi.spyOn(MODEL_LOOKUP, "get").mockImplementation((id) => (id === filesOnly.id ? filesOnly : lookup(id)));
+
+        onTestFinished(() => {
+            withFilesOnly.mockRestore();
+        });
 
         await expect(
             resolveAutoModel(ctx, {
@@ -226,13 +233,24 @@ describe("resolveAutoModel", () => {
     it("sends model lists in both spellings the gateway may know", async () => {
         routeViaGateway.mockResolvedValue(route(target.id));
 
-        await resolveAutoModel(ctx, { ...request, filterRules: { allowedModels: ["anthropic/claude-sonnet-4"] } });
+        await resolveAutoModel(ctx, { ...request, filterRules: { allowedModels: ["anthropic/claude-sonnet-5.6"] } });
 
         expect(routeViaGateway).toHaveBeenCalledWith(
             ctx,
-            expect.objectContaining({ modelFilterRules: { allowedModels: ["anthropic/claude-sonnet-4", "claude-sonnet-4"] } }),
+            expect.objectContaining({ modelFilterRules: { allowedModels: ["anthropic/claude-sonnet-5.6", "claude-sonnet-5.6"] } }),
             { timeoutMs: 4500 },
         );
+    });
+
+    it("sends a rule on a retired model as a rule on its successor too, in the spelling of the gateway's candidate", async () => {
+        routeViaGateway.mockResolvedValue(route(target.id));
+
+        await resolveAutoModel(ctx, { ...request, filterRules: { allowedModels: ["openai/o3"], blockedModels: ["openai/o4-mini"] } });
+
+        const { modelFilterRules } = routeViaGateway.mock.calls[0]?.[1] as { modelFilterRules: ModelFilterRules };
+
+        expect(getModelRejectionReason({ modelId: "gpt-5.1", provider: "openrouter" }, modelFilterRules)).toBeNull();
+        expect(modelFilterRules.blockedModels).toContain("gpt-5-mini");
     });
 
     it("keeps the fallback when the plan cannot be read", async () => {

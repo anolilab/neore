@@ -271,7 +271,7 @@ export const appSettingsFixtures = (options: { memories?: typeof MEMORIES } = {}
 
 /** The tab's own user settings: memory on, a few favourites with nicknames, one retired nickname. */
 export const APP_SETTINGS = {
-    favoriteModels: ["anthropic/claude-sonnet-4.5", "google/gemini-2.5-flash", "openai/gpt-5"],
+    favoriteModels: ["anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview", "openai/gpt-5"],
     memoryEnabled: true,
     modelNicknames: { "anthropic/claude-sonnet-4.5": "Sonnet", "cf-llama-4-scout": "Scout", "retired/old-model": "Old reliable" },
     nickname: "Dani",

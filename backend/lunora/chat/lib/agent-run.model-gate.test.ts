@@ -11,7 +11,7 @@ vi.mock("./agent-tools", () => {
 });
 
 const PAID_MODEL = "anthropic/claude-opus-4.6";
-const FREE_MODEL = "moonshotai/kimi-k2-0905";
+const FREE_MODEL = "google/gemini-2.5-flash-lite";
 
 const makeCtx = ({ isAdmin = false, keys = {}, plan = null }: { isAdmin?: boolean; keys?: Record<string, string>; plan?: "premium" | null }) => {
     return {

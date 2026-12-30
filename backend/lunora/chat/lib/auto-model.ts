@@ -110,8 +110,12 @@ export interface AutoRequest {
     userId: string;
 }
 
-/** A registry id (`anthropic/claude-sonnet-4`) in both spellings the gateway's candidates may use (`claude-sonnet-4`). */
-const bothSpellings = (ids: string[] | undefined): string[] | undefined => ids && [...new Set(ids.flatMap((id) => [id, id.slice(id.lastIndexOf("/") + 1)]))];
+/**
+ * A registry id (`anthropic/claude-sonnet-4`) in both spellings the gateway's candidates may use (`claude-sonnet-4`), and a
+ * retired id also as the model that runs it: a rule on `openai/o3` has to reach the candidate `gpt-5.1`.
+ */
+const bothSpellings = (ids: string[] | undefined): string[] | undefined =>
+    ids && [...new Set(ids.flatMap((id) => [id, resolveRetiredModelId(id)]).flatMap((id) => [id, id.slice(id.lastIndexOf("/") + 1)]))];
 
 /** The user's model lists in the gateway's namespace; the routed answer is still checked against the originals. */
 const gatewayRules = (rules: ModelFilterRules): ModelFilterRules => {

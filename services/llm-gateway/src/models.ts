@@ -111,14 +111,16 @@ const ROUTING_CANDIDATES: ModelCandidate[] = [
         supportsTools: true,
     },
     {
-        contextWindow: 200_000,
-        costPerMillionInput: 10,
-        costPerMillionOutput: 40,
-        modelApiId: "openai/o3",
-        modelId: "o3",
+        contextWindow: 400_000,
+        costPerMillionInput: 1.25,
+        costPerMillionOutput: 10,
+        modelApiId: "openai/gpt-5.1",
+        modelId: "gpt-5.1",
         provider: "openrouter",
         regions: ["US"],
         supportsMultimodal: true,
+        // Its name does not say that it reasons (`isReasoningModel`), and the reasoning tier needs to know.
+        supportsReasoning: true,
         supportsTools: true,
     },
     {
@@ -295,7 +297,7 @@ export const GATEWAY_MODELS: ModelCandidate[] = [
 /**
  * Map from model ID → ModelCandidate.
  * Includes both routing-specific IDs (e.g. "gemini-2.5-flash") and
- * registry IDs (e.g. "google/gemini-2.5-flash").
+ * registry IDs (e.g. "google/gemini-2.5-flash-lite").
  */
 export const MODEL_MAP: ReadonlyMap<string, ModelCandidate> = new RetiredAliasMap(GATEWAY_MODELS.map((m) => [m.modelId, m] as const));
 

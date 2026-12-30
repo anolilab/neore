@@ -154,12 +154,12 @@ describe(saveLocalTurnHandler, () => {
         const first = await save(OWNER, {});
         const agent = { kind: "model", model: "openai/gpt-4.1-mini" };
 
-        await harness.run(async (ctx: any) => await ctx.db.patch("threads", first.threadId, { activeAgent: agent, model: "google/gemini-2.0-flash-001" }));
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", first.threadId, { activeAgent: agent, model: "google/gemini-2.5-flash-lite" }));
         await save(OWNER, { prompt: "again", threadId: first.threadId });
 
         const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", first.threadId));
 
-        expect(thread).toMatchObject({ activeAgent: agent, model: "google/gemini-2.0-flash-001" });
+        expect(thread).toMatchObject({ activeAgent: agent, model: "google/gemini-2.5-flash-lite" });
     });
 
     it("refuses a server-side endpoint, so the client cannot write replies under it", async () => {

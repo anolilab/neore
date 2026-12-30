@@ -2962,6 +2962,10 @@ msgstr "1970 年代のレンズ、夢のような描写"
 msgid "1M-token context and 128K-token output"
 msgstr "100万トークンのコンテキストと12.8万トークンの出力"
 
+#: src/features/marketing/data/models-data.ts
+msgid "1M-token context for long documents and codebases"
+msgstr "長いドキュメントやコードベースに対応する100万トークンのコンテキスト"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "2. Send it this prompt"
 msgstr "2. このプロンプトを送信します"
@@ -2983,8 +2987,8 @@ msgid "21:9 (Ultrawide)"
 msgstr "21:9（ウルトラワイド）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "235B parameter Mixture-of-Experts architecture"
-msgstr "235B パラメータの Mixture-of-Experts アーキテクチャ"
+#~ msgid "235B parameter Mixture-of-Experts architecture"
+#~ msgstr "235B パラメータの Mixture-of-Experts アーキテクチャ"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/admin/components/ban-user-dialog.tsx
@@ -3008,12 +3012,12 @@ msgid "24h Low"
 msgstr "24時間安値"
 
 #: src/features/marketing/data/models-data.ts
-msgid "256K context with multimodal support"
-msgstr "マルチモーダル対応の 256K コンテキスト"
+#~ msgid "256K context with multimodal support"
+#~ msgstr "マルチモーダル対応の 256K コンテキスト"
 
 #: src/features/marketing/data/models-data.ts
-msgid "2M context window with multimodal support"
-msgstr "マルチモーダル対応の 2M コンテキストウィンドウ"
+#~ msgid "2M context window with multimodal support"
+#~ msgstr "マルチモーダル対応の 2M コンテキストウィンドウ"
 
 #: src/features/marketing/data/models-data.ts
 msgid "2M token context window with fast inference"
@@ -3069,8 +3073,8 @@ msgid "4. Choose what to keep"
 msgstr "4. 残す内容を選びます"
 
 #: src/features/marketing/data/models-data.ts
-msgid "400B parameter MoE with 13B active per token"
-msgstr "400B パラメータの MoE、トークンあたり 13B がアクティブ"
+#~ msgid "400B parameter MoE with 13B active per token"
+#~ msgstr "400B パラメータの MoE、トークンあたり 13B がアクティブ"
 
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
@@ -3083,6 +3087,10 @@ msgstr "記事 5 本、読む価値があるのは 1 本"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "50,000 requests/day"
 #~ msgstr "1 日 50,000 リクエスト"
+
+#: src/features/marketing/data/models-data.ts
+msgid "500K-token context for large projects"
+msgstr "大規模なプロジェクトに対応する50万トークンのコンテキスト"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "52-week range"
@@ -3107,8 +3115,8 @@ msgid "7d"
 msgstr "7日"
 
 #: src/features/marketing/data/models-data.ts
-msgid "80K token context for long document analysis"
-msgstr "長文ドキュメント分析向けの 80K トークンコンテキスト"
+#~ msgid "80K token context for long document analysis"
+#~ msgstr "長文ドキュメント分析向けの 80K トークンコンテキスト"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "8K digital, punchy saturation"
@@ -4905,16 +4913,16 @@ msgid "Advanced multi-file reasoning and generation"
 msgstr "高度な複数ファイルにまたがる推論と生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced multimodal analysis capabilities"
-msgstr "高度なマルチモーダル分析機能"
+#~ msgid "Advanced multimodal analysis capabilities"
+#~ msgstr "高度なマルチモーダル分析機能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced photorealism from Black Forest Labs"
 msgstr "Black Forest Labs による高度なフォトリアリズム"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced reasoning and coding capabilities"
-msgstr "高度な推論とコーディング機能"
+#~ msgid "Advanced reasoning and coding capabilities"
+#~ msgstr "高度な推論とコーディング機能"
 
 #: src/lib/model-descriptions.ts
 msgid "Advanced reasoning Kling video model with native 4K output"
@@ -4925,16 +4933,16 @@ msgid "Advanced reasoning with improved output quality"
 msgstr "出力品質を向上させた高度な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision and multi-step reasoning"
-msgstr "高度なビジョンと多段階推論"
+#~ msgid "Advanced vision and multi-step reasoning"
+#~ msgstr "高度なビジョンと多段階推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision and reasoning integration"
-msgstr "ビジョンと推論の高度な統合"
+#~ msgid "Advanced vision and reasoning integration"
+#~ msgstr "ビジョンと推論の高度な統合"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision-language tasks requiring Alibaba's full-scale VL model with reasoning"
-msgstr "Alibaba のフルスケール VL モデルと推論を必要とする高度なビジョン言語タスク"
+#~ msgid "Advanced vision-language tasks requiring Alibaba's full-scale VL model with reasoning"
+#~ msgstr "Alibaba のフルスケール VL モデルと推論を必要とする高度なビジョン言語タスク"
 
 #: src/lib/model-descriptions.ts
 msgid "Advanced yet efficient model from BFL"
@@ -5231,24 +5239,24 @@ msgid "Alibaba's advanced coding-specialized model"
 msgstr "Alibaba の高度なコーディング特化モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's advanced vision LLM"
-msgstr "Alibaba の高度なビジョン LLM"
+#~ msgid "Alibaba's advanced vision LLM"
+#~ msgstr "Alibaba の高度なビジョン LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's advanced vision LLM with thinking"
-msgstr "Alibaba の思考機能付き高度なビジョン LLM"
+#~ msgid "Alibaba's advanced vision LLM with thinking"
+#~ msgstr "Alibaba の思考機能付き高度なビジョン LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's base reasoning LLM"
-msgstr "Alibaba のベース推論 LLM"
+#~ msgid "Alibaba's base reasoning LLM"
+#~ msgstr "Alibaba のベース推論 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's extremely advanced coding LLM"
-msgstr "Alibaba の非常に高度なコーディング LLM"
+#~ msgid "Alibaba's extremely advanced coding LLM"
+#~ msgstr "Alibaba の非常に高度なコーディング LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's fast vision reasoning LLM"
-msgstr "Alibaba の高速ビジョン推論 LLM"
+#~ msgid "Alibaba's fast vision reasoning LLM"
+#~ msgstr "Alibaba の高速ビジョン推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Alibaba's latest flagship 397B MoE model"
@@ -5259,40 +5267,40 @@ msgid "Alibaba's latest flagship LLM"
 msgstr "Alibaba の最新フラッグシップ LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's latest flagship LLM with vision and reasoning"
-msgstr "Alibaba のビジョンと推論に対応した最新フラッグシップ LLM"
+#~ msgid "Alibaba's latest flagship LLM with vision and reasoning"
+#~ msgstr "Alibaba のビジョンと推論に対応した最新フラッグシップ LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's latest flagship with full capabilities"
-msgstr "フル機能を備えた Alibaba の最新フラッグシップ"
+#~ msgid "Alibaba's latest flagship with full capabilities"
+#~ msgstr "フル機能を備えた Alibaba の最新フラッグシップ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most advanced instruct LLM"
-msgstr "Alibaba の最も高度な指示追従型 LLM"
+#~ msgid "Alibaba's most advanced instruct LLM"
+#~ msgstr "Alibaba の最も高度な指示追従型 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most capable coding LLM"
-msgstr "Alibaba で最も高性能なコーディング LLM"
+#~ msgid "Alibaba's most capable coding LLM"
+#~ msgstr "Alibaba で最も高性能なコーディング LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most capable vision-language model"
-msgstr "Alibaba で最も高性能なビジョン言語モデル"
+#~ msgid "Alibaba's most capable vision-language model"
+#~ msgstr "Alibaba で最も高性能なビジョン言語モデル"
 
 #: src/lib/model-descriptions.ts
 msgid "Alibaba's next-gen coding LLM"
 msgstr "Alibaba の次世代コーディング LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's small base LLM"
-msgstr "Alibaba の小型ベース LLM"
+#~ msgid "Alibaba's small base LLM"
+#~ msgstr "Alibaba の小型ベース LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's small base reasoning LLM"
-msgstr "Alibaba の小型ベース推論 LLM"
+#~ msgid "Alibaba's small base reasoning LLM"
+#~ msgstr "Alibaba の小型ベース推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's smallest and fastest Qwen3 model"
-msgstr "Alibaba の最小かつ最速の Qwen3 モデル"
+#~ msgid "Alibaba's smallest and fastest Qwen3 model"
+#~ msgstr "Alibaba の最小かつ最速の Qwen3 モデル"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Align"
@@ -5721,6 +5729,10 @@ msgstr "「常に許可」はそのツールを自動に設定します。「1 �
 msgid "Always find what you need"
 msgstr "必要なものがいつでも見つかる"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Always reasons before it answers"
+msgstr "回答する前に必ず推論"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Always, also while typing, unless a dialog is open"
 msgstr "常時（入力中も可、ダイアログ表示中を除く）"
@@ -5918,16 +5930,16 @@ msgid "An unexpected error occurred."
 msgstr "予期しないエラーが発生しました。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "analysis"
-msgstr "分析"
+#~ msgid "analysis"
+#~ msgstr "分析"
 
 #: src/features/chat/tags/thread-categories.ts
 msgid "Analysis"
 msgstr "分析"
 
 #: src/features/marketing/data/models-data.ts
-msgid "analytical"
-msgstr "分析的"
+#~ msgid "analytical"
+#~ msgstr "分析的"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Analytical (deep structure)"
@@ -6530,16 +6542,16 @@ msgid "Arabic (UAE)"
 msgstr "アラビア語（アラブ首長国連邦）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Arcee's compact reasoning model"
-msgstr "Arcee のコンパクトな推論モデル"
+#~ msgid "Arcee's compact reasoning model"
+#~ msgstr "Arcee のコンパクトな推論モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Arcee's large reasoning LLM via OpenRouter"
-msgstr "OpenRouter 経由の Arcee の大型推論 LLM"
+#~ msgid "Arcee's large reasoning LLM via OpenRouter"
+#~ msgstr "OpenRouter 経由の Arcee の大型推論 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Arcee's small reasoning LLM"
-msgstr "Arcee の小型推論 LLM"
+#~ msgid "Arcee's small reasoning LLM"
+#~ msgstr "Arcee の小型推論 LLM"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Architecture"
@@ -7596,8 +7608,8 @@ msgid "Balanced quality-to-cost ratio"
 msgstr "品質とコストのバランスが良い"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Balanced tasks requiring Mistral's mid-tier multi-modal capabilities"
-msgstr "Mistral の中位クラスのマルチモーダル機能を必要とするバランス型タスク"
+#~ msgid "Balanced tasks requiring Mistral's mid-tier multi-modal capabilities"
+#~ msgstr "Mistral の中位クラスのマルチモーダル機能を必要とするバランス型タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Balanced video generation from MiniMax Hailuo 02 at standard tier"
@@ -8286,8 +8298,8 @@ msgid "Budget-conscious access to Veo 3's audio capabilities at faster speeds an
 msgstr "Veo 3 の音声機能を、より高速かつ低コストで利用したい予算重視の用途"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Budget-conscious high-volume tasks needing the fastest possible Google AI response"
-msgstr "Google AI の最速の応答を必要とする、予算重視の大量処理タスク"
+#~ msgid "Budget-conscious high-volume tasks needing the fastest possible Google AI response"
+#~ msgstr "Google AI の最速の応答を必要とする、予算重視の大量処理タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Budget-friendly"
@@ -8454,8 +8466,8 @@ msgid "ByteDance's accessible image model"
 msgstr "ByteDance の手頃な画像モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's capable vision reasoning model"
-msgstr "ByteDance の高性能なビジョン推論モデル"
+#~ msgid "ByteDance's capable vision reasoning model"
+#~ msgstr "ByteDance の高性能なビジョン推論モデル"
 
 #: src/lib/model-descriptions.ts
 msgid "ByteDance's compact and efficient reasoning model"
@@ -8466,28 +8478,28 @@ msgid "ByteDance's compact reasoning model"
 msgstr "ByteDance のコンパクトな推論モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's fast vision reasoning model"
-msgstr "ByteDance の高速ビジョン推論モデル"
+#~ msgid "ByteDance's fast vision reasoning model"
+#~ msgstr "ByteDance の高速ビジョン推論モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's fastest vision reasoning model"
-msgstr "ByteDance の最速のビジョン推論モデル"
+#~ msgid "ByteDance's fastest vision reasoning model"
+#~ msgstr "ByteDance の最速のビジョン推論モデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "ByteDance's high-quality Seedance tier"
 msgstr "ByteDance の高品質な Seedance ティア"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's latest and most capable reasoning model"
-msgstr "ByteDance の最新かつ最も高性能な推論モデル"
+#~ msgid "ByteDance's latest and most capable reasoning model"
+#~ msgstr "ByteDance の最新かつ最も高性能な推論モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's latest reasoning model"
-msgstr "ByteDance の最新推論モデル"
+#~ msgid "ByteDance's latest reasoning model"
+#~ msgstr "ByteDance の最新推論モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's recent reasoning model"
-msgstr "ByteDance の比較的新しい推論モデル"
+#~ msgid "ByteDance's recent reasoning model"
+#~ msgstr "ByteDance の比較的新しい推論モデル"
 
 #: src/lib/model-descriptions.ts
 msgid "ByteDance's Seedream 5.0 Pro text-to-image model, up to 2K output"
@@ -8957,12 +8969,12 @@ msgid "Chain of Thought"
 msgstr "思考の連鎖"
 
 #: src/features/marketing/data/models-data.ts
-msgid "chain-of-thought"
-msgstr "思考の連鎖"
+#~ msgid "chain-of-thought"
+#~ msgstr "思考の連鎖"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Chain-of-thought transparency at speed"
-msgstr "高速かつ透明性のある思考の連鎖"
+#~ msgid "Chain-of-thought transparency at speed"
+#~ msgstr "高速かつ透明性のある思考の連鎖"
 
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/organization-security/components/sso-card.tsx
@@ -9181,7 +9193,6 @@ msgstr "キャラクター参照"
 msgid "chars"
 msgstr "文字"
 
-#: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
 msgid "chat"
 msgstr "チャット"
@@ -10559,8 +10570,8 @@ msgid "Coding tasks requiring Alibaba's specialized 30B coding model"
 msgstr "Alibaba の特化型 30B コーディングモデルを必要とするコーディングタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Coding tasks requiring Mistral's specialized development-focused model"
-msgstr "Mistral の開発特化型モデルを必要とするコーディングタスク"
+#~ msgid "Coding tasks requiring Mistral's specialized development-focused model"
+#~ msgstr "Mistral の開発特化型モデルを必要とするコーディングタスク"
 
 #: src/features/projects/components/project-repositories.tsx
 #~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
@@ -10579,8 +10590,8 @@ msgid "Cohere's advanced command LLM"
 msgstr "Cohere の高度なコマンド LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Cohere's advanced command LLM with thinking"
-msgstr "Cohere の思考機能付き高度なコマンド LLM"
+#~ msgid "Cohere's advanced command LLM with thinking"
+#~ msgstr "Cohere の思考機能付き高度なコマンド LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cohere's most capable command model"
@@ -10965,28 +10976,28 @@ msgid "Compact Codex model for faster code generation"
 msgstr "より高速なコード生成のためのコンパクトな Codex モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact coding model from Mistral"
-msgstr "Mistral のコンパクトなコーディングモデル"
+#~ msgid "Compact coding model from Mistral"
+#~ msgstr "Mistral のコンパクトなコーディングモデル"
 
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Compact context"
 msgstr "コンテキストを圧縮"
 
 #: src/lib/model-descriptions.ts
-msgid "Compact distilled reasoning model from DeepSeek"
-msgstr "DeepSeek のコンパクトな蒸留推論モデル"
+#~ msgid "Compact distilled reasoning model from DeepSeek"
+#~ msgstr "DeepSeek のコンパクトな蒸留推論モデル"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Compact full chats automatically"
 msgstr "上限に達したチャットを自動で圧縮"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact model with transparent thinking"
-msgstr "透明な思考プロセスを備えたコンパクトなモデル"
+#~ msgid "Compact model with transparent thinking"
+#~ msgstr "透明な思考プロセスを備えたコンパクトなモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact reasoning tasks requiring Arcee's efficient small model"
-msgstr "Arcee の効率的な小型モデルを必要とするコンパクトな推論タスク"
+#~ msgid "Compact reasoning tasks requiring Arcee's efficient small model"
+#~ msgstr "Arcee の効率的な小型モデルを必要とするコンパクトな推論タスク"
 
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "Compact the conversation before the next prompt"
@@ -11102,12 +11113,12 @@ msgid "Comparison slider position"
 msgstr "比較スライダーの位置"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Competitive with closed models on math and coding benchmarks"
-msgstr "数学とコーディングのベンチマークでクローズドモデルに匹敵"
+#~ msgid "Competitive with closed models on math and coding benchmarks"
+#~ msgstr "数学とコーディングのベンチマークでクローズドモデルに匹敵"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Competitive with closed models on reasoning benchmarks"
-msgstr "推論ベンチマークでクローズドモデルに匹敵"
+#~ msgid "Competitive with closed models on reasoning benchmarks"
+#~ msgstr "推論ベンチマークでクローズドモデルに匹敵"
 
 #: src/routes/(public)/models/index.tsx
 msgid "Complete list of {modelCount} AI models available in Neore — text, image, and video generation"
@@ -11139,60 +11150,60 @@ msgid "Complex compositions that require handling multiple reference images and 
 msgstr "複数の参照画像の処理と高度なシーン生成を必要とする複雑な構図"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex enterprise reasoning requiring Cohere's command model with thinking"
-msgstr "思考機能付きの Cohere Command モデルを必要とする複雑なエンタープライズ推論"
+#~ msgid "Complex enterprise reasoning requiring Cohere's command model with thinking"
+#~ msgstr "思考機能付きの Cohere Command モデルを必要とする複雑なエンタープライズ推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought"
-msgstr "透明な思考の連鎖を伴う DeepSeek V3.2 の推論を必要とする複雑な問題"
+#~ msgid "Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought"
+#~ msgstr "透明な思考の連鎖を伴う DeepSeek V3.2 の推論を必要とする複雑な問題"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems requiring step-by-step reasoning with full transparency into the thinking process"
-msgstr "思考プロセスを完全に可視化した段階的な推論を必要とする複雑な問題"
+#~ msgid "Complex problems requiring step-by-step reasoning with full transparency into the thinking process"
+#~ msgstr "思考プロセスを完全に可視化した段階的な推論を必要とする複雑な問題"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems where the largest Qwen model's extended chain-of-thought reasoning is needed"
-msgstr "最大の Qwen モデルによる長い思考の連鎖を必要とする複雑な問題"
+#~ msgid "Complex problems where the largest Qwen model's extended chain-of-thought reasoning is needed"
+#~ msgstr "最大の Qwen モデルによる長い思考の連鎖を必要とする複雑な問題"
 
 #: src/features/marketing/data/models-data.ts
 msgid "complex prompts"
 msgstr "複雑なプロンプト"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring Google's frontier model with extended thinking capabilities"
-msgstr "拡張思考機能を備えた Google のフロンティアモデルを必要とする複雑な推論"
+#~ msgid "Complex reasoning requiring Google's frontier model with extended thinking capabilities"
+#~ msgstr "拡張思考機能を備えた Google のフロンティアモデルを必要とする複雑な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring GPT-5.1's transparent thinking process"
-msgstr "GPT-5.1 の透明な思考プロセスを必要とする複雑な推論"
+#~ msgid "Complex reasoning requiring GPT-5.1's transparent thinking process"
+#~ msgstr "GPT-5.1 の透明な思考プロセスを必要とする複雑な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring Mistral's dedicated reasoning model at frontier quality"
-msgstr "フロンティア品質の Mistral 専用推論モデルを必要とする複雑な推論"
+#~ msgid "Complex reasoning requiring Mistral's dedicated reasoning model at frontier quality"
+#~ msgstr "フロンティア品質の Mistral 専用推論モデルを必要とする複雑な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning tasks requiring OpenAI's most capable dedicated reasoning model"
-msgstr "OpenAI で最も高性能な専用推論モデルを必要とする複雑な推論タスク"
+#~ msgid "Complex reasoning tasks requiring OpenAI's most capable dedicated reasoning model"
+#~ msgstr "OpenAI で最も高性能な専用推論モデルを必要とする複雑な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning tasks that benefit from Kimi K2's thinking capabilities and extended context"
-msgstr "Kimi K2 の思考機能と長いコンテキストが活きる複雑な推論タスク"
+#~ msgid "Complex reasoning tasks that benefit from Kimi K2's thinking capabilities and extended context"
+#~ msgstr "Kimi K2 の思考機能と長いコンテキストが活きる複雑な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "complex scenes"
 msgstr "複雑なシーン"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex software engineering requiring Alibaba's most advanced coding model"
-msgstr "Alibaba の最も高度なコーディングモデルを必要とする複雑なソフトウェアエンジニアリング"
+#~ msgid "Complex software engineering requiring Alibaba's most advanced coding model"
+#~ msgstr "Alibaba の最も高度なコーディングモデルを必要とする複雑なソフトウェアエンジニアリング"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex system design and agentic coding requiring Z.AI's most powerful model"
 msgstr "Z.AI の最も強力なモデルを必要とする複雑なシステム設計とエージェント型コーディング"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex tasks requiring frontier reasoning, long-context understanding, and multimodal Google AI"
-msgstr "フロンティアレベルの推論、長いコンテキストの理解、マルチモーダルな Google AI を必要とする複雑なタスク"
+#~ msgid "Complex tasks requiring frontier reasoning, long-context understanding, and multimodal Google AI"
+#~ msgstr "フロンティアレベルの推論、長いコンテキストの理解、マルチモーダルな Google AI を必要とする複雑なタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex video concepts that benefit from deep AI reasoning before the generation process begins"
@@ -11203,8 +11214,8 @@ msgid "Complex vision and reasoning tasks requiring Moonshot AI's latest multi-m
 msgstr "Moonshot AI の最新マルチモーダルモデルを必要とする複雑なビジョン・推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
-msgstr "視覚入力に対する透明な思考を必要とする複雑な視覚推論"
+#~ msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
+#~ msgstr "視覚入力に対する透明な思考を必要とする複雑な視覚推論"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Composer"
@@ -12411,12 +12422,12 @@ msgid "Cost reported by the agent: {0}"
 msgstr "エージェントから報告されたコスト: {0}"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cost-effective chain-of-thought capability"
-msgstr "コスト効率の良い思考の連鎖機能"
+#~ msgid "Cost-effective chain-of-thought capability"
+#~ msgstr "コスト効率の良い思考の連鎖機能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cost-effective chain-of-thought reasoning"
-msgstr "コスト効率の良い思考の連鎖推論"
+#~ msgid "Cost-effective chain-of-thought reasoning"
+#~ msgstr "コスト効率の良い思考の連鎖推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cost-effective for high-volume use"
@@ -12431,8 +12442,8 @@ msgid "Cost-effective video generation that covers most standard use cases at th
 msgstr "ほとんどの標準的な用途を最低価格でカバーする、コスト効率の良い動画生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "cost-efficient"
-msgstr "コスト効率"
+#~ msgid "cost-efficient"
+#~ msgstr "コスト効率"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cost-efficient Z.AI model for high-volume use cases"
@@ -13979,8 +13990,8 @@ msgid "Cutting-edge experimental features from DeepSeek"
 msgstr "DeepSeek の最先端の実験的機能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cutting-edge Google frontier AI capabilities"
-msgstr "Google の最先端フロンティア AI 機能"
+#~ msgid "Cutting-edge Google frontier AI capabilities"
+#~ msgstr "Google の最先端フロンティア AI 機能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cutting-edge video output"
@@ -14253,20 +14264,20 @@ msgid "Dedicated support and an SLA"
 msgstr "専任サポートと SLA"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep chain-of-thought on frontier-class model"
-msgstr "フロンティアクラスのモデルによる深い思考の連鎖"
+#~ msgid "Deep chain-of-thought on frontier-class model"
+#~ msgstr "フロンティアクラスのモデルによる深い思考の連鎖"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Deep extended thinking for the most challenging problems"
 msgstr "最も難しい問題に向けた深い拡張思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep reasoning for complex analytical problems"
-msgstr "複雑な分析問題のための深い推論"
+#~ msgid "Deep reasoning for complex analytical problems"
+#~ msgstr "複雑な分析問題のための深い推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
-msgstr "Kimi K2.5 の透明な思考機能による深い推論タスク"
+#~ msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
+#~ msgstr "Kimi K2.5 の透明な思考機能による深い推論タスク"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 msgid "Deep research"
@@ -14281,12 +14292,12 @@ msgid "Deep research, many queries"
 msgstr "詳細なリサーチ、多数のクエリ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep thinking mode for difficult analytical problems"
-msgstr "難しい分析問題向けの深い思考モード"
+#~ msgid "Deep thinking mode for difficult analytical problems"
+#~ msgstr "難しい分析問題向けの深い思考モード"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep visual reasoning with chain-of-thought"
-msgstr "思考の連鎖による深い視覚推論"
+#~ msgid "Deep visual reasoning with chain-of-thought"
+#~ msgstr "思考の連鎖による深い視覚推論"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 #~ msgid "Deep Work"
@@ -14313,16 +14324,16 @@ msgid "DeepSeek V3.1 optimized for software engineering"
 msgstr "ソフトウェアエンジニアリング向けに最適化された DeepSeek V3.1"
 
 #: src/lib/model-descriptions.ts
-msgid "DeepSeek's advanced chat LLM with thinking"
-msgstr "DeepSeek の思考機能付き高度なチャット LLM"
+#~ msgid "DeepSeek's advanced chat LLM with thinking"
+#~ msgstr "DeepSeek の思考機能付き高度なチャット LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "DeepSeek's experimental advanced chat LLM"
 msgstr "DeepSeek の実験的な高度チャット LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "DeepSeek's experimental advanced chat LLM with thinking"
-msgstr "DeepSeek の思考機能付き実験的な高度チャット LLM"
+#~ msgid "DeepSeek's experimental advanced chat LLM with thinking"
+#~ msgstr "DeepSeek の思考機能付き実験的な高度チャット LLM"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "default"
@@ -14919,24 +14930,24 @@ msgid "Demanding tasks on the Opus of the 4.6 generation"
 msgstr "4.6世代のOpusで取り組む高度なタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
-msgstr "Alibaba の最も高度な指示最適化モデルを必要とする高負荷なタスク"
+#~ msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
+#~ msgstr "Alibaba の最も高度な指示最適化モデルを必要とする高負荷なタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring ByteDance's most advanced Seed reasoning model"
-msgstr "ByteDance の最も高度な Seed 推論モデルを必要とする高負荷なタスク"
+#~ msgid "Demanding tasks requiring ByteDance's most advanced Seed reasoning model"
+#~ msgstr "ByteDance の最も高度な Seed 推論モデルを必要とする高負荷なタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Mistral's most capable large model with MoE efficiency"
 msgstr "MoE の効率性を備えた Mistral で最も高性能な大規模モデルを必要とする高負荷なタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring one of the world's largest open-source AI models from Alibaba"
-msgstr "世界最大級のオープンソース AI モデルである Alibaba のモデルを必要とする高負荷なタスク"
+#~ msgid "Demanding tasks requiring one of the world's largest open-source AI models from Alibaba"
+#~ msgstr "世界最大級のオープンソース AI モデルである Alibaba のモデルを必要とする高負荷なタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring OpenAI's latest flagship reasoning capabilities"
-msgstr "OpenAI の最新フラッグシップの推論機能を必要とする高負荷なタスク"
+#~ msgid "Demanding tasks requiring OpenAI's latest flagship reasoning capabilities"
+#~ msgstr "OpenAI の最新フラッグシップの推論機能を必要とする高負荷なタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Z.AI's most powerful and capable frontier GLM model"
@@ -15255,8 +15266,8 @@ msgid "Developer portal software catalog and workflow automation"
 msgstr "開発者ポータルのソフトウェアカタログとワークフロー自動化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "developer tools"
-msgstr "開発者ツール"
+#~ msgid "developer tools"
+#~ msgstr "開発者ツール"
 
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Developers"
@@ -15267,8 +15278,8 @@ msgid "Developers tracking the latest OpenAI improvements for frontier-quality r
 msgstr "フロンティア品質の推論のために OpenAI の最新の改善を追いかける開発者"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Developers who need an improved, fast Google model with stronger reasoning"
-msgstr "推論が強化された、改良版の高速な Google モデルを必要とする開発者"
+#~ msgid "Developers who need an improved, fast Google model with stronger reasoning"
+#~ msgstr "推論が強化された、改良版の高速な Google モデルを必要とする開発者"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Developers who need an updated, capable Claude model with refined reasoning"
@@ -15577,8 +15588,8 @@ msgid "Dissolve group and release all children"
 msgstr "グループを解除してすべての子要素を解放"
 
 #: src/features/marketing/data/models-data.ts
-msgid "distilled"
-msgstr "蒸留"
+#~ msgid "distilled"
+#~ msgstr "蒸留"
 
 #: src/lib/model-descriptions.ts
 msgid "Distilled and open sourced version of Krea 1"
@@ -16252,8 +16263,8 @@ msgid "Earlier reviews could not all be read."
 msgstr "以前のレビューの一部を読み込めませんでした。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Early access to Alibaba's upcoming model capabilities"
-msgstr "Alibaba の今後のモデル機能をいち早く利用"
+#~ msgid "Early access to Alibaba's upcoming model capabilities"
+#~ msgstr "Alibaba の今後のモデル機能をいち早く利用"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Early adopters who want to experiment with Google's next-generation Flash capabilities"
@@ -16272,12 +16283,12 @@ msgid "Ecuador"
 msgstr "エクアドル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "edge"
-msgstr "エッジ"
+#~ msgid "edge"
+#~ msgstr "エッジ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Edge and on-device deployment requiring Mistral's smallest multi-modal model"
-msgstr "Mistral の最小マルチモーダルモデルを必要とするエッジ・オンデバイスでのデプロイ"
+#~ msgid "Edge and on-device deployment requiring Mistral's smallest multi-modal model"
+#~ msgstr "Mistral の最小マルチモーダルモデルを必要とするエッジ・オンデバイスでのデプロイ"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Edge deployed"
@@ -16595,20 +16606,20 @@ msgid "Efficient for batch workflows"
 msgstr "バッチワークフローに効率的"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput multimodal tasks"
-msgstr "高スループットのマルチモーダルタスクに効率的"
+#~ msgid "Efficient for high-throughput multimodal tasks"
+#~ msgstr "高スループットのマルチモーダルタスクに効率的"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput visual reasoning"
-msgstr "高スループットの視覚推論に効率的"
+#~ msgid "Efficient for high-throughput visual reasoning"
+#~ msgstr "高スループットの視覚推論に効率的"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput visual tasks"
-msgstr "高スループットの視覚タスクに効率的"
+#~ msgid "Efficient for high-throughput visual tasks"
+#~ msgstr "高スループットの視覚タスクに効率的"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for production multi-modal tasks"
-msgstr "本番環境のマルチモーダルタスクに効率的"
+#~ msgid "Efficient for production multi-modal tasks"
+#~ msgstr "本番環境のマルチモーダルタスクに効率的"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient generation without quality sacrifice"
@@ -16619,60 +16630,60 @@ msgid "Efficient inference for production deployments"
 msgstr "本番デプロイ向けの効率的な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multi-modal tasks needing Mistral's 8B model with vision capabilities"
-msgstr "ビジョン機能を備えた Mistral の 8B モデルを必要とする効率的なマルチモーダルタスク"
+#~ msgid "Efficient multi-modal tasks needing Mistral's 8B model with vision capabilities"
+#~ msgstr "ビジョン機能を備えた Mistral の 8B モデルを必要とする効率的なマルチモーダルタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multimodal chain-of-thought"
-msgstr "効率的なマルチモーダルの思考の連鎖"
+#~ msgid "Efficient multimodal chain-of-thought"
+#~ msgstr "効率的なマルチモーダルの思考の連鎖"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient multimodal processing at speed"
 msgstr "高速で効率的なマルチモーダル処理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multimodal reasoning"
-msgstr "効率的なマルチモーダル推論"
+#~ msgid "Efficient multimodal reasoning"
+#~ msgstr "効率的なマルチモーダル推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient performance for production deployments"
-msgstr "本番デプロイ向けの効率的な性能"
+#~ msgid "Efficient performance for production deployments"
+#~ msgstr "本番デプロイ向けの効率的な性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient production tasks needing GPT-4.1 quality at a faster, smaller scale"
 msgstr "GPT-4.1 の品質を、より高速かつ小規模に求める効率的な本番タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning at low cost"
-msgstr "低コストで効率的な推論"
+#~ msgid "Efficient reasoning at low cost"
+#~ msgstr "低コストで効率的な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning at small scale"
-msgstr "小規模で効率的な推論"
+#~ msgid "Efficient reasoning at small scale"
+#~ msgstr "小規模で効率的な推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient reasoning tasks requiring ByteDance's compact and fast model"
 msgstr "ByteDance のコンパクトで高速なモデルを必要とする効率的な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks requiring Mistral's compact reasoning model"
-msgstr "Mistral のコンパクトな推論モデルを必要とする効率的な推論タスク"
+#~ msgid "Efficient reasoning tasks requiring Mistral's compact reasoning model"
+#~ msgstr "Mistral のコンパクトな推論モデルを必要とする効率的な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks using Alibaba's balanced 32B model with thinking capability"
-msgstr "思考機能を備えた Alibaba のバランス型 32B モデルによる効率的な推論タスク"
+#~ msgid "Efficient reasoning tasks using Alibaba's balanced 32B model with thinking capability"
+#~ msgstr "思考機能を備えた Alibaba のバランス型 32B モデルによる効率的な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks where a distilled model delivers good quality at lower cost"
-msgstr "蒸留モデルが低コストで良好な品質を発揮する効率的な推論タスク"
+#~ msgid "Efficient reasoning tasks where a distilled model delivers good quality at lower cost"
+#~ msgstr "蒸留モデルが低コストで良好な品質を発揮する効率的な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks where OpenAI's compact reasoning model delivers strong results"
-msgstr "OpenAI のコンパクトな推論モデルが優れた結果を出す効率的な推論タスク"
+#~ msgid "Efficient reasoning tasks where OpenAI's compact reasoning model delivers strong results"
+#~ msgstr "OpenAI のコンパクトな推論モデルが優れた結果を出す効率的な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning with sparse activation"
-msgstr "スパース活性化による効率的な推論"
+#~ msgid "Efficient reasoning with sparse activation"
+#~ msgstr "スパース活性化による効率的な推論"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/components/model-picker/model-picker.tsx
@@ -17035,8 +17046,8 @@ msgid "Enhanced photorealism over Flux 1.x"
 msgstr "Flux 1.x を上回るフォトリアリズム"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Enhanced vision and reasoning"
-msgstr "強化されたビジョンと推論"
+#~ msgid "Enhanced vision and reasoning"
+#~ msgstr "強化されたビジョンと推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enhanced vision understanding over GLM 4.5v"
@@ -17390,8 +17401,8 @@ msgid "Enterprise tasks requiring Cohere's advanced command-following model"
 msgstr "Cohere の高度な指示追従型 Command モデルを必要とするエンタープライズタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Enterprise-grade quality with chain-of-thought"
-msgstr "思考の連鎖を備えたエンタープライズ級の品質"
+#~ msgid "Enterprise-grade quality with chain-of-thought"
+#~ msgstr "思考の連鎖を備えたエンタープライズ級の品質"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enterprise-grade reliability and quality"
@@ -17842,8 +17853,8 @@ msgid "Excellent general instruction following"
 msgstr "優れた一般的な指示追従"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Excellent multilingual capability including Chinese"
-msgstr "中国語を含む優れた多言語対応"
+#~ msgid "Excellent multilingual capability including Chinese"
+#~ msgstr "中国語を含む優れた多言語対応"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Excellent text rendering in images"
@@ -17854,20 +17865,20 @@ msgid "Excellent vision and PDF comprehension"
 msgstr "優れたビジョンと PDF の理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional chain-of-thought reasoning quality"
-msgstr "卓越した思考の連鎖推論の品質"
+#~ msgid "Exceptional chain-of-thought reasoning quality"
+#~ msgstr "卓越した思考の連鎖推論の品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional long-context handling up to millions of tokens"
-msgstr "数百万トークンに及ぶ卓越した長文コンテキスト処理"
+#~ msgid "Exceptional long-context handling up to millions of tokens"
+#~ msgstr "数百万トークンに及ぶ卓越した長文コンテキスト処理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on complex analytical tasks"
-msgstr "複雑な分析タスクで卓越した性能"
+#~ msgid "Exceptional performance on complex analytical tasks"
+#~ msgstr "複雑な分析タスクで卓越した性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on math and coding benchmarks"
-msgstr "数学とコーディングのベンチマークで卓越した性能"
+#~ msgid "Exceptional performance on math and coding benchmarks"
+#~ msgstr "数学とコーディングのベンチマークで卓越した性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Exceptional text rendering inside images"
@@ -18032,8 +18043,8 @@ msgid "experimental"
 msgstr "実験的"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
-msgstr "DeepSeek の最新の思考機能による実験的な推論"
+#~ msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
+#~ msgstr "DeepSeek の最新の思考機能による実験的な推論"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Expiration"
@@ -18126,8 +18137,8 @@ msgid "Explore search modes, deep research, web search, academic search, and how
 msgstr "検索モード、ディープリサーチ、Web 検索、学術検索、それぞれで最良の結果を得る方法を紹介します。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exploring next-gen capabilities before stable release"
-msgstr "安定版リリース前に次世代の機能を試す"
+#~ msgid "Exploring next-gen capabilities before stable release"
+#~ msgstr "安定版リリース前に次世代の機能を試す"
 
 #. placeholder {0}: skill.name
 #: src/features/skills/components/skill-item.tsx
@@ -18213,12 +18224,12 @@ msgid "Extend selection"
 msgstr "選択範囲を拡張"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended chain-of-thought reasoning with long context"
-msgstr "長いコンテキストでの拡張思考の連鎖推論"
+#~ msgid "Extended chain-of-thought reasoning with long context"
+#~ msgstr "長いコンテキストでの拡張思考の連鎖推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended context window for long-document processing"
-msgstr "長文ドキュメント処理向けの拡張コンテキストウィンドウ"
+#~ msgid "Extended context window for long-document processing"
+#~ msgstr "長文ドキュメント処理向けの拡張コンテキストウィンドウ"
 
 #: src/features/marketing/data/models-data.ts
 msgid "extended duration"
@@ -18233,8 +18244,8 @@ msgid "Extended Thinking"
 msgstr "拡張思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended thinking mode on the largest Qwen model"
-msgstr "最大の Qwen モデルでの拡張思考モード"
+#~ msgid "Extended thinking mode on the largest Qwen model"
+#~ msgstr "最大の Qwen モデルでの拡張思考モード"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Extra instructions"
@@ -19159,8 +19170,8 @@ msgid "failover"
 msgstr "フェイルオーバー"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Failure recovery for robust code generation"
-msgstr "堅牢なコード生成のための障害回復"
+#~ msgid "Failure recovery for robust code generation"
+#~ msgstr "堅牢なコード生成のための障害回復"
 
 #: src/features/evals/components/eval-summary-stats.tsx
 #: src/features/evals/components/run-comparison.tsx
@@ -19204,8 +19215,8 @@ msgid "Fast and efficient model from Z.AI"
 msgstr "Z.AI の高速で効率的なモデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Fast and efficient multimodal model from Google"
-msgstr "Google の高速で効率的なマルチモーダルモデル"
+#~ msgid "Fast and efficient multimodal model from Google"
+#~ msgstr "Google の高速で効率的なマルチモーダルモデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "fast frontier"
@@ -19232,24 +19243,24 @@ msgid "Fast inference at minimal cost"
 msgstr "最小限のコストでの高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference for code generation"
-msgstr "コード生成向けの高速推論"
+#~ msgid "Fast inference for code generation"
+#~ msgstr "コード生成向けの高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference for production use"
-msgstr "本番利用向けの高速推論"
+#~ msgid "Fast inference for production use"
+#~ msgstr "本番利用向けの高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference from Qwen3.5 family"
-msgstr "Qwen3.5 ファミリーの高速推論"
+#~ msgid "Fast inference from Qwen3.5 family"
+#~ msgstr "Qwen3.5 ファミリーの高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference with chain-of-thought capability"
-msgstr "思考の連鎖機能を備えた高速推論"
+#~ msgid "Fast inference with chain-of-thought capability"
+#~ msgstr "思考の連鎖機能を備えた高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference with deep thinking capabilities"
-msgstr "深い思考機能を備えた高速推論"
+#~ msgid "Fast inference with deep thinking capabilities"
+#~ msgstr "深い思考機能を備えた高速推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast inference with vision and PDF support"
@@ -19264,24 +19275,24 @@ msgid "Fast model. Best for LoRAs"
 msgstr "高速モデル。LoRA に最適"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast multimodal inference with vision support"
-msgstr "ビジョン対応の高速マルチモーダル推論"
+#~ msgid "Fast multimodal inference with vision support"
+#~ msgstr "ビジョン対応の高速マルチモーダル推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast reasoning at low cost"
 msgstr "低コストでの高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning optimized for code generation"
-msgstr "コード生成に最適化された高速推論"
+#~ msgid "Fast reasoning optimized for code generation"
+#~ msgstr "コード生成に最適化された高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning tasks requiring Google's efficient Flash model with transparent thinking"
-msgstr "透明な思考を備えた Google の効率的な Flash モデルを必要とする高速推論タスク"
+#~ msgid "Fast reasoning tasks requiring Google's efficient Flash model with transparent thinking"
+#~ msgstr "透明な思考を備えた Google の効率的な Flash モデルを必要とする高速推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning tasks requiring xAI's latest model with transparent chain-of-thought"
-msgstr "透明な思考の連鎖を備えた xAI の最新モデルを必要とする高速推論タスク"
+#~ msgid "Fast reasoning tasks requiring xAI's latest model with transparent chain-of-thought"
+#~ msgstr "透明な思考の連鎖を備えた xAI の最新モデルを必要とする高速推論タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast response for simple tasks"
@@ -19304,16 +19315,16 @@ msgid "Fast vision reasoning from Z.AI's latest flash model generation"
 msgstr "Z.AI の最新 Flash モデル世代による高速なビジョン推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision reasoning requiring ByteDance's efficient flash model"
-msgstr "ByteDance の効率的な Flash モデルを必要とする高速なビジョン推論"
+#~ msgid "Fast vision reasoning requiring ByteDance's efficient flash model"
+#~ msgstr "ByteDance の効率的な Flash モデルを必要とする高速なビジョン推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision reasoning requiring Z.AI's efficient flash-speed model"
-msgstr "Z.AI の効率的で Flash 並みに高速なモデルを必要とする高速なビジョン推論"
+#~ msgid "Fast vision reasoning requiring Z.AI's efficient flash-speed model"
+#~ msgstr "Z.AI の効率的で Flash 並みに高速なモデルを必要とする高速なビジョン推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
-msgstr "Alibaba の効率的な Qwen3.5 Flash モデルを必要とする高速なビジョンタスク"
+#~ msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
+#~ msgstr "Alibaba の効率的な Qwen3.5 Flash モデルを必要とする高速なビジョンタスク"
 
 #: src/lib/model-descriptions.ts
 msgid "Fast, affordable Claude model of the 4.5 generation"
@@ -19324,16 +19335,16 @@ msgid "Fast, affordable video generation from an open-source model"
 msgstr "オープンソースモデルによる高速で手頃な動画生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, capable tasks using Moonshot AI's optimized base model"
-msgstr "Moonshot AI の最適化されたベースモデルによる高速で高性能なタスク"
+#~ msgid "Fast, capable tasks using Moonshot AI's optimized base model"
+#~ msgstr "Moonshot AI の最適化されたベースモデルによる高速で高性能なタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast, efficient agentic tasks requiring xAI's latest tool-calling and real-time capabilities"
 msgstr "xAI の最新のツール呼び出しとリアルタイム機能を必要とする、高速で効率的なエージェント型タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, efficient tasks requiring StepFun's optimized flash model"
-msgstr "StepFun の最適化された Flash モデルを必要とする高速で効率的なタスク"
+#~ msgid "Fast, efficient tasks requiring StepFun's optimized flash model"
+#~ msgstr "StepFun の最適化された Flash モデルを必要とする高速で効率的なタスク"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Fast, general purpose"
@@ -19380,8 +19391,8 @@ msgid "Fast, lower-quality model from Alibaba"
 msgstr "Alibaba の高速・低品質モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, multimodal tasks requiring Google's efficient Flash model with vision capabilities"
-msgstr "ビジョン機能を備えた Google の効率的な Flash モデルを必要とする高速なマルチモーダルタスク"
+#~ msgid "Fast, multimodal tasks requiring Google's efficient Flash model with vision capabilities"
+#~ msgstr "ビジョン機能を備えた Google の効率的な Flash モデルを必要とする高速なマルチモーダルタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Faster and lighter than the full GLM 4.5"
@@ -19396,8 +19407,8 @@ msgid "Faster and more affordable version of Veo 3.1 with audio"
 msgstr "音声付きの Veo 3.1 の高速で手頃なバージョン"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Faster inference than the full R1 model"
-msgstr "フル版の R1 モデルより高速な推論"
+#~ msgid "Faster inference than the full R1 model"
+#~ msgstr "フル版の R1 モデルより高速な推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Faster version of the top-ranked Veo 3.1"
@@ -19420,8 +19431,8 @@ msgid "Faster, more affordable Veo 3 variant with optional audio"
 msgstr "オプションの音声付き、Veo 3 の高速で手頃なバリアント"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fastest and most affordable Gemini variant"
-msgstr "最も高速で手頃な Gemini のバリアント"
+#~ msgid "Fastest and most affordable Gemini variant"
+#~ msgstr "最も高速で手頃な Gemini のバリアント"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fastest image generation available"
@@ -20063,8 +20074,8 @@ msgid "Flagship-tier capabilities across all dimensions"
 msgstr "あらゆる面でフラッグシップ級の性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Flexible reasoning toggle for task-specific optimization"
-msgstr "タスクに合わせて最適化できる柔軟な推論切り替え"
+#~ msgid "Flexible reasoning toggle for task-specific optimization"
+#~ msgstr "タスクに合わせて最適化できる柔軟な推論切り替え"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Flexible Standard and Pro output modes"
@@ -20522,8 +20533,8 @@ msgid "Frontier"
 msgstr "フロンティア"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier AI tasks requiring xAI's most powerful reasoning and vision capabilities"
-msgstr "xAI の最も強力な推論とビジョン機能を必要とするフロンティア AI タスク"
+#~ msgid "Frontier AI tasks requiring xAI's most powerful reasoning and vision capabilities"
+#~ msgstr "xAI の最も強力な推論とビジョン機能を必要とするフロンティア AI タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "frontier intelligence"
@@ -20553,13 +20564,18 @@ msgstr "複雑な参照画像に対応したフロンティアモデル"
 msgid "Frontier model from Kling with native audio"
 msgstr "ネイティブ音声付きの Kling のフロンティアモデル"
 
+#: src/features/marketing/data/models-data.ts
+#: src/lib/model-descriptions.ts
+msgid "Frontier model of the Grok 4 generation with advanced reasoning"
+msgstr "高度な推論を備えた Grok 4 世代のフロンティアモデル"
+
 #: src/lib/model-descriptions.ts
 msgid "Frontier model with 1080p resolution"
 msgstr "1080p 解像度のフロンティアモデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Frontier model with exceptional long context from Google"
-msgstr "卓越したロングコンテキストを備えた Google のフロンティアモデル"
+#~ msgid "Frontier model with exceptional long context from Google"
+#~ msgstr "卓越したロングコンテキストを備えた Google のフロンティアモデル"
 
 #: src/lib/model-descriptions.ts
 msgid "Frontier model with extended thinking from Anthropic"
@@ -20578,52 +20594,56 @@ msgid "Frontier quality with strong motion and temporal consistency"
 msgstr "力強い動きと時間的一貫性を備えたフロンティア品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning from Moonshot AI"
-msgstr "Moonshot AI によるフロンティア推論"
+#~ msgid "Frontier reasoning from Moonshot AI"
+#~ msgstr "Moonshot AI によるフロンティア推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
-msgstr "Arcee の大規模なオープンウェイト MoE モデルを必要とするフロンティア推論"
+#~ msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
+#~ msgstr "Arcee の大規模なオープンウェイト MoE モデルを必要とするフロンティア推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning with long-context support"
-msgstr "長いコンテキストに対応したフロンティア推論"
+#~ msgid "Frontier reasoning with long-context support"
+#~ msgstr "長いコンテキストに対応したフロンティア推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier tasks requiring Alibaba's largest and most capable Qwen3.5 model"
 msgstr "Alibaba で最大かつ最も高性能な Qwen3.5 モデルを必要とするフロンティアタスク"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Frontier tasks that need the reasoning and vision of the Grok 4 generation"
+msgstr "Grok 4 世代の推論と画像認識を必要とする最先端のタスク"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Frontier video quality with native audio"
 msgstr "ネイティブ音声付きのフロンティア品質の動画"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level code generation and analysis"
-msgstr "フロンティアレベルのコード生成と分析"
+#~ msgid "Frontier-level code generation and analysis"
+#~ msgstr "フロンティアレベルのコード生成と分析"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level intelligence from Google DeepMind"
-msgstr "Google DeepMind によるフロンティアレベルの知性"
+#~ msgid "Frontier-level intelligence from Google DeepMind"
+#~ msgstr "Google DeepMind によるフロンティアレベルの知性"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level intelligence from Kimi K2.5"
 msgstr "Kimi K2.5 によるフロンティアレベルの知性"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level performance across reasoning and coding"
-msgstr "推論とコーディングにわたるフロンティアレベルの性能"
+#~ msgid "Frontier-level performance across reasoning and coding"
+#~ msgstr "推論とコーディングにわたるフロンティアレベルの性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level performance from Seed family"
-msgstr "Seed ファミリーによるフロンティアレベルの性能"
+#~ msgid "Frontier-level performance from Seed family"
+#~ msgstr "Seed ファミリーによるフロンティアレベルの性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level quality"
 msgstr "フロンティアレベルの品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level reasoning from Moonshot AI"
-msgstr "Moonshot AI によるフロンティアレベルの推論"
+#~ msgid "Frontier-level reasoning from Moonshot AI"
+#~ msgstr "Moonshot AI によるフロンティアレベルの推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-quality video creation requiring end-frame control, reference inputs, and the latest ByteDance generation"
@@ -20654,24 +20674,24 @@ msgid "Full access"
 msgstr "フルアクセス"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full chain-of-thought reasoning visibility"
-msgstr "思考の連鎖推論を完全に可視化"
+#~ msgid "Full chain-of-thought reasoning visibility"
+#~ msgstr "思考の連鎖推論を完全に可視化"
 
 #: src/features/chat/pins/pin-item.tsx
 msgid "Full message pinned"
 msgstr "メッセージ全体をピン留めしました"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full thinking transparency on Alibaba's flagship VL model"
-msgstr "Alibaba のフラッグシップ VL モデルで思考を完全に可視化"
+#~ msgid "Full thinking transparency on Alibaba's flagship VL model"
+#~ msgstr "Alibaba のフラッグシップ VL モデルで思考を完全に可視化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full thinking transparency on Gemini 2.5 Pro"
-msgstr "Gemini 2.5 Pro で思考を完全に可視化"
+#~ msgid "Full thinking transparency on Gemini 2.5 Pro"
+#~ msgstr "Gemini 2.5 Pro で思考を完全に可視化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full vision and PDF support with chain-of-thought"
-msgstr "思考の連鎖を伴う完全なビジョンと PDF 対応"
+#~ msgid "Full vision and PDF support with chain-of-thought"
+#~ msgstr "思考の連鎖を伴う完全なビジョンと PDF 対応"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Full-width hero"
@@ -20760,8 +20780,8 @@ msgid "General-purpose tasks needing a capable, balanced model from the Qwen3 fa
 msgstr "Qwen3 ファミリーの高性能でバランスの取れたモデルを必要とする汎用タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "General-purpose tasks requiring Z.AI's powerful GLM 4.5 language model"
-msgstr "Z.AI の強力な GLM 4.5 言語モデルを必要とする汎用タスク"
+#~ msgid "General-purpose tasks requiring Z.AI's powerful GLM 4.5 language model"
+#~ msgstr "Z.AI の強力な GLM 4.5 言語モデルを必要とする汎用タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "General-purpose video generation using Alibaba's latest-generation Wan model"
@@ -21311,12 +21331,12 @@ msgid "Good balance of quality and accessibility"
 msgstr "品質と手頃さのバランスが良い"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good balance of reasoning and speed"
-msgstr "推論と速度のバランスが良い"
+#~ msgid "Good balance of reasoning and speed"
+#~ msgstr "推論と速度のバランスが良い"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good balance of visual quality and speed"
-msgstr "映像品質と速度のバランスが良い"
+#~ msgid "Good balance of visual quality and speed"
+#~ msgstr "映像品質と速度のバランスが良い"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good coding quality at reduced cost"
@@ -21344,16 +21364,16 @@ msgid "Good prompt adherence across subjects"
 msgstr "さまざまな題材で良好なプロンプト追従性"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at 4B parameter scale"
-msgstr "4B パラメータ規模で良好な品質"
+#~ msgid "Good quality at 4B parameter scale"
+#~ msgstr "4B パラメータ規模で良好な品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at flash speed"
-msgstr "Flash の速度で良好な品質"
+#~ msgid "Good quality at flash speed"
+#~ msgstr "Flash の速度で良好な品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at smaller scale"
-msgstr "小規模で良好な品質"
+#~ msgid "Good quality at smaller scale"
+#~ msgstr "小規模で良好な品質"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good quality at speed"
@@ -21368,28 +21388,28 @@ msgid "Good quality for storytelling"
 msgstr "ストーリーテリングに十分な品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality-to-cost ratio for production use"
-msgstr "本番利用で品質とコストのバランスが良い"
+#~ msgid "Good quality-to-cost ratio for production use"
+#~ msgstr "本番利用で品質とコストのバランスが良い"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality-to-cost ratio for reasoning tasks"
-msgstr "推論タスクで品質とコストのバランスが良い"
+#~ msgid "Good quality-to-cost ratio for reasoning tasks"
+#~ msgstr "推論タスクで品質とコストのバランスが良い"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good reasoning at minimal cost"
 msgstr "最小限のコストで良好な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning at reduced cost"
-msgstr "低コストで良好な推論"
+#~ msgid "Good reasoning at reduced cost"
+#~ msgstr "低コストで良好な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning quality at moderate scale"
-msgstr "中規模で良好な推論品質"
+#~ msgid "Good reasoning quality at moderate scale"
+#~ msgstr "中規模で良好な推論品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning quality at significantly reduced compute cost"
-msgstr "計算コストを大幅に抑えながら良好な推論品質"
+#~ msgid "Good reasoning quality at significantly reduced compute cost"
+#~ msgstr "計算コストを大幅に抑えながら良好な推論品質"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good reasoning with efficient 32B scale"
@@ -21444,12 +21464,12 @@ msgid "Google, GitHub or Microsoft"
 msgstr "Google、GitHub、または Microsoft"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's advanced LLM with thinking"
-msgstr "Google の思考機能付き高度な LLM"
+#~ msgid "Google's advanced LLM with thinking"
+#~ msgstr "Google の思考機能付き高度な LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's advanced small LLM with thinking"
-msgstr "Google の思考機能付き高度な小型 LLM"
+#~ msgid "Google's advanced small LLM with thinking"
+#~ msgstr "Google の思考機能付き高度な小型 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's current generation image model"
@@ -21484,8 +21504,8 @@ msgid "Google's highest-quality image model"
 msgstr "Google で最高品質の画像モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's latest small SOTA LLM with thinking"
-msgstr "Google の思考機能付き最新の小型 SOTA LLM"
+#~ msgid "Google's latest small SOTA LLM with thinking"
+#~ msgstr "Google の思考機能付き最新の小型 SOTA LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's most advanced AI video model with native audio and reference images"
@@ -21512,12 +21532,12 @@ msgid "Google's newest flagship with advanced reasoning"
 msgstr "高度な推論を備えた Google の最新フラッグシップ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Google's next-gen Flash with reasoning transparency"
-msgstr "推論を可視化した Google の次世代 Flash"
+#~ msgid "Google's next-gen Flash with reasoning transparency"
+#~ msgstr "推論を可視化した Google の次世代 Flash"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Google's optimized performance-cost balance"
-msgstr "Google の最適化された性能とコストのバランス"
+#~ msgid "Google's optimized performance-cost balance"
+#~ msgstr "Google の最適化された性能とコストのバランス"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's previous generation image model"
@@ -21802,6 +21822,10 @@ msgstr "日付"
 msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
 msgstr "ハーバーベーカリーの食パンが $4.80 から $5.20 になりました。ほかの 2 軒は変わっていません。"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Hard reasoning, coding and analysis on xAI's flagship model"
+msgstr "xAI のフラッグシップモデルで行う高度な推論、コーディング、分析"
+
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Has a computer"
 msgstr "コンピュータあり"
@@ -22050,8 +22074,8 @@ msgid "high volume"
 msgstr "大量処理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-capability tasks requiring Alibaba's latest flagship with vision and reasoning"
-msgstr "ビジョンと推論を備えた Alibaba の最新フラッグシップを必要とする高度なタスク"
+#~ msgid "High-capability tasks requiring Alibaba's latest flagship with vision and reasoning"
+#~ msgstr "ビジョンと推論を備えた Alibaba の最新フラッグシップを必要とする高度なタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-fidelity visuals from Google"
@@ -22098,12 +22122,12 @@ msgid "High-speed tasks needing Z.AI's lightweight, efficient GLM model at lower
 msgstr "Z.AI の軽量で効率的な GLM モデルを低コストで必要とする高速タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput multimodal tasks requiring fast xAI inference at low cost"
-msgstr "低コストで高速な xAI の推論を必要とする高スループットのマルチモーダルタスク"
+#~ msgid "High-throughput multimodal tasks requiring fast xAI inference at low cost"
+#~ msgstr "低コストで高速な xAI の推論を必要とする高スループットのマルチモーダルタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput production tasks needing MiniMax's fastest reasoning model"
-msgstr "MiniMax の最速推論モデルを必要とする高スループットの本番タスク"
+#~ msgid "High-throughput production tasks needing MiniMax's fastest reasoning model"
+#~ msgstr "MiniMax の最速推論モデルを必要とする高スループットの本番タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-throughput tasks on a fast, low-cost Claude 4.5 model"
@@ -23005,8 +23029,8 @@ msgid "Improved detail over Imagen 3"
 msgstr "Imagen 3 よりディテールが向上"
 
 #: src/lib/model-descriptions.ts
-msgid "Improved fast multimodal model from Google"
-msgstr "Google の改良された高速マルチモーダルモデル"
+#~ msgid "Improved fast multimodal model from Google"
+#~ msgstr "Google の改良された高速マルチモーダルモデル"
 
 #: src/lib/model-descriptions.ts
 msgid "Improved general-purpose model from DeepSeek"
@@ -23037,8 +23061,8 @@ msgid "Improved quality over Wan 2.2"
 msgstr "Wan 2.2 より品質が向上"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Improved reasoning over Gemini 2.0 Flash"
-msgstr "Gemini 2.0 Flash より推論が向上"
+#~ msgid "Improved reasoning over Gemini 2.0 Flash"
+#~ msgstr "Gemini 2.0 Flash より推論が向上"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Improved upon DeepSeek V3 with enhanced instruction following"
@@ -23213,8 +23237,8 @@ msgid "Inbox sections"
 msgstr "受信トレイのセクション"
 
 #: src/lib/model-descriptions.ts
-msgid "Inception's diffusion-based language model"
-msgstr "Inception の拡散ベースの言語モデル"
+#~ msgid "Inception's diffusion-based language model"
+#~ msgstr "Inception の拡散ベースの言語モデル"
 
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Include the page you are on"
@@ -24585,12 +24609,12 @@ msgstr "Krea ならではの美しい画質"
 #~ msgstr "ユーザーとティアごとの KV ベースのレート制限。バーストと持続の上限を設定できます。"
 
 #: src/lib/model-descriptions.ts
-msgid "Kwaipilot's advanced coding LLM"
-msgstr "Kwaipilot の高度なコーディング LLM"
+#~ msgid "Kwaipilot's advanced coding LLM"
+#~ msgstr "Kwaipilot の高度なコーディング LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Kwaipilot's advanced coding-focused model"
-msgstr "Kwaipilot の高度なコーディング特化モデル"
+#~ msgid "Kwaipilot's advanced coding-focused model"
+#~ msgstr "Kwaipilot の高度なコーディング特化モデル"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kyrgyz"
@@ -24940,8 +24964,8 @@ msgid "Latest medium-quality from Alibaba"
 msgstr "Alibaba の最新ミディアム品質モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities"
-msgstr "GPT-5.2 の透明な思考機能を備えた OpenAI の最新推論モデル"
+#~ msgid "Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities"
+#~ msgstr "GPT-5.2 の透明な思考機能を備えた OpenAI の最新推論モデル"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Latest result"
@@ -25296,8 +25320,8 @@ msgid "Lighten"
 msgstr "明るくする"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightning-fast inference at production scale"
-msgstr "本番規模での超高速推論"
+#~ msgid "Lightning-fast inference at production scale"
+#~ msgstr "本番規模での超高速推論"
 
 #: src/lib/model-descriptions.ts
 msgid "Lightricks LTX — fast open-source video model, low latency"
@@ -25308,16 +25332,16 @@ msgid "lightweight"
 msgstr "軽量"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightweight coding tasks needing Mistral's compact development model"
-msgstr "Mistral のコンパクトな開発モデルを使う軽量なコーディングタスク"
+#~ msgid "Lightweight coding tasks needing Mistral's compact development model"
+#~ msgstr "Mistral のコンパクトな開発モデルを使う軽量なコーディングタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Lightweight reasoning tasks where xAI's smallest model provides the best cost-efficiency"
 msgstr "xAI の最小モデルが最高のコスト効率を発揮する軽量な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightweight reasoning tasks with Alibaba's small model and thinking capability"
-msgstr "思考機能を備えた Alibaba の小型モデルによる軽量な推論タスク"
+#~ msgid "Lightweight reasoning tasks with Alibaba's small model and thinking capability"
+#~ msgstr "思考機能を備えた Alibaba の小型モデルによる軽量な推論タスク"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Like General, but also specifies output format, validation rules, and examples."
@@ -26303,8 +26327,12 @@ msgid "Long code blocks shown in full"
 msgstr "長いコードブロックをすべて表示しました"
 
 #: src/features/marketing/data/models-data.ts
-msgid "long context"
-msgstr "ロングコンテキスト"
+#~ msgid "long context"
+#~ msgstr "ロングコンテキスト"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Long documents, code and images that need a large context at a moderate price"
+msgstr "大きなコンテキストを手頃な価格で必要とする長いドキュメント、コード、画像"
 
 #: src/features/marketing/data/models-data.ts
 msgid "long duration"
@@ -26331,20 +26359,20 @@ msgid "Long video clips (up to 12 seconds) generated quickly at an affordable pr
 msgstr "長めの動画クリップ (最大 12 秒) を手頃な価格ですばやく生成"
 
 #: src/lib/model-descriptions.ts
-msgid "Long-context model from Moonshot AI"
-msgstr "Moonshot AI のロングコンテキストモデル"
+#~ msgid "Long-context model from Moonshot AI"
+#~ msgstr "Moonshot AI のロングコンテキストモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-context reasoning tasks requiring MiniMax's 80K context model"
-msgstr "MiniMax の 80K コンテキストモデルを必要とするロングコンテキスト推論タスク"
+#~ msgid "Long-context reasoning tasks requiring MiniMax's 80K context model"
+#~ msgstr "MiniMax の 80K コンテキストモデルを必要とするロングコンテキスト推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-context understanding for document analysis"
-msgstr "ドキュメント分析向けのロングコンテキスト理解"
+#~ msgid "Long-context understanding for document analysis"
+#~ msgstr "ドキュメント分析向けのロングコンテキスト理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-document analysis and research tasks where Kimi K2's extended context shines"
-msgstr "Kimi K2 の拡張コンテキストが活きる長文ドキュメントの分析やリサーチ"
+#~ msgid "Long-document analysis and research tasks where Kimi K2's extended context shines"
+#~ msgstr "Kimi K2 の拡張コンテキストが活きる長文ドキュメントの分析やリサーチ"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Long-form video production requiring native audio, extended durations, and maximum quality from Kling"
@@ -26606,8 +26634,8 @@ msgid "Maintainers may push to this branch now."
 msgstr "メンテナーがこのブランチにプッシュできるようになりました。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Major improvements in reasoning and instruction following"
-msgstr "推論と指示追従が大幅に向上"
+#~ msgid "Major improvements in reasoning and instruction following"
+#~ msgstr "推論と指示追従が大幅に向上"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "Make {name} the default repository"
@@ -26915,12 +26943,12 @@ msgid "Mask URL (optional)"
 msgstr "マスク URL (任意)"
 
 #: src/features/marketing/data/models-data.ts
-msgid "massive"
-msgstr "大規模"
+#~ msgid "massive"
+#~ msgstr "大規模"
 
 #: src/lib/model-descriptions.ts
-msgid "Massive 235B MoE model from Alibaba"
-msgstr "Alibaba の大規模 235B MoE モデル"
+#~ msgid "Massive 235B MoE model from Alibaba"
+#~ msgstr "Alibaba の大規模 235B MoE モデル"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -27778,8 +27806,8 @@ msgid "Minimal cost for simple classification and extraction"
 msgstr "シンプルな分類や抽出を最小コストで"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Minimal cost for simple tasks"
-msgstr "シンプルなタスクを最小コストで"
+#~ msgid "Minimal cost for simple tasks"
+#~ msgstr "シンプルなタスクを最小コストで"
 
 #: src/lib/model-descriptions.ts
 msgid "MiniMax Hailuo 02 frontier tier — dynamic motion, high fidelity"
@@ -27814,24 +27842,24 @@ msgid "MiniMax Video-01 Live — high-quality model optimized for animating peop
 msgstr "MiniMax Video-01 Live — 人物のアニメーションに最適化された高品質モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's advanced production model"
-msgstr "MiniMax の高度な本番向けモデル"
+#~ msgid "MiniMax's advanced production model"
+#~ msgstr "MiniMax の高度な本番向けモデル"
 
 #: src/lib/model-descriptions.ts
-msgid "MiniMax's advanced reasoning LLM"
-msgstr "MiniMax の高度な推論 LLM"
+#~ msgid "MiniMax's advanced reasoning LLM"
+#~ msgstr "MiniMax の高度な推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's advanced reasoning model"
-msgstr "MiniMax の高度な推論モデル"
+#~ msgid "MiniMax's advanced reasoning model"
+#~ msgstr "MiniMax の高度な推論モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "MiniMax's fast advanced reasoning LLM"
-msgstr "MiniMax の高速で高度な推論 LLM"
+#~ msgid "MiniMax's fast advanced reasoning LLM"
+#~ msgstr "MiniMax の高速で高度な推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's fastest model with reasoning capability"
-msgstr "推論機能を備えた MiniMax の最速モデル"
+#~ msgid "MiniMax's fastest model with reasoning capability"
+#~ msgstr "推論機能を備えた MiniMax の最速モデル"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
@@ -27839,8 +27867,8 @@ msgid "MiniMax's most capable reasoning LLM"
 msgstr "MiniMax の最も高性能な推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's most refined production model"
-msgstr "MiniMax の最も洗練された本番向けモデル"
+#~ msgid "MiniMax's most refined production model"
+#~ msgstr "MiniMax の最も洗練された本番向けモデル"
 
 #: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
@@ -27864,21 +27892,21 @@ msgid "Mistral models on your La Plateforme API key."
 msgstr "La Plateforme の API キーで使う Mistral モデル。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's 24B reasoning model"
-msgstr "Mistral の 24B 推論モデル"
+#~ msgid "Mistral's 24B reasoning model"
+#~ msgstr "Mistral の 24B 推論モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's balanced medium model"
-msgstr "Mistral のバランスの取れたミディアムモデル"
+#~ msgid "Mistral's balanced medium model"
+#~ msgstr "Mistral のバランスの取れたミディアムモデル"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "Mistral's coding-focused LLM"
-msgstr "Mistral のコーディング特化 LLM"
+#~ msgid "Mistral's coding-focused LLM"
+#~ msgstr "Mistral のコーディング特化 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's first dedicated reasoning model"
-msgstr "Mistral 初の推論特化モデル"
+#~ msgid "Mistral's first dedicated reasoning model"
+#~ msgstr "Mistral 初の推論特化モデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Mistral's largest Ministral model at 14B"
@@ -27889,24 +27917,24 @@ msgid "Mistral's latest and greatest large multi-modal LLM"
 msgstr "Mistral の最新・最高の大型マルチモーダル LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's medium multi-modal LLM"
-msgstr "Mistral の中型マルチモーダル LLM"
+#~ msgid "Mistral's medium multi-modal LLM"
+#~ msgstr "Mistral の中型マルチモーダル LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's medium reasoning LLM"
-msgstr "Mistral の中型推論 LLM"
+#~ msgid "Mistral's medium reasoning LLM"
+#~ msgstr "Mistral の中型推論 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Mistral's mini-model 14B multi-modal LLM"
 msgstr "Mistral のミニモデル 14B マルチモーダル LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's mini-model 3B multi-modal LLM"
-msgstr "Mistral のミニモデル 3B マルチモーダル LLM"
+#~ msgid "Mistral's mini-model 3B multi-modal LLM"
+#~ msgstr "Mistral のミニモデル 3B マルチモーダル LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's mini-model 8B multi-modal LLM"
-msgstr "Mistral のミニモデル 8B マルチモーダル LLM"
+#~ msgid "Mistral's mini-model 8B multi-modal LLM"
+#~ msgstr "Mistral のミニモデル 8B マルチモーダル LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Mistral's most capable model with 675B total parameters"
@@ -27917,16 +27945,16 @@ msgid "Mistral's multimodal small model on Workers AI"
 msgstr "Workers AI 上で動く Mistral のマルチモーダル小型モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's small coding-focused LLM"
-msgstr "Mistral の小型コーディング特化 LLM"
+#~ msgid "Mistral's small coding-focused LLM"
+#~ msgstr "Mistral の小型コーディング特化 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's small reasoning LLM"
-msgstr "Mistral の小型推論 LLM"
+#~ msgid "Mistral's small reasoning LLM"
+#~ msgstr "Mistral の小型推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's smallest 3B multi-modal model"
-msgstr "Mistral の最小 3B マルチモーダルモデル"
+#~ msgid "Mistral's smallest 3B multi-modal model"
+#~ msgstr "Mistral の最小 3B マルチモーダルモデル"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "mix"
@@ -28198,20 +28226,20 @@ msgid "Monthly cost (microdollars)"
 msgstr "月間コスト (マイクロドル)"
 
 #: src/lib/model-descriptions.ts
-msgid "Moonshot AI's advanced base LLM"
-msgstr "Moonshot AI の高度なベース LLM"
+#~ msgid "Moonshot AI's advanced base LLM"
+#~ msgstr "Moonshot AI の高度なベース LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Moonshot AI's efficient base model"
-msgstr "Moonshot AI の効率的なベースモデル"
+#~ msgid "Moonshot AI's efficient base model"
+#~ msgstr "Moonshot AI の効率的なベースモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Moonshot AI's flagship conversation model"
-msgstr "Moonshot AI のフラッグシップ会話モデル"
+#~ msgid "Moonshot AI's flagship conversation model"
+#~ msgstr "Moonshot AI のフラッグシップ会話モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "MoonShot AI's latest multi-modal LLM with thinking"
-msgstr "MoonShot AI の思考機能付き最新マルチモーダル LLM"
+#~ msgid "MoonShot AI's latest multi-modal LLM with thinking"
+#~ msgstr "MoonShot AI の思考機能付き最新マルチモーダル LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Moonshot AI's latest vision-enabled flagship"
@@ -28524,24 +28552,24 @@ msgid "Multi-select"
 msgstr "複数選択"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multi-step reasoning for complex analysis"
-msgstr "複雑な分析のための多段階推論"
+#~ msgid "Multi-step reasoning for complex analysis"
+#~ msgstr "複雑な分析のための多段階推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Multi-turn conversational image editing"
 msgstr "マルチターンの対話型画像編集"
 
 #: src/features/marketing/data/models-data.ts
-msgid "multilingual"
-msgstr "多言語"
+#~ msgid "multilingual"
+#~ msgstr "多言語"
 
 #: src/features/marketing/data/models-data.ts
 msgid "multimodal"
 msgstr "マルチモーダル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal analysis for images and documents"
-msgstr "画像とドキュメントのマルチモーダル分析"
+#~ msgid "Multimodal analysis for images and documents"
+#~ msgstr "画像とドキュメントのマルチモーダル分析"
 
 #: src/lib/model-descriptions.ts
 msgid "Multimodal open-source model from Meta"
@@ -28552,12 +28580,12 @@ msgid "Multimodal open-source tasks where Meta's Llama 4 vision capabilities are
 msgstr "Meta の Llama 4 のビジョン機能が必要なマルチモーダルなオープンソースタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal tasks requiring Z.AI's vision-capable GLM model for image and text understanding"
-msgstr "画像とテキストの理解に Z.AI のビジョン対応 GLM モデルを必要とするマルチモーダルタスク"
+#~ msgid "Multimodal tasks requiring Z.AI's vision-capable GLM model for image and text understanding"
+#~ msgstr "画像とテキストの理解に Z.AI のビジョン対応 GLM モデルを必要とするマルチモーダルタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal tasks where MiniMax's M2 delivers reliable vision and text understanding"
-msgstr "MiniMax の M2 が信頼性の高いビジョンとテキスト理解を発揮するマルチモーダルタスク"
+#~ msgid "Multimodal tasks where MiniMax's M2 delivers reliable vision and text understanding"
+#~ msgstr "MiniMax の M2 が信頼性の高いビジョンとテキスト理解を発揮するマルチモーダルタスク"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "multiple images"
@@ -29509,16 +29537,16 @@ msgid "Next-gen fast model preview from Google"
 msgstr "Google の次世代高速モデルのプレビュー"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Next-gen fast reasoning from Google's latest Flash architecture with thinking mode"
-msgstr "Google の最新 Flash アーキテクチャによる思考モード付きの次世代高速推論"
+#~ msgid "Next-gen fast reasoning from Google's latest Flash architecture with thinking mode"
+#~ msgstr "Google の最新 Flash アーキテクチャによる思考モード付きの次世代高速推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Next-gen Flux architecture at budget cost"
 msgstr "低コストで使える次世代 Flux アーキテクチャ"
 
 #: src/lib/model-descriptions.ts
-msgid "Next-gen frontier model preview from Google"
-msgstr "Google の次世代フロンティアモデルのプレビュー"
+#~ msgid "Next-gen frontier model preview from Google"
+#~ msgstr "Google の次世代フロンティアモデルのプレビュー"
 
 #: src/lib/model-descriptions.ts
 msgid "Next-gen model with improved dynamics and enhanced style adaptation"
@@ -31189,12 +31217,12 @@ msgid "Nova (Female)"
 msgstr "Nova (女性)"
 
 #: src/features/marketing/data/models-data.ts
-msgid "novel architecture"
-msgstr "新しいアーキテクチャ"
+#~ msgid "novel architecture"
+#~ msgstr "新しいアーキテクチャ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Novel diffusion-based language model architecture"
-msgstr "拡散ベースの新しい言語モデルアーキテクチャ"
+#~ msgid "Novel diffusion-based language model architecture"
+#~ msgstr "拡散ベースの新しい言語モデルアーキテクチャ"
 
 #: src/features/chat/thread-list/hooks/use-format-elapsed.ts
 msgid "now"
@@ -32332,8 +32360,8 @@ msgid "Open weights for flexible deployment options"
 msgstr "柔軟なデプロイオプションのためのオープンウェイト"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-source access to state-of-the-art Alibaba AI"
-msgstr "Alibaba の最先端 AI にオープンソースでアクセス"
+#~ msgid "Open-source access to state-of-the-art Alibaba AI"
+#~ msgstr "Alibaba の最先端 AI にオープンソースでアクセス"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source AI deployments requiring capable, unrestricted access to Meta's Llama 3.3"
@@ -32352,12 +32380,12 @@ msgid "Open-source from Lightricks"
 msgstr "Lightricks によるオープンソース"
 
 #: src/lib/model-descriptions.ts
-msgid "Open-source frontier reasoning model from DeepSeek"
-msgstr "DeepSeek のオープンソースのフロンティア推論モデル"
+#~ msgid "Open-source frontier reasoning model from DeepSeek"
+#~ msgstr "DeepSeek のオープンソースのフロンティア推論モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-source frontier-level reasoning model"
-msgstr "オープンソースのフロンティアレベル推論モデル"
+#~ msgid "Open-source frontier-level reasoning model"
+#~ msgstr "オープンソースのフロンティアレベル推論モデル"
 
 #: src/lib/model-descriptions.ts
 msgid "Open-source model competitive with top closed image models"
@@ -32380,8 +32408,8 @@ msgid "Open-source with competitive closed-model quality"
 msgstr "クローズドモデルに匹敵する品質のオープンソース"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-weight frontier reasoning model"
-msgstr "オープンウェイトのフロンティア推論モデル"
+#~ msgid "Open-weight frontier reasoning model"
+#~ msgstr "オープンウェイトのフロンティア推論モデル"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "openai"
@@ -32440,20 +32468,20 @@ msgid "OpenAI's advanced open-source LLM"
 msgstr "OpenAI の高度なオープンソース LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's advanced reasoning architecture"
-msgstr "OpenAI の高度な推論アーキテクチャ"
+#~ msgid "OpenAI's advanced reasoning architecture"
+#~ msgstr "OpenAI の高度な推論アーキテクチャ"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's advanced reasoning LLM"
-msgstr "OpenAI の高度な推論 LLM"
+#~ msgid "OpenAI's advanced reasoning LLM"
+#~ msgstr "OpenAI の高度な推論 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's compact coding LLM"
 msgstr "OpenAI のコンパクトなコーディング LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's efficient mini reasoning model"
-msgstr "OpenAI の効率的な mini 推論モデル"
+#~ msgid "OpenAI's efficient mini reasoning model"
+#~ msgstr "OpenAI の効率的な mini 推論モデル"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's flagship frontier model"
@@ -32468,17 +32496,17 @@ msgid "OpenAI's latest advanced coding LLM"
 msgstr "OpenAI の最新の高度なコーディング LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's latest and greatest reasoning LLM"
-msgstr "OpenAI の最新・最高の推論 LLM"
+#~ msgid "OpenAI's latest and greatest reasoning LLM"
+#~ msgstr "OpenAI の最新・最高の推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's latest flagship reasoning LLM"
-msgstr "OpenAI の最新フラッグシップ推論 LLM"
+#~ msgid "OpenAI's latest flagship reasoning LLM"
+#~ msgstr "OpenAI の最新フラッグシップ推論 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's latest model with thinking transparency"
-msgstr "思考の透明性を備えた OpenAI の最新モデル"
+#~ msgid "OpenAI's latest model with thinking transparency"
+#~ msgstr "思考の透明性を備えた OpenAI の最新モデル"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's most advanced flagship video generation model"
@@ -32533,12 +32561,12 @@ msgid "OpenAI's open-weight 20B model on Workers AI"
 msgstr "Workers AI 上で動く OpenAI のオープンウェイト 20B モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's recent and smart reasoning LLM"
-msgstr "OpenAI の比較的新しく賢い推論 LLM"
+#~ msgid "OpenAI's recent and smart reasoning LLM"
+#~ msgstr "OpenAI の比較的新しく賢い推論 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's recent mini reasoning LLM"
-msgstr "OpenAI の比較的新しいミニ推論 LLM"
+#~ msgid "OpenAI's recent mini reasoning LLM"
+#~ msgstr "OpenAI の比較的新しいミニ推論 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's small LLM"
@@ -32697,16 +32725,16 @@ msgid "Optimize with AI"
 msgstr "AI で最適化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Optimized for edge and mobile deployment"
-msgstr "エッジやモバイルへのデプロイ向けに最適化"
+#~ msgid "Optimized for edge and mobile deployment"
+#~ msgstr "エッジやモバイルへのデプロイ向けに最適化"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Optimized for image editing with prompts"
 msgstr "プロンプトによる画像編集向けに最適化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Optimized for simple tasks at massive scale"
-msgstr "大規模なシンプルタスク向けに最適化"
+#~ msgid "Optimized for simple tasks at massive scale"
+#~ msgstr "大規模なシンプルタスク向けに最適化"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Optimized for speed at scale"
@@ -34350,16 +34378,16 @@ msgid "powerful"
 msgstr "パワフル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Powerful 8B model with vision capabilities"
-msgstr "ビジョン機能を備えたパワフルな 8B モデル"
+#~ msgid "Powerful 8B model with vision capabilities"
+#~ msgstr "ビジョン機能を備えたパワフルな 8B モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Powerful general-purpose model from Z.AI"
-msgstr "Z.AI の強力な汎用モデル"
+#~ msgid "Powerful general-purpose model from Z.AI"
+#~ msgstr "Z.AI の強力な汎用モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "Powerful multimodal model from MiniMax"
-msgstr "MiniMax の強力なマルチモーダルモデル"
+#~ msgid "Powerful multimodal model from MiniMax"
+#~ msgstr "MiniMax の強力なマルチモーダルモデル"
 
 #: src/components/command-palette.tsx
 msgid "PR {repository}#{number}"
@@ -34622,8 +34650,8 @@ msgid "Preview access to future Gemini capabilities"
 msgstr "今後の Gemini 機能をプレビューで利用"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview access to Qwen's most advanced model"
-msgstr "Qwen の最も高度なモデルをプレビューで利用"
+#~ msgid "Preview access to Qwen's most advanced model"
+#~ msgstr "Qwen の最も高度なモデルをプレビューで利用"
 
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Preview execution order (dry run)"
@@ -34638,16 +34666,16 @@ msgid "Preview of {title}"
 msgstr "{title} のプレビュー"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of future Gemini capabilities with thinking"
-msgstr "思考機能を備えた今後の Gemini 機能のプレビュー"
+#~ msgid "Preview of future Gemini capabilities with thinking"
+#~ msgstr "思考機能を備えた今後の Gemini 機能のプレビュー"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of Google's most powerful model generation"
-msgstr "Google の最も強力なモデル世代のプレビュー"
+#~ msgid "Preview of Google's most powerful model generation"
+#~ msgstr "Google の最も強力なモデル世代のプレビュー"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of next-gen reasoning capabilities"
-msgstr "次世代の推論機能のプレビュー"
+#~ msgid "Preview of next-gen reasoning capabilities"
+#~ msgstr "次世代の推論機能のプレビュー"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
@@ -34961,8 +34989,8 @@ msgid "Product"
 msgstr "製品"
 
 #: src/features/marketing/data/models-data.ts
-msgid "production"
-msgstr "本番向け"
+#~ msgid "production"
+#~ msgstr "本番向け"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Production tasks requiring Alibaba's advanced 80B MoE instruct model"
@@ -35006,8 +35034,8 @@ msgid "Professional Camera Controls"
 msgstr "プロ向けカメラコントロール"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Professional coding tasks requiring Kwaipilot's advanced coding model"
-msgstr "Kwaipilot の高度なコーディングモデルを必要とするプロのコーディングタスク"
+#~ msgid "Professional coding tasks requiring Kwaipilot's advanced coding model"
+#~ msgstr "Kwaipilot の高度なコーディングモデルを必要とするプロのコーディングタスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional creators who need advanced photorealism with efficient generation times"
@@ -35026,8 +35054,8 @@ msgid "Professional productions that demand the absolute best AI video available
 msgstr "音声と参照画像に対応した、最高の AI 動画を求めるプロの制作現場"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Professional software development requiring OpenAI's specialized coding model"
-msgstr "OpenAI の専用コーディングモデルを必要とするプロのソフトウェア開発"
+#~ msgid "Professional software development requiring OpenAI's specialized coding model"
+#~ msgstr "OpenAI の専用コーディングモデルを必要とするプロのソフトウェア開発"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional software engineers who need a specialized coding model at open-source cost"
@@ -35510,12 +35538,12 @@ msgid "Purple"
 msgstr "紫"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Purpose-built for agentic coding workflows"
-msgstr "エージェント型コーディングワークフロー専用設計"
+#~ msgid "Purpose-built for agentic coding workflows"
+#~ msgstr "エージェント型コーディングワークフロー専用設計"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Purpose-built for complex software engineering"
-msgstr "複雑なソフトウェアエンジニアリング専用設計"
+#~ msgid "Purpose-built for complex software engineering"
+#~ msgstr "複雑なソフトウェアエンジニアリング専用設計"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Purpose-built for complex software engineering tasks"
@@ -35677,8 +35705,8 @@ msgid "Quick clarity & structure improvements."
 msgstr "わかりやすさと構成をすばやく改善します。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Quick inference for production use"
-msgstr "本番利用向けの高速推論"
+#~ msgid "Quick inference for production use"
+#~ msgstr "本番利用向けの高速推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Quick iteration cycles at high quality"
@@ -35749,40 +35777,40 @@ msgid "Qwen's advanced instruct LLM"
 msgstr "Qwen の高度なインストラクト LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced instruct LLM preview"
-msgstr "Qwen の高度なインストラクト LLM プレビュー"
+#~ msgid "Qwen's advanced instruct LLM preview"
+#~ msgstr "Qwen の高度なインストラクト LLM プレビュー"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced thinking LLM"
-msgstr "Qwen の高度な思考 LLM"
+#~ msgid "Qwen's advanced thinking LLM"
+#~ msgstr "Qwen の高度な思考 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced vision LLM"
-msgstr "Qwen の高度なビジョン LLM"
+#~ msgid "Qwen's advanced vision LLM"
+#~ msgstr "Qwen の高度なビジョン LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced vision LLM with thinking"
-msgstr "Qwen の思考機能付き高度なビジョン LLM"
+#~ msgid "Qwen's advanced vision LLM with thinking"
+#~ msgstr "Qwen の思考機能付き高度なビジョン LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's most advanced instruct LLM"
-msgstr "Qwen の最先端インストラクト LLM"
+#~ msgid "Qwen's most advanced instruct LLM"
+#~ msgstr "Qwen の最先端インストラクト LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Qwen's most advanced reasoning capability"
-msgstr "Qwen の最も高度な推論能力"
+#~ msgid "Qwen's most advanced reasoning capability"
+#~ msgstr "Qwen の最も高度な推論能力"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's most advanced reasoning LLM"
-msgstr "Qwen の最先端推論 LLM"
+#~ msgid "Qwen's most advanced reasoning LLM"
+#~ msgstr "Qwen の最先端推論 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Qwen's reasoning and vision model on Workers AI"
 msgstr "Workers AI 上の Qwen の推論・ビジョンモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "R1 reasoning distilled into a compact 32B model"
-msgstr "R1 の推論をコンパクトな 32B モデルに蒸留"
+#~ msgid "R1 reasoning distilled into a compact 32B model"
+#~ msgstr "R1 の推論をコンパクトな 32B モデルに蒸留"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -36084,6 +36112,10 @@ msgstr "このドキュメントの読み取りを停止しました。"
 msgid "Reading…"
 msgstr "読み込み中…"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Reads text, images and PDF files"
+msgstr "テキスト、画像、PDF ファイルを読み取り"
+
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/fan-out/run-group.tsx
 msgid "Ready"
@@ -36153,8 +36185,8 @@ msgid "Reasoning"
 msgstr "推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning capability at flash speed"
-msgstr "Flash の速度で推論機能"
+#~ msgid "Reasoning capability at flash speed"
+#~ msgstr "Flash の速度で推論機能"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -36164,6 +36196,10 @@ msgstr "推論レベル"
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 msgid "Reasoning Effort"
 msgstr "推論レベル"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Reasoning effort you can set from none to high"
+msgstr "推論レベルを「なし」から「高」まで設定可能"
 
 #. placeholder {0}: message ? i18n._(message) : next
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
@@ -36185,36 +36221,36 @@ msgid "Reasoning support for debugging and analysis"
 msgstr "デバッグと分析のための推論サポート"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning tasks requiring Alibaba's 80B MoE model with thinking capability"
-msgstr "思考機能を備えた Alibaba の 80B MoE モデルを必要とする推論タスク"
+#~ msgid "Reasoning tasks requiring Alibaba's 80B MoE model with thinking capability"
+#~ msgstr "思考機能を備えた Alibaba の 80B MoE モデルを必要とする推論タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Reasoning toggle for flexible task handling"
 msgstr "柔軟なタスク処理のための推論切り替え"
 
 #: src/lib/model-descriptions.ts
-msgid "Reasoning version of Kimi K2 from Moonshot AI"
-msgstr "Moonshot AI の Kimi K2 推論版"
+#~ msgid "Reasoning version of Kimi K2 from Moonshot AI"
+#~ msgstr "Moonshot AI の Kimi K2 推論版"
 
 #: src/lib/model-descriptions.ts
-msgid "Reasoning version of Qwen3 235B from Alibaba"
-msgstr "Alibaba の Qwen3 235B 推論版"
+#~ msgid "Reasoning version of Qwen3 235B from Alibaba"
+#~ msgstr "Alibaba の Qwen3 235B 推論版"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled at just 4B parameters"
-msgstr "わずか 4B パラメータで推論に対応"
+#~ msgid "Reasoning-enabled at just 4B parameters"
+#~ msgstr "わずか 4B パラメータで推論に対応"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled fast multimodal model"
-msgstr "推論対応の高速マルチモーダルモデル"
+#~ msgid "Reasoning-enabled fast multimodal model"
+#~ msgstr "推論対応の高速マルチモーダルモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled version of Grok 4.1 Fast"
-msgstr "Grok 4.1 Fast の推論対応版"
+#~ msgid "Reasoning-enabled version of Grok 4.1 Fast"
+#~ msgstr "Grok 4.1 Fast の推論対応版"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-intensive tasks that need fast xAI inference with transparent thinking"
-msgstr "透明な思考を備えた xAI の高速推論を必要とする推論中心のタスク"
+#~ msgid "Reasoning-intensive tasks that need fast xAI inference with transparent thinking"
+#~ msgstr "透明な思考を備えた xAI の高速推論を必要とする推論中心のタスク"
 
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Reasoning: {effortLabel}"
@@ -36622,8 +36658,8 @@ msgid "Reliable for diverse video subjects"
 msgstr "多様な動画の被写体に対応する信頼性"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reliable Google quality at minimal cost"
-msgstr "最小コストで信頼の Google 品質"
+#~ msgid "Reliable Google quality at minimal cost"
+#~ msgstr "最小コストで信頼の Google 品質"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Reliable multi-step reasoning for complex tasks"
@@ -37418,8 +37454,8 @@ msgid "Requires an account"
 msgstr "アカウントが必要です"
 
 #: src/features/marketing/data/models-data.ts
-msgid "research"
-msgstr "リサーチ"
+#~ msgid "research"
+#~ msgstr "リサーチ"
 
 #: src/features/chat/tags/thread-categories.ts
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
@@ -37437,8 +37473,8 @@ msgid "Research the latest developments in renewable energy storage technology."
 msgstr "再生可能エネルギーの蓄電技術に関する最新の動向を調べて。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
-msgstr "Google の最先端の次世代 AI を探求する研究者やアーリーアダプター"
+#~ msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
+#~ msgstr "Google の最先端の次世代 AI を探求する研究者やアーリーアダプター"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Resend code"
@@ -38055,8 +38091,8 @@ msgid "Right to Left (RTL)"
 msgstr "右から左（RTL）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "robust"
-msgstr "堅牢"
+#~ msgid "robust"
+#~ msgstr "堅牢"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Role"
@@ -41267,8 +41303,8 @@ msgid "Signed out of {serverName}"
 msgstr "{serverName} からサインアウトしました"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Significant capability improvements over Gemini 2.5 Pro"
-msgstr "Gemini 2.5 Pro から大幅に機能向上"
+#~ msgid "Significant capability improvements over Gemini 2.5 Pro"
+#~ msgstr "Gemini 2.5 Pro から大幅に機能向上"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Significant improvements over Gemini 3 Pro"
@@ -41908,8 +41944,8 @@ msgid "Software developers who need a specialized coding model built on Alibaba'
 msgstr "Alibaba の Qwen3 アーキテクチャに基づく専用コーディングモデルを求めるソフトウェア開発者"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Software development tasks requiring xAI's specialized coding model"
-msgstr "xAI の専用コーディングモデルを必要とするソフトウェア開発タスク"
+#~ msgid "Software development tasks requiring xAI's specialized coding model"
+#~ msgstr "xAI の専用コーディングモデルを必要とするソフトウェア開発タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "software engineering"
@@ -42072,8 +42108,8 @@ msgid "Sorting"
 msgstr "並べ替え"
 
 #: src/features/marketing/data/models-data.ts
-msgid "SOTA cost-efficiency with 2M token context"
-msgstr "2M トークンのコンテキストで SOTA のコスト効率"
+#~ msgid "SOTA cost-efficiency with 2M token context"
+#~ msgstr "2M トークンのコンテキストで SOTA のコスト効率"
 
 #: src/lib/model-descriptions.ts
 msgid "SOTA with vector art and typography via Replicate"
@@ -42255,8 +42291,8 @@ msgid "Specialized for animating human subjects"
 msgstr "人物のアニメーションに特化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Specialized for professional development workflows"
-msgstr "プロの開発ワークフローに特化"
+#~ msgid "Specialized for professional development workflows"
+#~ msgstr "プロの開発ワークフローに特化"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "speech"
@@ -42839,12 +42875,12 @@ msgid "Step-by-step tutorials for getting the most out of Neore Chat"
 msgstr "Neore Chat を最大限に活用するためのステップごとのチュートリアル"
 
 #: src/lib/model-descriptions.ts
-msgid "StepFun's fast and efficient LLM"
-msgstr "StepFun の高速で効率的な LLM"
+#~ msgid "StepFun's fast and efficient LLM"
+#~ msgstr "StepFun の高速で効率的な LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "StepFun's fast and efficient model"
-msgstr "StepFun の高速で効率的なモデル"
+#~ msgid "StepFun's fast and efficient model"
+#~ msgstr "StepFun の高速で効率的なモデル"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "steps"
@@ -43153,8 +43189,8 @@ msgid "Strong across coding, reasoning, and instruction tasks"
 msgstr "コーディング、推論、指示タスクで優れた性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong across reasoning, coding, and general tasks"
-msgstr "推論、コーディング、一般タスクで優れた性能"
+#~ msgid "Strong across reasoning, coding, and general tasks"
+#~ msgstr "推論、コーディング、一般タスクで優れた性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong adherence to complex prompts"
@@ -43177,16 +43213,16 @@ msgid "Strong character consistency across edits"
 msgstr "編集間でキャラクターの高い一貫性"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong chat and question-answering performance"
-msgstr "チャットと質問応答で優れた性能"
+#~ msgid "Strong chat and question-answering performance"
+#~ msgstr "チャットと質問応答で優れた性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong cinematic visual focus"
 msgstr "映画的なビジュアルを重視"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong code generation and understanding"
-msgstr "優れたコード生成と理解"
+#~ msgid "Strong code generation and understanding"
+#~ msgstr "優れたコード生成と理解"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong coding capabilities for software development"
@@ -43205,8 +43241,8 @@ msgid "Strong general-purpose and coding model from DeepSeek"
 msgstr "DeepSeek の強力な汎用・コーディングモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong general-purpose capabilities"
-msgstr "優れた汎用能力"
+#~ msgid "Strong general-purpose capabilities"
+#~ msgstr "優れた汎用能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong general-purpose performance"
@@ -43237,16 +43273,16 @@ msgid "Strong motion quality"
 msgstr "優れたモーション品質"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file code generation and debugging"
-msgstr "複数ファイルにまたがる優れたコード生成とデバッグ"
+#~ msgid "Strong multi-file code generation and debugging"
+#~ msgstr "複数ファイルにまたがる優れたコード生成とデバッグ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file editing and debugging"
-msgstr "複数ファイルにまたがる優れた編集とデバッグ"
+#~ msgid "Strong multi-file editing and debugging"
+#~ msgstr "複数ファイルにまたがる優れた編集とデバッグ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file orchestration and framework awareness"
-msgstr "複数ファイルの優れたオーケストレーションとフレームワーク理解"
+#~ msgid "Strong multi-file orchestration and framework awareness"
+#~ msgstr "複数ファイルの優れたオーケストレーションとフレームワーク理解"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong multi-language code generation"
@@ -43261,24 +43297,24 @@ msgid "Strong multi-turn editing and reference workflows"
 msgstr "マルチターン編集と参照ワークフローに強い"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multilingual support and long-tail knowledge"
-msgstr "優れた多言語サポートとロングテールの知識"
+#~ msgid "Strong multilingual support and long-tail knowledge"
+#~ msgstr "優れた多言語サポートとロングテールの知識"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal capabilities including vision"
-msgstr "ビジョンを含む優れたマルチモーダル機能"
+#~ msgid "Strong multimodal capabilities including vision"
+#~ msgstr "ビジョンを含む優れたマルチモーダル機能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal understanding"
-msgstr "優れたマルチモーダル理解"
+#~ msgid "Strong multimodal understanding"
+#~ msgstr "優れたマルチモーダル理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal understanding with images and code"
-msgstr "画像とコードの優れたマルチモーダル理解"
+#~ msgid "Strong multimodal understanding with images and code"
+#~ msgstr "画像とコードの優れたマルチモーダル理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal vision capabilities"
-msgstr "優れたマルチモーダルなビジョン機能"
+#~ msgid "Strong multimodal vision capabilities"
+#~ msgstr "優れたマルチモーダルなビジョン機能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong Opus reasoning of the 4.5 generation"
@@ -43293,16 +43329,16 @@ msgid "Strong performance across diverse tasks"
 msgstr "多様なタスクで優れた性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance across diverse text tasks"
-msgstr "多様なテキストタスクで優れた性能"
+#~ msgid "Strong performance across diverse text tasks"
+#~ msgstr "多様なテキストタスクで優れた性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance across STEM and coding"
-msgstr "STEM とコーディングで優れた性能"
+#~ msgid "Strong performance across STEM and coding"
+#~ msgstr "STEM とコーディングで優れた性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance for its parameter count"
-msgstr "パラメータ数に対して優れた性能"
+#~ msgid "Strong performance for its parameter count"
+#~ msgstr "パラメータ数に対して優れた性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong performance on competitive coding benchmarks"
@@ -43321,16 +43357,16 @@ msgid "Strong reasoning across diverse domains"
 msgstr "多様な分野での優れた推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong reasoning at open-source cost"
-msgstr "オープンソースのコストで優れた推論"
+#~ msgid "Strong reasoning at open-source cost"
+#~ msgstr "オープンソースのコストで優れた推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong reasoning for complex software tasks"
 msgstr "複雑なソフトウェアタスク向けの優れた推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong reasoning quality at speed"
-msgstr "高速でも優れた推論品質"
+#~ msgid "Strong reasoning quality at speed"
+#~ msgstr "高速でも優れた推論品質"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong reasoning with multimodal support"
@@ -43373,32 +43409,32 @@ msgid "Strong vision and code generation capabilities"
 msgstr "優れたビジョンとコード生成機能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and multi-step problem solving"
-msgstr "優れたビジョンと多段階の問題解決"
+#~ msgid "Strong vision and multi-step problem solving"
+#~ msgstr "優れたビジョンと多段階の問題解決"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision and multimodal capabilities"
 msgstr "優れたビジョンとマルチモーダル機能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and PDF comprehension with reasoning"
-msgstr "推論を伴う優れたビジョンと PDF 理解"
+#~ msgid "Strong vision and PDF comprehension with reasoning"
+#~ msgstr "推論を伴う優れたビジョンと PDF 理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and reasoning integration"
-msgstr "ビジョンと推論の優れた統合"
+#~ msgid "Strong vision and reasoning integration"
+#~ msgstr "ビジョンと推論の優れた統合"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision understanding alongside text generation"
 msgstr "テキスト生成と並ぶ優れたビジョン理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision understanding at 30B scale"
-msgstr "30B 規模で優れたビジョン理解"
+#~ msgid "Strong vision understanding at 30B scale"
+#~ msgstr "30B 規模で優れたビジョン理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong visual reasoning and understanding"
-msgstr "優れた視覚的推論と理解"
+#~ msgid "Strong visual reasoning and understanding"
+#~ msgstr "優れた視覚的推論と理解"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strongest reasoning in the GLM family"
@@ -43825,8 +43861,8 @@ msgid "Supports 10-second video durations"
 msgstr "10 秒の動画に対応"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Supports 20+ languages with vision and PDF"
-msgstr "ビジョンと PDF に対応し、20 以上の言語をサポート"
+#~ msgid "Supports 20+ languages with vision and PDF"
+#~ msgstr "ビジョンと PDF に対応し、20 以上の言語をサポート"
 
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Surface normals"
@@ -44372,8 +44408,8 @@ msgid "Teams are only available within organizations"
 msgstr "チームは組織内でのみ利用できます"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Teams needing MiniMax's latest and most capable multimodal model"
-msgstr "MiniMax の最新かつ最も高性能なマルチモーダルモデルを必要とするチーム"
+#~ msgid "Teams needing MiniMax's latest and most capable multimodal model"
+#~ msgstr "MiniMax の最新かつ最も高性能なマルチモーダルモデルを必要とするチーム"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Teams Tenant ID"
@@ -46572,16 +46608,16 @@ msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "この比較のモデルはまだ読み込み中です。少し待ってからもう一度お試しください。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
-msgstr "Alibaba の最も高度な思考モデルを必要とする、最も複雑な推論タスク"
+#~ msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
+#~ msgstr "Alibaba の最も高度な思考モデルを必要とする、最も複雑な推論タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding AI tasks requiring MiniMax's most capable model"
 msgstr "MiniMax の最も高性能なモデルを必要とする、最も要求の厳しい AI タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
-msgstr "思考機能付きの Z.AI フロンティアモデルを必要とする、最も要求の厳しい推論タスク"
+#~ msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
+#~ msgstr "思考機能付きの Z.AI フロンティアモデルを必要とする、最も要求の厳しい推論タスク"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding software engineering tasks requiring OpenAI's maximum coding capability"
@@ -47702,16 +47738,16 @@ msgid "thinking"
 msgstr "思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on an efficient 32B model"
-msgstr "効率的な 32B モデルの思考モード"
+#~ msgid "Thinking mode on an efficient 32B model"
+#~ msgstr "効率的な 32B モデルの思考モード"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on DeepSeek's latest chat model"
-msgstr "DeepSeek の最新チャットモデルの思考モード"
+#~ msgid "Thinking mode on DeepSeek's latest chat model"
+#~ msgstr "DeepSeek の最新チャットモデルの思考モード"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on Google's fast Flash model"
-msgstr "Google の高速 Flash モデルの思考モード"
+#~ msgid "Thinking mode on Google's fast Flash model"
+#~ msgstr "Google の高速 Flash モデルの思考モード"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Thinking Tokens"
@@ -47722,32 +47758,32 @@ msgid "Thinking tokens are part of the completion tokens. They count only replie
 msgstr "思考トークンは出力トークンの一部です。モデルが報告した返信のみを数えます。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled 80B MoE architecture"
-msgstr "思考機能を備えた 80B MoE アーキテクチャ"
+#~ msgid "Thinking-enabled 80B MoE architecture"
+#~ msgstr "思考機能を備えた 80B MoE アーキテクチャ"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled Cohere command model"
-msgstr "思考機能を備えた Cohere の command モデル"
+#~ msgid "Thinking-enabled Cohere command model"
+#~ msgstr "思考機能を備えた Cohere の command モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled experimental DeepSeek model"
-msgstr "思考機能を備えた実験的な DeepSeek モデル"
+#~ msgid "Thinking-enabled experimental DeepSeek model"
+#~ msgstr "思考機能を備えた実験的な DeepSeek モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of GLM 5"
-msgstr "GLM 5 の思考対応版"
+#~ msgid "Thinking-enabled version of GLM 5"
+#~ msgstr "GLM 5 の思考対応版"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of GPT-5.1"
-msgstr "GPT-5.1 の思考対応版"
+#~ msgid "Thinking-enabled version of GPT-5.1"
+#~ msgstr "GPT-5.1 の思考対応版"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of Kimi K2.5"
-msgstr "Kimi K2.5 の思考対応版"
+#~ msgid "Thinking-enabled version of Kimi K2.5"
+#~ msgstr "Kimi K2.5 の思考対応版"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled vision-language model"
-msgstr "思考機能を備えた視覚言語モデル"
+#~ msgid "Thinking-enabled vision-language model"
+#~ msgstr "思考機能を備えた視覚言語モデル"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
@@ -50072,24 +50108,24 @@ msgid "Top-tier Kling text-to-video with unparalleled motion fluidity"
 msgstr "比類のない滑らかな動きを持つ最上位の Kling テキストから動画生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier open-source reasoning capabilities"
-msgstr "トップクラスのオープンソース推論能力"
+#~ msgid "Top-tier open-source reasoning capabilities"
+#~ msgstr "トップクラスのオープンソース推論能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance in the Qwen 3.5 family"
-msgstr "Qwen 3.5 ファミリーでトップクラスの性能"
+#~ msgid "Top-tier performance in the Qwen 3.5 family"
+#~ msgstr "Qwen 3.5 ファミリーでトップクラスの性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier performance on coding and STEM benchmarks"
 msgstr "コーディングと STEM のベンチマークでトップクラスの性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance on reasoning benchmarks"
-msgstr "推論ベンチマークでトップクラスの性能"
+#~ msgid "Top-tier performance on reasoning benchmarks"
+#~ msgstr "推論ベンチマークでトップクラスの性能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier reasoning on complex benchmarks"
-msgstr "複雑なベンチマークでトップクラスの推論"
+#~ msgid "Top-tier reasoning on complex benchmarks"
+#~ msgstr "複雑なベンチマークでトップクラスの推論"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier text-to-video quality"
@@ -50142,8 +50178,8 @@ msgid "tracking"
 msgstr "トラッキング"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Trained with RL on reasoning traces"
-msgstr "推論トレースを使った強化学習でトレーニング"
+#~ msgid "Trained with RL on reasoning traces"
+#~ msgstr "推論トレースを使った強化学習でトレーニング"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
@@ -50229,32 +50265,32 @@ msgid "Transparent"
 msgstr "透過"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought on Z.AI's flagship"
-msgstr "Z.AI のフラッグシップによる透明な Chain-of-Thought"
+#~ msgid "Transparent chain-of-thought on Z.AI's flagship"
+#~ msgstr "Z.AI のフラッグシップによる透明な Chain-of-Thought"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought reasoning"
-msgstr "透明な Chain-of-Thought 推論"
+#~ msgid "Transparent chain-of-thought reasoning"
+#~ msgstr "透明な Chain-of-Thought 推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought with vision support"
-msgstr "ビジョン対応の透明な Chain-of-Thought"
+#~ msgid "Transparent chain-of-thought with vision support"
+#~ msgstr "ビジョン対応の透明な Chain-of-Thought"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning chain exploration"
-msgstr "透明な推論チェーンの探索"
+#~ msgid "Transparent reasoning chain exploration"
+#~ msgstr "透明な推論チェーンの探索"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning for business analysis"
-msgstr "ビジネス分析のための透明な推論"
+#~ msgid "Transparent reasoning for business analysis"
+#~ msgstr "ビジネス分析のための透明な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning over visual inputs"
-msgstr "視覚入力に対する透明な推論"
+#~ msgid "Transparent reasoning over visual inputs"
+#~ msgstr "視覚入力に対する透明な推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent thinking for legal, financial, and technical tasks"
-msgstr "法務、財務、技術タスクのための透明な思考"
+#~ msgid "Transparent thinking for legal, financial, and technical tasks"
+#~ msgstr "法務、財務、技術タスクのための透明な思考"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Trashed, temporary, being deleted or orphaned"
@@ -50795,8 +50831,8 @@ msgid "ultra quality"
 msgstr "超高品質"
 
 #: src/lib/model-descriptions.ts
-msgid "Ultra-fast budget model from Google"
-msgstr "Google の超高速な低価格モデル"
+#~ msgid "Ultra-fast budget model from Google"
+#~ msgstr "Google の超高速な低価格モデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ultra-fast GPT-5 family member for batch tasks"
@@ -50807,24 +50843,24 @@ msgid "Ultra-fast inference for open-source models like Llama and Mixtral"
 msgstr "Llama や Mixtral などのオープンソースモデルの超高速推論"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast inference tasks requiring Inception's novel diffusion-based architecture"
-msgstr "Inception の新しい拡散ベースアーキテクチャを必要とする超高速推論タスク"
+#~ msgid "Ultra-fast inference tasks requiring Inception's novel diffusion-based architecture"
+#~ msgstr "Inception の新しい拡散ベースアーキテクチャを必要とする超高速推論タスク"
 
 #: src/lib/model-descriptions.ts
 msgid "Ultra-fast lightweight GPT-5 model from OpenAI"
 msgstr "OpenAI の超高速な軽量 GPT-5 モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast multimodal deep thinking"
-msgstr "超高速なマルチモーダル深層思考"
+#~ msgid "Ultra-fast multimodal deep thinking"
+#~ msgstr "超高速なマルチモーダル深層思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast response times for high-throughput use cases"
-msgstr "高スループット用途向けの超高速な応答時間"
+#~ msgid "Ultra-fast response times for high-throughput use cases"
+#~ msgstr "高スループット用途向けの超高速な応答時間"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast text generation speed"
-msgstr "超高速なテキスト生成"
+#~ msgid "Ultra-fast text generation speed"
+#~ msgstr "超高速なテキスト生成"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ultra-fine detail and realism"
@@ -50835,8 +50871,8 @@ msgid "Ultra-high resolution detail"
 msgstr "超高解像度のディテール"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-lightweight tasks requiring Alibaba's smallest Qwen3 model"
-msgstr "Alibaba の最小 Qwen3 モデルを必要とする超軽量タスク"
+#~ msgid "Ultra-lightweight tasks requiring Alibaba's smallest Qwen3 model"
+#~ msgstr "Alibaba の最小 Qwen3 モデルを必要とする超軽量タスク"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Ultra-shallow, extreme bokeh"
@@ -50963,8 +50999,8 @@ msgid "Uninstalled \"{0}\""
 msgstr "「{0}」をアンインストールしました"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Unique approach to language modeling"
-msgstr "言語モデリングへの独自のアプローチ"
+#~ msgid "Unique approach to language modeling"
+#~ msgstr "言語モデリングへの独自のアプローチ"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Unit"
@@ -51353,12 +51389,12 @@ msgid "Updated general-purpose model from Z.AI"
 msgstr "Z.AI のアップデート版汎用モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Updated M2 architecture with improved capabilities"
-msgstr "機能が向上した M2 アーキテクチャの更新版"
+#~ msgid "Updated M2 architecture with improved capabilities"
+#~ msgstr "機能が向上した M2 アーキテクチャの更新版"
 
 #: src/lib/model-descriptions.ts
-msgid "Updated multimodal model from MiniMax"
-msgstr "MiniMax のアップデート版マルチモーダルモデル"
+#~ msgid "Updated multimodal model from MiniMax"
+#~ msgstr "MiniMax のアップデート版マルチモーダルモデル"
 
 #: src/lib/model-descriptions.ts
 msgid "Updated open-source reasoning model from DeepSeek"
@@ -52585,72 +52621,72 @@ msgid "Vision"
 msgstr "ビジョン"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF comprehension support"
-msgstr "ビジョンと PDF の理解に対応"
+#~ msgid "Vision and PDF comprehension support"
+#~ msgstr "ビジョンと PDF の理解に対応"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision and PDF support at minimal cost"
 msgstr "最小コストでビジョンと PDF に対応"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF support at minimal size"
-msgstr "最小サイズでビジョンと PDF に対応"
+#~ msgid "Vision and PDF support at minimal size"
+#~ msgstr "最小サイズでビジョンと PDF に対応"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF support with chain-of-thought"
-msgstr "Chain-of-Thought によるビジョンと PDF 対応"
+#~ msgid "Vision and PDF support with chain-of-thought"
+#~ msgstr "Chain-of-Thought によるビジョンと PDF 対応"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision and reasoning capabilities"
 msgstr "ビジョンと推論の機能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and tool-calling support"
-msgstr "ビジョンとツール呼び出しに対応"
+#~ msgid "Vision and tool-calling support"
+#~ msgstr "ビジョンとツール呼び出しに対応"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision capabilities at speed"
-msgstr "高速なビジョン機能"
+#~ msgid "Vision capabilities at speed"
+#~ msgstr "高速なビジョン機能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision reasoning tasks requiring ByteDance's capable Seed model"
-msgstr "ByteDance の高性能な Seed モデルを必要とするビジョン推論タスク"
+#~ msgid "Vision reasoning tasks requiring ByteDance's capable Seed model"
+#~ msgstr "ByteDance の高性能な Seed モデルを必要とするビジョン推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision reasoning tasks requiring transparent thinking on Alibaba's 30B VL model"
-msgstr "Alibaba の 30B VL モデルによる透明な思考を必要とするビジョン推論タスク"
+#~ msgid "Vision reasoning tasks requiring transparent thinking on Alibaba's 30B VL model"
+#~ msgstr "Alibaba の 30B VL モデルによる透明な思考を必要とするビジョン推論タスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision support for understanding code screenshots"
-msgstr "コードのスクリーンショットを理解するビジョンサポート"
+#~ msgid "Vision support for understanding code screenshots"
+#~ msgstr "コードのスクリーンショットを理解するビジョンサポート"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision support with efficient inference"
 msgstr "効率的な推論によるビジョンサポート"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision support with efficient sparse routing"
-msgstr "効率的なスパースルーティングによるビジョンサポート"
+#~ msgid "Vision support with efficient sparse routing"
+#~ msgstr "効率的なスパースルーティングによるビジョンサポート"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision tasks needing Z.AI's updated and improved multimodal capabilities"
 msgstr "Z.AI の更新・改良されたマルチモーダル機能を必要とするビジョンタスク"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision understanding alongside strong text capabilities"
-msgstr "優れたテキスト能力とあわせたビジョン理解"
+#~ msgid "Vision understanding alongside strong text capabilities"
+#~ msgstr "優れたテキスト能力とあわせたビジョン理解"
 
 #: src/lib/model-descriptions.ts
-msgid "Vision-capable model from Z.AI"
-msgstr "Z.AI のビジョン対応モデル"
+#~ msgid "Vision-capable model from Z.AI"
+#~ msgstr "Z.AI のビジョン対応モデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision-enabled code comprehension"
 msgstr "ビジョン対応のコード理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision-language tasks requiring Alibaba's efficient 30B multimodal model"
-msgstr "Alibaba の効率的な 30B マルチモーダルモデルを必要とする視覚言語タスク"
+#~ msgid "Vision-language tasks requiring Alibaba's efficient 30B multimodal model"
+#~ msgstr "Alibaba の効率的な 30B マルチモーダルモデルを必要とする視覚言語タスク"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Visual web design and CMS platform"
@@ -54150,8 +54186,8 @@ msgid "xAI"
 msgstr "xAI"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's advanced coding LLM"
-msgstr "xAI の高度なコーディング LLM"
+#~ msgid "xAI's advanced coding LLM"
+#~ msgstr "xAI の高度なコーディング LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's Aurora-based image generation model"
@@ -54167,8 +54203,12 @@ msgstr "ビジョン対応の xAI の高性能なバランス型モデル"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "xAI's flagship frontier model with advanced reasoning"
-msgstr "高度な推論を備えた xAI のフラッグシップフロンティアモデル"
+#~ msgid "xAI's flagship frontier model with advanced reasoning"
+#~ msgstr "高度な推論を備えた xAI のフラッグシップフロンティアモデル"
+
+#: src/lib/model-descriptions.ts
+msgid "xAI's flagship model, which always reasons before it answers"
+msgstr "回答する前に必ず推論する xAI のフラッグシップモデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "xAI's foundation model capabilities"
@@ -54179,8 +54219,8 @@ msgid "xAI's greatest and fastest multimodel LLM"
 msgstr "xAI の最高かつ最速のマルチモーダル LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's greatest and fastest multimodel reasoning LLM"
-msgstr "xAI の最高かつ最速のマルチモーダル推論 LLM"
+#~ msgid "xAI's greatest and fastest multimodel reasoning LLM"
+#~ msgstr "xAI の最高かつ最速のマルチモーダル推論 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's Grok Imagine 1.5 image-to-video model"
@@ -54190,17 +54230,21 @@ msgstr "xAI の画像から動画を生成するモデル Grok Imagine 1.5"
 msgid "xAI's image generation model"
 msgstr "xAI の画像生成モデル"
 
+#: src/lib/model-descriptions.ts
+msgid "xAI's model with a 1M-token context and adjustable reasoning"
+msgstr "100万トークンのコンテキストと調整可能な推論を備えた xAI のモデル"
+
 #: src/features/marketing/data/models-data.ts
 msgid "xAI's most compact reasoning model"
 msgstr "xAI の最もコンパクトな推論モデル"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's previous fastest multimodel LLM"
-msgstr "xAI の旧世代の最速マルチモーダル LLM"
+#~ msgid "xAI's previous fastest multimodel LLM"
+#~ msgstr "xAI の旧世代の最速マルチモーダル LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's previous fastest multimodel reasoning LLM"
-msgstr "xAI の旧世代の最速マルチモーダル推論 LLM"
+#~ msgid "xAI's previous fastest multimodel reasoning LLM"
+#~ msgstr "xAI の旧世代の最速マルチモーダル推論 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's recent smallest LLM"
@@ -55656,16 +55700,16 @@ msgid "Z.ai's fast GLM model on Workers AI"
 msgstr "Workers AI 上で動く Z.ai の高速 GLM モデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's fastest vision model"
-msgstr "Z.AI の最速ビジョンモデル"
+#~ msgid "Z.AI's fastest vision model"
+#~ msgstr "Z.AI の最速ビジョンモデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI's frontier model with top-tier performance"
 msgstr "トップクラスの性能を持つ Z.AI のフロンティアモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's general-purpose frontier model"
-msgstr "Z.AI の汎用フロンティアモデル"
+#~ msgid "Z.AI's general-purpose frontier model"
+#~ msgstr "Z.AI の汎用フロンティアモデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI's latest fast vision reasoning model"
@@ -55688,8 +55732,8 @@ msgid "Z.AI's most powerful flagship model"
 msgstr "Z.AI の最も強力なフラッグシップモデル"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's vision-enhanced flagship model"
-msgstr "ビジョンを強化した Z.AI のフラッグシップモデル"
+#~ msgid "Z.AI's vision-enhanced flagship model"
+#~ msgstr "ビジョンを強化した Z.AI のフラッグシップモデル"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -55697,8 +55741,8 @@ msgid "Zero Data Retention (ZDR)"
 msgstr "データ保持ゼロ（ZDR）"
 
 #: src/lib/model-descriptions.ts
-msgid "Zhipu AI's fast vision reasoning LLM"
-msgstr "Zhipu AI の高速ビジョン推論 LLM"
+#~ msgid "Zhipu AI's fast vision reasoning LLM"
+#~ msgstr "Zhipu AI の高速ビジョン推論 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Zhipu AI's latest fast vision reasoning LLM"
@@ -55709,8 +55753,8 @@ msgid "Zhipu AI's most powerful LLM"
 msgstr "Zhipu AI の最も強力な LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Zhipu AI's most powerful reasoning LLM"
-msgstr "Zhipu AI の最も強力な推論 LLM"
+#~ msgid "Zhipu AI's most powerful reasoning LLM"
+#~ msgstr "Zhipu AI の最も強力な推論 LLM"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "ZIP archive"

@@ -18,7 +18,7 @@ const CLAUDE = model({
     provider: "openrouter",
 });
 const GPT = model({ displayProvider: "OpenAI", id: "openai/gpt-5", isPremium: true, mode: "text", name: "GPT-5", provider: "openrouter" });
-const GEMINI = model({ displayProvider: "Google", id: "google/gemini-2.5-flash", mode: "text", name: "Gemini 2.5 Flash", provider: "openrouter" });
+const GEMINI = model({ displayProvider: "Google", id: "google/gemini-3-flash-preview", mode: "text", name: "Gemini 3 Flash", provider: "openrouter" });
 const CATALOG = [KIMI, CLAUDE, GPT, GEMINI];
 
 const meta = {

@@ -52,6 +52,13 @@ describe("effortForRun", () => {
         });
     });
 
+    it("asks a successor for medium effort only when it can reason", () => {
+        expect(effortForRun("openai/gpt-5.1:thinking", undefined)).toBe(50);
+        expect(effortForRun("x-ai/grok-4-fast:thinking", undefined)).toBe(50);
+        expect(effortForRun("cohere/command-a:thinking", undefined)).toBeUndefined();
+        expect(effortForRun("qwen/qwen3-next-80b-a3b:thinking", undefined)).toBeUndefined();
+    });
+
     it("sends the stored effort over the default, and nothing for any other id without one", () => {
         expect(effortForRun("anthropic/claude-sonnet-4.6:thinking", 0)).toBe(0);
         expect(effortForRun("anthropic/claude-sonnet-4.6", undefined)).toBeUndefined();

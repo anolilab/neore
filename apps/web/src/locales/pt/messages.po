@@ -2962,6 +2962,10 @@ msgstr "Lentes dos anos 1970, onírico"
 msgid "1M-token context and 128K-token output"
 msgstr "Contexto de 1M de tokens e saída de 128K tokens"
 
+#: src/features/marketing/data/models-data.ts
+msgid "1M-token context for long documents and codebases"
+msgstr "Contexto de 1M de tokens para documentos longos e bases de código"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "2. Send it this prompt"
 msgstr "2. Envie este prompt"
@@ -2983,8 +2987,8 @@ msgid "21:9 (Ultrawide)"
 msgstr "21:9 (Ultrawide)"
 
 #: src/features/marketing/data/models-data.ts
-msgid "235B parameter Mixture-of-Experts architecture"
-msgstr "Arquitetura Mixture-of-Experts com 235B de parâmetros"
+#~ msgid "235B parameter Mixture-of-Experts architecture"
+#~ msgstr "Arquitetura Mixture-of-Experts com 235B de parâmetros"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/admin/components/ban-user-dialog.tsx
@@ -3008,12 +3012,12 @@ msgid "24h Low"
 msgstr "Mínima 24h"
 
 #: src/features/marketing/data/models-data.ts
-msgid "256K context with multimodal support"
-msgstr "Contexto de 256K com suporte multimodal"
+#~ msgid "256K context with multimodal support"
+#~ msgstr "Contexto de 256K com suporte multimodal"
 
 #: src/features/marketing/data/models-data.ts
-msgid "2M context window with multimodal support"
-msgstr "Janela de contexto de 2M com suporte multimodal"
+#~ msgid "2M context window with multimodal support"
+#~ msgstr "Janela de contexto de 2M com suporte multimodal"
 
 #: src/features/marketing/data/models-data.ts
 msgid "2M token context window with fast inference"
@@ -3069,8 +3073,8 @@ msgid "4. Choose what to keep"
 msgstr "4. Escolha o que manter"
 
 #: src/features/marketing/data/models-data.ts
-msgid "400B parameter MoE with 13B active per token"
-msgstr "MoE com 400B de parâmetros e 13B ativos por token"
+#~ msgid "400B parameter MoE with 13B active per token"
+#~ msgstr "MoE com 400B de parâmetros e 13B ativos por token"
 
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
@@ -3083,6 +3087,10 @@ msgstr "5 artigos, 1 vale a leitura"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "50,000 requests/day"
 #~ msgstr "50.000 requisições/dia"
+
+#: src/features/marketing/data/models-data.ts
+msgid "500K-token context for large projects"
+msgstr "Contexto de 500K tokens para projetos grandes"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "52-week range"
@@ -3107,8 +3115,8 @@ msgid "7d"
 msgstr "7d"
 
 #: src/features/marketing/data/models-data.ts
-msgid "80K token context for long document analysis"
-msgstr "Contexto de 80K tokens para análise de documentos longos"
+#~ msgid "80K token context for long document analysis"
+#~ msgstr "Contexto de 80K tokens para análise de documentos longos"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "8K digital, punchy saturation"
@@ -4905,16 +4913,16 @@ msgid "Advanced multi-file reasoning and generation"
 msgstr "Raciocínio e geração avançados com vários arquivos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced multimodal analysis capabilities"
-msgstr "Recursos avançados de análise multimodal"
+#~ msgid "Advanced multimodal analysis capabilities"
+#~ msgstr "Recursos avançados de análise multimodal"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced photorealism from Black Forest Labs"
 msgstr "Fotorrealismo avançado da Black Forest Labs"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced reasoning and coding capabilities"
-msgstr "Recursos avançados de raciocínio e programação"
+#~ msgid "Advanced reasoning and coding capabilities"
+#~ msgstr "Recursos avançados de raciocínio e programação"
 
 #: src/lib/model-descriptions.ts
 msgid "Advanced reasoning Kling video model with native 4K output"
@@ -4925,16 +4933,16 @@ msgid "Advanced reasoning with improved output quality"
 msgstr "Raciocínio avançado com qualidade de saída aprimorada"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision and multi-step reasoning"
-msgstr "Visão avançada e raciocínio em várias etapas"
+#~ msgid "Advanced vision and multi-step reasoning"
+#~ msgstr "Visão avançada e raciocínio em várias etapas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision and reasoning integration"
-msgstr "Integração avançada de visão e raciocínio"
+#~ msgid "Advanced vision and reasoning integration"
+#~ msgstr "Integração avançada de visão e raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision-language tasks requiring Alibaba's full-scale VL model with reasoning"
-msgstr "Tarefas avançadas de visão e linguagem que exigem o modelo VL completo da Alibaba, com raciocínio"
+#~ msgid "Advanced vision-language tasks requiring Alibaba's full-scale VL model with reasoning"
+#~ msgstr "Tarefas avançadas de visão e linguagem que exigem o modelo VL completo da Alibaba, com raciocínio"
 
 #: src/lib/model-descriptions.ts
 msgid "Advanced yet efficient model from BFL"
@@ -5231,24 +5239,24 @@ msgid "Alibaba's advanced coding-specialized model"
 msgstr "O modelo avançado da Alibaba especializado em programação"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's advanced vision LLM"
-msgstr "O LLM avançado de visão da Alibaba"
+#~ msgid "Alibaba's advanced vision LLM"
+#~ msgstr "O LLM avançado de visão da Alibaba"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's advanced vision LLM with thinking"
-msgstr "O LLM avançado de visão da Alibaba, com raciocínio"
+#~ msgid "Alibaba's advanced vision LLM with thinking"
+#~ msgstr "O LLM avançado de visão da Alibaba, com raciocínio"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's base reasoning LLM"
-msgstr "O LLM básico de raciocínio da Alibaba"
+#~ msgid "Alibaba's base reasoning LLM"
+#~ msgstr "O LLM básico de raciocínio da Alibaba"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's extremely advanced coding LLM"
-msgstr "O LLM de programação extremamente avançado da Alibaba"
+#~ msgid "Alibaba's extremely advanced coding LLM"
+#~ msgstr "O LLM de programação extremamente avançado da Alibaba"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's fast vision reasoning LLM"
-msgstr "O LLM rápido de raciocínio visual da Alibaba"
+#~ msgid "Alibaba's fast vision reasoning LLM"
+#~ msgstr "O LLM rápido de raciocínio visual da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Alibaba's latest flagship 397B MoE model"
@@ -5259,40 +5267,40 @@ msgid "Alibaba's latest flagship LLM"
 msgstr "O mais recente LLM principal da Alibaba"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's latest flagship LLM with vision and reasoning"
-msgstr "O mais recente LLM principal da Alibaba com visão e raciocínio"
+#~ msgid "Alibaba's latest flagship LLM with vision and reasoning"
+#~ msgstr "O mais recente LLM principal da Alibaba com visão e raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's latest flagship with full capabilities"
-msgstr "O mais novo carro-chefe da Alibaba, com todos os recursos"
+#~ msgid "Alibaba's latest flagship with full capabilities"
+#~ msgstr "O mais novo carro-chefe da Alibaba, com todos os recursos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most advanced instruct LLM"
-msgstr "O LLM de instruções mais avançado da Alibaba"
+#~ msgid "Alibaba's most advanced instruct LLM"
+#~ msgstr "O LLM de instruções mais avançado da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most capable coding LLM"
-msgstr "O LLM de programação mais capaz da Alibaba"
+#~ msgid "Alibaba's most capable coding LLM"
+#~ msgstr "O LLM de programação mais capaz da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most capable vision-language model"
-msgstr "O modelo de visão e linguagem mais capaz da Alibaba"
+#~ msgid "Alibaba's most capable vision-language model"
+#~ msgstr "O modelo de visão e linguagem mais capaz da Alibaba"
 
 #: src/lib/model-descriptions.ts
 msgid "Alibaba's next-gen coding LLM"
 msgstr "O LLM de programação de próxima geração da Alibaba"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's small base LLM"
-msgstr "O pequeno LLM básico da Alibaba"
+#~ msgid "Alibaba's small base LLM"
+#~ msgstr "O pequeno LLM básico da Alibaba"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's small base reasoning LLM"
-msgstr "O pequeno LLM básico de raciocínio da Alibaba"
+#~ msgid "Alibaba's small base reasoning LLM"
+#~ msgstr "O pequeno LLM básico de raciocínio da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's smallest and fastest Qwen3 model"
-msgstr "O menor e mais rápido modelo Qwen3 da Alibaba"
+#~ msgid "Alibaba's smallest and fastest Qwen3 model"
+#~ msgstr "O menor e mais rápido modelo Qwen3 da Alibaba"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Align"
@@ -5721,6 +5729,10 @@ msgstr "Sempre permitir define Automático para essa ferramenta. Permitir por 1 
 msgid "Always find what you need"
 msgstr "Encontre sempre o que você precisa"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Always reasons before it answers"
+msgstr "Sempre raciocina antes de responder"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Always, also while typing, unless a dialog is open"
 msgstr "Sempre, também ao escrever, exceto com uma caixa de diálogo aberta"
@@ -5918,16 +5930,16 @@ msgid "An unexpected error occurred."
 msgstr "Ocorreu um erro inesperado."
 
 #: src/features/marketing/data/models-data.ts
-msgid "analysis"
-msgstr "análise"
+#~ msgid "analysis"
+#~ msgstr "análise"
 
 #: src/features/chat/tags/thread-categories.ts
 msgid "Analysis"
 msgstr "Análise"
 
 #: src/features/marketing/data/models-data.ts
-msgid "analytical"
-msgstr "analítico"
+#~ msgid "analytical"
+#~ msgstr "analítico"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Analytical (deep structure)"
@@ -6530,16 +6542,16 @@ msgid "Arabic (UAE)"
 msgstr "Árabe (Emirados Árabes Unidos)"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Arcee's compact reasoning model"
-msgstr "O modelo de raciocínio compacto da Arcee"
+#~ msgid "Arcee's compact reasoning model"
+#~ msgstr "O modelo de raciocínio compacto da Arcee"
 
 #: src/lib/model-descriptions.ts
-msgid "Arcee's large reasoning LLM via OpenRouter"
-msgstr "O grande LLM de raciocínio da Arcee via OpenRouter"
+#~ msgid "Arcee's large reasoning LLM via OpenRouter"
+#~ msgstr "O grande LLM de raciocínio da Arcee via OpenRouter"
 
 #: src/lib/model-descriptions.ts
-msgid "Arcee's small reasoning LLM"
-msgstr "O pequeno LLM de raciocínio da Arcee"
+#~ msgid "Arcee's small reasoning LLM"
+#~ msgstr "O pequeno LLM de raciocínio da Arcee"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Architecture"
@@ -7596,8 +7608,8 @@ msgid "Balanced quality-to-cost ratio"
 msgstr "Relação equilibrada entre qualidade e custo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Balanced tasks requiring Mistral's mid-tier multi-modal capabilities"
-msgstr "Tarefas equilibradas que exigem os recursos multimodais intermediários da Mistral"
+#~ msgid "Balanced tasks requiring Mistral's mid-tier multi-modal capabilities"
+#~ msgstr "Tarefas equilibradas que exigem os recursos multimodais intermediários da Mistral"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Balanced video generation from MiniMax Hailuo 02 at standard tier"
@@ -8286,8 +8298,8 @@ msgid "Budget-conscious access to Veo 3's audio capabilities at faster speeds an
 msgstr "Acesso econômico aos recursos de áudio do Veo 3, com mais velocidade e menor custo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Budget-conscious high-volume tasks needing the fastest possible Google AI response"
-msgstr "Tarefas de alto volume e baixo custo que precisam da resposta mais rápida possível da IA do Google"
+#~ msgid "Budget-conscious high-volume tasks needing the fastest possible Google AI response"
+#~ msgstr "Tarefas de alto volume e baixo custo que precisam da resposta mais rápida possível da IA do Google"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Budget-friendly"
@@ -8454,8 +8466,8 @@ msgid "ByteDance's accessible image model"
 msgstr "O modelo de imagem acessível da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's capable vision reasoning model"
-msgstr "O competente modelo de raciocínio visual da ByteDance"
+#~ msgid "ByteDance's capable vision reasoning model"
+#~ msgstr "O competente modelo de raciocínio visual da ByteDance"
 
 #: src/lib/model-descriptions.ts
 msgid "ByteDance's compact and efficient reasoning model"
@@ -8466,28 +8478,28 @@ msgid "ByteDance's compact reasoning model"
 msgstr "O modelo de raciocínio compacto da ByteDance"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's fast vision reasoning model"
-msgstr "O modelo rápido de raciocínio visual da ByteDance"
+#~ msgid "ByteDance's fast vision reasoning model"
+#~ msgstr "O modelo rápido de raciocínio visual da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's fastest vision reasoning model"
-msgstr "O modelo de raciocínio visual mais rápido da ByteDance"
+#~ msgid "ByteDance's fastest vision reasoning model"
+#~ msgstr "O modelo de raciocínio visual mais rápido da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
 msgid "ByteDance's high-quality Seedance tier"
 msgstr "O nível de alta qualidade do Seedance da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's latest and most capable reasoning model"
-msgstr "O mais novo e mais capaz modelo de raciocínio da ByteDance"
+#~ msgid "ByteDance's latest and most capable reasoning model"
+#~ msgstr "O mais novo e mais capaz modelo de raciocínio da ByteDance"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's latest reasoning model"
-msgstr "O mais recente modelo de raciocínio da ByteDance"
+#~ msgid "ByteDance's latest reasoning model"
+#~ msgstr "O mais recente modelo de raciocínio da ByteDance"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's recent reasoning model"
-msgstr "O modelo de raciocínio recente da ByteDance"
+#~ msgid "ByteDance's recent reasoning model"
+#~ msgstr "O modelo de raciocínio recente da ByteDance"
 
 #: src/lib/model-descriptions.ts
 msgid "ByteDance's Seedream 5.0 Pro text-to-image model, up to 2K output"
@@ -8957,12 +8969,12 @@ msgid "Chain of Thought"
 msgstr "Cadeia de pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "chain-of-thought"
-msgstr "cadeia de pensamento"
+#~ msgid "chain-of-thought"
+#~ msgstr "cadeia de pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Chain-of-thought transparency at speed"
-msgstr "Transparência da cadeia de pensamento com velocidade"
+#~ msgid "Chain-of-thought transparency at speed"
+#~ msgstr "Transparência da cadeia de pensamento com velocidade"
 
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/organization-security/components/sso-card.tsx
@@ -9181,7 +9193,6 @@ msgstr "Referência de personagem"
 msgid "chars"
 msgstr "caracteres"
 
-#: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
 msgid "chat"
 msgstr "chat"
@@ -10559,8 +10570,8 @@ msgid "Coding tasks requiring Alibaba's specialized 30B coding model"
 msgstr "Tarefas de programação que exigem o modelo especializado de 30B da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Coding tasks requiring Mistral's specialized development-focused model"
-msgstr "Tarefas de programação que exigem o modelo especializado da Mistral voltado para desenvolvimento"
+#~ msgid "Coding tasks requiring Mistral's specialized development-focused model"
+#~ msgstr "Tarefas de programação que exigem o modelo especializado da Mistral voltado para desenvolvimento"
 
 #: src/features/projects/components/project-repositories.tsx
 #~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
@@ -10579,8 +10590,8 @@ msgid "Cohere's advanced command LLM"
 msgstr "O LLM command avançado da Cohere"
 
 #: src/lib/model-descriptions.ts
-msgid "Cohere's advanced command LLM with thinking"
-msgstr "O LLM command avançado da Cohere, com raciocínio"
+#~ msgid "Cohere's advanced command LLM with thinking"
+#~ msgstr "O LLM command avançado da Cohere, com raciocínio"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cohere's most capable command model"
@@ -10965,28 +10976,28 @@ msgid "Compact Codex model for faster code generation"
 msgstr "Modelo Codex compacto para gerar código mais rápido"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact coding model from Mistral"
-msgstr "Modelo de programação compacto da Mistral"
+#~ msgid "Compact coding model from Mistral"
+#~ msgstr "Modelo de programação compacto da Mistral"
 
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Compact context"
 msgstr "Compactar contexto"
 
 #: src/lib/model-descriptions.ts
-msgid "Compact distilled reasoning model from DeepSeek"
-msgstr "Modelo de raciocínio compacto e destilado da DeepSeek"
+#~ msgid "Compact distilled reasoning model from DeepSeek"
+#~ msgstr "Modelo de raciocínio compacto e destilado da DeepSeek"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Compact full chats automatically"
 msgstr "Compactar automaticamente chats cheios"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact model with transparent thinking"
-msgstr "Modelo compacto com raciocínio transparente"
+#~ msgid "Compact model with transparent thinking"
+#~ msgstr "Modelo compacto com raciocínio transparente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact reasoning tasks requiring Arcee's efficient small model"
-msgstr "Tarefas de raciocínio compactas que exigem o modelo pequeno e eficiente da Arcee"
+#~ msgid "Compact reasoning tasks requiring Arcee's efficient small model"
+#~ msgstr "Tarefas de raciocínio compactas que exigem o modelo pequeno e eficiente da Arcee"
 
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "Compact the conversation before the next prompt"
@@ -11102,12 +11113,12 @@ msgid "Comparison slider position"
 msgstr "Posição do controle de comparação"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Competitive with closed models on math and coding benchmarks"
-msgstr "Competitivo com modelos fechados em benchmarks de matemática e programação"
+#~ msgid "Competitive with closed models on math and coding benchmarks"
+#~ msgstr "Competitivo com modelos fechados em benchmarks de matemática e programação"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Competitive with closed models on reasoning benchmarks"
-msgstr "Competitivo com modelos fechados em benchmarks de raciocínio"
+#~ msgid "Competitive with closed models on reasoning benchmarks"
+#~ msgstr "Competitivo com modelos fechados em benchmarks de raciocínio"
 
 #: src/routes/(public)/models/index.tsx
 msgid "Complete list of {modelCount} AI models available in Neore — text, image, and video generation"
@@ -11139,60 +11150,60 @@ msgid "Complex compositions that require handling multiple reference images and 
 msgstr "Composições complexas que exigem lidar com várias imagens de referência e gerar cenas com alta inteligência"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex enterprise reasoning requiring Cohere's command model with thinking"
-msgstr "Raciocínio corporativo complexo que exige o modelo Command da Cohere com raciocínio"
+#~ msgid "Complex enterprise reasoning requiring Cohere's command model with thinking"
+#~ msgstr "Raciocínio corporativo complexo que exige o modelo Command da Cohere com raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought"
-msgstr "Problemas complexos que exigem o raciocínio do DeepSeek V3.2 com cadeia de pensamento transparente"
+#~ msgid "Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought"
+#~ msgstr "Problemas complexos que exigem o raciocínio do DeepSeek V3.2 com cadeia de pensamento transparente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems requiring step-by-step reasoning with full transparency into the thinking process"
-msgstr "Problemas complexos que exigem raciocínio passo a passo com total transparência do processo de pensamento"
+#~ msgid "Complex problems requiring step-by-step reasoning with full transparency into the thinking process"
+#~ msgstr "Problemas complexos que exigem raciocínio passo a passo com total transparência do processo de pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems where the largest Qwen model's extended chain-of-thought reasoning is needed"
-msgstr "Problemas complexos em que é preciso o raciocínio estendido em cadeia de pensamento do maior modelo Qwen"
+#~ msgid "Complex problems where the largest Qwen model's extended chain-of-thought reasoning is needed"
+#~ msgstr "Problemas complexos em que é preciso o raciocínio estendido em cadeia de pensamento do maior modelo Qwen"
 
 #: src/features/marketing/data/models-data.ts
 msgid "complex prompts"
 msgstr "prompts complexos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring Google's frontier model with extended thinking capabilities"
-msgstr "Raciocínio complexo que exige o modelo de fronteira do Google com recursos de pensamento estendido"
+#~ msgid "Complex reasoning requiring Google's frontier model with extended thinking capabilities"
+#~ msgstr "Raciocínio complexo que exige o modelo de fronteira do Google com recursos de pensamento estendido"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring GPT-5.1's transparent thinking process"
-msgstr "Raciocínio complexo que exige o processo de pensamento transparente do GPT-5.1"
+#~ msgid "Complex reasoning requiring GPT-5.1's transparent thinking process"
+#~ msgstr "Raciocínio complexo que exige o processo de pensamento transparente do GPT-5.1"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring Mistral's dedicated reasoning model at frontier quality"
-msgstr "Raciocínio complexo que exige o modelo de raciocínio dedicado da Mistral, com qualidade de fronteira"
+#~ msgid "Complex reasoning requiring Mistral's dedicated reasoning model at frontier quality"
+#~ msgstr "Raciocínio complexo que exige o modelo de raciocínio dedicado da Mistral, com qualidade de fronteira"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning tasks requiring OpenAI's most capable dedicated reasoning model"
-msgstr "Tarefas de raciocínio complexas que exigem o modelo de raciocínio dedicado mais capaz da OpenAI"
+#~ msgid "Complex reasoning tasks requiring OpenAI's most capable dedicated reasoning model"
+#~ msgstr "Tarefas de raciocínio complexas que exigem o modelo de raciocínio dedicado mais capaz da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning tasks that benefit from Kimi K2's thinking capabilities and extended context"
-msgstr "Tarefas de raciocínio complexas que se beneficiam dos recursos de pensamento e do contexto estendido do Kimi K2"
+#~ msgid "Complex reasoning tasks that benefit from Kimi K2's thinking capabilities and extended context"
+#~ msgstr "Tarefas de raciocínio complexas que se beneficiam dos recursos de pensamento e do contexto estendido do Kimi K2"
 
 #: src/features/marketing/data/models-data.ts
 msgid "complex scenes"
 msgstr "cenas complexas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex software engineering requiring Alibaba's most advanced coding model"
-msgstr "Engenharia de software complexa que exige o modelo de programação mais avançado da Alibaba"
+#~ msgid "Complex software engineering requiring Alibaba's most advanced coding model"
+#~ msgstr "Engenharia de software complexa que exige o modelo de programação mais avançado da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex system design and agentic coding requiring Z.AI's most powerful model"
 msgstr "Design de sistemas complexos e programação agêntica que exigem o modelo mais poderoso da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex tasks requiring frontier reasoning, long-context understanding, and multimodal Google AI"
-msgstr "Tarefas complexas que exigem raciocínio de fronteira, compreensão de contexto longo e IA multimodal do Google"
+#~ msgid "Complex tasks requiring frontier reasoning, long-context understanding, and multimodal Google AI"
+#~ msgstr "Tarefas complexas que exigem raciocínio de fronteira, compreensão de contexto longo e IA multimodal do Google"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex video concepts that benefit from deep AI reasoning before the generation process begins"
@@ -11203,8 +11214,8 @@ msgid "Complex vision and reasoning tasks requiring Moonshot AI's latest multi-m
 msgstr "Tarefas complexas de visão e raciocínio que exigem o mais novo modelo multimodal da Moonshot AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
-msgstr "Raciocínio visual complexo que exige pensamento transparente sobre entradas visuais"
+#~ msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
+#~ msgstr "Raciocínio visual complexo que exige pensamento transparente sobre entradas visuais"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Composer"
@@ -12411,12 +12422,12 @@ msgid "Cost reported by the agent: {0}"
 msgstr "Custo informado pelo agente: {0}"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cost-effective chain-of-thought capability"
-msgstr "Capacidade de cadeia de pensamento com bom custo-benefício"
+#~ msgid "Cost-effective chain-of-thought capability"
+#~ msgstr "Capacidade de cadeia de pensamento com bom custo-benefício"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cost-effective chain-of-thought reasoning"
-msgstr "Raciocínio em cadeia de pensamento com bom custo-benefício"
+#~ msgid "Cost-effective chain-of-thought reasoning"
+#~ msgstr "Raciocínio em cadeia de pensamento com bom custo-benefício"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cost-effective for high-volume use"
@@ -12431,8 +12442,8 @@ msgid "Cost-effective video generation that covers most standard use cases at th
 msgstr "Geração de vídeo com bom custo-benefício que cobre a maioria dos casos de uso comuns pelo menor preço"
 
 #: src/features/marketing/data/models-data.ts
-msgid "cost-efficient"
-msgstr "eficiente em custo"
+#~ msgid "cost-efficient"
+#~ msgstr "eficiente em custo"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cost-efficient Z.AI model for high-volume use cases"
@@ -13979,8 +13990,8 @@ msgid "Cutting-edge experimental features from DeepSeek"
 msgstr "Recursos experimentais de ponta da DeepSeek"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cutting-edge Google frontier AI capabilities"
-msgstr "Recursos de IA de fronteira de ponta do Google"
+#~ msgid "Cutting-edge Google frontier AI capabilities"
+#~ msgstr "Recursos de IA de fronteira de ponta do Google"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cutting-edge video output"
@@ -14253,20 +14264,20 @@ msgid "Dedicated support and an SLA"
 msgstr "Suporte dedicado e um SLA"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep chain-of-thought on frontier-class model"
-msgstr "Cadeia de pensamento profunda em um modelo de nível de fronteira"
+#~ msgid "Deep chain-of-thought on frontier-class model"
+#~ msgstr "Cadeia de pensamento profunda em um modelo de nível de fronteira"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Deep extended thinking for the most challenging problems"
 msgstr "Pensamento estendido profundo para os problemas mais desafiadores"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep reasoning for complex analytical problems"
-msgstr "Raciocínio profundo para problemas analíticos complexos"
+#~ msgid "Deep reasoning for complex analytical problems"
+#~ msgstr "Raciocínio profundo para problemas analíticos complexos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
-msgstr "Tarefas de raciocínio profundo com a capacidade de pensamento transparente do Kimi K2.5"
+#~ msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
+#~ msgstr "Tarefas de raciocínio profundo com a capacidade de pensamento transparente do Kimi K2.5"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 msgid "Deep research"
@@ -14281,12 +14292,12 @@ msgid "Deep research, many queries"
 msgstr "Pesquisa aprofundada, muitas consultas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep thinking mode for difficult analytical problems"
-msgstr "Modo de pensamento profundo para problemas analíticos difíceis"
+#~ msgid "Deep thinking mode for difficult analytical problems"
+#~ msgstr "Modo de pensamento profundo para problemas analíticos difíceis"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep visual reasoning with chain-of-thought"
-msgstr "Raciocínio visual profundo com cadeia de pensamento"
+#~ msgid "Deep visual reasoning with chain-of-thought"
+#~ msgstr "Raciocínio visual profundo com cadeia de pensamento"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 #~ msgid "Deep Work"
@@ -14313,16 +14324,16 @@ msgid "DeepSeek V3.1 optimized for software engineering"
 msgstr "DeepSeek V3.1 otimizado para engenharia de software"
 
 #: src/lib/model-descriptions.ts
-msgid "DeepSeek's advanced chat LLM with thinking"
-msgstr "O LLM de chat avançado da DeepSeek, com raciocínio"
+#~ msgid "DeepSeek's advanced chat LLM with thinking"
+#~ msgstr "O LLM de chat avançado da DeepSeek, com raciocínio"
 
 #: src/lib/model-descriptions.ts
 msgid "DeepSeek's experimental advanced chat LLM"
 msgstr "O LLM de chat avançado experimental da DeepSeek"
 
 #: src/lib/model-descriptions.ts
-msgid "DeepSeek's experimental advanced chat LLM with thinking"
-msgstr "O LLM de chat avançado experimental da DeepSeek, com raciocínio"
+#~ msgid "DeepSeek's experimental advanced chat LLM with thinking"
+#~ msgstr "O LLM de chat avançado experimental da DeepSeek, com raciocínio"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "default"
@@ -14919,24 +14930,24 @@ msgid "Demanding tasks on the Opus of the 4.6 generation"
 msgstr "Tarefas exigentes com o Opus da geração 4.6"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
-msgstr "Tarefas exigentes que pedem o modelo otimizado para instruções mais avançado da Alibaba"
+#~ msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
+#~ msgstr "Tarefas exigentes que pedem o modelo otimizado para instruções mais avançado da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring ByteDance's most advanced Seed reasoning model"
-msgstr "Tarefas exigentes que pedem o modelo de raciocínio Seed mais avançado da ByteDance"
+#~ msgid "Demanding tasks requiring ByteDance's most advanced Seed reasoning model"
+#~ msgstr "Tarefas exigentes que pedem o modelo de raciocínio Seed mais avançado da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Mistral's most capable large model with MoE efficiency"
 msgstr "Tarefas exigentes que pedem o maior e mais capaz modelo da Mistral, com a eficiência do MoE"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring one of the world's largest open-source AI models from Alibaba"
-msgstr "Tarefas exigentes que pedem um dos maiores modelos de IA de código aberto do mundo, da Alibaba"
+#~ msgid "Demanding tasks requiring one of the world's largest open-source AI models from Alibaba"
+#~ msgstr "Tarefas exigentes que pedem um dos maiores modelos de IA de código aberto do mundo, da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring OpenAI's latest flagship reasoning capabilities"
-msgstr "Tarefas exigentes que pedem os mais novos recursos de raciocínio do carro-chefe da OpenAI"
+#~ msgid "Demanding tasks requiring OpenAI's latest flagship reasoning capabilities"
+#~ msgstr "Tarefas exigentes que pedem os mais novos recursos de raciocínio do carro-chefe da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Z.AI's most powerful and capable frontier GLM model"
@@ -15255,8 +15266,8 @@ msgid "Developer portal software catalog and workflow automation"
 msgstr "Catálogo de software do portal do desenvolvedor e automação de fluxos de trabalho"
 
 #: src/features/marketing/data/models-data.ts
-msgid "developer tools"
-msgstr "ferramentas para desenvolvedores"
+#~ msgid "developer tools"
+#~ msgstr "ferramentas para desenvolvedores"
 
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Developers"
@@ -15267,8 +15278,8 @@ msgid "Developers tracking the latest OpenAI improvements for frontier-quality r
 msgstr "Desenvolvedores que acompanham as melhorias mais recentes da OpenAI para raciocínio com qualidade de fronteira"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Developers who need an improved, fast Google model with stronger reasoning"
-msgstr "Desenvolvedores que precisam de um modelo do Google aprimorado e rápido, com raciocínio mais forte"
+#~ msgid "Developers who need an improved, fast Google model with stronger reasoning"
+#~ msgstr "Desenvolvedores que precisam de um modelo do Google aprimorado e rápido, com raciocínio mais forte"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Developers who need an updated, capable Claude model with refined reasoning"
@@ -15577,8 +15588,8 @@ msgid "Dissolve group and release all children"
 msgstr "Desfazer o grupo e liberar todos os filhos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "distilled"
-msgstr "destilado"
+#~ msgid "distilled"
+#~ msgstr "destilado"
 
 #: src/lib/model-descriptions.ts
 msgid "Distilled and open sourced version of Krea 1"
@@ -16252,8 +16263,8 @@ msgid "Earlier reviews could not all be read."
 msgstr "Não foi possível ler todas as revisões anteriores."
 
 #: src/features/marketing/data/models-data.ts
-msgid "Early access to Alibaba's upcoming model capabilities"
-msgstr "Acesso antecipado aos próximos recursos de modelos da Alibaba"
+#~ msgid "Early access to Alibaba's upcoming model capabilities"
+#~ msgstr "Acesso antecipado aos próximos recursos de modelos da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Early adopters who want to experiment with Google's next-generation Flash capabilities"
@@ -16272,12 +16283,12 @@ msgid "Ecuador"
 msgstr "Equador"
 
 #: src/features/marketing/data/models-data.ts
-msgid "edge"
-msgstr "edge"
+#~ msgid "edge"
+#~ msgstr "edge"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Edge and on-device deployment requiring Mistral's smallest multi-modal model"
-msgstr "Implantação em edge e no dispositivo que exige o menor modelo multimodal da Mistral"
+#~ msgid "Edge and on-device deployment requiring Mistral's smallest multi-modal model"
+#~ msgstr "Implantação em edge e no dispositivo que exige o menor modelo multimodal da Mistral"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Edge deployed"
@@ -16595,20 +16606,20 @@ msgid "Efficient for batch workflows"
 msgstr "Eficiente para fluxos de trabalho em lote"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput multimodal tasks"
-msgstr "Eficiente para tarefas multimodais de alto throughput"
+#~ msgid "Efficient for high-throughput multimodal tasks"
+#~ msgstr "Eficiente para tarefas multimodais de alto throughput"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput visual reasoning"
-msgstr "Eficiente para raciocínio visual de alto throughput"
+#~ msgid "Efficient for high-throughput visual reasoning"
+#~ msgstr "Eficiente para raciocínio visual de alto throughput"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput visual tasks"
-msgstr "Eficiente para tarefas visuais de alto throughput"
+#~ msgid "Efficient for high-throughput visual tasks"
+#~ msgstr "Eficiente para tarefas visuais de alto throughput"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for production multi-modal tasks"
-msgstr "Eficiente para tarefas multimodais em produção"
+#~ msgid "Efficient for production multi-modal tasks"
+#~ msgstr "Eficiente para tarefas multimodais em produção"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient generation without quality sacrifice"
@@ -16619,60 +16630,60 @@ msgid "Efficient inference for production deployments"
 msgstr "Inferência eficiente para implantações em produção"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multi-modal tasks needing Mistral's 8B model with vision capabilities"
-msgstr "Tarefas multimodais eficientes que precisam do modelo de 8B da Mistral com recursos de visão"
+#~ msgid "Efficient multi-modal tasks needing Mistral's 8B model with vision capabilities"
+#~ msgstr "Tarefas multimodais eficientes que precisam do modelo de 8B da Mistral com recursos de visão"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multimodal chain-of-thought"
-msgstr "Cadeia de pensamento multimodal eficiente"
+#~ msgid "Efficient multimodal chain-of-thought"
+#~ msgstr "Cadeia de pensamento multimodal eficiente"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient multimodal processing at speed"
 msgstr "Processamento multimodal eficiente e rápido"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multimodal reasoning"
-msgstr "Raciocínio multimodal eficiente"
+#~ msgid "Efficient multimodal reasoning"
+#~ msgstr "Raciocínio multimodal eficiente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient performance for production deployments"
-msgstr "Desempenho eficiente para implantações em produção"
+#~ msgid "Efficient performance for production deployments"
+#~ msgstr "Desempenho eficiente para implantações em produção"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient production tasks needing GPT-4.1 quality at a faster, smaller scale"
 msgstr "Tarefas de produção eficientes que precisam da qualidade do GPT-4.1 em escala menor e mais rápida"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning at low cost"
-msgstr "Raciocínio eficiente a baixo custo"
+#~ msgid "Efficient reasoning at low cost"
+#~ msgstr "Raciocínio eficiente a baixo custo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning at small scale"
-msgstr "Raciocínio eficiente em pequena escala"
+#~ msgid "Efficient reasoning at small scale"
+#~ msgstr "Raciocínio eficiente em pequena escala"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient reasoning tasks requiring ByteDance's compact and fast model"
 msgstr "Tarefas de raciocínio eficientes que pedem o modelo compacto e rápido da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks requiring Mistral's compact reasoning model"
-msgstr "Tarefas de raciocínio eficientes que pedem o modelo de raciocínio compacto da Mistral"
+#~ msgid "Efficient reasoning tasks requiring Mistral's compact reasoning model"
+#~ msgstr "Tarefas de raciocínio eficientes que pedem o modelo de raciocínio compacto da Mistral"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks using Alibaba's balanced 32B model with thinking capability"
-msgstr "Tarefas de raciocínio eficientes com o modelo equilibrado de 32B da Alibaba, com capacidade de raciocínio"
+#~ msgid "Efficient reasoning tasks using Alibaba's balanced 32B model with thinking capability"
+#~ msgstr "Tarefas de raciocínio eficientes com o modelo equilibrado de 32B da Alibaba, com capacidade de raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks where a distilled model delivers good quality at lower cost"
-msgstr "Tarefas de raciocínio eficientes em que um modelo destilado oferece boa qualidade a um custo menor"
+#~ msgid "Efficient reasoning tasks where a distilled model delivers good quality at lower cost"
+#~ msgstr "Tarefas de raciocínio eficientes em que um modelo destilado oferece boa qualidade a um custo menor"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks where OpenAI's compact reasoning model delivers strong results"
-msgstr "Tarefas de raciocínio eficientes em que o modelo de raciocínio compacto da OpenAI entrega ótimos resultados"
+#~ msgid "Efficient reasoning tasks where OpenAI's compact reasoning model delivers strong results"
+#~ msgstr "Tarefas de raciocínio eficientes em que o modelo de raciocínio compacto da OpenAI entrega ótimos resultados"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning with sparse activation"
-msgstr "Raciocínio eficiente com ativação esparsa"
+#~ msgid "Efficient reasoning with sparse activation"
+#~ msgstr "Raciocínio eficiente com ativação esparsa"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/components/model-picker/model-picker.tsx
@@ -17035,8 +17046,8 @@ msgid "Enhanced photorealism over Flux 1.x"
 msgstr "Fotorrealismo aprimorado em relação ao Flux 1.x"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Enhanced vision and reasoning"
-msgstr "Visão e raciocínio aprimorados"
+#~ msgid "Enhanced vision and reasoning"
+#~ msgstr "Visão e raciocínio aprimorados"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enhanced vision understanding over GLM 4.5v"
@@ -17390,8 +17401,8 @@ msgid "Enterprise tasks requiring Cohere's advanced command-following model"
 msgstr "Tarefas corporativas que exigem o modelo avançado de seguimento de comandos da Cohere"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Enterprise-grade quality with chain-of-thought"
-msgstr "Qualidade de nível corporativo com cadeia de pensamento"
+#~ msgid "Enterprise-grade quality with chain-of-thought"
+#~ msgstr "Qualidade de nível corporativo com cadeia de pensamento"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enterprise-grade reliability and quality"
@@ -17842,8 +17853,8 @@ msgid "Excellent general instruction following"
 msgstr "Excelente seguimento de instruções gerais"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Excellent multilingual capability including Chinese"
-msgstr "Excelente capacidade multilíngue, incluindo chinês"
+#~ msgid "Excellent multilingual capability including Chinese"
+#~ msgstr "Excelente capacidade multilíngue, incluindo chinês"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Excellent text rendering in images"
@@ -17854,20 +17865,20 @@ msgid "Excellent vision and PDF comprehension"
 msgstr "Excelente compreensão de imagens e PDFs"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional chain-of-thought reasoning quality"
-msgstr "Qualidade excepcional de raciocínio em cadeia de pensamento"
+#~ msgid "Exceptional chain-of-thought reasoning quality"
+#~ msgstr "Qualidade excepcional de raciocínio em cadeia de pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional long-context handling up to millions of tokens"
-msgstr "Tratamento excepcional de contextos longos, de até milhões de tokens"
+#~ msgid "Exceptional long-context handling up to millions of tokens"
+#~ msgstr "Tratamento excepcional de contextos longos, de até milhões de tokens"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on complex analytical tasks"
-msgstr "Desempenho excepcional em tarefas analíticas complexas"
+#~ msgid "Exceptional performance on complex analytical tasks"
+#~ msgstr "Desempenho excepcional em tarefas analíticas complexas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on math and coding benchmarks"
-msgstr "Desempenho excepcional em benchmarks de matemática e programação"
+#~ msgid "Exceptional performance on math and coding benchmarks"
+#~ msgstr "Desempenho excepcional em benchmarks de matemática e programação"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Exceptional text rendering inside images"
@@ -18032,8 +18043,8 @@ msgid "experimental"
 msgstr "experimental"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
-msgstr "Raciocínio experimental com os mais novos recursos de pensamento da DeepSeek"
+#~ msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
+#~ msgstr "Raciocínio experimental com os mais novos recursos de pensamento da DeepSeek"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Expiration"
@@ -18126,8 +18137,8 @@ msgid "Explore search modes, deep research, web search, academic search, and how
 msgstr "Explore os modos de pesquisa, a pesquisa aprofundada, a pesquisa na web, a pesquisa acadêmica e como obter os melhores resultados de cada um."
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exploring next-gen capabilities before stable release"
-msgstr "Explorando recursos de nova geração antes da versão estável"
+#~ msgid "Exploring next-gen capabilities before stable release"
+#~ msgstr "Explorando recursos de nova geração antes da versão estável"
 
 #. placeholder {0}: skill.name
 #: src/features/skills/components/skill-item.tsx
@@ -18213,12 +18224,12 @@ msgid "Extend selection"
 msgstr "Estender seleção"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended chain-of-thought reasoning with long context"
-msgstr "Raciocínio estendido em cadeia de pensamento com contexto longo"
+#~ msgid "Extended chain-of-thought reasoning with long context"
+#~ msgstr "Raciocínio estendido em cadeia de pensamento com contexto longo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended context window for long-document processing"
-msgstr "Janela de contexto estendida para processar documentos longos"
+#~ msgid "Extended context window for long-document processing"
+#~ msgstr "Janela de contexto estendida para processar documentos longos"
 
 #: src/features/marketing/data/models-data.ts
 msgid "extended duration"
@@ -18233,8 +18244,8 @@ msgid "Extended Thinking"
 msgstr "Pensamento estendido"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended thinking mode on the largest Qwen model"
-msgstr "Modo de pensamento estendido no maior modelo Qwen"
+#~ msgid "Extended thinking mode on the largest Qwen model"
+#~ msgstr "Modo de pensamento estendido no maior modelo Qwen"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Extra instructions"
@@ -19159,8 +19170,8 @@ msgid "failover"
 msgstr "failover"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Failure recovery for robust code generation"
-msgstr "Recuperação de falhas para uma geração de código robusta"
+#~ msgid "Failure recovery for robust code generation"
+#~ msgstr "Recuperação de falhas para uma geração de código robusta"
 
 #: src/features/evals/components/eval-summary-stats.tsx
 #: src/features/evals/components/run-comparison.tsx
@@ -19204,8 +19215,8 @@ msgid "Fast and efficient model from Z.AI"
 msgstr "Modelo rápido e eficiente da Z.AI"
 
 #: src/lib/model-descriptions.ts
-msgid "Fast and efficient multimodal model from Google"
-msgstr "Modelo multimodal rápido e eficiente do Google"
+#~ msgid "Fast and efficient multimodal model from Google"
+#~ msgstr "Modelo multimodal rápido e eficiente do Google"
 
 #: src/features/marketing/data/models-data.ts
 msgid "fast frontier"
@@ -19232,24 +19243,24 @@ msgid "Fast inference at minimal cost"
 msgstr "Inferência rápida com custo mínimo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference for code generation"
-msgstr "Inferência rápida para geração de código"
+#~ msgid "Fast inference for code generation"
+#~ msgstr "Inferência rápida para geração de código"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference for production use"
-msgstr "Inferência rápida para uso em produção"
+#~ msgid "Fast inference for production use"
+#~ msgstr "Inferência rápida para uso em produção"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference from Qwen3.5 family"
-msgstr "Inferência rápida da família Qwen3.5"
+#~ msgid "Fast inference from Qwen3.5 family"
+#~ msgstr "Inferência rápida da família Qwen3.5"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference with chain-of-thought capability"
-msgstr "Inferência rápida com capacidade de cadeia de pensamento"
+#~ msgid "Fast inference with chain-of-thought capability"
+#~ msgstr "Inferência rápida com capacidade de cadeia de pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference with deep thinking capabilities"
-msgstr "Inferência rápida com recursos de pensamento profundo"
+#~ msgid "Fast inference with deep thinking capabilities"
+#~ msgstr "Inferência rápida com recursos de pensamento profundo"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast inference with vision and PDF support"
@@ -19264,24 +19275,24 @@ msgid "Fast model. Best for LoRAs"
 msgstr "Modelo rápido. Ideal para LoRAs"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast multimodal inference with vision support"
-msgstr "Inferência multimodal rápida com suporte a visão"
+#~ msgid "Fast multimodal inference with vision support"
+#~ msgstr "Inferência multimodal rápida com suporte a visão"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast reasoning at low cost"
 msgstr "Raciocínio rápido a baixo custo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning optimized for code generation"
-msgstr "Raciocínio rápido otimizado para geração de código"
+#~ msgid "Fast reasoning optimized for code generation"
+#~ msgstr "Raciocínio rápido otimizado para geração de código"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning tasks requiring Google's efficient Flash model with transparent thinking"
-msgstr "Tarefas de raciocínio rápido que pedem o eficiente modelo Flash do Google, com pensamento transparente"
+#~ msgid "Fast reasoning tasks requiring Google's efficient Flash model with transparent thinking"
+#~ msgstr "Tarefas de raciocínio rápido que pedem o eficiente modelo Flash do Google, com pensamento transparente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning tasks requiring xAI's latest model with transparent chain-of-thought"
-msgstr "Tarefas de raciocínio rápido que pedem o mais novo modelo da xAI, com cadeia de pensamento transparente"
+#~ msgid "Fast reasoning tasks requiring xAI's latest model with transparent chain-of-thought"
+#~ msgstr "Tarefas de raciocínio rápido que pedem o mais novo modelo da xAI, com cadeia de pensamento transparente"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast response for simple tasks"
@@ -19304,16 +19315,16 @@ msgid "Fast vision reasoning from Z.AI's latest flash model generation"
 msgstr "Raciocínio visual rápido da mais nova geração de modelos flash da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision reasoning requiring ByteDance's efficient flash model"
-msgstr "Raciocínio visual rápido que pede o eficiente modelo flash da ByteDance"
+#~ msgid "Fast vision reasoning requiring ByteDance's efficient flash model"
+#~ msgstr "Raciocínio visual rápido que pede o eficiente modelo flash da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision reasoning requiring Z.AI's efficient flash-speed model"
-msgstr "Raciocínio visual rápido que pede o eficiente modelo de velocidade flash da Z.AI"
+#~ msgid "Fast vision reasoning requiring Z.AI's efficient flash-speed model"
+#~ msgstr "Raciocínio visual rápido que pede o eficiente modelo de velocidade flash da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
-msgstr "Tarefas visuais rápidas que pedem o eficiente modelo Qwen3.5 Flash da Alibaba"
+#~ msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
+#~ msgstr "Tarefas visuais rápidas que pedem o eficiente modelo Qwen3.5 Flash da Alibaba"
 
 #: src/lib/model-descriptions.ts
 msgid "Fast, affordable Claude model of the 4.5 generation"
@@ -19324,16 +19335,16 @@ msgid "Fast, affordable video generation from an open-source model"
 msgstr "Geração de vídeo rápida e acessível a partir de um modelo de código aberto"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, capable tasks using Moonshot AI's optimized base model"
-msgstr "Tarefas rápidas e competentes com o modelo base otimizado da Moonshot AI"
+#~ msgid "Fast, capable tasks using Moonshot AI's optimized base model"
+#~ msgstr "Tarefas rápidas e competentes com o modelo base otimizado da Moonshot AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast, efficient agentic tasks requiring xAI's latest tool-calling and real-time capabilities"
 msgstr "Tarefas agênticas rápidas e eficientes que pedem os mais novos recursos de chamada de ferramentas e tempo real da xAI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, efficient tasks requiring StepFun's optimized flash model"
-msgstr "Tarefas rápidas e eficientes que pedem o modelo flash otimizado da StepFun"
+#~ msgid "Fast, efficient tasks requiring StepFun's optimized flash model"
+#~ msgstr "Tarefas rápidas e eficientes que pedem o modelo flash otimizado da StepFun"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Fast, general purpose"
@@ -19380,8 +19391,8 @@ msgid "Fast, lower-quality model from Alibaba"
 msgstr "Modelo rápido e de qualidade inferior da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, multimodal tasks requiring Google's efficient Flash model with vision capabilities"
-msgstr "Tarefas multimodais rápidas que pedem o eficiente modelo Flash do Google, com recursos de visão"
+#~ msgid "Fast, multimodal tasks requiring Google's efficient Flash model with vision capabilities"
+#~ msgstr "Tarefas multimodais rápidas que pedem o eficiente modelo Flash do Google, com recursos de visão"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Faster and lighter than the full GLM 4.5"
@@ -19396,8 +19407,8 @@ msgid "Faster and more affordable version of Veo 3.1 with audio"
 msgstr "Versão mais rápida e acessível do Veo 3.1 com áudio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Faster inference than the full R1 model"
-msgstr "Inferência mais rápida que o modelo R1 completo"
+#~ msgid "Faster inference than the full R1 model"
+#~ msgstr "Inferência mais rápida que o modelo R1 completo"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Faster version of the top-ranked Veo 3.1"
@@ -19420,8 +19431,8 @@ msgid "Faster, more affordable Veo 3 variant with optional audio"
 msgstr "Variante mais rápida e acessível do Veo 3 com áudio opcional"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fastest and most affordable Gemini variant"
-msgstr "A variante mais rápida e mais acessível do Gemini"
+#~ msgid "Fastest and most affordable Gemini variant"
+#~ msgstr "A variante mais rápida e mais acessível do Gemini"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fastest image generation available"
@@ -20063,8 +20074,8 @@ msgid "Flagship-tier capabilities across all dimensions"
 msgstr "Capacidades de nível carro-chefe em todas as dimensões"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Flexible reasoning toggle for task-specific optimization"
-msgstr "Raciocínio ativável conforme a tarefa, para otimização específica"
+#~ msgid "Flexible reasoning toggle for task-specific optimization"
+#~ msgstr "Raciocínio ativável conforme a tarefa, para otimização específica"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Flexible Standard and Pro output modes"
@@ -20522,8 +20533,8 @@ msgid "Frontier"
 msgstr "Fronteira"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier AI tasks requiring xAI's most powerful reasoning and vision capabilities"
-msgstr "Tarefas de IA de fronteira que exigem os recursos de raciocínio e visão mais poderosos da xAI"
+#~ msgid "Frontier AI tasks requiring xAI's most powerful reasoning and vision capabilities"
+#~ msgstr "Tarefas de IA de fronteira que exigem os recursos de raciocínio e visão mais poderosos da xAI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "frontier intelligence"
@@ -20553,13 +20564,18 @@ msgstr "Modelo de fronteira para referências de imagem complexas"
 msgid "Frontier model from Kling with native audio"
 msgstr "Modelo de fronteira da Kling com áudio nativo"
 
+#: src/features/marketing/data/models-data.ts
+#: src/lib/model-descriptions.ts
+msgid "Frontier model of the Grok 4 generation with advanced reasoning"
+msgstr "Modelo de fronteira da geração Grok 4, com raciocínio avançado"
+
 #: src/lib/model-descriptions.ts
 msgid "Frontier model with 1080p resolution"
 msgstr "Modelo de fronteira com resolução 1080p"
 
 #: src/lib/model-descriptions.ts
-msgid "Frontier model with exceptional long context from Google"
-msgstr "Modelo de fronteira do Google com contexto longo excepcional"
+#~ msgid "Frontier model with exceptional long context from Google"
+#~ msgstr "Modelo de fronteira do Google com contexto longo excepcional"
 
 #: src/lib/model-descriptions.ts
 msgid "Frontier model with extended thinking from Anthropic"
@@ -20578,52 +20594,56 @@ msgid "Frontier quality with strong motion and temporal consistency"
 msgstr "Qualidade de fronteira com movimento forte e consistência temporal"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning from Moonshot AI"
-msgstr "Raciocínio de fronteira da Moonshot AI"
+#~ msgid "Frontier reasoning from Moonshot AI"
+#~ msgstr "Raciocínio de fronteira da Moonshot AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
-msgstr "Raciocínio de fronteira que exige o grande modelo MoE de pesos abertos da Arcee"
+#~ msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
+#~ msgstr "Raciocínio de fronteira que exige o grande modelo MoE de pesos abertos da Arcee"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning with long-context support"
-msgstr "Raciocínio de fronteira com suporte a contexto longo"
+#~ msgid "Frontier reasoning with long-context support"
+#~ msgstr "Raciocínio de fronteira com suporte a contexto longo"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier tasks requiring Alibaba's largest and most capable Qwen3.5 model"
 msgstr "Tarefas de fronteira que exigem o maior e mais capaz modelo Qwen3.5 da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Frontier tasks that need the reasoning and vision of the Grok 4 generation"
+msgstr "Tarefas de fronteira que precisam do raciocínio e da visão da geração Grok 4"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Frontier video quality with native audio"
 msgstr "Qualidade de vídeo de fronteira com áudio nativo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level code generation and analysis"
-msgstr "Geração e análise de código de nível de fronteira"
+#~ msgid "Frontier-level code generation and analysis"
+#~ msgstr "Geração e análise de código de nível de fronteira"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level intelligence from Google DeepMind"
-msgstr "Inteligência de nível de fronteira do Google DeepMind"
+#~ msgid "Frontier-level intelligence from Google DeepMind"
+#~ msgstr "Inteligência de nível de fronteira do Google DeepMind"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level intelligence from Kimi K2.5"
 msgstr "Inteligência de nível de fronteira do Kimi K2.5"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level performance across reasoning and coding"
-msgstr "Desempenho de nível de fronteira em raciocínio e programação"
+#~ msgid "Frontier-level performance across reasoning and coding"
+#~ msgstr "Desempenho de nível de fronteira em raciocínio e programação"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level performance from Seed family"
-msgstr "Desempenho de nível de fronteira da família Seed"
+#~ msgid "Frontier-level performance from Seed family"
+#~ msgstr "Desempenho de nível de fronteira da família Seed"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level quality"
 msgstr "Qualidade de nível de fronteira"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level reasoning from Moonshot AI"
-msgstr "Raciocínio de nível de fronteira da Moonshot AI"
+#~ msgid "Frontier-level reasoning from Moonshot AI"
+#~ msgstr "Raciocínio de nível de fronteira da Moonshot AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-quality video creation requiring end-frame control, reference inputs, and the latest ByteDance generation"
@@ -20654,24 +20674,24 @@ msgid "Full access"
 msgstr "Acesso total"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full chain-of-thought reasoning visibility"
-msgstr "Visibilidade total do raciocínio em cadeia de pensamento"
+#~ msgid "Full chain-of-thought reasoning visibility"
+#~ msgstr "Visibilidade total do raciocínio em cadeia de pensamento"
 
 #: src/features/chat/pins/pin-item.tsx
 msgid "Full message pinned"
 msgstr "Mensagem inteira fixada"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full thinking transparency on Alibaba's flagship VL model"
-msgstr "Transparência total do raciocínio no modelo VL carro-chefe da Alibaba"
+#~ msgid "Full thinking transparency on Alibaba's flagship VL model"
+#~ msgstr "Transparência total do raciocínio no modelo VL carro-chefe da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full thinking transparency on Gemini 2.5 Pro"
-msgstr "Transparência total do raciocínio no Gemini 2.5 Pro"
+#~ msgid "Full thinking transparency on Gemini 2.5 Pro"
+#~ msgstr "Transparência total do raciocínio no Gemini 2.5 Pro"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full vision and PDF support with chain-of-thought"
-msgstr "Suporte completo a imagens e PDFs com cadeia de pensamento"
+#~ msgid "Full vision and PDF support with chain-of-thought"
+#~ msgstr "Suporte completo a imagens e PDFs com cadeia de pensamento"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Full-width hero"
@@ -20760,8 +20780,8 @@ msgid "General-purpose tasks needing a capable, balanced model from the Qwen3 fa
 msgstr "Tarefas de uso geral que precisam de um modelo capaz e equilibrado da família Qwen3"
 
 #: src/features/marketing/data/models-data.ts
-msgid "General-purpose tasks requiring Z.AI's powerful GLM 4.5 language model"
-msgstr "Tarefas de uso geral que exigem o poderoso modelo de linguagem GLM 4.5 da Z.AI"
+#~ msgid "General-purpose tasks requiring Z.AI's powerful GLM 4.5 language model"
+#~ msgstr "Tarefas de uso geral que exigem o poderoso modelo de linguagem GLM 4.5 da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "General-purpose video generation using Alibaba's latest-generation Wan model"
@@ -21311,12 +21331,12 @@ msgid "Good balance of quality and accessibility"
 msgstr "Bom equilíbrio entre qualidade e acessibilidade"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good balance of reasoning and speed"
-msgstr "Bom equilíbrio entre raciocínio e velocidade"
+#~ msgid "Good balance of reasoning and speed"
+#~ msgstr "Bom equilíbrio entre raciocínio e velocidade"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good balance of visual quality and speed"
-msgstr "Bom equilíbrio entre qualidade visual e velocidade"
+#~ msgid "Good balance of visual quality and speed"
+#~ msgstr "Bom equilíbrio entre qualidade visual e velocidade"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good coding quality at reduced cost"
@@ -21344,16 +21364,16 @@ msgid "Good prompt adherence across subjects"
 msgstr "Boa fidelidade ao prompt em diversos temas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at 4B parameter scale"
-msgstr "Boa qualidade na escala de 4B de parâmetros"
+#~ msgid "Good quality at 4B parameter scale"
+#~ msgstr "Boa qualidade na escala de 4B de parâmetros"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at flash speed"
-msgstr "Boa qualidade com velocidade flash"
+#~ msgid "Good quality at flash speed"
+#~ msgstr "Boa qualidade com velocidade flash"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at smaller scale"
-msgstr "Boa qualidade em escala menor"
+#~ msgid "Good quality at smaller scale"
+#~ msgstr "Boa qualidade em escala menor"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good quality at speed"
@@ -21368,28 +21388,28 @@ msgid "Good quality for storytelling"
 msgstr "Boa qualidade para contar histórias"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality-to-cost ratio for production use"
-msgstr "Boa relação entre qualidade e custo para uso em produção"
+#~ msgid "Good quality-to-cost ratio for production use"
+#~ msgstr "Boa relação entre qualidade e custo para uso em produção"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality-to-cost ratio for reasoning tasks"
-msgstr "Boa relação entre qualidade e custo para tarefas de raciocínio"
+#~ msgid "Good quality-to-cost ratio for reasoning tasks"
+#~ msgstr "Boa relação entre qualidade e custo para tarefas de raciocínio"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good reasoning at minimal cost"
 msgstr "Bom raciocínio com custo mínimo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning at reduced cost"
-msgstr "Bom raciocínio a um custo reduzido"
+#~ msgid "Good reasoning at reduced cost"
+#~ msgstr "Bom raciocínio a um custo reduzido"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning quality at moderate scale"
-msgstr "Boa qualidade de raciocínio em escala moderada"
+#~ msgid "Good reasoning quality at moderate scale"
+#~ msgstr "Boa qualidade de raciocínio em escala moderada"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning quality at significantly reduced compute cost"
-msgstr "Boa qualidade de raciocínio com custo computacional muito menor"
+#~ msgid "Good reasoning quality at significantly reduced compute cost"
+#~ msgstr "Boa qualidade de raciocínio com custo computacional muito menor"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good reasoning with efficient 32B scale"
@@ -21444,12 +21464,12 @@ msgid "Google, GitHub or Microsoft"
 msgstr "Google, GitHub ou Microsoft"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's advanced LLM with thinking"
-msgstr "O LLM avançado do Google, com raciocínio"
+#~ msgid "Google's advanced LLM with thinking"
+#~ msgstr "O LLM avançado do Google, com raciocínio"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's advanced small LLM with thinking"
-msgstr "O pequeno LLM avançado do Google, com raciocínio"
+#~ msgid "Google's advanced small LLM with thinking"
+#~ msgstr "O pequeno LLM avançado do Google, com raciocínio"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's current generation image model"
@@ -21484,8 +21504,8 @@ msgid "Google's highest-quality image model"
 msgstr "O modelo de imagem de maior qualidade do Google"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's latest small SOTA LLM with thinking"
-msgstr "O mais recente pequeno LLM SOTA do Google, com raciocínio"
+#~ msgid "Google's latest small SOTA LLM with thinking"
+#~ msgstr "O mais recente pequeno LLM SOTA do Google, com raciocínio"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's most advanced AI video model with native audio and reference images"
@@ -21512,12 +21532,12 @@ msgid "Google's newest flagship with advanced reasoning"
 msgstr "O mais novo modelo principal do Google com raciocínio avançado"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Google's next-gen Flash with reasoning transparency"
-msgstr "O Flash de nova geração do Google, com raciocínio transparente"
+#~ msgid "Google's next-gen Flash with reasoning transparency"
+#~ msgstr "O Flash de nova geração do Google, com raciocínio transparente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Google's optimized performance-cost balance"
-msgstr "O equilíbrio otimizado entre desempenho e custo do Google"
+#~ msgid "Google's optimized performance-cost balance"
+#~ msgstr "O equilíbrio otimizado entre desempenho e custo do Google"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's previous generation image model"
@@ -21802,6 +21822,10 @@ msgstr "Acontece em"
 msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
 msgstr "A Padaria do Porto agora cobra US$ 5,20 por um pão, antes US$ 4,80. As outras duas não mudaram."
 
+#: src/features/marketing/data/models-data.ts
+msgid "Hard reasoning, coding and analysis on xAI's flagship model"
+msgstr "Raciocínio exigente, programação e análise no modelo carro-chefe da xAI"
+
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Has a computer"
 msgstr "Tem um computador"
@@ -22050,8 +22074,8 @@ msgid "high volume"
 msgstr "alto volume"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-capability tasks requiring Alibaba's latest flagship with vision and reasoning"
-msgstr "Tarefas de alta capacidade que exigem o mais novo carro-chefe da Alibaba, com visão e raciocínio"
+#~ msgid "High-capability tasks requiring Alibaba's latest flagship with vision and reasoning"
+#~ msgstr "Tarefas de alta capacidade que exigem o mais novo carro-chefe da Alibaba, com visão e raciocínio"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-fidelity visuals from Google"
@@ -22098,12 +22122,12 @@ msgid "High-speed tasks needing Z.AI's lightweight, efficient GLM model at lower
 msgstr "Tarefas de alta velocidade que precisam do modelo GLM leve e eficiente da Z.AI a um custo menor"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput multimodal tasks requiring fast xAI inference at low cost"
-msgstr "Tarefas multimodais de alto throughput que exigem inferência rápida da xAI a baixo custo"
+#~ msgid "High-throughput multimodal tasks requiring fast xAI inference at low cost"
+#~ msgstr "Tarefas multimodais de alto throughput que exigem inferência rápida da xAI a baixo custo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput production tasks needing MiniMax's fastest reasoning model"
-msgstr "Tarefas de produção de alto throughput que precisam do modelo de raciocínio mais rápido da MiniMax"
+#~ msgid "High-throughput production tasks needing MiniMax's fastest reasoning model"
+#~ msgstr "Tarefas de produção de alto throughput que precisam do modelo de raciocínio mais rápido da MiniMax"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-throughput tasks on a fast, low-cost Claude 4.5 model"
@@ -23005,8 +23029,8 @@ msgid "Improved detail over Imagen 3"
 msgstr "Mais detalhes que o Imagen 3"
 
 #: src/lib/model-descriptions.ts
-msgid "Improved fast multimodal model from Google"
-msgstr "Modelo multimodal rápido e aprimorado do Google"
+#~ msgid "Improved fast multimodal model from Google"
+#~ msgstr "Modelo multimodal rápido e aprimorado do Google"
 
 #: src/lib/model-descriptions.ts
 msgid "Improved general-purpose model from DeepSeek"
@@ -23037,8 +23061,8 @@ msgid "Improved quality over Wan 2.2"
 msgstr "Qualidade aprimorada em relação ao Wan 2.2"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Improved reasoning over Gemini 2.0 Flash"
-msgstr "Raciocínio aprimorado em relação ao Gemini 2.0 Flash"
+#~ msgid "Improved reasoning over Gemini 2.0 Flash"
+#~ msgstr "Raciocínio aprimorado em relação ao Gemini 2.0 Flash"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Improved upon DeepSeek V3 with enhanced instruction following"
@@ -23213,8 +23237,8 @@ msgid "Inbox sections"
 msgstr "Seções da caixa de entrada"
 
 #: src/lib/model-descriptions.ts
-msgid "Inception's diffusion-based language model"
-msgstr "O modelo de linguagem baseado em difusão da Inception"
+#~ msgid "Inception's diffusion-based language model"
+#~ msgstr "O modelo de linguagem baseado em difusão da Inception"
 
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Include the page you are on"
@@ -24585,12 +24609,12 @@ msgstr "A qualidade estética característica da Krea"
 #~ msgstr "Limitação de taxa por usuário e plano com KV. Limites de pico e contínuos configuráveis."
 
 #: src/lib/model-descriptions.ts
-msgid "Kwaipilot's advanced coding LLM"
-msgstr "O LLM avançado de programação da Kwaipilot"
+#~ msgid "Kwaipilot's advanced coding LLM"
+#~ msgstr "O LLM avançado de programação da Kwaipilot"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Kwaipilot's advanced coding-focused model"
-msgstr "Modelo avançado da Kwaipilot focado em programação"
+#~ msgid "Kwaipilot's advanced coding-focused model"
+#~ msgstr "Modelo avançado da Kwaipilot focado em programação"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kyrgyz"
@@ -24940,8 +24964,8 @@ msgid "Latest medium-quality from Alibaba"
 msgstr "Qualidade média mais recente da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities"
-msgstr "O raciocínio mais recente da OpenAI com o pensamento transparente do GPT-5.2"
+#~ msgid "Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities"
+#~ msgstr "O raciocínio mais recente da OpenAI com o pensamento transparente do GPT-5.2"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Latest result"
@@ -25296,8 +25320,8 @@ msgid "Lighten"
 msgstr "Clarear"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightning-fast inference at production scale"
-msgstr "Inferência ultrarrápida em escala de produção"
+#~ msgid "Lightning-fast inference at production scale"
+#~ msgstr "Inferência ultrarrápida em escala de produção"
 
 #: src/lib/model-descriptions.ts
 msgid "Lightricks LTX — fast open-source video model, low latency"
@@ -25308,16 +25332,16 @@ msgid "lightweight"
 msgstr "leve"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightweight coding tasks needing Mistral's compact development model"
-msgstr "Tarefas de programação leves com o modelo compacto de desenvolvimento da Mistral"
+#~ msgid "Lightweight coding tasks needing Mistral's compact development model"
+#~ msgstr "Tarefas de programação leves com o modelo compacto de desenvolvimento da Mistral"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Lightweight reasoning tasks where xAI's smallest model provides the best cost-efficiency"
 msgstr "Tarefas de raciocínio leves em que o menor modelo da xAI oferece o melhor custo-benefício"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightweight reasoning tasks with Alibaba's small model and thinking capability"
-msgstr "Tarefas de raciocínio leves com o modelo pequeno da Alibaba e capacidade de pensamento"
+#~ msgid "Lightweight reasoning tasks with Alibaba's small model and thinking capability"
+#~ msgstr "Tarefas de raciocínio leves com o modelo pequeno da Alibaba e capacidade de pensamento"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Like General, but also specifies output format, validation rules, and examples."
@@ -26303,8 +26327,12 @@ msgid "Long code blocks shown in full"
 msgstr "Blocos de código longos exibidos por completo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "long context"
-msgstr "contexto longo"
+#~ msgid "long context"
+#~ msgstr "contexto longo"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Long documents, code and images that need a large context at a moderate price"
+msgstr "Documentos longos, código e imagens que precisam de um contexto amplo a um preço moderado"
 
 #: src/features/marketing/data/models-data.ts
 msgid "long duration"
@@ -26331,20 +26359,20 @@ msgid "Long video clips (up to 12 seconds) generated quickly at an affordable pr
 msgstr "Clipes de vídeo longos (até 12 segundos) gerados rapidamente a um preço acessível"
 
 #: src/lib/model-descriptions.ts
-msgid "Long-context model from Moonshot AI"
-msgstr "Modelo de contexto longo da Moonshot AI"
+#~ msgid "Long-context model from Moonshot AI"
+#~ msgstr "Modelo de contexto longo da Moonshot AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-context reasoning tasks requiring MiniMax's 80K context model"
-msgstr "Tarefas de raciocínio com contexto longo usando o modelo de 80K de contexto da MiniMax"
+#~ msgid "Long-context reasoning tasks requiring MiniMax's 80K context model"
+#~ msgstr "Tarefas de raciocínio com contexto longo usando o modelo de 80K de contexto da MiniMax"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-context understanding for document analysis"
-msgstr "Compreensão de contexto longo para análise de documentos"
+#~ msgid "Long-context understanding for document analysis"
+#~ msgstr "Compreensão de contexto longo para análise de documentos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-document analysis and research tasks where Kimi K2's extended context shines"
-msgstr "Análise de documentos longos e pesquisas em que o contexto estendido do Kimi K2 se destaca"
+#~ msgid "Long-document analysis and research tasks where Kimi K2's extended context shines"
+#~ msgstr "Análise de documentos longos e pesquisas em que o contexto estendido do Kimi K2 se destaca"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Long-form video production requiring native audio, extended durations, and maximum quality from Kling"
@@ -26606,8 +26634,8 @@ msgid "Maintainers may push to this branch now."
 msgstr "Os mantenedores agora podem fazer push nesta branch."
 
 #: src/features/marketing/data/models-data.ts
-msgid "Major improvements in reasoning and instruction following"
-msgstr "Grandes melhorias em raciocínio e seguimento de instruções"
+#~ msgid "Major improvements in reasoning and instruction following"
+#~ msgstr "Grandes melhorias em raciocínio e seguimento de instruções"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "Make {name} the default repository"
@@ -26915,12 +26943,12 @@ msgid "Mask URL (optional)"
 msgstr "URL da máscara (opcional)"
 
 #: src/features/marketing/data/models-data.ts
-msgid "massive"
-msgstr "enorme"
+#~ msgid "massive"
+#~ msgstr "enorme"
 
 #: src/lib/model-descriptions.ts
-msgid "Massive 235B MoE model from Alibaba"
-msgstr "Modelo MoE massivo de 235B da Alibaba"
+#~ msgid "Massive 235B MoE model from Alibaba"
+#~ msgstr "Modelo MoE massivo de 235B da Alibaba"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -27778,8 +27806,8 @@ msgid "Minimal cost for simple classification and extraction"
 msgstr "Custo mínimo para classificação e extração simples"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Minimal cost for simple tasks"
-msgstr "Custo mínimo para tarefas simples"
+#~ msgid "Minimal cost for simple tasks"
+#~ msgstr "Custo mínimo para tarefas simples"
 
 #: src/lib/model-descriptions.ts
 msgid "MiniMax Hailuo 02 frontier tier — dynamic motion, high fidelity"
@@ -27814,24 +27842,24 @@ msgid "MiniMax Video-01 Live — high-quality model optimized for animating peop
 msgstr "MiniMax Video-01 Live — modelo de alta qualidade otimizado para animar pessoas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's advanced production model"
-msgstr "O modelo de produção avançado da MiniMax"
+#~ msgid "MiniMax's advanced production model"
+#~ msgstr "O modelo de produção avançado da MiniMax"
 
 #: src/lib/model-descriptions.ts
-msgid "MiniMax's advanced reasoning LLM"
-msgstr "O LLM de raciocínio avançado da MiniMax"
+#~ msgid "MiniMax's advanced reasoning LLM"
+#~ msgstr "O LLM de raciocínio avançado da MiniMax"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's advanced reasoning model"
-msgstr "O modelo de raciocínio avançado da MiniMax"
+#~ msgid "MiniMax's advanced reasoning model"
+#~ msgstr "O modelo de raciocínio avançado da MiniMax"
 
 #: src/lib/model-descriptions.ts
-msgid "MiniMax's fast advanced reasoning LLM"
-msgstr "O LLM de raciocínio avançado e rápido da MiniMax"
+#~ msgid "MiniMax's fast advanced reasoning LLM"
+#~ msgstr "O LLM de raciocínio avançado e rápido da MiniMax"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's fastest model with reasoning capability"
-msgstr "O modelo mais rápido da MiniMax, com capacidade de raciocínio"
+#~ msgid "MiniMax's fastest model with reasoning capability"
+#~ msgstr "O modelo mais rápido da MiniMax, com capacidade de raciocínio"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
@@ -27839,8 +27867,8 @@ msgid "MiniMax's most capable reasoning LLM"
 msgstr "O LLM de raciocínio mais capaz da MiniMax"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's most refined production model"
-msgstr "O modelo de produção mais refinado da MiniMax"
+#~ msgid "MiniMax's most refined production model"
+#~ msgstr "O modelo de produção mais refinado da MiniMax"
 
 #: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
@@ -27864,21 +27892,21 @@ msgid "Mistral models on your La Plateforme API key."
 msgstr "Modelos Mistral com sua chave de API do La Plateforme."
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's 24B reasoning model"
-msgstr "O modelo de raciocínio de 24B da Mistral"
+#~ msgid "Mistral's 24B reasoning model"
+#~ msgstr "O modelo de raciocínio de 24B da Mistral"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's balanced medium model"
-msgstr "O modelo médio e equilibrado da Mistral"
+#~ msgid "Mistral's balanced medium model"
+#~ msgstr "O modelo médio e equilibrado da Mistral"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "Mistral's coding-focused LLM"
-msgstr "O LLM da Mistral focado em programação"
+#~ msgid "Mistral's coding-focused LLM"
+#~ msgstr "O LLM da Mistral focado em programação"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's first dedicated reasoning model"
-msgstr "O primeiro modelo de raciocínio dedicado da Mistral"
+#~ msgid "Mistral's first dedicated reasoning model"
+#~ msgstr "O primeiro modelo de raciocínio dedicado da Mistral"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Mistral's largest Ministral model at 14B"
@@ -27889,24 +27917,24 @@ msgid "Mistral's latest and greatest large multi-modal LLM"
 msgstr "O mais recente e melhor LLM multimodal grande da Mistral"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's medium multi-modal LLM"
-msgstr "O LLM multimodal médio da Mistral"
+#~ msgid "Mistral's medium multi-modal LLM"
+#~ msgstr "O LLM multimodal médio da Mistral"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's medium reasoning LLM"
-msgstr "O LLM de raciocínio médio da Mistral"
+#~ msgid "Mistral's medium reasoning LLM"
+#~ msgstr "O LLM de raciocínio médio da Mistral"
 
 #: src/lib/model-descriptions.ts
 msgid "Mistral's mini-model 14B multi-modal LLM"
 msgstr "O minimodelo LLM multimodal de 14B da Mistral"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's mini-model 3B multi-modal LLM"
-msgstr "O minimodelo LLM multimodal de 3B da Mistral"
+#~ msgid "Mistral's mini-model 3B multi-modal LLM"
+#~ msgstr "O minimodelo LLM multimodal de 3B da Mistral"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's mini-model 8B multi-modal LLM"
-msgstr "O minimodelo LLM multimodal de 8B da Mistral"
+#~ msgid "Mistral's mini-model 8B multi-modal LLM"
+#~ msgstr "O minimodelo LLM multimodal de 8B da Mistral"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Mistral's most capable model with 675B total parameters"
@@ -27917,16 +27945,16 @@ msgid "Mistral's multimodal small model on Workers AI"
 msgstr "O modelo pequeno multimodal da Mistral no Workers AI"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's small coding-focused LLM"
-msgstr "O pequeno LLM da Mistral focado em programação"
+#~ msgid "Mistral's small coding-focused LLM"
+#~ msgstr "O pequeno LLM da Mistral focado em programação"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's small reasoning LLM"
-msgstr "O pequeno LLM de raciocínio da Mistral"
+#~ msgid "Mistral's small reasoning LLM"
+#~ msgstr "O pequeno LLM de raciocínio da Mistral"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's smallest 3B multi-modal model"
-msgstr "O menor modelo multimodal da Mistral, com 3B"
+#~ msgid "Mistral's smallest 3B multi-modal model"
+#~ msgstr "O menor modelo multimodal da Mistral, com 3B"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "mix"
@@ -28198,20 +28226,20 @@ msgid "Monthly cost (microdollars)"
 msgstr "Custo mensal (microdólares)"
 
 #: src/lib/model-descriptions.ts
-msgid "Moonshot AI's advanced base LLM"
-msgstr "O LLM básico avançado da Moonshot AI"
+#~ msgid "Moonshot AI's advanced base LLM"
+#~ msgstr "O LLM básico avançado da Moonshot AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Moonshot AI's efficient base model"
-msgstr "O modelo base eficiente da Moonshot AI"
+#~ msgid "Moonshot AI's efficient base model"
+#~ msgstr "O modelo base eficiente da Moonshot AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Moonshot AI's flagship conversation model"
-msgstr "O principal modelo de conversa da Moonshot AI"
+#~ msgid "Moonshot AI's flagship conversation model"
+#~ msgstr "O principal modelo de conversa da Moonshot AI"
 
 #: src/lib/model-descriptions.ts
-msgid "MoonShot AI's latest multi-modal LLM with thinking"
-msgstr "O mais recente LLM multimodal da MoonShot AI, com raciocínio"
+#~ msgid "MoonShot AI's latest multi-modal LLM with thinking"
+#~ msgstr "O mais recente LLM multimodal da MoonShot AI, com raciocínio"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Moonshot AI's latest vision-enabled flagship"
@@ -28524,24 +28552,24 @@ msgid "Multi-select"
 msgstr "Seleção múltipla"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multi-step reasoning for complex analysis"
-msgstr "Raciocínio em várias etapas para análises complexas"
+#~ msgid "Multi-step reasoning for complex analysis"
+#~ msgstr "Raciocínio em várias etapas para análises complexas"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Multi-turn conversational image editing"
 msgstr "Edição de imagens por conversa em vários turnos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "multilingual"
-msgstr "multilíngue"
+#~ msgid "multilingual"
+#~ msgstr "multilíngue"
 
 #: src/features/marketing/data/models-data.ts
 msgid "multimodal"
 msgstr "multimodal"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal analysis for images and documents"
-msgstr "Análise multimodal de imagens e documentos"
+#~ msgid "Multimodal analysis for images and documents"
+#~ msgstr "Análise multimodal de imagens e documentos"
 
 #: src/lib/model-descriptions.ts
 msgid "Multimodal open-source model from Meta"
@@ -28552,12 +28580,12 @@ msgid "Multimodal open-source tasks where Meta's Llama 4 vision capabilities are
 msgstr "Tarefas multimodais open source que exigem os recursos de visão do Llama 4 da Meta"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal tasks requiring Z.AI's vision-capable GLM model for image and text understanding"
-msgstr "Tarefas multimodais que exigem o modelo GLM com visão da Z.AI para compreender imagem e texto"
+#~ msgid "Multimodal tasks requiring Z.AI's vision-capable GLM model for image and text understanding"
+#~ msgstr "Tarefas multimodais que exigem o modelo GLM com visão da Z.AI para compreender imagem e texto"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal tasks where MiniMax's M2 delivers reliable vision and text understanding"
-msgstr "Tarefas multimodais em que o M2 da MiniMax oferece compreensão confiável de imagem e texto"
+#~ msgid "Multimodal tasks where MiniMax's M2 delivers reliable vision and text understanding"
+#~ msgstr "Tarefas multimodais em que o M2 da MiniMax oferece compreensão confiável de imagem e texto"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "multiple images"
@@ -29509,16 +29537,16 @@ msgid "Next-gen fast model preview from Google"
 msgstr "Prévia do modelo rápido de próxima geração do Google"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Next-gen fast reasoning from Google's latest Flash architecture with thinking mode"
-msgstr "Raciocínio rápido de nova geração da mais recente arquitetura Flash do Google, com modo de pensamento"
+#~ msgid "Next-gen fast reasoning from Google's latest Flash architecture with thinking mode"
+#~ msgstr "Raciocínio rápido de nova geração da mais recente arquitetura Flash do Google, com modo de pensamento"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Next-gen Flux architecture at budget cost"
 msgstr "Arquitetura Flux de nova geração a um custo econômico"
 
 #: src/lib/model-descriptions.ts
-msgid "Next-gen frontier model preview from Google"
-msgstr "Prévia do modelo de fronteira de próxima geração do Google"
+#~ msgid "Next-gen frontier model preview from Google"
+#~ msgstr "Prévia do modelo de fronteira de próxima geração do Google"
 
 #: src/lib/model-descriptions.ts
 msgid "Next-gen model with improved dynamics and enhanced style adaptation"
@@ -31189,12 +31217,12 @@ msgid "Nova (Female)"
 msgstr "Nova (feminina)"
 
 #: src/features/marketing/data/models-data.ts
-msgid "novel architecture"
-msgstr "arquitetura inovadora"
+#~ msgid "novel architecture"
+#~ msgstr "arquitetura inovadora"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Novel diffusion-based language model architecture"
-msgstr "Arquitetura inovadora de modelo de linguagem baseada em difusão"
+#~ msgid "Novel diffusion-based language model architecture"
+#~ msgstr "Arquitetura inovadora de modelo de linguagem baseada em difusão"
 
 #: src/features/chat/thread-list/hooks/use-format-elapsed.ts
 msgid "now"
@@ -32332,8 +32360,8 @@ msgid "Open weights for flexible deployment options"
 msgstr "Pesos abertos para opções de implantação flexíveis"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-source access to state-of-the-art Alibaba AI"
-msgstr "Acesso open source à IA de ponta da Alibaba"
+#~ msgid "Open-source access to state-of-the-art Alibaba AI"
+#~ msgstr "Acesso open source à IA de ponta da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source AI deployments requiring capable, unrestricted access to Meta's Llama 3.3"
@@ -32352,12 +32380,12 @@ msgid "Open-source from Lightricks"
 msgstr "Open source da Lightricks"
 
 #: src/lib/model-descriptions.ts
-msgid "Open-source frontier reasoning model from DeepSeek"
-msgstr "Modelo de raciocínio de fronteira open source da DeepSeek"
+#~ msgid "Open-source frontier reasoning model from DeepSeek"
+#~ msgstr "Modelo de raciocínio de fronteira open source da DeepSeek"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-source frontier-level reasoning model"
-msgstr "Modelo de raciocínio open source de nível de fronteira"
+#~ msgid "Open-source frontier-level reasoning model"
+#~ msgstr "Modelo de raciocínio open source de nível de fronteira"
 
 #: src/lib/model-descriptions.ts
 msgid "Open-source model competitive with top closed image models"
@@ -32380,8 +32408,8 @@ msgid "Open-source with competitive closed-model quality"
 msgstr "Open source com qualidade competitiva com modelos fechados"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-weight frontier reasoning model"
-msgstr "Modelo de raciocínio de fronteira com pesos abertos"
+#~ msgid "Open-weight frontier reasoning model"
+#~ msgstr "Modelo de raciocínio de fronteira com pesos abertos"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "openai"
@@ -32440,20 +32468,20 @@ msgid "OpenAI's advanced open-source LLM"
 msgstr "O LLM open source avançado da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's advanced reasoning architecture"
-msgstr "A arquitetura de raciocínio avançado da OpenAI"
+#~ msgid "OpenAI's advanced reasoning architecture"
+#~ msgstr "A arquitetura de raciocínio avançado da OpenAI"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's advanced reasoning LLM"
-msgstr "O LLM de raciocínio avançado da OpenAI"
+#~ msgid "OpenAI's advanced reasoning LLM"
+#~ msgstr "O LLM de raciocínio avançado da OpenAI"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's compact coding LLM"
 msgstr "O LLM compacto de programação da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's efficient mini reasoning model"
-msgstr "O modelo de raciocínio mini e eficiente da OpenAI"
+#~ msgid "OpenAI's efficient mini reasoning model"
+#~ msgstr "O modelo de raciocínio mini e eficiente da OpenAI"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's flagship frontier model"
@@ -32468,17 +32496,17 @@ msgid "OpenAI's latest advanced coding LLM"
 msgstr "O mais recente LLM avançado de programação da OpenAI"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's latest and greatest reasoning LLM"
-msgstr "O mais recente e melhor LLM de raciocínio da OpenAI"
+#~ msgid "OpenAI's latest and greatest reasoning LLM"
+#~ msgstr "O mais recente e melhor LLM de raciocínio da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's latest flagship reasoning LLM"
-msgstr "O mais recente LLM de raciocínio carro-chefe da OpenAI"
+#~ msgid "OpenAI's latest flagship reasoning LLM"
+#~ msgstr "O mais recente LLM de raciocínio carro-chefe da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's latest model with thinking transparency"
-msgstr "O modelo mais recente da OpenAI, com pensamento transparente"
+#~ msgid "OpenAI's latest model with thinking transparency"
+#~ msgstr "O modelo mais recente da OpenAI, com pensamento transparente"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's most advanced flagship video generation model"
@@ -32533,12 +32561,12 @@ msgid "OpenAI's open-weight 20B model on Workers AI"
 msgstr "O modelo de pesos abertos de 20B da OpenAI no Workers AI"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's recent and smart reasoning LLM"
-msgstr "O LLM de raciocínio recente e inteligente da OpenAI"
+#~ msgid "OpenAI's recent and smart reasoning LLM"
+#~ msgstr "O LLM de raciocínio recente e inteligente da OpenAI"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's recent mini reasoning LLM"
-msgstr "O mini LLM de raciocínio recente da OpenAI"
+#~ msgid "OpenAI's recent mini reasoning LLM"
+#~ msgstr "O mini LLM de raciocínio recente da OpenAI"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's small LLM"
@@ -32697,16 +32725,16 @@ msgid "Optimize with AI"
 msgstr "Otimizar com IA"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Optimized for edge and mobile deployment"
-msgstr "Otimizado para implantação na borda e em dispositivos móveis"
+#~ msgid "Optimized for edge and mobile deployment"
+#~ msgstr "Otimizado para implantação na borda e em dispositivos móveis"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Optimized for image editing with prompts"
 msgstr "Otimizado para edição de imagens com prompts"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Optimized for simple tasks at massive scale"
-msgstr "Otimizado para tarefas simples em escala massiva"
+#~ msgid "Optimized for simple tasks at massive scale"
+#~ msgstr "Otimizado para tarefas simples em escala massiva"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Optimized for speed at scale"
@@ -34350,16 +34378,16 @@ msgid "powerful"
 msgstr "poderoso"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Powerful 8B model with vision capabilities"
-msgstr "Modelo poderoso de 8B com recursos de visão"
+#~ msgid "Powerful 8B model with vision capabilities"
+#~ msgstr "Modelo poderoso de 8B com recursos de visão"
 
 #: src/lib/model-descriptions.ts
-msgid "Powerful general-purpose model from Z.AI"
-msgstr "Modelo de uso geral poderoso da Z.AI"
+#~ msgid "Powerful general-purpose model from Z.AI"
+#~ msgstr "Modelo de uso geral poderoso da Z.AI"
 
 #: src/lib/model-descriptions.ts
-msgid "Powerful multimodal model from MiniMax"
-msgstr "Modelo multimodal poderoso da MiniMax"
+#~ msgid "Powerful multimodal model from MiniMax"
+#~ msgstr "Modelo multimodal poderoso da MiniMax"
 
 #: src/components/command-palette.tsx
 msgid "PR {repository}#{number}"
@@ -34622,8 +34650,8 @@ msgid "Preview access to future Gemini capabilities"
 msgstr "Acesso antecipado a futuros recursos do Gemini"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview access to Qwen's most advanced model"
-msgstr "Acesso antecipado ao modelo mais avançado do Qwen"
+#~ msgid "Preview access to Qwen's most advanced model"
+#~ msgstr "Acesso antecipado ao modelo mais avançado do Qwen"
 
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Preview execution order (dry run)"
@@ -34638,16 +34666,16 @@ msgid "Preview of {title}"
 msgstr "Pré-visualização de {title}"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of future Gemini capabilities with thinking"
-msgstr "Prévia de futuros recursos do Gemini, com pensamento"
+#~ msgid "Preview of future Gemini capabilities with thinking"
+#~ msgstr "Prévia de futuros recursos do Gemini, com pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of Google's most powerful model generation"
-msgstr "Prévia da geração de modelos mais poderosa do Google"
+#~ msgid "Preview of Google's most powerful model generation"
+#~ msgstr "Prévia da geração de modelos mais poderosa do Google"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of next-gen reasoning capabilities"
-msgstr "Prévia dos recursos de raciocínio de nova geração"
+#~ msgid "Preview of next-gen reasoning capabilities"
+#~ msgstr "Prévia dos recursos de raciocínio de nova geração"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
@@ -34961,8 +34989,8 @@ msgid "Product"
 msgstr "Produto"
 
 #: src/features/marketing/data/models-data.ts
-msgid "production"
-msgstr "produção"
+#~ msgid "production"
+#~ msgstr "produção"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Production tasks requiring Alibaba's advanced 80B MoE instruct model"
@@ -35006,8 +35034,8 @@ msgid "Professional Camera Controls"
 msgstr "Controles de câmera profissionais"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Professional coding tasks requiring Kwaipilot's advanced coding model"
-msgstr "Tarefas de programação profissionais que exigem o modelo de programação avançado da Kwaipilot"
+#~ msgid "Professional coding tasks requiring Kwaipilot's advanced coding model"
+#~ msgstr "Tarefas de programação profissionais que exigem o modelo de programação avançado da Kwaipilot"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional creators who need advanced photorealism with efficient generation times"
@@ -35026,8 +35054,8 @@ msgid "Professional productions that demand the absolute best AI video available
 msgstr "Produções profissionais que exigem o melhor vídeo de IA disponível — com suporte a áudio e imagens de referência"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Professional software development requiring OpenAI's specialized coding model"
-msgstr "Desenvolvimento de software profissional que exige o modelo especializado em programação da OpenAI"
+#~ msgid "Professional software development requiring OpenAI's specialized coding model"
+#~ msgstr "Desenvolvimento de software profissional que exige o modelo especializado em programação da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional software engineers who need a specialized coding model at open-source cost"
@@ -35510,12 +35538,12 @@ msgid "Purple"
 msgstr "Roxo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Purpose-built for agentic coding workflows"
-msgstr "Criado especificamente para fluxos de programação com agentes"
+#~ msgid "Purpose-built for agentic coding workflows"
+#~ msgstr "Criado especificamente para fluxos de programação com agentes"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Purpose-built for complex software engineering"
-msgstr "Criado especificamente para engenharia de software complexa"
+#~ msgid "Purpose-built for complex software engineering"
+#~ msgstr "Criado especificamente para engenharia de software complexa"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Purpose-built for complex software engineering tasks"
@@ -35677,8 +35705,8 @@ msgid "Quick clarity & structure improvements."
 msgstr "Melhorias rápidas de clareza e estrutura."
 
 #: src/features/marketing/data/models-data.ts
-msgid "Quick inference for production use"
-msgstr "Inferência rápida para uso em produção"
+#~ msgid "Quick inference for production use"
+#~ msgstr "Inferência rápida para uso em produção"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Quick iteration cycles at high quality"
@@ -35749,40 +35777,40 @@ msgid "Qwen's advanced instruct LLM"
 msgstr "O LLM instruct avançado da Qwen"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced instruct LLM preview"
-msgstr "Prévia do LLM instruct avançado da Qwen"
+#~ msgid "Qwen's advanced instruct LLM preview"
+#~ msgstr "Prévia do LLM instruct avançado da Qwen"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced thinking LLM"
-msgstr "O LLM avançado da Qwen com raciocínio"
+#~ msgid "Qwen's advanced thinking LLM"
+#~ msgstr "O LLM avançado da Qwen com raciocínio"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced vision LLM"
-msgstr "O LLM avançado de visão da Qwen"
+#~ msgid "Qwen's advanced vision LLM"
+#~ msgstr "O LLM avançado de visão da Qwen"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced vision LLM with thinking"
-msgstr "O LLM avançado de visão da Qwen, com raciocínio"
+#~ msgid "Qwen's advanced vision LLM with thinking"
+#~ msgstr "O LLM avançado de visão da Qwen, com raciocínio"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's most advanced instruct LLM"
-msgstr "O LLM instruct mais avançado da Qwen"
+#~ msgid "Qwen's most advanced instruct LLM"
+#~ msgstr "O LLM instruct mais avançado da Qwen"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Qwen's most advanced reasoning capability"
-msgstr "A capacidade de raciocínio mais avançada do Qwen"
+#~ msgid "Qwen's most advanced reasoning capability"
+#~ msgstr "A capacidade de raciocínio mais avançada do Qwen"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's most advanced reasoning LLM"
-msgstr "O LLM de raciocínio mais avançado da Qwen"
+#~ msgid "Qwen's most advanced reasoning LLM"
+#~ msgstr "O LLM de raciocínio mais avançado da Qwen"
 
 #: src/lib/model-descriptions.ts
 msgid "Qwen's reasoning and vision model on Workers AI"
 msgstr "Modelo de raciocínio e visão da Qwen no Workers AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "R1 reasoning distilled into a compact 32B model"
-msgstr "Raciocínio do R1 destilado em um modelo compacto de 32B"
+#~ msgid "R1 reasoning distilled into a compact 32B model"
+#~ msgstr "Raciocínio do R1 destilado em um modelo compacto de 32B"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -36084,6 +36112,10 @@ msgstr "A leitura deste documento foi interrompida."
 msgid "Reading…"
 msgstr "Lendo…"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Reads text, images and PDF files"
+msgstr "Lê texto, imagens e arquivos PDF"
+
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/fan-out/run-group.tsx
 msgid "Ready"
@@ -36153,8 +36185,8 @@ msgid "Reasoning"
 msgstr "Raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning capability at flash speed"
-msgstr "Capacidade de raciocínio na velocidade Flash"
+#~ msgid "Reasoning capability at flash speed"
+#~ msgstr "Capacidade de raciocínio na velocidade Flash"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -36164,6 +36196,10 @@ msgstr "Esforço de raciocínio"
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 msgid "Reasoning Effort"
 msgstr "Esforço de raciocínio"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Reasoning effort you can set from none to high"
+msgstr "Esforço de raciocínio ajustável de nenhum a alto"
 
 #. placeholder {0}: message ? i18n._(message) : next
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
@@ -36185,36 +36221,36 @@ msgid "Reasoning support for debugging and analysis"
 msgstr "Suporte a raciocínio para depuração e análise"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning tasks requiring Alibaba's 80B MoE model with thinking capability"
-msgstr "Tarefas de raciocínio que exigem o modelo MoE de 80B da Alibaba com capacidade de pensamento"
+#~ msgid "Reasoning tasks requiring Alibaba's 80B MoE model with thinking capability"
+#~ msgstr "Tarefas de raciocínio que exigem o modelo MoE de 80B da Alibaba com capacidade de pensamento"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Reasoning toggle for flexible task handling"
 msgstr "Raciocínio ativável para lidar com tarefas de forma flexível"
 
 #: src/lib/model-descriptions.ts
-msgid "Reasoning version of Kimi K2 from Moonshot AI"
-msgstr "Versão com raciocínio do Kimi K2 da Moonshot AI"
+#~ msgid "Reasoning version of Kimi K2 from Moonshot AI"
+#~ msgstr "Versão com raciocínio do Kimi K2 da Moonshot AI"
 
 #: src/lib/model-descriptions.ts
-msgid "Reasoning version of Qwen3 235B from Alibaba"
-msgstr "Versão com raciocínio do Qwen3 235B da Alibaba"
+#~ msgid "Reasoning version of Qwen3 235B from Alibaba"
+#~ msgstr "Versão com raciocínio do Qwen3 235B da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled at just 4B parameters"
-msgstr "Raciocínio com apenas 4B de parâmetros"
+#~ msgid "Reasoning-enabled at just 4B parameters"
+#~ msgstr "Raciocínio com apenas 4B de parâmetros"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled fast multimodal model"
-msgstr "Modelo multimodal rápido com raciocínio"
+#~ msgid "Reasoning-enabled fast multimodal model"
+#~ msgstr "Modelo multimodal rápido com raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled version of Grok 4.1 Fast"
-msgstr "Versão com raciocínio do Grok 4.1 Fast"
+#~ msgid "Reasoning-enabled version of Grok 4.1 Fast"
+#~ msgstr "Versão com raciocínio do Grok 4.1 Fast"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-intensive tasks that need fast xAI inference with transparent thinking"
-msgstr "Tarefas intensivas em raciocínio que precisam da inferência rápida da xAI com pensamento transparente"
+#~ msgid "Reasoning-intensive tasks that need fast xAI inference with transparent thinking"
+#~ msgstr "Tarefas intensivas em raciocínio que precisam da inferência rápida da xAI com pensamento transparente"
 
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Reasoning: {effortLabel}"
@@ -36622,8 +36658,8 @@ msgid "Reliable for diverse video subjects"
 msgstr "Confiável para temas de vídeo variados"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reliable Google quality at minimal cost"
-msgstr "A qualidade confiável do Google a um custo mínimo"
+#~ msgid "Reliable Google quality at minimal cost"
+#~ msgstr "A qualidade confiável do Google a um custo mínimo"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Reliable multi-step reasoning for complex tasks"
@@ -37418,8 +37454,8 @@ msgid "Requires an account"
 msgstr "Requer uma conta"
 
 #: src/features/marketing/data/models-data.ts
-msgid "research"
-msgstr "pesquisa"
+#~ msgid "research"
+#~ msgstr "pesquisa"
 
 #: src/features/chat/tags/thread-categories.ts
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
@@ -37437,8 +37473,8 @@ msgid "Research the latest developments in renewable energy storage technology."
 msgstr "Pesquise as novidades mais recentes em tecnologia de armazenamento de energia renovável."
 
 #: src/features/marketing/data/models-data.ts
-msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
-msgstr "Pesquisadores e early adopters explorando a IA de nova geração mais avançada do Google"
+#~ msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
+#~ msgstr "Pesquisadores e early adopters explorando a IA de nova geração mais avançada do Google"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Resend code"
@@ -38055,8 +38091,8 @@ msgid "Right to Left (RTL)"
 msgstr "Da direita para a esquerda (RTL)"
 
 #: src/features/marketing/data/models-data.ts
-msgid "robust"
-msgstr "robusto"
+#~ msgid "robust"
+#~ msgstr "robusto"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Role"
@@ -41267,8 +41303,8 @@ msgid "Signed out of {serverName}"
 msgstr "Você saiu de {serverName}"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Significant capability improvements over Gemini 2.5 Pro"
-msgstr "Melhorias significativas de capacidade em relação ao Gemini 2.5 Pro"
+#~ msgid "Significant capability improvements over Gemini 2.5 Pro"
+#~ msgstr "Melhorias significativas de capacidade em relação ao Gemini 2.5 Pro"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Significant improvements over Gemini 3 Pro"
@@ -41908,8 +41944,8 @@ msgid "Software developers who need a specialized coding model built on Alibaba'
 msgstr "Desenvolvedores de software que precisam de um modelo especializado em programação baseado na arquitetura Qwen3 da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Software development tasks requiring xAI's specialized coding model"
-msgstr "Tarefas de desenvolvimento de software que exigem o modelo especializado em programação da xAI"
+#~ msgid "Software development tasks requiring xAI's specialized coding model"
+#~ msgstr "Tarefas de desenvolvimento de software que exigem o modelo especializado em programação da xAI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "software engineering"
@@ -42072,8 +42108,8 @@ msgid "Sorting"
 msgstr "Ordenação"
 
 #: src/features/marketing/data/models-data.ts
-msgid "SOTA cost-efficiency with 2M token context"
-msgstr "Custo-benefício de ponta com contexto de 2M tokens"
+#~ msgid "SOTA cost-efficiency with 2M token context"
+#~ msgstr "Custo-benefício de ponta com contexto de 2M tokens"
 
 #: src/lib/model-descriptions.ts
 msgid "SOTA with vector art and typography via Replicate"
@@ -42255,8 +42291,8 @@ msgid "Specialized for animating human subjects"
 msgstr "Especializado em animar pessoas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Specialized for professional development workflows"
-msgstr "Especializado em fluxos de desenvolvimento profissionais"
+#~ msgid "Specialized for professional development workflows"
+#~ msgstr "Especializado em fluxos de desenvolvimento profissionais"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "speech"
@@ -42839,12 +42875,12 @@ msgid "Step-by-step tutorials for getting the most out of Neore Chat"
 msgstr "Tutoriais passo a passo para aproveitar ao máximo o Neore Chat"
 
 #: src/lib/model-descriptions.ts
-msgid "StepFun's fast and efficient LLM"
-msgstr "O LLM rápido e eficiente da StepFun"
+#~ msgid "StepFun's fast and efficient LLM"
+#~ msgstr "O LLM rápido e eficiente da StepFun"
 
 #: src/features/marketing/data/models-data.ts
-msgid "StepFun's fast and efficient model"
-msgstr "O modelo rápido e eficiente da StepFun"
+#~ msgid "StepFun's fast and efficient model"
+#~ msgstr "O modelo rápido e eficiente da StepFun"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "steps"
@@ -43153,8 +43189,8 @@ msgid "Strong across coding, reasoning, and instruction tasks"
 msgstr "Forte em programação, raciocínio e tarefas com instruções"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong across reasoning, coding, and general tasks"
-msgstr "Forte em raciocínio, programação e tarefas gerais"
+#~ msgid "Strong across reasoning, coding, and general tasks"
+#~ msgstr "Forte em raciocínio, programação e tarefas gerais"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong adherence to complex prompts"
@@ -43177,16 +43213,16 @@ msgid "Strong character consistency across edits"
 msgstr "Forte consistência de personagens entre edições"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong chat and question-answering performance"
-msgstr "Forte desempenho em chat e respostas a perguntas"
+#~ msgid "Strong chat and question-answering performance"
+#~ msgstr "Forte desempenho em chat e respostas a perguntas"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong cinematic visual focus"
 msgstr "Forte foco visual cinematográfico"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong code generation and understanding"
-msgstr "Forte geração e compreensão de código"
+#~ msgid "Strong code generation and understanding"
+#~ msgstr "Forte geração e compreensão de código"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong coding capabilities for software development"
@@ -43205,8 +43241,8 @@ msgid "Strong general-purpose and coding model from DeepSeek"
 msgstr "Modelo forte de uso geral e programação da DeepSeek"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong general-purpose capabilities"
-msgstr "Fortes recursos de uso geral"
+#~ msgid "Strong general-purpose capabilities"
+#~ msgstr "Fortes recursos de uso geral"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong general-purpose performance"
@@ -43237,16 +43273,16 @@ msgid "Strong motion quality"
 msgstr "Ótima qualidade de movimento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file code generation and debugging"
-msgstr "Forte geração e depuração de código em vários arquivos"
+#~ msgid "Strong multi-file code generation and debugging"
+#~ msgstr "Forte geração e depuração de código em vários arquivos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file editing and debugging"
-msgstr "Forte edição e depuração em vários arquivos"
+#~ msgid "Strong multi-file editing and debugging"
+#~ msgstr "Forte edição e depuração em vários arquivos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file orchestration and framework awareness"
-msgstr "Forte orquestração de vários arquivos e conhecimento de frameworks"
+#~ msgid "Strong multi-file orchestration and framework awareness"
+#~ msgstr "Forte orquestração de vários arquivos e conhecimento de frameworks"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong multi-language code generation"
@@ -43261,24 +43297,24 @@ msgid "Strong multi-turn editing and reference workflows"
 msgstr "Fortes fluxos de edição em vários turnos e com referências"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multilingual support and long-tail knowledge"
-msgstr "Forte suporte multilíngue e conhecimento de nicho"
+#~ msgid "Strong multilingual support and long-tail knowledge"
+#~ msgstr "Forte suporte multilíngue e conhecimento de nicho"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal capabilities including vision"
-msgstr "Fortes recursos multimodais, incluindo visão"
+#~ msgid "Strong multimodal capabilities including vision"
+#~ msgstr "Fortes recursos multimodais, incluindo visão"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal understanding"
-msgstr "Forte compreensão multimodal"
+#~ msgid "Strong multimodal understanding"
+#~ msgstr "Forte compreensão multimodal"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal understanding with images and code"
-msgstr "Forte compreensão multimodal de imagens e código"
+#~ msgid "Strong multimodal understanding with images and code"
+#~ msgstr "Forte compreensão multimodal de imagens e código"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal vision capabilities"
-msgstr "Fortes recursos de visão multimodal"
+#~ msgid "Strong multimodal vision capabilities"
+#~ msgstr "Fortes recursos de visão multimodal"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong Opus reasoning of the 4.5 generation"
@@ -43293,16 +43329,16 @@ msgid "Strong performance across diverse tasks"
 msgstr "Forte desempenho em tarefas variadas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance across diverse text tasks"
-msgstr "Forte desempenho em tarefas de texto variadas"
+#~ msgid "Strong performance across diverse text tasks"
+#~ msgstr "Forte desempenho em tarefas de texto variadas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance across STEM and coding"
-msgstr "Forte desempenho em STEM e programação"
+#~ msgid "Strong performance across STEM and coding"
+#~ msgstr "Forte desempenho em STEM e programação"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance for its parameter count"
-msgstr "Forte desempenho para seu número de parâmetros"
+#~ msgid "Strong performance for its parameter count"
+#~ msgstr "Forte desempenho para seu número de parâmetros"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong performance on competitive coding benchmarks"
@@ -43321,16 +43357,16 @@ msgid "Strong reasoning across diverse domains"
 msgstr "Raciocínio forte em domínios variados"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong reasoning at open-source cost"
-msgstr "Raciocínio forte a custo de open source"
+#~ msgid "Strong reasoning at open-source cost"
+#~ msgstr "Raciocínio forte a custo de open source"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong reasoning for complex software tasks"
 msgstr "Raciocínio forte para tarefas de software complexas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong reasoning quality at speed"
-msgstr "Raciocínio de alta qualidade com velocidade"
+#~ msgid "Strong reasoning quality at speed"
+#~ msgstr "Raciocínio de alta qualidade com velocidade"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong reasoning with multimodal support"
@@ -43373,32 +43409,32 @@ msgid "Strong vision and code generation capabilities"
 msgstr "Fortes recursos de visão e geração de código"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and multi-step problem solving"
-msgstr "Visão forte e resolução de problemas em várias etapas"
+#~ msgid "Strong vision and multi-step problem solving"
+#~ msgstr "Visão forte e resolução de problemas em várias etapas"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision and multimodal capabilities"
 msgstr "Fortes recursos de visão e multimodais"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and PDF comprehension with reasoning"
-msgstr "Forte compreensão de imagens e PDFs com raciocínio"
+#~ msgid "Strong vision and PDF comprehension with reasoning"
+#~ msgstr "Forte compreensão de imagens e PDFs com raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and reasoning integration"
-msgstr "Forte integração entre visão e raciocínio"
+#~ msgid "Strong vision and reasoning integration"
+#~ msgstr "Forte integração entre visão e raciocínio"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision understanding alongside text generation"
 msgstr "Forte compreensão visual junto com geração de texto"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision understanding at 30B scale"
-msgstr "Forte compreensão visual na escala de 30B"
+#~ msgid "Strong vision understanding at 30B scale"
+#~ msgstr "Forte compreensão visual na escala de 30B"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong visual reasoning and understanding"
-msgstr "Forte raciocínio e compreensão visual"
+#~ msgid "Strong visual reasoning and understanding"
+#~ msgstr "Forte raciocínio e compreensão visual"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strongest reasoning in the GLM family"
@@ -43825,8 +43861,8 @@ msgid "Supports 10-second video durations"
 msgstr "Suporta vídeos de 10 segundos"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Supports 20+ languages with vision and PDF"
-msgstr "Suporta mais de 20 idiomas, com visão e PDF"
+#~ msgid "Supports 20+ languages with vision and PDF"
+#~ msgstr "Suporta mais de 20 idiomas, com visão e PDF"
 
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Surface normals"
@@ -44372,8 +44408,8 @@ msgid "Teams are only available within organizations"
 msgstr "Equipes só estão disponíveis dentro de organizações"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Teams needing MiniMax's latest and most capable multimodal model"
-msgstr "Equipes que precisam do modelo multimodal mais recente e mais capaz da MiniMax"
+#~ msgid "Teams needing MiniMax's latest and most capable multimodal model"
+#~ msgstr "Equipes que precisam do modelo multimodal mais recente e mais capaz da MiniMax"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Teams Tenant ID"
@@ -46572,16 +46608,16 @@ msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "Os modelos desta comparação ainda estão carregando. Tente novamente em instantes."
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
-msgstr "As tarefas de raciocínio mais complexas, que exigem o modelo de pensamento mais avançado da Alibaba"
+#~ msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
+#~ msgstr "As tarefas de raciocínio mais complexas, que exigem o modelo de pensamento mais avançado da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding AI tasks requiring MiniMax's most capable model"
 msgstr "As tarefas de IA mais exigentes, que pedem o modelo mais capaz da MiniMax"
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
-msgstr "As tarefas de raciocínio mais exigentes, que pedem o modelo de fronteira da Z.AI com pensamento"
+#~ msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
+#~ msgstr "As tarefas de raciocínio mais exigentes, que pedem o modelo de fronteira da Z.AI com pensamento"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding software engineering tasks requiring OpenAI's maximum coding capability"
@@ -47702,16 +47738,16 @@ msgid "thinking"
 msgstr "pensando"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on an efficient 32B model"
-msgstr "Modo de pensamento em um modelo eficiente de 32B"
+#~ msgid "Thinking mode on an efficient 32B model"
+#~ msgstr "Modo de pensamento em um modelo eficiente de 32B"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on DeepSeek's latest chat model"
-msgstr "Modo de pensamento no mais recente modelo de chat da DeepSeek"
+#~ msgid "Thinking mode on DeepSeek's latest chat model"
+#~ msgstr "Modo de pensamento no mais recente modelo de chat da DeepSeek"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on Google's fast Flash model"
-msgstr "Modo de pensamento no rápido modelo Flash do Google"
+#~ msgid "Thinking mode on Google's fast Flash model"
+#~ msgstr "Modo de pensamento no rápido modelo Flash do Google"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Thinking Tokens"
@@ -47722,32 +47758,32 @@ msgid "Thinking tokens are part of the completion tokens. They count only replie
 msgstr "Os tokens de raciocínio fazem parte dos tokens de resposta. Só contam as respostas cujo modelo os comunica."
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled 80B MoE architecture"
-msgstr "Arquitetura MoE de 80B com pensamento"
+#~ msgid "Thinking-enabled 80B MoE architecture"
+#~ msgstr "Arquitetura MoE de 80B com pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled Cohere command model"
-msgstr "Modelo Command da Cohere com pensamento"
+#~ msgid "Thinking-enabled Cohere command model"
+#~ msgstr "Modelo Command da Cohere com pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled experimental DeepSeek model"
-msgstr "Modelo experimental da DeepSeek com pensamento"
+#~ msgid "Thinking-enabled experimental DeepSeek model"
+#~ msgstr "Modelo experimental da DeepSeek com pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of GLM 5"
-msgstr "Versão do GLM 5 com pensamento"
+#~ msgid "Thinking-enabled version of GLM 5"
+#~ msgstr "Versão do GLM 5 com pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of GPT-5.1"
-msgstr "Versão do GPT-5.1 com pensamento"
+#~ msgid "Thinking-enabled version of GPT-5.1"
+#~ msgstr "Versão do GPT-5.1 com pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of Kimi K2.5"
-msgstr "Versão do Kimi K2.5 com pensamento"
+#~ msgid "Thinking-enabled version of Kimi K2.5"
+#~ msgstr "Versão do Kimi K2.5 com pensamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled vision-language model"
-msgstr "Modelo de visão e linguagem com pensamento"
+#~ msgid "Thinking-enabled vision-language model"
+#~ msgstr "Modelo de visão e linguagem com pensamento"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
@@ -50072,24 +50108,24 @@ msgid "Top-tier Kling text-to-video with unparalleled motion fluidity"
 msgstr "Kling de texto para vídeo de primeira linha com fluidez de movimento incomparável"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier open-source reasoning capabilities"
-msgstr "Recursos de raciocínio open source de primeira linha"
+#~ msgid "Top-tier open-source reasoning capabilities"
+#~ msgstr "Recursos de raciocínio open source de primeira linha"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance in the Qwen 3.5 family"
-msgstr "Desempenho de primeira linha na família Qwen 3.5"
+#~ msgid "Top-tier performance in the Qwen 3.5 family"
+#~ msgstr "Desempenho de primeira linha na família Qwen 3.5"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier performance on coding and STEM benchmarks"
 msgstr "Desempenho de primeira linha em benchmarks de programação e STEM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance on reasoning benchmarks"
-msgstr "Desempenho de primeira linha em benchmarks de raciocínio"
+#~ msgid "Top-tier performance on reasoning benchmarks"
+#~ msgstr "Desempenho de primeira linha em benchmarks de raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier reasoning on complex benchmarks"
-msgstr "Raciocínio de primeira linha em benchmarks complexos"
+#~ msgid "Top-tier reasoning on complex benchmarks"
+#~ msgstr "Raciocínio de primeira linha em benchmarks complexos"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier text-to-video quality"
@@ -50142,8 +50178,8 @@ msgid "tracking"
 msgstr "rastreamento"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Trained with RL on reasoning traces"
-msgstr "Treinado com RL em rastros de raciocínio"
+#~ msgid "Trained with RL on reasoning traces"
+#~ msgstr "Treinado com RL em rastros de raciocínio"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
@@ -50229,32 +50265,32 @@ msgid "Transparent"
 msgstr "Transparente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought on Z.AI's flagship"
-msgstr "Chain-of-thought transparente no carro-chefe da Z.AI"
+#~ msgid "Transparent chain-of-thought on Z.AI's flagship"
+#~ msgstr "Chain-of-thought transparente no carro-chefe da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought reasoning"
-msgstr "Raciocínio chain-of-thought transparente"
+#~ msgid "Transparent chain-of-thought reasoning"
+#~ msgstr "Raciocínio chain-of-thought transparente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought with vision support"
-msgstr "Chain-of-thought transparente com suporte a visão"
+#~ msgid "Transparent chain-of-thought with vision support"
+#~ msgstr "Chain-of-thought transparente com suporte a visão"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning chain exploration"
-msgstr "Exploração transparente da cadeia de raciocínio"
+#~ msgid "Transparent reasoning chain exploration"
+#~ msgstr "Exploração transparente da cadeia de raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning for business analysis"
-msgstr "Raciocínio transparente para análise de negócios"
+#~ msgid "Transparent reasoning for business analysis"
+#~ msgstr "Raciocínio transparente para análise de negócios"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning over visual inputs"
-msgstr "Raciocínio transparente sobre entradas visuais"
+#~ msgid "Transparent reasoning over visual inputs"
+#~ msgstr "Raciocínio transparente sobre entradas visuais"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent thinking for legal, financial, and technical tasks"
-msgstr "Pensamento transparente para tarefas jurídicas, financeiras e técnicas"
+#~ msgid "Transparent thinking for legal, financial, and technical tasks"
+#~ msgstr "Pensamento transparente para tarefas jurídicas, financeiras e técnicas"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Trashed, temporary, being deleted or orphaned"
@@ -50795,8 +50831,8 @@ msgid "ultra quality"
 msgstr "qualidade ultra"
 
 #: src/lib/model-descriptions.ts
-msgid "Ultra-fast budget model from Google"
-msgstr "Modelo econômico ultrarrápido do Google"
+#~ msgid "Ultra-fast budget model from Google"
+#~ msgstr "Modelo econômico ultrarrápido do Google"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ultra-fast GPT-5 family member for batch tasks"
@@ -50807,24 +50843,24 @@ msgid "Ultra-fast inference for open-source models like Llama and Mixtral"
 msgstr "Inferência ultrarrápida para modelos open source como Llama e Mixtral"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast inference tasks requiring Inception's novel diffusion-based architecture"
-msgstr "Tarefas de inferência ultrarrápida que exigem a arquitetura inovadora baseada em difusão da Inception"
+#~ msgid "Ultra-fast inference tasks requiring Inception's novel diffusion-based architecture"
+#~ msgstr "Tarefas de inferência ultrarrápida que exigem a arquitetura inovadora baseada em difusão da Inception"
 
 #: src/lib/model-descriptions.ts
 msgid "Ultra-fast lightweight GPT-5 model from OpenAI"
 msgstr "Modelo GPT-5 leve e ultrarrápido da OpenAI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast multimodal deep thinking"
-msgstr "Pensamento profundo multimodal ultrarrápido"
+#~ msgid "Ultra-fast multimodal deep thinking"
+#~ msgstr "Pensamento profundo multimodal ultrarrápido"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast response times for high-throughput use cases"
-msgstr "Tempos de resposta ultrarrápidos para casos de uso de alto volume"
+#~ msgid "Ultra-fast response times for high-throughput use cases"
+#~ msgstr "Tempos de resposta ultrarrápidos para casos de uso de alto volume"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast text generation speed"
-msgstr "Velocidade de geração de texto ultrarrápida"
+#~ msgid "Ultra-fast text generation speed"
+#~ msgstr "Velocidade de geração de texto ultrarrápida"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ultra-fine detail and realism"
@@ -50835,8 +50871,8 @@ msgid "Ultra-high resolution detail"
 msgstr "Detalhes em ultra-alta resolução"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-lightweight tasks requiring Alibaba's smallest Qwen3 model"
-msgstr "Tarefas ultraleves que exigem o menor modelo Qwen3 da Alibaba"
+#~ msgid "Ultra-lightweight tasks requiring Alibaba's smallest Qwen3 model"
+#~ msgstr "Tarefas ultraleves que exigem o menor modelo Qwen3 da Alibaba"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Ultra-shallow, extreme bokeh"
@@ -50963,8 +50999,8 @@ msgid "Uninstalled \"{0}\""
 msgstr "\"{0}\" desinstalada"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Unique approach to language modeling"
-msgstr "Abordagem única para modelagem de linguagem"
+#~ msgid "Unique approach to language modeling"
+#~ msgstr "Abordagem única para modelagem de linguagem"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Unit"
@@ -51353,12 +51389,12 @@ msgid "Updated general-purpose model from Z.AI"
 msgstr "Modelo de uso geral atualizado da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Updated M2 architecture with improved capabilities"
-msgstr "Arquitetura M2 atualizada com recursos aprimorados"
+#~ msgid "Updated M2 architecture with improved capabilities"
+#~ msgstr "Arquitetura M2 atualizada com recursos aprimorados"
 
 #: src/lib/model-descriptions.ts
-msgid "Updated multimodal model from MiniMax"
-msgstr "Modelo multimodal atualizado da MiniMax"
+#~ msgid "Updated multimodal model from MiniMax"
+#~ msgstr "Modelo multimodal atualizado da MiniMax"
 
 #: src/lib/model-descriptions.ts
 msgid "Updated open-source reasoning model from DeepSeek"
@@ -52585,72 +52621,72 @@ msgid "Vision"
 msgstr "Visão"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF comprehension support"
-msgstr "Suporte à compreensão de imagens e PDFs"
+#~ msgid "Vision and PDF comprehension support"
+#~ msgstr "Suporte à compreensão de imagens e PDFs"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision and PDF support at minimal cost"
 msgstr "Suporte a visão e PDF a um custo mínimo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF support at minimal size"
-msgstr "Suporte a visão e PDF em tamanho mínimo"
+#~ msgid "Vision and PDF support at minimal size"
+#~ msgstr "Suporte a visão e PDF em tamanho mínimo"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF support with chain-of-thought"
-msgstr "Suporte a visão e PDF com chain-of-thought"
+#~ msgid "Vision and PDF support with chain-of-thought"
+#~ msgstr "Suporte a visão e PDF com chain-of-thought"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision and reasoning capabilities"
 msgstr "Recursos de visão e raciocínio"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and tool-calling support"
-msgstr "Suporte a visão e chamada de ferramentas"
+#~ msgid "Vision and tool-calling support"
+#~ msgstr "Suporte a visão e chamada de ferramentas"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision capabilities at speed"
-msgstr "Recursos de visão com velocidade"
+#~ msgid "Vision capabilities at speed"
+#~ msgstr "Recursos de visão com velocidade"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision reasoning tasks requiring ByteDance's capable Seed model"
-msgstr "Tarefas de raciocínio visual que exigem o capaz modelo Seed da ByteDance"
+#~ msgid "Vision reasoning tasks requiring ByteDance's capable Seed model"
+#~ msgstr "Tarefas de raciocínio visual que exigem o capaz modelo Seed da ByteDance"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision reasoning tasks requiring transparent thinking on Alibaba's 30B VL model"
-msgstr "Tarefas de raciocínio visual que exigem pensamento transparente no modelo VL de 30B da Alibaba"
+#~ msgid "Vision reasoning tasks requiring transparent thinking on Alibaba's 30B VL model"
+#~ msgstr "Tarefas de raciocínio visual que exigem pensamento transparente no modelo VL de 30B da Alibaba"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision support for understanding code screenshots"
-msgstr "Suporte a visão para entender capturas de tela de código"
+#~ msgid "Vision support for understanding code screenshots"
+#~ msgstr "Suporte a visão para entender capturas de tela de código"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision support with efficient inference"
 msgstr "Suporte a visão com inferência eficiente"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision support with efficient sparse routing"
-msgstr "Suporte a visão com roteamento esparso eficiente"
+#~ msgid "Vision support with efficient sparse routing"
+#~ msgstr "Suporte a visão com roteamento esparso eficiente"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision tasks needing Z.AI's updated and improved multimodal capabilities"
 msgstr "Tarefas de visão que precisam dos recursos multimodais atualizados e aprimorados da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision understanding alongside strong text capabilities"
-msgstr "Compreensão visual junto com fortes recursos de texto"
+#~ msgid "Vision understanding alongside strong text capabilities"
+#~ msgstr "Compreensão visual junto com fortes recursos de texto"
 
 #: src/lib/model-descriptions.ts
-msgid "Vision-capable model from Z.AI"
-msgstr "Modelo com visão da Z.AI"
+#~ msgid "Vision-capable model from Z.AI"
+#~ msgstr "Modelo com visão da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision-enabled code comprehension"
 msgstr "Compreensão de código com visão"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision-language tasks requiring Alibaba's efficient 30B multimodal model"
-msgstr "Tarefas de visão e linguagem que exigem o eficiente modelo multimodal de 30B da Alibaba"
+#~ msgid "Vision-language tasks requiring Alibaba's efficient 30B multimodal model"
+#~ msgstr "Tarefas de visão e linguagem que exigem o eficiente modelo multimodal de 30B da Alibaba"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Visual web design and CMS platform"
@@ -54150,8 +54186,8 @@ msgid "xAI"
 msgstr "xAI"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's advanced coding LLM"
-msgstr "O LLM avançado de programação da xAI"
+#~ msgid "xAI's advanced coding LLM"
+#~ msgstr "O LLM avançado de programação da xAI"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's Aurora-based image generation model"
@@ -54167,8 +54203,12 @@ msgstr "O modelo equilibrado e capaz da xAI, com suporte a visão"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "xAI's flagship frontier model with advanced reasoning"
-msgstr "O modelo de fronteira carro-chefe da xAI, com raciocínio avançado"
+#~ msgid "xAI's flagship frontier model with advanced reasoning"
+#~ msgstr "O modelo de fronteira carro-chefe da xAI, com raciocínio avançado"
+
+#: src/lib/model-descriptions.ts
+msgid "xAI's flagship model, which always reasons before it answers"
+msgstr "O modelo carro-chefe da xAI, que sempre raciocina antes de responder"
 
 #: src/features/marketing/data/models-data.ts
 msgid "xAI's foundation model capabilities"
@@ -54179,8 +54219,8 @@ msgid "xAI's greatest and fastest multimodel LLM"
 msgstr "O melhor e mais rápido LLM multimodal da xAI"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's greatest and fastest multimodel reasoning LLM"
-msgstr "O melhor e mais rápido LLM multimodal de raciocínio da xAI"
+#~ msgid "xAI's greatest and fastest multimodel reasoning LLM"
+#~ msgstr "O melhor e mais rápido LLM multimodal de raciocínio da xAI"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's Grok Imagine 1.5 image-to-video model"
@@ -54190,17 +54230,21 @@ msgstr "Modelo de imagem para vídeo Grok Imagine 1.5 da xAI"
 msgid "xAI's image generation model"
 msgstr "O modelo de geração de imagens da xAI"
 
+#: src/lib/model-descriptions.ts
+msgid "xAI's model with a 1M-token context and adjustable reasoning"
+msgstr "O modelo da xAI com contexto de 1M de tokens e raciocínio ajustável"
+
 #: src/features/marketing/data/models-data.ts
 msgid "xAI's most compact reasoning model"
 msgstr "O modelo de raciocínio mais compacto da xAI"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's previous fastest multimodel LLM"
-msgstr "O LLM multimodal mais rápido anterior da xAI"
+#~ msgid "xAI's previous fastest multimodel LLM"
+#~ msgstr "O LLM multimodal mais rápido anterior da xAI"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's previous fastest multimodel reasoning LLM"
-msgstr "O LLM multimodal de raciocínio mais rápido anterior da xAI"
+#~ msgid "xAI's previous fastest multimodel reasoning LLM"
+#~ msgstr "O LLM multimodal de raciocínio mais rápido anterior da xAI"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's recent smallest LLM"
@@ -55656,16 +55700,16 @@ msgid "Z.ai's fast GLM model on Workers AI"
 msgstr "O modelo GLM rápido da Z.ai no Workers AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's fastest vision model"
-msgstr "O modelo de visão mais rápido da Z.AI"
+#~ msgid "Z.AI's fastest vision model"
+#~ msgstr "O modelo de visão mais rápido da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI's frontier model with top-tier performance"
 msgstr "O modelo de fronteira da Z.AI, com desempenho de primeira linha"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's general-purpose frontier model"
-msgstr "O modelo de fronteira de uso geral da Z.AI"
+#~ msgid "Z.AI's general-purpose frontier model"
+#~ msgstr "O modelo de fronteira de uso geral da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI's latest fast vision reasoning model"
@@ -55688,8 +55732,8 @@ msgid "Z.AI's most powerful flagship model"
 msgstr "O modelo carro-chefe mais poderoso da Z.AI"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's vision-enhanced flagship model"
-msgstr "O modelo carro-chefe da Z.AI com visão aprimorada"
+#~ msgid "Z.AI's vision-enhanced flagship model"
+#~ msgstr "O modelo carro-chefe da Z.AI com visão aprimorada"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -55697,8 +55741,8 @@ msgid "Zero Data Retention (ZDR)"
 msgstr "Retenção zero de dados (ZDR)"
 
 #: src/lib/model-descriptions.ts
-msgid "Zhipu AI's fast vision reasoning LLM"
-msgstr "O LLM rápido de raciocínio visual da Zhipu AI"
+#~ msgid "Zhipu AI's fast vision reasoning LLM"
+#~ msgstr "O LLM rápido de raciocínio visual da Zhipu AI"
 
 #: src/lib/model-descriptions.ts
 msgid "Zhipu AI's latest fast vision reasoning LLM"
@@ -55709,8 +55753,8 @@ msgid "Zhipu AI's most powerful LLM"
 msgstr "O LLM mais poderoso da Zhipu AI"
 
 #: src/lib/model-descriptions.ts
-msgid "Zhipu AI's most powerful reasoning LLM"
-msgstr "O LLM de raciocínio mais poderoso da Zhipu AI"
+#~ msgid "Zhipu AI's most powerful reasoning LLM"
+#~ msgstr "O LLM de raciocínio mais poderoso da Zhipu AI"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "ZIP archive"

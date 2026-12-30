@@ -8,7 +8,7 @@ import { create } from "zustand";
 import { devtools, subscribeWithSelector } from "zustand/middleware";
 
 /**
- * A model identifier as stored on threads and sent to the backend, e.g. `"moonshotai/kimi-k2-0905"`.
+ * A model identifier as stored on threads and sent to the backend, e.g. `"moonshotai/kimi-k2.5"`.
  * (`AgentModel` from `@neore/ai` is the resolved `{ id, config }` pair, not the id itself.)
  */
 export type ModelId = string;

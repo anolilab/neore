@@ -1,14 +1,920 @@
 {
-  "schema": 1,
-  "generatedAt": "2026-12-23",
-  "seed": true,
-  "note": "A hand-written SEED, to be replaced by the output of `pnpm --filter @neore/desktop catalog:snapshot` (the gateway's GET /v1/models: windows and prices from models.dev). Every id is one the gateway lists and enables, and every window is the one of the gateway's own routing table (services/llm-gateway/src/models.ts), which a test there checks. No price is set: a model without one runs without a cost line.",
+  "generatedAt": "2026-12-30",
   "models": [
-    { "id": "anthropic/claude-sonnet-5.6", "provider": "openrouter", "modelApiId": "anthropic/claude-sonnet-5.6", "name": "Claude Sonnet 5.6", "context_window": 1000000 },
-    { "id": "anthropic/claude-opus-5.6", "provider": "openrouter", "modelApiId": "anthropic/claude-opus-5.6", "name": "Claude Opus 5.6", "context_window": 1000000 },
-    { "id": "openai/gpt-4.1", "provider": "openrouter", "modelApiId": "openai/gpt-4.1", "name": "GPT-4.1", "context_window": 1047576 },
-    { "id": "openai/o3", "provider": "openrouter", "modelApiId": "openai/o3", "name": "o3", "context_window": 200000 },
-    { "id": "google/gemini-2.5-pro", "provider": "openrouter", "modelApiId": "google/gemini-2.5-pro", "name": "Gemini 2.5 Pro", "context_window": 1000000 },
-    { "id": "google/gemini-2.5-flash", "provider": "openrouter", "modelApiId": "google/gemini-2.5-flash", "name": "Gemini 2.5 Flash", "context_window": 1000000 }
-  ]
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-fable-5.2",
+      "modelApiId": "anthropic/claude-fable-5.2",
+      "name": "Claude Fable 5.2",
+      "pricing": {
+        "cache_write_per_million": 10,
+        "cached_input_per_million": 0.2,
+        "input_per_million": 8,
+        "output_per_million": 40
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 200000,
+      "id": "anthropic/claude-haiku-4.5",
+      "modelApiId": "anthropic/claude-haiku-4.5",
+      "name": "Claude Haiku 4.5",
+      "pricing": {
+        "cache_write_per_million": 1.25,
+        "cached_input_per_million": 0.1,
+        "input_per_million": 1,
+        "output_per_million": 5
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-haiku-5.5",
+      "modelApiId": "anthropic/claude-haiku-5.5",
+      "name": "Claude Haiku 5.5",
+      "pricing": {
+        "cache_write_per_million": 0.125,
+        "cached_input_per_million": 0.01,
+        "input_per_million": 0.1,
+        "output_per_million": 0.5
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 200000,
+      "id": "anthropic/claude-opus-4.1",
+      "modelApiId": "anthropic/claude-opus-4.1",
+      "name": "Claude Opus 4.1",
+      "pricing": {
+        "cache_write_per_million": 18.75,
+        "cached_input_per_million": 1.5,
+        "input_per_million": 15,
+        "output_per_million": 75
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 200000,
+      "id": "anthropic/claude-opus-4.5",
+      "modelApiId": "anthropic/claude-opus-4.5",
+      "name": "Claude Opus 4.5",
+      "pricing": {
+        "cache_write_per_million": 6.25,
+        "cached_input_per_million": 0.5,
+        "input_per_million": 5,
+        "output_per_million": 25
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-opus-4.6",
+      "modelApiId": "anthropic/claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "pricing": {
+        "cache_write_per_million": 6.25,
+        "cached_input_per_million": 0.5,
+        "input_per_million": 5,
+        "output_per_million": 25
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-opus-5.5",
+      "modelApiId": "anthropic/claude-opus-5.5",
+      "name": "Claude Opus 5.5",
+      "pricing": {
+        "cache_write_per_million": 5,
+        "cached_input_per_million": 0.2,
+        "input_per_million": 4,
+        "output_per_million": 20
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-opus-5.6",
+      "modelApiId": "anthropic/claude-opus-5.6",
+      "name": "Claude Opus 5.6",
+      "pricing": {
+        "cache_write_per_million": 5,
+        "cached_input_per_million": 0.2,
+        "input_per_million": 4,
+        "output_per_million": 20
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-sonnet-4.5",
+      "modelApiId": "anthropic/claude-sonnet-4.5",
+      "name": "Claude Sonnet 4.5",
+      "pricing": {
+        "cache_write_per_million": 3.75,
+        "cached_input_per_million": 0.3,
+        "input_per_million": 3,
+        "output_per_million": 15
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-sonnet-4.6",
+      "modelApiId": "anthropic/claude-sonnet-4.6",
+      "name": "Claude Sonnet 4.6",
+      "pricing": {
+        "cache_write_per_million": 3.75,
+        "cached_input_per_million": 0.3,
+        "input_per_million": 3,
+        "output_per_million": 15
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-sonnet-5.5",
+      "modelApiId": "anthropic/claude-sonnet-5.5",
+      "name": "Claude Sonnet 5.5",
+      "pricing": {
+        "cache_write_per_million": 2.5,
+        "cached_input_per_million": 0.1,
+        "input_per_million": 2,
+        "output_per_million": 10
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1000000,
+      "id": "anthropic/claude-sonnet-5.6",
+      "modelApiId": "anthropic/claude-sonnet-5.6",
+      "name": "Claude Sonnet 5.6",
+      "pricing": {
+        "cache_write_per_million": 2.5,
+        "cached_input_per_million": 0.1,
+        "input_per_million": 2,
+        "output_per_million": 10
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "bytedance-seed/seed-2.0-mini",
+      "modelApiId": "bytedance-seed/seed-2.0-mini",
+      "name": "Seed 2.0 Mini",
+      "pricing": {
+        "input_per_million": 0.1,
+        "output_per_million": 0.4
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 256000,
+      "id": "cf-gemma-4-26b",
+      "modelApiId": "@cf/google/gemma-4-26b-a4b-it",
+      "name": "Gemma 4 26B (Workers AI)",
+      "pricing": {
+        "cached_input_per_million": 0.05,
+        "input_per_million": 0.1,
+        "output_per_million": 0.3
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 131072,
+      "id": "cf-glm-4.7-flash",
+      "modelApiId": "@cf/zai-org/glm-4.7-flash",
+      "name": "GLM 4.7 Flash (Workers AI)",
+      "pricing": {
+        "input_per_million": 0.0605,
+        "output_per_million": 0.4
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 128000,
+      "id": "cf-gpt-oss-120b",
+      "modelApiId": "@cf/openai/gpt-oss-120b",
+      "name": "gpt-oss-120b (Workers AI)",
+      "pricing": {
+        "input_per_million": 0.35,
+        "output_per_million": 0.75
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 128000,
+      "id": "cf-gpt-oss-20b",
+      "modelApiId": "@cf/openai/gpt-oss-20b",
+      "name": "gpt-oss-20b (Workers AI)",
+      "pricing": {
+        "input_per_million": 0.2,
+        "output_per_million": 0.3
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 131000,
+      "id": "cf-granite-4.0-micro",
+      "modelApiId": "@cf/ibm-granite/granite-4.0-h-micro",
+      "name": "Granite 4.0 Micro (Workers AI)",
+      "pricing": {
+        "input_per_million": 0.017,
+        "output_per_million": 0.112
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 24000,
+      "id": "cf-llama-3.3-70b",
+      "modelApiId": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "name": "Llama 3.3 70B (Workers AI)",
+      "pricing": {
+        "input_per_million": 0.293,
+        "output_per_million": 2.253
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 131000,
+      "id": "cf-llama-4-scout",
+      "modelApiId": "@cf/meta/llama-4-scout-17b-16e-instruct",
+      "name": "Llama 4 Scout (Workers AI)",
+      "pricing": {
+        "input_per_million": 0.27,
+        "output_per_million": 0.85
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 128000,
+      "id": "cf-mistral-small-3.1",
+      "modelApiId": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      "name": "Mistral Small 3.1 (Workers AI)",
+      "pricing": {
+        "input_per_million": 0.351,
+        "output_per_million": 0.555
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 262144,
+      "id": "cf-qwen3.8-27b",
+      "modelApiId": "@cf/qwen/qwen3.8-27b",
+      "name": "Qwen3.8 27B (Workers AI)",
+      "pricing": {
+        "cached_input_per_million": 0.05,
+        "input_per_million": 0.45,
+        "output_per_million": 3.2
+      },
+      "provider": "cloudflare"
+    },
+    {
+      "context_window": 256000,
+      "id": "cohere/command-a",
+      "modelApiId": "cohere/command-a",
+      "name": "Command A",
+      "pricing": {
+        "input_per_million": 2.5,
+        "output_per_million": 10
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 163840,
+      "id": "deepseek/deepseek-chat-v3-0324",
+      "modelApiId": "deepseek/deepseek-chat-v3-0324",
+      "name": "DeepSeek V3",
+      "pricing": {
+        "input_per_million": 0.25,
+        "output_per_million": 1
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 163840,
+      "id": "deepseek/deepseek-chat-v3.1",
+      "modelApiId": "deepseek/deepseek-chat-v3.1",
+      "name": "DeepSeek V3.1",
+      "pricing": {
+        "cached_input_per_million": 0.13,
+        "input_per_million": 0.25,
+        "output_per_million": 0.95
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 163840,
+      "id": "deepseek/deepseek-r1-0528",
+      "modelApiId": "deepseek/deepseek-r1-0528",
+      "name": "DeepSeek R1 0528",
+      "pricing": {
+        "cached_input_per_million": 0.35,
+        "input_per_million": 0.5,
+        "output_per_million": 2.15
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 163840,
+      "id": "deepseek/deepseek-v3.1-terminus",
+      "modelApiId": "deepseek/deepseek-v3.1-terminus",
+      "name": "DeepSeek V3.1 Terminus",
+      "pricing": {
+        "input_per_million": 0.27,
+        "output_per_million": 1
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 163840,
+      "id": "deepseek/deepseek-v3.2",
+      "modelApiId": "deepseek/deepseek-v3.2",
+      "name": "DeepSeek V3.2",
+      "pricing": {
+        "cached_input_per_million": 0.13,
+        "input_per_million": 0.26,
+        "output_per_million": 0.38
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 163840,
+      "id": "deepseek/deepseek-v3.2-exp",
+      "modelApiId": "deepseek/deepseek-v3.2-exp",
+      "name": "DeepSeek V3.2 Exp",
+      "pricing": {
+        "input_per_million": 0.27,
+        "output_per_million": 0.41
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1048576,
+      "id": "google/gemini-2.5-flash-lite",
+      "modelApiId": "google/gemini-2.5-flash-lite",
+      "name": "Gemini 2.5 Flash Lite",
+      "pricing": {
+        "cache_write_per_million": 0.083333,
+        "cached_input_per_million": 0.01,
+        "input_per_million": 0.1,
+        "output_per_million": 0.4
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1048576,
+      "id": "google/gemini-3-flash-preview",
+      "modelApiId": "google/gemini-3-flash-preview",
+      "name": "Gemini 3 Flash",
+      "pricing": {
+        "cache_write_per_million": 0.083333,
+        "cached_input_per_million": 0.05,
+        "input_per_million": 0.5,
+        "output_per_million": 3
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1048576,
+      "id": "google/gemini-3.1-pro-preview",
+      "modelApiId": "google/gemini-3.1-pro-preview",
+      "name": "Gemini 3.1 Pro",
+      "pricing": {
+        "cache_write_per_million": 0.375,
+        "cached_input_per_million": 0.2,
+        "input_per_million": 2,
+        "output_per_million": 12
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 8191,
+      "id": "gpt-4",
+      "modelApiId": "gpt-4",
+      "pricing": {
+        "input_per_million": 30,
+        "output_per_million": 60
+      },
+      "provider": "requesty"
+    },
+    {
+      "context_window": 131072,
+      "id": "gpt-oss-120b",
+      "modelApiId": "gpt-oss-120b",
+      "pricing": {
+        "cached_input_per_million": 0.35,
+        "input_per_million": 0.35,
+        "output_per_million": 0.75
+      },
+      "provider": "groq"
+    },
+    {
+      "context_window": 131072,
+      "id": "gpt-oss-20b",
+      "modelApiId": "gpt-oss-20b",
+      "pricing": {
+        "input_per_million": 0.07,
+        "output_per_million": 0.2
+      },
+      "provider": "groq"
+    },
+    {
+      "context_window": 131072,
+      "id": "grok-3",
+      "modelApiId": "grok-3",
+      "name": "Grok 3",
+      "pricing": {
+        "cached_input_per_million": 0.75,
+        "input_per_million": 3,
+        "output_per_million": 15
+      },
+      "provider": "xai"
+    },
+    {
+      "context_window": 131072,
+      "id": "grok-3-mini",
+      "modelApiId": "grok-3-mini",
+      "name": "Grok 3 Mini",
+      "pricing": {
+        "cached_input_per_million": 0.075,
+        "input_per_million": 0.3,
+        "output_per_million": 0.5
+      },
+      "provider": "xai"
+    },
+    {
+      "context_window": 131072,
+      "id": "kimi-k2-instruct",
+      "modelApiId": "kimi-k2-instruct",
+      "pricing": {
+        "input_per_million": 0.5,
+        "output_per_million": 2
+      },
+      "provider": "groq"
+    },
+    {
+      "context_window": 131072,
+      "id": "llama-4-scout-17b",
+      "modelApiId": "meta-llama/llama-4-scout-17b-16e-instruct",
+      "pricing": {
+        "input_per_million": 0.18,
+        "output_per_million": 0.59
+      },
+      "provider": "groq"
+    },
+    {
+      "context_window": 131072,
+      "id": "meta-llama/llama-3.1-8b-instruct",
+      "modelApiId": "meta-llama/llama-3.1-8b-instruct",
+      "pricing": {
+        "input_per_million": 0.02,
+        "output_per_million": 0.04
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 131072,
+      "id": "meta-llama/llama-3.3-70b-instruct",
+      "modelApiId": "meta-llama/llama-3.3-70b-instruct",
+      "name": "Llama 3.3 70B",
+      "pricing": {
+        "cached_input_per_million": 0.295,
+        "input_per_million": 0.59,
+        "output_per_million": 0.79
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 524288,
+      "id": "meta-llama/llama-4-maverick",
+      "modelApiId": "meta-llama/llama-4-maverick",
+      "name": "Llama 4 Maverick",
+      "pricing": {
+        "cached_input_per_million": 0.17,
+        "input_per_million": 0.35,
+        "output_per_million": 1
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 65536,
+      "id": "minimax/minimax-m2.5",
+      "modelApiId": "minimax/minimax-m2.5",
+      "name": "MiniMax M2.5",
+      "pricing": {
+        "cached_input_per_million": 0.06,
+        "input_per_million": 0.3,
+        "output_per_million": 1.2
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "mistralai/ministral-14b-2512",
+      "modelApiId": "mistralai/ministral-14b-2512",
+      "name": "Ministral 3 14B",
+      "pricing": {
+        "cached_input_per_million": 0.02,
+        "input_per_million": 0.2,
+        "output_per_million": 0.2
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "mistralai/mistral-large-2512",
+      "modelApiId": "mistralai/mistral-large-2512",
+      "name": "Mistral Large 3",
+      "pricing": {
+        "input_per_million": 0.5,
+        "output_per_million": 1.5
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "moonshotai/kimi-k2.5",
+      "modelApiId": "moonshotai/kimi-k2.5",
+      "name": "Kimi K2.5",
+      "pricing": {
+        "cached_input_per_million": 0.1,
+        "input_per_million": 0.6,
+        "output_per_million": 3
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1047576,
+      "id": "openai/gpt-4.1",
+      "modelApiId": "openai/gpt-4.1",
+      "name": "GPT-4.1",
+      "pricing": {
+        "cached_input_per_million": 0.5,
+        "input_per_million": 2,
+        "output_per_million": 8
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1047576,
+      "id": "openai/gpt-4.1-mini",
+      "modelApiId": "openai/gpt-4.1-mini",
+      "name": "GPT-4.1 Mini",
+      "pricing": {
+        "cached_input_per_million": 0.1,
+        "input_per_million": 0.4,
+        "output_per_million": 1.6
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 1047576,
+      "id": "openai/gpt-4.1-nano",
+      "modelApiId": "openai/gpt-4.1-nano",
+      "name": "GPT-4.1 Nano",
+      "pricing": {
+        "cached_input_per_million": 0.03,
+        "input_per_million": 0.1,
+        "output_per_million": 0.4
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5",
+      "modelApiId": "openai/gpt-5",
+      "name": "GPT-5",
+      "pricing": {
+        "cached_input_per_million": 0.125,
+        "input_per_million": 1.25,
+        "output_per_million": 10
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5-mini",
+      "modelApiId": "openai/gpt-5-mini",
+      "name": "GPT-5 Mini",
+      "pricing": {
+        "cached_input_per_million": 0.03,
+        "input_per_million": 0.25,
+        "output_per_million": 2
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5-nano",
+      "modelApiId": "openai/gpt-5-nano",
+      "name": "GPT-5 Nano",
+      "pricing": {
+        "cached_input_per_million": 0.01,
+        "input_per_million": 0.05,
+        "output_per_million": 0.4
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.1",
+      "modelApiId": "openai/gpt-5.1",
+      "name": "GPT-5.1",
+      "pricing": {
+        "cached_input_per_million": 0.125,
+        "input_per_million": 1.25,
+        "output_per_million": 10
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.1-codex",
+      "modelApiId": "openai/gpt-5.1-codex",
+      "name": "GPT-5.1 Codex",
+      "pricing": {
+        "cached_input_per_million": 0.13,
+        "input_per_million": 1.25,
+        "output_per_million": 10
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.1-codex-max",
+      "modelApiId": "openai/gpt-5.1-codex-max",
+      "name": "GPT-5.1 Codex Max",
+      "pricing": {
+        "cached_input_per_million": 0.125,
+        "input_per_million": 1.25,
+        "output_per_million": 10
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.1-codex-mini",
+      "modelApiId": "openai/gpt-5.1-codex-mini",
+      "name": "GPT-5.1 Codex Mini",
+      "pricing": {
+        "cached_input_per_million": 0.03,
+        "input_per_million": 0.25,
+        "output_per_million": 2
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.2",
+      "modelApiId": "openai/gpt-5.2",
+      "name": "GPT-5.2",
+      "pricing": {
+        "cached_input_per_million": 0.175,
+        "input_per_million": 1.75,
+        "output_per_million": 14
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.2-codex",
+      "modelApiId": "openai/gpt-5.2-codex",
+      "name": "GPT-5.2 Codex",
+      "pricing": {
+        "cached_input_per_million": 0.175,
+        "input_per_million": 1.75,
+        "output_per_million": 14
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.2-pro",
+      "modelApiId": "openai/gpt-5.2-pro",
+      "name": "GPT-5.2 Pro",
+      "pricing": {
+        "input_per_million": 21,
+        "output_per_million": 168
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 400000,
+      "id": "openai/gpt-5.3-codex",
+      "modelApiId": "openai/gpt-5.3-codex",
+      "name": "GPT-5.3 Codex",
+      "pricing": {
+        "cached_input_per_million": 0.175,
+        "input_per_million": 1.75,
+        "output_per_million": 14
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 131072,
+      "id": "openai/gpt-oss-120b",
+      "modelApiId": "openai/gpt-oss-120b",
+      "name": "GPT OSS 120B",
+      "pricing": {
+        "input_per_million": 0.09,
+        "output_per_million": 0.36
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 131072,
+      "id": "openai/gpt-oss-20b",
+      "modelApiId": "openai/gpt-oss-20b",
+      "name": "GPT OSS 20B",
+      "pricing": {
+        "cached_input_per_million": 0.03,
+        "input_per_million": 0.03,
+        "output_per_million": 0.13
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 200000,
+      "id": "openrouter/free",
+      "modelApiId": "openrouter/free",
+      "name": "Free Models Router",
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 131072,
+      "id": "qwen/qwen3-32b",
+      "modelApiId": "qwen/qwen3-32b",
+      "name": "Qwen3 32B",
+      "pricing": {
+        "input_per_million": 0.08,
+        "output_per_million": 0.28
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "qwen/qwen3-coder",
+      "modelApiId": "qwen/qwen3-coder",
+      "name": "Qwen3 Coder",
+      "pricing": {
+        "cached_input_per_million": 0.1,
+        "input_per_million": 0.3,
+        "output_per_million": 1
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "qwen/qwen3-coder-30b-a3b-instruct",
+      "modelApiId": "qwen/qwen3-coder-30b-a3b-instruct",
+      "name": "Qwen3 Coder 30B",
+      "pricing": {
+        "input_per_million": 0.07,
+        "output_per_million": 0.28
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "qwen/qwen3-coder-next",
+      "modelApiId": "qwen/qwen3-coder-next",
+      "name": "Qwen3 Coder Next",
+      "pricing": {
+        "cached_input_per_million": 0.07,
+        "input_per_million": 0.12,
+        "output_per_million": 0.8
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "qwen/qwen3-next-80b-a3b-instruct",
+      "modelApiId": "qwen/qwen3-next-80b-a3b-instruct",
+      "name": "Qwen3 Next 80B",
+      "pricing": {
+        "input_per_million": 0.09,
+        "output_per_million": 1.1
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 262144,
+      "id": "qwen/qwen3.5-397b-a17b",
+      "modelApiId": "qwen/qwen3.5-397b-a17b",
+      "name": "Qwen3.5 397B",
+      "pricing": {
+        "cached_input_per_million": 0.3,
+        "input_per_million": 0.5,
+        "output_per_million": 3.6
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 32768,
+      "id": "qwen3-32b",
+      "modelApiId": "qwen3-32b",
+      "pricing": {
+        "input_per_million": 0.36,
+        "output_per_million": 0.87
+      },
+      "provider": "groq"
+    },
+    {
+      "context_window": 1000000,
+      "id": "x-ai/grok-4.3",
+      "modelApiId": "x-ai/grok-4.3",
+      "name": "Grok 4.3",
+      "pricing": {
+        "cached_input_per_million": 0.2,
+        "input_per_million": 1.25,
+        "output_per_million": 2.5
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 500000,
+      "id": "x-ai/grok-4.7",
+      "modelApiId": "x-ai/grok-4.7",
+      "name": "Grok 4.7",
+      "pricing": {
+        "cached_input_per_million": 0.5,
+        "input_per_million": 2,
+        "output_per_million": 6
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 131072,
+      "id": "z-ai/glm-4.5-air",
+      "modelApiId": "z-ai/glm-4.5-air",
+      "name": "GLM 4.5 Air",
+      "pricing": {
+        "cached_input_per_million": 0.03,
+        "input_per_million": 0.2,
+        "output_per_million": 1.1
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 202752,
+      "id": "z-ai/glm-4.6",
+      "modelApiId": "z-ai/glm-4.6",
+      "name": "GLM 4.6",
+      "pricing": {
+        "cached_input_per_million": 0.1,
+        "input_per_million": 0.5,
+        "output_per_million": 2
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 131072,
+      "id": "z-ai/glm-4.6v",
+      "modelApiId": "z-ai/glm-4.6v",
+      "name": "GLM 4.6v",
+      "pricing": {
+        "cached_input_per_million": 0.05,
+        "input_per_million": 0.3,
+        "output_per_million": 0.9
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 202752,
+      "id": "z-ai/glm-4.7",
+      "modelApiId": "z-ai/glm-4.7",
+      "name": "GLM 4.7",
+      "pricing": {
+        "cached_input_per_million": 0.08,
+        "input_per_million": 0.4,
+        "output_per_million": 1.75
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 131072,
+      "id": "z-ai/glm-4.7-flash",
+      "modelApiId": "z-ai/glm-4.7-flash",
+      "name": "GLM 4.7 Flash",
+      "pricing": {
+        "input_per_million": 0.0605,
+        "output_per_million": 0.4
+      },
+      "provider": "openrouter"
+    },
+    {
+      "context_window": 204800,
+      "id": "z-ai/glm-5",
+      "modelApiId": "z-ai/glm-5",
+      "name": "GLM 5",
+      "pricing": {
+        "cached_input_per_million": 0.12,
+        "input_per_million": 0.6,
+        "output_per_million": 1.92
+      },
+      "provider": "openrouter"
+    }
+  ],
+  "schema": 1
 }

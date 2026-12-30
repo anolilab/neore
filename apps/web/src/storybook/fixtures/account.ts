@@ -187,8 +187,8 @@ export const usageByDayRows = (days: number): ReturnType<typeof usageByDayRow>[]
         { id: "anthropic/claude-opus-5.6", cost: 5200, tokens: 160_000, calls: 3 },
         { id: "anthropic/claude-sonnet-5.6", cost: 2100, tokens: 190_000, calls: 6 },
         { id: "openai/gpt-5", cost: 3300, tokens: 120_000, calls: 4 },
-        { id: "google/gemini-2.5-pro", cost: 900, tokens: 90_000, calls: 3 },
-        { id: "moonshotai/kimi-k2-thinking", cost: 250, tokens: 40_000, calls: 2 },
+        { id: "google/gemini-3.1-pro-preview", cost: 900, tokens: 90_000, calls: 3 },
+        { id: "moonshotai/kimi-k2.5", cost: 250, tokens: 40_000, calls: 2 },
     ];
 
     return Array.from({ length: days }, (_, back) => back)

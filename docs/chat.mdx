@@ -186,21 +186,24 @@ Process each message independently without chat history context.
 
 Neore Chat supports multiple AI providers and models, giving you flexibility to choose the best model for your task.
 
-**Providers (320+ models across text, image, video, audio and music):**
-- **OpenAI**: GPT-4o, GPT-4o Mini, GPT-4.5, o1, o1-mini, o3, o3-mini, o4-mini
-- **Anthropic**: Claude Opus 4/4.5/4.6, Claude Sonnet 4/4.5/4.6, Claude Haiku 4.5
-- **Google**: Gemini 2.0 Flash, Gemini 2.5 Flash, Gemini 2.5 Pro
-- **Moonshot**: Kimi K2 (the default chat model)
+**Providers (250+ models across text, image, video, audio and music):**
+- **OpenAI**: GPT-5, GPT-5 Mini, GPT-5.1, GPT-5.2, GPT-4.1
+- **Anthropic**: Claude Opus 4.5/4.6/5.5/5.6, Claude Sonnet 4.5/4.6/5.5/5.6, Claude Haiku 4.5/5.5
+- **Google**: Gemini 2.5 Flash Lite, Gemini 3 Flash, Gemini 3.1 Pro
+- **Moonshot**: Kimi K2.5
 - **DeepSeek**: DeepSeek V3.2, DeepSeek R1
-- **xAI**: Grok models
+- **xAI**: Grok 4.3, Grok 4.7 and other Grok models
 - **Meta**: Llama 3.3, Llama 3.1 variants
 - **Qwen / Alibaba**: Qwen 2.5, QwQ reasoning models
 - **Mistral**: Mistral Large, Mistral Small, Codestral
-- **Z.AI, MiniMax, Cohere, ByteDance, Amazon, StepFun, Arcee, Inception** and more
+- **Z.AI, MiniMax, Cohere, ByteDance** and more
 - **Image models**: FLUX, Nano Banana, Recraft, Ideogram, Imagen, SDXL, Krea, Stability
 - **Video models**: Seedance, Veo, Kling, Hailuo, Luma, Pika, Runway, Wan, LTX, Vidu
 - **Music models**: Stable Audio, Lyria 2, MusicGen, CassetteAI
 - And many more via OpenRouter and custom providers
+
+A model its provider no longer offers leaves the picker. Chats, tasks and settings that still name it go on with the model
+that replaced it, at that model's price.
 
 **Model States:**
 - **Free:** Available to all users
@@ -212,12 +215,12 @@ Neore Chat supports multiple AI providers and models, giving you flexibility to 
 |-------|----------|--------------|
 | GPT-4o | General purpose, fast responses | Text, Vision, Reasoning, Tools |
 | GPT-4o Mini | Quick tasks, cost-effective | Text, Vision, Reasoning, Tools |
-| o3-mini | Complex reasoning, math | Text, Reasoning, Tools |
+| GPT-5.1 | Complex reasoning, math | Text, Vision, Reasoning, Tools |
 | Claude Opus 4.6 | Long-form content, deep analysis | Text, Reasoning, Tools, Extended Thinking |
 | Claude Sonnet 4.6 | Balanced performance | Text, Reasoning, Tools, Extended Thinking |
 | Claude Haiku 4.5 | Fast responses, simple tasks | Text, Reasoning, Tools |
-| Gemini 2.5 Flash | Multimodal tasks, fast | Text, Vision, Reasoning, Tools |
-| Gemini 2.5 Pro | Complex multimodal tasks | Text, Vision, Reasoning, Tools |
+| Gemini 3 Flash | Multimodal tasks, fast | Text, Vision, Reasoning, Tools |
+| Gemini 3.1 Pro | Complex multimodal tasks | Text, Vision, Reasoning, Tools |
 | DeepSeek R1 | Open-source reasoning | Text, Reasoning, Extended Thinking |
 
 ### Model Capabilities
@@ -292,7 +295,7 @@ under **Settings → Keyboard**.
 **Extended Thinking:**
 - Some models (Claude Opus, Claude Sonnet, DeepSeek R1) support extended thinking mode
 - The model shows its reasoning process before the final answer
-- Enable via model variants with the `:thinking` suffix
+- Set how much a model thinks with its reasoning effort; there are no separate thinking variants
 - When a model has finished thinking, **Copy reasoning** and **Collapse** appear below the reasoning text, so a long block can be copied or closed from its end without scrolling back up
 
 **Bring Your Own Key (BYOK):**

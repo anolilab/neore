@@ -2962,6 +2962,10 @@ msgstr "1970 年代镜头，梦幻感"
 msgid "1M-token context and 128K-token output"
 msgstr "100 万 token 上下文和 12.8 万 token 输出"
 
+#: src/features/marketing/data/models-data.ts
+msgid "1M-token context for long documents and codebases"
+msgstr "100 万 token 上下文，适合长文档和代码库"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "2. Send it this prompt"
 msgstr "2. 将此提示发送给它"
@@ -2983,8 +2987,8 @@ msgid "21:9 (Ultrawide)"
 msgstr "21:9（超宽屏）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "235B parameter Mixture-of-Experts architecture"
-msgstr "2350 亿参数混合专家（MoE）架构"
+#~ msgid "235B parameter Mixture-of-Experts architecture"
+#~ msgstr "2350 亿参数混合专家（MoE）架构"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/admin/components/ban-user-dialog.tsx
@@ -3008,12 +3012,12 @@ msgid "24h Low"
 msgstr "24 小时最低"
 
 #: src/features/marketing/data/models-data.ts
-msgid "256K context with multimodal support"
-msgstr "256K 上下文，支持多模态"
+#~ msgid "256K context with multimodal support"
+#~ msgstr "256K 上下文，支持多模态"
 
 #: src/features/marketing/data/models-data.ts
-msgid "2M context window with multimodal support"
-msgstr "2M 上下文窗口，支持多模态"
+#~ msgid "2M context window with multimodal support"
+#~ msgstr "2M 上下文窗口，支持多模态"
 
 #: src/features/marketing/data/models-data.ts
 msgid "2M token context window with fast inference"
@@ -3069,8 +3073,8 @@ msgid "4. Choose what to keep"
 msgstr "4. 选择要保留的内容"
 
 #: src/features/marketing/data/models-data.ts
-msgid "400B parameter MoE with 13B active per token"
-msgstr "4000 亿参数 MoE，每个 token 激活 130 亿参数"
+#~ msgid "400B parameter MoE with 13B active per token"
+#~ msgstr "4000 亿参数 MoE，每个 token 激活 130 亿参数"
 
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
@@ -3083,6 +3087,10 @@ msgstr "5 篇文章，1 篇值得读"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "50,000 requests/day"
 #~ msgstr "每天 50,000 次请求"
+
+#: src/features/marketing/data/models-data.ts
+msgid "500K-token context for large projects"
+msgstr "50 万 token 上下文，适合大型项目"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "52-week range"
@@ -3107,8 +3115,8 @@ msgid "7d"
 msgstr "7 天"
 
 #: src/features/marketing/data/models-data.ts
-msgid "80K token context for long document analysis"
-msgstr "80K token 上下文，适合长文档分析"
+#~ msgid "80K token context for long document analysis"
+#~ msgstr "80K token 上下文，适合长文档分析"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "8K digital, punchy saturation"
@@ -4905,16 +4913,16 @@ msgid "Advanced multi-file reasoning and generation"
 msgstr "高级多文件推理与生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced multimodal analysis capabilities"
-msgstr "先进的多模态分析能力"
+#~ msgid "Advanced multimodal analysis capabilities"
+#~ msgstr "先进的多模态分析能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced photorealism from Black Forest Labs"
 msgstr "来自 Black Forest Labs 的先进照片级真实感"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced reasoning and coding capabilities"
-msgstr "先进的推理与编程能力"
+#~ msgid "Advanced reasoning and coding capabilities"
+#~ msgstr "先进的推理与编程能力"
 
 #: src/lib/model-descriptions.ts
 msgid "Advanced reasoning Kling video model with native 4K output"
@@ -4925,16 +4933,16 @@ msgid "Advanced reasoning with improved output quality"
 msgstr "先进推理，输出质量更高"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision and multi-step reasoning"
-msgstr "先进的视觉与多步推理"
+#~ msgid "Advanced vision and multi-step reasoning"
+#~ msgstr "先进的视觉与多步推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision and reasoning integration"
-msgstr "先进的视觉与推理融合"
+#~ msgid "Advanced vision and reasoning integration"
+#~ msgstr "先进的视觉与推理融合"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Advanced vision-language tasks requiring Alibaba's full-scale VL model with reasoning"
-msgstr "需要阿里巴巴完整规模 VL 模型及推理能力的高级视觉语言任务"
+#~ msgid "Advanced vision-language tasks requiring Alibaba's full-scale VL model with reasoning"
+#~ msgstr "需要阿里巴巴完整规模 VL 模型及推理能力的高级视觉语言任务"
 
 #: src/lib/model-descriptions.ts
 msgid "Advanced yet efficient model from BFL"
@@ -5231,24 +5239,24 @@ msgid "Alibaba's advanced coding-specialized model"
 msgstr "阿里巴巴先进的编程专用模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's advanced vision LLM"
-msgstr "Alibaba 的高级视觉 LLM"
+#~ msgid "Alibaba's advanced vision LLM"
+#~ msgstr "Alibaba 的高级视觉 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's advanced vision LLM with thinking"
-msgstr "Alibaba 支持思考的高级视觉 LLM"
+#~ msgid "Alibaba's advanced vision LLM with thinking"
+#~ msgstr "Alibaba 支持思考的高级视觉 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's base reasoning LLM"
-msgstr "Alibaba 的基础推理 LLM"
+#~ msgid "Alibaba's base reasoning LLM"
+#~ msgstr "Alibaba 的基础推理 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's extremely advanced coding LLM"
-msgstr "Alibaba 极其先进的编程 LLM"
+#~ msgid "Alibaba's extremely advanced coding LLM"
+#~ msgstr "Alibaba 极其先进的编程 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's fast vision reasoning LLM"
-msgstr "Alibaba 的快速视觉推理 LLM"
+#~ msgid "Alibaba's fast vision reasoning LLM"
+#~ msgstr "Alibaba 的快速视觉推理 LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Alibaba's latest flagship 397B MoE model"
@@ -5259,40 +5267,40 @@ msgid "Alibaba's latest flagship LLM"
 msgstr "Alibaba 最新的旗舰 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's latest flagship LLM with vision and reasoning"
-msgstr "Alibaba 支持视觉和推理的最新旗舰 LLM"
+#~ msgid "Alibaba's latest flagship LLM with vision and reasoning"
+#~ msgstr "Alibaba 支持视觉和推理的最新旗舰 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's latest flagship with full capabilities"
-msgstr "阿里巴巴功能完整的最新旗舰模型"
+#~ msgid "Alibaba's latest flagship with full capabilities"
+#~ msgstr "阿里巴巴功能完整的最新旗舰模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most advanced instruct LLM"
-msgstr "阿里巴巴最先进的指令型 LLM"
+#~ msgid "Alibaba's most advanced instruct LLM"
+#~ msgstr "阿里巴巴最先进的指令型 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most capable coding LLM"
-msgstr "阿里巴巴能力最强的编程 LLM"
+#~ msgid "Alibaba's most capable coding LLM"
+#~ msgstr "阿里巴巴能力最强的编程 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's most capable vision-language model"
-msgstr "阿里巴巴能力最强的视觉语言模型"
+#~ msgid "Alibaba's most capable vision-language model"
+#~ msgstr "阿里巴巴能力最强的视觉语言模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Alibaba's next-gen coding LLM"
 msgstr "Alibaba 的新一代编程 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's small base LLM"
-msgstr "Alibaba 的小型基础 LLM"
+#~ msgid "Alibaba's small base LLM"
+#~ msgstr "Alibaba 的小型基础 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Alibaba's small base reasoning LLM"
-msgstr "Alibaba 的小型基础推理 LLM"
+#~ msgid "Alibaba's small base reasoning LLM"
+#~ msgstr "Alibaba 的小型基础推理 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Alibaba's smallest and fastest Qwen3 model"
-msgstr "阿里巴巴最小、最快的 Qwen3 模型"
+#~ msgid "Alibaba's smallest and fastest Qwen3 model"
+#~ msgstr "阿里巴巴最小、最快的 Qwen3 模型"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Align"
@@ -5721,6 +5729,10 @@ msgstr "“始终允许”会将该工具设为自动。“允许 1 小时”和
 msgid "Always find what you need"
 msgstr "随时找到你需要的内容"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Always reasons before it answers"
+msgstr "回答前始终先进行推理"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Always, also while typing, unless a dialog is open"
 msgstr "始终可用，输入时也可用，除非有对话框打开"
@@ -5918,16 +5930,16 @@ msgid "An unexpected error occurred."
 msgstr "发生意外错误。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "analysis"
-msgstr "分析"
+#~ msgid "analysis"
+#~ msgstr "分析"
 
 #: src/features/chat/tags/thread-categories.ts
 msgid "Analysis"
 msgstr "分析"
 
 #: src/features/marketing/data/models-data.ts
-msgid "analytical"
-msgstr "分析型"
+#~ msgid "analytical"
+#~ msgstr "分析型"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Analytical (deep structure)"
@@ -6530,16 +6542,16 @@ msgid "Arabic (UAE)"
 msgstr "阿拉伯语（阿联酋）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Arcee's compact reasoning model"
-msgstr "Arcee 的紧凑型推理模型"
+#~ msgid "Arcee's compact reasoning model"
+#~ msgstr "Arcee 的紧凑型推理模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Arcee's large reasoning LLM via OpenRouter"
-msgstr "通过 OpenRouter 提供的 Arcee 大型推理 LLM"
+#~ msgid "Arcee's large reasoning LLM via OpenRouter"
+#~ msgstr "通过 OpenRouter 提供的 Arcee 大型推理 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Arcee's small reasoning LLM"
-msgstr "Arcee 的小型推理 LLM"
+#~ msgid "Arcee's small reasoning LLM"
+#~ msgstr "Arcee 的小型推理 LLM"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Architecture"
@@ -7596,8 +7608,8 @@ msgid "Balanced quality-to-cost ratio"
 msgstr "质量与成本均衡"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Balanced tasks requiring Mistral's mid-tier multi-modal capabilities"
-msgstr "需要 Mistral 中端多模态能力的均衡型任务"
+#~ msgid "Balanced tasks requiring Mistral's mid-tier multi-modal capabilities"
+#~ msgstr "需要 Mistral 中端多模态能力的均衡型任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Balanced video generation from MiniMax Hailuo 02 at standard tier"
@@ -8286,8 +8298,8 @@ msgid "Budget-conscious access to Veo 3's audio capabilities at faster speeds an
 msgstr "以更快速度和更低成本经济地使用 Veo 3 的音频能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Budget-conscious high-volume tasks needing the fastest possible Google AI response"
-msgstr "注重预算、需要最快 Google AI 响应的高并发任务"
+#~ msgid "Budget-conscious high-volume tasks needing the fastest possible Google AI response"
+#~ msgstr "注重预算、需要最快 Google AI 响应的高并发任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Budget-friendly"
@@ -8454,8 +8466,8 @@ msgid "ByteDance's accessible image model"
 msgstr "字节跳动的实惠图像模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's capable vision reasoning model"
-msgstr "字节跳动能力出色的视觉推理模型"
+#~ msgid "ByteDance's capable vision reasoning model"
+#~ msgstr "字节跳动能力出色的视觉推理模型"
 
 #: src/lib/model-descriptions.ts
 msgid "ByteDance's compact and efficient reasoning model"
@@ -8466,28 +8478,28 @@ msgid "ByteDance's compact reasoning model"
 msgstr "字节跳动的紧凑型推理模型"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's fast vision reasoning model"
-msgstr "ByteDance 的快速视觉推理模型"
+#~ msgid "ByteDance's fast vision reasoning model"
+#~ msgstr "ByteDance 的快速视觉推理模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's fastest vision reasoning model"
-msgstr "字节跳动最快的视觉推理模型"
+#~ msgid "ByteDance's fastest vision reasoning model"
+#~ msgstr "字节跳动最快的视觉推理模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "ByteDance's high-quality Seedance tier"
 msgstr "字节跳动的高品质 Seedance 档"
 
 #: src/features/marketing/data/models-data.ts
-msgid "ByteDance's latest and most capable reasoning model"
-msgstr "字节跳动最新、能力最强的推理模型"
+#~ msgid "ByteDance's latest and most capable reasoning model"
+#~ msgstr "字节跳动最新、能力最强的推理模型"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's latest reasoning model"
-msgstr "ByteDance 最新的推理模型"
+#~ msgid "ByteDance's latest reasoning model"
+#~ msgstr "ByteDance 最新的推理模型"
 
 #: src/lib/model-descriptions.ts
-msgid "ByteDance's recent reasoning model"
-msgstr "ByteDance 近期的推理模型"
+#~ msgid "ByteDance's recent reasoning model"
+#~ msgstr "ByteDance 近期的推理模型"
 
 #: src/lib/model-descriptions.ts
 msgid "ByteDance's Seedream 5.0 Pro text-to-image model, up to 2K output"
@@ -8957,12 +8969,12 @@ msgid "Chain of Thought"
 msgstr "思维链"
 
 #: src/features/marketing/data/models-data.ts
-msgid "chain-of-thought"
-msgstr "思维链"
+#~ msgid "chain-of-thought"
+#~ msgstr "思维链"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Chain-of-thought transparency at speed"
-msgstr "快速且透明的思维链"
+#~ msgid "Chain-of-thought transparency at speed"
+#~ msgstr "快速且透明的思维链"
 
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/organization-security/components/sso-card.tsx
@@ -9181,7 +9193,6 @@ msgstr "角色参考"
 msgid "chars"
 msgstr "字符"
 
-#: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
 msgid "chat"
 msgstr "聊天"
@@ -10559,8 +10570,8 @@ msgid "Coding tasks requiring Alibaba's specialized 30B coding model"
 msgstr "需要阿里巴巴 30B 编程专用模型的编程任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Coding tasks requiring Mistral's specialized development-focused model"
-msgstr "需要 Mistral 开发专用模型的编程任务"
+#~ msgid "Coding tasks requiring Mistral's specialized development-focused model"
+#~ msgstr "需要 Mistral 开发专用模型的编程任务"
 
 #: src/features/projects/components/project-repositories.tsx
 #~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
@@ -10579,8 +10590,8 @@ msgid "Cohere's advanced command LLM"
 msgstr "Cohere 的高级指令 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Cohere's advanced command LLM with thinking"
-msgstr "Cohere 支持思考的高级指令 LLM"
+#~ msgid "Cohere's advanced command LLM with thinking"
+#~ msgstr "Cohere 支持思考的高级指令 LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cohere's most capable command model"
@@ -10965,28 +10976,28 @@ msgid "Compact Codex model for faster code generation"
 msgstr "更快生成代码的紧凑型 Codex 模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact coding model from Mistral"
-msgstr "来自 Mistral 的紧凑型编程模型"
+#~ msgid "Compact coding model from Mistral"
+#~ msgstr "来自 Mistral 的紧凑型编程模型"
 
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Compact context"
 msgstr "压缩上下文"
 
 #: src/lib/model-descriptions.ts
-msgid "Compact distilled reasoning model from DeepSeek"
-msgstr "DeepSeek 的紧凑蒸馏推理模型"
+#~ msgid "Compact distilled reasoning model from DeepSeek"
+#~ msgstr "DeepSeek 的紧凑蒸馏推理模型"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Compact full chats automatically"
 msgstr "自动压缩已满的聊天"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact model with transparent thinking"
-msgstr "思考过程透明的紧凑型模型"
+#~ msgid "Compact model with transparent thinking"
+#~ msgstr "思考过程透明的紧凑型模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Compact reasoning tasks requiring Arcee's efficient small model"
-msgstr "需要 Arcee 高效小模型的紧凑型推理任务"
+#~ msgid "Compact reasoning tasks requiring Arcee's efficient small model"
+#~ msgstr "需要 Arcee 高效小模型的紧凑型推理任务"
 
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "Compact the conversation before the next prompt"
@@ -11102,12 +11113,12 @@ msgid "Comparison slider position"
 msgstr "对比滑块位置"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Competitive with closed models on math and coding benchmarks"
-msgstr "在数学和编程基准测试上可与闭源模型媲美"
+#~ msgid "Competitive with closed models on math and coding benchmarks"
+#~ msgstr "在数学和编程基准测试上可与闭源模型媲美"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Competitive with closed models on reasoning benchmarks"
-msgstr "在推理基准测试上可与闭源模型媲美"
+#~ msgid "Competitive with closed models on reasoning benchmarks"
+#~ msgstr "在推理基准测试上可与闭源模型媲美"
 
 #: src/routes/(public)/models/index.tsx
 msgid "Complete list of {modelCount} AI models available in Neore — text, image, and video generation"
@@ -11139,60 +11150,60 @@ msgid "Complex compositions that require handling multiple reference images and 
 msgstr "需要处理多张参考图并进行高智能场景生成的复杂构图"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex enterprise reasoning requiring Cohere's command model with thinking"
-msgstr "需要 Cohere 具备思考能力的 Command 模型的复杂企业推理"
+#~ msgid "Complex enterprise reasoning requiring Cohere's command model with thinking"
+#~ msgstr "需要 Cohere 具备思考能力的 Command 模型的复杂企业推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought"
-msgstr "需要 DeepSeek V3.2 推理及透明思维链的复杂问题"
+#~ msgid "Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought"
+#~ msgstr "需要 DeepSeek V3.2 推理及透明思维链的复杂问题"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems requiring step-by-step reasoning with full transparency into the thinking process"
-msgstr "需要逐步推理且思考过程完全透明的复杂问题"
+#~ msgid "Complex problems requiring step-by-step reasoning with full transparency into the thinking process"
+#~ msgstr "需要逐步推理且思考过程完全透明的复杂问题"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex problems where the largest Qwen model's extended chain-of-thought reasoning is needed"
-msgstr "需要最大 Qwen 模型扩展思维链推理的复杂问题"
+#~ msgid "Complex problems where the largest Qwen model's extended chain-of-thought reasoning is needed"
+#~ msgstr "需要最大 Qwen 模型扩展思维链推理的复杂问题"
 
 #: src/features/marketing/data/models-data.ts
 msgid "complex prompts"
 msgstr "复杂提示词"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring Google's frontier model with extended thinking capabilities"
-msgstr "需要 Google 前沿模型及扩展思考能力的复杂推理"
+#~ msgid "Complex reasoning requiring Google's frontier model with extended thinking capabilities"
+#~ msgstr "需要 Google 前沿模型及扩展思考能力的复杂推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring GPT-5.1's transparent thinking process"
-msgstr "需要 GPT-5.1 透明思考过程的复杂推理"
+#~ msgid "Complex reasoning requiring GPT-5.1's transparent thinking process"
+#~ msgstr "需要 GPT-5.1 透明思考过程的复杂推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning requiring Mistral's dedicated reasoning model at frontier quality"
-msgstr "需要 Mistral 前沿品质专用推理模型的复杂推理"
+#~ msgid "Complex reasoning requiring Mistral's dedicated reasoning model at frontier quality"
+#~ msgstr "需要 Mistral 前沿品质专用推理模型的复杂推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning tasks requiring OpenAI's most capable dedicated reasoning model"
-msgstr "需要 OpenAI 能力最强的专用推理模型的复杂推理任务"
+#~ msgid "Complex reasoning tasks requiring OpenAI's most capable dedicated reasoning model"
+#~ msgstr "需要 OpenAI 能力最强的专用推理模型的复杂推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex reasoning tasks that benefit from Kimi K2's thinking capabilities and extended context"
-msgstr "受益于 Kimi K2 思考能力和超长上下文的复杂推理任务"
+#~ msgid "Complex reasoning tasks that benefit from Kimi K2's thinking capabilities and extended context"
+#~ msgstr "受益于 Kimi K2 思考能力和超长上下文的复杂推理任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "complex scenes"
 msgstr "复杂场景"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex software engineering requiring Alibaba's most advanced coding model"
-msgstr "需要阿里巴巴最先进编程模型的复杂软件工程"
+#~ msgid "Complex software engineering requiring Alibaba's most advanced coding model"
+#~ msgstr "需要阿里巴巴最先进编程模型的复杂软件工程"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex system design and agentic coding requiring Z.AI's most powerful model"
 msgstr "需要 Z.AI 最强模型的复杂系统设计和智能体编程"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex tasks requiring frontier reasoning, long-context understanding, and multimodal Google AI"
-msgstr "需要前沿推理、长上下文理解和多模态 Google AI 的复杂任务"
+#~ msgid "Complex tasks requiring frontier reasoning, long-context understanding, and multimodal Google AI"
+#~ msgstr "需要前沿推理、长上下文理解和多模态 Google AI 的复杂任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex video concepts that benefit from deep AI reasoning before the generation process begins"
@@ -11203,8 +11214,8 @@ msgid "Complex vision and reasoning tasks requiring Moonshot AI's latest multi-m
 msgstr "需要 Moonshot AI 最新多模态模型的复杂视觉与推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
-msgstr "需要对视觉输入进行透明思考的复杂视觉推理"
+#~ msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
+#~ msgstr "需要对视觉输入进行透明思考的复杂视觉推理"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Composer"
@@ -12411,12 +12422,12 @@ msgid "Cost reported by the agent: {0}"
 msgstr "智能体报告的费用：{0}"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cost-effective chain-of-thought capability"
-msgstr "高性价比的思维链能力"
+#~ msgid "Cost-effective chain-of-thought capability"
+#~ msgstr "高性价比的思维链能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cost-effective chain-of-thought reasoning"
-msgstr "高性价比的思维链推理"
+#~ msgid "Cost-effective chain-of-thought reasoning"
+#~ msgstr "高性价比的思维链推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cost-effective for high-volume use"
@@ -12431,8 +12442,8 @@ msgid "Cost-effective video generation that covers most standard use cases at th
 msgstr "以最低价格覆盖大多数标准场景的高性价比视频生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "cost-efficient"
-msgstr "高性价比"
+#~ msgid "cost-efficient"
+#~ msgstr "高性价比"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cost-efficient Z.AI model for high-volume use cases"
@@ -13979,8 +13990,8 @@ msgid "Cutting-edge experimental features from DeepSeek"
 msgstr "来自 DeepSeek 的前沿实验性功能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Cutting-edge Google frontier AI capabilities"
-msgstr "Google 最前沿的 AI 能力"
+#~ msgid "Cutting-edge Google frontier AI capabilities"
+#~ msgstr "Google 最前沿的 AI 能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cutting-edge video output"
@@ -14253,20 +14264,20 @@ msgid "Dedicated support and an SLA"
 msgstr "专属支持和 SLA"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep chain-of-thought on frontier-class model"
-msgstr "前沿级模型上的深度思维链"
+#~ msgid "Deep chain-of-thought on frontier-class model"
+#~ msgstr "前沿级模型上的深度思维链"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Deep extended thinking for the most challenging problems"
 msgstr "针对最具挑战性问题的深度扩展思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep reasoning for complex analytical problems"
-msgstr "针对复杂分析问题的深度推理"
+#~ msgid "Deep reasoning for complex analytical problems"
+#~ msgstr "针对复杂分析问题的深度推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
-msgstr "借助 Kimi K2.5 透明思考能力的深度推理任务"
+#~ msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
+#~ msgstr "借助 Kimi K2.5 透明思考能力的深度推理任务"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 msgid "Deep research"
@@ -14281,12 +14292,12 @@ msgid "Deep research, many queries"
 msgstr "深度研究，多次查询"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep thinking mode for difficult analytical problems"
-msgstr "针对复杂分析问题的深度思考模式"
+#~ msgid "Deep thinking mode for difficult analytical problems"
+#~ msgstr "针对复杂分析问题的深度思考模式"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Deep visual reasoning with chain-of-thought"
-msgstr "结合思维链的深度视觉推理"
+#~ msgid "Deep visual reasoning with chain-of-thought"
+#~ msgstr "结合思维链的深度视觉推理"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 #~ msgid "Deep Work"
@@ -14313,16 +14324,16 @@ msgid "DeepSeek V3.1 optimized for software engineering"
 msgstr "为软件工程优化的 DeepSeek V3.1"
 
 #: src/lib/model-descriptions.ts
-msgid "DeepSeek's advanced chat LLM with thinking"
-msgstr "DeepSeek 支持思考的高级聊天 LLM"
+#~ msgid "DeepSeek's advanced chat LLM with thinking"
+#~ msgstr "DeepSeek 支持思考的高级聊天 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "DeepSeek's experimental advanced chat LLM"
 msgstr "DeepSeek 的实验性高级聊天 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "DeepSeek's experimental advanced chat LLM with thinking"
-msgstr "DeepSeek 支持思考的实验性高级聊天 LLM"
+#~ msgid "DeepSeek's experimental advanced chat LLM with thinking"
+#~ msgstr "DeepSeek 支持思考的实验性高级聊天 LLM"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "default"
@@ -14919,24 +14930,24 @@ msgid "Demanding tasks on the Opus of the 4.6 generation"
 msgstr "使用 4.6 代 Opus 完成高要求任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
-msgstr "需要阿里巴巴最先进指令优化模型的高要求任务"
+#~ msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
+#~ msgstr "需要阿里巴巴最先进指令优化模型的高要求任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring ByteDance's most advanced Seed reasoning model"
-msgstr "需要字节跳动最先进 Seed 推理模型的高要求任务"
+#~ msgid "Demanding tasks requiring ByteDance's most advanced Seed reasoning model"
+#~ msgstr "需要字节跳动最先进 Seed 推理模型的高要求任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Mistral's most capable large model with MoE efficiency"
 msgstr "需要 Mistral 能力最强、兼具 MoE 效率的大模型的高要求任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring one of the world's largest open-source AI models from Alibaba"
-msgstr "需要阿里巴巴全球最大开源 AI 模型之一的高要求任务"
+#~ msgid "Demanding tasks requiring one of the world's largest open-source AI models from Alibaba"
+#~ msgstr "需要阿里巴巴全球最大开源 AI 模型之一的高要求任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Demanding tasks requiring OpenAI's latest flagship reasoning capabilities"
-msgstr "需要 OpenAI 最新旗舰推理能力的高要求任务"
+#~ msgid "Demanding tasks requiring OpenAI's latest flagship reasoning capabilities"
+#~ msgstr "需要 OpenAI 最新旗舰推理能力的高要求任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Z.AI's most powerful and capable frontier GLM model"
@@ -15255,8 +15266,8 @@ msgid "Developer portal software catalog and workflow automation"
 msgstr "开发者门户软件目录与工作流自动化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "developer tools"
-msgstr "开发者工具"
+#~ msgid "developer tools"
+#~ msgstr "开发者工具"
 
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Developers"
@@ -15267,8 +15278,8 @@ msgid "Developers tracking the latest OpenAI improvements for frontier-quality r
 msgstr "关注 OpenAI 最新改进、追求前沿推理质量的开发者"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Developers who need an improved, fast Google model with stronger reasoning"
-msgstr "需要推理更强、速度更快的改进版 Google 模型的开发者"
+#~ msgid "Developers who need an improved, fast Google model with stronger reasoning"
+#~ msgstr "需要推理更强、速度更快的改进版 Google 模型的开发者"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Developers who need an updated, capable Claude model with refined reasoning"
@@ -15577,8 +15588,8 @@ msgid "Dissolve group and release all children"
 msgstr "解散分组并释放所有子节点"
 
 #: src/features/marketing/data/models-data.ts
-msgid "distilled"
-msgstr "蒸馏"
+#~ msgid "distilled"
+#~ msgstr "蒸馏"
 
 #: src/lib/model-descriptions.ts
 msgid "Distilled and open sourced version of Krea 1"
@@ -16252,8 +16263,8 @@ msgid "Earlier reviews could not all be read."
 msgstr "未能读取全部早期审查。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Early access to Alibaba's upcoming model capabilities"
-msgstr "抢先体验阿里巴巴即将推出的模型能力"
+#~ msgid "Early access to Alibaba's upcoming model capabilities"
+#~ msgstr "抢先体验阿里巴巴即将推出的模型能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Early adopters who want to experiment with Google's next-generation Flash capabilities"
@@ -16272,12 +16283,12 @@ msgid "Ecuador"
 msgstr "厄瓜多尔"
 
 #: src/features/marketing/data/models-data.ts
-msgid "edge"
-msgstr "边缘"
+#~ msgid "edge"
+#~ msgstr "边缘"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Edge and on-device deployment requiring Mistral's smallest multi-modal model"
-msgstr "需要 Mistral 最小多模态模型的边缘和端侧部署"
+#~ msgid "Edge and on-device deployment requiring Mistral's smallest multi-modal model"
+#~ msgstr "需要 Mistral 最小多模态模型的边缘和端侧部署"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Edge deployed"
@@ -16595,20 +16606,20 @@ msgid "Efficient for batch workflows"
 msgstr "适合批量工作流的高效方案"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput multimodal tasks"
-msgstr "适合高吞吐多模态任务的高效方案"
+#~ msgid "Efficient for high-throughput multimodal tasks"
+#~ msgstr "适合高吞吐多模态任务的高效方案"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput visual reasoning"
-msgstr "适合高吞吐视觉推理的高效方案"
+#~ msgid "Efficient for high-throughput visual reasoning"
+#~ msgstr "适合高吞吐视觉推理的高效方案"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for high-throughput visual tasks"
-msgstr "适合高吞吐视觉任务的高效方案"
+#~ msgid "Efficient for high-throughput visual tasks"
+#~ msgstr "适合高吞吐视觉任务的高效方案"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient for production multi-modal tasks"
-msgstr "适合生产环境多模态任务的高效方案"
+#~ msgid "Efficient for production multi-modal tasks"
+#~ msgstr "适合生产环境多模态任务的高效方案"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient generation without quality sacrifice"
@@ -16619,60 +16630,60 @@ msgid "Efficient inference for production deployments"
 msgstr "面向生产部署的高效推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multi-modal tasks needing Mistral's 8B model with vision capabilities"
-msgstr "需要 Mistral 8B 视觉模型的高效多模态任务"
+#~ msgid "Efficient multi-modal tasks needing Mistral's 8B model with vision capabilities"
+#~ msgstr "需要 Mistral 8B 视觉模型的高效多模态任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multimodal chain-of-thought"
-msgstr "高效的多模态思维链"
+#~ msgid "Efficient multimodal chain-of-thought"
+#~ msgstr "高效的多模态思维链"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient multimodal processing at speed"
 msgstr "快速高效的多模态处理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient multimodal reasoning"
-msgstr "高效的多模态推理"
+#~ msgid "Efficient multimodal reasoning"
+#~ msgstr "高效的多模态推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient performance for production deployments"
-msgstr "面向生产部署的高效性能"
+#~ msgid "Efficient performance for production deployments"
+#~ msgstr "面向生产部署的高效性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient production tasks needing GPT-4.1 quality at a faster, smaller scale"
 msgstr "需要以更快、更小的规模获得 GPT-4.1 品质的高效生产任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning at low cost"
-msgstr "低成本的高效推理"
+#~ msgid "Efficient reasoning at low cost"
+#~ msgstr "低成本的高效推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning at small scale"
-msgstr "小规模的高效推理"
+#~ msgid "Efficient reasoning at small scale"
+#~ msgstr "小规模的高效推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Efficient reasoning tasks requiring ByteDance's compact and fast model"
 msgstr "需要字节跳动紧凑快速模型的高效推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks requiring Mistral's compact reasoning model"
-msgstr "需要 Mistral 紧凑推理模型的高效推理任务"
+#~ msgid "Efficient reasoning tasks requiring Mistral's compact reasoning model"
+#~ msgstr "需要 Mistral 紧凑推理模型的高效推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks using Alibaba's balanced 32B model with thinking capability"
-msgstr "使用阿里巴巴具备思考能力的均衡 32B 模型的高效推理任务"
+#~ msgid "Efficient reasoning tasks using Alibaba's balanced 32B model with thinking capability"
+#~ msgstr "使用阿里巴巴具备思考能力的均衡 32B 模型的高效推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks where a distilled model delivers good quality at lower cost"
-msgstr "蒸馏模型以更低成本提供良好质量的高效推理任务"
+#~ msgid "Efficient reasoning tasks where a distilled model delivers good quality at lower cost"
+#~ msgstr "蒸馏模型以更低成本提供良好质量的高效推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning tasks where OpenAI's compact reasoning model delivers strong results"
-msgstr "OpenAI 紧凑推理模型可提供出色结果的高效推理任务"
+#~ msgid "Efficient reasoning tasks where OpenAI's compact reasoning model delivers strong results"
+#~ msgstr "OpenAI 紧凑推理模型可提供出色结果的高效推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Efficient reasoning with sparse activation"
-msgstr "稀疏激活的高效推理"
+#~ msgid "Efficient reasoning with sparse activation"
+#~ msgstr "稀疏激活的高效推理"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/components/model-picker/model-picker.tsx
@@ -17035,8 +17046,8 @@ msgid "Enhanced photorealism over Flux 1.x"
 msgstr "照片级真实感优于 Flux 1.x"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Enhanced vision and reasoning"
-msgstr "增强的视觉与推理能力"
+#~ msgid "Enhanced vision and reasoning"
+#~ msgstr "增强的视觉与推理能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enhanced vision understanding over GLM 4.5v"
@@ -17390,8 +17401,8 @@ msgid "Enterprise tasks requiring Cohere's advanced command-following model"
 msgstr "需要 Cohere 先进指令遵循模型的企业任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Enterprise-grade quality with chain-of-thought"
-msgstr "企业级品质，支持思维链"
+#~ msgid "Enterprise-grade quality with chain-of-thought"
+#~ msgstr "企业级品质，支持思维链"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enterprise-grade reliability and quality"
@@ -17842,8 +17853,8 @@ msgid "Excellent general instruction following"
 msgstr "出色的通用指令遵循能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Excellent multilingual capability including Chinese"
-msgstr "出色的多语言能力，包括中文"
+#~ msgid "Excellent multilingual capability including Chinese"
+#~ msgstr "出色的多语言能力，包括中文"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Excellent text rendering in images"
@@ -17854,20 +17865,20 @@ msgid "Excellent vision and PDF comprehension"
 msgstr "出色的视觉和 PDF 理解能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional chain-of-thought reasoning quality"
-msgstr "卓越的思维链推理品质"
+#~ msgid "Exceptional chain-of-thought reasoning quality"
+#~ msgstr "卓越的思维链推理品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional long-context handling up to millions of tokens"
-msgstr "卓越的长上下文处理能力，可达数百万 token"
+#~ msgid "Exceptional long-context handling up to millions of tokens"
+#~ msgstr "卓越的长上下文处理能力，可达数百万 token"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on complex analytical tasks"
-msgstr "在复杂分析任务上表现卓越"
+#~ msgid "Exceptional performance on complex analytical tasks"
+#~ msgstr "在复杂分析任务上表现卓越"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on math and coding benchmarks"
-msgstr "在数学和编程基准测试上表现卓越"
+#~ msgid "Exceptional performance on math and coding benchmarks"
+#~ msgstr "在数学和编程基准测试上表现卓越"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Exceptional text rendering inside images"
@@ -18032,8 +18043,8 @@ msgid "experimental"
 msgstr "实验性"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
-msgstr "使用 DeepSeek 最新思考能力的实验性推理"
+#~ msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
+#~ msgstr "使用 DeepSeek 最新思考能力的实验性推理"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Expiration"
@@ -18126,8 +18137,8 @@ msgid "Explore search modes, deep research, web search, academic search, and how
 msgstr "探索搜索模式、深度研究、网页搜索、学术搜索，以及如何在每种模式下获得最佳结果。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Exploring next-gen capabilities before stable release"
-msgstr "在稳定版发布前抢先体验新一代能力"
+#~ msgid "Exploring next-gen capabilities before stable release"
+#~ msgstr "在稳定版发布前抢先体验新一代能力"
 
 #. placeholder {0}: skill.name
 #: src/features/skills/components/skill-item.tsx
@@ -18213,12 +18224,12 @@ msgid "Extend selection"
 msgstr "扩展选择"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended chain-of-thought reasoning with long context"
-msgstr "长上下文下的扩展思维链推理"
+#~ msgid "Extended chain-of-thought reasoning with long context"
+#~ msgstr "长上下文下的扩展思维链推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended context window for long-document processing"
-msgstr "用于长文档处理的扩展上下文窗口"
+#~ msgid "Extended context window for long-document processing"
+#~ msgstr "用于长文档处理的扩展上下文窗口"
 
 #: src/features/marketing/data/models-data.ts
 msgid "extended duration"
@@ -18233,8 +18244,8 @@ msgid "Extended Thinking"
 msgstr "扩展思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended thinking mode on the largest Qwen model"
-msgstr "最大 Qwen 模型上的扩展思考模式"
+#~ msgid "Extended thinking mode on the largest Qwen model"
+#~ msgstr "最大 Qwen 模型上的扩展思考模式"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Extra instructions"
@@ -19159,8 +19170,8 @@ msgid "failover"
 msgstr "故障转移"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Failure recovery for robust code generation"
-msgstr "故障恢复，实现稳健的代码生成"
+#~ msgid "Failure recovery for robust code generation"
+#~ msgstr "故障恢复，实现稳健的代码生成"
 
 #: src/features/evals/components/eval-summary-stats.tsx
 #: src/features/evals/components/run-comparison.tsx
@@ -19204,8 +19215,8 @@ msgid "Fast and efficient model from Z.AI"
 msgstr "Z.AI 的快速高效模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Fast and efficient multimodal model from Google"
-msgstr "Google 的快速高效多模态模型"
+#~ msgid "Fast and efficient multimodal model from Google"
+#~ msgstr "Google 的快速高效多模态模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "fast frontier"
@@ -19232,24 +19243,24 @@ msgid "Fast inference at minimal cost"
 msgstr "以极低成本快速推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference for code generation"
-msgstr "代码生成的快速推理"
+#~ msgid "Fast inference for code generation"
+#~ msgstr "代码生成的快速推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference for production use"
-msgstr "适合生产使用的快速推理"
+#~ msgid "Fast inference for production use"
+#~ msgstr "适合生产使用的快速推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference from Qwen3.5 family"
-msgstr "来自 Qwen3.5 系列的快速推理"
+#~ msgid "Fast inference from Qwen3.5 family"
+#~ msgstr "来自 Qwen3.5 系列的快速推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference with chain-of-thought capability"
-msgstr "具备思维链能力的快速推理"
+#~ msgid "Fast inference with chain-of-thought capability"
+#~ msgstr "具备思维链能力的快速推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast inference with deep thinking capabilities"
-msgstr "具备深度思考能力的快速推理"
+#~ msgid "Fast inference with deep thinking capabilities"
+#~ msgstr "具备深度思考能力的快速推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast inference with vision and PDF support"
@@ -19264,24 +19275,24 @@ msgid "Fast model. Best for LoRAs"
 msgstr "快速模型。最适合 LoRA"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast multimodal inference with vision support"
-msgstr "支持视觉的快速多模态推理"
+#~ msgid "Fast multimodal inference with vision support"
+#~ msgstr "支持视觉的快速多模态推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast reasoning at low cost"
 msgstr "低成本的快速推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning optimized for code generation"
-msgstr "针对代码生成优化的快速推理"
+#~ msgid "Fast reasoning optimized for code generation"
+#~ msgstr "针对代码生成优化的快速推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning tasks requiring Google's efficient Flash model with transparent thinking"
-msgstr "需要 Google 高效 Flash 模型及透明思考的快速推理任务"
+#~ msgid "Fast reasoning tasks requiring Google's efficient Flash model with transparent thinking"
+#~ msgstr "需要 Google 高效 Flash 模型及透明思考的快速推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast reasoning tasks requiring xAI's latest model with transparent chain-of-thought"
-msgstr "需要 xAI 最新模型及透明思维链的快速推理任务"
+#~ msgid "Fast reasoning tasks requiring xAI's latest model with transparent chain-of-thought"
+#~ msgstr "需要 xAI 最新模型及透明思维链的快速推理任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast response for simple tasks"
@@ -19304,16 +19315,16 @@ msgid "Fast vision reasoning from Z.AI's latest flash model generation"
 msgstr "来自 Z.AI 最新 Flash 模型的快速视觉推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision reasoning requiring ByteDance's efficient flash model"
-msgstr "需要字节跳动高效 Flash 模型的快速视觉推理"
+#~ msgid "Fast vision reasoning requiring ByteDance's efficient flash model"
+#~ msgstr "需要字节跳动高效 Flash 模型的快速视觉推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision reasoning requiring Z.AI's efficient flash-speed model"
-msgstr "需要 Z.AI 高效 Flash 速度模型的快速视觉推理"
+#~ msgid "Fast vision reasoning requiring Z.AI's efficient flash-speed model"
+#~ msgstr "需要 Z.AI 高效 Flash 速度模型的快速视觉推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
-msgstr "需要阿里巴巴高效 Qwen3.5 Flash 模型的快速视觉任务"
+#~ msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
+#~ msgstr "需要阿里巴巴高效 Qwen3.5 Flash 模型的快速视觉任务"
 
 #: src/lib/model-descriptions.ts
 msgid "Fast, affordable Claude model of the 4.5 generation"
@@ -19324,16 +19335,16 @@ msgid "Fast, affordable video generation from an open-source model"
 msgstr "来自开源模型的快速、实惠视频生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, capable tasks using Moonshot AI's optimized base model"
-msgstr "使用 Moonshot AI 优化基础模型的快速、强大任务"
+#~ msgid "Fast, capable tasks using Moonshot AI's optimized base model"
+#~ msgstr "使用 Moonshot AI 优化基础模型的快速、强大任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast, efficient agentic tasks requiring xAI's latest tool-calling and real-time capabilities"
 msgstr "需要 xAI 最新工具调用和实时能力的快速、高效智能体任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, efficient tasks requiring StepFun's optimized flash model"
-msgstr "需要 StepFun 优化 Flash 模型的快速、高效任务"
+#~ msgid "Fast, efficient tasks requiring StepFun's optimized flash model"
+#~ msgstr "需要 StepFun 优化 Flash 模型的快速、高效任务"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Fast, general purpose"
@@ -19380,8 +19391,8 @@ msgid "Fast, lower-quality model from Alibaba"
 msgstr "Alibaba 的快速低质量模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fast, multimodal tasks requiring Google's efficient Flash model with vision capabilities"
-msgstr "需要 Google 具备视觉能力的高效 Flash 模型的快速多模态任务"
+#~ msgid "Fast, multimodal tasks requiring Google's efficient Flash model with vision capabilities"
+#~ msgstr "需要 Google 具备视觉能力的高效 Flash 模型的快速多模态任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Faster and lighter than the full GLM 4.5"
@@ -19396,8 +19407,8 @@ msgid "Faster and more affordable version of Veo 3.1 with audio"
 msgstr "Veo 3.1 更快更实惠的带音频版本"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Faster inference than the full R1 model"
-msgstr "推理速度快于完整版 R1 模型"
+#~ msgid "Faster inference than the full R1 model"
+#~ msgstr "推理速度快于完整版 R1 模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Faster version of the top-ranked Veo 3.1"
@@ -19420,8 +19431,8 @@ msgid "Faster, more affordable Veo 3 variant with optional audio"
 msgstr "Veo 3 更快更实惠的变体，可选音频"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fastest and most affordable Gemini variant"
-msgstr "最快、最实惠的 Gemini 版本"
+#~ msgid "Fastest and most affordable Gemini variant"
+#~ msgstr "最快、最实惠的 Gemini 版本"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fastest image generation available"
@@ -20063,8 +20074,8 @@ msgid "Flagship-tier capabilities across all dimensions"
 msgstr "全方位的旗舰级能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Flexible reasoning toggle for task-specific optimization"
-msgstr "灵活的推理开关，按任务优化"
+#~ msgid "Flexible reasoning toggle for task-specific optimization"
+#~ msgstr "灵活的推理开关，按任务优化"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Flexible Standard and Pro output modes"
@@ -20522,8 +20533,8 @@ msgid "Frontier"
 msgstr "前沿"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier AI tasks requiring xAI's most powerful reasoning and vision capabilities"
-msgstr "需要 xAI 最强推理和视觉能力的前沿 AI 任务"
+#~ msgid "Frontier AI tasks requiring xAI's most powerful reasoning and vision capabilities"
+#~ msgstr "需要 xAI 最强推理和视觉能力的前沿 AI 任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "frontier intelligence"
@@ -20553,13 +20564,18 @@ msgstr "适用于复杂参考图像的前沿模型"
 msgid "Frontier model from Kling with native audio"
 msgstr "Kling 支持原生音频的前沿模型"
 
+#: src/features/marketing/data/models-data.ts
+#: src/lib/model-descriptions.ts
+msgid "Frontier model of the Grok 4 generation with advanced reasoning"
+msgstr "Grok 4 世代具备高级推理的前沿模型"
+
 #: src/lib/model-descriptions.ts
 msgid "Frontier model with 1080p resolution"
 msgstr "1080p 分辨率的前沿模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Frontier model with exceptional long context from Google"
-msgstr "Google 拥有出色长上下文能力的前沿模型"
+#~ msgid "Frontier model with exceptional long context from Google"
+#~ msgstr "Google 拥有出色长上下文能力的前沿模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Frontier model with extended thinking from Anthropic"
@@ -20578,52 +20594,56 @@ msgid "Frontier quality with strong motion and temporal consistency"
 msgstr "前沿品质，运动表现和时间一致性出色"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning from Moonshot AI"
-msgstr "来自 Moonshot AI 的前沿推理"
+#~ msgid "Frontier reasoning from Moonshot AI"
+#~ msgstr "来自 Moonshot AI 的前沿推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
-msgstr "需要 Arcee 大型开放权重 MoE 模型的前沿推理"
+#~ msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
+#~ msgstr "需要 Arcee 大型开放权重 MoE 模型的前沿推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning with long-context support"
-msgstr "支持长上下文的前沿推理"
+#~ msgid "Frontier reasoning with long-context support"
+#~ msgstr "支持长上下文的前沿推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier tasks requiring Alibaba's largest and most capable Qwen3.5 model"
 msgstr "需要阿里巴巴最大、能力最强的 Qwen3.5 模型的前沿任务"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Frontier tasks that need the reasoning and vision of the Grok 4 generation"
+msgstr "需要 Grok 4 世代推理与视觉能力的前沿任务"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Frontier video quality with native audio"
 msgstr "带原生音频的前沿视频品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level code generation and analysis"
-msgstr "前沿级的代码生成与分析"
+#~ msgid "Frontier-level code generation and analysis"
+#~ msgstr "前沿级的代码生成与分析"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level intelligence from Google DeepMind"
-msgstr "来自 Google DeepMind 的前沿级智能"
+#~ msgid "Frontier-level intelligence from Google DeepMind"
+#~ msgstr "来自 Google DeepMind 的前沿级智能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level intelligence from Kimi K2.5"
 msgstr "来自 Kimi K2.5 的前沿级智能"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level performance across reasoning and coding"
-msgstr "推理和编程均达到前沿水平"
+#~ msgid "Frontier-level performance across reasoning and coding"
+#~ msgstr "推理和编程均达到前沿水平"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level performance from Seed family"
-msgstr "Seed 系列的前沿级性能"
+#~ msgid "Frontier-level performance from Seed family"
+#~ msgstr "Seed 系列的前沿级性能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level quality"
 msgstr "前沿级品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier-level reasoning from Moonshot AI"
-msgstr "来自 Moonshot AI 的前沿级推理"
+#~ msgid "Frontier-level reasoning from Moonshot AI"
+#~ msgstr "来自 Moonshot AI 的前沿级推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-quality video creation requiring end-frame control, reference inputs, and the latest ByteDance generation"
@@ -20654,24 +20674,24 @@ msgid "Full access"
 msgstr "完全访问"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full chain-of-thought reasoning visibility"
-msgstr "思维链推理完全可见"
+#~ msgid "Full chain-of-thought reasoning visibility"
+#~ msgstr "思维链推理完全可见"
 
 #: src/features/chat/pins/pin-item.tsx
 msgid "Full message pinned"
 msgstr "已置顶整条消息"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full thinking transparency on Alibaba's flagship VL model"
-msgstr "阿里巴巴旗舰 VL 模型的思考过程完全透明"
+#~ msgid "Full thinking transparency on Alibaba's flagship VL model"
+#~ msgstr "阿里巴巴旗舰 VL 模型的思考过程完全透明"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full thinking transparency on Gemini 2.5 Pro"
-msgstr "Gemini 2.5 Pro 的思考过程完全透明"
+#~ msgid "Full thinking transparency on Gemini 2.5 Pro"
+#~ msgstr "Gemini 2.5 Pro 的思考过程完全透明"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Full vision and PDF support with chain-of-thought"
-msgstr "完整支持视觉和 PDF，并具备思维链"
+#~ msgid "Full vision and PDF support with chain-of-thought"
+#~ msgstr "完整支持视觉和 PDF，并具备思维链"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Full-width hero"
@@ -20760,8 +20780,8 @@ msgid "General-purpose tasks needing a capable, balanced model from the Qwen3 fa
 msgstr "需要 Qwen3 系列中能力出色、均衡的模型的通用任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "General-purpose tasks requiring Z.AI's powerful GLM 4.5 language model"
-msgstr "需要 Z.AI 强大 GLM 4.5 语言模型的通用任务"
+#~ msgid "General-purpose tasks requiring Z.AI's powerful GLM 4.5 language model"
+#~ msgstr "需要 Z.AI 强大 GLM 4.5 语言模型的通用任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "General-purpose video generation using Alibaba's latest-generation Wan model"
@@ -21311,12 +21331,12 @@ msgid "Good balance of quality and accessibility"
 msgstr "品质与易用性的良好平衡"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good balance of reasoning and speed"
-msgstr "推理与速度的良好平衡"
+#~ msgid "Good balance of reasoning and speed"
+#~ msgstr "推理与速度的良好平衡"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good balance of visual quality and speed"
-msgstr "视觉质量与速度的良好平衡"
+#~ msgid "Good balance of visual quality and speed"
+#~ msgstr "视觉质量与速度的良好平衡"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good coding quality at reduced cost"
@@ -21344,16 +21364,16 @@ msgid "Good prompt adherence across subjects"
 msgstr "对各类题材都能良好遵循提示词"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at 4B parameter scale"
-msgstr "4B 参数规模下的良好品质"
+#~ msgid "Good quality at 4B parameter scale"
+#~ msgstr "4B 参数规模下的良好品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at flash speed"
-msgstr "Flash 速度下的良好品质"
+#~ msgid "Good quality at flash speed"
+#~ msgstr "Flash 速度下的良好品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality at smaller scale"
-msgstr "较小规模下的良好品质"
+#~ msgid "Good quality at smaller scale"
+#~ msgstr "较小规模下的良好品质"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good quality at speed"
@@ -21368,28 +21388,28 @@ msgid "Good quality for storytelling"
 msgstr "适合讲故事的良好品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality-to-cost ratio for production use"
-msgstr "适合生产使用的良好质量成本比"
+#~ msgid "Good quality-to-cost ratio for production use"
+#~ msgstr "适合生产使用的良好质量成本比"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good quality-to-cost ratio for reasoning tasks"
-msgstr "适合推理任务的良好质量成本比"
+#~ msgid "Good quality-to-cost ratio for reasoning tasks"
+#~ msgstr "适合推理任务的良好质量成本比"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good reasoning at minimal cost"
 msgstr "以极低成本获得良好推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning at reduced cost"
-msgstr "以更低成本获得良好推理"
+#~ msgid "Good reasoning at reduced cost"
+#~ msgstr "以更低成本获得良好推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning quality at moderate scale"
-msgstr "中等规模下的良好推理品质"
+#~ msgid "Good reasoning quality at moderate scale"
+#~ msgstr "中等规模下的良好推理品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Good reasoning quality at significantly reduced compute cost"
-msgstr "以显著降低的计算成本获得良好推理品质"
+#~ msgid "Good reasoning quality at significantly reduced compute cost"
+#~ msgstr "以显著降低的计算成本获得良好推理品质"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good reasoning with efficient 32B scale"
@@ -21444,12 +21464,12 @@ msgid "Google, GitHub or Microsoft"
 msgstr "Google、GitHub 或 Microsoft"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's advanced LLM with thinking"
-msgstr "Google 支持思考的高级 LLM"
+#~ msgid "Google's advanced LLM with thinking"
+#~ msgstr "Google 支持思考的高级 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's advanced small LLM with thinking"
-msgstr "Google 支持思考的高级小型 LLM"
+#~ msgid "Google's advanced small LLM with thinking"
+#~ msgstr "Google 支持思考的高级小型 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's current generation image model"
@@ -21484,8 +21504,8 @@ msgid "Google's highest-quality image model"
 msgstr "Google 最高品质的图像模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's latest small SOTA LLM with thinking"
-msgstr "Google 支持思考的最新小型 SOTA LLM"
+#~ msgid "Google's latest small SOTA LLM with thinking"
+#~ msgstr "Google 支持思考的最新小型 SOTA LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's most advanced AI video model with native audio and reference images"
@@ -21512,12 +21532,12 @@ msgid "Google's newest flagship with advanced reasoning"
 msgstr "Google 最新的旗舰模型，具备高级推理能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Google's next-gen Flash with reasoning transparency"
-msgstr "Google 推理过程透明的新一代 Flash"
+#~ msgid "Google's next-gen Flash with reasoning transparency"
+#~ msgstr "Google 推理过程透明的新一代 Flash"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Google's optimized performance-cost balance"
-msgstr "Google 优化的性能与成本平衡"
+#~ msgid "Google's optimized performance-cost balance"
+#~ msgstr "Google 优化的性能与成本平衡"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's previous generation image model"
@@ -21802,6 +21822,10 @@ msgstr "发生于"
 msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
 msgstr "海港面包店的一条面包从 $4.80 涨到了 $5.20。另外两家没有变化。"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Hard reasoning, coding and analysis on xAI's flagship model"
+msgstr "使用 xAI 旗舰模型进行高难度推理、编程和分析"
+
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Has a computer"
 msgstr "有电脑"
@@ -22050,8 +22074,8 @@ msgid "high volume"
 msgstr "大规模"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-capability tasks requiring Alibaba's latest flagship with vision and reasoning"
-msgstr "需要阿里巴巴具备视觉和推理能力的最新旗舰的高能力任务"
+#~ msgid "High-capability tasks requiring Alibaba's latest flagship with vision and reasoning"
+#~ msgstr "需要阿里巴巴具备视觉和推理能力的最新旗舰的高能力任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-fidelity visuals from Google"
@@ -22098,12 +22122,12 @@ msgid "High-speed tasks needing Z.AI's lightweight, efficient GLM model at lower
 msgstr "需要 Z.AI 轻量高效、成本更低的 GLM 模型的高速任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput multimodal tasks requiring fast xAI inference at low cost"
-msgstr "需要低成本快速 xAI 推理的高吞吐多模态任务"
+#~ msgid "High-throughput multimodal tasks requiring fast xAI inference at low cost"
+#~ msgstr "需要低成本快速 xAI 推理的高吞吐多模态任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput production tasks needing MiniMax's fastest reasoning model"
-msgstr "需要 MiniMax 最快推理模型的高吞吐生产任务"
+#~ msgid "High-throughput production tasks needing MiniMax's fastest reasoning model"
+#~ msgstr "需要 MiniMax 最快推理模型的高吞吐生产任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-throughput tasks on a fast, low-cost Claude 4.5 model"
@@ -23005,8 +23029,8 @@ msgid "Improved detail over Imagen 3"
 msgstr "细节优于 Imagen 3"
 
 #: src/lib/model-descriptions.ts
-msgid "Improved fast multimodal model from Google"
-msgstr "Google 改进的快速多模态模型"
+#~ msgid "Improved fast multimodal model from Google"
+#~ msgstr "Google 改进的快速多模态模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Improved general-purpose model from DeepSeek"
@@ -23037,8 +23061,8 @@ msgid "Improved quality over Wan 2.2"
 msgstr "品质优于 Wan 2.2"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Improved reasoning over Gemini 2.0 Flash"
-msgstr "推理能力优于 Gemini 2.0 Flash"
+#~ msgid "Improved reasoning over Gemini 2.0 Flash"
+#~ msgstr "推理能力优于 Gemini 2.0 Flash"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Improved upon DeepSeek V3 with enhanced instruction following"
@@ -23213,8 +23237,8 @@ msgid "Inbox sections"
 msgstr "收件箱分区"
 
 #: src/lib/model-descriptions.ts
-msgid "Inception's diffusion-based language model"
-msgstr "Inception 基于扩散的语言模型"
+#~ msgid "Inception's diffusion-based language model"
+#~ msgstr "Inception 基于扩散的语言模型"
 
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Include the page you are on"
@@ -24585,12 +24609,12 @@ msgstr "Krea 标志性的美学品质"
 #~ msgstr "基于 KV 的按用户和套餐等级限流，可配置突发与持续限额。"
 
 #: src/lib/model-descriptions.ts
-msgid "Kwaipilot's advanced coding LLM"
-msgstr "Kwaipilot 的高级编程 LLM"
+#~ msgid "Kwaipilot's advanced coding LLM"
+#~ msgstr "Kwaipilot 的高级编程 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Kwaipilot's advanced coding-focused model"
-msgstr "Kwaipilot 专注编程的先进模型"
+#~ msgid "Kwaipilot's advanced coding-focused model"
+#~ msgstr "Kwaipilot 专注编程的先进模型"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kyrgyz"
@@ -24940,8 +24964,8 @@ msgid "Latest medium-quality from Alibaba"
 msgstr "阿里巴巴最新中等质量模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities"
-msgstr "OpenAI 最新推理模型，具备 GPT-5.2 透明思考能力"
+#~ msgid "Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities"
+#~ msgstr "OpenAI 最新推理模型，具备 GPT-5.2 透明思考能力"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Latest result"
@@ -25296,8 +25320,8 @@ msgid "Lighten"
 msgstr "变亮"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightning-fast inference at production scale"
-msgstr "生产级规模的极速推理"
+#~ msgid "Lightning-fast inference at production scale"
+#~ msgstr "生产级规模的极速推理"
 
 #: src/lib/model-descriptions.ts
 msgid "Lightricks LTX — fast open-source video model, low latency"
@@ -25308,16 +25332,16 @@ msgid "lightweight"
 msgstr "轻量"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightweight coding tasks needing Mistral's compact development model"
-msgstr "需要 Mistral 紧凑型开发模型的轻量编程任务"
+#~ msgid "Lightweight coding tasks needing Mistral's compact development model"
+#~ msgstr "需要 Mistral 紧凑型开发模型的轻量编程任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Lightweight reasoning tasks where xAI's smallest model provides the best cost-efficiency"
 msgstr "xAI 最小模型性价比最高的轻量推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Lightweight reasoning tasks with Alibaba's small model and thinking capability"
-msgstr "使用阿里巴巴小模型及思考能力的轻量推理任务"
+#~ msgid "Lightweight reasoning tasks with Alibaba's small model and thinking capability"
+#~ msgstr "使用阿里巴巴小模型及思考能力的轻量推理任务"
 
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Like General, but also specifies output format, validation rules, and examples."
@@ -26303,8 +26327,12 @@ msgid "Long code blocks shown in full"
 msgstr "长代码块完整显示"
 
 #: src/features/marketing/data/models-data.ts
-msgid "long context"
-msgstr "长上下文"
+#~ msgid "long context"
+#~ msgstr "长上下文"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Long documents, code and images that need a large context at a moderate price"
+msgstr "需要以适中价格获得大上下文的长文档、代码和图像"
 
 #: src/features/marketing/data/models-data.ts
 msgid "long duration"
@@ -26331,20 +26359,20 @@ msgid "Long video clips (up to 12 seconds) generated quickly at an affordable pr
 msgstr "以实惠价格快速生成长视频片段（最长 12 秒）"
 
 #: src/lib/model-descriptions.ts
-msgid "Long-context model from Moonshot AI"
-msgstr "Moonshot AI 的长上下文模型"
+#~ msgid "Long-context model from Moonshot AI"
+#~ msgstr "Moonshot AI 的长上下文模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-context reasoning tasks requiring MiniMax's 80K context model"
-msgstr "需要 MiniMax 80K 上下文模型的长上下文推理任务"
+#~ msgid "Long-context reasoning tasks requiring MiniMax's 80K context model"
+#~ msgstr "需要 MiniMax 80K 上下文模型的长上下文推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-context understanding for document analysis"
-msgstr "面向文档分析的长上下文理解"
+#~ msgid "Long-context understanding for document analysis"
+#~ msgstr "面向文档分析的长上下文理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Long-document analysis and research tasks where Kimi K2's extended context shines"
-msgstr "发挥 Kimi K2 超长上下文优势的长文档分析与研究任务"
+#~ msgid "Long-document analysis and research tasks where Kimi K2's extended context shines"
+#~ msgstr "发挥 Kimi K2 超长上下文优势的长文档分析与研究任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Long-form video production requiring native audio, extended durations, and maximum quality from Kling"
@@ -26606,8 +26634,8 @@ msgid "Maintainers may push to this branch now."
 msgstr "维护者现在可以推送到此分支。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Major improvements in reasoning and instruction following"
-msgstr "推理和指令遵循能力大幅提升"
+#~ msgid "Major improvements in reasoning and instruction following"
+#~ msgstr "推理和指令遵循能力大幅提升"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "Make {name} the default repository"
@@ -26915,12 +26943,12 @@ msgid "Mask URL (optional)"
 msgstr "蒙版 URL（可选）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "massive"
-msgstr "超大规模"
+#~ msgid "massive"
+#~ msgstr "超大规模"
 
 #: src/lib/model-descriptions.ts
-msgid "Massive 235B MoE model from Alibaba"
-msgstr "Alibaba 的超大 235B MoE 模型"
+#~ msgid "Massive 235B MoE model from Alibaba"
+#~ msgstr "Alibaba 的超大 235B MoE 模型"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -27778,8 +27806,8 @@ msgid "Minimal cost for simple classification and extraction"
 msgstr "以极低成本完成简单分类与提取"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Minimal cost for simple tasks"
-msgstr "以极低成本完成简单任务"
+#~ msgid "Minimal cost for simple tasks"
+#~ msgstr "以极低成本完成简单任务"
 
 #: src/lib/model-descriptions.ts
 msgid "MiniMax Hailuo 02 frontier tier — dynamic motion, high fidelity"
@@ -27814,24 +27842,24 @@ msgid "MiniMax Video-01 Live — high-quality model optimized for animating peop
 msgstr "MiniMax Video-01 Live — 针对人物动画优化的高质量模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's advanced production model"
-msgstr "MiniMax 的先进生产模型"
+#~ msgid "MiniMax's advanced production model"
+#~ msgstr "MiniMax 的先进生产模型"
 
 #: src/lib/model-descriptions.ts
-msgid "MiniMax's advanced reasoning LLM"
-msgstr "MiniMax 的高级推理 LLM"
+#~ msgid "MiniMax's advanced reasoning LLM"
+#~ msgstr "MiniMax 的高级推理 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's advanced reasoning model"
-msgstr "MiniMax 的先进推理模型"
+#~ msgid "MiniMax's advanced reasoning model"
+#~ msgstr "MiniMax 的先进推理模型"
 
 #: src/lib/model-descriptions.ts
-msgid "MiniMax's fast advanced reasoning LLM"
-msgstr "MiniMax 的快速高级推理 LLM"
+#~ msgid "MiniMax's fast advanced reasoning LLM"
+#~ msgstr "MiniMax 的快速高级推理 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's fastest model with reasoning capability"
-msgstr "MiniMax 具备推理能力的最快模型"
+#~ msgid "MiniMax's fastest model with reasoning capability"
+#~ msgstr "MiniMax 具备推理能力的最快模型"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
@@ -27839,8 +27867,8 @@ msgid "MiniMax's most capable reasoning LLM"
 msgstr "MiniMax 最强的推理大模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "MiniMax's most refined production model"
-msgstr "MiniMax 最精良的生产模型"
+#~ msgid "MiniMax's most refined production model"
+#~ msgstr "MiniMax 最精良的生产模型"
 
 #: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
@@ -27864,21 +27892,21 @@ msgid "Mistral models on your La Plateforme API key."
 msgstr "使用你的 La Plateforme API 密钥的 Mistral 模型。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's 24B reasoning model"
-msgstr "Mistral 的 24B 推理模型"
+#~ msgid "Mistral's 24B reasoning model"
+#~ msgstr "Mistral 的 24B 推理模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's balanced medium model"
-msgstr "Mistral 均衡的中型模型"
+#~ msgid "Mistral's balanced medium model"
+#~ msgstr "Mistral 均衡的中型模型"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "Mistral's coding-focused LLM"
-msgstr "Mistral 专注编程的大模型"
+#~ msgid "Mistral's coding-focused LLM"
+#~ msgstr "Mistral 专注编程的大模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's first dedicated reasoning model"
-msgstr "Mistral 首个专用推理模型"
+#~ msgid "Mistral's first dedicated reasoning model"
+#~ msgstr "Mistral 首个专用推理模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Mistral's largest Ministral model at 14B"
@@ -27889,24 +27917,24 @@ msgid "Mistral's latest and greatest large multi-modal LLM"
 msgstr "Mistral 最新最强的大型多模态 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's medium multi-modal LLM"
-msgstr "Mistral 的中型多模态 LLM"
+#~ msgid "Mistral's medium multi-modal LLM"
+#~ msgstr "Mistral 的中型多模态 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's medium reasoning LLM"
-msgstr "Mistral 的中型推理 LLM"
+#~ msgid "Mistral's medium reasoning LLM"
+#~ msgstr "Mistral 的中型推理 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Mistral's mini-model 14B multi-modal LLM"
 msgstr "Mistral 的 14B 迷你多模态 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's mini-model 3B multi-modal LLM"
-msgstr "Mistral 的 3B 迷你多模态 LLM"
+#~ msgid "Mistral's mini-model 3B multi-modal LLM"
+#~ msgstr "Mistral 的 3B 迷你多模态 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's mini-model 8B multi-modal LLM"
-msgstr "Mistral 的 8B 迷你多模态 LLM"
+#~ msgid "Mistral's mini-model 8B multi-modal LLM"
+#~ msgstr "Mistral 的 8B 迷你多模态 LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Mistral's most capable model with 675B total parameters"
@@ -27917,16 +27945,16 @@ msgid "Mistral's multimodal small model on Workers AI"
 msgstr "Workers AI 上的 Mistral 多模态小型模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's small coding-focused LLM"
-msgstr "Mistral 专注编程的小型 LLM"
+#~ msgid "Mistral's small coding-focused LLM"
+#~ msgstr "Mistral 专注编程的小型 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Mistral's small reasoning LLM"
-msgstr "Mistral 的小型推理 LLM"
+#~ msgid "Mistral's small reasoning LLM"
+#~ msgstr "Mistral 的小型推理 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Mistral's smallest 3B multi-modal model"
-msgstr "Mistral 最小的 3B 多模态模型"
+#~ msgid "Mistral's smallest 3B multi-modal model"
+#~ msgstr "Mistral 最小的 3B 多模态模型"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "mix"
@@ -28198,20 +28226,20 @@ msgid "Monthly cost (microdollars)"
 msgstr "月度成本（微美元）"
 
 #: src/lib/model-descriptions.ts
-msgid "Moonshot AI's advanced base LLM"
-msgstr "Moonshot AI 的高级基础 LLM"
+#~ msgid "Moonshot AI's advanced base LLM"
+#~ msgstr "Moonshot AI 的高级基础 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Moonshot AI's efficient base model"
-msgstr "Moonshot AI 的高效基础模型"
+#~ msgid "Moonshot AI's efficient base model"
+#~ msgstr "Moonshot AI 的高效基础模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Moonshot AI's flagship conversation model"
-msgstr "Moonshot AI 的旗舰对话模型"
+#~ msgid "Moonshot AI's flagship conversation model"
+#~ msgstr "Moonshot AI 的旗舰对话模型"
 
 #: src/lib/model-descriptions.ts
-msgid "MoonShot AI's latest multi-modal LLM with thinking"
-msgstr "MoonShot AI 支持思考的最新多模态 LLM"
+#~ msgid "MoonShot AI's latest multi-modal LLM with thinking"
+#~ msgstr "MoonShot AI 支持思考的最新多模态 LLM"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Moonshot AI's latest vision-enabled flagship"
@@ -28524,24 +28552,24 @@ msgid "Multi-select"
 msgstr "多选"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multi-step reasoning for complex analysis"
-msgstr "面向复杂分析的多步推理"
+#~ msgid "Multi-step reasoning for complex analysis"
+#~ msgstr "面向复杂分析的多步推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Multi-turn conversational image editing"
 msgstr "多轮对话式图像编辑"
 
 #: src/features/marketing/data/models-data.ts
-msgid "multilingual"
-msgstr "多语言"
+#~ msgid "multilingual"
+#~ msgstr "多语言"
 
 #: src/features/marketing/data/models-data.ts
 msgid "multimodal"
 msgstr "多模态"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal analysis for images and documents"
-msgstr "图像与文档的多模态分析"
+#~ msgid "Multimodal analysis for images and documents"
+#~ msgstr "图像与文档的多模态分析"
 
 #: src/lib/model-descriptions.ts
 msgid "Multimodal open-source model from Meta"
@@ -28552,12 +28580,12 @@ msgid "Multimodal open-source tasks where Meta's Llama 4 vision capabilities are
 msgstr "需要 Meta Llama 4 视觉能力的多模态开源任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal tasks requiring Z.AI's vision-capable GLM model for image and text understanding"
-msgstr "需要 Z.AI 视觉 GLM 模型理解图像和文本的多模态任务"
+#~ msgid "Multimodal tasks requiring Z.AI's vision-capable GLM model for image and text understanding"
+#~ msgstr "需要 Z.AI 视觉 GLM 模型理解图像和文本的多模态任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Multimodal tasks where MiniMax's M2 delivers reliable vision and text understanding"
-msgstr "MiniMax M2 可提供可靠视觉与文本理解的多模态任务"
+#~ msgid "Multimodal tasks where MiniMax's M2 delivers reliable vision and text understanding"
+#~ msgstr "MiniMax M2 可提供可靠视觉与文本理解的多模态任务"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "multiple images"
@@ -29509,16 +29537,16 @@ msgid "Next-gen fast model preview from Google"
 msgstr "Google 新一代快速模型预览版"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Next-gen fast reasoning from Google's latest Flash architecture with thinking mode"
-msgstr "基于 Google 最新 Flash 架构的新一代快速推理，支持思考模式"
+#~ msgid "Next-gen fast reasoning from Google's latest Flash architecture with thinking mode"
+#~ msgstr "基于 Google 最新 Flash 架构的新一代快速推理，支持思考模式"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Next-gen Flux architecture at budget cost"
 msgstr "以经济成本使用新一代 Flux 架构"
 
 #: src/lib/model-descriptions.ts
-msgid "Next-gen frontier model preview from Google"
-msgstr "Google 新一代前沿模型预览版"
+#~ msgid "Next-gen frontier model preview from Google"
+#~ msgstr "Google 新一代前沿模型预览版"
 
 #: src/lib/model-descriptions.ts
 msgid "Next-gen model with improved dynamics and enhanced style adaptation"
@@ -31189,12 +31217,12 @@ msgid "Nova (Female)"
 msgstr "Nova（女声）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "novel architecture"
-msgstr "新颖架构"
+#~ msgid "novel architecture"
+#~ msgstr "新颖架构"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Novel diffusion-based language model architecture"
-msgstr "新颖的基于扩散的语言模型架构"
+#~ msgid "Novel diffusion-based language model architecture"
+#~ msgstr "新颖的基于扩散的语言模型架构"
 
 #: src/features/chat/thread-list/hooks/use-format-elapsed.ts
 msgid "now"
@@ -32332,8 +32360,8 @@ msgid "Open weights for flexible deployment options"
 msgstr "开放权重，部署选择灵活"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-source access to state-of-the-art Alibaba AI"
-msgstr "以开源方式使用阿里巴巴最先进的 AI"
+#~ msgid "Open-source access to state-of-the-art Alibaba AI"
+#~ msgstr "以开源方式使用阿里巴巴最先进的 AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source AI deployments requiring capable, unrestricted access to Meta's Llama 3.3"
@@ -32352,12 +32380,12 @@ msgid "Open-source from Lightricks"
 msgstr "来自 Lightricks 的开源模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Open-source frontier reasoning model from DeepSeek"
-msgstr "DeepSeek 的开源前沿推理模型"
+#~ msgid "Open-source frontier reasoning model from DeepSeek"
+#~ msgstr "DeepSeek 的开源前沿推理模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-source frontier-level reasoning model"
-msgstr "开源的前沿级推理模型"
+#~ msgid "Open-source frontier-level reasoning model"
+#~ msgstr "开源的前沿级推理模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Open-source model competitive with top closed image models"
@@ -32380,8 +32408,8 @@ msgid "Open-source with competitive closed-model quality"
 msgstr "开源，质量可与闭源模型媲美"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Open-weight frontier reasoning model"
-msgstr "开放权重的前沿推理模型"
+#~ msgid "Open-weight frontier reasoning model"
+#~ msgstr "开放权重的前沿推理模型"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "openai"
@@ -32440,20 +32468,20 @@ msgid "OpenAI's advanced open-source LLM"
 msgstr "OpenAI 的高级开源 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's advanced reasoning architecture"
-msgstr "OpenAI 先进的推理架构"
+#~ msgid "OpenAI's advanced reasoning architecture"
+#~ msgstr "OpenAI 先进的推理架构"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's advanced reasoning LLM"
-msgstr "OpenAI 的高级推理 LLM"
+#~ msgid "OpenAI's advanced reasoning LLM"
+#~ msgstr "OpenAI 的高级推理 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's compact coding LLM"
 msgstr "OpenAI 的紧凑型编程 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's efficient mini reasoning model"
-msgstr "OpenAI 高效的 mini 推理模型"
+#~ msgid "OpenAI's efficient mini reasoning model"
+#~ msgstr "OpenAI 高效的 mini 推理模型"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's flagship frontier model"
@@ -32468,17 +32496,17 @@ msgid "OpenAI's latest advanced coding LLM"
 msgstr "OpenAI 最新的高级编程 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's latest and greatest reasoning LLM"
-msgstr "OpenAI 最新最强的推理 LLM"
+#~ msgid "OpenAI's latest and greatest reasoning LLM"
+#~ msgstr "OpenAI 最新最强的推理 LLM"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's latest flagship reasoning LLM"
-msgstr "OpenAI 最新的旗舰推理大模型"
+#~ msgid "OpenAI's latest flagship reasoning LLM"
+#~ msgstr "OpenAI 最新的旗舰推理大模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "OpenAI's latest model with thinking transparency"
-msgstr "OpenAI 最新模型，思考过程透明"
+#~ msgid "OpenAI's latest model with thinking transparency"
+#~ msgstr "OpenAI 最新模型，思考过程透明"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's most advanced flagship video generation model"
@@ -32533,12 +32561,12 @@ msgid "OpenAI's open-weight 20B model on Workers AI"
 msgstr "Workers AI 上的 OpenAI 开放权重 20B 模型"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's recent and smart reasoning LLM"
-msgstr "OpenAI 近期的智能推理 LLM"
+#~ msgid "OpenAI's recent and smart reasoning LLM"
+#~ msgstr "OpenAI 近期的智能推理 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "OpenAI's recent mini reasoning LLM"
-msgstr "OpenAI 近期的迷你推理 LLM"
+#~ msgid "OpenAI's recent mini reasoning LLM"
+#~ msgstr "OpenAI 近期的迷你推理 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "OpenAI's small LLM"
@@ -32697,16 +32725,16 @@ msgid "Optimize with AI"
 msgstr "用 AI 优化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Optimized for edge and mobile deployment"
-msgstr "针对边缘和移动端部署优化"
+#~ msgid "Optimized for edge and mobile deployment"
+#~ msgstr "针对边缘和移动端部署优化"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Optimized for image editing with prompts"
 msgstr "针对基于提示词的图像编辑优化"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Optimized for simple tasks at massive scale"
-msgstr "针对大规模简单任务优化"
+#~ msgid "Optimized for simple tasks at massive scale"
+#~ msgstr "针对大规模简单任务优化"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Optimized for speed at scale"
@@ -34350,16 +34378,16 @@ msgid "powerful"
 msgstr "强大"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Powerful 8B model with vision capabilities"
-msgstr "具备视觉能力的强大 8B 模型"
+#~ msgid "Powerful 8B model with vision capabilities"
+#~ msgstr "具备视觉能力的强大 8B 模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Powerful general-purpose model from Z.AI"
-msgstr "Z.AI 的强大通用模型"
+#~ msgid "Powerful general-purpose model from Z.AI"
+#~ msgstr "Z.AI 的强大通用模型"
 
 #: src/lib/model-descriptions.ts
-msgid "Powerful multimodal model from MiniMax"
-msgstr "MiniMax 的强大多模态模型"
+#~ msgid "Powerful multimodal model from MiniMax"
+#~ msgstr "MiniMax 的强大多模态模型"
 
 #: src/components/command-palette.tsx
 msgid "PR {repository}#{number}"
@@ -34622,8 +34650,8 @@ msgid "Preview access to future Gemini capabilities"
 msgstr "抢先体验未来的 Gemini 能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview access to Qwen's most advanced model"
-msgstr "抢先体验 Qwen 最先进的模型"
+#~ msgid "Preview access to Qwen's most advanced model"
+#~ msgstr "抢先体验 Qwen 最先进的模型"
 
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Preview execution order (dry run)"
@@ -34638,16 +34666,16 @@ msgid "Preview of {title}"
 msgstr "{title} 的预览"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of future Gemini capabilities with thinking"
-msgstr "预览未来的 Gemini 能力，支持思考"
+#~ msgid "Preview of future Gemini capabilities with thinking"
+#~ msgstr "预览未来的 Gemini 能力，支持思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of Google's most powerful model generation"
-msgstr "预览 Google 最强的新一代模型"
+#~ msgid "Preview of Google's most powerful model generation"
+#~ msgstr "预览 Google 最强的新一代模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Preview of next-gen reasoning capabilities"
-msgstr "预览新一代推理能力"
+#~ msgid "Preview of next-gen reasoning capabilities"
+#~ msgstr "预览新一代推理能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
@@ -34961,8 +34989,8 @@ msgid "Product"
 msgstr "产品"
 
 #: src/features/marketing/data/models-data.ts
-msgid "production"
-msgstr "生产级"
+#~ msgid "production"
+#~ msgstr "生产级"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Production tasks requiring Alibaba's advanced 80B MoE instruct model"
@@ -35006,8 +35034,8 @@ msgid "Professional Camera Controls"
 msgstr "专业相机控制"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Professional coding tasks requiring Kwaipilot's advanced coding model"
-msgstr "需要 Kwaipilot 先进编程模型的专业编程任务"
+#~ msgid "Professional coding tasks requiring Kwaipilot's advanced coding model"
+#~ msgstr "需要 Kwaipilot 先进编程模型的专业编程任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional creators who need advanced photorealism with efficient generation times"
@@ -35026,8 +35054,8 @@ msgid "Professional productions that demand the absolute best AI video available
 msgstr "追求最顶级 AI 视频的专业制作——支持音频和参考图像"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Professional software development requiring OpenAI's specialized coding model"
-msgstr "需要 OpenAI 专用编程模型的专业软件开发"
+#~ msgid "Professional software development requiring OpenAI's specialized coding model"
+#~ msgstr "需要 OpenAI 专用编程模型的专业软件开发"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional software engineers who need a specialized coding model at open-source cost"
@@ -35510,12 +35538,12 @@ msgid "Purple"
 msgstr "紫色"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Purpose-built for agentic coding workflows"
-msgstr "专为智能体编程工作流打造"
+#~ msgid "Purpose-built for agentic coding workflows"
+#~ msgstr "专为智能体编程工作流打造"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Purpose-built for complex software engineering"
-msgstr "专为复杂软件工程打造"
+#~ msgid "Purpose-built for complex software engineering"
+#~ msgstr "专为复杂软件工程打造"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Purpose-built for complex software engineering tasks"
@@ -35677,8 +35705,8 @@ msgid "Quick clarity & structure improvements."
 msgstr "快速提升清晰度和结构。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Quick inference for production use"
-msgstr "面向生产使用的快速推理"
+#~ msgid "Quick inference for production use"
+#~ msgstr "面向生产使用的快速推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Quick iteration cycles at high quality"
@@ -35749,40 +35777,40 @@ msgid "Qwen's advanced instruct LLM"
 msgstr "Qwen 的高级指令 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced instruct LLM preview"
-msgstr "Qwen 的高级指令 LLM 预览版"
+#~ msgid "Qwen's advanced instruct LLM preview"
+#~ msgstr "Qwen 的高级指令 LLM 预览版"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced thinking LLM"
-msgstr "Qwen 的高级思考 LLM"
+#~ msgid "Qwen's advanced thinking LLM"
+#~ msgstr "Qwen 的高级思考 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced vision LLM"
-msgstr "Qwen 的高级视觉 LLM"
+#~ msgid "Qwen's advanced vision LLM"
+#~ msgstr "Qwen 的高级视觉 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's advanced vision LLM with thinking"
-msgstr "Qwen 支持思考的高级视觉 LLM"
+#~ msgid "Qwen's advanced vision LLM with thinking"
+#~ msgstr "Qwen 支持思考的高级视觉 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's most advanced instruct LLM"
-msgstr "Qwen 最先进的指令 LLM"
+#~ msgid "Qwen's most advanced instruct LLM"
+#~ msgstr "Qwen 最先进的指令 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Qwen's most advanced reasoning capability"
-msgstr "Qwen 最先进的推理能力"
+#~ msgid "Qwen's most advanced reasoning capability"
+#~ msgstr "Qwen 最先进的推理能力"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's most advanced reasoning LLM"
-msgstr "Qwen 最先进的推理 LLM"
+#~ msgid "Qwen's most advanced reasoning LLM"
+#~ msgstr "Qwen 最先进的推理 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Qwen's reasoning and vision model on Workers AI"
 msgstr "Workers AI 上通义千问的推理与视觉模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "R1 reasoning distilled into a compact 32B model"
-msgstr "将 R1 推理蒸馏到紧凑的 32B 模型中"
+#~ msgid "R1 reasoning distilled into a compact 32B model"
+#~ msgstr "将 R1 推理蒸馏到紧凑的 32B 模型中"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -36084,6 +36112,10 @@ msgstr "已停止读取此文档。"
 msgid "Reading…"
 msgstr "正在读取…"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Reads text, images and PDF files"
+msgstr "可读取文本、图像和 PDF 文件"
+
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/fan-out/run-group.tsx
 msgid "Ready"
@@ -36153,8 +36185,8 @@ msgid "Reasoning"
 msgstr "推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning capability at flash speed"
-msgstr "Flash 级速度的推理能力"
+#~ msgid "Reasoning capability at flash speed"
+#~ msgstr "Flash 级速度的推理能力"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -36164,6 +36196,10 @@ msgstr "推理强度"
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 msgid "Reasoning Effort"
 msgstr "推理强度"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Reasoning effort you can set from none to high"
+msgstr "推理强度可从无到高调节"
 
 #. placeholder {0}: message ? i18n._(message) : next
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
@@ -36185,36 +36221,36 @@ msgid "Reasoning support for debugging and analysis"
 msgstr "支持推理，便于调试和分析"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning tasks requiring Alibaba's 80B MoE model with thinking capability"
-msgstr "需要阿里巴巴带思考能力的 80B MoE 模型的推理任务"
+#~ msgid "Reasoning tasks requiring Alibaba's 80B MoE model with thinking capability"
+#~ msgstr "需要阿里巴巴带思考能力的 80B MoE 模型的推理任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Reasoning toggle for flexible task handling"
 msgstr "推理开关，灵活处理任务"
 
 #: src/lib/model-descriptions.ts
-msgid "Reasoning version of Kimi K2 from Moonshot AI"
-msgstr "Moonshot AI 的 Kimi K2 推理版"
+#~ msgid "Reasoning version of Kimi K2 from Moonshot AI"
+#~ msgstr "Moonshot AI 的 Kimi K2 推理版"
 
 #: src/lib/model-descriptions.ts
-msgid "Reasoning version of Qwen3 235B from Alibaba"
-msgstr "Alibaba 的 Qwen3 235B 推理版"
+#~ msgid "Reasoning version of Qwen3 235B from Alibaba"
+#~ msgstr "Alibaba 的 Qwen3 235B 推理版"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled at just 4B parameters"
-msgstr "仅 4B 参数即支持推理"
+#~ msgid "Reasoning-enabled at just 4B parameters"
+#~ msgstr "仅 4B 参数即支持推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled fast multimodal model"
-msgstr "支持推理的快速多模态模型"
+#~ msgid "Reasoning-enabled fast multimodal model"
+#~ msgstr "支持推理的快速多模态模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-enabled version of Grok 4.1 Fast"
-msgstr "Grok 4.1 Fast 的推理版本"
+#~ msgid "Reasoning-enabled version of Grok 4.1 Fast"
+#~ msgstr "Grok 4.1 Fast 的推理版本"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reasoning-intensive tasks that need fast xAI inference with transparent thinking"
-msgstr "需要快速 xAI 推理和透明思考的推理密集型任务"
+#~ msgid "Reasoning-intensive tasks that need fast xAI inference with transparent thinking"
+#~ msgstr "需要快速 xAI 推理和透明思考的推理密集型任务"
 
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Reasoning: {effortLabel}"
@@ -36622,8 +36658,8 @@ msgid "Reliable for diverse video subjects"
 msgstr "可靠处理多样的视频主题"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Reliable Google quality at minimal cost"
-msgstr "以极低成本获得可靠的 Google 品质"
+#~ msgid "Reliable Google quality at minimal cost"
+#~ msgstr "以极低成本获得可靠的 Google 品质"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Reliable multi-step reasoning for complex tasks"
@@ -37418,8 +37454,8 @@ msgid "Requires an account"
 msgstr "需要账号"
 
 #: src/features/marketing/data/models-data.ts
-msgid "research"
-msgstr "研究"
+#~ msgid "research"
+#~ msgstr "研究"
 
 #: src/features/chat/tags/thread-categories.ts
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
@@ -37437,8 +37473,8 @@ msgid "Research the latest developments in renewable energy storage technology."
 msgstr "研究可再生能源储能技术的最新进展。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
-msgstr "适合探索 Google 最先进新一代 AI 的研究人员和早期使用者"
+#~ msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
+#~ msgstr "适合探索 Google 最先进新一代 AI 的研究人员和早期使用者"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Resend code"
@@ -38055,8 +38091,8 @@ msgid "Right to Left (RTL)"
 msgstr "从右到左（RTL）"
 
 #: src/features/marketing/data/models-data.ts
-msgid "robust"
-msgstr "稳健"
+#~ msgid "robust"
+#~ msgstr "稳健"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 msgid "Role"
@@ -41267,8 +41303,8 @@ msgid "Signed out of {serverName}"
 msgstr "已退出 {serverName} 的登录"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Significant capability improvements over Gemini 2.5 Pro"
-msgstr "相比 Gemini 2.5 Pro 能力显著提升"
+#~ msgid "Significant capability improvements over Gemini 2.5 Pro"
+#~ msgstr "相比 Gemini 2.5 Pro 能力显著提升"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Significant improvements over Gemini 3 Pro"
@@ -41908,8 +41944,8 @@ msgid "Software developers who need a specialized coding model built on Alibaba'
 msgstr "适合需要基于阿里巴巴 Qwen3 架构的专用编程模型的软件开发者"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Software development tasks requiring xAI's specialized coding model"
-msgstr "需要 xAI 专用编程模型的软件开发任务"
+#~ msgid "Software development tasks requiring xAI's specialized coding model"
+#~ msgstr "需要 xAI 专用编程模型的软件开发任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "software engineering"
@@ -42072,8 +42108,8 @@ msgid "Sorting"
 msgstr "排序"
 
 #: src/features/marketing/data/models-data.ts
-msgid "SOTA cost-efficiency with 2M token context"
-msgstr "SOTA 级性价比，支持 2M token 上下文"
+#~ msgid "SOTA cost-efficiency with 2M token context"
+#~ msgstr "SOTA 级性价比，支持 2M token 上下文"
 
 #: src/lib/model-descriptions.ts
 msgid "SOTA with vector art and typography via Replicate"
@@ -42255,8 +42291,8 @@ msgid "Specialized for animating human subjects"
 msgstr "专为人物动画打造"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Specialized for professional development workflows"
-msgstr "专为专业开发工作流打造"
+#~ msgid "Specialized for professional development workflows"
+#~ msgstr "专为专业开发工作流打造"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "speech"
@@ -42839,12 +42875,12 @@ msgid "Step-by-step tutorials for getting the most out of Neore Chat"
 msgstr "充分利用 Neore Chat 的分步教程"
 
 #: src/lib/model-descriptions.ts
-msgid "StepFun's fast and efficient LLM"
-msgstr "StepFun 的快速高效 LLM"
+#~ msgid "StepFun's fast and efficient LLM"
+#~ msgstr "StepFun 的快速高效 LLM"
 
 #: src/features/marketing/data/models-data.ts
-msgid "StepFun's fast and efficient model"
-msgstr "阶跃星辰快速高效的模型"
+#~ msgid "StepFun's fast and efficient model"
+#~ msgstr "阶跃星辰快速高效的模型"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "steps"
@@ -43153,8 +43189,8 @@ msgid "Strong across coding, reasoning, and instruction tasks"
 msgstr "在编程、推理和指令任务上表现出色"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong across reasoning, coding, and general tasks"
-msgstr "在推理、编程和通用任务上表现出色"
+#~ msgid "Strong across reasoning, coding, and general tasks"
+#~ msgstr "在推理、编程和通用任务上表现出色"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong adherence to complex prompts"
@@ -43177,16 +43213,16 @@ msgid "Strong character consistency across edits"
 msgstr "多次编辑中角色一致性出色"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong chat and question-answering performance"
-msgstr "出色的聊天和问答表现"
+#~ msgid "Strong chat and question-answering performance"
+#~ msgstr "出色的聊天和问答表现"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong cinematic visual focus"
 msgstr "强烈的电影视觉风格"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong code generation and understanding"
-msgstr "出色的代码生成与理解"
+#~ msgid "Strong code generation and understanding"
+#~ msgstr "出色的代码生成与理解"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong coding capabilities for software development"
@@ -43205,8 +43241,8 @@ msgid "Strong general-purpose and coding model from DeepSeek"
 msgstr "DeepSeek 的强大通用与编程模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong general-purpose capabilities"
-msgstr "出色的通用能力"
+#~ msgid "Strong general-purpose capabilities"
+#~ msgstr "出色的通用能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong general-purpose performance"
@@ -43237,16 +43273,16 @@ msgid "Strong motion quality"
 msgstr "出色的运动质量"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file code generation and debugging"
-msgstr "出色的多文件代码生成与调试"
+#~ msgid "Strong multi-file code generation and debugging"
+#~ msgstr "出色的多文件代码生成与调试"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file editing and debugging"
-msgstr "出色的多文件编辑与调试"
+#~ msgid "Strong multi-file editing and debugging"
+#~ msgstr "出色的多文件编辑与调试"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multi-file orchestration and framework awareness"
-msgstr "出色的多文件编排与框架理解"
+#~ msgid "Strong multi-file orchestration and framework awareness"
+#~ msgstr "出色的多文件编排与框架理解"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong multi-language code generation"
@@ -43261,24 +43297,24 @@ msgid "Strong multi-turn editing and reference workflows"
 msgstr "出色的多轮编辑与参考工作流"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multilingual support and long-tail knowledge"
-msgstr "出色的多语言支持和长尾知识"
+#~ msgid "Strong multilingual support and long-tail knowledge"
+#~ msgstr "出色的多语言支持和长尾知识"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal capabilities including vision"
-msgstr "强大的多模态能力，包括视觉"
+#~ msgid "Strong multimodal capabilities including vision"
+#~ msgstr "强大的多模态能力，包括视觉"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal understanding"
-msgstr "出色的多模态理解"
+#~ msgid "Strong multimodal understanding"
+#~ msgstr "出色的多模态理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal understanding with images and code"
-msgstr "出色的图像与代码多模态理解"
+#~ msgid "Strong multimodal understanding with images and code"
+#~ msgstr "出色的图像与代码多模态理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong multimodal vision capabilities"
-msgstr "强大的多模态视觉能力"
+#~ msgid "Strong multimodal vision capabilities"
+#~ msgstr "强大的多模态视觉能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong Opus reasoning of the 4.5 generation"
@@ -43293,16 +43329,16 @@ msgid "Strong performance across diverse tasks"
 msgstr "在多种任务上表现出色"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance across diverse text tasks"
-msgstr "在多种文本任务上表现出色"
+#~ msgid "Strong performance across diverse text tasks"
+#~ msgstr "在多种文本任务上表现出色"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance across STEM and coding"
-msgstr "在 STEM 和编程上表现出色"
+#~ msgid "Strong performance across STEM and coding"
+#~ msgstr "在 STEM 和编程上表现出色"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong performance for its parameter count"
-msgstr "相对参数规模而言表现出色"
+#~ msgid "Strong performance for its parameter count"
+#~ msgstr "相对参数规模而言表现出色"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong performance on competitive coding benchmarks"
@@ -43321,16 +43357,16 @@ msgid "Strong reasoning across diverse domains"
 msgstr "在多个领域具备出色推理能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong reasoning at open-source cost"
-msgstr "以开源成本获得出色推理"
+#~ msgid "Strong reasoning at open-source cost"
+#~ msgstr "以开源成本获得出色推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong reasoning for complex software tasks"
 msgstr "面向复杂软件任务的出色推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong reasoning quality at speed"
-msgstr "兼顾速度的出色推理质量"
+#~ msgid "Strong reasoning quality at speed"
+#~ msgstr "兼顾速度的出色推理质量"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong reasoning with multimodal support"
@@ -43373,32 +43409,32 @@ msgid "Strong vision and code generation capabilities"
 msgstr "出色的视觉与代码生成能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and multi-step problem solving"
-msgstr "出色的视觉和多步问题解决能力"
+#~ msgid "Strong vision and multi-step problem solving"
+#~ msgstr "出色的视觉和多步问题解决能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision and multimodal capabilities"
 msgstr "出色的视觉与多模态能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and PDF comprehension with reasoning"
-msgstr "出色的视觉与 PDF 理解，支持推理"
+#~ msgid "Strong vision and PDF comprehension with reasoning"
+#~ msgstr "出色的视觉与 PDF 理解，支持推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision and reasoning integration"
-msgstr "视觉与推理深度融合"
+#~ msgid "Strong vision and reasoning integration"
+#~ msgstr "视觉与推理深度融合"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision understanding alongside text generation"
 msgstr "出色的视觉理解与文本生成"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong vision understanding at 30B scale"
-msgstr "30B 规模的出色视觉理解"
+#~ msgid "Strong vision understanding at 30B scale"
+#~ msgstr "30B 规模的出色视觉理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong visual reasoning and understanding"
-msgstr "出色的视觉推理与理解"
+#~ msgid "Strong visual reasoning and understanding"
+#~ msgstr "出色的视觉推理与理解"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strongest reasoning in the GLM family"
@@ -43825,8 +43861,8 @@ msgid "Supports 10-second video durations"
 msgstr "支持 10 秒视频时长"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Supports 20+ languages with vision and PDF"
-msgstr "支持 20+ 种语言，具备视觉和 PDF 能力"
+#~ msgid "Supports 20+ languages with vision and PDF"
+#~ msgstr "支持 20+ 种语言，具备视觉和 PDF 能力"
 
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Surface normals"
@@ -44372,8 +44408,8 @@ msgid "Teams are only available within organizations"
 msgstr "团队仅在组织内可用"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Teams needing MiniMax's latest and most capable multimodal model"
-msgstr "需要 MiniMax 最新、最强多模态模型的团队"
+#~ msgid "Teams needing MiniMax's latest and most capable multimodal model"
+#~ msgstr "需要 MiniMax 最新、最强多模态模型的团队"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Teams Tenant ID"
@@ -46572,16 +46608,16 @@ msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "此对比的模型仍在加载中。请稍后再试。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
-msgstr "需要阿里巴巴最先进思考模型的最复杂推理任务"
+#~ msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
+#~ msgstr "需要阿里巴巴最先进思考模型的最复杂推理任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding AI tasks requiring MiniMax's most capable model"
 msgstr "需要 MiniMax 最强模型的最高要求 AI 任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
-msgstr "需要 Z.AI 带思考的前沿模型的最高要求推理任务"
+#~ msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
+#~ msgstr "需要 Z.AI 带思考的前沿模型的最高要求推理任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding software engineering tasks requiring OpenAI's maximum coding capability"
@@ -47702,16 +47738,16 @@ msgid "thinking"
 msgstr "思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on an efficient 32B model"
-msgstr "高效 32B 模型上的思考模式"
+#~ msgid "Thinking mode on an efficient 32B model"
+#~ msgstr "高效 32B 模型上的思考模式"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on DeepSeek's latest chat model"
-msgstr "DeepSeek 最新聊天模型上的思考模式"
+#~ msgid "Thinking mode on DeepSeek's latest chat model"
+#~ msgstr "DeepSeek 最新聊天模型上的思考模式"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking mode on Google's fast Flash model"
-msgstr "Google 快速 Flash 模型上的思考模式"
+#~ msgid "Thinking mode on Google's fast Flash model"
+#~ msgstr "Google 快速 Flash 模型上的思考模式"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Thinking Tokens"
@@ -47722,32 +47758,32 @@ msgid "Thinking tokens are part of the completion tokens. They count only replie
 msgstr "思考 token 是输出 token 的一部分。仅统计模型有报告的回复。"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled 80B MoE architecture"
-msgstr "支持思考的 80B MoE 架构"
+#~ msgid "Thinking-enabled 80B MoE architecture"
+#~ msgstr "支持思考的 80B MoE 架构"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled Cohere command model"
-msgstr "支持思考的 Cohere Command 模型"
+#~ msgid "Thinking-enabled Cohere command model"
+#~ msgstr "支持思考的 Cohere Command 模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled experimental DeepSeek model"
-msgstr "支持思考的实验性 DeepSeek 模型"
+#~ msgid "Thinking-enabled experimental DeepSeek model"
+#~ msgstr "支持思考的实验性 DeepSeek 模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of GLM 5"
-msgstr "GLM 5 的思考版本"
+#~ msgid "Thinking-enabled version of GLM 5"
+#~ msgstr "GLM 5 的思考版本"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of GPT-5.1"
-msgstr "GPT-5.1 的思考版本"
+#~ msgid "Thinking-enabled version of GPT-5.1"
+#~ msgstr "GPT-5.1 的思考版本"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled version of Kimi K2.5"
-msgstr "Kimi K2.5 的思考版本"
+#~ msgid "Thinking-enabled version of Kimi K2.5"
+#~ msgstr "Kimi K2.5 的思考版本"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Thinking-enabled vision-language model"
-msgstr "支持思考的视觉语言模型"
+#~ msgid "Thinking-enabled vision-language model"
+#~ msgstr "支持思考的视觉语言模型"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
@@ -50072,24 +50108,24 @@ msgid "Top-tier Kling text-to-video with unparalleled motion fluidity"
 msgstr "顶级 Kling 文生视频，运动流畅度无与伦比"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier open-source reasoning capabilities"
-msgstr "顶级开源推理能力"
+#~ msgid "Top-tier open-source reasoning capabilities"
+#~ msgstr "顶级开源推理能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance in the Qwen 3.5 family"
-msgstr "Qwen 3.5 系列中的顶级表现"
+#~ msgid "Top-tier performance in the Qwen 3.5 family"
+#~ msgstr "Qwen 3.5 系列中的顶级表现"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier performance on coding and STEM benchmarks"
 msgstr "在编程和 STEM 基准测试中表现顶级"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance on reasoning benchmarks"
-msgstr "在推理基准测试中表现顶级"
+#~ msgid "Top-tier performance on reasoning benchmarks"
+#~ msgstr "在推理基准测试中表现顶级"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Top-tier reasoning on complex benchmarks"
-msgstr "在复杂基准测试中推理顶级"
+#~ msgid "Top-tier reasoning on complex benchmarks"
+#~ msgstr "在复杂基准测试中推理顶级"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier text-to-video quality"
@@ -50142,8 +50178,8 @@ msgid "tracking"
 msgstr "追踪"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Trained with RL on reasoning traces"
-msgstr "基于推理轨迹进行强化学习训练"
+#~ msgid "Trained with RL on reasoning traces"
+#~ msgstr "基于推理轨迹进行强化学习训练"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
@@ -50229,32 +50265,32 @@ msgid "Transparent"
 msgstr "透明"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought on Z.AI's flagship"
-msgstr "Z.AI 旗舰模型上的透明思维链"
+#~ msgid "Transparent chain-of-thought on Z.AI's flagship"
+#~ msgstr "Z.AI 旗舰模型上的透明思维链"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought reasoning"
-msgstr "透明思维链推理"
+#~ msgid "Transparent chain-of-thought reasoning"
+#~ msgstr "透明思维链推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent chain-of-thought with vision support"
-msgstr "透明思维链，支持视觉"
+#~ msgid "Transparent chain-of-thought with vision support"
+#~ msgstr "透明思维链，支持视觉"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning chain exploration"
-msgstr "透明推理链探索"
+#~ msgid "Transparent reasoning chain exploration"
+#~ msgstr "透明推理链探索"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning for business analysis"
-msgstr "面向商业分析的透明推理"
+#~ msgid "Transparent reasoning for business analysis"
+#~ msgstr "面向商业分析的透明推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent reasoning over visual inputs"
-msgstr "对视觉输入进行透明推理"
+#~ msgid "Transparent reasoning over visual inputs"
+#~ msgstr "对视觉输入进行透明推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Transparent thinking for legal, financial, and technical tasks"
-msgstr "面向法律、金融和技术任务的透明思考"
+#~ msgid "Transparent thinking for legal, financial, and technical tasks"
+#~ msgstr "面向法律、金融和技术任务的透明思考"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Trashed, temporary, being deleted or orphaned"
@@ -50795,8 +50831,8 @@ msgid "ultra quality"
 msgstr "超高质量"
 
 #: src/lib/model-descriptions.ts
-msgid "Ultra-fast budget model from Google"
-msgstr "Google 的超快速经济型模型"
+#~ msgid "Ultra-fast budget model from Google"
+#~ msgstr "Google 的超快速经济型模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ultra-fast GPT-5 family member for batch tasks"
@@ -50807,24 +50843,24 @@ msgid "Ultra-fast inference for open-source models like Llama and Mixtral"
 msgstr "为 Llama、Mixtral 等开源模型提供超快推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast inference tasks requiring Inception's novel diffusion-based architecture"
-msgstr "需要 Inception 新颖扩散架构的超快推理任务"
+#~ msgid "Ultra-fast inference tasks requiring Inception's novel diffusion-based architecture"
+#~ msgstr "需要 Inception 新颖扩散架构的超快推理任务"
 
 #: src/lib/model-descriptions.ts
 msgid "Ultra-fast lightweight GPT-5 model from OpenAI"
 msgstr "OpenAI 的超快速轻量 GPT-5 模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast multimodal deep thinking"
-msgstr "超快的多模态深度思考"
+#~ msgid "Ultra-fast multimodal deep thinking"
+#~ msgstr "超快的多模态深度思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast response times for high-throughput use cases"
-msgstr "超快响应速度，适合高吞吐场景"
+#~ msgid "Ultra-fast response times for high-throughput use cases"
+#~ msgstr "超快响应速度，适合高吞吐场景"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-fast text generation speed"
-msgstr "超快的文本生成速度"
+#~ msgid "Ultra-fast text generation speed"
+#~ msgstr "超快的文本生成速度"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ultra-fine detail and realism"
@@ -50835,8 +50871,8 @@ msgid "Ultra-high resolution detail"
 msgstr "超高分辨率细节"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Ultra-lightweight tasks requiring Alibaba's smallest Qwen3 model"
-msgstr "需要阿里巴巴最小 Qwen3 模型的超轻量任务"
+#~ msgid "Ultra-lightweight tasks requiring Alibaba's smallest Qwen3 model"
+#~ msgstr "需要阿里巴巴最小 Qwen3 模型的超轻量任务"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Ultra-shallow, extreme bokeh"
@@ -50963,8 +50999,8 @@ msgid "Uninstalled \"{0}\""
 msgstr "已卸载“{0}”"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Unique approach to language modeling"
-msgstr "独特的语言建模方法"
+#~ msgid "Unique approach to language modeling"
+#~ msgstr "独特的语言建模方法"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Unit"
@@ -51353,12 +51389,12 @@ msgid "Updated general-purpose model from Z.AI"
 msgstr "Z.AI 更新的通用模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Updated M2 architecture with improved capabilities"
-msgstr "更新的 M2 架构，能力提升"
+#~ msgid "Updated M2 architecture with improved capabilities"
+#~ msgstr "更新的 M2 架构，能力提升"
 
 #: src/lib/model-descriptions.ts
-msgid "Updated multimodal model from MiniMax"
-msgstr "MiniMax 更新的多模态模型"
+#~ msgid "Updated multimodal model from MiniMax"
+#~ msgstr "MiniMax 更新的多模态模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Updated open-source reasoning model from DeepSeek"
@@ -52585,72 +52621,72 @@ msgid "Vision"
 msgstr "视觉"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF comprehension support"
-msgstr "支持视觉与 PDF 理解"
+#~ msgid "Vision and PDF comprehension support"
+#~ msgstr "支持视觉与 PDF 理解"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision and PDF support at minimal cost"
 msgstr "以极低成本支持视觉与 PDF"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF support at minimal size"
-msgstr "以极小体积支持视觉与 PDF"
+#~ msgid "Vision and PDF support at minimal size"
+#~ msgstr "以极小体积支持视觉与 PDF"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and PDF support with chain-of-thought"
-msgstr "支持视觉与 PDF，具备思维链"
+#~ msgid "Vision and PDF support with chain-of-thought"
+#~ msgstr "支持视觉与 PDF，具备思维链"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision and reasoning capabilities"
 msgstr "视觉与推理能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision and tool-calling support"
-msgstr "支持视觉与工具调用"
+#~ msgid "Vision and tool-calling support"
+#~ msgstr "支持视觉与工具调用"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision capabilities at speed"
-msgstr "快速的视觉能力"
+#~ msgid "Vision capabilities at speed"
+#~ msgstr "快速的视觉能力"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision reasoning tasks requiring ByteDance's capable Seed model"
-msgstr "需要字节跳动强大 Seed 模型的视觉推理任务"
+#~ msgid "Vision reasoning tasks requiring ByteDance's capable Seed model"
+#~ msgstr "需要字节跳动强大 Seed 模型的视觉推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision reasoning tasks requiring transparent thinking on Alibaba's 30B VL model"
-msgstr "需要阿里巴巴 30B VL 模型透明思考的视觉推理任务"
+#~ msgid "Vision reasoning tasks requiring transparent thinking on Alibaba's 30B VL model"
+#~ msgstr "需要阿里巴巴 30B VL 模型透明思考的视觉推理任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision support for understanding code screenshots"
-msgstr "支持视觉，可理解代码截图"
+#~ msgid "Vision support for understanding code screenshots"
+#~ msgstr "支持视觉，可理解代码截图"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision support with efficient inference"
 msgstr "支持视觉，推理高效"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision support with efficient sparse routing"
-msgstr "支持视觉，采用高效稀疏路由"
+#~ msgid "Vision support with efficient sparse routing"
+#~ msgstr "支持视觉，采用高效稀疏路由"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision tasks needing Z.AI's updated and improved multimodal capabilities"
 msgstr "需要 Z.AI 更新改进的多模态能力的视觉任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision understanding alongside strong text capabilities"
-msgstr "视觉理解与强大文本能力兼备"
+#~ msgid "Vision understanding alongside strong text capabilities"
+#~ msgstr "视觉理解与强大文本能力兼备"
 
 #: src/lib/model-descriptions.ts
-msgid "Vision-capable model from Z.AI"
-msgstr "Z.AI 支持视觉的模型"
+#~ msgid "Vision-capable model from Z.AI"
+#~ msgstr "Z.AI 支持视觉的模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Vision-enabled code comprehension"
 msgstr "支持视觉的代码理解"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Vision-language tasks requiring Alibaba's efficient 30B multimodal model"
-msgstr "需要阿里巴巴高效 30B 多模态模型的视觉语言任务"
+#~ msgid "Vision-language tasks requiring Alibaba's efficient 30B multimodal model"
+#~ msgstr "需要阿里巴巴高效 30B 多模态模型的视觉语言任务"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Visual web design and CMS platform"
@@ -54150,8 +54186,8 @@ msgid "xAI"
 msgstr "xAI"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's advanced coding LLM"
-msgstr "xAI 的高级编程 LLM"
+#~ msgid "xAI's advanced coding LLM"
+#~ msgstr "xAI 的高级编程 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's Aurora-based image generation model"
@@ -54167,8 +54203,12 @@ msgstr "xAI 支持视觉的强大均衡模型"
 
 #: src/features/marketing/data/models-data.ts
 #: src/lib/model-descriptions.ts
-msgid "xAI's flagship frontier model with advanced reasoning"
-msgstr "xAI 具备高级推理的旗舰前沿模型"
+#~ msgid "xAI's flagship frontier model with advanced reasoning"
+#~ msgstr "xAI 具备高级推理的旗舰前沿模型"
+
+#: src/lib/model-descriptions.ts
+msgid "xAI's flagship model, which always reasons before it answers"
+msgstr "xAI 的旗舰模型，回答前始终先进行推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "xAI's foundation model capabilities"
@@ -54179,8 +54219,8 @@ msgid "xAI's greatest and fastest multimodel LLM"
 msgstr "xAI 最强最快的多模态 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's greatest and fastest multimodel reasoning LLM"
-msgstr "xAI 最强最快的多模态推理 LLM"
+#~ msgid "xAI's greatest and fastest multimodel reasoning LLM"
+#~ msgstr "xAI 最强最快的多模态推理 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's Grok Imagine 1.5 image-to-video model"
@@ -54190,17 +54230,21 @@ msgstr "xAI 的图生视频模型 Grok Imagine 1.5"
 msgid "xAI's image generation model"
 msgstr "xAI 的图像生成模型"
 
+#: src/lib/model-descriptions.ts
+msgid "xAI's model with a 1M-token context and adjustable reasoning"
+msgstr "xAI 的模型，具备 100 万 token 上下文和可调节的推理"
+
 #: src/features/marketing/data/models-data.ts
 msgid "xAI's most compact reasoning model"
 msgstr "xAI 最紧凑的推理模型"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's previous fastest multimodel LLM"
-msgstr "xAI 上一代最快的多模态 LLM"
+#~ msgid "xAI's previous fastest multimodel LLM"
+#~ msgstr "xAI 上一代最快的多模态 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "xAI's previous fastest multimodel reasoning LLM"
-msgstr "xAI 上一代最快的多模态推理 LLM"
+#~ msgid "xAI's previous fastest multimodel reasoning LLM"
+#~ msgstr "xAI 上一代最快的多模态推理 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "xAI's recent smallest LLM"
@@ -55656,16 +55700,16 @@ msgid "Z.ai's fast GLM model on Workers AI"
 msgstr "Workers AI 上的 Z.ai 快速 GLM 模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's fastest vision model"
-msgstr "Z.AI 最快的视觉模型"
+#~ msgid "Z.AI's fastest vision model"
+#~ msgstr "Z.AI 最快的视觉模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI's frontier model with top-tier performance"
 msgstr "Z.AI 性能顶级的前沿模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's general-purpose frontier model"
-msgstr "Z.AI 的通用前沿模型"
+#~ msgid "Z.AI's general-purpose frontier model"
+#~ msgstr "Z.AI 的通用前沿模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI's latest fast vision reasoning model"
@@ -55688,8 +55732,8 @@ msgid "Z.AI's most powerful flagship model"
 msgstr "Z.AI 最强大的旗舰模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Z.AI's vision-enhanced flagship model"
-msgstr "Z.AI 视觉增强的旗舰模型"
+#~ msgid "Z.AI's vision-enhanced flagship model"
+#~ msgstr "Z.AI 视觉增强的旗舰模型"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -55697,8 +55741,8 @@ msgid "Zero Data Retention (ZDR)"
 msgstr "零数据保留（ZDR）"
 
 #: src/lib/model-descriptions.ts
-msgid "Zhipu AI's fast vision reasoning LLM"
-msgstr "Zhipu AI 的快速视觉推理 LLM"
+#~ msgid "Zhipu AI's fast vision reasoning LLM"
+#~ msgstr "Zhipu AI 的快速视觉推理 LLM"
 
 #: src/lib/model-descriptions.ts
 msgid "Zhipu AI's latest fast vision reasoning LLM"
@@ -55709,8 +55753,8 @@ msgid "Zhipu AI's most powerful LLM"
 msgstr "Zhipu AI 最强大的 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Zhipu AI's most powerful reasoning LLM"
-msgstr "Zhipu AI 最强大的推理 LLM"
+#~ msgid "Zhipu AI's most powerful reasoning LLM"
+#~ msgstr "Zhipu AI 最强大的推理 LLM"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "ZIP archive"

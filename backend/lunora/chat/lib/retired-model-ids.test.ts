@@ -26,7 +26,7 @@ describe.each(RETIRED)("retired model id %s", (retired, replacement) => {
     });
 
     it("is one backup with the model that runs it, and never a backup of that model", () => {
-        expect(eligibleBackupModels([retired, replacement], "openai/gpt-5").map((row) => row.id)).toStrictEqual([replacement]);
+        expect(eligibleBackupModels([retired, replacement], "openai/gpt-4.1").map((row) => row.id)).toStrictEqual([replacement]);
         expect(eligibleBackupModel(retired, replacement)).toBeUndefined();
         expect(eligibleBackupModel(replacement, retired)).toBeUndefined();
     });

@@ -35,7 +35,7 @@ packages/ai/src/
 
 **To add or modify a model, edit `models/registry.ts` only.**
 
-About 345 entries live in `MODEL_REGISTRY: ModelDefinition[]` in `registry.ts` (text, image, video, music, speech). There are no per-provider config files.
+About 275 entries live in `MODEL_REGISTRY: ModelDefinition[]` in `registry.ts` (text, image, video, music, speech). There are no per-provider config files.
 
 ### ModelDefinition fields
 
