@@ -1,5 +1,11 @@
 /** The page address (`/models/<slug>`) of each model that left the catalog, mapped to the slug of the model that runs its chats now. */
 export const MOVED_MODEL_SLUGS: Readonly<Record<string, string>> = {
+    "claude-opus-4": "claude-opus-4-6",
+    "claude-opus-4-5-thinking": "claude-opus-4-5",
+    "claude-opus-4-6-thinking": "claude-opus-4-6",
+    "claude-sonnet-4": "claude-sonnet-4-6",
+    "claude-sonnet-4-5-thinking": "claude-sonnet-4-5",
+    "claude-sonnet-4-6-thinking": "claude-sonnet-4-6",
     "command-a-thinking": "command-a",
     "deepseek-r1": "deepseek-r1-0528",
     "deepseek-r1-distill": "deepseek-r1-0528",

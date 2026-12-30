@@ -60,7 +60,7 @@ describe("effortForRun", () => {
     });
 
     it("keeps a chat saved on a removed model that always reasoned thinking, where the successor takes an effort", () => {
-        for (const model of ["o3", "openai/o3", "openai/o4-mini", "openai/gpt-5-medium"]) {
+        for (const model of ["o3", "openai/o3", "openai/o4-mini", "openai/gpt-5-medium", "qwen/qwen3-235b-a22b-thinking-2507"]) {
             expect(effortForRun(model, undefined), model).toBe(50);
             expect(effortForRun(model, 0), model).toBe(0);
         }

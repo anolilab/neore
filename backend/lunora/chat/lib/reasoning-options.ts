@@ -47,7 +47,7 @@ export const effortForRun = (model: string, effort: number | undefined): number 
  * Removed models that reasoned on every reply without a `:thinking` in their id, and whose successor takes an effort.
  * `deepseek/deepseek-r1` and its distill are not here: DeepSeek R1 0528 always reasons and takes none.
  */
-const ALWAYS_REASONED: ReadonlySet<string> = new Set(["o3", "openai/gpt-5-medium", "openai/o3", "openai/o4-mini"]);
+const ALWAYS_REASONED: ReadonlySet<string> = new Set(["o3", "openai/gpt-5-medium", "openai/o3", "openai/o4-mini", "qwen/qwen3-235b-a22b-thinking-2507"]);
 
 /** The slider's midpoint (`EFFORT_DEFAULT` in the web app), which reads as "medium". */
 const MEDIUM_EFFORT = 50;
