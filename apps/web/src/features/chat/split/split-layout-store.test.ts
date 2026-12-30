@@ -10,6 +10,8 @@ import {
     rememberUnlockProof,
 } from "@neore/client-runtime";
 import { renderHook } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -36,17 +38,20 @@ import { useRegisterTabRoute } from "./tab-strip-focus";
 const toastInfo = vi.hoisted(() => vi.fn());
 const toastDismiss = vi.hoisted(() => vi.fn());
 
-vi.mock("@lingui/core/macro", () => {
-    return { msg: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
-});
-
-vi.mock("@lingui/core", () => {
-    return { i18n: { _: (message: string) => message } };
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
 });
 
 vi.mock("sonner", () => {
     return { toast: { dismiss: toastDismiss, info: toastInfo } };
 });
+
+/** What a piece of the toast says: its words are components. */
+const wordsOf = (piece: unknown): string => renderToStaticMarkup(piece as ReactElement);
 
 const layoutOf = (panes: string[]) => {
     return {
@@ -296,7 +301,7 @@ describe("a busy tab dropped at the cap", () => {
         useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
 
         expect(toastInfo).toHaveBeenCalledTimes(1);
-        expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Chat 0");
+        expect(wordsOf(toastInfo.mock.calls[0]?.[0])).toContain("Chat 0");
         expect(evictedBusyThreads.has("t0")).toBe(true);
     });
 
@@ -518,10 +523,10 @@ describe("a busy tab dropped at the cap", () => {
         tabRoute.navigate = navigate;
         useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
 
-        const options = toastInfo.mock.calls[0]?.[1] as { action: { label: string; onClick: () => void } };
+        const options = toastInfo.mock.calls[0]?.[1] as { action: { label: unknown; onClick: () => void } };
 
-        expect(String(toastInfo.mock.calls[0]?.[0])).not.toContain("sidebar");
-        expect(options.action.label).toBe("Reopen");
+        expect(wordsOf(toastInfo.mock.calls[0]?.[0])).not.toContain("sidebar");
+        expect(wordsOf(options.action.label)).toBe("Reopen");
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).not.toContain("t0");
 
         options.action.onClick();
@@ -537,7 +542,7 @@ describe("a busy tab dropped at the cap", () => {
 
         useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
 
-        expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Locked chat");
+        expect(wordsOf(toastInfo.mock.calls[0]?.[0])).toContain("Locked chat");
     });
 
     it("takes the toast down on an account clear, and its Reopen does nothing for the next account", () => {

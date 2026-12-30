@@ -19,7 +19,8 @@ const { available, edit, labelsAndReviewers, maintainerEdits, options, pending, 
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
-    const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
+    const text = (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+        "message" in strings ? strings.message : String.raw({ raw: strings }, ...values);
 
     return {
         Plural: ({ value }: { value: number }) => <>{value}</>,

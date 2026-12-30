@@ -32,7 +32,17 @@ const { bridge, flags, mutations, toastError } = vi.hoisted(() => {
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/core/macro", () => {
-    return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+    return { msg: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    const i18n = { _: (message: string) => message };
+
+    return {
+        useLingui: () => {
+            return { i18n };
+        },
+    };
 });
 
 vi.mock("sonner", () => {

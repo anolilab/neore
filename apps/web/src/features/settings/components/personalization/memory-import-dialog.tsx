@@ -121,7 +121,7 @@ const MemoryImportDialog: FC<MemoryImportDialogProps> = ({ memoryEnabled, onEnab
             toast.error(t`Could not save the memories`, { description: error.message });
         },
         onSuccess: (result: { added: number; alreadyKnown: number; updated: number }) => {
-            toast.success(plural(result.added, { one: "Saved # new memory", other: "Saved # new memories" }), {
+            toast.success(t({ message: plural(result.added, { one: "Saved # new memory", other: "Saved # new memories" }) }), {
                 description: t`Updated: ${result.updated} · Already known: ${result.alreadyKnown}`,
             });
             setOpen(false);
@@ -263,14 +263,23 @@ const MemoryImportDialog: FC<MemoryImportDialogProps> = ({ memoryEnabled, onEnab
                             <div className="text-muted-foreground space-y-0.5 text-xs" role="status">
                                 {preview.dropped > 0 && (
                                     <p>
-                                        {plural(preview.dropped, {
-                                            one: "# line was left out as not about you or sensitive.",
-                                            other: "# lines were left out as not about you or sensitive.",
+                                        {t({
+                                            message: plural(preview.dropped, {
+                                                one: "# line was left out as not about you or sensitive.",
+                                                other: "# lines were left out as not about you or sensitive.",
+                                            }),
                                         })}
                                     </p>
                                 )}
                                 {preview.cut > 0 && (
-                                    <p>{plural(preview.cut, { one: "# more line was past the limit.", other: "# more lines were past the limit." })}</p>
+                                    <p>
+                                        {t({
+                                            message: plural(preview.cut, {
+                                                one: "# more line was past the limit.",
+                                                other: "# more lines were past the limit.",
+                                            }),
+                                        })}
+                                    </p>
                                 )}
                             </div>
                             {preview.facts.length === 0 ? (
@@ -310,7 +319,7 @@ const MemoryImportDialog: FC<MemoryImportDialogProps> = ({ memoryEnabled, onEnab
                                     {t`Back`}
                                 </Button>
                                 <DialogAction disabled={isSaving || kept.length === 0} onClick={() => runSave({ app, facts: kept })} shortcut="mod-enter">
-                                    {plural(kept.length, { one: "Save # memory", other: "Save # memories" })}
+                                    {t({ message: plural(kept.length, { one: "Save # memory", other: "Save # memories" }) })}
                                 </DialogAction>
                             </>
                         ) : (
