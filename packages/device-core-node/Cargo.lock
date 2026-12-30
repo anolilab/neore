@@ -401,6 +401,7 @@ dependencies = [
  "keyring",
  "landlock",
  "libc",
+ "memchr",
  "serde",
  "serde_json",
  "sha2 0.11.3",

@@ -439,6 +439,7 @@ dependencies = [
  "keyring",
  "landlock",
  "libc",
+ "memchr",
  "pretty_assertions",
  "serde",
  "serde_json",
