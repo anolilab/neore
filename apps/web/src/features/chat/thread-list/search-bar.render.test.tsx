@@ -52,7 +52,7 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 
 const { default: SearchBar } = await import("./search-bar");
 const { default: useRecentSearches } = await import("./hooks/use-recent-searches");
-const { recordCurrentSearch } = await import("./lib/recent-searches");
+const { recordSearch } = await import("./lib/recent-searches");
 const { dropStoredDrafts } = await import("@/features/chat/split/composer-drafts");
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
@@ -199,6 +199,33 @@ const activeText = () => {
 
     return screen.queryAllByRole("option").find((option) => option.id === id)?.textContent;
 };
+
+describe("SearchBar on the way back", () => {
+    afterEach(cleanup);
+
+    it("still knows where the person was after the field was cleared with its button", async () => {
+        const user = userEvent.setup();
+
+        useThreadListUIStore.getState().reset();
+        render(
+            <>
+                <button type="button">Before</button>
+                <Shell />
+            </>,
+        );
+        act(() => {
+            screen.getByRole("button", { name: "Before" }).focus();
+        });
+        await user.click(field());
+        await user.keyboard("report");
+        await user.click(screen.getByRole("button", { name: "Clear search" }));
+        await user.keyboard("budget{Escape}");
+
+        expect(field().getAttribute("value")).toBe("");
+        // eslint-disable-next-line testing-library/no-node-access -- where the focus is
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Before" }));
+    });
+});
 
 describe("SearchBar recent searches", () => {
     beforeEach(() => {
@@ -366,11 +393,11 @@ describe("SearchBar recent searches", () => {
         expect(offered()[0]).toBe("roadmap");
     });
 
-    it("offers one search once that was kept for titles and for messages, and forgets both with it", async () => {
+    it("offers one search once that was kept for titles and for messages, whatever its case, and forgets both with it", async () => {
         store(ALICE_KEY, [
             { query: "budget", type: "messages" },
             { query: "launch", type: "threads" },
-            { query: "budget", type: "threads" },
+            { query: "Budget", type: "threads" },
         ]);
         render(<Shell />);
         act(() => {
@@ -435,7 +462,7 @@ describe("SearchBar recent searches", () => {
         // Every sign-out path goes through this; another tab's leaves the same marker.
         dropStoredDrafts("alice");
         useThreadListUIStore.getState().setSearchQuery("late");
-        recordCurrentSearch();
+        recordSearch(useThreadListUIStore.getState().searchQuery);
 
         expect(localStorage.getItem(ALICE_KEY)).toBeNull();
 
@@ -447,7 +474,7 @@ describe("SearchBar recent searches", () => {
                 listener();
             }
 
-            recordCurrentSearch();
+            recordSearch(useThreadListUIStore.getState().searchQuery);
 
             expect(localStorage.getItem(ALICE_KEY)?.includes("late") ?? false).toBe(subject === "alice");
         }
@@ -462,7 +489,7 @@ describe("SearchBar recent searches", () => {
         await user.type(field(), "salary dispute");
         account.userId = "bob";
         rerender(<Shell />);
-        recordCurrentSearch();
+        recordSearch(useThreadListUIStore.getState().searchQuery);
 
         expect(useThreadListUIStore.getState().searchQuery).toBe("");
         expect(localStorage.getItem("neore-recent-searches:bob")).toBeNull();

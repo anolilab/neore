@@ -1,3 +1,5 @@
+import type { ReturnOf } from "@lunora/react";
+import type { api } from "@neore/backend/api";
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
@@ -42,6 +44,8 @@ interface Part {
     isError: boolean;
     /** No answer yet to any search. */
     isPending: boolean;
+    /** The search these answer: the last one's until the next answer is there. Excerpts are cut around it. */
+    query: string;
 }
 
 export interface ChatSearch {
@@ -51,25 +55,12 @@ export interface ChatSearch {
     isLoading: boolean;
     messages: Part;
     retry: () => void;
-    /** The search the messages on screen answer, which their excerpts are cut around. */
-    shownQuery: string;
 }
 
-interface ServerChat {
-    _creationTime: number;
-    _id: string;
-    createdAt?: number;
-    lastReplyAt?: number;
-    lastUserMessageAt?: number;
-    linkedIssue?: string;
-    linkedPullRequest?: { number: number; repository: string };
-    projectId?: string;
-    relevantMessages?: { _id: string; order: number; stepOrder: number; text?: string }[];
-    status?: string;
-    title?: string;
-}
+type ChatByTitle = ReturnOf<typeof api.chat.functions.searchThreads>["page"][number];
+type ChatByMessage = ReturnOf<typeof api.chat.functions.searchMessages>["page"][number];
 
-const linkOf = ({ linkedIssue, linkedPullRequest }: ServerChat): FoundChat["linked"] => {
+const linkOf = ({ linkedIssue, linkedPullRequest }: ChatByTitle): FoundChat["linked"] => {
     if (linkedPullRequest) {
         return { name: `#${String(linkedPullRequest.number)}`, where: linkedPullRequest.repository };
     }
@@ -77,15 +68,14 @@ const linkOf = ({ linkedIssue, linkedPullRequest }: ServerChat): FoundChat["link
     return linkedIssue === undefined ? undefined : { name: linkedIssue.slice(Math.max(linkedIssue.lastIndexOf("#"), 0)), where: linkedIssue };
 };
 
-const toFoundChat = (chat: ServerChat): FoundChat => {
+const toFoundChat = (chat: ChatByMessage | ChatByTitle, matches: ChatByMessage["relevantMessages"] = []): FoundChat => {
     return {
         _id: chat._id,
         archived: chat.status === "archived",
         createdAt: chat.createdAt ?? chat._creationTime,
         lastReplyAt: chat.lastReplyAt,
         lastUserMessageAt: chat.lastUserMessageAt,
-        linked: linkOf(chat),
-        messages: (chat.relevantMessages ?? []).flatMap(({ _id, order, stepOrder, text }) => (text?.trim() ? [{ _id, order, stepOrder, text }] : [])),
+        messages: matches.flatMap(({ _id, order, stepOrder, text }) => (text?.trim() ? [{ _id, order, stepOrder, text }] : [])),
         projectId: chat.projectId,
         title: chat.title ?? "",
     };
@@ -94,10 +84,21 @@ const toFoundChat = (chat: ServerChat): FoundChat => {
 /** What the server is asked for a search field's text. Kept where the field lives, so the first letter waits for the pause too. */
 export const useAskedQuery = (query: string): string => useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS, isClearedQuery);
 
+/** Which search an answer on screen belongs to. Adjusted during render, so the rows and the words marked in them change together. */
+const useAnsweredQuery = ({ data, isPlaceholderData }: { data?: unknown; isPlaceholderData: boolean }, asked: string): string => {
+    const [answered, setAnswered] = useState(asked);
+
+    if (data !== undefined && !isPlaceholderData && answered !== asked) {
+        setAnswered(asked);
+    }
+
+    return answered;
+};
+
 /**
  * One search over the person's chats: titles and summaries, and the text of the messages, both asked at once. Each answer stays until the next one
- * is there, so the results never empty while someone types on. Not live: a search belongs to the moment it is made. Mount it once per organization
- * (`key`): titles are searched per organization, and one's answer must not show in another.
+ * is there, so the results never empty while someone types on. Not live: a search belongs to the moment it is made. `SearchResultsLazy`
+ * mounts it once per organization: titles are searched per organization, and one's answer must not show in another.
  */
 export const useChatSearch = (query: string, asked: string): ChatSearch => {
     const crpc = useCRPC();
@@ -117,27 +118,27 @@ export const useChatSearch = (query: string, asked: string): ChatSearch => {
         }),
         ...settings,
     });
-    const [shownQuery, setShownQuery] = useState(asked);
-
-    // Adjusted during render, so the excerpts and the words they are cut around change together.
-    if (texts.data !== undefined && !texts.isPlaceholderData && shownQuery !== asked) {
-        setShownQuery(asked);
-    }
-
-    const chats = useMemo(() => ((titles.data?.page ?? []) as unknown as ServerChat[]).map((chat) => toFoundChat(chat)), [titles.data]);
+    const titlesQuery = useAnsweredQuery(titles, asked);
+    const textsQuery = useAnsweredQuery(texts, asked);
+    const chats = useMemo(
+        () =>
+            (titles.data?.page ?? []).map((chat) => {
+                return { ...toFoundChat(chat), linked: linkOf(chat) };
+            }),
+        [titles.data],
+    );
     const messages = useMemo(
-        () => ((texts.data?.page ?? []) as unknown as ServerChat[]).map((chat) => toFoundChat(chat)).filter((chat) => chat.messages.length > 0),
+        () => (texts.data?.page ?? []).map((chat) => toFoundChat(chat, chat.relevantMessages)).filter((chat) => chat.messages.length > 0),
         [texts.data],
     );
 
     return {
-        chats: { chats, hasMore: titles.data?.isDone === false, isError: titles.isError, isPending: titles.isPending },
+        chats: { chats, hasMore: titles.data?.isDone === false, isError: titles.isError, isPending: titles.isPending, query: titlesQuery },
         isLoading: query.trim() !== asked || titles.isFetching || texts.isFetching,
-        messages: { chats: messages, hasMore: texts.data?.isDone === false, isError: texts.isError, isPending: texts.isPending },
+        messages: { chats: messages, hasMore: texts.data?.isDone === false, isError: texts.isError, isPending: texts.isPending, query: textsQuery },
         retry: () => {
             void titles.refetch();
             void texts.refetch();
         },
-        shownQuery,
     };
 };

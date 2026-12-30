@@ -6,20 +6,24 @@ import cn from "@neore/ui/utils/cn";
 import { ArchiveIcon, ArrowElbowDownRightIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import type { FC, MouseEvent, ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
+import { messageHash } from "@/features/chat/thread/message-windowing";
 import { useFormatElapsed } from "@/features/chat/thread-list/hooks/use-format-elapsed";
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
 import { describeElapsed, lastActivityAt } from "@/features/chat/thread-list/lib/elapsed";
-import { recordCurrentSearch } from "@/features/chat/thread-list/lib/recent-searches";
+import { recordSearch } from "@/features/chat/thread-list/lib/recent-searches";
+import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { buildMatchSnippet } from "@/features/chat/thread-list/utilities";
+import { SEARCH_INPUT_SELECTOR } from "@/features/keyboard/lib/thread-search-target";
 import { useProjects } from "@/features/projects/hooks/use-projects";
 
 import Highlight from "./highlight";
-import { walkResults } from "./result-focus";
-import type { FoundChat, FoundMessage } from "./use-chat-search";
+import { focusResult, walkResults } from "./result-focus";
+import type { ChatSearch, FoundChat, FoundMessage } from "./use-chat-search";
 import { useChatSearch } from "./use-chat-search";
 
 /** Enough of one chat's matches to tell what it says, without it filling the screen. */
@@ -34,21 +38,31 @@ const RESULT =
     "web:hover:bg-surface-row-hover focus-visible:ring-ring focus-visible:bg-surface-row-hover block rounded-[10px] px-3 py-2 outline-none focus-visible:ring-2 any-pointer-coarse:py-2.5";
 
 /** A click that opens a new tab or window leaves the search as it is. */
-const opensElsewhere = (event: MouseEvent): boolean => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0;
+const opensElsewhere = (event: MouseEvent): boolean => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 
 interface RowProperties {
     chat: FoundChat;
+    /** Any other button than the first, which fires no `click`. */
+    onAuxClick: (event: MouseEvent) => void;
     onOpen: (event: MouseEvent) => void;
     projectTitle?: string;
     query: string;
     time: string;
 }
 
-const ChatRow: FC<RowProperties> = ({ chat, onOpen, projectTitle, query, time }) => {
+const ChatRow: FC<RowProperties> = ({ chat, onAuxClick, onOpen, projectTitle, query, time }) => {
     const { t } = useLingui();
 
     return (
-        <Link className={RESULT} data-search-result="" onClick={onOpen} params={{ threadId: chat._id }} search={{}} to="/chat/$threadId">
+        <Link
+            className={RESULT}
+            data-search-result=""
+            onAuxClick={onAuxClick}
+            onClick={onOpen}
+            params={{ threadId: chat._id }}
+            search={{}}
+            to="/chat/$threadId"
+        >
             <span className="flex items-baseline gap-3">
                 <span className="min-w-0 flex-1 truncate text-sm any-pointer-coarse:text-base">
                     <Highlight query={query} text={chat.title || t`New Chat`} />
@@ -80,8 +94,9 @@ const ChatRow: FC<RowProperties> = ({ chat, onOpen, projectTitle, query, time })
 };
 
 /** A chat found by what is said in it: its title, and the messages that match under it. Each opens the chat at that message. */
-const MessageRows: FC<RowProperties> = ({ chat, onOpen, projectTitle, query, time }) => {
+const MessageRows: FC<RowProperties> = ({ chat, onAuxClick, onOpen, projectTitle, query, time }) => {
     const { t } = useLingui();
+    const listReference = useRef<HTMLUListElement>(null);
     const [isExpanded, setIsExpanded] = useState(false);
     const shown = isExpanded ? chat.messages : chat.messages.slice(0, MATCHES_SHOWN);
     const rest = chat.messages.length - shown.length;
@@ -94,6 +109,12 @@ const MessageRows: FC<RowProperties> = ({ chat, onOpen, projectTitle, query, tim
         }
     };
 
+    const showAll = (): void => {
+        flushSync(() => setIsExpanded(true));
+        // The button is gone: the focus goes on with the first match it showed.
+        focusResult(listReference.current, MATCHES_SHOWN);
+    };
+
     return (
         <li>
             <p className="flex items-baseline gap-3 px-3 pt-2 text-sm any-pointer-coarse:text-base">
@@ -103,7 +124,7 @@ const MessageRows: FC<RowProperties> = ({ chat, onOpen, projectTitle, query, tim
                     {time}
                 </time>
             </p>
-            <ul>
+            <ul ref={listReference}>
                 {shown.map((message) => (
                     <li key={message._id}>
                         <Link
@@ -114,7 +135,8 @@ const MessageRows: FC<RowProperties> = ({ chat, onOpen, projectTitle, query, tim
                                 carriesFileQuote(message.text) && "ph-no-capture",
                             )}
                             data-search-result=""
-                            hash={`message-${message._id}`}
+                            hash={messageHash(message._id, message.order, message.stepOrder)}
+                            onAuxClick={onAuxClick}
                             onClick={(event) => openAt(message, event)}
                             params={{ threadId: chat._id }}
                             search={{}}
@@ -129,12 +151,7 @@ const MessageRows: FC<RowProperties> = ({ chat, onOpen, projectTitle, query, tim
                 ))}
             </ul>
             {rest > 0 && (
-                <Button
-                    className="text-muted-foreground ms-7 h-7 px-2 text-xs any-pointer-coarse:h-11"
-                    onClick={() => setIsExpanded(true)}
-                    size="sm"
-                    variant="ghost"
-                >
+                <Button className="text-muted-foreground ms-7 h-7 px-2 text-xs any-pointer-coarse:h-11" onClick={showAll} size="sm" variant="ghost">
                     {t`Show ${plural(rest, { one: "# more match", other: "# more matches" })}`}
                 </Button>
             )}
@@ -165,19 +182,36 @@ interface SearchResultsProperties {
  */
 const SearchResults: FC<SearchResultsProperties> = ({ asked, onLeaveUp, onOpened, query }) => {
     const { t } = useLingui();
-    const { chats, isLoading, messages, retry, shownQuery } = useChatSearch(query, asked);
+    const { chats, isLoading, messages, retry } = useChatSearch(query, asked);
+    const rootReference = useRef<HTMLDivElement>(null);
+    const isEntering = useThreadListUIStore((state) => state.isEnteringResults);
+    const setEntering = useThreadListUIStore((state) => state.setEnteringResults);
     const [filter, setFilter] = useState<Filter>("all");
     const projects = useProjects();
     const clock = useMinuteClock();
     const formatElapsed = useFormatElapsed();
     const projectTitles = useMemo(() => new Map<string, string>(projects.map((project) => [project._id, project.title])), [projects]);
     const messageCount = messages.chats.reduce((sum, chat) => sum + chat.messages.length, 0);
-    const isPending = (filter !== "messages" && chats.isPending) || (filter !== "chats" && messages.isPending);
-    const showChats = filter !== "messages" && chats.chats.length > 0;
-    const showMessages = filter !== "chats" && messages.chats.length > 0;
-    const hasFailed = (filter !== "messages" && chats.isError) || (filter !== "chats" && messages.isError);
-    const isEmpty = !isPending && !hasFailed && !showChats && !showMessages;
+    const shown: ChatSearch["chats"][] = { all: [chats, messages], chats: [chats], messages: [messages] }[filter];
+    const isPending = shown.some((part) => part.isPending);
+    const hasFailed = shown.some((part) => part.isError);
+    const isEmpty = !isPending && !hasFailed && shown.every((part) => part.chats.length === 0);
+    const shownQuery = shown.at(-1)?.query ?? "";
     const total = chats.chats.length + messageCount;
+
+    // Enter in the field waits for the answer to what is typed, or it would open a result of the search before.
+    useEffect(() => {
+        if (!isEntering || isLoading) {
+            return;
+        }
+
+        setEntering(false);
+
+        // The person may have gone elsewhere meanwhile.
+        if (document.activeElement?.matches(SEARCH_INPUT_SELECTOR)) {
+            focusResult(rootReference.current);
+        }
+    }, [isEntering, isLoading, setEntering]);
 
     const countOf = (count: number, part: { hasMore: boolean; isPending: boolean }): string => {
         const more = part.hasMore ? "+" : "";
@@ -194,27 +228,35 @@ const SearchResults: FC<SearchResultsProperties> = ({ asked, onLeaveUp, onOpened
         { count: countOf(messageCount, messages), label: t`Messages`, value: "messages" },
     ];
 
+    const handleAuxClick = (event: MouseEvent): void => {
+        // The middle button opens a new tab; the right one opens a menu.
+        if (event.button === 1) {
+            recordSearch(query);
+        }
+    };
+
     const handleOpen = (event: MouseEvent): void => {
-        recordCurrentSearch();
+        recordSearch(query);
 
         if (!opensElsewhere(event)) {
             onOpened();
         }
     };
 
-    const rowOf = (chat: FoundChat): RowProperties => {
+    const rowOf = (chat: FoundChat, answered: string): RowProperties => {
         return {
             chat,
+            onAuxClick: handleAuxClick,
             onOpen: handleOpen,
             projectTitle: chat.projectId === undefined ? undefined : projectTitles.get(chat.projectId),
-            query: shownQuery || query.trim(),
+            query: answered,
             time: formatElapsed(describeElapsed(lastActivityAt(chat), clock)),
         };
     };
 
     return (
         // Typed by the person and written in their chats, so kept out of analytics.
-        <div aria-busy={isLoading} className="ph-no-capture" onKeyDown={(event) => walkResults(event, onLeaveUp)} role="presentation">
+        <div aria-busy={isLoading} className="ph-no-capture" onKeyDown={(event) => walkResults(event, onLeaveUp)} ref={rootReference} role="presentation">
             <div aria-label={t`Show`} className="mb-3 flex gap-1.5 overflow-x-auto px-3 py-1" role="group">
                 {filters.map(({ count, label, value }) => (
                     <button
@@ -237,23 +279,23 @@ const SearchResults: FC<SearchResultsProperties> = ({ asked, onLeaveUp, onOpened
                 {!isLoading && !isPending && <Plural one="# result" other="# results" value={total} />}
             </p>
 
-            {showChats && (
+            {filter !== "messages" && chats.chats.length > 0 && (
                 <Section title={t`Chats`}>
                     <ul>
                         {chats.chats.map((chat) => (
                             <li key={chat._id}>
-                                <ChatRow {...rowOf(chat)} query={query.trim()} />
+                                <ChatRow {...rowOf(chat, chats.query)} />
                             </li>
                         ))}
                     </ul>
                 </Section>
             )}
 
-            {showMessages && (
+            {filter !== "chats" && messages.chats.length > 0 && (
                 <Section title={t`Messages`}>
                     <ul>
                         {messages.chats.map((chat) => (
-                            <MessageRows {...rowOf(chat)} key={chat._id} />
+                            <MessageRows {...rowOf(chat, messages.query)} key={chat._id} />
                         ))}
                     </ul>
                 </Section>

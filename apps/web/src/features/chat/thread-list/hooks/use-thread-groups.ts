@@ -239,7 +239,7 @@ const useThreadGroups = (
 
         const { childrenMap, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
         const userTags = compositeData?.tags;
-        // Absent from the stored placeholder copy and from search results: those rows simply show no people.
+        // Absent from the stored placeholder copy: its rows simply show no people.
         const participantsById = new Map((compositeData?.participants ?? []).map((entry) => [entry.threadId, entry]));
 
         const buildHierarchy = (threadId: string, depth: number = 0): BranchNode | null => {
@@ -427,7 +427,7 @@ const useThreadGroups = (
         };
     }, [sharedLists, selectedCategory, selectedTagIds, runnerFilter, computerThreadIds, knownCollectionIds]);
 
-    // --- Stage 4: Group threads by project using Map (O(n)) ---
+    // --- Stage 3: Group threads by project using Map (O(n)) ---
     const threadsByProject = useMemo(() => {
         if (!hierarchyData) {
             return null;
@@ -506,7 +506,7 @@ const useThreadGroups = (
         return () => clearTimeout(timer);
     }, [nextWake, now]);
 
-    // --- Stage 5: Build final thread groups (grouping + collapse state) ---
+    // --- Stage 4: Build final thread groups (grouping + collapse state) ---
     // `fits` is whether the date sections' chats are few enough for "Recent" (see `fitsInRecent`); undefined where there are no date sections.
     const grouping = useMemo((): { fits?: boolean; groups: ThreadGroup[] } => {
         if (!hierarchyData) {

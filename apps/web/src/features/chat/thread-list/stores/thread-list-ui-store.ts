@@ -32,9 +32,11 @@ interface EditingProject {
 
 interface ThreadListUIState {
     editingProject: EditingProject | null;
-    // Selection mode
+    /** Enter was pressed in the search field: the focus goes to the first result once the answer to what is typed is there. */
+    isEnteringResults: boolean;
     /** The results show. A search can stay in the field with its results put away, after a chat was opened from them. */
     isSearchOpen: boolean;
+    // Selection mode
     isSelectionMode: boolean;
     lastSelectedIndex: number;
     /** The thread whose options menu is open: its row's button, or the context-menu key. */
@@ -48,13 +50,15 @@ interface ThreadListUIState {
     sectionFilter: ReadonlyArray<SectionKey>;
     /** The sections just picked, whose collapsed groups the list opens once it has them (not saved: a restored filter is not a pick). */
     sectionsToOpen: ReadonlyArray<SectionKey>;
-
     selectedCategory: string | undefined;
+
     /** Where the listed chats run: `cloud`, a paired computer's id, or everywhere. */
     selectedRunner: RunnerFilter | undefined;
     /** User tag filter; a thread matches when it carries any of these. */
     selectedTagIds: ReadonlyArray<string>;
     selectedThreadIds: Set<string>;
+    /** What narrows the Shared list. Apart from the search, whose results lie over the chat. */
+    sharedQuery: string;
     // Add project dialog (machine picker): only opened when the desktop bridge is present
     showAddProjectDialog: boolean;
 
@@ -73,6 +77,8 @@ interface ThreadListUIState {
 interface ThreadListUIActions {
     closeAddProjectDialog: () => void;
     closeProjectFormDialog: () => void;
+    /** The search's results are put away; what was typed stays in the field. */
+    closeResults: () => void;
     // Selection mode actions - supports both direct values and functional updates
     enterSelectionMode: () => void;
     exitSelectionMode: () => void;
@@ -80,23 +86,27 @@ interface ThreadListUIActions {
     openAddProjectDialog: () => void;
     /** The "Clone or create new…" exit of the Add project dialog: closes it and opens the project form. */
     openCreateProjectDialog: () => void;
+
+    /** The results come back, if the field still holds a search. */
+    reopenResults: () => void;
     // Reset
     reset: () => void;
-
     setEditingProject: (project: EditingProject | null) => void;
+    /** The focus is wanted in the results (`isEnteringResults`), or no longer. */
+    setEnteringResults: (isEntering: boolean) => void;
     setLastSelectedIndex: Dispatch<SetStateAction<number>>;
     setOptionsMenuThreadId: (threadId: string | null) => void;
     setRenameThreadId: (threadId: string | null) => void;
-    setSearchOpen: (open: boolean) => void;
     setSearchQuery: (query: string) => void;
     setSectionCounts: (counts: SectionCounts) => void;
     /** Shows the picked sections and opens those among them that were not shown (`toOpen`, when the caller knows better). */
     setSectionFilter: (filter: ReadonlyArray<SectionKey>, toOpen?: ReadonlyArray<SectionKey>) => void;
     setSelectedCategory: (category: string | undefined) => void;
     setSelectedRunner: (runner: RunnerFilter | undefined) => void;
-
     setSelectedTagIds: (tagIds: ReadonlyArray<string>) => void;
+
     setSelectedThreadIds: Dispatch<SetStateAction<Set<string>>>;
+    setSharedQuery: (query: string) => void;
     // Keyboard help actions - supports both direct values and functional updates
     setShowKeyboardHelp: Dispatch<SetStateAction<boolean>>;
 
@@ -113,8 +123,10 @@ const initialState: ThreadListUIState = {
     editingProject: null,
     isSelectionMode: false,
     lastSelectedIndex: -1,
+    isEnteringResults: false,
     isSearchOpen: false,
     searchQuery: "",
+    sharedQuery: "",
     sectionCounts: EMPTY_SECTION_COUNTS,
     sectionFilter: DEFAULT_SECTION_FILTER,
     sectionsToOpen: [],
@@ -212,8 +224,14 @@ const initialiseState: StateCreator<ThreadListUIStore> = (set) => {
                 };
             })) as Dispatch<SetStateAction<number>>,
         // Text opens the results, and an empty field closes them.
-        setSearchQuery: (query) => set({ isSearchOpen: query.trim() !== "", searchQuery: query }),
-        setSearchOpen: (open) => set({ isSearchOpen: open }),
+        setSearchQuery: (query) => set({ isEnteringResults: false, isSearchOpen: query.trim() !== "", searchQuery: query }),
+        closeResults: () => set({ isEnteringResults: false, isSearchOpen: false }),
+        setEnteringResults: (isEntering) => set({ isEnteringResults: isEntering }),
+        reopenResults: () =>
+            set((state) => {
+                return { isSearchOpen: state.searchQuery.trim() !== "" };
+            }),
+        setSharedQuery: (query) => set({ sharedQuery: query }),
         setSectionCounts: (counts) => set({ sectionCounts: counts }),
         // A selection made in one section would otherwise stay selected, unseen, in the next one, and bulk delete acts on all of it.
         // The shift-click anchor indexes the previous section's rows, so it goes with the selection.

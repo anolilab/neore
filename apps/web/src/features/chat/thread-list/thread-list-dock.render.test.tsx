@@ -176,7 +176,7 @@ describe("ThreadListDock", () => {
             return user;
         };
 
-        it("holds the filters and the list-wide actions, and no search type: that switch is in the top bar", async () => {
+        it("holds the filters and the list-wide actions, and no choice of what to search", async () => {
             await openMenu();
 
             expect(screen.queryByRole("menuitemradio", { name: "Chats" })).toBeNull();

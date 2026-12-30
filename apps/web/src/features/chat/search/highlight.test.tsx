@@ -23,8 +23,12 @@ describe("Highlight", () => {
         expect(screen.getByRole("paragraph").textContent).toBe("Launch the page, then launch again");
     });
 
-    it("marks a quoted phrase as one", () => {
-        expect(marked('"rollout date"', "The rollout date moved, the date of the rollout did not")).toContain("rollout date");
+    it("marks a quoted phrase as one, and not its words where they stand alone", () => {
+        expect(marked('"rollout date"', "The rollout date moved, the date of the rollout did not")).toStrictEqual(["rollout date"]);
+    });
+
+    it("knows every quotation mark the search knows", () => {
+        expect(termsOf("«rollout date» page")).toStrictEqual(["rollout date", "page"]);
     });
 
     it("takes signs that mean something in a pattern as they are, and marks nothing for an empty search", () => {

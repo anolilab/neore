@@ -121,6 +121,36 @@ export const Found: Story = {
     },
 };
 
+/** From the keyboard: down from the field and through the results one by one, up and out again, and Escape twice to clear the search. */
+export const FromTheKeyboard: Story = {
+    play: async (context) => {
+        await Found.play?.(context);
+        const page = within(context.canvasElement.ownerDocument.body);
+        const field = page.getByRole("combobox", { name: "Search chats and messages" });
+        const results = page.getAllByRole("link").filter((link) => Object.hasOwn(link.dataset, "searchResult"));
+
+        await userEvent.click(field);
+        await userEvent.keyboard("{ArrowDown}");
+        await waitFor(() => expect(results[0]).toHaveFocus());
+        await userEvent.keyboard("{ArrowDown}");
+        await expect(results[1]).toHaveFocus();
+        await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+        await expect(field).toHaveFocus();
+
+        if (isPhone()) {
+            return;
+        }
+
+        await userEvent.keyboard("{Enter}");
+        await waitFor(() => expect(results[0]).toHaveFocus());
+        await userEvent.keyboard("{Escape}");
+        await expect(field).toHaveFocus();
+        await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(page.queryByRole("region", { name: "Search results" })).not.toBeInTheDocument());
+        await expect(field).toHaveValue("");
+    },
+};
+
 /** The filter narrows what was found, and shows no other part. */
 export const OnlyMessages: Story = {
     play: async (context) => {
@@ -134,7 +164,7 @@ export const OnlyMessages: Story = {
     },
 };
 
-/** Clearing the field brings the person back to the chat as they left it: the same place in it, and the text they had not sent. */
+/** Clearing the field brings the person back to the chat as they left it, with the text they had not sent. */
 export const ClearedAgain: Story = {
     play: async ({ canvasElement }) => {
         if (isPhone()) {
@@ -167,7 +197,9 @@ export const BeforeTyping: Story = {
     play: async ({ canvasElement }) => {
         const page = within(canvasElement.ownerDocument.body);
 
-        await expect(await openSearch(canvasElement)).toBeVisible();
+        await openSearch(canvasElement);
+        // Asked for again: the page can draw the field anew while it loads.
+        await waitFor(() => expect(page.getByRole("combobox", { name: "Search chats and messages" })).toBeVisible(), PAGE_WAIT);
 
         if (isPhone()) {
             await expect(await page.findByRole("heading", { name: "Recent chats" }, PAGE_WAIT)).toBeVisible();

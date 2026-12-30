@@ -18,7 +18,7 @@ import { toast } from "sonner";
 
 import { matchesWithinWords } from "@/components/command-palette-scope";
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
-import { recordCurrentSearch } from "@/features/chat/thread-list/lib/recent-searches";
+import { recordSearch } from "@/features/chat/thread-list/lib/recent-searches";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participants";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -139,7 +139,7 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
 
                     // The middle button opens the chat in a new tab; the right one opens a menu.
                     if (event.button === 1) {
-                        recordCurrentSearch();
+                        recordSearch(useThreadListUIStore.getState().sharedQuery);
                     }
                 }}
                 onClick={(event) => onOpen(row, event)}
@@ -185,7 +185,7 @@ const SharedThreadList: FC = () => {
     const rows = read?.rows;
     const { data: session } = useAuthSession();
     const { data: organization } = useAuthActiveOrganization();
-    const searchQuery = useThreadListUIStore((state) => state.searchQuery);
+    const searchQuery = useThreadListUIStore((state) => state.sharedQuery);
     // Whose list this is: a refusal, a pending open or an announcement belongs to one account in one organization.
     const contextKey = `${session?.user?.id ?? ""}|${organization?.id ?? ""}`;
     const [seenContext, setSeenContext] = useState(contextKey);
@@ -305,7 +305,7 @@ const SharedThreadList: FC = () => {
     const handleOpen = (row: SharedThreadRow, event: MouseEvent) => {
         // The chat lives on its owner's shard: every call about it goes there from here on.
         registerThreadShard(row.threadId, row.ownerId);
-        recordCurrentSearch();
+        recordSearch(useThreadListUIStore.getState().sharedQuery);
 
         // Ctrl, Cmd, Shift, Alt and the middle button are the browser's (a new tab or window), as on a Mine row's title link; the
         // chat opens there and reads its own access.

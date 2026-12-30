@@ -25,19 +25,20 @@ const SheetSearch: FC = () => {
     const { setState } = useSidebar("left");
     const recent = useRecentSearches();
     const [isSearching, setIsSearching] = useState(false);
-    const { searchQuery, setSearchQuery } = useThreadListUIStore(
+    const { setSharedQuery, sharedQuery } = useThreadListUIStore(
         useShallow((state) => {
-            return { searchQuery: state.searchQuery, setSearchQuery: state.setSearchQuery };
+            return { setSharedQuery: state.setSharedQuery, sharedQuery: state.sharedQuery };
         }),
     );
 
     return (
         <div className="flex flex-col gap-1.5 py-1">
             {isShared ? (
-                <SearchBar isShared onSearchQueryChange={setSearchQuery} recent={recent} searchQuery={searchQuery} size="sheet" />
+                <SearchBar isShared onSearchQueryChange={setSharedQuery} recent={recent} searchQuery={sharedQuery} size="sheet" />
             ) : (
                 <button
                     className="border-input bg-card text-muted-foreground focus-visible:ring-ring flex h-11 w-full items-center gap-2 rounded-[10px] border ps-2.5 text-start text-base outline-none focus-visible:ring-2"
+                    data-search-opener=""
                     onClick={() => setIsSearching(true)}
                     type="button"
                 >

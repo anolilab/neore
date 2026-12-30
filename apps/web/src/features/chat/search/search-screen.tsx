@@ -5,14 +5,12 @@ import { CaretLeftIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useRef } from "react";
 
-import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
 import type { RecentSearchesControl } from "@/features/chat/thread-list/hooks/use-recent-searches";
 import SearchBar from "@/features/chat/thread-list/search-bar";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 
 import PastSearches from "./past-searches";
 import RecentChats from "./recent-chats";
-import { focusFirstResult } from "./result-focus";
 import SearchResultsLazy from "./search-results-lazy";
 import { useAskedQuery } from "./use-chat-search";
 
@@ -31,10 +29,9 @@ interface SearchScreenProperties {
 const SearchScreen: FC<SearchScreenProperties> = ({ onOpenChange, onOpened, open, recent }) => {
     const { t } = useLingui();
     const inputReference = useRef<HTMLInputElement>(null);
-    const resultsReference = useRef<HTMLDivElement>(null);
     const query = useThreadListUIStore((state) => state.searchQuery);
     const setSearchQuery = useThreadListUIStore((state) => state.setSearchQuery);
-    const { data: activeOrganization } = useAuthActiveOrganization();
+    const setEnteringResults = useThreadListUIStore((state) => state.setEnteringResults);
     const asked = useAskedQuery(query);
 
     const handleOpenChange = (next: boolean): void => {
@@ -65,27 +62,21 @@ const SearchScreen: FC<SearchScreenProperties> = ({ onOpenChange, onOpened, open
                     </SheetClose>
                     <SearchBar
                         inputRef={inputReference}
-                        onEnterResults={() => focusFirstResult(resultsReference.current)}
+                        onEnterResults={() => setEnteringResults(true)}
                         onSearchQueryChange={setSearchQuery}
                         recent={recent}
                         searchQuery={query}
                         size="screen"
                     />
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]" ref={resultsReference}>
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     {query.trim() === "" ? (
                         <>
                             <RecentChats onOpened={handleOpened} />
                             <PastSearches onPick={setSearchQuery} recent={recent} />
                         </>
                     ) : (
-                        <SearchResultsLazy
-                            asked={asked}
-                            key={activeOrganization?.id ?? ""}
-                            onLeaveUp={() => inputReference.current?.focus()}
-                            onOpened={handleOpened}
-                            query={query}
-                        />
+                        <SearchResultsLazy asked={asked} onLeaveUp={() => inputReference.current?.focus()} onOpened={handleOpened} query={query} />
                     )}
                 </div>
             </SheetContent>

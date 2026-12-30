@@ -125,6 +125,28 @@ describe("focusNextArea", () => {
         expect(document.activeElement).toBe(only);
     });
 
+    it("goes past what lies under the search results, whose own area is inside the thread's", () => {
+        const sidebar = area();
+        const thread = area();
+        const covered = document.createElement("div");
+        const messages = document.createElement("div");
+
+        covered.toggleAttribute("inert", true);
+        messages.dataset.focusTarget = "";
+        thread.appendChild(covered);
+        covered.appendChild(messages);
+        area(covered);
+
+        const results = area(thread);
+
+        sidebar.focus();
+
+        expect(focusNextArea(1)).toBe(true);
+        expect(document.activeElement).toBe(results);
+        expect(focusNextArea(-1)).toBe(true);
+        expect(document.activeElement).toBe(sidebar);
+    });
+
     it("stays inside an open dialog and never visits an area behind it", () => {
         const behind = area();
         const dialog = giveBox(document.createElement("div"));

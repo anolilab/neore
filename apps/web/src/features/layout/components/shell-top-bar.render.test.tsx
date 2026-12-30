@@ -205,7 +205,7 @@ describe("ShellTopBar", () => {
         renderShell(true);
         await userEvent.type(screen.getByRole("combobox"), "budget");
         act(() => {
-            useThreadListUIStore.getState().setSearchOpen(false);
+            useThreadListUIStore.getState().closeResults();
         });
 
         await userEvent.click(screen.getByRole("combobox"));
@@ -234,6 +234,8 @@ describe("ShellTopBar", () => {
         await userEvent.type(screen.getByRole("combobox"), "b");
 
         expect(screen.getByTestId("list-state").textContent).toBe("open");
+        // It narrows the shared rows and is no search: nothing may lie over the chat when the person goes back to their own list.
+        expect(useThreadListUIStore.getState()).toMatchObject({ isSearchOpen: false, searchQuery: "", sharedQuery: "b" });
     });
 
     it("prints the Focus Search keys the way the platform does", () => {
