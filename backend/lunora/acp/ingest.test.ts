@@ -3890,9 +3890,9 @@ describe("what the agent reports about itself", () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
         const usageOf = async () => {
-            const row = await rowOf(threadId);
+            const reported = await rowOf(threadId);
 
-            return row?.agentState?.usage;
+            return reported?.agentState?.usage;
         };
 
         await report(device, 1000, { usage: { ...usage(10), cost: { amount: 0.4, currency: "USD", estimated: true } } });
