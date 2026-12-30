@@ -369,6 +369,11 @@ const makeCore = () => {
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
         agentSessionsForget: vi.fn(async (_ids: string[]) => 0),
         agentSessionsForgetAll: vi.fn(async () => 0),
+        agentUsageCancel: vi.fn(),
+        agentUsageRead: vi.fn(async (_request: string) => JSON.stringify({ days: [], unreadFiles: 0, unreadLines: 0 })),
+        agentUsageSettled: vi.fn((_deviceId: string, _removed: boolean) => {}),
+        agentUsageStatus: vi.fn(() => JSON.stringify({ deviceId: null, owed: [] as string[], since: null as number | null })),
+        agentUsageUnsettled: vi.fn((_deviceId: string, _isUnknown?: boolean) => false),
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),
@@ -452,6 +457,7 @@ const makeCore = () => {
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
         shellServers: vi.fn(() => '[{"id":"job-1","threadId":"t1"}]'),
+        signAgentUsage: vi.fn((payload: string) => `au:${String(payload.length)}`),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         signWorktreeState: vi.fn((payload: string) => `wt:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
@@ -513,6 +519,90 @@ const KEPT_ON_BOTH =
 const DELETE_ERROR_TEXT = /saved sessions could not be deleted|not connected/u;
 const ACP_ENVELOPE = JSON.stringify({ callId: "c1", tool: "acp_permission_answer" });
 const ACP_SIGNATURE = "a".repeat(64);
+
+describe("what coding agents used on this computer", () => {
+    const usage = { deviceId: "dev1" as string | null, owed: [] as string[], since: null as number | null };
+    let posted: { deviceId: string; op: string }[];
+
+    beforeEach(() => {
+        Object.assign(usage, { deviceId: "dev1", owed: [], since: null });
+        posted = [];
+        core.agentUsageStatus.mockImplementation(() => JSON.stringify(usage));
+        core.agentUsageSettled.mockImplementation((deviceId) => {
+            usage.owed = usage.owed.filter((owed) => owed !== deviceId);
+        });
+        core.status.mockImplementation(() => JSON.stringify({ accountLabel: "a", deviceId: usage.deviceId, platform: "linux" }));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: unknown, init?: { body?: string }) => {
+                if (!String(url).endsWith("/hosts/agent-usage")) {
+                    return Response.json({}, { status: 503 });
+                }
+
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                posted.push(JSON.parse(payload) as { deviceId: string; op: string });
+
+                return Response.json({ cleared: true });
+            }),
+        );
+    });
+
+    it("has no way in from the site", () => {
+        for (const channel of [LOCAL_CHANNEL.agentUsageSend, LOCAL_CHANNEL.agentUsageGet, LOCAL_CHANNEL.settingsUpdate]) {
+            expect(() => invoke(channel, siteEvent(), { agentUsage: true })).toThrow("device: not the device window");
+        }
+
+        // `neore:device:usage` is the Diagnostics page's: processor time and memory.
+        expect(Object.values(DEVICE_CHANNEL).filter((channel) => channel.includes("agent-usage"))).toEqual([]);
+        expect(core.settingsUpdate).not.toHaveBeenCalled();
+        expect(core.agentUsageRead).not.toHaveBeenCalled();
+    });
+
+    it("tells the backend of a switch-off as soon as it is saved", async () => {
+        core.settingsUpdate.mockImplementation(() => {
+            Object.assign(usage, { owed: ["dev1"], since: null });
+
+            return JSON.stringify({ acpContext: false, hosts: [], paired: true, roots: [] });
+        });
+        usage.since = 1;
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { agentUsage: false });
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev1", false));
+
+        expect(posted).toMatchObject([{ deviceId: "dev1", op: "clear" }]);
+    });
+
+    it("tells the backend at the next start what an earlier run could not", async () => {
+        // An unpair the backend never heard of.
+        Object.assign(usage, { deviceId: null, owed: ["dev0"] });
+        registerDeviceIpc(options);
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalledWith("dev0", false));
+
+        expect(posted).toMatchObject([{ deviceId: "dev0", op: "clear" }]);
+        expect(core.agentUsageRead).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["this one, and ends the pairing", "dev1", true],
+        ["an earlier pairing, and leaves this one alone", "dev0", false],
+    ])("notes the proven removal of %s, once", async (_name, removedDevice, isRemoved) => {
+        Object.assign(usage, { owed: [removedDevice] });
+        core.removalNoticeHolds.mockReturnValue(true);
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ error: "device_removed", payload: "notice", signature: "signature" }, { status: 401 })),
+        );
+        registerDeviceIpc(options);
+        await vi.waitFor(() => expect(core.agentUsageSettled).toHaveBeenCalled());
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        expect(core.agentUsageSettled.mock.calls).toEqual([[removedDevice, true]]);
+        expect(core.stopShellJobs).toHaveBeenCalledTimes(isRemoved ? 1 : 0);
+        expect(((await invoke(LOCAL_CHANNEL.settingsGet, localEvent())) as { isRemoved?: boolean }).isRemoved).toBe(isRemoved || undefined);
+    });
+});
 
 describe("relay channels (the site window)", () => {
     it("refuse every sender but the site", () => {
@@ -1588,6 +1678,7 @@ describe("coding agents on a server", () => {
                         expect(core.acpSessionClosed).toHaveBeenCalledWith("s9");
                         expect(core.acpSessionClosed).toHaveBeenCalledWith("s10");
                     });
+                    expect(core.agentUsageSettled.mock.calls).toEqual([["desk-1", true]]);
                     expect(cancelRemote).toHaveBeenCalledOnce();
                     expect(core.stopShellJobs).toHaveBeenCalledOnce();
                     // Nothing of the person's is cleared from afar: the pairing stands until they unpair here.

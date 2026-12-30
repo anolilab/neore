@@ -18,6 +18,7 @@ import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, PowerM
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
 import { WebSocket } from "ws";
 
+import type { AgentPrices } from "../acp/agent-prices";
 import { agentScopes } from "../acp/agent-scope";
 import { fetchBase } from "../acp/base/fetch";
 import { BaseFetches } from "../acp/base/shared";
@@ -75,6 +76,10 @@ import { approvalOf, registeredWorktree } from "../acp/worktree-registry";
 import { WorktreeReports } from "../acp/worktree-reports";
 import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
+import { Progress } from "../agent-usage/progress";
+import type { AgentUsageView } from "../agent-usage/sender";
+import { AgentUsageSender } from "../agent-usage/sender";
+import { AgentSessionIds } from "../agent-usage/session-ids";
 import type { NativeQuestion } from "../ask-native";
 import { askOn, showNative } from "../ask-native";
 import type { Browser } from "../browser";
@@ -235,6 +240,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** The pairing and the servers the account removed on the web (`endRemovedPairing`, `ServerAgents`): no agent starts there while they stand here. */
     const removed = new RemovedDevices(path.join(app.getPath("userData"), "acp-removed-devices.json"), (message) => console.error(message));
+    /** Which of the agents' sessions Neore opened, and the telling of what the agents used (`agent-usage/`). Nothing is told without the core. */
+    const agentSessionIds = new AgentSessionIds(path.join(app.getPath("userData"), "agent-session-ids.json"), () => state.transport?.status().deviceId ?? null);
+    let agentUsage: AgentUsageSender | undefined;
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
 
@@ -708,6 +716,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /**
+     * The account removed `deviceId`: this computer, as it is paired now or was before. What its coding agents used went with it on the backend, so nothing is
+     * owed for that and nothing more is told, and the pairing that stands ends as above.
+     */
+    const noteRemoval = (deviceId: string): void => {
+        try {
+            requireCore().agentUsageSettled(deviceId, true);
+        } catch (error) {
+            // Not saved: the next answer to a deletion says it again, and nothing is told of a removed computer.
+            console.error(`[neore-desktop] the switch for what coding agents used could not be turned off: ${(error as Error).message}`);
+        }
+
+        agentUsage?.changed();
+
+        if (deviceId === requireTransport().status().deviceId && !removed.has(deviceId)) {
+            removed.add(deviceId);
+            void endRemovedPairing();
+        }
+    };
+
     /** The settings as the window shows them, with what only this process knows: which pairings the account has removed. */
     const settingsView = (): SettingsView => {
         const view = requireTransport().settingsGet();
@@ -756,9 +784,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             removal: {
                 holds: (deviceId, payload, signature) => core.removalNoticeHolds(deviceId, payload, signature),
-                onRemoved: () => {
-                    void endRemovedPairing();
-                },
+                onRemoved: noteRemoval,
                 removed,
             },
             sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
@@ -840,6 +866,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // "None" would sign the profiles out.
     if (state.core !== undefined && !areSettingsUnread()) {
         options.browser?.ownedBy(requireTransport().status().deviceId ?? null);
+    }
+
+    if (state.core !== undefined) {
+        const { core } = state;
+        const progress = new Progress(path.join(app.getPath("userData"), "agent-usage.json"));
+
+        agentUsage = new AgentUsageSender({
+            backend: backendOrigin(),
+            core,
+            isRemoved: () => standing() !== false,
+            log: (message) => console.error(message),
+            onChange: () => send(state.local?.webContents, LOCAL_EVENT.agentUsage),
+            onRemoved: noteRemoval,
+            prices: async () => await options.agentPrices?.list(),
+            progress,
+            sessions: () => agentSessionIds.list(),
+        });
+        agentUsage.start();
     }
 
     // The run before may have left revokes owed (a quit, an offline end): they are read now and sent as soon as the computer is paired.
@@ -969,6 +1013,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
+            onAgentSession: (nativeSessionId) => {
+                try {
+                    agentSessionIds.record(nativeSessionId);
+                } catch (error) {
+                    // It costs this session its mark on the usage page, never the session.
+                    console.error(`[neore-desktop] a session could not be listed for the usage page: ${(error as Error).message}`);
+                }
+            },
             onChange: () => {
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 sessionsChanged();
@@ -2043,6 +2095,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             loadAgentRuns().killAll();
         }
 
+        agentUsage?.stop();
         cloneRuns.abortAll();
         fetchRuns.abortAll();
         sleepLock.release();
@@ -2063,6 +2116,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
 
             const paired = await requireTransport().pair(deviceId, secret, accountLabel);
+
+            agentUsage?.changed();
 
             // Sessions opened before pairing stayed on this computer; they open on the backend now.
             // A declined pairing keeps the existing one: nothing to open.
@@ -2485,6 +2540,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         usage.setOn(isOn);
     });
 
+    local(LOCAL_CHANNEL.agentUsageGet, (): AgentUsageView => agentUsage?.view() ?? { isDeleting: false, isOn: false, isRunning: false, unreadFiles: 0, unreadLines: 0 });
+    local(LOCAL_CHANNEL.agentUsageSend, async () => await agentUsage?.sendNow());
+
     local(LOCAL_CHANNEL.settingsGet, () => settingsView());
 
     /**
@@ -2599,6 +2657,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
                 const view = requireTransport().settingsUpdate(json);
 
+                agentUsage?.changed();
                 unpaired = unpair === true;
 
                 if (unpaired) {
@@ -3280,6 +3339,8 @@ const promptSummary = ({ body }: Prompt): string => {
 };
 
 export interface DeviceIpcOptions {
+    /** The makers' price list, which the count of what coding agents used needs (`agent-usage/sender.ts`). Without it nothing is counted. */
+    agentPrices?: Pick<AgentPrices, "list">;
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
     browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetPairing" | "importCookies" | "importSources" | "owePairing" | "ownedBy" | "profiles" | "recordings" | "setEnabled">;
     /** Whether this computer and the person's others connect directly for a shared preview. */

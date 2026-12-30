@@ -51,6 +51,31 @@ export declare class DeviceCore {
    */
   signWorktreeState(payload: string): string
   /**
+   * The switch that lets this computer tell the account what Claude Code and Codex used here, and what it owes the backend:
+   * `{ deviceId, since, owed }`, JSON.
+   */
+  agentUsageStatus(): string
+  /**
+   * Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices }`) and
+   * resolves with the rows as the backend takes them (`{ days, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
+   * while the switch is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
+   */
+  agentUsageRead(request: string): Promise<string>
+  /** Ends the reading under way, if any: its promise rejects with `cancelled`. */
+  agentUsageCancel(): void
+  /** The backend holds nothing of `device_id` any more: it confirmed the deletion, or (`removed`) the computer was removed from the account. */
+  agentUsageSettled(deviceId: string, removed: boolean): void
+  /**
+   * The deletion of what `device_id` sent was asked for and is still owed. `unknown`: whether the backend answered as for a computer it does not
+   * know (a bare 401); absent for no answer. True when the deletion is given up now, and its key with it.
+   */
+  agentUsageUnsettled(deviceId: string, unknown?: boolean | undefined | null): boolean
+  /**
+   * Signs one post to the backend's usage route (hex HMAC under the `agent_usage` domain). Refuses everything but rows of numbers of this
+   * computer while the switch is on, and a deletion while one is owed.
+   */
+  signAgentUsage(payload: string): string
+  /**
    * Signs one post about a dev server this computer shares (hex HMAC under the `preview` domain). Refuses a payload that is not one for
    * this paired computer, or that holds anything but the ids of the session and the share and a port.
    */

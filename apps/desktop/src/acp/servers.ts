@@ -410,6 +410,7 @@ export class ServerAgents {
             removal: {
                 holds: (id, payload, signature) => options.core.removalNoticeHolds(id, payload, signature),
                 onRemoved: (id) => {
+                    options.removed.add(id);
                     void this.endRemoved(id);
                 },
                 removed: options.removed,

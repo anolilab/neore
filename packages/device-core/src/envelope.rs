@@ -38,6 +38,8 @@ pub enum Domain {
     Service,
     /// A post about a dev server the computer shares with its owner's other devices (`/hosts/preview`).
     Preview,
+    /// What Claude Code and Codex used on this computer, in numbers, or the deletion of it (`/hosts/agent-usage`, `token_usage/wire.rs`).
+    AgentUsage,
     /// The backend's word that this device was removed from the account, signed at the removal (`removal_notice_holds`).
     Removed,
 }
@@ -56,6 +58,7 @@ impl Domain {
             Domain::Load => "neore-device:load:v1\n",
             Domain::Service => "neore-device:service:v1\n",
             Domain::Preview => "neore-device:preview:v1\n",
+            Domain::AgentUsage => "neore-device:agent_usage:v1\n",
             Domain::Removed => "neore-device:removed:v1\n",
         }
     }
@@ -502,6 +505,14 @@ mod tests {
         assert_eq!(
             sign(SECRET, Domain::Preview, r#"{"v":1,"kind":"preview"}"#),
             "7d73471ae58622b95c1610cbb786b7b1c802fe86d4d622a0e2ea3413879d2a2a"
+        );
+        assert_eq!(
+            sign(
+                SECRET,
+                Domain::AgentUsage,
+                r#"{"v":1,"kind":"agent_usage"}"#
+            ),
+            "e658189cc9d75fde05f5ac22bd79f2fe6c1e37299dde8b56a1f3a21fe1853adb"
         );
         assert_eq!(
             sign(SECRET, Domain::Removed, r#"{"v":1,"kind":"removed"}"#),

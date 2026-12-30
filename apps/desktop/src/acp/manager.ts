@@ -246,6 +246,8 @@ export interface ManagerOptions {
     now?: () => number;
     /** Saves what the sessions do on the backend (`ingest.ts`). Without it, sessions stay on this computer. */
     observer?: SessionObserver;
+    /** A session of an agent that is not Neore's own is open, with the agent's own id of it (`agent-usage/session-ids.ts`). */
+    onAgentSession?: (nativeSessionId: string) => void;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
     /** Told what an agent says is used of its account's plan (`quota.ts`). */
@@ -703,6 +705,8 @@ export class AcpManager {
 
             if (firstParty) {
                 this.listSavedSession(session);
+            } else if (session.nativeSessionId !== "") {
+                this.options.onAgentSession?.(session.nativeSessionId);
             }
         } catch (error) {
             runner?.stop();

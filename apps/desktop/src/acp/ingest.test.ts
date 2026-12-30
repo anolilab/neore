@@ -1413,12 +1413,14 @@ describe("a computer the backend no longer knows", () => {
         };
         const removable = () => {
             const stopped: string[] = [];
+            const removed = new RemovedDevices(path.join(scratch, "removed.json"), () => {});
             const host = poster(undefined, undefined, {
                 holds: (deviceId, payload, signature) => deviceId === paired && payload === NOTICE.payload && signature === NOTICE.signature,
                 onRemoved: (deviceId) => {
                     stopped.push(deviceId);
+                    removed.add(deviceId);
                 },
-                removed: new RemovedDevices(path.join(scratch, "removed.json"), () => {}),
+                removed,
             });
 
             return { host, stopped };

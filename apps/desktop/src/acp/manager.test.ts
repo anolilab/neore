@@ -34,12 +34,13 @@ const plans: { env: Record<string, string>; folder: string | null; key: string }
 
 const make = (
     env: Record<string, string> = {},
-    options: { cancelGraceMs?: number; freePlaces?: () => Promise<void>; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
+    options: { cancelGraceMs?: number; freePlaces?: () => Promise<void>; onAgentSession?: (id: string) => void; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: options.cancelGraceMs ?? CANCEL_ANSWERED_MS,
         ...options.freePlaces !== undefined && { freePlaces: options.freePlaces },
+        ...options.onAgentSession !== undefined && { onAgentSession: options.onAgentSession },
         onChange: options.onChange ?? (() => {}),
         ...options.onSavedSession !== undefined && { onSavedSession: options.onSavedSession },
         plan:
@@ -199,13 +200,17 @@ describe("a session", () => {
         expect(scratch.violations()).toEqual([]);
     });
 
-    it("gives the id of the record Neore's own agent saved of a session, exactly its own, and nothing for another agent's", async () => {
+    it("tells the two lists of sessions apart: Neore's own agent's saved record, and the other makers' sessions", async () => {
         const listed: string[] = [];
+        const others: string[] = [];
 
         manager.killAll();
         manager = make(
             {},
             {
+                onAgentSession: (id) => {
+                    others.push(id);
+                },
                 onSavedSession: (id) => {
                     listed.push(id);
                 },
@@ -217,6 +222,9 @@ describe("a session", () => {
         );
 
         const own = await manager.startSession("first", "Neore", scratch.work);
+
+        expect(others).toEqual([]);
+
         const other = await manager.startSession("fake", "Fake", scratch.work);
 
         await idle(own);
@@ -228,6 +236,8 @@ describe("a session", () => {
         expect(record).not.toBe("");
         expect(record).not.toBe(own);
         expect(listed).toEqual([record]);
+        // The other agent's own id, which its logs name, and not the app's.
+        expect(others).toEqual(["fake-session-1"]);
         expect(snapshot(own).saved).toBe(true);
         expect(snapshot(other)).not.toHaveProperty("saved");
         expect(() => manager.savedRecordOf(other)).toThrow(NO_SAVED_RECORD);

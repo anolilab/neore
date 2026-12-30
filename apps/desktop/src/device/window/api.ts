@@ -23,6 +23,7 @@ import type {
 } from "../../acp/types";
 import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
+import type { AgentUsageView } from "../../agent-usage/sender";
 import type { ImportRequest, ImportResult } from "../../browser/import/import-cookies";
 import type { ProfileView } from "../../browser/profiles";
 import type { RecordingInfo } from "../../browser/recording/store";
@@ -133,6 +134,10 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     acpWorktreeRemove: (folderId: string, id: string) => Promise<RemovalOutcome>;
     /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
     acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
+    /** How the telling of what coding agents used goes. Reads no log. */
+    agentUsageGet: () => Promise<AgentUsageView>;
+    /** Counts and sends now, while the switch is on. */
+    agentUsageSend: () => Promise<void>;
     auditTail: () => Promise<string[]>;
     /** Signs a browser profile out everywhere, after a native question; `false` when the person says no. */
     browserClearProfile: (profile: string) => Promise<boolean>;
@@ -194,6 +199,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** Hands the app the ticked rows of that review, and only those. */
     mcpImportSend: (reviewId: string, ids: string[]) => Promise<void>;
     onAcpChanged: (handler: () => void) => () => void;
+    /** What `agentUsageGet` answers changed. */
+    onAgentUsage: (handler: () => void) => () => void;
     /** A recording of the browser panel was kept or deleted. */
     onBrowserRecordings: (handler: () => void) => () => void;
     onChanged: (handler: () => void) => () => void;
