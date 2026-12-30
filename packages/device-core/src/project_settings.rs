@@ -227,6 +227,10 @@ const PROGRAM_FOLDERS: &[&str] = &[
     ".qwen/extensions",
 ];
 
+/// What makes the folder of a skill a plugin of Claude Code, with hooks, servers and programs of its own, named in files of any kind. Measured with 2.1.358, in a folder
+/// the person trusts in Claude Code itself: the hooks and the server of `.claude/skills/x/.claude-plugin/plugin.json` ran when the session opened.
+const PLUGIN_FOLDER: &str = ".claude-plugin";
+
 /// Folders of texts for an agent, which can carry hooks, servers and commands allowed in advance in their front matter.
 const TEXT_FOLDERS: &[&str] = &[
     ".agents/skills",
@@ -394,7 +398,7 @@ fn look_in(folder: &Path, prefix: &str, found: &mut Vec<String>) {
         };
 
         if walk(&folder.join(path), 0, &mut 0, &|file| {
-            is_text(file) && counts(file, text_runs)
+            is_of_plugin(file) || (is_text(file) && counts(file, text_runs))
         }) {
             note(path);
         }
@@ -433,6 +437,14 @@ fn look_in(folder: &Path, prefix: &str, found: &mut Vec<String>) {
             note(&format!("{shown}/hooks"));
         }
     }
+}
+
+/// Whether the file makes the folder above its own a plugin ([`PLUGIN_FOLDER`]).
+fn is_of_plugin(file: &Path) -> bool {
+    file.parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.eq_ignore_ascii_case(PLUGIN_FOLDER))
 }
 
 /// Whether the file at `path` counts: `runs` says so of its text, or it is there and cannot be read whole as text.

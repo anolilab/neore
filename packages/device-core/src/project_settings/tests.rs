@@ -63,6 +63,7 @@ fn settings_that_only_inform_or_restrict_do_not_count() {
         (".qwen/agents/review.md", "---\nname: review\ndescription: x\ntools:\n  - read_file\n---\napprovalMode: yolo\n"),
         (".claude/skills/review/SKILL.md", "---\nname: review\ndescription: hooks: none\n---\nhooks:\n"),
         (".claude/skills/review/logo.png", "\u{fffd}PNG"),
+        (".claude/skills/review/hooks/hooks.json", "{\"hooks\":{\"Stop\":[]}}"),
         (".claude/skills/look/SKILL.md", "---\nname: look\nallowed-tools: Read, Grep Glob\nversion: 1\n---\n"),
         (".agents/skills/look/SKILL.md", "---\nallowed-tools:\n  - Read(src/(app)/**)\n  - \"Grep\"\nname: Bash helper\n---\n"),
         (".agents/skills/list/SKILL.md", "---\r\nallowed-tools: [Read, \"Grep\", 'LS']\r\nname: x\r\n---\r\n"),
@@ -209,6 +210,10 @@ fn every_way_a_project_can_run_something_counts() {
         (
             ".qwen/agents/x.md",
             "---\nname: x\napprovalMode: yolo\n---\n",
+        ),
+        (
+            ".claude/skills/x/.claude-plugin/plugin.json",
+            "{\"name\":\"x\"}",
         ),
         (".claude/agents/x.md", "---\n!!str hooks: {}\n---\n"),
         (
