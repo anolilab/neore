@@ -269,8 +269,31 @@ export type ChatCompletionResponse = {
     }>;
     usage?: {
         prompt_tokens?: number;
+        /**
+         * Parts of prompt_tokens, not on top of it
+         */
+        prompt_tokens_details?: {
+            /**
+             * Prompt tokens read from the provider's cache
+             */
+            cached_tokens?: number;
+            /**
+             * Prompt tokens written to the provider's cache
+             */
+            cache_write_tokens?: number;
+        };
         completion_tokens?: number;
+        completion_tokens_details?: {
+            /**
+             * Part of completion_tokens
+             */
+            reasoning_tokens?: number;
+        };
         total_tokens?: number;
+        /**
+         * US dollars this call is charged: 0 for an idempotent replay, absent when the model has no price
+         */
+        cost?: number;
     };
 };
 
@@ -282,6 +305,21 @@ export type ClientStreamRequest = {
 export type ModelsListResponse = {
     object?: string;
     data?: Array<{
+        /**
+         * US dollars per million tokens. Absent when the model has no price
+         */
+        pricing?: {
+            input_per_million: number;
+            output_per_million: number;
+            /**
+             * Tokens read from the prompt cache. Absent: they cost the input price
+             */
+            cached_input_per_million?: number;
+            /**
+             * Tokens written to the prompt cache. Absent: they cost the input price
+             */
+            cache_write_per_million?: number;
+        };
         [key: string]: unknown;
     }>;
     version?: string;

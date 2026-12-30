@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 
+import type { ChatUsage as CompletionsUsage } from "./completions.js";
 import { ResponsesRequestError } from "./responses-request-error.js";
 
 /** A Chat Completions request body, as far as this translator emits it. */
@@ -41,11 +42,8 @@ export interface ChatTool {
     type: "function";
 }
 
-interface ChatUsage {
-    completion_tokens: number;
-    prompt_tokens: number;
-    total_tokens: number;
-}
+/** The completions route's usage. A reply cached before it named the details carries only the three counts. */
+type ChatUsage = Partial<CompletionsUsage> & Pick<CompletionsUsage, "completion_tokens" | "prompt_tokens" | "total_tokens">;
 
 /** A non-streaming `chat.completion` as the completions route returns it. */
 export interface ChatCompletion {
@@ -72,8 +70,12 @@ interface PartialToolCall {
 }
 
 export interface ResponseUsage {
+    /** US dollars: what this call is charged. Absent when the model has no price. */
+    cost?: number;
     input_tokens: number;
+    input_tokens_details?: { cache_write_tokens: number; cached_tokens: number };
     output_tokens: number;
+    output_tokens_details?: { reasoning_tokens: number };
     total_tokens: number;
 }
 
@@ -395,8 +397,11 @@ const terminalStatus = (isFailed: boolean, reason: string | null): "completed" |
 
 const toUsage = (usage: ChatUsage): ResponseUsage => {
     return {
+        ...(usage.cost !== undefined && { cost: usage.cost }),
         input_tokens: usage.prompt_tokens,
+        ...(usage.prompt_tokens_details && { input_tokens_details: usage.prompt_tokens_details }),
         output_tokens: usage.completion_tokens,
+        ...(usage.completion_tokens_details && { output_tokens_details: usage.completion_tokens_details }),
         total_tokens: usage.total_tokens,
     };
 };

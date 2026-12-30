@@ -1119,8 +1119,26 @@
                         "type": "object",
                         "properties": {
                             "prompt_tokens": { "type": "number" },
+                            "prompt_tokens_details": {
+                                "type": "object",
+                                "description": "Parts of prompt_tokens, not on top of it",
+                                "properties": {
+                                    "cached_tokens": { "type": "number", "description": "Prompt tokens read from the provider's cache" },
+                                    "cache_write_tokens": { "type": "number", "description": "Prompt tokens written to the provider's cache" }
+                                }
+                            },
                             "completion_tokens": { "type": "number" },
-                            "total_tokens": { "type": "number" }
+                            "completion_tokens_details": {
+                                "type": "object",
+                                "properties": {
+                                    "reasoning_tokens": { "type": "number", "description": "Part of completion_tokens" }
+                                }
+                            },
+                            "total_tokens": { "type": "number" },
+                            "cost": {
+                                "type": "number",
+                                "description": "US dollars this call is charged: 0 for an idempotent replay, absent when the model has no price"
+                            }
                         }
                     }
                 }
@@ -1139,7 +1157,29 @@
                     "object": { "type": "string" },
                     "data": {
                         "type": "array",
-                        "items": { "type": "object", "additionalProperties": true }
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "pricing": {
+                                    "type": "object",
+                                    "description": "US dollars per million tokens. Absent when the model has no price",
+                                    "required": ["input_per_million", "output_per_million"],
+                                    "properties": {
+                                        "input_per_million": { "type": "number" },
+                                        "output_per_million": { "type": "number" },
+                                        "cached_input_per_million": {
+                                            "type": "number",
+                                            "description": "Tokens read from the prompt cache. Absent: they cost the input price"
+                                        },
+                                        "cache_write_per_million": {
+                                            "type": "number",
+                                            "description": "Tokens written to the prompt cache. Absent: they cost the input price"
+                                        }
+                                    }
+                                }
+                            },
+                            "additionalProperties": true
+                        }
                     },
                     "version": { "type": "string" }
                 }
