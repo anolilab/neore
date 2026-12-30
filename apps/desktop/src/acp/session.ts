@@ -47,7 +47,7 @@ import type { AgentProcess } from "./process";
 import type { ProcessRow } from "./processes";
 import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
-import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
 import type { QuestionGate } from "./question";
 import { cutText, mapForm } from "./question";
 import type { QuotaPool } from "./quota";
@@ -66,6 +66,7 @@ import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolSt
 import type { UnacceptedStanding } from "./untrusted-project";
 import { ProjectNotAcceptedError } from "./untrusted-project";
 import { usageLimitOf } from "./usage-limit";
+import { withTimeout } from "./with-timeout";
 import type { WithoutProject } from "./without-project";
 import { WITHOUT_PROJECT_NOTE } from "./without-project";
 

@@ -1,6 +1,6 @@
 import { cutText } from "@neore/ai/utils";
 
-import { withTimeout } from "./protocol";
+import { withTimeout } from "./with-timeout";
 
 /**
  * A project that tells coding agents to run something by itself (hooks, MCP servers, helper commands, variables, plugins) and that the
