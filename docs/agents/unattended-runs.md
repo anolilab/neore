@@ -97,7 +97,7 @@ again from it. One that stays is no leftover, since its chat is there, so no lis
 **Windows** tells nobody which programs work in a folder, and renames none that one works in. So before git deletes any worktree there, its folder is given another name and its own back
 (`worktree.ts#canBeRenamed`). Where that is refused nothing is deleted: git would take the files and leave a folder in which nothing can start.
 
-One whose folder the person deleted by hand has only its place left to give back, and does: nothing of it is looked at. A folder that an app which stopped left under an undo's name gets its own back first.
+One whose folder somebody deleted by hand gives its place back after 30 days, when its checkpoints are over: it can have been a mistake, and they are the way to get the work back. A folder that an app which stopped left under an undo's name gets its own back first.
 
 ## The agent of a run
 

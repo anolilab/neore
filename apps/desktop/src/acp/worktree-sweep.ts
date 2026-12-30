@@ -1,5 +1,6 @@
 import { lstat } from "node:fs/promises";
 
+import { KEEP_MS } from "./checkpoints/prune";
 import type { RetireReason } from "./retire-reasons";
 import type { AcpView, AcpWorktree } from "./types";
 import type { Inspection, RemoveResult } from "./worktree";
@@ -508,6 +509,11 @@ export class WorktreeSweep {
     /** Whether nothing would be lost, or missed, without this worktree of a run. Fails closed. */
     private async isEmpty(worktree: AcpWorktree, folderPath: string, now: number): Promise<boolean> {
         const { containerDev, containerIno, createdAt, id, path, unattended } = worktree;
+
+        if (unattended === undefined) {
+            return false;
+        }
+
         const request = { container: { dev: containerDev, ino: containerIno }, folderPath, id };
 
         try {
@@ -516,14 +522,14 @@ export class WorktreeSweep {
             return false;
         }
 
-        const inspection = await (this.options.inspect ?? inspectWorktree)({ ...request, since: unattended?.beganAt ?? createdAt });
+        const inspection = await (this.options.inspect ?? inspectWorktree)({ ...request, since: unattended.beganAt ?? createdAt });
 
-        // The person deleted the folder by hand: what is left is the place it takes.
+        // Somebody deleted the folder by hand, which can have been a mistake. Its place comes back with the end of its checkpoints, which are the way to get the work back.
         if (inspection.status === "missing") {
-            return true;
+            return now - unattended.aliveAt >= KEEP_MS;
         }
 
-        if (unattended === undefined || inspection.status !== "clean" || (inspection.hasNewer === true && now - unattended.aliveAt < RUN_REPORT_MS)) {
+        if (inspection.status !== "clean" || (inspection.hasNewer === true && now - unattended.aliveAt < RUN_REPORT_MS)) {
             return false;
         }
 

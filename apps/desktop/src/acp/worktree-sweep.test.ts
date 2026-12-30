@@ -975,7 +975,6 @@ describe("on real repositories", () => {
             },
             true,
         ],
-        ["frees its place when the person deleted its folder by hand", async (worktree) => await rm(worktree, { recursive: true }), false],
     ])("of a run nobody was there for %s", async (_name, leave, stays) => {
         const { core, sweep, worktree } = await fixture();
 
@@ -1169,14 +1168,17 @@ describe("the worktrees of runs nobody was there for", () => {
         expect(remove).toHaveBeenCalledOnce();
     });
 
-    it("free their place when the person deleted the folder by hand", async () => {
+    it.each([
+        ["not before", NOW - 30 * DAY + 1, 1],
+        ["then", NOW - 30 * DAY, 0],
+    ])("whose folder was deleted by hand free their place when their checkpoints are over: %s", async (_name, aliveAt, left) => {
         const remove = vi.fn().mockResolvedValue({ status: "missing" });
-        const { backend, core, sweep } = rig([RUN], LIVE, { ...nothing(), hasNoCommitOfItsOwn: vi.fn().mockRejectedValue(new Error("no")), inspect: inspecting({ status: "missing" }), remove });
+        const { core, sweep } = rig([{ ...RUN, unattended: { aliveAt, beganAt: BEGAN } }], LIVE, { ...nothing(), hasNoCommitOfItsOwn: vi.fn().mockRejectedValue(new Error("no")), inspect: inspecting({ status: "missing" }), remove });
 
         await sweep.run();
 
-        expect(core.registry).toHaveLength(0);
-        expect(backend.reports().at(0)?.body.outcomes).toEqual([expect.objectContaining({ id: "0a1b2c3d", state: "removed" })]);
+        expect(core.registry).toHaveLength(left);
+        expect(remove).toHaveBeenCalledTimes(1 - left);
     });
 
     it("stay while an agent of the chat is there, and it is not looked into for them", async () => {
