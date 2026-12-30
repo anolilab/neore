@@ -1,29 +1,6 @@
+import type { TurnPosition } from "@neore/chat-ui/utils/turn-target";
+import { placeIn } from "@neore/chat-ui/utils/turn-target";
 import { useEffect, useState } from "react";
-
-/**
- * Which prompt the reader is at, for the minimap's highlight: the LAST prompt, in rail order,
- * whose row has reached the reading line. A prompt that is not in the DOM (not loaded yet) is not in
- * `reached`, so it is simply not picked.
- */
-export const lastReachedId = (order: ReadonlyArray<string>, reached: ReadonlySet<string>): string | undefined => {
-    for (let index = order.length - 1; index >= 0; index -= 1) {
-        const id = order[index];
-
-        if (id !== undefined && reached.has(id)) {
-            return id;
-        }
-    }
-
-    return undefined;
-};
-
-/**
- * Rows counted as reached. Normally a row is reached once its top is above the reading line. When the
- * list is scrolled to its end, the newest prompt can sit below that line (the chat cannot scroll it up
- * there), so every row on screen counts and the last one in rail order wins.
- */
-export const reachedRows = (rows: ReadonlyArray<{ id: string; top: number }>, line: number, viewportHeight: number, atEnd: boolean): Set<string> =>
-    new Set(rows.filter((row) => (atEnd ? row.top < viewportHeight : row.top <= line)).map((row) => row.id));
 
 /** Whether a scrollable element is at its end, within a pixel for rounding. */
 export const isScrolledToEnd = (scroller: { clientHeight: number; scrollHeight: number; scrollTop: number }): boolean =>
@@ -46,34 +23,30 @@ const findScroller = (list: HTMLElement | null): HTMLElement => {
 const ROW_SELECTOR = "[data-list-message-id]";
 const LIST_SELECTOR = ".message-list";
 
-/**
- * The reading line sits at the middle of the viewport. A row counts as reached once its top is
- * above it, so a prompt the click handler centres is reached too.
- */
-const READING_LINE_RATIO = 0.5;
-
-/** The element that scrolls the list `row` is in. */
-export const scrollerOf = (row: HTMLElement): HTMLElement => findScroller(row.closest<HTMLElement>(LIST_SELECTOR));
-
-/** The id of the prompt being read, of the prompts in `order`, measured now. */
-export const activePromptId = (order: ReadonlyArray<string>): string | undefined => {
+/** Where the reader is among the prompts in `order`, measured now. A prompt that is not in the DOM (not loaded yet) is not picked. */
+export const placeOfReader = (order: ReadonlyArray<string>): TurnPosition => {
     const wanted = new Set(order);
-    const rows: { element: HTMLElement; id: string; top: number }[] = [];
+    const tops = new Map<string, number>();
+    let list: HTMLElement | null = null;
 
     for (const element of document.querySelectorAll<HTMLElement>(ROW_SELECTOR)) {
         const id = element.dataset.listMessageId;
 
         if (id !== undefined && wanted.has(id)) {
-            rows.push({ element, id, top: element.getBoundingClientRect().top });
+            tops.set(id, element.getBoundingClientRect().top);
+            // The list these rows are in: with split panes there are several.
+            list ??= element.closest<HTMLElement>(LIST_SELECTOR);
         }
     }
 
-    // The list these rows are in: with split panes there are several.
-    const list = rows[0]?.element.closest<HTMLElement>(LIST_SELECTOR) ?? document.querySelector<HTMLElement>(LIST_SELECTOR);
+    const scroller = findScroller(list ?? document.querySelector<HTMLElement>(LIST_SELECTOR));
 
-    const atEnd = isScrolledToEnd(findScroller(list));
-
-    return lastReachedId(order, reachedRows(rows, window.innerHeight * READING_LINE_RATIO, window.innerHeight, atEnd));
+    return placeIn(order, {
+        height: window.innerHeight,
+        isAtEnd: isScrolledToEnd(scroller),
+        topOf: (id) => tops.get(id),
+        viewTop: scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top,
+    });
 };
 
 /**
@@ -100,7 +73,7 @@ export const useActivePromptId = (ids: ReadonlyArray<string>): string | undefine
         const measure = () => {
             frame = 0;
 
-            setActive(activePromptId(order));
+            setActive(placeOfReader(order).id);
         };
 
         // At most one measure per frame: scroll events arrive far faster than the screen repaints.
