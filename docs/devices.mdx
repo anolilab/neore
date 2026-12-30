@@ -377,7 +377,8 @@ supported yet.
 
 First install the agent. In the desktop app, open
 **Settings → Chat → Devices → Shared folders and local servers…** and
-find **Agent registry** under **Coding agents**. Search for `Claude` or
+find **Agent registry** under **Coding agents** (in a small window, choose
+**Add or set up coding agents**). Search for `Claude` or
 `Codex` and click **Install…**. Codex also needs Node.js on the computer.
 
 A newer version of an agent is a new program: approve it for your folders again. If
@@ -778,20 +779,22 @@ whenever the computer is paired again.
 
 Both are managed only in the desktop app's own settings window — never
 from the web page. Open it from **Settings → Chat → Devices** with
-**Shared folders and local servers…**.
+**Shared folders and local servers…**. It opens on the agents that run,
+with the other settings one click away. **Find a setting** searches all
+of them, and a wider window shows the list of pages beside the open one.
 
-**Shared folders**
+**Shared folders** (under **Folders and sandbox**)
 
 - Click **Choose folder…** to pick a folder, or type a path and click
   **Add**
 - Click **Remove** next to a folder to stop sharing it
 
-**Local MCP servers**
+**Local MCP servers** (under **Servers and tools**)
 
 Add an MCP server that runs on your computer over standard input and
 output:
 
-1. Enter a **Name** and the **Command** (for example `npx`)
+1. Open **Add a server** and enter a **Name** and the **Command** (for example `npx`)
 2. Enter the **Arguments, one per line** and, if needed, the
    **Environment, one KEY=value per line**
 3. Click **Add server**
@@ -1078,7 +1081,8 @@ Requests that followed outside content are marked
 **After outside content**.
 
 The desktop app keeps its own log of every decision, shown under
-**Recent activity** in its settings window, with the path of the full
+**Recent activity** in its settings window (under **Activity and
+data**), with the path of the full
 log file.
 
 ## Continue a chat on another computer
@@ -1130,8 +1134,8 @@ What to know before you push:
 Both computers need the Neore desktop app on macOS or Linux, up to
 date and online. The remote must be on GitHub, GitLab, Bitbucket or
 Codeberg, over https or ssh, or on Azure DevOps over https. On the other computer, turn on
-**Worktrees** for the folder under **Folder features** in the desktop
-app's window.
+**Worktrees** for the folder under **Coding agents → Folder features**
+in the desktop app's window.
 
 ## Removing a device
 

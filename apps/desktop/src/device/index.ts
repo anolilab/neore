@@ -427,6 +427,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         inferenceLog.flush();
     });
 
+    /** As the person left it, until the app quits: wide, it shows its list of pages beside the open one (`window/pages.ts`). */
+    const localSize = { height: 600, width: 560 };
+
     const openLocalWindow = (): void => {
         const live = liveLocal();
 
@@ -444,7 +447,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const win = new BrowserWindow({
             alwaysOnTop: true,
             center: true,
-            height: 600,
+            height: localSize.height,
             minHeight: 420,
             minWidth: 420,
             title: "Neore — this computer",
@@ -456,7 +459,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 webSecurity: true,
                 webviewTag: false,
             },
-            width: 560,
+            width: localSize.width,
         });
 
         win.webContents.setWindowOpenHandler(() => {
@@ -466,6 +469,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         win.webContents.on("will-navigate", (event) => event.preventDefault());
         win.webContents.on("will-redirect", (event) => event.preventDefault());
         win.webContents.on("will-attach-webview", (event) => event.preventDefault());
+        win.on("resize", () => {
+            // Filling the screen is for now, not a size of its own.
+            if (win.isMaximized() || win.isFullScreen()) {
+                return;
+            }
+
+            const [width = localSize.width, height = localSize.height] = win.getSize();
+
+            Object.assign(localSize, { height, width });
+        });
         win.on("closed", () => {
             // Closing the window is a "no" to everything it was asking.
             state.local = undefined;

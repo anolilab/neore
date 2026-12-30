@@ -24,6 +24,7 @@ import { initInference } from "./inference-panel";
 import { initLoadCard } from "./load-card";
 import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
+import { initPages, setPageNote, switchesOn } from "./pages";
 import { initPreviewDirect } from "./preview-direct";
 import { noteForRoot } from "./root-note";
 import type { ScrollBox } from "./scroll-box";
@@ -143,9 +144,8 @@ const initPromptBoxes = (): void => {
 const renderPrompt = (prompt: Prompt | null): void => {
     state.current = prompt;
     setHidden("prompt", !prompt);
-    setHidden("settings", Boolean(prompt));
-    // A device approval takes the whole window; the agents come back when it is answered.
-    setHidden("acp", Boolean(prompt));
+    // A device approval takes the whole window; the pages come back when it is answered.
+    setHidden("app", Boolean(prompt));
     setText("prompt-error", "");
     clearInterval(state.expiryTimer);
 
@@ -1116,6 +1116,11 @@ const renderAgentSwitches = (view: SettingsView): void => {
         ($(id) as HTMLInputElement).checked = view[setting];
         // An agent this window starts needs no account, unlike the agents of the app's chats.
         ($(id) as HTMLInputElement).disabled = !view.paired && !("withoutPairing" in rest);
+
+        if (!("withoutPairing" in rest)) {
+            setHidden(`${id}-unpaired`, view.paired);
+        }
+
         setText(`${id}-error`, failed === undefined ? "" : failureText(failed, state.unverified));
         setHidden(`${id}-error`, failed === undefined);
     }
@@ -1161,6 +1166,26 @@ const pairingText = (view: SettingsView): string => {
     return view.isRemoved === true
         ? `This computer was removed from ${account} on the web. Its coding agents were stopped, and none starts here until you unpair it or pair it again.`
         : `Paired with ${account}.`;
+};
+
+const NETWORK_NOTES: Record<SettingsView["shellNetwork"], string> = { dependencies: "common dependencies only", off: "no network", on: "network on" };
+
+const counted = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
+
+/** The list of pages says what is set on each. */
+const notePages = (): void => {
+    if (state.settings === null) {
+        return;
+    }
+
+    const { hosts, mcpServers, roots, sandboxUnavailable, shellNetwork } = state.settings;
+    const { all, on } = switchesOn("permissions");
+    const sandbox = sandboxUnavailable === null ? NETWORK_NOTES[shellNetwork] : "no sandbox here";
+    const servers = [...hosts.length === 0 ? [] : [`${String(hosts.length)} over SSH`], ...mcpServers.length === 0 ? [] : [`${String(mcpServers.length)} local`]];
+
+    setPageNote("folders", `${roots.length === 0 ? "No shared folder" : counted(roots.length, "shared folder", "shared folders")}, ${sandbox}`);
+    setPageNote("permissions", `${String(on)} of ${String(all)} on`);
+    setPageNote("servers", servers.length === 0 ? "None yet" : servers.join(", "));
 };
 
 const renderSettings = (): void => {
@@ -1261,6 +1286,7 @@ const renderSettings = (): void => {
     );
     setText("audit-path", `Full log: ${view.auditPath}`);
     renderFilesHosts();
+    notePages();
 
     // Only when the redraw took the focus away and nothing else has it since.
     if (focused !== undefined && focused !== "" && (document.activeElement === document.body || document.activeElement === null)) {
@@ -1349,6 +1375,7 @@ const renderFilesHosts = (): void => {
     files.roots = key;
 
     select.disabled = hosts.length === 0;
+    setHidden("files-tree", hosts.length === 0);
     setText("files-path", hosts.length === 0 ? "Connect a server to browse it." : files.folder ?? "Shared folders");
 };
 
@@ -1869,6 +1896,7 @@ globalThis.neoreDevice.onChanged(async () => {
     }
 });
 initPromptBoxes();
+initPages();
 globalThis.neoreDevice.onPromptQueued(() => refreshPrompt());
 // The dialog for a finger takes the focus and gives it back: what is typed, ticked and said for the question that is still there stays.
 window.addEventListener("focus", async () => {
@@ -1886,7 +1914,7 @@ initAcp();
 initMcpImport();
 initLoadCard();
 initMcpCommands();
-initBrowser();
+initBrowser(notePages);
 initPreviewDirect();
 initUsageSwitch();
 initInference();

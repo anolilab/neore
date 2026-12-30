@@ -25,7 +25,7 @@ export const serverSandboxText = (status: McpServerStatus | undefined): string =
     }
 
     if (!status.sandboxed) {
-        return "NOT sandboxed: runs with your full access (sandbox not required in the settings above); its network is not restricted. ";
+        return "NOT sandboxed: runs with your full access (sandbox not required in the settings); its network is not restricted. ";
     }
 
     // Sandboxed, but the tier it was given is not enforced here (the user allowed that): never read as plain "Sandboxed".

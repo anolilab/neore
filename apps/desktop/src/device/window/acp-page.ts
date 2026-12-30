@@ -27,6 +27,7 @@ import { CLEANUP_EMPTY, cleanupActionKey, cleanupRows, cleanupSignature, parseCl
 import { confirmThenUpdate } from "./confirm-then-update";
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
+import { isPageOpen, openPage, setPageNote } from "./pages";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
 import { previewTransitions } from "./preview-announce";
 import { PROCESSES_POLL_MS, ProcessesPanelModel, rowText, stateText, statusText, stopLabel } from "./processes-panel";
@@ -79,6 +80,8 @@ const state: {
     /** The restores the app stopped in (`checkpointsInterrupted`), by folder id: the rows that offer to finish or undo them. */
     interrupted: Record<string, InterruptedRestore[]>;
     listings: RegistryListing[];
+    /** How many form questions wait. */
+    questions: number;
     /** What each agent reported at its last start, by key. */
     reports: Record<string, CapabilityReport>;
     requests: PermissionView[];
@@ -101,7 +104,7 @@ const state: {
     /** Why each rule for runs without the person would answer nothing, by the agent's key. */
     unavailableRules: Record<string, UnavailableRules>;
     view: AcpView;
-} = { attempts: {}, filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, unavailableRules: {}, view: { agents: [], consents: [], envNames: [] } };
+} = { attempts: {}, filesLast: {}, interrupted: {}, listings: [], questions: 0, reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, unavailableRules: {}, view: { agents: [], consents: [], envNames: [] } };
 
 const showError = (error: unknown): void => {
     $("acp-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
@@ -143,6 +146,13 @@ const guarded = async (action: () => Promise<void>): Promise<void> => {
     }
 };
 
+/** Marks what sets an agent up: the first page of a narrow window leaves it out (`device.css`). */
+const setup = <Part extends HTMLElement>(part: Part): Part => {
+    part.classList.add("setup");
+
+    return part;
+};
+
 const button = (label: string, ariaLabel: string, onClick: () => void): HTMLButtonElement => {
     const element = document.createElement("button");
 
@@ -154,12 +164,34 @@ const button = (label: string, ariaLabel: string, onClick: () => void): HTMLButt
     return element;
 };
 
-const item = (label: string, ...actions: HTMLElement[]): HTMLLIElement => {
-    const li = document.createElement("li");
+/** What a row is about, or that with what is said of it on a line under it. */
+type RowText = string | { detail: string; title: string };
+
+const labelOf = (label: RowText): HTMLElement => {
     const text = document.createElement("span");
 
-    text.textContent = label;
-    li.append(text);
+    if (typeof label === "string") {
+        text.textContent = label;
+
+        return text;
+    }
+
+    const title = document.createElement("strong");
+    const detail = document.createElement("small");
+
+    title.textContent = label.title;
+    detail.className = "muted";
+    detail.textContent = label.detail;
+    text.append(title, " ", detail);
+
+    return text;
+};
+
+const item = (label: RowText, ...actions: HTMLElement[]): HTMLLIElement => {
+    const li = document.createElement("li");
+
+    li.classList.toggle("titled", typeof label !== "string");
+    li.append(labelOf(label));
 
     if (actions.length > 0) {
         const group = document.createElement("span");
@@ -170,6 +202,17 @@ const item = (label: string, ...actions: HTMLElement[]): HTMLLIElement => {
     }
 
     return li;
+};
+
+/** A row with a second group of controls, which sets up what the first one uses. */
+const withSetup = (row: HTMLLIElement, ...actions: HTMLElement[]): HTMLLIElement => {
+    const group = document.createElement("span");
+
+    group.className = "row";
+    group.append(...actions);
+    row.append(setup(group));
+
+    return row;
 };
 
 // ─── Agents and variables ───────────────────────────────────────────────────
@@ -201,6 +244,7 @@ const startIn = (key: string, folder: string) =>
         const id = await globalThis.neoreDevice.acpStart(key, folder);
 
         selectSession(id);
+        openPage("session");
         await refreshSessions();
     });
 
@@ -286,7 +330,7 @@ const savedView = async (update: SavedUpdate): Promise<AcpView> => {
 
 /** The account line of an agent's row: a polite live region, so a sign-in answer or request is announced to screen readers. */
 const accountItem = (key: string, ...actions: HTMLElement[]): HTMLLIElement => {
-    const row = item(`↳ Account: ${accountText(key)}`, ...actions);
+    const row = item(`Account: ${accountText(key)}`, ...actions);
 
     row.firstElementChild?.setAttribute("role", "status");
 
@@ -359,7 +403,7 @@ const linkRows = (key: string): HTMLLIElement[] => {
     address.textContent = link.url;
     address.className = "sign-in-link";
     text.setAttribute("role", "status");
-    text.append("↳ Finish signing in on ", host, ": ", address, attempt.message === undefined || attempt.message === "" ? "" : ` ${attempt.message}`);
+    text.append("Finish signing in on ", host, ": ", address, attempt.message === undefined || attempt.message === "" ? "" : ` ${attempt.message}`);
 
     const actions = document.createElement("span");
 
@@ -678,7 +722,7 @@ const ruleItems = (consent: AcpConsent): HTMLElement[] => {
 
         row.prepend(text);
 
-        return row;
+        return setup(row);
     });
 };
 
@@ -1032,6 +1076,25 @@ const refreshCleanup = async (): Promise<void> => {
     renderCleanup(await globalThis.neoreDevice.acpWorktreeCleanup());
 };
 
+/** The list of pages says that an agent waits for an answer, or how many run. */
+const noteAgents = (): void => {
+    const waiting = state.requests.length + state.questions;
+    const running = state.sessions.filter(({ status }) => status !== "ended").length;
+
+    if (waiting > 0) {
+        setPageNote("agents", waiting === 1 ? "1 question for you" : `${String(waiting)} questions for you`, true);
+    } else {
+        setPageNote("agents", running === 0 ? "None running" : `${String(running)} running`);
+    }
+};
+
+/** The account line of an agent. One with a sign-in that waits for the person shows on the first page too. */
+const accountRow = (key: string, ...actions: HTMLElement[]): HTMLElement => {
+    const row = accountItem(key, ...actions);
+
+    return state.attempts[key] === undefined ? setup(row) : row;
+};
+
 const renderAgents = (): void => {
     const { view } = state;
 
@@ -1042,10 +1105,11 @@ const renderAgents = (): void => {
         ...view.agents.length === 0
             ? [item("No agents yet.")]
             : view.agents.flatMap((agent) => [
-                item(
-                    agent.install === null
-                        ? `${agent.label}: ${[agent.command, ...agent.args].join(" ")}`
-                        : `${agent.label} ${agent.install.version} from the registry, by ${agent.install.publisher} (pinned, checksum ${agent.install.sha256.slice(0, 12)}…)`,
+                withSetup(
+                    item({
+                        detail: agent.install === null ? [agent.command, ...agent.args].join(" ") : `${agent.install.version} from the registry, by ${agent.install.publisher} (pinned, checksum ${agent.install.sha256.slice(0, 12)}…)`,
+                        title: agent.label,
+                    }),
                     button("Check version", `Check the version of ${agent.label}`, () => probe(agent.key)),
                     button("Check sign-in", `Check whether ${agent.label} is signed in`, () => checkSignIn(agent.key)),
                     button("Approve a folder…", `Approve a folder for ${agent.label}`, () => approveFolder(agent.key)),
@@ -1060,7 +1124,7 @@ const renderAgents = (): void => {
                         });
                     }),
                 ),
-                accountItem(
+                accountRow(
                     agent.key,
                     ...!state.signInPending.has(agent.key) && canSignOut(signInOf(agent.key)) ? [button("Sign out", `Sign ${agent.label} out of its account`, () => signOut(agent.key))] : [],
                     ...signInButtons(agent.key, agent.label),
@@ -1069,10 +1133,12 @@ const renderAgents = (): void => {
                 ...view.consents
                     .filter((consent) => consent.agentKey === agent.key)
                     .flatMap((consent) => [
-                        item(
-                            `↳ ${consent.folderPath}`,
+                        withSetup(
+                            item(
+                                consent.folderPath,
+                                button("Start", `Start ${agent.label} in ${consent.folderPath}`, () => startIn(agent.key, consent.folderPath)),
+                            ),
                             ...OFFERS_UNATTENDED ? [unattendedSwitch(consent)] : [],
-                            button("Start", `Start ${agent.label} in ${consent.folderPath}`, () => startIn(agent.key, consent.folderPath)),
                             // Only for an agent that said it can; a missing, unknown or not-offered answer shows nothing.
                             ...canImportSessions(state.reports[agent.key])
                                 ? [button("Import sessions…", `Import saved sessions of ${agent.label} in ${consent.folderPath}`, () => openImport(agent.key, consent.folderPath))]
@@ -1254,7 +1320,8 @@ const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HT
 
     details.append(summary, full, scrollBox(full, summary.textContent, allows).note);
 
-    actions.append(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
+    // As in a question of this computer: no comes first.
+    actions.prepend(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
 
     if (request.options.length === 0 && !request.detailsComplete && (request.plan !== null || request.toolKind === "switch_mode")) {
         unsaid.textContent = "The plan was too long to show whole, so it cannot be allowed. Ask the agent for a shorter one.";
@@ -1345,7 +1412,12 @@ const refreshQuestions = async (): Promise<void> => {
         decline: async (id) => await globalThis.neoreDevice.acpQuestionDecline(id),
         refresh: async () => await refreshQuestions(),
     });
-    questionCards.bar.render(await globalThis.neoreDevice.acpQuestions());
+
+    const questions = await globalThis.neoreDevice.acpQuestions();
+
+    state.questions = questions.length;
+    questionCards.bar.render(questions);
+    noteAgents();
 };
 
 // ─── Sessions ───────────────────────────────────────────────────────────────
@@ -1834,7 +1906,7 @@ const showPorts = (selected: string | undefined, ports: Awaited<ReturnType<typeo
     setPortsStatus([ports.length === 0 ? "No servers listening." : servers, ...announcements].join(" "));
     $("acp-ports-list").replaceChildren(
         ...ports.length === 0
-            ? [item("None.")]
+            ? []
             : ports.map((port) => {
                 const label = `Port ${String(port.port)} on ${port.address} — ${port.name} (process ${String(port.pid)})`;
                 // A server on every interface is open to the network, not only to this computer.
@@ -2303,19 +2375,31 @@ const refreshSessions = async (): Promise<void> => {
 
     $("acp-sessions").replaceChildren(
         ...state.sessions.length === 0
-            ? [item("None.")]
+            ? [item("Nothing is running.")]
             : state.sessions.map((session) => {
-                const label = `${session.agentLabel} in ${session.folder} — ${sessionStatusText(session)}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""}`;
-
-                return item(
-                    label,
-                    button(state.selected === session.id ? "Showing" : "Open", `Open the session with ${session.agentLabel} in ${session.folder}`, () => {
+                const row = item(
+                    {
+                        detail: `${sessionStatusText(session)}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""} · ${session.folder}`,
+                        title: session.agentLabel,
+                    },
+                    button("Open", `Open the session with ${session.agentLabel} in ${session.folder}`, () => {
                         selectSession(session.id);
+                        openPage("session");
                         refreshSessions();
                     }),
                 );
+
+                row.dataset.status = session.status;
+
+                return row;
             }),
     );
+    noteAgents();
+
+    // After the rows are drawn: the keyboard goes to one of them.
+    if (state.selected === undefined && isPageOpen("session")) {
+        openPage("home");
+    }
 
     const { selected } = state;
     const snapshot = selected === undefined ? undefined : await globalThis.neoreDevice.acpSession(selected);
