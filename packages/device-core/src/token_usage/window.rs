@@ -81,7 +81,7 @@ pub(super) fn read_window_at(
             settled(times.filter(|time| *time >= since).collect(), since, now)
         }
         // It asks many makers, and has no plan of its own.
-        Agent::Pi => None,
+        Agent::Pi | Agent::OpenCode => None,
     });
 
     Ok(found.map(|(from, to)| Window {

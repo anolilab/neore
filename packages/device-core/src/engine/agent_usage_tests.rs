@@ -682,7 +682,10 @@ fn another_agent_is_off_until_it_is_ticked_also_where_the_switch_was_on_before_t
     assert_eq!(sources(&state), [Source::ClaudeAndCodex]);
 
     tick_pi(&state, true).unwrap();
-    assert_eq!(state.settings_view().agent_usage_sources, Source::ALL);
+    assert_eq!(
+        state.settings_view().agent_usage_sources,
+        [Source::ClaudeAndCodex, Source::Pi]
+    );
     assert!(state.sign_agent_usage(&of_pi(&days(device))).is_ok());
     assert_eq!(read(&state, "pi"), Ok(vec!["pi".into()]));
     assert_eq!(read(&state, "claude_codex"), Ok(vec!["claude".into()]));
@@ -770,4 +773,36 @@ fn taking_the_last_tick_off_owes_the_deletion_of_everything_and_leaves_the_switc
     assert!(state.sign_agent_usage(&of_pi(&days(device))).is_err());
     state.agent_usage_settled(device, None, false).unwrap();
     assert!(state.sign_agent_usage(&of_pi(&days(device))).is_ok());
+}
+
+#[test]
+fn a_database_that_cannot_be_read_tells_of_no_day_since_an_empty_one_would_replace_what_was_told() {
+    let (state, dir, _) = paired_state_as("usage-opencode", "dev-usage-opencode");
+    let folder = dir.join("opencode");
+    let read = || {
+        let answer = state.agent_usage_read_in(&request_of("opencode"), |_| Folders {
+            opencode: vec![folder.clone()],
+            ..logs_with_pi(&dir)
+        });
+
+        answer.map(|answer| serde_json::from_str::<Value>(&answer).unwrap())
+    };
+
+    std::fs::create_dir_all(&folder).unwrap();
+    switch_on(&state);
+    tick_pi(&state, true).unwrap();
+    assert_eq!(read(), Err("off".into()));
+    tick(&state, "opencode", true).unwrap();
+    assert_eq!(
+        read(),
+        Ok(
+            json!({ "days": [{ "date": "2026-03-02", "rows": [] }], "unreadFiles": 0, "unreadLines": 0 })
+        )
+    );
+
+    std::fs::write(folder.join("opencode.db"), "a later form of a database").unwrap();
+    assert_eq!(
+        read(),
+        Ok(json!({ "days": [], "unreadFiles": 1, "unreadLines": 0 }))
+    );
 }

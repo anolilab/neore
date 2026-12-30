@@ -181,6 +181,8 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
             at("me").join(".codex").join("archived_sessions"),
         ],
         pi: vec![at("me").join(".pi").join("agent").join("sessions")],
+        opencode: vec![at("me").join(".local").join("share").join("opencode")],
+        opencode_databases: Vec::new(),
     };
 
     assert_eq!(folders(Platform::Mac, &[("HOME", at("me").into())]), home);
@@ -206,6 +208,8 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
                 ("CODEX_HOME", at("three").into()),
                 ("PI_CODING_AGENT_DIR", "~/own".into()),
                 ("PI_CODING_AGENT_SESSION_DIR", at("four").into()),
+                ("XDG_DATA_HOME", at("five").into()),
+                ("OPENCODE_DB", "own.db".into()),
             ]
         ),
         Folders {
@@ -215,6 +219,8 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
                 at("three").join("archived_sessions")
             ],
             pi: vec![at("me").join("own").join("sessions"), at("four")],
+            opencode: vec![at("five").join("opencode")],
+            opencode_databases: vec![at("five").join("opencode").join("own.db")],
         }
     );
 
@@ -231,11 +237,32 @@ fn the_folders_come_from_the_agents_own_variables_or_the_home_folder() {
         assert_eq!(found.pi, home.pi);
     }
 
+    let set = |database: OsString| {
+        let set = [("HOME", at("me").into()), ("OPENCODE_DB", database)];
+
+        folders(Platform::Other, &set)
+    };
+
+    assert_eq!(set(at("six.db").into()).opencode_databases, [at("six.db")]);
+    assert_eq!(set(":memory:".into()), home);
+
+    let all = set(at("six.db").into());
+
     assert_eq!(
-        home.clone().only(&[Agent::Pi]).claude,
-        Vec::<PathBuf>::new()
+        all.clone().only(&[Agent::Pi]),
+        Folders {
+            pi: home.pi.clone(),
+            ..Folders::default()
+        }
     );
-    assert_eq!(home.clone().only(&[Agent::Pi]).pi, home.pi);
+    assert_eq!(
+        all.clone().only(&[Agent::OpenCode]),
+        Folders {
+            opencode: all.opencode,
+            opencode_databases: all.opencode_databases,
+            ..Folders::default()
+        }
+    );
     assert_eq!(folders(Platform::Other, &[]), Folders::default());
 }
 

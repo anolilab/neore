@@ -11,15 +11,17 @@ pub enum Source {
     /// What the switch asks for by itself.
     ClaudeAndCodex,
     Pi,
+    OpenCode,
 }
 
 impl Source {
-    pub const ALL: [Source; 2] = [Source::ClaudeAndCodex, Source::Pi];
+    pub const ALL: [Source; 3] = [Source::ClaudeAndCodex, Source::Pi, Source::OpenCode];
 
     pub fn agents(self) -> &'static [Agent] {
         match self {
             Source::ClaudeAndCodex => &[Agent::ClaudeCode, Agent::Codex],
             Source::Pi => &[Agent::Pi],
+            Source::OpenCode => &[Agent::OpenCode],
         }
     }
 
@@ -28,6 +30,7 @@ impl Source {
         match self {
             Source::ClaudeAndCodex => "claude_codex",
             Source::Pi => "pi",
+            Source::OpenCode => "opencode",
         }
     }
 

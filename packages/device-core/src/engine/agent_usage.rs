@@ -170,6 +170,7 @@ struct RequestedDay {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ReadAnswer {
+    /// Those asked for, or none with a database that could not be read.
     days: Vec<wire::WireDay>,
     unread_files: u64,
     unread_lines: u64,
@@ -623,8 +624,15 @@ fn read_days(
     })
     .map_err(word_of)?;
 
+    // Without a database the days would look empty, and replace what was told of them before.
+    let told = if used.unread_databases > 0 {
+        Vec::new()
+    } else {
+        wire::days(&used.rows, &days)
+    };
+
     serde_json::to_string(&ReadAnswer {
-        days: wire::days(&used.rows, &days),
+        days: told,
         unread_files: used.unread_files,
         unread_lines: used.unread_lines,
     })
@@ -679,6 +687,7 @@ fn word_of(stopped: Stopped) -> &'static str {
     match stopped {
         Stopped::Cancelled => "cancelled",
         Stopped::OutOfTime => "out_of_time",
+        Stopped::Busy => "busy",
     }
 }
 
@@ -699,9 +708,7 @@ fn agent_folders(settings: &Settings, own: impl Fn(&str) -> Option<OsString>) ->
                     .or_else(|| own(name))
             });
 
-            folders.claude.extend(found.claude);
-            folders.codex.extend(found.codex);
-            folders.pi.extend(found.pi);
+            folders = folders.and(found);
         }
     }
 

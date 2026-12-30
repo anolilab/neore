@@ -3,6 +3,7 @@
 
 mod claude;
 mod codex;
+mod opencode;
 mod pi;
 mod walk;
 mod window;
@@ -93,6 +94,8 @@ impl Logs {
                 self.dir.join("archived_sessions"),
             ],
             pi: vec![self.dir.join("pi")],
+            opencode: vec![self.dir.join("opencode")],
+            opencode_databases: Vec::new(),
         }
     }
 

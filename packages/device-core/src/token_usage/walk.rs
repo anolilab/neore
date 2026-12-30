@@ -33,12 +33,16 @@ pub struct Folders {
     pub codex: Vec<PathBuf>,
     /// Pi's `sessions`, and the folder a person set for them.
     pub pi: Vec<PathBuf>,
+    /// OpenCode's own folder. Only its databases and the two folders of its old JSON files are looked at.
+    pub opencode: Vec<PathBuf>,
+    /// The database a person set for it.
+    pub opencode_databases: Vec<PathBuf>,
 }
 
 impl Folders {
     /// Where the agents keep their logs for the environment `get` answers for: `CLAUDE_CONFIG_DIR` (several, with commas) and
-    /// `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR`, else their folders below the person's home. A path that is not absolute is
-    /// left out.
+    /// `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR`, `XDG_DATA_HOME` and `OPENCODE_DB`, else their folders below the person's home. A path
+    /// that is not absolute is left out.
     pub fn of(platform: Platform, get: impl Fn(&str) -> Option<OsString>) -> Folders {
         let home = config_dir::home(platform, &get);
         let below_home = |parts: &[&str]| {
@@ -90,6 +94,22 @@ impl Folders {
                 })
             });
 
+        // On every system, also on macOS and Windows.
+        let opencode = match set("XDG_DATA_HOME") {
+            Some(one) => Some(PathBuf::from(one)).filter(|path| path.is_absolute()),
+            None => below_home(&[".local", "share"]).pop(),
+        }
+        .map(|path| path.join("opencode"));
+        // A name lies in that folder. A database in memory is no file.
+        let opencode_databases = set("OPENCODE_DB")
+            .filter(|name| name != ":memory:")
+            .and_then(|name| match &opencode {
+                Some(folder) => Some(folder.join(name)),
+                None => Some(PathBuf::from(name)).filter(|path| path.is_absolute()),
+            })
+            .into_iter()
+            .collect();
+
         Folders {
             claude: claude.iter().map(|path| path.join("projects")).collect(),
             codex: codex
@@ -101,7 +121,19 @@ impl Folders {
                 .into_iter()
                 .chain(own_sessions)
                 .collect(),
+            opencode: opencode.into_iter().collect(),
+            opencode_databases,
         }
+    }
+
+    /// These folders and those of `other`. One that is named twice is read once.
+    pub fn and(mut self, other: Folders) -> Folders {
+        self.claude.extend(other.claude);
+        self.codex.extend(other.codex);
+        self.pi.extend(other.pi);
+        self.opencode.extend(other.opencode);
+        self.opencode_databases.extend(other.opencode_databases);
+        self
     }
 
     /// The folders of `agents` alone: those of the others are not looked at.
@@ -110,6 +142,8 @@ impl Folders {
             (Agent::ClaudeCode, &mut self.claude),
             (Agent::Codex, &mut self.codex),
             (Agent::Pi, &mut self.pi),
+            (Agent::OpenCode, &mut self.opencode),
+            (Agent::OpenCode, &mut self.opencode_databases),
         ] {
             if !agents.contains(&agent) {
                 folders.clear();
@@ -138,6 +172,11 @@ pub(super) struct LogFile {
 }
 
 impl LogFile {
+    /// Opens it, or a file beside it, as [`open`] does.
+    pub(super) fn open_beside(&self, path: &Path) -> io::Result<File> {
+        crate::fs::open_shared(std::slice::from_ref(&self.root), path)
+    }
+
     /// The names of the folders it lies in, below the known one.
     pub(super) fn folders(&self) -> impl Iterator<Item = &str> {
         self.path
@@ -155,6 +194,10 @@ impl LogFile {
 pub(super) struct Found {
     /// Largest first, so that the threads end at about the same time.
     pub(super) files: Vec<LogFile>,
+    pub(super) databases: Vec<LogFile>,
+    /// Where links by a database's name lead. They are not followed, and are unread unless the database is read under its own name.
+    linked: Vec<Option<PathBuf>>,
+    pub(super) unread_databases: u64,
     /// Folders that could not be listed whole, files over the limit, and names that may be logs and were not looked into.
     pub(super) unread: u64,
 }
@@ -190,6 +233,27 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
         roots.push(root);
     }
 
+    for folder in &folders.opencode {
+        opencode(folder, &mut found, stop)?;
+    }
+
+    for path in &folders.opencode_databases {
+        if let Some((folder, name)) = path.parent().zip(path.file_name()) {
+            match std::fs::canonicalize(folder) {
+                Ok(root) => found.database(&root, root.join(name)),
+                Err(error) => {
+                    found.unread_databases += u64::from(error.kind() != io::ErrorKind::NotFound)
+                }
+            }
+        }
+    }
+
+    let is_read = |real: &Option<PathBuf>| {
+        real.as_ref()
+            .is_some_and(|real| found.databases.iter().any(|known| known.path == *real))
+    };
+
+    found.unread_databases += found.linked.iter().filter(|real| !is_read(real)).count() as u64;
     found.files.sort_by_key(|file| Reverse(file.size));
 
     let over = found.files.len().saturating_sub(limit);
@@ -200,6 +264,99 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
     Ok(found)
 }
 
+/// Its databases, and the JSON files of the versions before there were any. Beside them lie its logs, snapshots and tools, which nobody asked for.
+fn opencode(folder: &Path, found: &mut Found, stop: &Stop) -> Result<(), Stopped> {
+    let list = |folder: &Path, found: &mut Found| {
+        let listed = crate::fs::dir_entries(&[folder.to_owned()], folder, MAX_ENTRIES);
+
+        found.unread += u64::from(!matches!(listed, Ok((_, false))));
+        listed.map_or(Vec::new(), |(entries, _)| entries)
+    };
+    let root = match std::fs::canonicalize(folder) {
+        Ok(root) => root,
+        Err(error) => {
+            found.unread += u64::from(error.kind() != io::ErrorKind::NotFound);
+
+            return Ok(());
+        }
+    };
+    let entries = list(&root, found);
+
+    for (name, _, _) in &entries {
+        let is_database =
+            name == "opencode.db" || (name.starts_with("opencode-") && name.ends_with(".db"));
+
+        if is_database {
+            found.database(&root, root.join(name));
+        }
+    }
+
+    let storage = root.join("storage");
+
+    match entries.iter().find(|(name, _, _)| name == "storage") {
+        Some((_, "dir", _)) => {}
+        Some((_, "symlink", _)) if may_hide_logs(&storage, "", &root, Agent::OpenCode) => {
+            found.unread += 1;
+
+            return Ok(());
+        }
+        _ => return Ok(()),
+    }
+
+    for (name, kind, _) in list(&storage, found) {
+        let folder = storage.join(&name);
+
+        if name != "message" && name != "session" {
+            continue;
+        }
+
+        match kind {
+            "dir" => walk(Agent::OpenCode, &root, &folder, 2, found, stop)?,
+            "symlink" if may_hide_logs(&folder, "", &root, Agent::OpenCode) => found.unread += 1,
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
+impl Found {
+    /// Notes the database at `path`, below the real path `root`, if there is one.
+    fn database(&mut self, root: &Path, path: PathBuf) {
+        if self.databases.iter().any(|known| known.path == path) {
+            return;
+        }
+
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() => self.databases.push(LogFile {
+                agent: Agent::OpenCode,
+                compressed: false,
+                path,
+                root: root.to_owned(),
+                size: metadata.len(),
+            }),
+            Ok(metadata) if metadata.is_symlink() => {
+                self.linked.push(std::fs::canonicalize(&path).ok());
+            }
+            Ok(_) => {}
+            Err(error) => {
+                self.unread_databases += u64::from(error.kind() != io::ErrorKind::NotFound)
+            }
+        }
+    }
+}
+
+/// Far more than any agent puts in one folder.
+const MAX_ENTRIES: usize = 200_000;
+
+/// How the names of an agent's logs end.
+fn ending(agent: Agent) -> &'static str {
+    match agent {
+        Agent::OpenCode => ".json",
+        Agent::ClaudeCode | Agent::Codex | Agent::Pi => ".jsonl",
+    }
+}
+
 fn walk(
     agent: Agent,
     root: &Path,
@@ -208,9 +365,6 @@ fn walk(
     found: &mut Found,
     stop: &Stop,
 ) -> Result<(), Stopped> {
-    /// Far more than any agent puts in one folder.
-    const MAX_ENTRIES: usize = 200_000;
-
     stop.check()?;
 
     let Ok((entries, cut)) = crate::fs::dir_entries(&[root.to_owned()], folder, MAX_ENTRIES) else {
@@ -243,7 +397,7 @@ fn walk(
                     continue;
                 }
 
-                if plain.unwrap_or(name).ends_with(".jsonl") {
+                if plain.unwrap_or(name).ends_with(ending(agent)) {
                     found.files.push(LogFile {
                         agent,
                         compressed: plain.is_some(),
@@ -253,7 +407,7 @@ fn walk(
                     });
                 }
             }
-            "symlink" if may_hide_logs(&path, name, root) => found.unread += 1,
+            "symlink" if may_hide_logs(&path, name, root, agent) => found.unread += 1,
             // It could not be looked at (no permission, a read error).
             "unknown" => found.unread += 1,
             _ => {}
@@ -265,11 +419,11 @@ fn walk(
 
 /// Whether a link, which is never followed, could lead to logs that are not read otherwise: to a folder, or by a log's name, and not
 /// into the known folder `root`, whose files are all read.
-fn may_hide_logs(link: &Path, name: &str, root: &Path) -> bool {
+fn may_hide_logs(link: &Path, name: &str, root: &Path, agent: Agent) -> bool {
     let named = name
         .strip_suffix(".zst")
         .unwrap_or(name)
-        .ends_with(".jsonl");
+        .ends_with(ending(agent));
 
     match std::fs::canonicalize(link) {
         Ok(real) => (named || real.is_dir()) && !real.starts_with(root),
@@ -285,6 +439,11 @@ pub(super) enum Opened {
     /// Nothing in it is from `oldest` or later.
     Old,
     Unread,
+}
+
+/// Whether a file that last changed at `at` can hold nothing from `oldest` or later.
+pub(super) fn is_before(at: i64, oldest: i64) -> bool {
+    at < oldest.saturating_sub(DAY)
 }
 
 /// Opens a log file to read, unless nothing in it can be from `oldest` (milliseconds since 1970) or later.
@@ -303,7 +462,7 @@ pub(super) fn open(file: &LogFile, oldest: i64, limits: &Limits, changed_at: Cha
     // A line is written after the time it names. The time a file last *changed* is set by the system at every write, and also when
     // the file is copied, restored or given another date, so unlike the date a person sees it is never before its newest line. A day
     // is left for a clock that was set back.
-    if changed_at(file, &handle).is_some_and(|at| at < oldest.saturating_sub(DAY)) {
+    if changed_at(file, &handle).is_some_and(|at| is_before(at, oldest)) {
         return Opened::Old;
     }
 
@@ -385,6 +544,18 @@ pub(super) struct Unread {
 }
 
 impl Lines {
+    /// The whole file, if it is within the limit of a line: for one that is a single record.
+    pub(super) fn whole(&mut self, stop: &Stop) -> Result<Option<&[u8]>, Stopped> {
+        stop.check()?;
+        self.line.clear();
+
+        let read = (&mut self.reader)
+            .take(self.max as u64 + 1)
+            .read_to_end(&mut self.line);
+
+        Ok((read.is_ok() && self.line.len() <= self.max).then_some(&self.line))
+    }
+
     /// Gives `take` every line that holds one of `wanted`.
     pub(super) fn each(
         &mut self,
