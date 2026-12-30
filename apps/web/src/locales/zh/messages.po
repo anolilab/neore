@@ -911,6 +911,11 @@ msgstr "已完成 {0}/{1} 个任务"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "已选择 {0}/{MAX_PARALLEL} 个"
 
+#. placeholder {0}: picked.length
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "{0} of {MAX_QUICK_ENTRIES} picked"
+msgstr "已选 {0}/{MAX_QUICK_ENTRIES}"
+
 #. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
@@ -8239,6 +8244,14 @@ msgstr "商业"
 msgid "Business Card"
 msgstr "名片"
 
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Buttons under a reply"
+msgstr "回复下方的按钮"
+
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Buttons under your messages"
+msgstr "您的消息下方的按钮"
+
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "By {actor}"
 msgstr "操作人：{actor}"
@@ -9676,6 +9689,10 @@ msgstr "请在左侧选择一项以开始。"
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Choose prompt improvement style"
 msgstr "选择提示词优化风格"
+
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Choose quick buttons…"
+msgstr "选择快捷按钮…"
 
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Choose Search Mode"
@@ -12024,13 +12041,21 @@ msgstr "复制 {0} 到剪贴板"
 msgid "Copy {label}"
 msgstr "复制{label}"
 
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Copy and Edit are always there. Pick up to {MAX_QUICK_ENTRIES} more."
+msgstr "“复制”和“编辑”始终显示。最多可再选 {MAX_QUICK_ENTRIES} 个。"
+
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Copy and Regenerate are always there. Pick up to {MAX_QUICK_ENTRIES} more."
+msgstr "“复制”和“重新生成”始终显示。最多可再选 {MAX_QUICK_ENTRIES} 个。"
+
 #: src/components/command-palette.tsx
 #: src/features/chat/header/thread-download-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
 msgstr "复制为 Markdown"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Copy as plain text"
 msgstr "复制为纯文本"
 
@@ -12122,7 +12147,7 @@ msgstr "复制提示词"
 msgid "Copy Prompt"
 msgstr "复制提示词"
 
-#: src/features/chat/thread/copy-prompt-link-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Copy prompt link"
 msgstr "复制提示词链接"
 
@@ -15546,6 +15571,7 @@ msgstr "在此项目中不使用你的默认指令"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/quick-entries-dialog.tsx
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -15652,7 +15678,7 @@ msgstr "下载模型"
 msgid "Download as CSV"
 msgstr "下载为 CSV"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Download as Markdown"
 msgstr "下载为 Markdown"
 
@@ -16123,8 +16149,8 @@ msgstr "边缘检测"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/chat/thread/message-entry.tsx
 #: src/features/chat/thread/message-item.tsx
-#: src/features/chat/thread/message-more-menu.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
@@ -20150,7 +20176,7 @@ msgstr "复刻"
 msgid "Fork {0} to edit a copy"
 msgstr "复刻 {0} 以编辑副本"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Fork conversation"
 msgstr "复刻对话"
 
@@ -20627,7 +20653,7 @@ msgstr "根据描述生成"
 msgid "Generate ideas for a creative writing story"
 msgstr "为创意写作故事构思点子"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate image"
 msgstr "生成图像"
 
@@ -20651,7 +20677,7 @@ msgstr "生成随机种子"
 msgid "Generate unique business ideas for 2025"
 msgstr "为 2025 年构思独特的商业点子"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate video"
 msgstr "生成视频"
 
@@ -20663,7 +20689,7 @@ msgstr "生成视频"
 msgid "Generate videos from text or images"
 msgstr "根据文本或图像生成视频"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate voice"
 msgstr "生成语音"
 
@@ -27100,6 +27126,7 @@ msgid "Memories to forget"
 msgstr "要忘记的记忆"
 
 #: src/features/chat/thread/memory-usage-popover.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Memories used"
 msgstr "使用的记忆"
 
@@ -33704,7 +33731,7 @@ msgid "Pin memory"
 msgstr "置顶记忆"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Pin message"
 msgstr "置顶消息"
 
@@ -35562,7 +35589,7 @@ msgstr "阅读"
 msgid "Read & Write"
 msgstr "读写"
 
-#: src/features/chat/thread/read-aloud-controls.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Read aloud"
 msgstr "朗读"
 
@@ -37225,7 +37252,7 @@ msgid "Restore files"
 msgstr "恢复文件"
 
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
-#: src/features/chat/checkpoints/restore-files-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Restore files to before this turn"
 msgstr "将文件恢复到此回合之前的状态"
 
@@ -37233,7 +37260,7 @@ msgstr "将文件恢复到此回合之前的状态"
 msgid "Restore this version"
 msgstr "恢复此版本"
 
-#: src/features/chat/thread/restore-to-input-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Restore to input"
 msgstr "恢复到输入框"
 
@@ -38257,7 +38284,7 @@ msgstr "保存并继续"
 msgid "Save anyway"
 msgstr "仍然保存"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save as eval case"
 msgstr "保存为评测用例"
@@ -39250,7 +39277,7 @@ msgstr "选择语言"
 msgid "Select matching"
 msgstr "选择匹配项"
 
-#: src/features/chat/forward/select-messages-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Select messages to forward"
 msgstr "选择要转发的消息"
 
@@ -49709,7 +49736,7 @@ msgstr "转换提示词"
 msgid "Transformed Image"
 msgstr "转换后的图像"
 
-#: src/features/chat/translation/translate-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Translate"
 msgstr "翻译"
 

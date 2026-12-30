@@ -7,28 +7,21 @@
  * The menu owns the dialog (`restore-files-dialog.tsx`), which outlives the offer: a restore that succeeds ends it.
  */
 
-import { useLingui } from "@lingui/react/macro";
-import { DropdownMenuItem } from "@neore/ui/components/dropdown-menu";
-import { ClockCounterClockwiseIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
+
+import { MessageEntry } from "@/features/chat/thread/message-entry";
 
 import { offersRestore } from "./restore-plan";
 import useThreadCheckpoint from "./use-thread-checkpoint";
 
 const RestoreFilesItem: FC<{ messageId: string; onOpen: () => void }> = ({ messageId, onOpen }) => {
-    const { t } = useLingui();
     const { checkpoint, fileRollbackAvailable, threadId } = useThreadCheckpoint(messageId);
 
     if (threadId === undefined || !offersRestore(fileRollbackAvailable, checkpoint)) {
         return null;
     }
 
-    return (
-        <DropdownMenuItem onClick={onOpen}>
-            <ClockCounterClockwiseIcon aria-hidden="true" className="size-4" />
-            {t`Restore files to before this turn`}
-        </DropdownMenuItem>
-    );
+    return <MessageEntry id="restoreFiles" onClick={onOpen} />;
 };
 
 export default RestoreFilesItem;

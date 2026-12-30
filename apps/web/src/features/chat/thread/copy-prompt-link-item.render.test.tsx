@@ -1,5 +1,4 @@
 import { MODEL_REGISTRY } from "@neore/ai/models";
-import { DropdownMenu, DropdownMenuContent } from "@neore/ui/components/dropdown-menu";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -9,6 +8,7 @@ import type { UIMessage } from "@/lib/agent";
 import { showError, showSuccess } from "@/lib/toast";
 
 import CopyPromptLinkItem from "./copy-prompt-link-item";
+import InMenu from "./in-menu-test-kit";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray) => strings.join("");
@@ -67,13 +67,6 @@ afterEach(() => {
     vi.mocked(showSuccess).mockClear();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
 });
-
-/** The entry as the message's menu shows it. */
-const InMenu = ({ children }: { children: React.ReactNode }) => (
-    <DropdownMenu open>
-        <DropdownMenuContent>{children}</DropdownMenuContent>
-    </DropdownMenu>
-);
 
 describe(CopyPromptLinkItem, () => {
     it.each([

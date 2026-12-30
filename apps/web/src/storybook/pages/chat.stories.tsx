@@ -148,6 +148,37 @@ export const ReplyMenu: Story = {
     },
 };
 
+/** The person chose what stands under a reply beside the two that always do; what they chose is no longer in the menu. */
+export const ReplyQuickButtons: Story = {
+    beforeEach: () => {
+        useUIStateStore.getState().setUserPreferences({ quickEntries: { reply: ["pin", "fork", "readAloud", "translate"] } });
+
+        return () => {
+            useUIStateStore.getState().setUserPreferences({ quickEntries: undefined });
+        };
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const text = await canvas.findByText("Want me to turn this into tasks?", undefined, STATE_WAIT);
+        const reply = text.closest<HTMLElement>("[data-message-id]");
+
+        if (reply === null) {
+            throw new Error("the reply is not in a message row");
+        }
+
+        await openMessageMenu(reply);
+        await expect(within(document.body).queryByRole("menuitem", { name: "Translate" })).not.toBeInTheDocument();
+        await userEvent.click(within(document.body).getByRole("menuitem", { name: "Choose quick buttons…" }));
+
+        const dialog = await within(document.body).findByRole("dialog", { name: "Buttons under a reply" });
+
+        await animationsEnded(dialog);
+        await expect(within(dialog).getByRole("checkbox", { name: "Translate" })).toBeChecked();
+        await expect(within(dialog).getByText("4 of 4 picked")).toBeVisible();
+    },
+};
+
 /** The composer's + menu with its voice note entry, in a chat that takes an upload and a send. */
 export const RecordVoiceNote: Story = {
     parameters: {

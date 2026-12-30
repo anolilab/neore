@@ -8,8 +8,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";
 import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
-import { DropdownMenuItem } from "@neore/ui/components/dropdown-menu";
-import { LinkIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";
@@ -19,6 +17,8 @@ import { buildPromptLink, isPromptLinkTooLong, promptFromLink } from "@/features
 import { useGroupChat } from "@/features/chat/group/use-group-chat";
 import type { UIMessage } from "@/lib/agent";
 import { showError, showSuccess, showWarning } from "@/lib/toast";
+
+import { MessageEntry } from "./message-entry";
 
 /**
  * The one text model the composer sends to now, read at the click. A comparison, a media mode, Auto, a bot (whose model the
@@ -75,10 +75,12 @@ const CopyPromptLinkItem: FC<{ message: UIMessage }> = ({ message }) => {
     };
 
     return (
-        <DropdownMenuItem onClick={copy}>
-            <LinkIcon aria-hidden="true" className="size-4" />
-            {t`Copy prompt link`}
-        </DropdownMenuItem>
+        <MessageEntry
+            id="promptLink"
+            onClick={() => {
+                void copy();
+            }}
+        />
     );
 };
 

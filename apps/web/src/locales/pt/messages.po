@@ -911,6 +911,11 @@ msgstr "{0} de {1} tarefas concluídas"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "{0} de {MAX_PARALLEL} selecionados"
 
+#. placeholder {0}: picked.length
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "{0} of {MAX_QUICK_ENTRIES} picked"
+msgstr "{0} de {MAX_QUICK_ENTRIES} escolhidos"
+
 #. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
@@ -8239,6 +8244,14 @@ msgstr "Negócios"
 msgid "Business Card"
 msgstr "Cartão de visita"
 
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Buttons under a reply"
+msgstr "Botões abaixo de uma resposta"
+
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Buttons under your messages"
+msgstr "Botões abaixo das suas mensagens"
+
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "By {actor}"
 msgstr "Por {actor}"
@@ -9676,6 +9689,10 @@ msgstr "Escolha um à esquerda para começar."
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Choose prompt improvement style"
 msgstr "Escolha o estilo de melhoria do prompt"
+
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Choose quick buttons…"
+msgstr "Escolher botões rápidos…"
 
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Choose Search Mode"
@@ -12024,13 +12041,21 @@ msgstr "Copiar {0} para a área de transferência"
 msgid "Copy {label}"
 msgstr "Copiar {label}"
 
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Copy and Edit are always there. Pick up to {MAX_QUICK_ENTRIES} more."
+msgstr "“Copiar” e “Editar” estão sempre lá. Escolha até mais {MAX_QUICK_ENTRIES}."
+
+#: src/features/chat/thread/quick-entries-dialog.tsx
+msgid "Copy and Regenerate are always there. Pick up to {MAX_QUICK_ENTRIES} more."
+msgstr "“Copiar” e “Gerar novamente” estão sempre lá. Escolha até mais {MAX_QUICK_ENTRIES}."
+
 #: src/components/command-palette.tsx
 #: src/features/chat/header/thread-download-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
 msgstr "Copiar como Markdown"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Copy as plain text"
 msgstr "Copiar como texto simples"
 
@@ -12122,7 +12147,7 @@ msgstr "Copiar prompt"
 msgid "Copy Prompt"
 msgstr "Copiar prompt"
 
-#: src/features/chat/thread/copy-prompt-link-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Copy prompt link"
 msgstr "Copiar link do prompt"
 
@@ -15546,6 +15571,7 @@ msgstr "Não usar suas instruções padrão neste projeto"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/quick-entries-dialog.tsx
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -15652,7 +15678,7 @@ msgstr "Baixar um modelo"
 msgid "Download as CSV"
 msgstr "Baixar como CSV"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Download as Markdown"
 msgstr "Baixar como Markdown"
 
@@ -16123,8 +16149,8 @@ msgstr "Detecção de bordas"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/chat/thread/message-entry.tsx
 #: src/features/chat/thread/message-item.tsx
-#: src/features/chat/thread/message-more-menu.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
@@ -20150,7 +20176,7 @@ msgstr "Criar cópia"
 msgid "Fork {0} to edit a copy"
 msgstr "Criar uma cópia de {0} para editar"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Fork conversation"
 msgstr "Ramificar conversa"
 
@@ -20627,7 +20653,7 @@ msgstr "Gerar a partir de uma descrição"
 msgid "Generate ideas for a creative writing story"
 msgstr "Gere ideias para uma história criativa"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate image"
 msgstr "Gerar imagem"
 
@@ -20651,7 +20677,7 @@ msgstr "Gerar seed aleatória"
 msgid "Generate unique business ideas for 2025"
 msgstr "Gere ideias de negócio originais para 2025"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate video"
 msgstr "Gerar vídeo"
 
@@ -20663,7 +20689,7 @@ msgstr "Gerar vídeo"
 msgid "Generate videos from text or images"
 msgstr "Gere vídeos a partir de texto ou imagens"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Generate voice"
 msgstr "Gerar voz"
 
@@ -27100,6 +27126,7 @@ msgid "Memories to forget"
 msgstr "Memórias a esquecer"
 
 #: src/features/chat/thread/memory-usage-popover.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Memories used"
 msgstr "Memórias usadas"
 
@@ -33704,7 +33731,7 @@ msgid "Pin memory"
 msgstr "Fixar memória"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Pin message"
 msgstr "Fixar mensagem"
 
@@ -35562,7 +35589,7 @@ msgstr "Leia"
 msgid "Read & Write"
 msgstr "Leitura e escrita"
 
-#: src/features/chat/thread/read-aloud-controls.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Read aloud"
 msgstr "Ler em voz alta"
 
@@ -37225,7 +37252,7 @@ msgid "Restore files"
 msgstr "Restaurar arquivos"
 
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
-#: src/features/chat/checkpoints/restore-files-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Restore files to before this turn"
 msgstr "Restaurar os arquivos ao estado anterior a este turno"
 
@@ -37233,7 +37260,7 @@ msgstr "Restaurar os arquivos ao estado anterior a este turno"
 msgid "Restore this version"
 msgstr "Restaurar esta versão"
 
-#: src/features/chat/thread/restore-to-input-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Restore to input"
 msgstr "Restaurar na entrada"
 
@@ -38257,7 +38284,7 @@ msgstr "Salvar e continuar"
 msgid "Save anyway"
 msgstr "Salvar mesmo assim"
 
-#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/chat/thread/message-entry.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save as eval case"
 msgstr "Salvar como caso de avaliação"
@@ -39250,7 +39277,7 @@ msgstr "Selecione o idioma"
 msgid "Select matching"
 msgstr "Selecionar correspondentes"
 
-#: src/features/chat/forward/select-messages-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Select messages to forward"
 msgstr "Selecionar mensagens para encaminhar"
 
@@ -49709,7 +49736,7 @@ msgstr "Prompt de transformação"
 msgid "Transformed Image"
 msgstr "Imagem transformada"
 
-#: src/features/chat/translation/translate-item.tsx
+#: src/features/chat/thread/message-entry.tsx
 msgid "Translate"
 msgstr "Traduzir"
 

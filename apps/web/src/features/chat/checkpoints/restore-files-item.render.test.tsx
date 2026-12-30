@@ -5,11 +5,12 @@
  * Without the capability, on a thread that is not host-run, with no checkpoint, or with one that is expired, already restored
  * or not restorable here, nothing is rendered, and nothing is asked of the backend unless both the thread and the capability allow it.
  */
-import { DropdownMenu, DropdownMenuContent } from "@neore/ui/components/dropdown-menu";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import InMenu from "@/features/chat/thread/in-menu-test-kit";
 
 import type { ListedCheckpoint } from "./restore-plan";
 
@@ -110,13 +111,6 @@ const renderWith = (node: React.ReactNode) => {
 
     return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 };
-
-/** The entry as the message's menu shows it. */
-const InMenu = ({ children }: { children: React.ReactNode }) => (
-    <DropdownMenu open>
-        <DropdownMenuContent>{children}</DropdownMenuContent>
-    </DropdownMenu>
-);
 
 /** A query that was wrongly enabled has started with the render: this waits until it has answered. */
 const settled = async () => {

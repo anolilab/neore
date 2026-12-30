@@ -5,24 +5,14 @@ import { Link, useRouter } from "@tanstack/react-router";
 
 import type { FileRouteTypes } from "@/routeTree.gen";
 
-const colorModeClasses = {
-    dark: {
-        button: "text-white/80 hover:text-white hover:bg-white/10 data-[state=open]:bg-white/10",
-        buttonActive: "bg-white/20 text-white",
-        group: "group-data-[collapsible=icon]:hidden",
-        icon: "text-white/70",
-        iconActive: "text-white",
-        label: "text-white/90",
-    },
-    // On the app's canvas, in either theme: rows like the thread list's, the current page lifted as a raised row.
-    light: {
-        button: "h-9 rounded-[10px] text-muted-foreground hover:bg-surface-row-hover hover:text-foreground",
-        buttonActive: "bg-surface-row-active text-foreground surface-edge",
-        group: "group-data-[collapsible=icon]:hidden",
-        icon: "text-muted-foreground",
-        iconActive: "text-foreground",
-        label: "self-stretch font-mono text-xs text-muted-foreground",
-    },
+// On the app's canvas, in either theme: rows like the thread list's, the current page lifted as a raised row.
+const classes = {
+    button: "h-9 rounded-[10px] text-muted-foreground hover:bg-surface-row-hover hover:text-foreground",
+    buttonActive: "bg-surface-row-active text-foreground surface-edge",
+    group: "group-data-[collapsible=icon]:hidden",
+    icon: "text-muted-foreground",
+    iconActive: "text-foreground",
+    label: "self-stretch font-mono text-xs text-muted-foreground",
 };
 
 export interface NavItem {
@@ -31,20 +21,15 @@ export interface NavItem {
     url: string;
 }
 
-export type ColorMode = "light" | "dark";
-
 const NavItems = ({
     classes: classNames,
-    colorMode = "light",
     items,
     label,
 }: {
     classes?: { button?: string; buttonActive?: string; group?: string; icon?: string; iconActive?: string; label?: string };
-    colorMode?: ColorMode;
     items: NavItem[];
     label: string;
 }) => {
-    const classes = colorModeClasses[colorMode];
     const router = useRouter();
 
     /** The page's code, ahead of the click. */

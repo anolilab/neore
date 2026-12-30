@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 
 /**
- * The control and its dialog together, with the real dialog: a restore that succeeds moves the checkpoint to `restored`, which
- * ends the offer. The button goes, but the open dialog stays so the result it was waiting for is read, and it leaves with Close.
+ * The menu under a message with what its entries open: that is drawn beside the menu, so it is still there when the menu has gone. The restore
+ * runs with its real dialog: one that succeeds ends the offer, and the open dialog stays until its result was read.
  */
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import type { UIMessage } from "@/lib/agent";
 
 const TOKEN = "d".repeat(64);
 
@@ -45,7 +46,10 @@ vi.mock("@/features/auth/lib/utilities", () => {
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatThread: () => {
-            return { thread: { runner: "host" }, threadId: "th1" };
+            return { thread: { runner: "host" }, threadId: "0193c1b2-7d1e-7a3c-9f00-000000000001" };
+        },
+        useChatThreadIdentity: () => {
+            return { model: "text-model", threadId: "0193c1b2-7d1e-7a3c-9f00-000000000001" };
         },
     };
 });
@@ -56,6 +60,41 @@ vi.mock("@/features/chat/core/hooks/use-runner-capabilities", () => {
         },
     };
 });
+const createBranch = vi.hoisted(() => vi.fn(async () => {}));
+
+vi.mock("@/features/chat/core/hooks/use-thread-manager", () => {
+    return {
+        useThreadManager: () => {
+            return { createBranch };
+        },
+    };
+});
+vi.mock("@/hooks/use-feature-flagged-models", () => {
+    return { default: () => [{ enabled: true, id: "text-model", mode: "text" }] };
+});
+vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
+    return {
+        default: () => {
+            return { isAnonymous: false };
+        },
+    };
+});
+
+// Entries with tests of their own, or nothing to open.
+for (const path of [
+    "@/features/chat/forward/select-messages-item",
+    "@/features/chat/translation/translate-item",
+    "@/features/evals/components/save-eval-case-dialog",
+    "./copy-prompt-link-item",
+    "./generation-dialog",
+    "./memory-usage-popover",
+    "./restore-to-input-item",
+]) {
+    vi.doMock(path, () => {
+        return { default: () => null };
+    });
+}
+
 vi.mock("@/lib/lunora/crpc", async () => {
     const { skipToken } = await import("@tanstack/react-query");
     const mutation = (run: (args: Record<string, unknown>) => Promise<unknown>) => {
@@ -67,6 +106,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
     };
 
     const crpc = {
+        chat: { pins: { functions: { createPin: mutation(async () => null) } } },
         acp: {
             checkpoints: {
                 acknowledgeRestorePlan: mutation(async () => null),
@@ -126,27 +166,29 @@ vi.mock("@/lib/lunora/crpc", async () => {
     return { useCRPC: () => crpc };
 });
 
-const { default: RestoreFilesItem } = await import("./restore-files-item");
-const { default: RestoreFilesDialog } = await import("./restore-files-dialog");
+const { default: MessageMoreMenu } = await import("./message-more-menu");
 
-/** The entry in the message's menu, with the dialog beside it as the menu draws it (`message-more-menu.tsx`). */
-const Control = () => {
-    const [isOpen, setIsOpen] = useState(false);
+const message = (role: "assistant" | "user"): UIMessage =>
+    ({ id: "m1", key: "m1", order: 1, parts: [{ text: "Hello", type: "text" }], role, status: "success", text: "Hello" }) as unknown as UIMessage;
 
-    return (
-        <>
-            <DropdownMenu>
-                <DropdownMenuTrigger>More actions</DropdownMenuTrigger>
-                <DropdownMenuContent>
-                    <RestoreFilesItem messageId="m1" onOpen={() => setIsOpen(true)} />
-                </DropdownMenuContent>
-            </DropdownMenu>
-            <RestoreFilesDialog messageId="m1" onOpenChange={setIsOpen} open={isOpen} threadId="th1" />
-        </>
+const renderMenu = (role: "assistant" | "user") => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    harness.client = client;
+    render(
+        <QueryClientProvider client={client}>
+            <MessageMoreMenu message={message(role)} messageIndex={3} onCopyPlain={() => {}} />
+        </QueryClientProvider>,
     );
 };
 
+const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Message actions" }));
+    await screen.findByRole("menu");
+};
+
 beforeEach(() => {
+    useUIStateStore.getState().setUserPreferences({ quickEntries: undefined });
     harness.reads = {};
     harness.state = "ready";
     vi.stubGlobal("matchMedia", (query: string) => {
@@ -164,22 +206,15 @@ beforeEach(() => {
     );
 });
 
-describe("the restore control with its dialog", () => {
+describe("MessageMoreMenu", () => {
     it("keeps the open dialog, and reads the result, when the restore ends the offer", async () => {
         harness.reads["plan-1"] = { paths: [{ conflict: false, edited: false, op: "restore", path: "src/a.ts" }], state: "planned", token: TOKEN };
         harness.reads["apply-1"] = { counts: { restored: 1, skipped: 0 }, phrase: "restored", state: "done" };
 
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const user = userEvent.setup();
 
-        harness.client = client;
-        render(
-            <QueryClientProvider client={client}>
-                <Control />
-            </QueryClientProvider>,
-        );
-
-        await user.click(screen.getByRole("button", { name: "More actions" }));
+        renderMenu("user");
+        await openMenu(user);
         await user.click(await screen.findByRole("menuitem", { name: "Restore files to before this turn" }));
         await user.click(await screen.findByRole("button", { name: "Restore files" }));
 
@@ -192,8 +227,86 @@ describe("the restore control with its dialog", () => {
 
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         // Nothing is offered any more.
-        await user.click(screen.getByRole("button", { name: "More actions" }));
-        await screen.findByRole("menu");
-        await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());
+        await openMenu(user);
+        await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Restore files to before this turn" })).toBeNull());
+    });
+
+    it("opens what an entry asks for after the menu has gone, and closes it when that is done", async () => {
+        const user = userEvent.setup();
+
+        renderMenu("assistant");
+        await openMenu(user);
+        await user.click(screen.getByRole("menuitem", { name: "Fork conversation" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+        await user.type(within(dialog).getByRole("textbox"), "Another way{Enter}");
+
+        await waitFor(() => expect(createBranch).toHaveBeenCalledWith("0193c1b2-7d1e-7a3c-9f00-000000000001", 3, "Another way", "m1"));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("offers a prompt and a reply what fits each", async () => {
+        const user = userEvent.setup();
+
+        renderMenu("user");
+        await openMenu(user);
+
+        expect(screen.getByRole("menuitem", { name: "Copy as plain text" })).toBeTruthy();
+        expect(screen.queryByRole("menuitem", { name: "Fork conversation" })).toBeNull();
+        expect(screen.queryByRole("menuitem", { name: "Save as eval case" })).toBeNull();
+    });
+
+    it("moves what the person picks out of the menu and under the message, for that kind of message only", async () => {
+        const user = userEvent.setup();
+
+        renderMenu("assistant");
+        await openMenu(user);
+        await user.click(screen.getByRole("menuitem", { name: "Choose quick buttons…" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        await user.click(within(dialog).getByRole("checkbox", { name: "Pin message" }));
+
+        expect(useUIStateStore.getState().preferences.quickEntries).toStrictEqual({ reply: ["pin"] });
+
+        await user.click(within(dialog).getByRole("button", { name: "Done" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        expect(screen.getByRole("button", { name: "Pin message" })).toBeTruthy();
+
+        await openMenu(user);
+
+        expect(screen.queryByRole("menuitem", { name: "Pin message" })).toBeNull();
+        expect(screen.getByRole("menuitem", { name: "Fork conversation" })).toBeTruthy();
+    });
+
+    it("takes four at most, and leaves out what it does not know", async () => {
+        const user = userEvent.setup();
+
+        useUIStateStore.getState().setUserPreferences({ quickEntries: { reply: ["pin", "gone-since", "fork", "copyPlain", "download"] } });
+        renderMenu("assistant");
+
+        expect(screen.getAllByRole("button").map((button) => button.textContent || button.getAttribute("aria-label"))).toStrictEqual([
+            "Copy as plain text",
+            "Download as Markdown",
+            "Pin message",
+            "Fork conversation",
+            "Message actions",
+        ]);
+
+        await openMenu(user);
+        await user.click(screen.getByRole("menuitem", { name: "Choose quick buttons…" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(within(dialog).getByRole("checkbox", { name: "Translate" }).getAttribute("aria-disabled")).toBe("true");
+
+        // Taking one away makes room again.
+        await user.click(within(dialog).getByRole("checkbox", { name: "Fork conversation" }));
+
+        expect(within(dialog).getByRole("checkbox", { name: "Translate" }).getAttribute("aria-disabled")).not.toBe("true");
     });
 });

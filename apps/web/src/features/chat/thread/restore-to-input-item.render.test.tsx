@@ -4,12 +4,13 @@
  * "Restore to input" puts a message's text in the composer, from where it goes out as the owner's own words: a guest's note
  * the owner sent on must not offer it; text the owner did not type (a link's draft, an admin's message) keeps its mark.
  */
-import { DropdownMenu, DropdownMenuContent } from "@neore/ui/components/dropdown-menu";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { UIMessage } from "@/lib/agent";
+
+import InMenu from "./in-menu-test-kit";
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -54,13 +55,6 @@ const userMessage = (part: { providerMetadata?: { neore: Record<string, unknown>
         status: "success",
         text: "please call me back",
     }) as unknown as UIMessage;
-
-/** The entry as the message's menu shows it. */
-const InMenu = ({ children }: { children: React.ReactNode }) => (
-    <DropdownMenu open>
-        <DropdownMenuContent>{children}</DropdownMenuContent>
-    </DropdownMenu>
-);
 
 describe("RestoreToInputItem", () => {
     it("offers the owner's own message back to the composer", () => {

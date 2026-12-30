@@ -6,17 +6,16 @@
  * does not rewrite the thread.
  */
 
-import { useLingui } from "@lingui/react/macro";
 import { isGuestTextPart } from "@neore/backend/guest-text";
 import { draftFromOfMarks, mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
-import { DropdownMenuItem } from "@neore/ui/components/dropdown-menu";
-import { ArrowUUpLeftIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { extractComposerRestorePayload, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { isViewersOwnMessage } from "@/features/chat/core/utils/message-author";
 import type { UIMessage } from "@/lib/agent";
+
+import { MessageEntry } from "./message-entry";
 
 /** A guest's note the owner sent on: its mark rides on the text part, as the UI part's `providerMetadata`. */
 const carriesGuestText = (message: UIMessage): boolean =>
@@ -38,7 +37,6 @@ const restore = (message: UIMessage, viewerId: string | undefined): void => {
 };
 
 const RestoreToInputItem: FC<{ message: UIMessage }> = ({ message }) => {
-    const { t } = useLingui();
     const { data: sessionData } = useAuthSession();
 
     // In the composer a guest's words would go out again as the owner's own.
@@ -46,12 +44,7 @@ const RestoreToInputItem: FC<{ message: UIMessage }> = ({ message }) => {
         return null;
     }
 
-    return (
-        <DropdownMenuItem onClick={() => restore(message, sessionData?.user?.id)}>
-            <ArrowUUpLeftIcon aria-hidden="true" className="size-4" />
-            {t`Restore to input`}
-        </DropdownMenuItem>
-    );
+    return <MessageEntry id="restoreInput" onClick={() => restore(message, sessionData?.user?.id)} />;
 };
 
 export default RestoreToInputItem;

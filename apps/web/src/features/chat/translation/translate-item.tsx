@@ -1,12 +1,11 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { DropdownMenuItem } from "@neore/ui/components/dropdown-menu";
-import { TranslateIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
+import { MessageEntry } from "@/features/chat/thread/message-entry";
 
 import { defaultTranslationLanguage, useTranslationStore } from "./translation-store";
 
@@ -34,12 +33,7 @@ const TranslateItem: FC<{ messageId: string }> = ({ messageId }) => {
         return null;
     }
 
-    return (
-        <DropdownMenuItem onClick={handleClick}>
-            <TranslateIcon aria-hidden="true" className="size-4" />
-            {isOpen ? t`Hide translation` : t`Translate`}
-        </DropdownMenuItem>
-    );
+    return <MessageEntry id="translate" label={isOpen ? t`Hide translation` : undefined} onClick={handleClick} />;
 };
 
 export default TranslateItem;

@@ -42,6 +42,7 @@ import { MessageRunByLine, UserMessageLead } from "./message-author";
 import MessageBranchSwitcher from "./message-branch-switcher";
 import MessageContent from "./message-content";
 import MessageCostBadge from "./message-cost-badge";
+import { useQuickEntries } from "./message-entry";
 import MessageModelBadge from "./message-model-badge";
 import MessageMoreMenu from "./message-more-menu";
 import MessageTimestamp from "./message-timestamp";
@@ -239,6 +240,7 @@ const DefaultSystemMessage: FC<SystemMessageRendererProps> = ({ children }) => (
 const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStreaming, message, messageIndex, onCopy, onCopyPlain, onEdit, onReload }) => {
     const { threadId } = useChatThreadIdentity();
     const { t } = useLingui();
+    const quick = useQuickEntries("reply");
 
     // Hide action bar while streaming
     if (isStreaming) {
@@ -251,7 +253,8 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
     return (
         <MessageActions
             className={cn(
-                "transition-opacity",
+                // The buttons a person added can need a second row on a phone.
+                "flex-wrap transition-opacity",
                 isUser ? "col-start-2 row-start-3 -ml-1 justify-end" : "col-start-3 row-start-2 -ml-1",
                 // A message with alternatives keeps its bar visible so the
                 // version switcher is discoverable; focus reveals it for keyboards, and it stays while its menu is open.
@@ -276,7 +279,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                 </MessageAction>
             )}
 
-            {isAssistant && <StopReadingAction messageId={message.id} />}
+            {isAssistant && <StopReadingAction isShown={!quick.includes("readAloud")} messageId={message.id} />}
 
             {(isAssistant || isUser) && (
                 <MessageMoreMenu

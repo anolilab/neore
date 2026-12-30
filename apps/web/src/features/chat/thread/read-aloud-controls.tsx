@@ -2,11 +2,11 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { DropdownMenuItem } from "@neore/ui/components/dropdown-menu";
-import { SpeakerHighIcon, SquareIcon } from "@phosphor-icons/react";
+import { SquareIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { MessageEntry } from "./message-entry";
 import { isReadAloudSupported, isReadingHeldByChat, readAloud, readingMessageId, stopReadingAloud, subscribeToReadAloud } from "./read-aloud";
 
 const getServerSnapshot = () => null;
@@ -32,15 +32,20 @@ export const ReadAloudItem: FC<ReadAloudItemProps> = ({ lang, messageId, text })
     }
 
     return (
-        <DropdownMenuItem onClick={() => (isSpeaking ? stopReadingAloud() : readAloud(messageId, text, { lang }))}>
-            {isSpeaking ? <SquareIcon aria-hidden="true" className="size-4" /> : <SpeakerHighIcon aria-hidden="true" className="size-4" />}
-            {isSpeaking ? t`Stop reading` : t`Read aloud`}
-        </DropdownMenuItem>
+        <MessageEntry
+            icon={isSpeaking ? SquareIcon : undefined}
+            id="readAloud"
+            label={isSpeaking ? t`Stop reading` : undefined}
+            onClick={() => (isSpeaking ? stopReadingAloud() : readAloud(messageId, text, { lang }))}
+        />
     );
 };
 
-/** The way to stop a reading, in the reply's own bar while it is read. Mounted with the reply, so the reading ends with it. */
-export const StopReadingAction: FC<{ messageId: string }> = ({ messageId }) => {
+/**
+ * The way to stop a reading, in the reply's own bar while it is read. Mounted with the reply, so the reading ends with it. Not shown (`isShown`)
+ * where "Read aloud" itself stands in the bar, as that turns into the Stop.
+ */
+export const StopReadingAction: FC<{ isShown?: boolean; messageId: string }> = ({ isShown = true, messageId }) => {
     const { t } = useLingui();
     const isSpeaking = useIsSpeaking(messageId);
 
@@ -54,7 +59,7 @@ export const StopReadingAction: FC<{ messageId: string }> = ({ messageId }) => {
         [messageId],
     );
 
-    if (!isSpeaking) {
+    if (!isSpeaking || !isShown) {
         return null;
     }
 
