@@ -20,6 +20,8 @@ export interface GuardedSession {
     failTurn: (turn: Turn, reason: string) => void;
     /** Where the agent works. */
     folder: string;
+    /** Whether the prompt of this turn is the first thing the agent hears, in a session opened for it (`run-turn.ts`). */
+    isFirst: (turn: Turn) => boolean;
     /** Whether the running turn is being stopped already. */
     isStopping: () => boolean;
     /** The agent took none of the project's own settings (`without-project.ts`), so nothing the project says matters. */
@@ -155,7 +157,7 @@ export class OriginGuard {
             const isCommand = this.mode.namesCommand(turn.user, given);
             const found = isCommand ? "names_command" : project && "project_untrusted";
 
-            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), { ...this.place, agentName: this.session.agentName() });
+            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), { ...this.place, agentName: this.session.agentName(), isFirst: this.session.isFirst(turn) });
         } catch (error) {
             // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
             this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);

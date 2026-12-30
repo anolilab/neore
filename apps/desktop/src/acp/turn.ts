@@ -43,6 +43,9 @@ export class Turn implements TurnState {
     /** The agent works on what this sent, so it has to stay in a mode in which it asks: the turn of such a prompt, or one of the agent's own right after. */
     public heldTo: OriginKind | undefined;
 
+    /** The calls the agent began in it since its prompt went out: what came before belongs to something else. */
+    public readonly begun = new Set<string>();
+
     /** The prompt went to the agent ({@link leave}). */
     public hasLeft = false;
 

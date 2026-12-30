@@ -29,13 +29,21 @@ const MARKER: &str = "NEORE_LOGIN_PATH:";
 #[cfg(unix)]
 const SOCKET_MARKER: &str = "NEORE_LOGIN_SSH:";
 
+/// Around all its variables, which come last: they may be more than is read.
+#[cfg(unix)]
+const VARIABLES_MARKER: &str = "NEORE_LOGIN_ENV:";
+#[cfg(unix)]
+const END_MARKER: &str = "NEORE_LOGIN_END:";
+
 /// The most of its output that is read: a `PATH` is short.
 #[cfg(unix)]
 const MAX_OUTPUT_BYTES: u64 = 64 * 1024;
 
-/// What the login shell says: its `PATH`, and the ssh agent its rc files name.
+/// What the login shell says: its `PATH`, the ssh agent its rc files name, and what git is told there.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoginShell {
+    /// The variables git goes by ([`crate::request_rules::counts`]); `None` where not all could be read.
+    pub git: Option<BTreeMap<String, String>>,
     pub path: Option<String>,
     pub ssh_auth_sock: Option<String>,
 }
@@ -68,6 +76,35 @@ fn login_shell() -> LoginShell {
 /// The login shell's `PATH` for this account, or `None` where it cannot be read.
 pub fn login_path() -> Option<String> {
     login_shell().path
+}
+
+/// What the person's terminal tells git in its variables, or `None` where it could not be asked. The first answer of the run, as every other here: what they change in
+/// their rc files later counts once the app starts again.
+#[cfg(unix)]
+pub fn git_environment() -> Option<BTreeMap<String, String>> {
+    login_shell().git
+}
+
+/// Windows gives this process the variables a terminal has.
+#[cfg(all(not(unix), not(any(test, feature = "test-support"))))]
+pub fn git_environment() -> Option<BTreeMap<String, String>> {
+    Some(
+        std::env::vars_os()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().to_uppercase(),
+                    value.to_string_lossy().into_owned(),
+                )
+            })
+            .filter(|(name, _)| crate::request_rules::counts(name))
+            .collect(),
+    )
+}
+
+/// Not those of whoever runs the test.
+#[cfg(all(not(unix), any(test, feature = "test-support")))]
+pub fn git_environment() -> Option<BTreeMap<String, String>> {
+    Some(BTreeMap::new())
 }
 
 /// The socket of the person's ssh agent, for a coding agent they let use it: the one this process has, unless that is the empty default macOS
@@ -184,6 +221,39 @@ fn after_marker(stdout: &str, marker: &str) -> Option<String> {
     (!text.is_empty() && !text.contains('\0')).then(|| text.to_owned())
 }
 
+/// The variables git goes by, from what `env` printed between the last two markers. A value can go over several lines: what does not begin a variable goes on with the
+/// one before.
+#[cfg(unix)]
+fn git_variables(stdout: &str) -> Option<BTreeMap<String, String>> {
+    let (rest, _) = stdout.rsplit_once(&format!("\n{END_MARKER}"))?;
+    let (_, printed) = rest.rsplit_once(&format!("\n{VARIABLES_MARKER}\n"))?;
+    let mut found: Vec<(&str, String)> = Vec::new();
+
+    for line in printed.lines() {
+        let begun = line.split_once('=').filter(|(name, _)| {
+            name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        });
+
+        match (begun, found.last_mut()) {
+            (Some((name, value)), _) => found.push((name, value.to_owned())),
+            (None, Some((_, value))) => {
+                value.push('\n');
+                value.push_str(line);
+            }
+            (None, None) => {}
+        }
+    }
+
+    Some(
+        found
+            .into_iter()
+            .filter(|(name, _)| crate::request_rules::counts(name))
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    )
+}
+
 /// Runs `shell` as a login, interactive shell in `home` and returns its `PATH` and its ssh agent's socket. The shell gets this process's own
 /// environment, which on a Dock start is bare: what it reads from its rc files is the point.
 ///
@@ -209,7 +279,8 @@ pub fn read_from(shell: &Path, home: &Path) -> Option<LoginShell> {
     // `printenv`, after the marker, on its own line: fish and others print `PATH` as one colon-separated line there.
     // An unset socket prints nothing, and its marker then stands alone on its line.
     let script = format!(
-        "printf '\\n{SOCKET_MARKER}'; printenv SSH_AUTH_SOCK; printf '\\n{MARKER}'; printenv PATH"
+        "printf '\\n{SOCKET_MARKER}'; printenv SSH_AUTH_SOCK; printf '\\n{MARKER}'; printenv PATH; \
+         printf '\\n{VARIABLES_MARKER}\\n'; env; printf '\\n{END_MARKER}\\n'"
     );
     let mut command = Command::new(shell);
 
@@ -291,6 +362,7 @@ pub fn read_from(shell: &Path, home: &Path) -> Option<LoginShell> {
     let path = after_marker(&output, MARKER)?;
 
     Some(LoginShell {
+        git: git_variables(&output),
         path: Some(path),
         ssh_auth_sock: after_marker(&output, SOCKET_MARKER),
     })
@@ -362,7 +434,11 @@ pub mod test_shell {
             let dir = crate::test_dir::TestDir::new("fake-login-shell");
             let shell = fake_shell(
                 &dir,
-                &format!("echo 'last login: today'\nPATH=\"$PATH:{TOOLS_DIR}\"\nexport PATH"),
+                // Without what whoever runs the test tells their git.
+                &format!(
+                    "echo 'last login: today'\nPATH=\"$PATH:{TOOLS_DIR}\"\nexport PATH\n\
+                     unset EDITOR PAGER SSH_ASKPASS VISUAL $(env | sed -n 's/^\\(GIT_[A-Z0-9_]*\\)=.*/\\1/p')"
+                ),
             );
 
             (dir, shell)
@@ -392,6 +468,36 @@ mod tests {
         );
         assert_eq!(path("just a banner\n"), None);
         assert_eq!(path("NEORE_LOGIN_PATH:\n"), None);
+    }
+
+    #[test]
+    fn what_git_is_told_is_every_variable_it_goes_by_with_all_its_lines() {
+        let of = |printed: &str| git_variables(&format!("banner\n{printed}"));
+        let whole = "\nNEORE_LOGIN_ENV:\nSECRET=x\nGIT_EDITOR=a\nb=c d\n}\nBASH_FUNC_f%%=() {\nPAGER=less\n\nNEORE_LOGIN_END:\n";
+        let found = of(whole).unwrap();
+
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["GIT_EDITOR", "PAGER"]);
+        assert_eq!(found["GIT_EDITOR"], "a");
+        assert_eq!(
+            of("\nNEORE_LOGIN_ENV:\nGIT_PAGER=a\n  b\n\nNEORE_LOGIN_END:\n").unwrap()["GIT_PAGER"],
+            "a\n  b"
+        );
+        // Cut off, or never printed.
+        assert_eq!(of("\nNEORE_LOGIN_ENV:\nGIT_EDITOR=a\n"), None);
+        assert_eq!(of(""), None);
+    }
+
+    #[test]
+    fn a_shell_that_sets_what_git_goes_by_is_heard() {
+        let dir = TestDir::new("login-git");
+        let shell = fake_shell(
+            &dir,
+            "GIT_CONFIG_GLOBAL=/elsewhere; export GIT_CONFIG_GLOBAL",
+        );
+        let answer = read_from(&shell, &dir).unwrap();
+
+        assert_eq!(answer.git.unwrap()["GIT_CONFIG_GLOBAL"], "/elsewhere");
+        assert!(answer.path.is_some());
     }
 
     /// The person's own agent, named in their rc files, wins over the empty one macOS gives every app; one this process was started with on

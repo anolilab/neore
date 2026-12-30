@@ -3,12 +3,17 @@
 //!
 //! The answer is `None` where a line cannot be read for certain, and a caller without settings makes no [`super::Place`]. Two kinds of setting are read apart. The
 //! repository's own are held to a list of what is known to start nothing, since anybody who can write there chose them. The person's own are held to a list of what
-//! starts a program, and then to where that program is.
+//! starts a program (`git/keys.rs`), and then to whether a file of the worktree could decide what that program does (`git/command.rs`).
 
-use std::path::{Component, Path, PathBuf};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
+pub(super) use self::command::is_below;
+use self::keys::{is_plain, matches, runs, Runs};
 use super::GitSettings;
-use crate::protect;
+
+mod command;
+mod keys;
 
 /// What git printed in the worktree, before the agent started or right before a prompt.
 #[derive(Clone, Copy, Debug)]
@@ -53,159 +58,6 @@ const LFS_FILTER: &[(&str, &str)] = &[
     ("filter.lfs.smudge", "git-lfs smudge -- %f"),
 ];
 
-/// Programs that run a file they are given by a bare name.
-const INTERPRETERS: &[&str] = &[
-    "bash",
-    "bun",
-    "cmd",
-    "cscript",
-    "dash",
-    "deno",
-    "env",
-    "fish",
-    "ksh",
-    "node",
-    "perl",
-    "php",
-    "powershell",
-    "pwsh",
-    "python",
-    "python3",
-    "ruby",
-    "sh",
-    "wscript",
-    "zsh",
-];
-
-/// Sections of which a repository may hold any setting: none of them starts a program or names a file that does.
-const PLAIN_SECTIONS: &[&str] = &[
-    "advice",
-    // Run only when somebody asks for it by its name.
-    "alias",
-    "branch",
-    "color",
-    "column",
-    "commit",
-    "extensions",
-    "feature",
-    "fetch",
-    "gc",
-    "gui",
-    "i18n",
-    "index",
-    "init",
-    "log",
-    "maintenance",
-    "pack",
-    "pull",
-    "push",
-    "rebase",
-    "rerere",
-    "status",
-    "tag",
-    "url",
-    "user",
-];
-
-/// The other settings a repository may hold, `*` for a name in the middle.
-const PLAIN_KEYS: &[&str] = &[
-    "core.abbrev",
-    "core.attributesfile",
-    "core.autocrlf",
-    "core.bare",
-    "core.checkstat",
-    "core.commentchar",
-    "core.compression",
-    "core.eol",
-    "core.excludesfile",
-    "core.filemode",
-    "core.fsmonitor",
-    "core.hookspath",
-    "core.ignorecase",
-    "core.logallrefupdates",
-    "core.longpaths",
-    "core.multipackindex",
-    "core.precomposeunicode",
-    "core.preloadindex",
-    "core.quotepath",
-    "core.repositoryformatversion",
-    "core.safecrlf",
-    "core.sharedrepository",
-    "core.sparsecheckout",
-    "core.sparsecheckoutcone",
-    "core.splitindex",
-    "core.symlinks",
-    "core.trustctime",
-    "core.untrackedcache",
-    "core.worktree",
-    "credential.*.username",
-    "credential.username",
-    "diff.algorithm",
-    "diff.colormoved",
-    "diff.mnemonicprefix",
-    "diff.renames",
-    "filter.lfs.required",
-    "include.path",
-    "includeif.*.path",
-    "lfs.*.access",
-    "lfs.*.locksverify",
-    "lfs.repositoryformatversion",
-    "merge.conflictstyle",
-    "merge.ff",
-    "merge.renamelimit",
-    "remote.*.fetch",
-    "remote.*.gh-resolved",
-    "remote.*.mirror",
-    "remote.*.partialclonefilter",
-    "remote.*.promisor",
-    "remote.*.prune",
-    "remote.*.push",
-    "remote.*.pushurl",
-    "remote.*.skipdefaultupdate",
-    "remote.*.tagopt",
-    "remote.*.url",
-    "submodule.*.active",
-    "submodule.*.branch",
-    "submodule.*.ignore",
-    "submodule.*.url",
-    "submodule.active",
-    "submodule.recurse",
-];
-
-/// The settings that name a program git starts by itself, in the course of an ordinary command.
-const PROGRAM_KEYS: &[&str] = &[
-    "core.alternaterefscommand",
-    "core.askpass",
-    "core.editor",
-    "core.gitproxy",
-    "core.pager",
-    "core.sshcommand",
-    "credential.*.helper",
-    "credential.helper",
-    "diff.*.command",
-    "diff.*.textconv",
-    "diff.external",
-    "filter.*.clean",
-    "filter.*.process",
-    "filter.*.smudge",
-    "gpg.*.program",
-    "gpg.program",
-    "gpg.ssh.defaultkeycommand",
-    "interactive.difffilter",
-    "lfs.customtransfer.*.path",
-    "merge.*.driver",
-    "pager.*",
-    "remote.*.receivepack",
-    "remote.*.uploadpack",
-    "remote.*.vcs",
-    "sequence.editor",
-    "submodule.*.update",
-    "tar.*.command",
-    "trailer.*.cmd",
-    "trailer.*.command",
-    "uploadpack.packobjectshook",
-];
-
 impl GitSettings {
     /// The settings of the worktree at `root` (canonical). `None` where git did not say what is asked, of another folder than this one, or in words nobody
     /// here knows.
@@ -221,22 +73,36 @@ impl GitSettings {
             return None;
         }
 
+        let index = index(git.index)?;
         let mut found = GitSettings {
+            attribute_files: vec![
+                common.join("info/attributes"),
+                home.home.join(".config/git/attributes"),
+            ],
             hook_folders: vec![common.join("hooks")],
             ignore_files: vec![
                 common.join("info/exclude"),
                 home.home.join(".config/git/ignore"),
             ],
+            only_shown: None,
             runs_programs: false,
-            unshown: unshown(git.index)?,
+            unshown: index.unshown,
         };
 
         if let Some(xdg) = &home.xdg_config {
+            found.attribute_files.push(xdg.join("git/attributes"));
             found.ignore_files.push(xdg.join("git/ignore"));
         }
 
-        for setting in settings(git.config, root, &common)? {
-            found.take(&setting, root, &home.home)?;
+        let settings = settings(git.config, root, &common)?;
+
+        for setting in &settings {
+            found.take(setting, root, &home.home)?;
+        }
+
+        // Whichever of them git goes by.
+        if settings.iter().any(hides_new_files) {
+            found.only_shown = Some(index.paths);
         }
 
         Some(found)
@@ -245,12 +111,21 @@ impl GitSettings {
     /// What either reading found: git may have been told something new since the first, and what it was told then may only have been put away.
     #[must_use]
     pub fn join(mut self, later: GitSettings) -> GitSettings {
+        self.attribute_files.extend(later.attribute_files);
         self.hook_folders.extend(later.hook_folders);
         self.ignore_files.extend(later.ignore_files);
         self.runs_programs |= later.runs_programs;
         self.unshown.extend(later.unshown);
+        self.only_shown = match (self.only_shown, later.only_shown) {
+            (Some(before), Some(now)) => Some(before.intersection(&now).cloned().collect()),
+            (before, now) => before.or(now),
+        };
 
-        for list in [&mut self.hook_folders, &mut self.ignore_files] {
+        for list in [
+            &mut self.attribute_files,
+            &mut self.hook_folders,
+            &mut self.ignore_files,
+        ] {
             list.sort();
             list.dedup();
         }
@@ -277,13 +152,8 @@ impl GitSettings {
                     self.hook_folders.push(path_of(value, root, home)?);
                 }
             }
-            "core.excludesfile" => {
-                if let Some(value) = value.filter(|value| !value.is_empty()) {
-                    // From where git happens to run: nobody can say which file.
-                    self.ignore_files
-                        .push(path_of(value, Path::new(""), home).filter(|p| p.is_absolute())?);
-                }
-            }
+            "core.attributesfile" => self.attribute_files.extend(file_of(*value, home)?),
+            "core.excludesfile" => self.ignore_files.extend(file_of(*value, home)?),
             "core.fsmonitor" => self.runs_programs |= !is_switch(*value),
             _ if matches(key, "include.path") || matches(key, "includeif.*.path") => {
                 self.runs_programs |=
@@ -293,20 +163,55 @@ impl GitSettings {
                 self.runs_programs |= key.ends_with(".command");
             }
             _ => {
-                self.runs_programs |= match owner {
-                    Owner::Repository => !is_plain(key, *value),
-                    Owner::Person => {
-                        PROGRAM_KEYS.iter().any(|known| matches(key, known))
-                            && !stays_away(value.unwrap_or_default(), root)
-                            && !is_lfs_filter(key, *value)
-                            && !(key.starts_with("pager.") && is_switch(*value))
-                    }
-                };
+                let value = value.unwrap_or_default();
+
+                self.runs_programs |= !is_lfs_filter(key, value)
+                    && match owner {
+                        Owner::Repository => !is_plain(key) && !is_own_reading(key),
+                        Owner::Person => starts_what_it_should_not(key, value, root, home),
+                    };
             }
         }
 
         Some(())
     }
+}
+
+/// Whether a command that git would run for the person does what no file of the worktree decides.
+pub(super) fn is_command_away(command: &str, root: &Path, home: &Path) -> bool {
+    command::stays_away(command, Runs::Command, root, home)
+}
+
+/// Of the person's own settings.
+fn starts_what_it_should_not(key: &str, value: &str, root: &Path, home: &Path) -> bool {
+    // An address can name a program (`ext::`), which git refuses unless it is told otherwise.
+    if matches!(key, "protocol.allow" | "protocol.ext.allow") {
+        return value != "never";
+    }
+
+    // `pager.log = false` is no program.
+    if key.starts_with("pager.") && is_switch(Some(value)) {
+        return false;
+    }
+
+    runs(key).is_some_and(|runs| !command::stays_away(value, runs, root, home))
+}
+
+/// Settings that are judged apart, wherever they are set.
+fn is_own_reading(key: &str) -> bool {
+    key == SHOWS_NEW_FILES
+}
+
+const SHOWS_NEW_FILES: &str = "status.showuntrackedfiles";
+
+/// Whether `git status` leaves files out that are not in the index yet. A value nobody here knows counts as that.
+fn hides_new_files(setting: &Setting<'_>) -> bool {
+    setting.key == SHOWS_NEW_FILES
+        && setting.value.is_some_and(|value| {
+            !["1", "all", "normal", "on", "true", "yes"]
+                .iter()
+                .any(|shown| value.eq_ignore_ascii_case(shown))
+        })
 }
 
 /// Every setting git listed, each with who chose it: three parts, of which the last is the key, a line end and the value.
@@ -316,12 +221,12 @@ fn settings<'a>(config: &'a str, root: &Path, common: &Path) -> Option<Vec<Setti
     };
     let parts: Vec<&str> = config.split('\0').collect();
 
-    if parts.len() % 3 != 0 {
+    let (parts, []) = parts.as_chunks::<3>() else {
         return None;
-    }
+    };
 
     parts
-        .chunks_exact(3)
+        .iter()
         .map(|part| {
             let file = root.join(part[1].strip_prefix("file:")?);
             let owner = match part[0] {
@@ -346,12 +251,21 @@ fn settings<'a>(config: &'a str, root: &Path, common: &Path) -> Option<Vec<Setti
         .collect()
 }
 
-/// The entries git shows no change of. Each is a tag, the mode, the object, the stage, a tab and the path.
-fn unshown(index: &str) -> Option<Vec<String>> {
-    let Some(index) = index.strip_suffix('\0') else {
-        return index.is_empty().then(Vec::new);
+struct Index {
+    paths: HashSet<String>,
+    /// The entries git shows no change of.
+    unshown: Vec<String>,
+}
+
+/// Each entry is a tag, the mode, the object, the stage, a tab and the path.
+fn index(index: &str) -> Option<Index> {
+    let mut found = Index {
+        paths: HashSet::new(),
+        unshown: Vec::new(),
     };
-    let mut found = Vec::new();
+    let Some(index) = index.strip_suffix('\0') else {
+        return index.is_empty().then_some(found);
+    };
 
     for entry in index.split('\0') {
         let (about, path) = entry.split_once('\t')?;
@@ -372,37 +286,17 @@ fn unshown(index: &str) -> Option<Vec<String>> {
         }
 
         if mode == "160000" || tag == "S" || tag.starts_with(|tag: char| tag.is_ascii_lowercase()) {
-            found.push(path.to_owned());
+            found.unshown.push(path.to_owned());
         }
+
+        found.paths.insert(path.to_owned());
     }
 
     Some(found)
 }
 
-/// Whether `key` is `known`, where a `*` stands for one name with whatever dots it has.
-fn matches(key: &str, known: &str) -> bool {
-    match known.split_once('*') {
-        None => key == known,
-        Some((before, after)) => {
-            key.len() > before.len() + after.len()
-                && key.starts_with(before)
-                && key.ends_with(after)
-        }
-    }
-}
-
-fn is_plain(key: &str, value: Option<&str>) -> bool {
-    let section = key.split('.').next().unwrap_or_default();
-
-    is_lfs_filter(key, value)
-        || PLAIN_SECTIONS.contains(&section)
-        || PLAIN_KEYS.iter().any(|known| matches(key, known))
-}
-
-fn is_lfs_filter(key: &str, value: Option<&str>) -> bool {
-    LFS_FILTER
-        .iter()
-        .any(|(known, own)| key == *known && value == Some(*own))
+fn is_lfs_filter(key: &str, value: &str) -> bool {
+    LFS_FILTER.contains(&(key, value))
 }
 
 /// Whether git reads the value as on or off.
@@ -425,66 +319,14 @@ fn path_of(value: &str, beside: &Path, home: &Path) -> Option<PathBuf> {
     is_known.then(|| beside.join(value))
 }
 
-fn is_below(path: &Path, folder: &Path) -> bool {
-    // A step up is not followed: it may lead anywhere.
-    path.components().any(|part| part == Component::ParentDir)
-        || protect::is_below_in_any_case(path, folder)
-        || std::fs::canonicalize(path)
-            .is_ok_and(|real| protect::is_below_in_any_case(&real, folder))
-}
-
-/// Whether a command of the person's names nothing the worktree could hold: each word is a program's bare name, an option, or a full path to somewhere else.
-fn stays_away(command: &str, root: &Path) -> bool {
-    let Some(words) = words(command.strip_prefix('!').unwrap_or(command)) else {
-        return false;
-    };
-    let is_away = |word: &String| {
-        let is_bare = word
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_=+%|:,@".contains(c));
-        let path = Path::new(word);
-
-        is_bare || word.starts_with("~/") || (path.is_absolute() && !is_below(path, root))
-    };
-    let program = words.first().map(|word| {
-        let name = word.rsplit(['/', '\\']).next().unwrap_or_default();
-
-        name.strip_suffix(".exe")
-            .unwrap_or(name)
-            .to_ascii_lowercase()
-    });
-    let is_run_by_name = program.is_some_and(|name| INTERPRETERS.contains(&name.as_str()))
-        && words.iter().skip(1).any(|word| !word.starts_with('/'));
-
-    words.iter().all(is_away) && !is_run_by_name
-}
-
-/// The words of a command as a shell splits them, or `None` where it would do more than that.
-fn words(command: &str) -> Option<Vec<String>> {
-    let mut words = Vec::new();
-    let mut word: Option<String> = None;
-    let mut quote = None;
-
-    for c in command.chars() {
-        match (quote, c) {
-            (Some(open), _) if c == open => quote = None,
-            (Some('"'), '$' | '`')
-            | (None, '$' | '`' | ';' | '&' | '<' | '>' | '(' | '*' | '?') => {
-                return None;
-            }
-            (Some(_), _) => word.get_or_insert_default().push(c),
-            (None, '"' | '\'') => {
-                quote = Some(c);
-                word.get_or_insert_default();
-            }
-            (None, _) if c.is_whitespace() => words.extend(word.take()),
-            (None, _) => word.get_or_insert_default().push(c),
-        }
+/// The one file a setting names, none where it is empty. `None`: from where git happens to run, or in a way that is not read here, so nobody can say which.
+fn file_of(value: Option<&str>, home: &Path) -> Option<Option<PathBuf>> {
+    match value.filter(|value| !value.is_empty()) {
+        None => Some(None),
+        Some(value) => path_of(value, Path::new(""), home)
+            .filter(|path| path.is_absolute())
+            .map(Some),
     }
-
-    words.extend(word);
-
-    quote.is_none().then_some(words)
 }
 
 #[cfg(test)]

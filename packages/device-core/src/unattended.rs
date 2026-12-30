@@ -10,11 +10,11 @@ use std::sync::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::acp::AcpConsent;
+use crate::acp::{first_party, AcpConsent};
 use crate::acp_worktree::{consent_for, consent_for_id};
 use crate::engine::{validate_roots, DeviceState};
 use crate::envelope::{CallOrigin, OriginKind};
-use crate::request_rules::Rules;
+use crate::request_rules::{Agent, Rules, Unavailable};
 use crate::store::Settings;
 
 use clock::Clock;
@@ -70,6 +70,8 @@ pub struct UnattendedUpdate {
     pub agent_key: String,
     pub folder_id: String,
     pub allowed: bool,
+    /// What the agent called itself when it was last started, as the app's main process knows it: which rules an agent can have goes by that.
+    pub agent_name: Option<String>,
     /// All three as they are to be, for a switch that is on already; left out, they stay as they are.
     pub rules: Option<Rules>,
 }
@@ -77,6 +79,7 @@ pub struct UnattendedUpdate {
 impl UnattendedUpdate {
     /// `names_pairing`: the update says which pairing the person said yes under.
     pub(crate) fn apply(&self, settings: &mut Settings, names_pairing: bool) -> Result<(), String> {
+        let agent = agent_known(settings, &self.agent_key, self.agent_name.as_deref());
         let consent = settings.acp_consents.iter_mut().find(|consent| {
             consent.agent_key == self.agent_key && consent.folder_id == self.folder_id
         });
@@ -102,9 +105,11 @@ impl UnattendedUpdate {
                 return Err("let the agent be started without you first".into());
             }
 
-            // Of no agent today (`request_rules::Unavailable`), so a yes to them would promise what does not happen.
-            if rules.run_commands || rules.read_pull_request {
-                return Err("no agent can have that rule yet".into());
+            // A yes to it would promise what does not happen. One that is on already stays: it answers nothing.
+            if let Some(reason) =
+                Unavailable::of(agent).refusal(rules.without(consent.unattended_rules))
+            {
+                return Err(reason.into());
             }
 
             consent.unattended_rules = rules;
@@ -114,6 +119,24 @@ impl UnattendedUpdate {
 
         Ok(())
     }
+}
+
+/// Whose requests an agent's are, by its program and the name it gives.
+fn agent_named(settings: &Settings, agent_key: &str, name: &str) -> Agent {
+    let is_first_party = settings
+        .acp_agents
+        .iter()
+        .find(|agent| agent.key == agent_key)
+        .is_some_and(|agent| first_party(&agent.command, &agent.args));
+
+    Agent::of(name, is_first_party)
+}
+
+/// The same of an agent that may not have started yet (`None`): only Neore's own is known before.
+fn agent_known(settings: &Settings, agent_key: &str, name: Option<&str>) -> Option<Agent> {
+    let agent = agent_named(settings, agent_key, name.unwrap_or_default());
+
+    (name.is_some() || agent == Agent::Neore).then_some(agent)
 }
 
 impl AcpConsent {

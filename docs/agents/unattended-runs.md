@@ -73,27 +73,41 @@ device window ticks one. Which requests a rule may answer is `request_rules.rs` 
 | Run commands | Nobody: Claude Code and Codex run theirs outside our sandbox, and no start of Neore's agent keeps a command in the worktree tightly enough |
 | Read the pull request | Nobody yet: the app's own server hears a call and not which turn it belongs to |
 
-The window greys out the last two for each agent with the reason (`Unavailable`), and the core refuses to store them.
+The window greys out what an agent cannot have, with the reason (`Unavailable`), and the core refuses to store it for the same reason. Which agent it is goes by the name it gave when
+it was last started, which the app's main process adds to the change: the window's word on that does not count.
 
 **The grant** (`unattended/grants.rs`) is the one place that says yes without a person.
 
-- **One turn.** It is opened in the step in which the prompt leaves, under the id of its call, and a call leaves once. The end of the turn, a Stop and the end of the session
-  all have the waiting requests cancelled in the core, and that ends it too. So does a word of the person's put into the running turn. A turn the person typed, a key's, and one
-  the agent goes on with by itself never have one.
-- **A request has to be tied to the turn.** The desktop knows a call by what the agent said of it before it asked, and in which turn that was (`session.ts#beganIn`). A sub-agent's request
-  names the call that started it: that one has to have begun in this turn. A call nobody was told of, one of an earlier turn, a sub-agent of a sub-agent, and a call to one of
-  the person's servers wait.
+- **Only the first message of a chat the run began.** What works in a session can outlive its turn: a sub-agent, a workflow, a command left running. An agent does not always say of a
+  request what it belongs to (Claude Code's adapter 0.120.1 leaves the parent of a call out where it does not find it, always for a workflow's), adds a new prompt to a turn that
+  still runs, and announces a call right before it asks. So no reading of a request can tell old work from new. In a process that has heard nothing before the run there is none.
+  **A run into a chat that is there already waits for the person with everything**, the pull request watch among them.
+- **Who knows that.** The core reads the signed calls: the start is a run's, under the same switch-on, makes the chat, and loads, resumes and forks nothing; and this message is the first
+  that came for the session. What the person typed in the app's own window it never sees, so the desktop adds whether the agent has worked on anything yet (`run-turn.ts`), and says no
+  for a chat that is handed over. Both have to agree.
+- **It ends** as the agent's answer to the prompt arrives (the turn is over later: its commands and its folder are looked after first), with a Stop, with the session, with words the
+  person puts into the turn, and with a form they answer. A change of the settings that takes the switch, the approval or a rule from it ends it too, and ticking the rule again does
+  not bring it back. It is not opened twice, since a call leaves once.
+- **The second net:** the request has to be about a call that the agent began in this turn after the prompt left (`session.ts#beganIn`). A sub-agent's names the call that started it, which has to
+  have begun there. A sub-agent of a sub-agent and a call to one of the person's servers wait.
 - **The worktree** is the one the core has for the session from its signed start, never a folder somebody names. A session without one gets no rule.
-- **At each request** the switch-on, the rule and the session are looked up again. A rule ticked during a run is for the next one; one that was cleared counts at once.
+- **After the change is judged and written down** the switch-on, the rule, the session and the grant are asked for again, last of all. What ended meanwhile keeps the yes back.
+- **A rule that is ticked while a run is starting or at work is for the next one:** what git says before the agent starts is read only where a rule is on by then.
 
 **What git says** is fetched by the desktop (`worktree-git.ts`) and judged by the core (`request_rules/git.rs`). The core runs no git, and the desktop's main process is trusted as the core is: it
 starts the agent and carries the answer to it. So it hands over what git printed, whole, and decides nothing. It is read twice: before the agent's process starts, which the core holds
 it to (a session that is open gets no first reading), and again before the prompt. Either finding counts. Where git fails, says less than was asked, or a word nobody here knows,
-there is no grant. A setting of the repository's own that is not known to be harmless makes every change wait, and so does a program of the person's that the worktree could hold. An
-environment with `GIT_CONFIG*` in it gets none: git would not say here what the person's own reads.
+there is no grant.
 
-**Who hears of it.** The decision log says "allowed by your rule" with the file, and so does the window under the turn. The backend gets the event that ends a request, with `byRule`
-and nothing of what it was about.
+- **The repository's own settings** are held to a list of single names (`git/keys.rs`). No section is taken whole: git puts a program (`gc.recentObjectsHook`) beside plain figures.
+- **A program of the person's** (a pager, an editor, a credential helper) may stay when no file of the worktree decides what it does (`git/command.rs`). Listing the bad ones does not work: `python3.12 -m x`,
+  `npx x` and `nice sh` all run a file of the folder. So one shape is taken: one command, its program by a bare name or a full path outside the worktree, and behind it only options and full
+  paths outside. A few common commands with a word in them are known by heart. Whatever else a person has set costs them the rule, not their safety, and the log says so.
+- **The person's terminal** can tell git more than the app hears (`XDG_CONFIG_HOME`, `GIT_CONFIG_GLOBAL`, `GIT_PAGER`, a folder in `PATH`). The login shell is asked once in a run of the app, as for
+  `PATH` (`login_path.rs`). Where it leads git to other files, or cannot be asked, there is no grant (`request_rules/environment.rs`). What a person changes in their shell's files counts once the app starts again.
+
+**Who hears of it.** The decision log says "allowed by your rule" with the file, and so does the window under the turn. Of a request no rule answered the log says why, without what it was
+about. The backend gets the event that ends a request, with `byRule` and nothing of what it was about.
 
 ### Between the yes and the write
 
@@ -107,7 +121,17 @@ The agent writes the file itself, a moment after the core judged it. What that l
 
 Measured with the published adapter (0.120.1) against a local stand-in for the model, with the core and the session code of the app: a file in the worktree, one that is run later and one of a
 sub-agent were written without a question. One outside, `.git`, a hook of the repository's, an ignored file, the agent's settings and a command waited, and so did the
-first kind again in the next turn, which was typed.
+first kind again in the next turn, which was typed, and in a second run in the same chat.
+
+### Why no agent may run commands
+
+Only Neore's own agent runs its commands in our sandbox. `Place::with_commands_of` names what its start would have to say; `isolate_ipc` is the one part no start says today.
+
+- **macOS** can hold a command to all of it. Measured with `isolate_ipc` on and off, home hidden, no network: `node --test`, Python's `unittest`, `cc`, `xcrun` and `git` work alike; `open` and `security`
+  do not work with it. What fails with it and without is a test that listens on this computer (`listen EPERM`), since no network means none at all.
+- **After the turn** is the larger part. A sandboxed command may write any file of the worktree but git's and the shell's: an agent's settings, CI files, an ignored file, `package.json`. None goes through a
+  rule, so none is in the record. The folder has to be compared with what it was before, and what is kept out, hidden or run later has to be told.
+- **Linux** cannot keep a command from `.git` in a folder it may write in; that takes a mount namespace. **Windows** has no `isolate_ipc` and does not protect those paths from a command.
 
 ## What a run may rely on
 

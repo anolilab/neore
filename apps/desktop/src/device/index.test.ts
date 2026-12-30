@@ -1997,6 +1997,13 @@ describe("coding agents on a server", () => {
                 await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(3));
             });
 
+            it("has a rule judged by the name the agent gave this process, whatever the window says of it", async () => {
+                const unattended = { agentKey: "claude", allowed: true, folderId: "f1", rules: { changeFiles: true } };
+
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { expectPairingEpoch: 1, unattended: { ...unattended, agentName: "said by the window" } });
+                expect(core.settingsUpdate).toHaveBeenLastCalledWith(JSON.stringify({ expectPairingEpoch: 1, unattended }));
+            });
+
             it("tells the device window alone why an agent cannot have a rule", async () => {
                 expect(() => invoke(LOCAL_CHANNEL.unattendedRules, siteEvent(), "claude")).toThrow();
                 await expect(invoke(LOCAL_CHANNEL.unattendedRules, localEvent(), "claude")).toMatchObject({ changeFiles: null });

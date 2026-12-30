@@ -490,7 +490,7 @@ export interface DeviceCore {
     /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
     mcpImportRun: (id: number) => Promise<string>;
     /** The last step before the agent gets a prompt nobody typed: notes it on disk and marks the session. Answers why it must stay, or null when it may leave. */
-    originPromptLeaves: (origin: string, session: { agentKey: string; agentName: string; callId: string; folder: string; nativeSessionId: string; sessionId: string }) => string | null;
+    originPromptLeaves: (origin: string, session: { agentKey: string; agentName: string; callId: string; folder: string; isFirst: boolean; nativeSessionId: string; sessionId: string }) => string | null;
     /** Why a call that nobody typed may not run now (`key_starts_off`), or null when it may. `origin` is what the call `callId` was prepared with (JSON), the rest where it runs. */
     originRefusal: (origin: string, callId: string, agentKey: string, folder: string) => string | null;
     /** Notes a session that opened, by the agent's own id of it, and answers whether an API key began its chat. */

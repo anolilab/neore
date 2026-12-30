@@ -53,6 +53,7 @@ import { cutText, mapForm } from "./question";
 import type { QuotaPool } from "./quota";
 import { quotaPoolsOf } from "./quota";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError, sessionGone } from "./rpc-error";
+import { RunTurn } from "./run-turn";
 import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { StartModel } from "./start-model";
@@ -603,6 +604,8 @@ export class AgentSession {
     /** The calls that went on in the turn that took theirs over: a terminal one shows only now goes along too. */
     private readonly adoptedCalls = new Set<string>();
 
+    private readonly runTurn: RunTurn;
+
     /** What the agent did while one turn was ending and the next had not begun: applied to the next one, or to a turn of its own. */
     private readonly heldActs: Record<string, unknown>[] = [];
 
@@ -792,6 +795,7 @@ export class AgentSession {
             options.terminals === undefined || options.folderIsRemote === true || process.platform === "win32" || !options.terminals.available(options.folder)
                 ? undefined
                 : new SessionTerminals(options.terminals, (terminalId) => this.onTerminalPrinted(terminalId));
+        this.runTurn = new RunTurn(options.resumeSessionId === undefined && options.forkSessionId === undefined);
         this.guard = new OriginGuard(
             {
                 agentKey: options.agentKey,
@@ -802,6 +806,7 @@ export class AgentSession {
                 current: () => this.current,
                 failTurn: (turn, reason) => this.finishTurn(turn, "failed", reason),
                 folder: options.folder,
+                isFirst: (turn) => this.runTurn.isFirst(turn),
                 isStopping: () => this.cancelRequested,
                 isWithoutProject: () => this.isWithoutProject,
                 lastAtWork: () => this.turns.findLast((turn) => turn.isAtWork),
@@ -1362,7 +1367,7 @@ export class AgentSession {
 
         this.steerCount += 1;
         // The person is there, and what the agent does from here on is their words' doing too.
-        this.current?.origin?.rules?.end();
+        this.runTurn.end();
 
         const steerId = `steer-${String(this.steerCount)}`;
         const dropsBefore = this.queueDrops;
@@ -2152,11 +2157,12 @@ export class AgentSession {
         }
 
         turn.leave();
+        this.runTurn.begins(turn);
 
         try {
             this.hasActedSincePrompt = false;
 
-            const response = await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context));
+            const response = await this.askAgent(given, context);
 
             this.answered = turn;
             this.settleNotes(notes);
@@ -2186,6 +2192,15 @@ export class AgentSession {
         }
     }
 
+    /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
+    private async askAgent(given: string, context: string | undefined): Promise<unknown> {
+        try {
+            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context));
+        } finally {
+            this.runTurn.end();
+        }
+    }
+
     /**
      * The agent acts although no turn runs: a turn of its own begins, so the thread shows what it does and the person is asked what it asks.
      * Undefined, and nothing begins, while the session is not free, before its first prompt (a greeting, or a loaded session's late history), for a
@@ -2200,6 +2215,7 @@ export class AgentSession {
         const { link } = this.options;
 
         this.guard.beginOwnTurn(turn);
+        this.runTurn.begins(turn);
 
         this.spokeLast = false;
         this.ownTurnAt = Date.now();
@@ -2602,7 +2618,10 @@ export class AgentSession {
     /** What the guard says of the project before a prompt nobody typed, or that the turn is over: a Stop came meanwhile, or the session ended. */
     private async lookAtProject(turn: Turn, origin: OriginPrompt): Promise<{ isOver: boolean; project?: UnacceptedStanding }> {
         this.unsent = turn;
-        await origin.rules?.prepare(this.options.folder);
+
+        if (this.runTurn.isFirst(turn)) {
+            await origin.rules?.prepare(this.options.folder);
+        }
 
         const project = await this.guard.lookAtProject(origin);
 
@@ -3562,6 +3581,10 @@ export class AgentSession {
         this.toolOwner.set(id, turn);
         turn.tools.push(tool);
 
+        if (turn.hasLeft) {
+            turn.begun.add(id);
+        }
+
         return { created: true, tool };
     }
 
@@ -3804,6 +3827,9 @@ export class AgentSession {
         }
 
         if (outcome.outcome === "answered") {
+            // As with words put into the turn: the person is there.
+            this.runTurn.end();
+
             // The record the backend keeps is masked like a typed prompt; the agent gets the answer as it was given.
             const posted = outcome.answers.map((answer) => (typeof answer.value === "string" ? { ...answer, value: this.options.process.scrub(answer.value) } : answer));
 
@@ -3919,11 +3945,9 @@ export class AgentSession {
             this.changes.get(turn)?.note({ id: this.calls.get(named)?.id ?? named, kind: text(params.toolCall.kind), status: "pending" }, params.toolCall);
         }
 
-        const rules = terminal || localOnly || !this.beganIn(turn, params) ? undefined : turn.origin?.rules;
-
         // Awaited only where a rule may answer: any other request is on the person's screen before the agent's next update is read.
-        if (rules !== undefined) {
-            const allowed = await rules.allows(params);
+        if (!terminal && !localOnly && this.runTurn.answersIn(turn) && this.beganIn(turn, params)) {
+            const allowed = await this.runTurn.allows(turn, params);
 
             if (this.isOver(turn) || asked.withdrawn.aborted) {
                 return { outcome: "cancelled" };
@@ -3967,8 +3991,8 @@ export class AgentSession {
     }
 
     /**
-     * Whether the call a request is about began in this turn, by what the agent itself said of it: no rule answers a request that is not tied to its turn. A sub-agent's
-     * names the call that started it, which has to have begun here; one that was started by another sub-agent, or in an earlier turn, is not tied.
+     * Whether the call a request is about began in this turn since its prompt went out, by what the agent itself said of it: the second net under `run-turn.ts`. A
+     * sub-agent's names the call that started it, which has to have begun here; one that was started by another sub-agent waits.
      */
     private beganIn(turn: Turn, { toolCall }: Record<string, unknown>): boolean {
         if (!isRecord(toolCall)) {
@@ -3977,7 +4001,7 @@ export class AgentSession {
 
         const call = this.callNamed(toolIdOf(childParentOf(toolCall) ?? toolCall.toolCallId));
 
-        return call !== undefined && this.toolOwner.get(call.id) === turn && !this.adoptedCalls.has(call.id);
+        return call !== undefined && turn.begun.has(call.id);
     }
 
     /** `terminal/*` (`terminals.ts`): a create is asked about first, once; the rest act on a terminal this session made. */

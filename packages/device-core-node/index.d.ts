@@ -650,6 +650,8 @@ export interface OriginSession {
   agentKey: string
   /** What the agent called itself in its handshake. */
   agentName: string
+  /** The agent's process has had no prompt before, and its session was opened anew. */
+  isFirst: boolean
   /** The id of the call that brought the prompt. */
   callId: string
   /** The folder it runs in. */

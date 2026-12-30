@@ -471,6 +471,7 @@ impl DeviceState {
         }
 
         committed(&value);
+        self.unattended_grants_hold();
 
         Ok(value)
     }

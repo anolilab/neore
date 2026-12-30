@@ -1,5 +1,6 @@
 //! Whether a path a request names is an ordinary file of the session's worktree, and whether a command could reach past it.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -19,24 +20,24 @@ use crate::{actions, protect, winpath};
 /// [`Place`].
 #[derive(Clone, Debug, Default)]
 pub struct GitSettings {
+    /// The files that tell git how to treat a path beside every `.gitattributes`, absolute, there or not: `info/attributes`, `core.attributesFile` of each scope, and git's
+    /// own default for it. A line there can hide a change (`* -diff`), or hand it to a program.
+    pub attribute_files: Vec<PathBuf>,
     /// Every folder git runs hooks from, absolute, there or not: `core.hooksPath` of each scope, and the repository's own `hooks`.
     pub hook_folders: Vec<PathBuf>,
     /// The ignore files git reads beside every `.gitignore`, absolute, there or not: `info/exclude` of the repository's common git folder, and
     /// `core.excludesFile` or else git's own default for it (`$XDG_CONFIG_HOME/git/ignore`, `~/.config/git/ignore`).
     pub ignore_files: Vec<PathBuf>,
-    /// Git runs a program by itself that a changed file may decide, so every change waits:
+    /// The files git knows, where it is told to say nothing of the others (`status.showUntrackedFiles`): only a change of one of these is seen.
+    pub only_shown: Option<HashSet<String>>,
+    /// A file of the worktree may decide what git, or a program it starts by itself, does; so every change waits. That is
     ///
-    /// - a `hook.<name>.command` (git 2.54 and later) of any scope;
-    /// - of the repository's own scopes (`local`, `worktree`) any `filter.<name>.clean`, `.smudge` or `.process`, `core.fsmonitor` that is no boolean, `diff.external`,
-    ///   `diff.<name>.command` or `.textconv`, `merge.<name>.driver`, `core.sshCommand`, `core.askPass`, `core.pager`, `core.editor`, `credential.helper` with or
-    ///   without an address, `gpg.program`, `gpg.<format>.program`, `gpg.ssh.defaultKeyCommand`, `trailer.<name>.cmd` or `.command`;
-    /// - of the person's own scopes one of these that names a file by a relative path, which git looks for in the worktree. The others are programs of the person's,
-    ///   and there is one on every Mac (`credential.helper`);
-    /// - an `include.path` of any scope that leads into the worktree.
+    /// - a `hook.<name>.command` (git 2.54 and later) of any scope, and an `include.path` of any scope that leads into the worktree;
+    /// - of the repository's own scopes (`local`, `worktree`) any setting that is not known to start nothing (`git/keys.rs`);
+    /// - of the person's own scopes a program git starts by itself, unless it is known to leave the worktree alone (`git/command.rs`). There is one on every Mac
+    ///   (`credential.helper`), so they cannot all count.
     ///
-    /// - of the repository's own scopes also anything that is not known to start nothing.
-    ///
-    /// Not the values git-lfs itself writes, and not an alias, which git runs only when it is asked for by its name.
+    /// Not the filter git-lfs itself writes, and not an alias, which git runs only when it is asked for by its name.
     pub runs_programs: bool,
     /// What the index holds and git shows no change of, as it writes the paths: a submodule (mode `160000`), set up or not, and each file marked `skip-worktree` or
     /// `assume-unchanged`. All are in one `git ls-files -v -s -z` of the worktree's root: the mode, and a tag that is `S` or a small letter.
@@ -153,7 +154,10 @@ impl Place {
             return Err(Why::KeptOut);
         }
 
-        if self.is_unshown(&relative) {
+        let is_unknown_to_git = |known: &HashSet<String>| !known.contains(&relative);
+
+        if self.is_unshown(&relative) || self.git.only_shown.as_ref().is_some_and(is_unknown_to_git)
+        {
             return Err(Why::Unseen);
         }
 

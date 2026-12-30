@@ -60,68 +60,48 @@ impl World {
     }
 }
 
+/// The list here and the desktop's (`git-env.ts`) are held to one table.
 #[test]
 fn a_repository_may_hold_what_is_known_to_start_nothing_and_nothing_else() {
-    let world = World::new("rules-git-repository");
-
-    for (key, value) in [
-        ("core.repositoryformatversion", "0"),
-        ("core.fsmonitor", "false"),
-        ("core.fsmonitor", ""),
-        ("remote.origin.url", "https://example.com/a.git"),
-        ("branch.feature/a.b.merge", "refs/heads/feature/a.b"),
-        ("extensions.worktreeconfig", "true"),
-        ("user.name", "A B"),
-        ("alias.x", "!rm -rf ."),
-        ("lfs.https://example.com/a.git/info/lfs.access", "basic"),
-        ("filter.lfs.clean", "git-lfs clean -- %f"),
-        ("filter.lfs.required", "true"),
-        ("credential.https://example.com.username", "a"),
-    ] {
-        assert!(!world.runs("local", key, value), "{key}");
+    #[derive(serde::Deserialize)]
+    struct Table {
+        settings: Vec<Row>,
     }
 
-    for (key, value) in [
-        ("core.fsmonitor", ".git/hooks/watch"),
-        ("core.sshcommand", "ssh -v"),
-        ("core.pager", "less"),
-        ("core.somethingnew", "x"),
-        ("credential.helper", "store"),
-        ("diff.external", "x"),
-        ("diff.word.textconv", "x"),
-        ("filter.lfs.clean", "git-lfs clean -- %f; x"),
-        ("filter.mine.clean", "x"),
-        ("gpg.ssh.program", "x"),
-        ("hook.lint.command", "x"),
-        ("merge.mine.driver", "x"),
-        ("nobody.knows", "x"),
-        ("submodule.a.update", "!x"),
-        ("trailer.sign.cmd", "x"),
-    ] {
-        assert!(world.runs("local", key, value), "{key}");
-        assert!(world.runs("worktree", key, value), "{key}");
+    #[derive(serde::Deserialize)]
+    struct Row {
+        key: String,
+        rules: bool,
+        value: String,
+    }
+
+    let table: Table =
+        serde_json::from_str(include_str!("../../../tests/common/git_settings.json")).unwrap();
+    let world = World::new("rules-git-repository");
+
+    for Row { key, rules, value } in table.settings {
+        for scope in ["local", "worktree"] {
+            assert_eq!(!world.runs(scope, &key, &value), rules, "{key} = {value}");
+        }
     }
 }
 
 #[test]
-fn a_program_of_the_persons_counts_only_when_the_worktree_could_hold_it() {
+fn a_program_of_the_persons_counts_when_the_worktree_could_decide_what_it_does() {
     let world = World::new("rules-git-person");
-    let inside = world.text("work/scripts/x");
     let outside = world.text("home/bin/x");
 
     for (key, value) in [
         ("credential.helper", "osxkeychain"),
-        ("credential.helper", "cache --timeout=3600"),
+        ("credential.helper", ""),
         ("credential.helper", "!gh auth git-credential"),
         ("core.pager", "delta"),
-        ("core.pager", "diff-so-fancy | less --tabs=4 -RFX"),
-        ("core.editor", "code --wait"),
         ("core.editor", "~/bin/edit --wait"),
         ("filter.lfs.process", "git-lfs filter-process"),
         ("pager.diff", "true"),
         ("nobody.knows", "x"),
         ("gpg.program", outside.as_str()),
-        ("core.editor", &format!("\"{outside}\" --wait")),
+        ("protocol.ext.allow", "never"),
     ] {
         for scope in ["global", "system", "unknown"] {
             assert!(!world.runs(scope, key, value), "{key} = {value}");
@@ -129,21 +109,54 @@ fn a_program_of_the_persons_counts_only_when_the_worktree_could_hold_it() {
     }
 
     for (key, value) in [
-        ("core.editor", "./scripts/x"),
         ("core.editor", "scripts/x"),
-        ("core.pager", "x.sh"),
-        ("credential.helper", "!sh x"),
-        ("credential.helper", "!node -r x y"),
-        ("diff.word.textconv", "$PWD/x"),
-        ("gpg.program", inside.as_str()),
-        ("merge.mine.driver", "x; y"),
-        ("filter.mine.clean", "x 'y"),
+        ("filter.nbstripout.clean", "python3.12 -m nbstripout"),
+        ("gc.recentobjectshook", "scripts/x"),
+        ("lfs.extension.mine.clean", "scripts/x"),
+        ("lfs.extension.mine.smudge", "npx x"),
+        ("pager.log", "npx diff-so-fancy"),
+        ("protocol.allow", "always"),
+        ("protocol.ext.allow", "user"),
         // Of whoever it is: a hook runs whatever its command names.
         ("hook.lint.command", outside.as_str()),
         ("core.fsmonitor", outside.as_str()),
     ] {
         assert!(world.runs("global", key, value), "{key} = {value}");
     }
+}
+
+#[test]
+fn new_files_are_unseen_where_git_is_told_not_to_show_them() {
+    let world = World::new("rules-git-untracked");
+    let shown = |value: Option<&str>| {
+        world
+            .setting("global", "status.showuntrackedfiles", value)
+            .unwrap()
+            .only_shown
+    };
+
+    for value in [None, Some("all"), Some("Normal"), Some("true")] {
+        assert_eq!(shown(value), None, "{value:?}");
+    }
+
+    for value in ["no", "false", "0", "", "whatever"] {
+        assert_eq!(shown(Some(value)), Some(HashSet::new()), "{value}");
+    }
+
+    let known = |paths: &[&str]| GitSettings {
+        only_shown: Some(paths.iter().map(|path| (*path).to_owned()).collect()),
+        ..GitSettings::default()
+    };
+
+    // What either reading did not show, or did not know, is not seen.
+    assert_eq!(
+        known(&["a", "b"]).join(known(&["b", "c"])).only_shown,
+        known(&["b"]).only_shown
+    );
+    assert_eq!(
+        GitSettings::default().join(known(&["a"])).only_shown,
+        known(&["a"]).only_shown
+    );
 }
 
 #[test]
@@ -186,13 +199,18 @@ fn a_file_the_repository_can_write_is_its_own_whatever_scope_git_names() {
 }
 
 #[test]
-fn the_folders_of_hooks_and_the_ignore_files_are_all_there_are() {
+fn the_folders_of_hooks_and_the_files_git_reads_beside_its_own_are_all_there_are() {
     let world = World::new("rules-git-folders");
     let config = [
         ("system", "core.hookspath", world.text("home/hooks")),
         ("local", "core.hookspath", ".husky/_".to_owned()),
         ("global", "core.hookspath", String::new()),
         ("global", "core.excludesfile", "~/ignore".to_owned()),
+        (
+            "local",
+            "core.attributesfile",
+            world.text("work/docs/attributes"),
+        ),
     ]
     .map(|(scope, key, value)| {
         format!(
@@ -221,10 +239,19 @@ fn the_folders_of_hooks_and_the_ignore_files_are_all_there_are() {
         ]
     );
 
+    assert_eq!(
+        read.attribute_files,
+        [
+            PathBuf::from(world.text("repo/.git")).join("info/attributes"),
+            world.at("home").join(".config/git/attributes"),
+            PathBuf::from(world.text("work/docs/attributes")),
+        ]
+    );
+
     // From a folder nobody knows.
-    assert!(world
-        .setting("global", "core.excludesfile", Some("ignore"))
-        .is_none());
+    for key in ["core.attributesfile", "core.excludesfile"] {
+        assert!(world.setting("global", key, Some("x")).is_none(), "{key}");
+    }
 }
 
 #[test]

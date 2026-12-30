@@ -24,6 +24,7 @@ use serde_json::{json, Value};
 use crate::acp_permission::{ALLOW_ONCE, REJECT_ONCE};
 use crate::unseen::{self, TextKind};
 
+mod environment;
 mod git;
 mod ignored;
 mod kept;
@@ -31,6 +32,7 @@ mod place;
 mod reader;
 mod targets;
 
+pub use self::environment::{counts, home_folders};
 pub use self::git::{GitOutput, HomeFolders};
 pub use self::kept::{is_kept_out, runs_later};
 pub use self::place::{GitSettings, Place};
@@ -72,6 +74,16 @@ impl Rules {
         self.change_files || self.read_pull_request || self.run_commands
     }
 
+    /// The rules that are on here and not in `other`.
+    #[must_use]
+    pub fn without(self, other: Rules) -> Rules {
+        Rules {
+            change_files: self.change_files && !other.change_files,
+            read_pull_request: self.read_pull_request && !other.read_pull_request,
+            run_commands: self.run_commands && !other.run_commands,
+        }
+    }
+
     /// The rules that are on in both.
     #[must_use]
     pub fn and(self, other: Rules) -> Rules {
@@ -93,6 +105,17 @@ pub struct Unavailable {
 }
 
 impl Unavailable {
+    /// Why the first of these rules that has a reason cannot be had.
+    pub fn refusal(self, rules: Rules) -> Option<&'static str> {
+        [
+            (rules.change_files, self.change_files),
+            (rules.run_commands, self.run_commands),
+            (rules.read_pull_request, self.read_pull_request),
+        ]
+        .into_iter()
+        .find_map(|(is_on, reason)| reason.filter(|_| is_on))
+    }
+
     /// `agent` is `None` for one that has not said its name yet.
     pub fn of(agent: Option<Agent>) -> Unavailable {
         Unavailable {
@@ -180,6 +203,29 @@ pub enum Why {
     Unreadable,
     /// The person would not see the change: git ignores the file, shows no change of it, or it lies in a repository of its own.
     Unseen,
+}
+
+impl Why {
+    /// For the decision log, so a person can find out why a rule did not answer.
+    pub fn words(self) -> &'static str {
+        match self {
+            Why::Cut => "a part of the request is missing",
+            Why::GitPrograms => "git starts a program that a file here may decide",
+            Why::HiddenText => "the request holds a character nobody sees",
+            Why::KeptOut => "the file acts by itself, or holds a key",
+            Why::Link => "a part of the path is a link",
+            Why::NotAFile => "it is not an ordinary file",
+            Why::OtherNames => "the file has a second name",
+            Why::Options => "the agent asks for more than an ordinary yes",
+            Why::Outside => "the file is outside the run's worktree",
+            Why::OutsideSandbox => "the command would run outside the sandbox",
+            Why::RuleOff => "no rule is on for that",
+            Why::Spelling => "the path is written in a way that may mean another file",
+            Why::Unknown => "Neore does not know a request like it",
+            Why::Unreadable => "the disk could not be read for certain",
+            Why::Unseen => "git would not show you the change",
+        }
+    }
 }
 
 /// Whether a rule answers the request, and with what.

@@ -58,6 +58,8 @@ pub struct OriginSessionJs {
     pub agent_key: String,
     /// What the agent called itself in its handshake.
     pub agent_name: String,
+    /// The agent's process has had no prompt before, and its session was opened anew.
+    pub is_first: bool,
     /// The id of the call that brought the prompt.
     pub call_id: String,
     /// The folder it runs in.
@@ -1297,6 +1299,7 @@ impl DeviceCore {
                 &OriginSession {
                     agent_key: &session.agent_key,
                     agent_name: &session.agent_name,
+                    is_first: session.is_first,
                     call_id: &session.call_id,
                     folder: &session.folder,
                     native_session_id: &session.native_session_id,

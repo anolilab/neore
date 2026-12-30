@@ -47,6 +47,16 @@ describe("the rules under May be started without me", () => {
         expect(declined.settingsUpdate).not.toHaveBeenCalled();
     });
 
+    it("ask about the rule that is ticked", async () => {
+        for (const [rule, words] of [["runCommands", "run any command"], ["readPullRequest", "read the pull request"]] as const) {
+            const device = deviceWith(false);
+
+            // eslint-disable-next-line no-await-in-loop -- one question after the other
+            await switchRule(device, { ...CONSENT, agentLabel: "Claude" }, rule, true);
+            expect(device.confirm.mock.lastCall?.[0]).toContain(words);
+        }
+    });
+
     it("go off without a question", async () => {
         const device = deviceWith(false);
 

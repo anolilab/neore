@@ -573,10 +573,12 @@ holds it against `git check-ignore`, on a list of rules and on a thousand random
 the worktree waits too, and so does what the index says git shows no change of: a submodule, which in our worktrees is never set up and then is not even listed by
 `git status -uall --ignored`, and a file marked `skip-worktree` or `assume-unchanged`.
 
-**What is read from git** (`GitSettings`, parsed from git's own output in `git.rs`), before the agent starts and before each prompt: the folders of hooks, the two ignore files outside the worktree, the entries of the index
-that git shows no change of, and whether git runs a program by itself that a changed file may decide. Then every change waits. The field lists the settings. Those of the
-person's own scopes count only with a relative path: git has a `credential.helper` on every Mac, and a rule that waited for that would never answer. A program such a
-setting starts from its own place may still read the worktree; that is the person's choice of program.
+**What is read from git** (`GitSettings`, parsed from git's own output in `git.rs`), before the agent starts and before each prompt: the folders of hooks, the ignore and attributes files outside the worktree, the entries of the index
+that git shows no change of, and whether git runs a program by itself that a changed file may decide. Then every change waits. Of the repository's own
+settings every one counts that is not known by name to start nothing. Of the person's, a program counts unless no file of the worktree can decide what it does: git has a
+`credential.helper` on every Mac, and a rule that waited for that would never answer. Such a program may still read the worktree; that is the person's choice of program. How both are told, and what
+their terminal adds, is in [unattended-runs.md](unattended-runs.md). The files git reads as attributes are kept out like the ignore files (`* -diff` hides a change), and where git is told
+to show no new files (`status.showUntrackedFiles`) only a file it knows may change.
 
 **Spelling.** A path is refused by its text on every system for what Windows alone would misread (a stream, a device, a trailing dot, a short name). Then each part that
 exists must be spelled as it is on the disk. That settles letter case and the two ways to write an accent without a table of Unicode's normalisation; the names in

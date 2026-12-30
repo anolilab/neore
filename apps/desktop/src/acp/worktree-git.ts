@@ -17,15 +17,9 @@ const TIMEOUT_MS = 10_000;
 /** The index of a repository with well over a hundred thousand files. */
 const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
 
-const isConfigVariable = (name: string): boolean => name.toUpperCase().startsWith("GIT_CONFIG");
-
 /** What git says in `folder`, or undefined when it did not say all of it. Never throws. */
 export const readWorktreeGit = async (folder: string, git: Git = runGitCommand, base: NodeJS.ProcessEnv = process.env): Promise<WorktreeGit | undefined> => {
-    // Git is run without these, so it would not say what the person's own git reads.
-    if (Object.keys(base).some((name) => isConfigVariable(name))) {
-        return undefined;
-    }
-
+    // Without any `GIT_*`: whether the person's own git is told more than this one is for the core to say (`request_rules/environment.rs`).
     const env = isolatedGitEnvironment(base, process.platform);
     const ask = async (args: ReadonlyArray<string>): Promise<string> => {
         const { code, stdout } = await git(args, { cwd: folder, env, maxOutputBytes: MAX_OUTPUT_BYTES, timeoutMs: TIMEOUT_MS });

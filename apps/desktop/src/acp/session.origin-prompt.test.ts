@@ -55,6 +55,7 @@ const open = async ({
     hold = false,
     isOriginChat,
     open: opened,
+    questions,
     resume,
     set,
     startModel,
@@ -73,6 +74,7 @@ const open = async ({
     hold?: boolean;
     isOriginChat?: SessionOptions["isOriginChat"];
     open: Frame;
+    questions?: SessionOptions["questions"];
     /** The agent's saved session to load. */
     resume?: string;
     set?: (value: string) => Frame | undefined;
@@ -203,6 +205,7 @@ const open = async ({
         ...isOriginChat !== undefined && { isOriginChat },
         onChange: () => {},
         process: child,
+        ...questions !== undefined && { questions },
         ...resume !== undefined && { resumeSessionId: resume },
         ...startModel !== undefined && { startModel },
         ...cancelGraceMs !== undefined && { cancelGraceMs },
@@ -222,6 +225,13 @@ const open = async ({
                 id,
                 method: "session/request_permission",
                 params: { options: [{ kind: "allow_once", name: "Yes", optionId: "allow-once" }], sessionId: resume ?? "native", toolCall },
+            }),
+        /** The agent asks the person a form question. */
+        elicits: (id: number) =>
+            write({
+                id,
+                method: "elicitation/create",
+                params: { message: "Which?", mode: "form", requestedSchema: { properties: { which: { type: "string" } }, type: "object" }, sessionId: resume ?? "native" },
             }),
         ended,
         finish: () => finish(),
@@ -291,7 +301,7 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(refusal).toHaveBeenCalledWith({ agentKey: "a", folder: "/work" });
-        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work" });
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work", isFirst: true });
         expect(rig.session.snapshot().turns[0]?.sentBy).toEqual({ kind: "unattended", name: "Nightly", source: "schedule" });
     });
 
@@ -486,7 +496,7 @@ describe("a key's message to a chat the person has", () => {
         send(rig.session, "u1", key({ leaves }));
         await settle();
 
-        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work" });
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work", isFirst: true });
         expect(rig.prompts()).toBe(0);
         expect(rig.ended).toMatchObject([{ originRefusal: "not_recorded", reason: "failed" }]);
     });
@@ -1188,6 +1198,17 @@ describe("the rules of a run nobody is there for", () => {
         return { _meta: { claudeCode: { parentToolUseId: parent, toolName: "Write" } } };
     };
 
+    /** A wait the test ends. */
+    const held = <Value>(): { done: (value: Value) => void; wait: Promise<Value> } => {
+        let done: (value: Value) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const wait = new Promise<Value>((resolve) => {
+            done = resolve;
+        });
+
+        return { done, wait };
+    };
+
     const rulesOf = (allows: RunRules["allows"] = async () => YES) => {
         return { allows: vi.fn(allows), end: vi.fn(), prepare: vi.fn(async (_folder: string) => {}) };
     };
@@ -1202,7 +1223,7 @@ describe("the rules of a run nobody is there for", () => {
         await settle();
         expect(rules.prepare).toHaveBeenCalledExactlyOnceWith("/work");
         expect(rules.prepare.mock.invocationCallOrder[0]).toBeLessThan(leaves.mock.invocationCallOrder[0] ?? 0);
-        expect(leaves).toHaveBeenCalledWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work" });
+        expect(leaves).toHaveBeenCalledWith("native", { agentKey: "a", agentName: CLAUDE, folder: "/work", isFirst: true });
 
         rig.say(call("c1"));
         rig.asks(91, { rawInput: { file_path: "/work/src/a.txt" }, toolCallId: "c1" });
@@ -1249,42 +1270,84 @@ describe("the rules of a run nobody is there for", () => {
         expect(rig.asked).toHaveLength(3);
     });
 
-    it("answer nothing for what began in an earlier turn, a sub-agent's work included", async () => {
-        const rig = await opened(asking);
-        const [first, second] = [rulesOf(), rulesOf()];
+    /** Opens a session in which `before` happened, and sends a run's message that comes behind it. */
+    const runAfter = async (before: (rig: Awaited<ReturnType<typeof opened>>) => Promise<void>, more: Partial<Parameters<typeof open>[0]> = {}) => {
+        const rig = await opened({ ...asking, ...more });
+        const rules = rulesOf();
+        const leaves = vi.fn(() => undefined);
 
-        send(rig.session, "u1", run(first));
+        await before(rig);
+        send(rig.session, "run", run(rules, { leaves }));
         await settle();
-        rig.say(call("spawn"));
+
+        return { leaves, rig, rules };
+    };
+
+    /** What is left at work of an earlier turn: a call announced now, and a request that does not say what started it. */
+    const asksUnstamped = async (rig: Awaited<ReturnType<typeof opened>>): Promise<void> => {
+        rig.say(call("late"));
+        rig.asks(91, { toolCallId: "late" });
+        await expect.poll(() => rig.asked).toHaveLength(1);
+    };
+
+    const nothing = async (): Promise<void> => {};
+    const aTurn = (prompt?: OriginPrompt) => async (rig: Awaited<ReturnType<typeof opened>>): Promise<void> => {
+        send(rig.session, "before", prompt);
         await settle();
         rig.finish();
         await settle();
-        send(rig.session, "u2", run(second));
-        await settle();
-        expect(rig.prompts()).toBe(2);
+    };
 
-        rig.asks(91, { ...childOf("spawn"), toolCallId: "inner" });
-        rig.asks(92, { toolCallId: "spawn" });
-        await expect.poll(() => rig.answered.size).toBe(2);
-        expect(first.allows).not.toHaveBeenCalled();
-        expect(second.allows).not.toHaveBeenCalled();
-        expect(rig.asked).toHaveLength(2);
+    it.each([
+        ["a turn the person typed", aTurn(), {}],
+        ["a key's", aTurn(key()), {}],
+        ["another run's", aTurn(key({ kind: "unattended", source: "schedule" })), {}],
+        ["a session that was loaded", nothing, { resume: "saved-1" }],
+        ["a session that was forked", nothing, { fork: "saved-1" }],
+    ])("answer nothing after %s, and the core is told that it is not the first", async (_what, before, more) => {
+        const { leaves, rig, rules } = await runAfter(before, more);
+
+        expect(leaves).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ isFirst: false }));
+        expect(rules.prepare).not.toHaveBeenCalled();
+        await asksUnstamped(rig);
+        expect(rules.allows).not.toHaveBeenCalled();
     });
 
-    it("answer nothing in a turn the person typed, a key's, or one the agent goes on with by itself after a run", async () => {
-        for (const prompt of [undefined, key()]) {
-            // eslint-disable-next-line no-await-in-loop -- one session after the other
-            const rig = await opened(asking);
+    it("answer nothing in a chat that is handed over: it was there before", async () => {
+        const rig = await opened(asking);
+        const rules = rulesOf();
 
-            send(rig.session, "u1", prompt);
-            // eslint-disable-next-line no-await-in-loop -- as above
-            await settle();
-            rig.say(call("c1"));
-            rig.asks(91, { toolCallId: "c1" });
-            // eslint-disable-next-line no-await-in-loop -- as above
-            await expect.poll(() => rig.asked).toHaveLength(1);
-        }
+        rig.session.send("do it", { handoff: "what was said", origin: run(rules), turnId: "run" });
+        await settle();
+        await asksUnstamped(rig);
+        expect(rules.allows).not.toHaveBeenCalled();
+    });
 
+    it("answer nothing for a call from before the prompt left, though its turn had begun", async () => {
+        const rig = await opened(asking);
+        const ready = held<undefined>();
+        const rules = { ...rulesOf(), prepare: async () => await ready.wait };
+
+        send(rig.session, "run", run(rules));
+        await settle();
+        rig.say(call("early"));
+        rig.asks(90, { toolCallId: "early" });
+        await expect.poll(() => rig.asked).toHaveLength(1);
+
+        ready.done(undefined);
+        await settle();
+        expect(rig.prompts()).toBe(1);
+        // Asked again now that it left, and about one that began since.
+        rig.asks(91, { toolCallId: "early" });
+        await expect.poll(() => rig.asked).toHaveLength(2);
+        expect(rules.allows).not.toHaveBeenCalled();
+        rig.say(call("since"));
+        rig.asks(92, { toolCallId: "since" });
+        await expect.poll(() => rig.answered.get(92)).toEqual({ outcome: { optionId: "allow-once", outcome: "selected" } });
+        expect(rules.allows).toHaveBeenCalledOnce();
+    });
+
+    it("answer nothing in the turn the agent goes on with by itself after a run", async () => {
         const rig = await opened(asking);
         const rules = rulesOf();
 
@@ -1292,22 +1355,70 @@ describe("the rules of a run nobody is there for", () => {
         await settle();
         rig.finish();
         await settle();
-        rig.say(call("own"));
-        rig.asks(91, { toolCallId: "own" });
-        await expect.poll(() => rig.asked).toHaveLength(1);
+        expect(rules.end).toHaveBeenCalledOnce();
+        await asksUnstamped(rig);
         expect(rules.allows).not.toHaveBeenCalled();
+    });
+
+    it("end as the agent answers the prompt, before the turn is over", async () => {
+        const rig = await opened(asking);
+        const looked = held<ProjectStanding>();
+        const project = vi.fn(async (): Promise<ProjectStanding> => "same");
+        const rules = rulesOf();
+
+        send(rig.session, "u1", run(rules, { project }));
+        await settle();
+        // The look at the project after the answer holds the turn open.
+        project.mockImplementation(async () => await looked.wait);
+        rig.finish();
+        await settle();
+        expect(rig.ended).toEqual([]);
+        expect(rules.end).toHaveBeenCalledOnce();
+        await asksUnstamped(rig);
+        expect(rules.allows).not.toHaveBeenCalled();
+        looked.done("same");
+        await expect.poll(() => rig.ended).toHaveLength(1);
+    });
+
+    it("leave a request to the person when they ended while it was judged", async () => {
+        const rig = await opened(asking);
+        const answer = held<AllowedRequest | undefined>();
+        const project = vi.fn(async (): Promise<ProjectStanding> => "same");
+        const rules = rulesOf(async () => await answer.wait);
+
+        send(rig.session, "u1", run(rules, { project }));
+        await settle();
+        rig.say(call("c1"));
+        rig.asks(91, { toolCallId: "c1" });
+        await expect.poll(() => rules.allows.mock.calls.length).toBe(1);
+        // The agent answers the prompt meanwhile, and the turn is still looked after.
+        project.mockImplementation(async () => await new Promise(() => {}));
+        rig.finish();
+        await settle();
+        answer.done(YES);
+        await expect.poll(() => rig.asked).toHaveLength(1);
+        expect(rig.session.snapshot().turns[0]).not.toHaveProperty("allowed");
+    });
+
+    it.each([
+        ["answered", 1],
+        ["declined", 0],
+    ] as const)("end when the person fills in a form of the agent's (%s)", async (outcome, ends) => {
+        const answers = outcome === "answered" ? [{ fieldId: "f0", value: "this" }] : [];
+        const rig = await opened({ ...asking, questions: { ask: async () => ({ answers, outcome } as never), cancel: () => false, cancelSession: () => {} } });
+        const rules = rulesOf();
+
+        send(rig.session, "u1", run(rules));
+        await settle();
+        rig.elicits(90);
+        await expect.poll(() => rig.answered.has(90)).toBe(true);
+        expect(rules.end).toHaveBeenCalledTimes(ends);
     });
 
     it("allow nothing any more once the turn was stopped while they were asked", async () => {
         const rig = await opened(asking);
-        let answer: (allowed: AllowedRequest | undefined) => void = () => {};
-        const rules = rulesOf(
-            async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
-                await new Promise((resolve) => {
-                    answer = resolve;
-                }),
-        );
+        const answer = held<AllowedRequest | undefined>();
+        const rules = rulesOf(async () => await answer.wait);
 
         send(rig.session, "u1", run(rules));
         await settle();
@@ -1315,7 +1426,7 @@ describe("the rules of a run nobody is there for", () => {
         rig.asks(91, { toolCallId: "c1" });
         await expect.poll(() => rules.allows.mock.calls.length).toBe(1);
         rig.session.cancelTurn("u1");
-        answer(YES);
+        answer.done(YES);
 
         await expect.poll(() => rig.answered.get(91)).toEqual({ outcome: { outcome: "cancelled" } });
         expect(rig.heard).toEqual([]);

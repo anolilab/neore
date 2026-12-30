@@ -336,6 +336,8 @@ pub struct OriginSession<'a> {
     pub agent_key: &'a str,
     /// What the agent called itself in its handshake.
     pub agent_name: &'a str,
+    /// The agent's process has had no prompt before this one, and its session was opened anew: none was loaded, forked or handed over.
+    pub is_first: bool,
     /// The id of the call that brought the prompt.
     pub call_id: &'a str,
     /// The folder it runs in, as the desktop started it.
@@ -552,6 +554,10 @@ impl DeviceState {
             );
         }
 
+        if signer.host.is_none() {
+            self.unattended_announced(&call.call_id, command.as_ref(), call.origin.as_ref());
+        }
+
         // A request already waiting that could be approved with others no longer can: the window reads the list again,
         // or its "Approve all" would stay drawn for ids the core now refuses.
         if marked {
@@ -569,6 +575,38 @@ impl DeviceState {
             server: signer.host.map(|host| host.name),
             tainted_by: call.tainted_by,
         })
+    }
+
+    /// Notes what a verified call says of a session a run began: that it did, and which message was the first to come for it (`unattended/grants.rs`).
+    fn unattended_announced(
+        &self,
+        call_id: &str,
+        command: Option<&AcpCommand>,
+        origin: Option<&CallOrigin>,
+    ) {
+        match command {
+            Some(AcpCommand::Start {
+                fork_session_id,
+                native_session_id,
+                resumed,
+                session_id,
+                ..
+            }) => {
+                let is_new = fork_session_id.is_none() && native_session_id.is_none() && !resumed;
+                let run = origin
+                    .filter(|origin| {
+                        is_new && origin.kind == OriginKind::Unattended && origin.starts_chat
+                    })
+                    .map(|origin| (call_id, origin.switch_id.as_str()));
+                let is_open = self.acp_sessions.get(session_id).is_some();
+
+                self.unattended_grants.announced(session_id, run, is_open);
+            }
+            Some(AcpCommand::Send { session_id, .. }) => {
+                self.unattended_grants.prompt_came(session_id, call_id);
+            }
+            _ => {}
+        }
     }
 
     /// The last thing before the agent gets a prompt nobody typed. Under the save lock, so no switch-off falls in between: the switch is still the one the call was
@@ -3279,6 +3317,7 @@ mod tests {
         OriginSession {
             agent_key: "claude",
             agent_name: "",
+            is_first: false,
             call_id: "k0",
             folder: "/code/app",
             native_session_id,

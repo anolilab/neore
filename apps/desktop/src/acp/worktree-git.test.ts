@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { readWorktreeGit } from "./worktree-git";
 
@@ -51,17 +51,12 @@ describe("what git says of a worktree", () => {
         expect(said?.index).toMatch(ONE_ENTRY);
     });
 
-    it("is nothing where git cannot say all of it, or is told more in its environment than it is asked with here", async () => {
-        const git = vi.fn(async () => {
-            return { code: 0, stdout: "" };
-        });
+    it("is nothing where git cannot say all of it", async () => {
         const late = async (): Promise<never> => {
             throw new Error("too late");
         };
 
         await expect(readWorktreeGit(folder, undefined, environment())).resolves.toBeUndefined();
         await expect(readWorktreeGit(folder, late, environment())).resolves.toBeUndefined();
-        await expect(readWorktreeGit(folder, git, { ...environment(), GIT_CONFIG_GLOBAL: "/elsewhere" })).resolves.toBeUndefined();
-        expect(git).not.toHaveBeenCalled();
     });
 });

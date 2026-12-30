@@ -369,9 +369,6 @@ export class AcpManager {
     /** Agents whose account is changing (`holdingAgent`): none of their sessions may start. */
     private readonly held = new Set<string>();
 
-    /** What each agent called itself when it was last started. */
-    private readonly names = new Map<string, string>();
-
     /**
      * Imports and installs running now, per agent (`usingAgent`): a sign-out waits for them, so no import stays connected
      * to the account it removes and no install changes the program whose account it checks.
@@ -398,8 +395,8 @@ export class AcpManager {
     /** The hook runner of each session that has one; it lives and dies with the session. */
     private readonly runners = new Map<string, HookRunner>();
 
-    /** What each agent reported at its last handshake, by key. Forgotten when the agent's command may have changed. */
-    private readonly reports = new Map<string, CapabilityReport>();
+    /** What each agent said of itself at its last handshake, by key. Forgotten when the agent's command may have changed. */
+    private readonly introductions = new Map<string, { name: string; report: CapabilityReport }>();
 
     /** Sessions with a prompt typed on this computer that is not yet recorded as a turn by the backend, with how many (the window and a hook can overlap). */
     private readonly sendReservations = new Map<string, number>();
@@ -538,8 +535,7 @@ export class AcpManager {
 
             const report = reportFromHandshake(handshake.capabilities, Date.now(), steers(handshake, plan.firstParty, this.options.folderIsRemote === true));
 
-            this.reports.set(agentKey, report);
-            this.names.set(agentKey, handshake.agentId);
+            this.introductions.set(agentKey, { name: handshake.agentId, report });
 
             return await use({ connection, handshake, plan, report, scrub: child.scrub, secretLength: child.secretLength });
         });
@@ -547,18 +543,17 @@ export class AcpManager {
 
     /** What the agent called itself the last time it was started, since this app began. */
     public nameOf(agentKey: string): string | undefined {
-        return this.names.get(agentKey);
+        return this.introductions.get(agentKey)?.name;
     }
 
     /** What each agent reported the last time it was started; an agent not started since this app began has none. */
     public allReports(): Record<string, CapabilityReport> {
-        return Object.fromEntries(this.reports);
+        return Object.fromEntries([...this.introductions].map(([agentKey, { report }]) => [agentKey, report]));
     }
 
     /** The agent's command may have changed: what it reported no longer says what it can do. */
     public forgetReport(agentKey: string): void {
-        this.reports.delete(agentKey);
-        this.names.delete(agentKey);
+        this.introductions.delete(agentKey);
         this.changed();
     }
 
@@ -767,8 +762,12 @@ export class AcpManager {
         } finally {
             // A start that failed after the handshake still told what the agent can do.
             if (session.handshake !== undefined) {
-                this.reports.set(agentKey, reportFromHandshake(session.handshake.capabilities, Date.now(), steers(session.handshake, firstParty, this.options.folderIsRemote === true)));
-                this.names.set(agentKey, session.handshake.agentId);
+                const { agentId, capabilities } = session.handshake;
+
+                this.introductions.set(agentKey, {
+                    name: agentId,
+                    report: reportFromHandshake(capabilities, Date.now(), steers(session.handshake, firstParty, this.options.folderIsRemote === true)),
+                });
             }
         }
 

@@ -84,7 +84,7 @@ const open = async (opening: Opening = OFFERING) => {
 
     const created = await frameFor(agent, "session/new");
 
-    agent.say({ id: created.id, result: { sessionId: "sess_1" } });
+    agent.say({ id: created.id, result: { modes: { availableModes: [{ id: "default", name: "Default" }], currentModeId: "default" }, sessionId: "sess_1" } });
     await started;
 
     return { agent, opened, session, steered, told };
@@ -145,6 +145,34 @@ describe("who may steer", () => {
         expect(session.summary()).not.toHaveProperty("steerControl");
         await expect(session.steer("too late")).resolves.toMatchObject({ status: "queued" });
         expect(steerFrames(agent)).toHaveLength(0);
+    });
+});
+
+describe("words put into a run nobody is there for", () => {
+    it("end the person's rules for it before the agent has them", async () => {
+        const { agent, session } = await open();
+        const end = vi.fn(() => {
+            expect(steerFrames(agent)).toHaveLength(0);
+        });
+
+        session.send("run", {
+            origin: {
+                kind: "unattended",
+                leaves: () => undefined,
+                name: "Nightly",
+                project: async () => "same",
+                refusal: () => undefined,
+                rules: { allows: async () => undefined, end, prepare: async () => {} },
+                source: "schedule",
+            },
+            turnId: "t1",
+        });
+        await frameFor(agent, "session/prompt");
+        expect(end).not.toHaveBeenCalled();
+
+        void session.steer("go left instead");
+        await frameFor(agent, "neore/steer");
+        expect(end).toHaveBeenCalledOnce();
     });
 });
 

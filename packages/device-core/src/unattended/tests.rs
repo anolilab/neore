@@ -184,6 +184,7 @@ impl World {
             &OriginSession {
                 agent_key: agent,
                 agent_name: "",
+                is_first: false,
                 call_id,
                 folder,
                 native_session_id: native,
