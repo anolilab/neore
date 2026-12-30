@@ -583,21 +583,23 @@ only the app (or the host) holds the other end of, and then `exec`s the agent (s
 ## What the agents use
 
 `usage.rs` reads the processor time and memory of the processes the agents started, for the load warnings
-(`apps/desktop/src/device/load-agents.ts`). It replaced `ps` over every process, about 18 ms of processor time a sample in the app. The
+(`apps/desktop/src/device/load-agents.ts`) and the week of figures (`docs/agents/desktop-usage.md`). It replaced `ps` over every process, about 18 ms of processor time a sample in the app. The
 budget is 2 ms for 800 processes with 50 of ours (Windows: 20 ms), and `tests/usage.rs` holds it: twice that in a debug build. Measured
 2026-12-30 with 800 processes, optimised: 0.22 ms on macOS (Apple silicon), 0.9 ms on Linux without a scope.
 
 | System | Who is whose child | The figures |
 | --- | --- | --- |
 | macOS | one `sysctl(KERN_PROC_ALL)` | `proc_pid_rusage` of ours. Memory is `ri_phys_footprint`, what Activity Monitor shows; times are in Mach ticks, which are no nanoseconds on Apple silicon |
-| Linux, agent in a scope | not asked | `cpu.stat` and `anon` of `memory.stat` of the scope, as one row. `memory.current` would count the file cache |
+| Linux, agent in a scope | `cgroup.procs` of the scope | `cpu.stat` and `anon` of `memory.stat` of the scope, in the row of its root; the others in it have their own and name the root (`within`), not to be added. `memory.current` would count the file cache |
 | Linux, no scope | `task/<tid>/children`, down from our roots | `stat` and `statm`: resident without shared pages, the same number as `RssAnon` |
 | Windows | one `NtQuerySystemInformation` | in the same answer; memory is the private working set, what Task Manager shows |
 
 - **Linux never reads all of `/proc`**: `stat` of 730 processes alone was 2.4 to 3 ms. A process has its children per thread, since any thread may
   start one, so all threads are asked.
 - **Windows never opens a process**: programs that guard games against cheating take that for an attack.
-- **A process is its pid and its start.** One that left its tree is found again only by who saw it before (`known`).
+- **A process is its pid and its start.** One that left its tree is found again only by who saw it before (`known`), or by its process group
+  (`groups`, macOS only: elsewhere no list has the group of every process at no extra cost).
+- **Names** are the kernel's name of the program, never what it calls itself with its arguments. `servesEveryone` marks what there is one of per person.
 - **What ended**: the parent holds the time of the children it waited for (macOS, Linux), a scope that of all of its processes. Windows keeps
   neither, so a session's share there is the least it can have been, and beside other running sessions one is named only above half of the
   computer.

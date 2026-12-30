@@ -4,7 +4,7 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::sync::OnceLock;
 
-use super::{select, Figures, Identity, Listed, Usage};
+use super::{select, Figures, Identity, Listed, Request, Usage};
 
 /// `struct kinfo_proc` of `<sys/sysctl.h>`, which the `libc` crate has no type for: its size, and where the fields we read begin.
 const ENTRY: usize = 648;
@@ -12,6 +12,7 @@ const START_SECONDS: usize = 0;
 const START_MICROS: usize = 8;
 const PID: usize = 40;
 const PARENT: usize = 560;
+const GROUP: usize = 564;
 
 fn number(entry: &[u8; ENTRY], at: usize) -> i32 {
     i32::from_ne_bytes(std::array::from_fn(|index| entry[at + index]))
@@ -27,6 +28,7 @@ fn listed(entry: &[u8; ENTRY]) -> Option<Listed> {
             started: started.try_into().ok()?,
         },
         parent: number(entry, PARENT).try_into().ok()?,
+        group: number(entry, GROUP).try_into().ok()?,
     })
 }
 
@@ -127,12 +129,31 @@ fn figures(pid: u32) -> Option<Figures> {
     })
 }
 
-pub(super) fn read(roots: &[u32], known: &[Identity]) -> io::Result<Vec<Usage>> {
-    Ok(select(&list()?, roots, known)
+/// The name of the program the process was started from. Not what it calls itself: that may hold its arguments.
+fn name(pid: u32) -> String {
+    let mut name = [0u8; 64];
+    // SAFETY: a buffer with its length.
+    let length = unsafe {
+        libc::proc_name(
+            pid as libc::c_int,
+            name.as_mut_ptr().cast(),
+            name.len() as u32,
+        )
+    };
+
+    String::from_utf8_lossy(&name[..usize::try_from(length).unwrap_or(0).min(name.len())])
+        .into_owned()
+}
+
+pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
+    Ok(select(&list()?, request)
         .into_iter()
-        .map(|Listed { id, parent }| Usage {
+        .map(|Listed { id, parent, group }| Usage {
             id,
             parent,
+            group,
+            name: name(id.pid),
+            within: None,
             figures: figures(id.pid),
         })
         .collect())

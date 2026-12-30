@@ -70,7 +70,7 @@ try {
     core.stop();
 
     // Read from the system's own structures, so a new release of it could change the answer without an error.
-    const own = (await processUsage([process.pid], [])).find(({ pid }) => pid === process.pid);
+    const own = (await processUsage([process.pid], [], [])).find(({ pid }) => pid === process.pid);
 
     if (own?.ppid !== process.ppid || !(own.cpu > 0) || !(own.memoryKb > 1024)) {
         fail(`processUsage() does not know this process: ${JSON.stringify(own)}`);

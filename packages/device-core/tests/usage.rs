@@ -4,7 +4,15 @@ use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use device_core::usage::{read, Identity, Usage};
+use device_core::usage::{self, Identity, Request, Usage};
+
+fn read(roots: &[u32], known: &[Identity]) -> std::io::Result<Vec<Usage>> {
+    usage::read(&Request {
+        roots,
+        known,
+        groups: &[],
+    })
+}
 
 /// Which part of the tree a copy of this binary plays; unset in the run that tests.
 const ROLE: &str = "NEORE_USAGE_ROLE";
@@ -145,6 +153,12 @@ fn reads_a_tree_and_what_is_left_of_it() {
     assert_eq!(rows.len(), 2, "the tree alone, each process once: {rows:?}");
     assert_eq!(row(&rows, root).parent, std::process::id());
     assert_eq!(row(&rows, holder).parent, root);
+    // The kernel keeps 15 letters of it on Linux and more elsewhere.
+    assert!(
+        row(&rows, holder).name.starts_with("usage-"),
+        "{:?}",
+        row(&rows, holder)
+    );
 
     let held = row(&rows, holder).figures.as_ref().unwrap();
 
@@ -171,6 +185,18 @@ fn reads_a_tree_and_what_is_left_of_it() {
 
     assert_eq!(read(&[root], &[other]).unwrap(), []);
     assert_eq!(read(&[root], &[known]).unwrap()[0].id, known);
+
+    // Or by the group it kept, which only macOS lists. Of this test's own group, as nothing here makes another.
+    let grouped = usage::read(&Request {
+        groups: &[row(&rows, holder).group],
+        ..Request::default()
+    })
+    .unwrap();
+
+    assert_eq!(
+        grouped.iter().any(|row| row.id == known),
+        cfg!(target_os = "macos")
+    );
 }
 
 /// An agent as the desktop starts it on Linux. Only where the systemd of a logged-in person answers and counts the memory of a scope,
@@ -206,22 +232,24 @@ fn reads_a_scope_as_one_with_what_ended_in_it() {
         .unwrap();
     let holder = heard(&mut BufReader::new(root.stdout.take().unwrap()), "root ");
     let rows = read(&[root.id(), holder], &[]).unwrap();
-    // The child was seen by itself before: it is in the figures of the scope all the same, and only there.
+    // The child was seen by itself before: it is there once, and still only in the figures of the scope.
     let known = read(&[root.id()], &[row(&rows, holder).id]).unwrap();
 
     drop(root.stdin.take());
     root.wait().unwrap();
 
-    let whole = row(&rows, root.id()).figures.as_ref().unwrap();
-    let again = row(&rows, holder).figures.as_ref().unwrap();
+    let (whole, member) = (row(&rows, root.id()), row(&rows, holder));
+    let figures = whole.figures.as_ref().unwrap();
 
     assert!(
-        (HELD_KB..HELD_KB * 2).contains(&whole.memory_kb),
+        (HELD_KB..HELD_KB * 2).contains(&figures.memory_kb),
         "{whole:?}"
     );
-    assert!((0.2..2.0).contains(&whole.cpu), "{whole:?}");
-    assert_eq!((again.cpu, again.memory_kb), (0.0, 0), "counted once");
-    assert_eq!(known.len(), 1, "{known:?}");
+    assert!((0.2..2.0).contains(&figures.cpu), "{whole:?}");
+    assert_eq!((whole.within, member.within), (None, Some(root.id())));
+    assert_eq!(rows.len(), 2, "each process once: {rows:?}");
+    assert_eq!(known.len(), 2, "each process once: {known:?}");
+    assert_eq!(row(&known, holder).within, Some(root.id()));
 }
 
 #[test]

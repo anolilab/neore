@@ -562,6 +562,9 @@ export interface LoadReportAgent {
   turnId?: string
 }
 
+/** Whether the system asks programs to save power (`device_core::low_power`). */
+export declare function lowPowerMode(): boolean
+
 /** A process by its pid and its start (`device_core::usage::Identity`). `started` is opaque: only to be compared and given back. */
 export interface ProcessIdentity {
   pid: number
@@ -570,9 +573,10 @@ export interface ProcessIdentity {
 
 /**
  * One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
- * now. On Linux an agent in a scope of its own is one row, its root's, with the figures of the whole scope.
+ * now, and on macOS of the members of the process groups in `groups`. On Linux the row of an agent in a scope of its own has the
+ * figures of the whole scope, and those with `within` are not to be added to it.
  */
-export declare function processUsage(roots: Array<number>, known: Array<ProcessIdentity>): Promise<Array<ProcessUsage>>
+export declare function processUsage(roots: Array<number>, known: Array<ProcessIdentity>, groups: Array<number>): Promise<Array<ProcessUsage>>
 
 /**
  * What one process uses (`device_core::usage`), times in seconds and memory in KiB. The three figures are missing where the system
@@ -582,6 +586,14 @@ export interface ProcessUsage {
   pid: number
   ppid: number
   started: number
+  /** Its process group; 0 on Windows. */
+  group: number
+  /** The name of its program: no path, no argument. */
+  name: string
+  /** The root of the Linux scope it runs in, whose row has its figures already. */
+  within?: number
+  /** There is one of it per person (`gpg-agent`, `ssh`), so it is nobody's leftover. */
+  servesEveryone: boolean
   cpu?: number
   reaped?: number
   memoryKb?: number

@@ -162,6 +162,7 @@ vi.mock("./addon", () => {
 
             return CoreStub;
         },
+        loadLowPowerMode: () => () => false,
         loadProcessUsage: () => async () => [],
         loadToolIdentity: () => (file: string) => `identity of ${file}`,
     };
@@ -1050,6 +1051,67 @@ describe("add-project machines (the site window)", () => {
 
         await expect(invoke(DEVICE_CHANNEL.connectAddProjectMachine, siteEvent(), "build")).rejects.toThrow("pair this server first");
         expect(core.hostProbe).not.toHaveBeenCalled();
+    });
+});
+
+describe("the week of figures of what the agents used", () => {
+    const history = (): string => path.join(fake.userData, "usage-history.json");
+
+    beforeEach(() => {
+        writeFileSync(history(), "{}");
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+    });
+
+    it("is kept unless it is switched off in the device window, which deletes it and is remembered", async () => {
+        expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(true);
+        expect(() => invoke(LOCAL_CHANNEL.usageMeasuringSet, siteEvent(), false)).toThrow("device: not the device window");
+        expect(() => invoke(LOCAL_CHANNEL.usageMeasuringSet, localEvent(), "no")).toThrow("must be on or off");
+        expect(existsSync(history())).toBe(true);
+
+        invoke(LOCAL_CHANNEL.usageMeasuringSet, localEvent(), false);
+        await vi.waitFor(() => expect(existsSync(history())).toBe(false));
+
+        fake.handlers.clear();
+        fake.windows.length = 0;
+        registerDeviceIpc(options);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(false);
+    });
+
+    it("stays when the switch cannot be read, though nothing is measured then", async () => {
+        writeFileSync(path.join(fake.userData, "usage-measuring.json"), "{broken");
+        fake.handlers.clear();
+        fake.windows.length = 0;
+        registerDeviceIpc(options);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+
+        expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(false);
+        expect(existsSync(history())).toBe(true);
+    });
+
+    it("goes with an unpair", async () => {
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+        await vi.waitFor(() => expect(existsSync(history())).toBe(false));
+    });
+
+    it.each([
+        ["goes with a pairing to another device", "dev-old", false],
+        ["stays when the same device is paired again", "dev-new", true],
+    ])("%s", async (_case, before, stays) => {
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: before, platform: "macos" }));
+        core.pair.mockResolvedValue(true);
+        await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "dev-new", secret: "a".repeat(64) });
+        // The delete is queued behind any write.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+
+        expect(existsSync(history())).toBe(stays);
     });
 });
 
