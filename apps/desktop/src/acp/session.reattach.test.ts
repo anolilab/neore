@@ -336,4 +336,33 @@ describe("a resumed session with a long history", () => {
 
         expect(commands).toContain("review");
     });
+
+    it("says of a start by a key that it began the chat only when it asks for no saved session", async () => {
+        const noted: unknown[][] = [];
+
+        for (const saved of [{}, { nativeSessionId: "s-new" }, { forkSessionId: "s-new" }]) {
+            manager = new AcpManager({
+                appVersion: "9.9.9",
+                gate,
+                onChange: () => {},
+                originSessionOpened: (...args) => {
+                    noted.push(args);
+
+                    return false;
+                },
+                plan: (_key, folder) => scratch.plan({ FAKE_AGENT_SESSIONS: "list,load,fork" }, folder),
+                spawn: spawnAgent,
+            });
+            // eslint-disable-next-line no-await-in-loop -- one agent after the other
+            await manager.startSession("fake", "Fake Agent", scratch.work, { folderId: "f1", ...saved, sessionId: "web-1", startedByOrigin: true, threadId: "t-1" });
+            // eslint-disable-next-line no-await-in-loop -- see above
+            await manager.closeAll();
+        }
+
+        expect(noted).toMatchObject([
+            [expect.any(String), { byOrigin: true, isFork: false }],
+            ["s-new", { byOrigin: false, from: "s-new", isFork: false }],
+            [expect.any(String), { byOrigin: false, from: "s-new", isFork: true }],
+        ]);
+    });
 });

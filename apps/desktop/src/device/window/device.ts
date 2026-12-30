@@ -1059,6 +1059,20 @@ const renderTouchIdSwitch = (view: SettingsView): void => {
     setHidden("sudo-touch-id-error", failed === undefined);
 };
 
+/** Off stops what comes next; what already runs is the person's to end. */
+const offerToStopKeyTurns = async (): Promise<void> => {
+    const running = state.settings?.keyTurns ?? 0;
+    const [messages, run, them] = running === 1 ? ["message", "runs or waits", "it"] : ["messages", "run or wait", "them"];
+
+    if (
+        state.settings?.keyStarts === false
+        && running > 0
+        && (await globalThis.neoreDevice.confirm(`${String(running)} ${messages} from API keys still ${run} on this computer. Stop ${them} now?`))
+    ) {
+        await globalThis.neoreDevice.stopKeyTurns();
+    }
+};
+
 /** The switches that let agents use what this app drives, or what is the person's. The core refuses one if the pairing changed while the question was open. */
 const AGENT_SWITCHES = [
     {
@@ -1085,6 +1099,13 @@ const AGENT_SWITCHES = [
         question:
             "Show what Claude Code and Codex used on this computer on your usage page? Neore then reads the logs these two keep here, and sends your account numbers for each day and model: tokens, answers and an estimated cost, and whether they were used in Neore or outside it. No text, no file names and no folders. Switching it off deletes what this computer sent.",
         setting: "agentUsage",
+    },
+    {
+        afterOff: offerToStopKeyTurns,
+        id: "key-starts",
+        question:
+            "Let your API keys start coding agents on this computer and write to your chats here? Whoever holds such a key decides what the agent is asked to do. What it asks you is answered in this window only, but what its own settings let it do, it does without asking.",
+        setting: "keyStarts",
     },
 ] as const;
 
@@ -1634,7 +1655,7 @@ $("sudo-touch-id-forget").addEventListener("click", () =>
     }, "sudo-touch-id"),
 );
 
-for (const { id, question, setting } of AGENT_SWITCHES) {
+for (const { id, question, setting, ...rest } of AGENT_SWITCHES) {
     $(id).addEventListener("change", async (event) => {
         const checkbox = event.target as HTMLInputElement;
         const allowed = checkbox.checked;
@@ -1649,6 +1670,10 @@ for (const { id, question, setting } of AGENT_SWITCHES) {
         await update(() => {
             return { [setting]: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
         }, id);
+
+        if (!allowed && "afterOff" in rest) {
+            await rest.afterOff();
+        }
     });
 }
 

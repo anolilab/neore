@@ -154,7 +154,13 @@ describe("the close that says the app stopped", () => {
         const device = await pairedDevice();
         const { threadId } = (await run(
             async (ctx) =>
-                await remote.startHostSessionFor(ctx, ownerId, { agentKey: "claude", clientId: "tap-1", deviceId: device.deviceId as never, folderId: "f1" }),
+                await remote.startHostSessionFor(ctx, ownerId, {
+                    agentKey: "claude",
+                    clientId: "tap-1",
+                    deviceId: device.deviceId as never,
+                    folderId: "f1",
+                    origin: undefined,
+                }),
         )) as { threadId: string };
 
         await closeWith(device, threadId, "app_stopped");

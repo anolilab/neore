@@ -68,6 +68,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { HandoffWork } from "./lib/handoff-work";
 import { settlePendingHandoffs, switchClickOf } from "./lib/handoff-work";
 import { isHostRunThread } from "./lib/host-thread";
+import type { TurnOrigin } from "./lib/origin";
 import { hostOrganizationOf, hostOrganizationRefusal, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff";
 import { isLastPromptUnreceived } from "./lib/unreceived-prompt";
@@ -162,6 +163,14 @@ const currentAgent = async (ctx: MutationCtx, thread: Doc<"threads">, leaf: Doc<
     return session && { agent: sessionRefOf(session), session };
 };
 
+/** A handoff's text, `""` for none, and whether what it is made of holds what an API key wrote (`handoff-source.ts#HandoffSource`). */
+interface Told {
+    originPrompted: boolean;
+    text: string;
+}
+
+const NOTHING_TOLD: Told = { originPrompted: false, text: "" };
+
 /** The handoff of a conversation too large to hand over, for a switch that does not need one unless its load fails: no turns, and the note saying so. */
 const OMITTED_HANDOFF = composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] });
 
@@ -190,7 +199,8 @@ const carriedLineOf = (work: HandoffWork): string =>
     renderCarriedWork({ branch: work.branch, commitsAhead: work.commitsAhead ?? 0, fileCount: work.fileCount ?? 0 });
 
 /**
- * The newest turns of the thread as the handoff text of a switch to `target`; empty when the thread has no turn with text.
+ * The newest turns of the thread as the handoff text of a switch to `target`; empty when the thread has no turn with text. `originPrompted`: it is made of a
+ * conversation that holds what an API key wrote.
  * A switch that reattaches the agent's own session (`lenient`) stores it only for the load that fails, so one too large to
  * hand over does not refuse a switch that does not need it: the stored fallback is then a frame that says the earlier
  * turns are not included, which is still a handoff the first prompt carries if the load fails.
@@ -201,8 +211,11 @@ const handoffFor = async (
     leaf: Doc<"messages">,
     target: ResolvedTarget,
     options: { lenient?: boolean; /** Bytes of the budget another part of the handoff takes. */ reserved?: number; session?: Session } = {},
-): Promise<string> => {
+): Promise<Told> => {
     const source = await collectHandoffSource(ctx, thread._id, leaf);
+    const tell = (text: string): Told => {
+        return { originPrompted: source.originPrompted, text };
+    };
 
     // The chat may have been shared and no longer is: text a former collaborator wrote must not reach the computer.
     if (target.kind === "host" && source.authorIds.some((authorId) => authorId !== thread.userId)) {
@@ -221,11 +234,11 @@ const handoffFor = async (
         const carried = (await pendingHandoffOf(ctx, thread)) ?? "";
 
         if (jsonBytes(carried) <= maxBytes) {
-            return carried;
+            return tell(carried);
         }
 
         return options.lenient
-            ? OMITTED_HANDOFF
+            ? tell(OMITTED_HANDOFF)
             : refuse(HANDOFF_REFUSED_TOO_LARGE, "The conversation handed over is too long to hand on again. Send a message first.");
     }
 
@@ -235,17 +248,17 @@ const handoffFor = async (
         const told = composeTailHandoff(source.turns, maxBytes, source.omittedEarlier, "portable", workState);
 
         if (source.opening === undefined) {
-            return told;
+            return tell(told);
         }
 
         // A chat that took over from another holds what came before only in its first divider. It goes along when it fits beside the turns said here, which
         // come first; when it does not, the new agent is told that earlier turns are missing.
         const whole = `${source.opening}\n\n${told}`;
 
-        return jsonBytes(whole) <= maxBytes ? whole : composeTailHandoff(source.turns, maxBytes, true, "portable", workState);
+        return tell(jsonBytes(whole) <= maxBytes ? whole : composeTailHandoff(source.turns, maxBytes, true, "portable", workState));
     } catch (error) {
         if (error instanceof HandoffTooLargeError) {
-            return options.lenient ? OMITTED_HANDOFF : refuse(error.code, error.message);
+            return options.lenient ? tell(OMITTED_HANDOFF) : refuse(error.code, error.message);
         }
 
         throw error;
@@ -257,6 +270,8 @@ interface NativePlan {
     /** The turns since the agent left, as a delta handoff; empty when no other agent ran in between. */
     catchUp: string;
     nativeSessionId: string;
+    /** They hold what an API key wrote. */
+    originPrompted: boolean;
     /** The row of the session that is loaded again. */
     savedId: Id<"acpSessions">;
 }
@@ -343,7 +358,7 @@ const nativePlanFor = async (
     // The agent's session just ended, with nobody else having run since: there is nothing it was away for.
     if (sameAgent(current.agent, to)) {
         return (await sawEverythingUpTo(ctx, { agent: to, lastSeen: leaf, sessions: earlier, threadId: thread._id }))
-            ? { catchUp: "", nativeSessionId: saved.nativeSessionId, savedId: saved._id }
+            ? { catchUp: "", nativeSessionId: saved.nativeSessionId, originPrompted: false, savedId: saved._id }
             : undefined;
     }
 
@@ -363,7 +378,7 @@ const nativePlanFor = async (
     const missed = await collectHandoffSource(ctx, thread._id, leaf, { stopAtId: departure.part.startMessageId });
 
     if (missed.turns.length === 0) {
-        return { catchUp: "", nativeSessionId: saved.nativeSessionId, savedId: saved._id };
+        return { catchUp: "", nativeSessionId: saved.nativeSessionId, originPrompted: missed.originPrompted, savedId: saved._id };
     }
 
     // What the agent being left had done and had open: the one that comes back saw none of it.
@@ -373,6 +388,7 @@ const nativePlanFor = async (
         return {
             catchUp: composeTailHandoff(missed.turns, HOST_HANDOFF_MAX_BYTES, missed.omittedEarlier, "delta", workState),
             nativeSessionId: saved.nativeSessionId,
+            originPrompted: missed.originPrompted,
             savedId: saved._id,
         };
     } catch (error) {
@@ -390,9 +406,16 @@ const nativePlanFor = async (
  */
 const insertFirstDivider = async (
     ctx: MutationCtx,
-    args: { forkId: Id<"threads">; from: SwitchAgentRef; handoff: string; to: SwitchAgentRef; userId: string },
+    args: { forkId: Id<"threads">; from: SwitchAgentRef; handoff: Told; to: SwitchAgentRef; userId: string },
 ): Promise<Id<"messages">> => {
-    const part = { from: args.from, mode: "portable" as const, to: args.to, ...(args.handoff && { handoff: args.handoff }) };
+    const { from, handoff, to } = args;
+    const part = {
+        from,
+        mode: "portable" as const,
+        to,
+        ...(handoff.text && { handoff: handoff.text }),
+        ...(handoff.originPrompted && { originPrompted: true as const }),
+    };
     const messageId = await insertAgentSwitchRow(ctx.db, { order: 0, part: { ...part, startMessageId: "first" }, threadId: args.forkId, userId: args.userId });
 
     await patchAgentSwitchRow(ctx.db, messageId, { ...part, startMessageId: messageId });
@@ -633,7 +656,7 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
     const native = await nativePlanFor(ctx, { current, leaf, target, thread, to });
     const told = await handoffFor(ctx, thread, leaf, target, { lenient: native !== undefined, reserved: jsonBytes(`${line}\n\n`), session: current.session });
     // A chat with nothing said since passes on the handoff of its last divider, which holds the line already.
-    const handoff = told.includes(line) ? told : `${line}\n\n${told}`.trim();
+    const handoff = { ...told, text: told.text.includes(line) ? told.text : `${line}\n\n${told.text}`.trim() };
     const taintedBy = target.kind === "host" ? await takeoverTaint(ctx, { current, fromHost, leaf, thread }) : [];
     const result = await writeSwitch(ctx, {
         clientId: args.clientId,
@@ -642,6 +665,7 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
         leaf,
         native,
         now,
+        origin: undefined,
         taintedBy,
         target,
         thread,
@@ -676,13 +700,15 @@ const takeoverTaint = async (
 export interface WriteArgs {
     clientId: string;
     current: { agent: SwitchAgentRef; session?: Session };
-    handoff: string;
+    handoff: Told;
     /** The row the switch follows; none for a chat with no message yet, which only a move (host to host) may switch. */
     leaf: Doc<"messages"> | null;
     /** Host to host only: the divider is the note of a move into a worktree (`acp/move.ts`), with the branch the computer made and how many files it copied. */
     move?: { branch: string; copied: number };
     native: NativePlan | undefined;
     now: number;
+    /** Host to host only: the API key whose message brought the chat back, if one did. */
+    origin: TurnOrigin | undefined;
     /** With `native`: Neore resumes its own session ({@link resumesOwnSession}). */
     resumed?: boolean;
     /** Host to host only: the switch reopens a session the app's stop ended, for this reason, which the agent's first prompt begins with. */
@@ -718,6 +744,10 @@ const startOn = async (
         nativeSessionId?: string;
         now: number;
         offer: Offer;
+        /** The API key whose message brought the chat back, if one did (`lib/session-resume.ts`). */
+        origin: TurnOrigin | undefined;
+        /** What the session is handed holds what an API key wrote. */
+        originPrompted: boolean;
         resumed?: boolean;
         /** The thread the click was made on, which keys the session id; the session itself opens in `threadId`. */
         sourceThreadId: Id<"threads">;
@@ -741,6 +771,8 @@ const startOn = async (
         {
             device: args.device,
             hostSessionId,
+            origin: args.origin,
+            originPrompted: args.originPrompted,
             ...(args.nativeSessionId !== undefined && { nativeSessionId: args.nativeSessionId }),
             offer: args.offer,
             ...(args.resumed === true && { resumed: true }),
@@ -760,6 +792,7 @@ const startOn = async (
 /** Writes a switch whose checks were all made: the session row and its signed start, the divider, and the thread's agent. Exported for the callers that make their own checks. */
 export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> => {
     const { current, handoff, leaf, native, now, taintedBy, target, thread, to, userId } = args;
+    const originPrompted = handoff.originPrompted || native?.originPrompted === true;
 
     // Host to host: the thread and its runner stay; the session it ran in ends and the next one opens in it.
     if (target.kind === "host" && isHostRunThread(thread)) {
@@ -767,17 +800,20 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
         const part = {
             ...(native?.catchUp && { catchUp: native.catchUp }),
             from: current.agent,
+            ...(originPrompted && { originPrompted: true as const }),
             mode: native ? ("native" as const) : ("portable" as const),
             ...(args.move !== undefined && { move: { branch: args.move.branch, copied: args.move.copied, outcome: "moved" as const } }),
             startMessageId: leaf?._id ?? "first",
             ...(args.stoppedBy !== undefined && { stoppedBy: args.stoppedBy }),
             to,
-            ...(handoff && { handoff }),
+            ...(handoff.text && { handoff: handoff.text }),
         };
 
         await startOn(ctx, {
             clientId: args.clientId,
             device: target.device,
+            origin: args.origin,
+            originPrompted,
             ...(native && { nativeSessionId: native.nativeSessionId }),
             now,
             offer: target.offer,
@@ -816,7 +852,7 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
 
         await patchThread(ctx.db, thread._id, {
             // What the new agent is owed rides its first prompt, and a prompt typed on the computer asks first (`fork-hold.ts` answers only for a marked chat).
-            ...((handoff || native?.catchUp || args.stoppedBy !== undefined) && { hasHandoff: true }),
+            ...((handoff.text || native?.catchUp || args.stoppedBy !== undefined) && { hasHandoff: true }),
             model: target.offer.agentKey,
             updatedAt: now,
             ...(thread.activeLeafMessageId && { activeLeafMessageId: messageId }),
@@ -855,7 +891,7 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
                   ...(inheritedMode && { permissionMode: inheritedMode }),
                   // A thread that took over from a coding agent is marked even when the agent said nothing in words: what it read
                   // and ran is in none of this thread's rows (`threadHandoffTaint`).
-                  ...((handoff || current.agent.kind === "host") && { hasHandoff: true }),
+                  ...((handoff.text || current.agent.kind === "host") && { hasHandoff: true }),
                   mode: "text",
                   model: target.model,
                   ...(thread.projectId && { projectId: thread.projectId }),
@@ -884,6 +920,8 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
             device: target.device,
             now,
             offer: target.offer,
+            origin: undefined,
+            originPrompted,
             sourceThreadId: thread._id,
             taintedBy,
             threadId: forkId,
@@ -923,19 +961,20 @@ export const switchForMove = async (
     const { device, now, offer, session, thread } = args;
     const leaf = await leafRowOf(ctx, thread);
     const target: ResolvedTarget = { device, kind: "host", offer };
-    const carried = leaf ? await handoffFor(ctx, thread, leaf, target, { lenient: true, session }) : "";
+    const carried = leaf ? await handoffFor(ctx, thread, leaf, target, { lenient: true, session }) : NOTHING_TOLD;
 
     return await writeSwitch(ctx, {
         clientId: `move:${args.requestKey}`,
         current: { agent: sessionRefOf(session), session },
-        handoff: moveHandoffOf(carried),
+        handoff: { ...carried, text: moveHandoffOf(carried.text) },
         leaf,
         move: { branch: args.branch, copied: args.copied },
         native: undefined,
         now,
+        origin: undefined,
         // What the agent being left read on the computer is in the rows the new agent is handed, so its session is marked as for any host to host switch:
         // only when something is carried. A chat with nothing to hand over (no turn yet, or right after `/clear`) is not marked.
-        taintedBy: carried === "" ? taintOfSession(session) : mergeTaint(taintOfSession(session), HOST_HANDOFF_TAINT),
+        taintedBy: carried.text === "" ? taintOfSession(session) : mergeTaint(taintOfSession(session), HOST_HANDOFF_TAINT),
         target,
         thread,
         to: hostRefOf(device._id as string, offer),
@@ -970,7 +1009,16 @@ const resumesOwnSession = ({ device, native, session, stoppedBy }: { device: Dev
  */
 export const switchForResume = async (
     ctx: MutationCtx,
-    args: { device: Device; leaf: Doc<"messages">; now: number; offer: Offer; session: Session; stoppedBy: StoppedBy; thread: Doc<"threads"> },
+    args: {
+        device: Device;
+        leaf: Doc<"messages">;
+        now: number;
+        offer: Offer;
+        origin: TurnOrigin | undefined;
+        session: Session;
+        stoppedBy: StoppedBy;
+        thread: Doc<"threads">;
+    },
 ): Promise<{ native: boolean }> => {
     const { device, leaf, now, offer, session, stoppedBy, thread } = args;
     const target: ResolvedTarget = { device, kind: "host", offer };
@@ -986,6 +1034,7 @@ export const switchForResume = async (
         leaf,
         native,
         now,
+        origin: args.origin,
         resumed,
         stoppedBy,
         taintedBy: resumed ? taintOfSession(session) : await takeoverTaint(ctx, { current, fromHost: true, leaf, thread }),
@@ -1011,15 +1060,16 @@ export const switchForHandoff = async (
     const leaf = await leafRowOf(ctx, thread);
     const target: ResolvedTarget = { device, kind: "host", offer };
     const line = carriedLineOf(work);
-    const carried = leaf ? await handoffFor(ctx, thread, leaf, target, { lenient: true, reserved: jsonBytes(`${line}\n\n`), session }) : "";
+    const carried = leaf ? await handoffFor(ctx, thread, leaf, target, { lenient: true, reserved: jsonBytes(`${line}\n\n`), session }) : NOTHING_TOLD;
 
     return await writeSwitch(ctx, {
         clientId: switchClickOf(work),
         current: { agent: sessionRefOf(session), session },
-        handoff: carried === "" ? line : `${line}\n\n${carried}`,
+        handoff: { ...carried, text: carried.text === "" ? line : `${line}\n\n${carried.text}` },
         leaf,
         native: undefined,
         now,
+        origin: undefined,
         // The files are what the agent being left wrote, so the session is marked whether or not a conversation goes with them.
         taintedBy: mergeTaint(taintOfSession(session), HOST_HANDOFF_TAINT),
         target,
@@ -1151,6 +1201,8 @@ export const clearHostSessionHandler = async (
         device: target.device,
         now,
         offer: target.offer,
+        origin: undefined,
+        originPrompted: false,
         sourceThreadId: thread._id,
         // A fresh agent that is handed nothing of the conversation before the reset (`pendingHandoffOf` stops at it): it holds no content
         // from outside the person's own words, so the start is signed with none, and the old session's taint ends with it.

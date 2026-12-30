@@ -91,11 +91,14 @@ pub mod media;
 #[cfg(any(feature = "agent", feature = "mcp-bridge"))]
 pub mod net;
 pub mod origin;
+#[cfg(feature = "keychain")]
+pub mod origin_sessions;
 pub mod outbox;
 pub mod panel_call;
 pub mod powershell;
 pub mod project_settings;
 pub mod protect;
+pub(crate) mod random;
 pub mod reads;
 pub mod request_rules;
 pub mod sandbox;

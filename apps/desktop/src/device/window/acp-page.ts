@@ -8,6 +8,7 @@ import { allowSays } from "@neore/ai/utils/permission-options";
 import { markUnseen, REQUEST_KINDS, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
 
 import type { HooksView } from "../../acp/hooks/types";
+import { ORIGINS } from "../../acp/origin-prompts";
 import type { PortRow } from "../../acp/preview/controller";
 import type { ShareMark } from "../../acp/preview/share";
 import type { ProcessRow } from "../../acp/processes";
@@ -1307,17 +1308,32 @@ const addedWordsNodes = (words: string): HTMLElement[] => {
     return [label, added];
 };
 
+/** What a turn begins with; a prompt that nobody typed says what sent it. */
+const openerNodes = (turn: SessionSnapshot["turns"][number]): HTMLElement[] => {
+    const user = document.createElement("p");
+
+    user.className = "user";
+    user.textContent = openerText(turn);
+
+    if (turn.sentBy === undefined) {
+        return [user];
+    }
+
+    const note = document.createElement("p");
+
+    note.className = "muted";
+    note.textContent = ORIGINS[turn.sentBy.kind].words.sentBy(turn.sentBy.name);
+
+    return [note, user];
+};
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
     const nodes: HTMLElement[] = [];
 
     for (const turn of snapshot.turns) {
-        const user = document.createElement("p");
-
-        user.className = "user";
-        user.textContent = openerText(turn);
-        nodes.push(user);
+        nodes.push(...openerNodes(turn));
 
         if (turn.thought !== "") {
             const details = document.createElement("details");
@@ -1363,6 +1379,49 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
     }
 };
 
+/** The entry shown as chosen: none of the modes while the one the agent reports still has to be chosen here ({@link renderMode}). */
+const shownMode = (mode: SessionSnapshot["mode"]): string => mode === undefined || mode.needsChoice === true ? "" : mode.current;
+
+/**
+ * The agent's mode. The list is drawn anew only when it changed, so one that is open stays open while the agent writes. A mode that messages of API keys need
+ * chosen here, though the agent reports it already, stands above the list by itself: an entry that is shown as chosen could not be picked.
+ */
+const renderMode = ({ id, mode, status }: SessionSnapshot): void => {
+    const select = $<HTMLSelectElement>("acp-mode");
+    const isShown = mode !== undefined && mode.choices.length > 0 && status !== "ended";
+
+    $("acp-mode-box").hidden = !isShown;
+
+    if (!isShown) {
+        return;
+    }
+
+    const drawn = JSON.stringify([id, mode.choices, mode.needsChoice]);
+
+    if (select.dataset.drawn !== drawn) {
+        select.dataset.drawn = drawn;
+        const reported = mode.choices.find(({ value }) => value === mode.current)?.name ?? mode.current;
+
+        select.replaceChildren(
+            ...[...mode.needsChoice === true ? [{ name: `${reported}, as the agent reports it`, value: "" }] : [], ...mode.choices].map(({ name, value }) => {
+                const option = document.createElement("option");
+
+                option.value = value;
+                option.textContent = name;
+                option.disabled = value === "";
+
+                return option;
+            }),
+        );
+    }
+
+    select.disabled = status === "starting";
+
+    if (select.value !== shownMode(mode)) {
+        select.value = shownMode(mode);
+    }
+};
+
 const renderSession = (snapshot: SessionSnapshot | undefined): void => {
     $("acp-session").hidden = snapshot === undefined;
 
@@ -1379,6 +1438,7 @@ const renderSession = (snapshot: SessionSnapshot | undefined): void => {
     $<HTMLButtonElement>("acp-send").disabled = ended || snapshot.status === "starting";
     $<HTMLButtonElement>("acp-stop").disabled = snapshot.status !== "busy";
     $<HTMLButtonElement>("acp-end").textContent = ended ? "Remove session" : "End session";
+    renderMode(snapshot);
     // Only Neore's own agent keeps records of its sessions: the manager says which session has one.
     $("acp-delete-saved").hidden = snapshot.saved !== true;
 };
@@ -2281,6 +2341,23 @@ export const initAcp = async (): Promise<void> => {
         guarded(() => promptSubmit.submit());
     });
 
+    $("acp-mode").addEventListener("change", () => {
+        guarded(async () => {
+            const select = $<HTMLSelectElement>("acp-mode");
+            const id = selectedId();
+
+            try {
+                await globalThis.neoreDevice.acpSessionMode(id, select.value);
+            } catch (error) {
+                // The agent did not take it: what is shown is the mode it is in.
+                const { mode } = await globalThis.neoreDevice.acpSession(id);
+
+                select.value = shownMode(mode);
+
+                throw error;
+            }
+        });
+    });
     $("acp-stop").addEventListener("click", () => guarded(() => globalThis.neoreDevice.acpCancel(selectedId())));
     $("acp-delete-saved").addEventListener("click", deleteSavedRecord);
     $("acp-delete-all-saved").addEventListener("click", deleteAllSavedSessions);

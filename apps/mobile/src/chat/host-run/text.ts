@@ -4,6 +4,7 @@
  * left no whole answer (`HostStop`).
  */
 import type { HostStop } from "@neore/backend/acp/host-stop";
+import type { PromptOrigin } from "@neore/chat-ui/utils/prompt-origin";
 import type { HostSendError } from "@neore/client-runtime";
 
 import { pickByLocale } from "@/notifications/approval-category";
@@ -40,6 +41,7 @@ const en = {
     notAdded: "Your message was not added to the turn.",
     notStarted: "Not started",
     notTaken: "Your computer did not take your message.",
+    notTyped: "Not typed by you",
     notTypedWords: "Words you did not type cannot be added to a running turn. Send them as a message.",
     offline: "Your computer is offline. Open Neore on it and try again.",
     offlineStatus: "Offline",
@@ -56,6 +58,7 @@ const en = {
     runStopWentOn: "{names} had already begun something else. Press Stop all again to stop that too.",
     runTitle: "Agents of this message",
     sending: "Sending to your computer",
+    sentWithKey: "Sent with the API key “{name}”",
     session_ended: "This session has ended. Start a new one to go on.",
     session_starting: "The agent is still opening its session. Try again in a moment.",
     signedOut: "The agent is signed out. Open Neore on that computer and sign in under Devices.",
@@ -117,6 +120,7 @@ const de: HostRunText = {
     notAdded: "Deine Nachricht wurde nicht zum Durchlauf hinzugefügt.",
     notStarted: "Nicht gestartet",
     notTaken: "Dein Computer hat deine Nachricht nicht angenommen.",
+    notTyped: "Nicht von dir getippt",
     notTypedWords: "Wörter, die du nicht selbst getippt hast, lassen sich nicht zu einem laufenden Durchlauf hinzufügen. Sende sie als Nachricht.",
     offline: "Dein Computer ist offline. Öffne Neore dort und versuche es noch einmal.",
     offlineStatus: "Offline",
@@ -133,6 +137,7 @@ const de: HostRunText = {
     runStopWentOn: "{names} hatte schon etwas anderes begonnen. Drücke erneut „Alle stoppen“, um auch das zu stoppen.",
     runTitle: "Agenten dieser Nachricht",
     sending: "Wird an deinen Computer gesendet",
+    sentWithKey: "Mit dem API-Schlüssel „{name}“ gesendet",
     session_ended: "Diese Sitzung ist beendet. Starte eine neue, um weiterzumachen.",
     session_starting: "Der Agent öffnet seine Sitzung noch. Versuche es gleich noch einmal.",
     signedOut: "Der Agent ist abgemeldet. Öffne Neore auf dem Computer und melde ihn unter „Geräte“ an.",
@@ -192,6 +197,7 @@ const es: HostRunText = {
     notAdded: "Tu mensaje no se añadió al turno.",
     notStarted: "No iniciado",
     notTaken: "Tu ordenador no aceptó tu mensaje.",
+    notTyped: "No lo escribiste tú",
     notTypedWords: "Las palabras que no escribiste tú no se pueden añadir a un turno en curso. Envíalas como mensaje.",
     offline: "Tu ordenador está sin conexión. Abre Neore en él e inténtalo de nuevo.",
     offlineStatus: "Sin conexión",
@@ -208,6 +214,7 @@ const es: HostRunText = {
     runStopWentOn: "{names} ya había empezado otra cosa. Pulsa de nuevo «Detener todo» para detener eso también.",
     runTitle: "Agentes de este mensaje",
     sending: "Enviando a tu ordenador",
+    sentWithKey: "Enviado con la clave de API «{name}»",
     session_ended: "Esta sesión ha terminado. Inicia una nueva para continuar.",
     session_starting: "El agente todavía está abriendo su sesión. Inténtalo de nuevo en un momento.",
     signedOut: "El agente no tiene la sesión iniciada. Abre Neore en ese ordenador e inicia sesión en Dispositivos.",
@@ -267,6 +274,7 @@ const fr: HostRunText = {
     notAdded: "Votre message n’a pas été ajouté au tour.",
     notStarted: "Non démarré",
     notTaken: "Votre ordinateur n’a pas pris votre message.",
+    notTyped: "Non saisi par vous",
     notTypedWords: "Les mots que vous n’avez pas saisis ne peuvent pas être ajoutés à un tour en cours. Envoyez-les comme message.",
     offline: "Votre ordinateur est hors ligne. Ouvrez-y Neore et réessayez.",
     offlineStatus: "Hors ligne",
@@ -283,6 +291,7 @@ const fr: HostRunText = {
     runStopWentOn: "{names} avait déjà commencé autre chose. Appuyez de nouveau sur « Tout arrêter » pour l’arrêter aussi.",
     runTitle: "Agents de ce message",
     sending: "Envoi à votre ordinateur",
+    sentWithKey: "Envoyé avec la clé API « {name} »",
     session_ended: "Cette session est terminée. Démarrez-en une nouvelle pour continuer.",
     session_starting: "L’agent ouvre encore sa session. Réessayez dans un instant.",
     signedOut: "L’agent est déconnecté. Ouvrez Neore sur cet ordinateur et connectez-le dans Appareils.",
@@ -342,6 +351,7 @@ const it: HostRunText = {
     notAdded: "Il tuo messaggio non è stato aggiunto al turno.",
     notStarted: "Non avviato",
     notTaken: "Il tuo computer non ha preso il tuo messaggio.",
+    notTyped: "Non scritto da te",
     notTypedWords: "Le parole che non hai scritto tu non si possono aggiungere a un turno in corso. Inviale come messaggio.",
     offline: "Il computer è offline. Apri Neore sul computer e riprova.",
     offlineStatus: "Offline",
@@ -358,6 +368,7 @@ const it: HostRunText = {
     runStopWentOn: "{names} aveva già iniziato qualcos’altro. Premi di nuovo «Ferma tutto» per fermare anche quello.",
     runTitle: "Agenti di questo messaggio",
     sending: "Invio al computer",
+    sentWithKey: "Inviato con la chiave API “{name}”",
     session_ended: "Questa sessione è terminata. Avviane una nuova per continuare.",
     session_starting: "L’agente sta ancora aprendo la sessione. Riprova tra un momento.",
     signedOut: "L’agente non ha effettuato l’accesso. Apri Neore su quel computer e accedi in Dispositivi.",
@@ -417,6 +428,7 @@ const ja: HostRunText = {
     notAdded: "メッセージはターンに追加されませんでした。",
     notStarted: "未起動",
     notTaken: "お使いのコンピューターがメッセージを受け取りませんでした。",
+    notTyped: "あなたが入力したものではありません",
     notTypedWords: "自分で入力していない文は、実行中のターンに追加できません。メッセージとして送信してください。",
     offline: "コンピューターがオフラインです。コンピューターで Neore を開いて、もう一度お試しください。",
     offlineStatus: "オフライン",
@@ -433,6 +445,7 @@ const ja: HostRunText = {
     runStopWentOn: "{names} はすでに別の作業を始めていました。それも停止するには、もう一度「すべて停止」を押してください。",
     runTitle: "このメッセージのエージェント",
     sending: "コンピューターに送信中",
+    sentWithKey: "APIキー「{name}」で送信",
     session_ended: "このセッションは終了しました。続けるには新しいセッションを開始してください。",
     session_starting: "エージェントがセッションを開いている途中です。しばらくしてからもう一度お試しください。",
     signedOut: "エージェントがサインアウトしています。そのコンピューターで Neore を開き、「デバイス」からサインインしてください。",
@@ -492,6 +505,7 @@ const pl: HostRunText = {
     notAdded: "Twoja wiadomość nie została dodana do tury.",
     notStarted: "Nie uruchomiono",
     notTaken: "Twój komputer nie przyjął wiadomości.",
+    notTyped: "Nie wpisane przez Ciebie",
     notTypedWords: "Słów, których nie wpisałeś, nie można dodać do trwającej tury. Wyślij je jako wiadomość.",
     offline: "Komputer jest offline. Otwórz na nim Neore i spróbuj ponownie.",
     offlineStatus: "Offline",
@@ -508,6 +522,7 @@ const pl: HostRunText = {
     runStopWentOn: "{names}: zaczęto już coś innego. Naciśnij ponownie „Zatrzymaj wszystko”, aby zatrzymać także to.",
     runTitle: "Agenci tej wiadomości",
     sending: "Wysyłanie do komputera",
+    sentWithKey: "Wysłano kluczem API „{name}”",
     session_ended: "Ta sesja się zakończyła. Rozpocznij nową, aby kontynuować.",
     session_starting: "Agent nadal otwiera sesję. Spróbuj ponownie za chwilę.",
     signedOut: "Agent jest wylogowany. Otwórz Neore na tym komputerze i zaloguj go w sekcji Urządzenia.",
@@ -567,6 +582,7 @@ const pt: HostRunText = {
     notAdded: "A tua mensagem não foi adicionada ao turno.",
     notStarted: "Não iniciado",
     notTaken: "O teu computador não aceitou a tua mensagem.",
+    notTyped: "Não escrito por ti",
     notTypedWords: "As palavras que não escreveste não podem ser adicionadas a um turno em curso. Envia-as como mensagem.",
     offline: "O computador está offline. Abra o Neore no computador e tente novamente.",
     offlineStatus: "Offline",
@@ -583,6 +599,7 @@ const pt: HostRunText = {
     runStopWentOn: "{names} já tinha começado outra coisa. Prima «Parar tudo» de novo para parar isso também.",
     runTitle: "Agentes desta mensagem",
     sending: "A enviar para o computador",
+    sentWithKey: "Enviado com a chave de API “{name}”",
     session_ended: "Esta sessão terminou. Inicie uma nova para continuar.",
     session_starting: "O agente ainda está a abrir a sessão. Tente novamente daqui a pouco.",
     signedOut: "O agente não tem sessão iniciada. Abra o Neore nesse computador e inicie sessão em Dispositivos.",
@@ -642,6 +659,7 @@ const zh: HostRunText = {
     notAdded: "你的消息未添加到本轮。",
     notStarted: "未启动",
     notTaken: "你的电脑没有收到你的消息。",
+    notTyped: "不是你输入的",
     notTypedWords: "你没有亲自输入的文字无法添加到正在进行的本轮中。请作为消息发送。",
     offline: "你的电脑处于离线状态。请在电脑上打开 Neore 后重试。",
     offlineStatus: "离线",
@@ -658,6 +676,7 @@ const zh: HostRunText = {
     runStopWentOn: "{names} 已开始了其他工作。再次按“全部停止”可将其一并停止。",
     runTitle: "此消息的代理",
     sending: "正在发送到你的电脑",
+    sentWithKey: "使用 API 密钥“{name}”发送",
     session_ended: "此会话已结束。请开始新的会话以继续。",
     session_starting: "代理仍在打开会话。请稍后重试。",
     signedOut: "代理已退出登录。请在那台电脑上打开 Neore，并在“设备”中登录。",
@@ -688,6 +707,13 @@ const zh: HostRunText = {
 const TEXT: Readonly<Record<string, HostRunText>> & { en: HostRunText } = { de, en, es, fr, it, ja, pl, pt, zh };
 
 export const hostRunText = (locale: string | undefined = new Intl.DateTimeFormat().resolvedOptions().locale): HostRunText => pickByLocale(TEXT, locale);
+
+/** Under a prompt that nobody typed: what sent it. */
+export const sentByText = (origin: PromptOrigin): string => {
+    const { notTyped, sentWithKey } = hostRunText();
+
+    return origin.kind === "api_key" ? sentWithKey.replace("{name}", () => origin.name) : notTyped;
+};
 
 /** Why a turn left no whole answer (`HostStop`), or undefined for a word this app is too old to know. */
 export const hostStopText = (stop: string): string | undefined => {

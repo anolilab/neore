@@ -5,13 +5,28 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { setActiveLeafHandler } from "../../agent/branches";
 import { addMessagesHandler } from "../../agent/messages";
-import { appWrittenTextPart } from "../../chat/lib/attached-text";
+import { originTextPart, appWrittenTextPart, sentAgainTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { hasNotTypedMarks, type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
 import type { HostContextForTurn } from "./host-context-send";
+import type { PromptOrigin } from "../validators";
+import type { TurnOrigin } from "./origin";
 import { touchSession } from "./sessions";
+
+/** The saved prompt, marked by who wrote it. */
+const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotTypedMarks; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin }) => {
+    if (by.origin !== undefined) {
+        return [originTextPart(text, by.origin)];
+    }
+
+    if (by.sentAgainFrom !== undefined) {
+        return [sentAgainTextPart(text, by.sentAgainFrom, by.marks ?? {})];
+    }
+
+    return by.appWritten === true ? [appWrittenTextPart(text)] : userTextContent(text, by.marks ?? {});
+};
 
 /**
  * Queues one prompt for a host thread's agent (acp-agent-host.md §4.6): the signed `acp_send`, the prompt as
@@ -39,10 +54,14 @@ export const queueHostTurn = async (
         impersonated?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
+        /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
+        origin: TurnOrigin | undefined;
         /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
         parentMessageId?: string;
         /** The one fixed notice that files were restored (`restore-notice.ts`), sent with the call after any handoff and never saved as the user's message. */
         restoreNotice?: string;
+        /** The person sends a prompt nobody typed again, or an edit of it: what sent it first, which stays on the new one. */
+        sentAgainFrom?: PromptOrigin;
         session: Doc<"acpSessions">;
         /** Untrusted content the text carries; signed into the call so the computer never offers "Always allow" for the turn. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
@@ -54,7 +73,7 @@ export const queueHostTurn = async (
     },
     now: number,
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
-    const { appWritten, handoff, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
+    const { appWritten, handoff, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
     let carried = args.context !== undefined && args.context.text !== "" ? args.context : undefined;
     const send = async (guidance: HostContextForTurn | undefined) => {
@@ -72,6 +91,7 @@ export const queueHostTurn = async (
                     ...(guidance && { context: guidance.text }),
                 },
                 kind: "acp_send",
+                origin,
                 taintedBy: sessionTaint,
                 threadId,
                 userId,
@@ -100,12 +120,22 @@ export const queueHostTurn = async (
     }
 
     const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
-    const isTyped = args.typed === true && appWritten !== true && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
+    // What nobody typed stays so, also when the person sends it again.
+    const hasOrigin = origin !== undefined || args.sentAgainFrom !== undefined;
+    const isTyped = args.typed === true && appWritten !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
+
+    // Before the call can leave: the agent may act on the prompt before its first word is heard here. Taken back when it never got it (`takeBackUnreached`).
+    const marksSession = origin !== undefined && session.originPrompted !== true;
+
+    if (marksSession) {
+        await ctx.db.patch("acpSessions", session._id, { originPrompted: true });
+    }
+
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
         messages: [
             {
-                message: { content: appWritten === true ? [appWrittenTextPart(text)] : userTextContent(text, args.marks ?? {}), role: "user" },
+                message: { content: promptContent(text, { appWritten, marks: args.marks, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
                 status: "success",
             },
         ],
@@ -134,6 +164,7 @@ export const queueHostTurn = async (
             hostState: "accepted",
             impersonated: isImpersonated,
             messageId: prompt._id,
+            origin: origin && { marksSession, of: origin },
             threadId,
             turnId,
             userId,

@@ -42,7 +42,7 @@ const setup = async (isBusy: boolean) => {
     await Promise.all([session.start(), transcriptPlayer(agent).play(steps.slice(0, 4))]);
 
     if (isBusy) {
-        session.send("first", { turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
     }
 

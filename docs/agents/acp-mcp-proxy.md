@@ -30,6 +30,8 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
   and the phone's alert, which shows no command, cannot allow it at all. An input's own `command` or `url` never stands in for the rest. A tainted session's
   is answered in the window only. In the window an input over 16 KiB is cut, says so,
   and can still be allowed there, as any request can. A call that holds one of the agent's own secrets is refused: the question would show it masked.
+- **A session that holds what an API key sent asks about every call**, a tool that only reads included, until a `/clear` (`acpSessions.originPrompted`,
+  `asksAlways`; `acp-key-chats.md`).
 - **Only while a turn runs**, the person's or one the agent began itself (`desktop-own-turns.md`), which the agent's report of the call opens. With none no
   call is made, asked about or not. Work an admin began stays barred in the agent's own turn after it.
 - **Not for an admin acting as the person.** They can allow no request of an agent (`answerHostPermission`), and a turn they began
@@ -104,6 +106,7 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | Somebody with a stolen signed post | Run it again | Freshness window and the nonce |
 | The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
 | The MCP server | Change a tool after it was approved | The fingerprint |
+| Somebody with a key of the person's | Have the agent read or send with the person's accounts | Every call of such a session asks in the computer's own window |
 | An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
 | The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only what they typed, and the replies of a cloud chat that holds their words alone, never a stored title, of their own unshared, unlocked chats of the same space and project scope |
 | A repository's hook, an imported transcript or a web page | Have its text read by another agent as the person's own words | In a chat on a computer only prompts with positive evidence of typing are read (`messages.typedHere`), and no reply |

@@ -316,6 +316,20 @@
                 </label>
                 <p id="steering-error" class="error" hidden></p>
 
+                <h2 id="key-starts-heading">Starts from API keys</h2>
+                <p id="key-starts-help" class="muted">
+                    Off by default. When on, an API key of yours that may use computer chats can start a coding agent in the folders you approved here, and send messages to your
+                    chats on this computer. Whoever holds the key can do that, and a key that may also read gets the agent's reply. You did not type such a message, so every request
+                    the agent makes in that chat is answered in this window only, from then on. What the agent may do without asking still holds: the rules in its own settings files
+                    are not Neore's, and most agents read files without a question. An agent in a mode that does not ask you gets no message from a key. Pairing or unpairing turns
+                    this off.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="key-starts" aria-describedby="key-starts-help" disabled />
+                    Let my API keys start agents and write to them
+                </label>
+                <p id="key-starts-error" class="error" hidden></p>
+
                 <h2 id="ssh-agent-heading">Use my SSH keys in coding agents</h2>
                 <p id="ssh-agent-help" class="muted">
                     Off by default. When on, a coding agent you start on this computer can reach your SSH agent, as your terminal does, so <code>git push</code> over SSH and signed
@@ -548,6 +562,11 @@
                     <p id="acp-session-status" class="muted" role="status" aria-live="polite"></p>
                     <div id="acp-transcript" tabindex="0" aria-label="Conversation with the agent" role="log" aria-live="polite"></div>
                     <ul id="acp-queued" aria-label="Messages waiting for the agent"></ul>
+                    <div id="acp-mode-box" hidden>
+                        <label for="acp-mode">Mode</label>
+                        <select id="acp-mode" aria-describedby="acp-mode-help"></select>
+                        <p id="acp-mode-help" class="muted">What the agent may do without asking you, in its own words. It can be changed only here, for this chat. Codex reports a mode without saying who answers its questions, so messages from API keys need you to choose it here.</p>
+                    </div>
                     <form id="acp-prompt-form" novalidate>
                         <label for="acp-prompt">Message</label>
                         <textarea id="acp-prompt" rows="3"></textarea>

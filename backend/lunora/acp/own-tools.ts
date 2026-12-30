@@ -221,7 +221,10 @@ interface Access {
  * What decides a tool's mode, read once per request: the person's settings and, with a chat, its mode and its organization's cap. `null`
  * when the chat is not the owner's to act in. A session the backend does not know yet has no chat, so only the person's settings count.
  */
-const readAccess = async (ctx: ShardContext, userId: string, threadId: string | null): Promise<Access | null> => {
+const readAccess = async (
+    ctx: ShardContext,
+    { asksAlways, threadId, userId }: { asksAlways: boolean; threadId: string | null; userId: string },
+): Promise<Access | null> => {
     const access = threadId === null ? null : await ctx.runQuery(internal.chat.tool_permissions.getThreadPermissionModeForApp, { threadId, userId });
 
     if (access?.allowed === false) {
@@ -241,6 +244,7 @@ const readAccess = async (ctx: ShardContext, userId: string, threadId: string | 
                 { annotations: tool.annotations, key: toolPermissionKey("builtin", tool.builtin), source: "builtin" },
                 overrides,
                 {
+                    apiKeyOrigin: asksAlways,
                     permissionCap,
                     threadMode,
                 },
@@ -377,10 +381,11 @@ interface CallScope {
 export const answerOwnTools = async (
     ctx: ShardContext,
     request: { approved?: string; arguments: Record<string, unknown>; request: "call"; tool: string } | { request: "tools" },
-    who: { deviceId: string; threadId: string | null; userId: string },
+    /** `asksAlways`: the session holds what an API key sent, so nothing runs unasked. */
+    who: { asksAlways: boolean; deviceId: string; threadId: string | null; userId: string },
 ): Promise<OwnAnswer> => {
     // A session not saved yet has no chat to judge by: it may see the list, and calls nothing (below).
-    const access = await readAccess(ctx, who.userId, who.threadId);
+    const access = await readAccess(ctx, who);
 
     if (access === null) {
         return { error: "not_allowed", status: 403 };

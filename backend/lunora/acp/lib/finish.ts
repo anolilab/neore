@@ -20,6 +20,7 @@ import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { newestHostStream } from "./host-streams";
+import { takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
 import {
     addMediaToTranscript,
@@ -153,6 +154,11 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
 interface HostTurnEnd {
     changes?: HostChanges;
     error?: string;
+    /**
+     * It is known that the agent never got the prompt: its computer says so, or nobody ever claimed the call that carried it. Never a guess: a claimed call whose
+     * answer is missing may have been carried out.
+     */
+    neverSent?: boolean;
     reason: HostReplyReason;
     stop?: HostStop;
     usageLimit?: HostUsageLimit;
@@ -332,8 +338,16 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
 
+    // An agent that was heard of in the turn has the prompt, whatever is said of it.
+    const neverSent = end.neverSent === true && stream.hostState !== "running";
+
+    if (neverSent) {
+        await takeBackUnreached(ctx, stream);
+    }
+
     if (opener) {
-        await recordReceipt(ctx, opener, isUnreceived(stream.hostState, end.reason));
+        // A prompt the person typed that waited in vain (for their own model server, for the folder to be recorded) says nothing of the agent's saved session.
+        await recordReceipt(ctx, opener, (neverSent && stream.hostOrigin !== undefined) || isUnreceived(stream.hostState, end.reason));
     }
 
     if (!opener || !isOwnTurnRow(opener)) {
@@ -361,6 +375,26 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
 export const finishHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTurnEnd, now: number): Promise<boolean> =>
     await endHostTurn(ctx, stream, { ...end, idle: true }, now);
 
+/**
+ * The computer says of a turn a Stop had ended here that its agent never got the prompt: it waited there, for its session or behind another turn. Only while
+ * no later turn of the chat could have been judged by what this one left on the session.
+ */
+export const noteLateReceipt = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
+    const newest = await newestHostStream(ctx, stream.threadId as Id<"threads">, ["pending", "streaming", "done", "error", "timeout"]);
+
+    if (stream.hostEndReason !== "stopped" || newest?._id !== stream._id) {
+        return;
+    }
+
+    const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
+
+    await takeBackUnreached(ctx, stream);
+
+    if (opener && stream.hostOrigin !== undefined) {
+        await recordReceipt(ctx, opener, true);
+    }
+};
+
 /** Live host streams read per pass by {@link endLiveHostTurns}. A thread runs one turn at a time, so a pass is rarely more than one. */
 export const LIVE_STREAM_BATCH = 50;
 
@@ -371,7 +405,7 @@ export const LIVE_STREAM_BATCH = 50;
 export const endLiveHostTurns = async (
     ctx: MutationCtx,
     threadId: Id<"threads">,
-    end: { error?: string; reason: HostReplyReason },
+    end: Pick<HostTurnEnd, "error" | "neverSent" | "reason">,
     now: number,
 ): Promise<void> => {
     for (;;) {
@@ -475,9 +509,7 @@ export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number
     }
 
     // A prompt the computer has not acknowledged is withdrawn, so a Stop before the computer took it means it never runs.
-    if (stream.hostState === "accepted") {
-        await withdrawSend(ctx, stream, now);
-    }
+    const neverSent = stream.hostState === "accepted" && (await withdrawSend(ctx, stream, now));
 
     // Words added to the turn that the computer has not taken do not start a prompt after the Stop, whatever state the turn was in.
     await withdrawSteers(ctx, stream, now);
@@ -486,7 +518,7 @@ export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number
     // follow the cancel, not reach the computer while it is still running the turn that was stopped.
     const delivered = await sendHostCancel(ctx, stream, now, keepQueue);
 
-    await finishHostTurn(ctx, stream, { reason: "stopped" }, now);
+    await finishHostTurn(ctx, stream, { neverSent, reason: "stopped" }, now);
 
     // A cancel the computer was not told of leaves its agent running.
     if (delivered) {

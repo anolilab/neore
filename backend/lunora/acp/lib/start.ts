@@ -70,6 +70,7 @@ export const HOST_START_OUT_OF_SCOPE = "HOST_START_OUT_OF_SCOPE";
  */
 export const HOST_START_CODES = {
     busy: "HOST_START_BUSY",
+    empty: "HOST_START_EMPTY",
     failed: "HOST_START_FAILED",
     fan_out_full: "HOST_START_FAN_OUT_FULL",
     left_organization: "HOST_START_LEFT_ORGANIZATION",

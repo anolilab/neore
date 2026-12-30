@@ -4,6 +4,7 @@
  */
 
 import type { MediaRead } from "../acp/media";
+import type { OriginKind } from "../acp/origin-prompts";
 import type { AgentProgram } from "../acp/types";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
@@ -251,6 +252,10 @@ export interface SettingsView {
     hosts: HostView[];
     /** This computer was removed from the account on the web, and its agents were stopped: added by the main process while that pairing stands. */
     isRemoved?: boolean;
+    /** Whether an API key of the person's may start a coding agent here and send it messages. Off until the person turns it on here. */
+    keyStarts: boolean;
+    /** How many turns of API keys run or wait on this computer now. Known to the main process alone. */
+    keyTurns?: number;
     /** Whether the Neore app may ask this computer to read the MCP servers other coding agents keep in their config files, for a review in this window. Off until the person turns it on here. */
     mcpImport: boolean;
     mcpServers: McpServer[];
@@ -472,6 +477,12 @@ export interface DeviceCore {
     mcpImportPlan: (tools: string[], scope: string) => Promise<string>;
     /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
     mcpImportRun: (id: number) => Promise<string>;
+    /** The last step before the agent gets a prompt an API key sent: notes it on disk and marks the session. Answers why it must stay, or null when it may leave. */
+    originPromptLeaves: (sessionId: string, nativeSessionId: string, kind: OriginKind, switchId: string) => string | null;
+    /** Why a call an API key made under this switch-on may not run now (`key_starts_off`), or null when it may. */
+    originRefusal: (kind: OriginKind, switchId: string) => string | null;
+    /** Notes a session that opened, by the agent's own id of it, and answers whether an API key began its chat. */
+    originSessionOpened: (nativeSessionId: string, byOrigin: boolean, from: string | undefined, isFork: boolean) => boolean;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     /** Moves with every pairing and unpair: what a confirmation was given under. */
     pairingEpoch: () => number;

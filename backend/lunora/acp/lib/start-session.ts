@@ -5,6 +5,7 @@ import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { isStartModelCapable } from "../../devices/lib/state";
 import { TAINT_VERSION } from "../../devices/lib/taint-version";
+import { ORIGIN_TAINT, type TurnOrigin } from "./origin";
 import { sessionOfThread } from "./sessions";
 import { carriedModel, type StartModel } from "./start-model";
 import { type WorktreeAsk, worktreeStartFor } from "./worktree";
@@ -31,6 +32,10 @@ export const openHostSession = async (
         /** The agent's own session id this one asks the computer to load again (harness switch S4). */
         nativeSessionId?: string;
         offer: NonNullable<Doc<"devices">["acpOffers"]>[number];
+        /** The API key that asked for the start, if one did (`origin.ts`). */
+        origin: TurnOrigin | undefined;
+        /** What the session is handed, or forks, holds what an API key wrote. What the session before it in the chat holds is read off that one, whatever is passed here. */
+        originPrompted: boolean;
         /** With `nativeSessionId`: the session to load is the one Neore itself had open when the app stopped (`session-resume.ts`), on a computer that knows the key. */
         resumed?: boolean;
         /** What the agent is handed when it takes over, kept on the session for every prompt it is sent. */
@@ -47,7 +52,7 @@ export const openHostSession = async (
 ): Promise<AcpCallResult> => {
     const { device, forkOfThreadId, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
     const resumed = args.resumed === true && nativeSessionId !== undefined && forkSessionId === undefined;
-    const taintedBy = mergeTaint(args.taintedBy);
+    const handed = mergeTaint(args.taintedBy);
     const previous = await sessionOfThread(ctx, threadId);
     const fanOutId = previous?.fanOutId ?? args.fanOutId;
     const model = (await carriedModel(ctx, threadId, offer.agentKey)) ?? args.model;
@@ -70,6 +75,12 @@ export const openHostSession = async (
     // The thread's files were restored since its agent last took a prompt: the next session of the same thread (a switch of agent, a clear) is owed the notice too.
     const restoreNoticeOwed = previous?.restoreNoticePending === true;
 
+    // Goes where the taint goes: a session that is handed nothing of the one before it (`/clear`) holds nothing a key sent. A start by a key holds nothing of it
+    // yet either: its prompt says so (`queueHostTurn`).
+    const originPrompted = args.originPrompted || (previous?.originPrompted === true && handed.length > 0);
+    // Signed into the start too: the computer knows a session of its own that a key wrote to, and nothing of a conversation that comes from elsewhere.
+    const taintedBy = mergeTaint(handed, originPrompted ? ORIGIN_TAINT : undefined);
+
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: `userId` is the owner each caller checked the device and thread against (`startHostSessionFor` takes `ctx.user.userId`)
     await ctx.db.insert("acpSessions", {
         agentKey: offer.agentKey,
@@ -83,6 +94,7 @@ export const openHostSession = async (
         folderLabel: offer.folderLabel,
         ...(forkSessionId !== undefined && forkOfThreadId !== undefined && { forkSourceThreadId: forkOfThreadId }),
         hostSessionId,
+        ...(originPrompted && { originPrompted: true }),
         ...(model !== undefined && { model }),
         // Kept on the row so the agent's `session_open` can be checked against it: a session that opens under another id did
         // not load this one.
@@ -92,6 +104,7 @@ export const openHostSession = async (
         // A chat that goes on in its own session is told apart, on both sides: its requests may be allowed from another device too.
         ...((forkSessionId !== undefined || nativeSessionId !== undefined) && (resumed ? { resumed: true } : { restored: true })),
         ...(restoreNoticeOwed && { restoreNoticePending: true }),
+        ...(args.origin !== undefined && { startedForOrigin: true }),
         status: "starting",
         ...(taintedBy.length > 0 && { taintedBy }),
         taintVersion: TAINT_VERSION,
@@ -118,6 +131,7 @@ export const openHostSession = async (
                 ...(worktree !== undefined && { worktree }),
             },
             kind: "acp_start",
+            origin: args.origin,
             // The computer marks the session at its start, so a prompt typed there before the first send is judged as the session is.
             taintedBy,
             threadId,

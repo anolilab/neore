@@ -1,0 +1,97 @@
+/**
+ * Prompts that nobody typed: the call that brought one names its signed `origin`. The agent must ask the person about what it does for such a prompt. The origin's
+ * switch is the core's to judge and the agent's mode is judged here (`origin-guard.ts`, `asking-mode.ts`), both right before the prompt goes out.
+ *
+ * What differs between the kinds of origin is said in {@link ORIGINS}, once for each: a new kind does not compile until it is.
+ */
+
+/** The kinds the core lets through (`envelope.rs#OriginKind`). */
+export type OriginKind = "api_key";
+
+interface OriginWords {
+    /** A message of this origin, in the middle of a sentence. */
+    message: string;
+    /** Over the prompt in the device window. */
+    sentBy: (name: string) => string;
+    /** Title of the notice when it starts an agent. */
+    startedBy: (name: string) => string;
+}
+
+interface OriginRules {
+    /** The refusal when as many as may be are under way. */
+    full: OriginRefusal;
+    /** The most turns of this origin that run or wait on this computer at once. The backend holds the same number (`acp/lib/origin.ts`, whose test reads this). */
+    maxTurns: number;
+    /** The refusal while its switch is off, or is another switch-on than the call was signed under. */
+    off: OriginRefusal;
+    words: OriginWords;
+}
+
+/** Why such a prompt was not handed to the agent, or its turn was cut: fixed words the backend matches (`backend/lunora/acp/validators.ts#vOriginRefusal`), some of them the core's own. */
+export const ORIGIN_REFUSALS = ["agent_mode", "agent_mode_left", "not_recorded", "key_starts_not_here", "key_starts_off", "key_turns_full"] as const;
+
+export type OriginRefusal = (typeof ORIGIN_REFUSALS)[number];
+
+export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
+    api_key: {
+        full: "key_turns_full",
+        maxTurns: 3,
+        off: "key_starts_off",
+        words: {
+            message: "a message from an API key",
+            sentBy: (name) => `Sent with the API key “${name}”. Nobody typed it:`,
+            startedBy: (name) => `Started by the API key “${name}”`,
+        },
+    },
+};
+
+export const originRefusalOf = (word: string): OriginRefusal | undefined => ORIGIN_REFUSALS.find((refusal) => refusal === word);
+
+/** What a call that nobody typed carries besides its command, as the core judged it (`OriginCall` in `acp_call.rs`). */
+export interface OriginCall {
+    kind: OriginKind;
+    /** What it goes by, shown to the person: an API key's name. */
+    name: string;
+    /** Of a start: it makes the chat. Believed only of one that asks for no saved session, so it never says anything of a chat that is there. */
+    startsChat: boolean;
+    switchId: string;
+}
+
+/** Such a prompt on its way to the agent. */
+export interface OriginPrompt {
+    /** Whether the person's switch still is the one the call was signed under. */
+    isAllowed: () => boolean;
+    kind: OriginKind;
+
+    /**
+     * The last step before the agent gets the prompt: the core judges the switch once more and, in the same step, notes the prompt on disk by the agent's own
+     * id of the session and marks the session. Answers why the prompt must stay, or undefined when it may leave.
+     */
+    leaves: (nativeSessionId: string) => OriginRefusal | undefined;
+    name: string;
+}
+
+interface RefusalContext {
+    agentLabel: string;
+    /** The mode the person is to choose. */
+    askingMode?: string;
+    /** Left out for a refusal that is told after a restart, when only the call's receipt is left. */
+    kind?: OriginKind;
+}
+
+/** What the person and the caller read: the agent and the mode to choose, and nothing else of the chat. */
+const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & { message: string }) => string>> = {
+    agent_mode: ({ agentLabel, askingMode, message }) =>
+        (askingMode === undefined
+            ? `Neore does not know in which mode ${agentLabel} asks you first, so ${message} was not sent. Send it from the app.`
+            : `${agentLabel} is in a mode in which it does not ask you first, so ${message} was not sent. Choose the mode ${askingMode} for this chat in the Neore window on the computer, then send again.`),
+    agent_mode_left: ({ agentLabel, message }) =>
+        `${agentLabel} left the mode in which it asks you first while it worked on ${message}, so it was stopped. What it did until then stays.`,
+    key_starts_not_here: () => "API keys cannot start agents on that machine.",
+    key_starts_off: () => "Starts from API keys are switched off on this computer, so the message was not sent.",
+    key_turns_full: () => `At most ${String(ORIGINS.api_key.maxTurns)} messages from API keys run on one computer at once.`,
+    not_recorded: ({ message }) => `This computer could not note where ${message} came from, so it was not sent.`,
+};
+
+export const refusalWords = (refusal: OriginRefusal, context: RefusalContext): string =>
+    REFUSAL_WORDS[refusal]({ ...context, message: context.kind === undefined ? "a message nobody typed" : ORIGINS[context.kind].words.message });

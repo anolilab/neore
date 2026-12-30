@@ -6,6 +6,7 @@ import { isContextResetRow } from "../../agent/context-reset-shape";
 import { walkPath } from "../../agent/branch-rows";
 import type { AgentSwitchPart } from "../../agent/agent-switch-validators";
 import { STOPPED_NOTICES } from "./stopped-notice";
+import { isUnreceivedOriginPrompt } from "./unreceived-prompt";
 
 /**
  * The most a handoff to a coding agent may weigh, in UTF-8 bytes as the signed call carries it. The call's whole input
@@ -58,6 +59,8 @@ export const pendingHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): P
     });
     const session = sessions[0] ?? null;
     let counted = 0;
+    // Rows since the last prompt that was met: the reply of the one above them, which counts for nothing where that prompt does.
+    let replies = 0;
     let skipped = 0;
     let from: Doc<"messages"> | null = leaf;
 
@@ -69,13 +72,17 @@ export const pendingHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): P
 
             // A prompt saved in a session that never opened (it ended `openFailed`, so no turn of it was ever taken) reached no agent, with or without
             // the stream row that would say so: the handoff it was to carry is still owed, and the try uses up none of the rows read.
-            if (isPrompt && wasSavedInUnopenedSession(row, sessions)) {
+            // Nor does one of an API key's that no agent took: whoever holds a key could end the wait with prompts that are all refused.
+            if (isPrompt && (isUnreceivedOriginPrompt(row) || wasSavedInUnopenedSession(row, sessions))) {
                 skipped += 1;
+                counted -= replies;
+                replies = 0;
 
                 continue;
             }
 
             counted += 1;
+            replies = isPrompt ? 0 : replies + 1;
 
             // A context reset (`/clear`) starts the conversation the agent is sent: nothing above it is owed to a new session.
             if (isContextResetRow(row)) {

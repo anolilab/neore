@@ -57,7 +57,7 @@ describe("a send with account guidance", () => {
     it("asks the agent with two blocks, the framed guidance first and the typed text second, and the request passes the schema", async () => {
         const { agent, session } = await setup();
 
-        session.send("say hi", { context: GUIDANCE, turnId: "turn-1" });
+        session.send("say hi", { context: GUIDANCE, origin: undefined, turnId: "turn-1" });
 
         const [request] = prompts(agent);
 
@@ -71,7 +71,7 @@ describe("a send with account guidance", () => {
     it("keeps the guidance out of the turn, the observer and the snapshot: all of them hold exactly the typed text", async () => {
         const { agent, session, told } = await setup();
 
-        session.send("say hi", { context: GUIDANCE, turnId: "turn-1" });
+        session.send("say hi", { context: GUIDANCE, origin: undefined, turnId: "turn-1" });
 
         expect(told.filter(([name]) => name === "turnReceived" || name === "turnStarted")).toEqual([
             ["turnReceived", "turn-1", "say hi"],
@@ -86,7 +86,7 @@ describe("a send with account guidance", () => {
     it("puts a pending handoff in the typed text's block and the guidance in front of both", async () => {
         const { agent, session } = await setup();
 
-        session.send("say hi", { context: GUIDANCE, handoff: "HANDOFF", turnId: "turn-1" });
+        session.send("say hi", { context: GUIDANCE, handoff: "HANDOFF", origin: undefined, turnId: "turn-1" });
 
         const [request] = prompts(agent);
 
@@ -97,9 +97,9 @@ describe("a send with account guidance", () => {
     it("carries the guidance of a send that waited behind a running turn, and not the earlier turn's", async () => {
         const { agent, session } = await setup();
 
-        session.send("first", { turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => prompts(agent).length).toBe(1);
-        expect(session.send("second", { context: GUIDANCE, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
+        expect(session.send("second", { context: GUIDANCE, origin: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
 
         agent.say({ id: agent.written.find((frame) => frame.method === "session/prompt")?.id as number, result: { stopReason: "end_turn" } });
         await expect.poll(() => prompts(agent).length).toBe(2);
@@ -115,7 +115,7 @@ describe("a send with account guidance", () => {
     it("tells the observer a fixed reason, not the agent's error, when a prompt that carried guidance fails", async () => {
         const { agent, session, told } = await setup();
 
-        session.send("say hi", { context: GUIDANCE, turnId: "turn-1" });
+        session.send("say hi", { context: GUIDANCE, origin: undefined, turnId: "turn-1" });
 
         const prompt = agent.written.find((frame) => frame.method === "session/prompt");
 
@@ -131,7 +131,7 @@ describe("a send with account guidance", () => {
         const echoed = `panic while reading: ${GUIDANCE}`;
         const guided = await setup(echoed);
 
-        guided.session.send("say hi", { context: GUIDANCE, turnId: "turn-1" });
+        guided.session.send("say hi", { context: GUIDANCE, origin: undefined, turnId: "turn-1" });
         await guided.agent.process.stop();
         await expect.poll(() => guided.told.some(([name]) => name === "turnEnded")).toBe(true);
 
@@ -140,7 +140,7 @@ describe("a send with account guidance", () => {
 
         const plain = await setup(echoed);
 
-        plain.session.send("say hi", { turnId: "turn-1" });
+        plain.session.send("say hi", { origin: undefined, turnId: "turn-1" });
         await plain.agent.process.stop();
         await expect.poll(() => plain.told.some(([name]) => name === "turnEnded")).toBe(true);
 
@@ -150,7 +150,7 @@ describe("a send with account guidance", () => {
     it("keeps the fixed reason for a later prompt without guidance once the session has been given some", async () => {
         const { agent, session, told } = await setup();
 
-        session.send("first", { context: GUIDANCE, turnId: "turn-1" });
+        session.send("first", { context: GUIDANCE, origin: undefined, turnId: "turn-1" });
 
         const first = agent.written.find((frame) => frame.method === "session/prompt");
 
@@ -158,7 +158,7 @@ describe("a send with account guidance", () => {
         await expect.poll(() => told.some(([name]) => name === "turnEnded")).toBe(true);
 
         // The person switched guidance off since; the agent still holds what it was given, and quotes it.
-        session.send("second", { turnId: "turn-2" });
+        session.send("second", { origin: undefined, turnId: "turn-2" });
 
         const second = agent.written.findLast((frame) => frame.method === "session/prompt");
 
@@ -269,7 +269,7 @@ describe("a send with account guidance", () => {
     it("keeps the agent's own error for a prompt that carried no guidance", async () => {
         const { agent, session, told } = await setup();
 
-        session.send("say hi", { turnId: "turn-1" });
+        session.send("say hi", { origin: undefined, turnId: "turn-1" });
 
         const prompt = agent.written.find((frame) => frame.method === "session/prompt");
 

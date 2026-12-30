@@ -51,6 +51,8 @@ export const queueHostSteer = async (
                 turnId: crypto.randomUUID(),
             },
             kind: "acp_send",
+            // Nobody but the person adds words to a running turn.
+            origin: undefined,
             taintedBy: sessionTaint,
             threadId,
             userId,

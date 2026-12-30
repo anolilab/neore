@@ -102,6 +102,8 @@ export const vDeviceView = v.object({
     /** The computer's own switch for sharing account guidance with its agents, as its signed manifest reported it; unset when never reported. */
     contextPush: v.optional(v.boolean()),
     createdAt: v.number(),
+    /** Whether the person's API keys may start agents on this computer and write to its chats; unset where the app is too old, or is not the desktop app. */
+    keyStarts: v.optional(v.boolean()),
     lastSeenAt: v.optional(v.number()),
     /** The warnings of the computer's latest beat; unset when it raised none. Show only while the device is online and `reportedAt` is as recent. */
     load: v.optional(

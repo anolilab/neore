@@ -1,9 +1,10 @@
 import { LunoraError } from "lunorash/server";
 
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
 import { isTeamMember } from "../../auth/lib/team-helpers";
+import { promptOriginOf } from "../../chat/lib/attached-text";
 import { isDeviceInScope } from "../../devices/lib/scope";
 import { isDeviceOnline } from "../../devices/lib/state";
 import { checkRateLimit } from "../../lib/rate-limiter";
@@ -13,14 +14,34 @@ import { reopenDeviceOf, reopenDeviceUsable } from "./sessions";
 import { awaitsSavedSession, markReattachFailed } from "./reattach";
 import { taintOfHandedOver } from "./session-taint";
 import { resumeStoppedSession, START_REFUSALS } from "./session-resume";
+import type { TurnOrigin } from "./origin";
 import { offerOf, webSessionId } from "./start";
-import { modelProblemOf } from "./start-model";
+import { leavesSavedSession } from "./start-model";
 import { openHostSessionOrNone } from "./start-session";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
 import { moveWorkCheckpoint } from "./work-checkpoint";
 
 /** How long a message that comes after a start that ended over its model is taken for one a client sent again by itself: longer than its pause between tries. */
 const MODEL_RETRY_PAUSE_MS = 15_000;
+
+/** Sessions read to tell that none of a chat ever opened: more tries than that, and it is taken for one that did. */
+const TRIES_READ = 50;
+
+/**
+ * Whether the chat is one that a prompt nobody typed began, and no agent ever opened in it: the start that made it was refused or failed, so this one makes it, and the
+ * computer puts it in the mode in which the agent asks (`startsChat`).
+ */
+const isChatOfOrigin = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
+    const { isDone, page } = await ctx.db.acpSessions.findMany({ limit: TRIES_READ, where: { threadId } });
+
+    if (!isDone || page.some(({ openFailed }) => openFailed !== true)) {
+        return false;
+    }
+
+    const first = await ctx.db.messages.findFirst({ orderBy: [{ _creationTime: "asc" }], where: { threadId } });
+
+    return promptOriginOf(first?.message as Parameters<typeof promptOriginOf>[0]) !== undefined;
+};
 
 type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" | "session_ended" | "session_starting";
 
@@ -47,7 +68,7 @@ type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" 
  * (`session-resume.ts`): the same guards, then a new session that loads the agent's saved one or takes the conversation over, in the thread's worktree, with the
  * taint of the stopped session. `awaitingLoad` in the answer: the new session was asked to load the saved one, so the message is not taken yet.
  *
- * A start that was to load the agent's saved session and ended over the chat's model (`start-model.ts`) says nothing of the saved session: the next one is asked
+ * A start that was to load the agent's saved session and ended before the agent was asked for it (`start-model.ts#leavesSavedSession`) says nothing of it: the next one is asked
  * to load it again, and the message waits for that as after a stop (`awaitingLoad`). A client sends a waiting message again by itself, so one that comes right
  * after such a failure is answered `busy`: it stays with the person, who reads why, and no agent is started over and over.
  *
@@ -55,10 +76,10 @@ type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" 
  */
 export const reopenEndedSession = async (
     ctx: MutationCtx,
-    args: { requestId: string; session: Doc<"acpSessions">; thread: Doc<"threads"> },
+    args: { origin: TurnOrigin | undefined; requestId: string; session: Doc<"acpSessions">; thread: Doc<"threads"> },
     now: number,
 ): Promise<{ outcome: Refusal } | { awaitingLoad?: boolean; session: Doc<"acpSessions"> | null }> => {
-    const { requestId, session, thread } = args;
+    const { origin, requestId, session, thread } = args;
     const { userId } = session;
 
     // From the primary, as a start reads them: the pairing and the scope decide the start, and a replica can show them as they were.
@@ -85,9 +106,11 @@ export const reopenEndedSession = async (
         return { outcome: "offline" };
     }
 
-    const keepsSaved = session.nativeSessionId !== undefined && modelProblemOf(session) !== undefined && (await awaitsSavedSession(ctx, thread._id));
+    const keepsSaved = session.nativeSessionId !== undefined && leavesSavedSession(session) && (await awaitsSavedSession(ctx, thread._id));
+    // How a start for something nobody typed ended does not hold back the person's own.
+    const isOthersStart = session.startedForOrigin === true && origin === undefined;
 
-    if (keepsSaved && now - session.updatedAt < MODEL_RETRY_PAUSE_MS) {
+    if (keepsSaved && !isOthersStart && now - session.updatedAt < MODEL_RETRY_PAUSE_MS) {
         return { outcome: "busy" };
     }
 
@@ -109,7 +132,7 @@ export const reopenEndedSession = async (
     const leaf = await leafRowOf(ctx, thread);
 
     if (leaf && session.stoppedBy !== undefined && session.awaitingForkResult !== true) {
-        return await resumeStoppedSession(ctx, { device, leaf, offer, session, stoppedBy: session.stoppedBy, thread }, now);
+        return await resumeStoppedSession(ctx, { device, leaf, offer, origin, session, stoppedBy: session.stoppedBy, thread }, now);
     }
 
     // Read only, and before the start is signed: the new session is warned about what the copied history carries as the old one now is, and the
@@ -124,6 +147,8 @@ export const reopenEndedSession = async (
             {
                 device,
                 hostSessionId,
+                origin: origin && { ...origin, ...((await isChatOfOrigin(ctx, thread._id)) && { startsChat: true as const }) },
+                originPrompted: plan?.originPrompted === true,
                 ...(keepsSaved && { nativeSessionId: session.nativeSessionId, resumed: session.resumed === true }),
                 offer,
                 // A start that was to load the agent's saved session and never did hands the conversation over instead. Any session that opened has an id of

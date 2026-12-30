@@ -73,6 +73,8 @@ export const vAgentSwitch = v.object({
     move: v.optional(
         v.object({ branch: v.optional(v.string().max(100)), copied: v.optional(v.number()), outcome: v.union(v.literal("failed"), v.literal("moved")) }),
     ),
+    // What is handed over holds what an API key wrote (`handoff-source.ts#HandoffSource`), also where the rows it came from are in another chat.
+    originPrompted: v.optional(v.literal(true)),
     startMessageId: v.string().max(MAX_LENGTH.id),
     // Set when the switch reopened a session that ended for want of the app, or because another chat of its message was kept (`acp/switch.ts#switchForResume`): why (`acp/validators.ts#vStoppedBy`). The agent's first
     // prompt begins with the fixed note of it. Apart from `handoff` and `catchUp`, because it is no conversation an agent can have missed.

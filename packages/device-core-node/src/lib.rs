@@ -48,6 +48,12 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(|error| Error::from_reason(error.to_string()))
 }
 
+/// The kind of a call's origin, by the word it is signed with.
+fn origin_kind(word: &str) -> Result<device_core::envelope::OriginKind> {
+    serde_json::from_value(serde_json::Value::from(word))
+        .map_err(|_| Error::from_reason("unknown origin"))
+}
+
 /// Runs `task` on the blocking pool and settles the promise with its result.
 fn blocking<'env, T, F>(env: &'env Env, task: F) -> Result<PromiseRaw<'env, T>>
 where
@@ -1213,6 +1219,51 @@ impl DeviceCore {
     #[napi]
     pub fn acp_context_allowed(&self, device_id: Option<String>) -> bool {
         self.state.acp_context_allowed(device_id.as_deref())
+    }
+
+    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `kind` is the origin's (`api_key`). Asked right before the agent gets
+    /// the prompt.
+    #[napi]
+    pub fn origin_refusal(&self, kind: String, switch_id: String) -> Result<Option<String>> {
+        Ok(self
+            .state
+            .origin_refusal(origin_kind(&kind)?, &switch_id)
+            .map(str::to_owned))
+    }
+
+    /// The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
+    /// running session. Answers why the prompt must stay, or nothing when it may leave.
+    #[napi]
+    pub fn origin_prompt_leaves(
+        &self,
+        session_id: String,
+        native_session_id: String,
+        kind: String,
+        switch_id: String,
+    ) -> Result<Option<String>> {
+        Ok(self
+            .state
+            .origin_prompt_leaves(
+                &session_id,
+                &native_session_id,
+                origin_kind(&kind)?,
+                &switch_id,
+            )
+            .map(str::to_owned))
+    }
+
+    /// A session of an agent on this computer opened, by the agent's own id of it. `byOrigin`: a prompt nobody typed made its chat, with no saved session to go on from; `from`: the
+    /// saved session its start asked for, to be forked when `isFork`. Answers whether such a prompt began the chat, as this computer noted it.
+    #[napi]
+    pub fn origin_session_opened(
+        &self,
+        id: String,
+        by_origin: bool,
+        from: Option<String>,
+        is_fork: bool,
+    ) -> bool {
+        self.state
+            .origin_session_opened(&id, by_origin, from.as_deref(), is_fork)
     }
 
     /// The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing

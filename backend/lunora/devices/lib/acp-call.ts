@@ -11,6 +11,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
+import { ORIGINS, type TurnOrigin } from "../../acp/lib/origin";
 import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 import { decryptKey } from "../../lib/encryption";
 import {
@@ -222,12 +223,19 @@ export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id
     return open + calls <= limit;
 };
 
+/**
+ * What a call is, and for the two that somebody else than the person can make its origin or a plain `undefined`: signed into the call, in an envelope of its own
+ * version, so neither the page nor an older app can take it for the person's. Said by every caller, since one that forgot it would send it as the person's.
+ */
+type KindOfCall =
+    | { kind: "acp_send" | "acp_start"; origin: TurnOrigin | undefined }
+    | { kind: Exclude<AcpCallKind, "acp_send" | "acp_start">; origin?: undefined };
+
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
-    args: {
+    args: KindOfCall & {
         deviceId: Id<"devices">;
         input: Record<string, CallInputValue>;
-        kind: AcpCallKind;
         /** Untrusted content the call's text carries (`lib/taint.ts`); signed into the envelope. Absent = the user's own words. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         /** Every call names a thread but those of a computer's own screens (`devices/auth.ts`, `devices/usage.ts`): they belong to no chat. */
@@ -238,7 +246,7 @@ export const createAcpCall = async (
     },
     now: number,
 ): Promise<AcpCallResult> => {
-    const { deviceId, kind, threadId, userId } = args;
+    const { deviceId, kind, origin, threadId, userId } = args;
 
     // No other call may be made without the chat it belongs to.
     if (threadId === undefined && !isAcpAuthTool(kind) && !isAcpUsageTool(kind)) {
@@ -281,6 +289,17 @@ export const createAcpCall = async (
     // The same for a retire, which an older build could not judge by the run either.
     if (kind === "acp_retire" && !isRetireCapable(device)) {
         return { error: "outdated" };
+    }
+
+    const switchId = origin === undefined ? undefined : ORIGINS[origin.kind].switchOf(device);
+
+    if (origin !== undefined && !ORIGINS[origin.kind].isCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    // The caller judged the switch in this transaction and worded it (`acp/key-chats.ts`): no call is signed without one, whoever forgot to.
+    if (origin !== undefined && switchId === undefined) {
+        return { error: "ineligible" };
     }
 
     // Words added to a running turn go only to a desktop that reads the key: an older build drops it and would run them as a second prompt behind the turn.
@@ -329,6 +348,7 @@ export const createAcpCall = async (
         ...(kind === "acp_send" &&
             Object.hasOwn(args.input, "context") &&
             device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
+        ...(origin !== undefined && { origin: { id: origin.id, kind: origin.kind, name: origin.name } }),
         signature: "",
         status: "pending",
         // The words of a steer are answered for by what the computer reports (`acp/ingest.ts`): the call says it is one.
@@ -346,11 +366,12 @@ export const createAcpCall = async (
         issuedAt: now,
         kind: "call",
         nonce: crypto.randomUUID(),
+        ...(origin !== undefined && { origin: { kind: origin.kind, name: origin.name, startsChat: origin.startsChat === true, switchId } }),
         taintedBy,
         threadId,
         threadTitle: args.withoutTitle === true ? "" : (thread?.title ?? "").slice(0, 200),
         tool: kind,
-        v: 1,
+        v: origin === undefined ? 1 : 2,
     });
     const secret = await decryptKey(device.encryptedSecret, "device-secrets");
 

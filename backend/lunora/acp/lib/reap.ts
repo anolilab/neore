@@ -35,8 +35,9 @@ export const expireHostStream = async (ctx: MutationCtx, stream: Stream, now: nu
 
     // The host never acknowledged the prompt (`accepted`): it did not answer, and the prompt must not run later.
     if (stream.hostState === "accepted") {
-        await withdrawSend(ctx, stream, now);
-        await endHostTurn(ctx, stream, { error: "The host did not answer.", idle: true, reason: "failed" }, now);
+        const neverSent = await withdrawSend(ctx, stream, now);
+
+        await endHostTurn(ctx, stream, { error: "The host did not answer.", idle: true, neverSent, reason: "failed" }, now);
 
         return;
     }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { cutText } from "@neore/ai/utils/cut-text";
 
+import type { OriginKind, OriginPrompt, OriginRefusal } from "./origin-prompts";
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -26,6 +27,18 @@ export class Turn implements TurnState {
     public readonly added: string[] = [];
 
     public truncated = false;
+
+    /** Nobody typed the prompt: what sent it. */
+    public origin: OriginPrompt | undefined;
+
+    /** Why such a prompt was never handed to the agent, or why the agent was stopped while it worked on it. */
+    public originRefusal: OriginRefusal | undefined;
+
+    /** The agent works on what this sent, so it has to stay in a mode in which it asks: the turn of such a prompt, or one of the agent's own right after. */
+    public heldTo: OriginKind | undefined;
+
+    /** The prompt went to the agent ({@link leave}). */
+    public hasLeft = false;
 
     /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
     public isHandedOver = false;
@@ -96,6 +109,7 @@ export class Turn implements TurnState {
         return {
             ...(this.added.length > 0 && { added: this.added.map((words) => this.scrub(words)) }),
             id: this.id,
+            ...(this.origin !== undefined && { sentBy: { kind: this.origin.kind, name: this.origin.name } }),
             ...(this.own && { own: true }),
             stopReason: this.stopReason,
             ...(this.resetAt !== undefined && { resetAt: this.resetAt }),
@@ -111,6 +125,26 @@ export class Turn implements TurnState {
     /** Records when the agent said its account can run again; {@link end} is what ends the turn. */
     public reachLimit(resetAt: number | undefined): void {
         this.resetAt = resetAt;
+    }
+
+    /** Whether the agent works on this turn: its prompt went to it, or the agent began the turn itself. */
+    public get isAtWork(): boolean {
+        return this.own || this.hasLeft;
+    }
+
+    /** Records why a prompt nobody typed never went to the agent, or why its turn is stopped; {@link end} is what ends the turn. */
+    public refuse(refusal: OriginRefusal): void {
+        this.originRefusal = refusal;
+    }
+
+    /** From here on the agent works on what nobody typed ({@link heldTo}). */
+    public holdToAsking(kind: OriginKind): void {
+        this.heldTo = kind;
+    }
+
+    /** The prompt goes to the agent now: whatever ends the turn from here on, the agent may have it. */
+    public leave(): void {
+        this.hasLeft = true;
     }
 
     public handOver(): void {

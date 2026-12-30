@@ -13400,6 +13400,10 @@ msgstr "Não foi possível trocar o modelo. Tente novamente."
 msgid "Could not try reading this document again. Try again in a moment."
 msgstr "Não foi possível ler este documento novamente. Tente de novo daqui a pouco."
 
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Could not turn it off. Try again."
+msgstr "Não foi possível desativar. Tenta novamente."
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
 msgstr "Não foi possível ativar o Daily Brief. Tente novamente."
@@ -31229,6 +31233,10 @@ msgstr "Não enviado"
 msgid "Not these"
 msgstr "Estas não"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Not typed by you"
+msgstr "Não digitado por você"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "Sem escrever num campo"
@@ -31583,6 +31591,10 @@ msgstr "Desativado: sem chamadas de ferramenta"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Off: none of your domains is verified."
 msgstr "Desativado: nenhum dos seus domínios está verificado."
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Off. What an API key already started goes on until you stop it in its chat."
+msgstr "Desativado. O que uma chave de API já iniciou continua até o parares no respetivo chat."
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Offer at most 10 different answers, and wait at most 30 days for one"
@@ -40441,6 +40453,10 @@ msgstr "Enviado de <0>{0}</0>"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Sent to {device}…"
 msgstr "Enviado para {device}…"
+
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent with the API key “{name}”"
+msgstr "Enviado com a chave de API “{name}”"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Separate tags with commas."
@@ -50910,6 +50926,7 @@ msgid "Turn it on"
 msgstr "Ativar"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/devices/components/device-key-starts.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "Desativar"
@@ -50934,6 +50951,10 @@ msgstr "Desativar a mesclagem automática?"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Turn off for this chat"
 msgstr "Desativar neste chat"
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Turn off starts from API keys on {name}"
+msgstr "Desativar os inícios com chaves de API em {name}"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
@@ -54460,6 +54481,10 @@ msgstr "Escrita"
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Escreva uma descrição de produto atraente para uma loja virtual"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "Write a message first."
+msgstr "Escreva uma mensagem primeiro."
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "Escreva um resumo ou adicione um comentário antes de enviar esta revisão."
@@ -55282,6 +55307,10 @@ msgstr "Sua chave da Anthropic ou da OpenAI"
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "Sua chave de API foi criada com sucesso. Copie agora, porque você não poderá vê-la novamente."
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Your API keys can start coding agents on this computer and write to its chats. To turn this on again later, use the Neore app there."
+msgstr "As tuas chaves de API podem iniciar agentes de programação neste computador e escrever nos seus chats. Para voltares a ativar mais tarde, usa a aplicação Neore nesse computador."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."

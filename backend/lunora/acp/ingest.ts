@@ -46,12 +46,13 @@ import type { SteerOutcome } from "./lib/host-steers";
 import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
-import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
+import { endLiveHostTurns, finishHostTurn, noteLateReceipt } from "./lib/finish";
 import { activeMove } from "./lib/move-marker";
 import { appendOwnTurnRow, followsImpersonatedTurn } from "./lib/own-turn";
 import { isQuestionPauseId, parseQuestionPause, permissionPauseId, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
 import { questionSlotsAfter } from "./lib/question-record";
 import { isHostRunThread } from "./lib/host-thread";
+import { saysUnreached } from "./lib/origin";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
@@ -406,7 +407,7 @@ const applyWorktreeFailure = async (
     }
 
     await markWorktreeFailed(ctx, session, event.reason);
-    await endStartingSession(ctx, device._id, hostSessionId, now);
+    await endStartingSession(ctx, device._id, hostSessionId, now, { neverOpened: true });
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };
@@ -439,7 +440,7 @@ const applyStartFailure = async (
     }
 
     await ctx.db.patch("acpSessions", session._id, { startFailure: event.code });
-    await endStartingSession(ctx, device._id, hostSessionId, now);
+    await endStartingSession(ctx, device._id, hostSessionId, now, { neverOpened: true });
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };
@@ -513,7 +514,7 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
         await dropBranchLinks(ctx, session.threadId);
     }
 
-    await endLiveHostTurns(ctx, session.threadId, { reason: "interrupted" }, now);
+    await endLiveHostTurns(ctx, session.threadId, { neverSent: session.status === "starting", reason: "interrupted" }, now);
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };
@@ -735,6 +736,10 @@ const applyTurnPost = async (
             await markHostStreamInterrupted(ctx, stream._id);
         }
 
+        if (events.some((event) => event.kind === "turn_end" && saysUnreached(event.stop))) {
+            await noteLateReceipt(ctx, stream);
+        }
+
         // A computer that slept past the window posts the same turn again, from where the backend stopped (`lib/revive.ts`): the agent
         // never stopped, so the reply goes on. A post that starts beyond what is stored (a restart's probe) is not that.
         const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { now, stream, thread });
@@ -851,6 +856,7 @@ const applyTurnPost = async (
                 {
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
+                    neverSent: saysUnreached(end.stop),
                     reason: end.reason,
                     stop: reportedStopOf(end.stop),
                     usageLimit: end.usageLimit,

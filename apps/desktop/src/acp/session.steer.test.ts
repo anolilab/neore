@@ -187,6 +187,7 @@ describe("what the agent answers", () => {
             onTurn: (turnId) => {
                 told.push(turnId);
             },
+            origin: undefined,
             turnId: "turn-2",
         });
         const request = await frameFor(agent, "neore/steer");
@@ -232,7 +233,7 @@ describe("what the agent answers", () => {
     it("keeps the words with a queue that a stop keeps, and drops them with one it drops", async () => {
         const { agent, session } = await open();
 
-        session.send("go right", { turnId: "turn-1" });
+        session.send("go right", { origin: undefined, turnId: "turn-1" });
         await frameFor(agent, "session/prompt");
 
         const steering = session.steer("go left");
@@ -264,6 +265,7 @@ describe("what the agent answers", () => {
             beforeRun: async () => {
                 judged.push("judged");
             },
+            origin: undefined,
         });
         const request = await frameFor(ended.agent, "neore/steer");
 
@@ -303,6 +305,7 @@ describe("what the agent answers", () => {
                     });
                 }
             },
+            origin: undefined,
         });
         const request = await frameFor(open1.agent, "neore/steer");
 
@@ -329,6 +332,7 @@ describe("what the agent answers", () => {
             beforeRun: async () => {
                 moving = true;
             },
+            origin: undefined,
         });
         const movedRequest = await frameFor(moved.agent, "neore/steer");
 
@@ -433,14 +437,14 @@ describe("words the backend names a turn for", () => {
     const runningAs = async (turnId: string) => {
         const { agent, session, steered } = await open();
 
-        session.send("go right", { turnId });
+        session.send("go right", { origin: undefined, turnId });
 
         return { agent, prompt: await frameFor(agent, "session/prompt"), session, steered };
     };
 
     it("stand in the turn they were taken into, quoted and said to be the person's own", async () => {
         const { agent, session } = await runningAs("turn-1");
-        const steering = session.steer("go left\nnot right", {}, { expectTurnId: "turn-1", handBack: true });
+        const steering = session.steer("go left\nnot right", { origin: undefined }, { expectTurnId: "turn-1", handBack: true });
         const request = await frameFor(agent, "neore/steer");
 
         agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
@@ -451,7 +455,7 @@ describe("words the backend names a turn for", () => {
 
     it("are told to the backend as an event of the turn, never written into the turn's text, when their call asked for the report", async () => {
         const { agent, session, steered } = await runningAs("turn-1");
-        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
+        const steering = session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
         const request = await frameFor(agent, "neore/steer");
 
         agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
@@ -468,7 +472,7 @@ describe("words the backend names a turn for", () => {
         const SECRET = "TOKEN-123456";
         const { agent, session, steered, told } = await open({ ...OFFERING, mask: SECRET });
 
-        session.send("go right", { turnId: "turn-1" });
+        session.send("go right", { origin: undefined, turnId: "turn-1" });
         await frameFor(agent, "session/prompt");
 
         const say = (text: string) => agent.say({ method: "session/update", params: { sessionId: "sess_1", update: { content: { text, type: "text" }, sessionUpdate: "agent_message_chunk" } } });
@@ -476,7 +480,7 @@ describe("words the backend names a turn for", () => {
         // The agent is in the middle of writing a value when the words are taken: its start is held back, and so is the text before it.
         say(`on it, with ${SECRET.slice(0, 6)}`);
 
-        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
+        const steering = session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
         const request = await frameFor(agent, "neore/steer");
 
         agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
@@ -499,7 +503,7 @@ describe("words the backend names a turn for", () => {
 
     it("are not told as an event when their call did not ask for it: an older backend gets the quote it knows", async () => {
         const { agent, session, steered } = await runningAs("turn-1");
-        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
+        const steering = session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true });
         const request = await frameFor(agent, "neore/steer");
 
         agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
@@ -512,19 +516,19 @@ describe("words the backend names a turn for", () => {
     it("are handed back, and not asked of the agent, when another turn runs than the one named or none can be steered", async () => {
         const { agent, session } = await runningAs("turn-1");
 
-        await expect(session.steer("go left", {}, { expectTurnId: "turn-0", handBack: true })).resolves.toEqual({ status: "handed_back" });
+        await expect(session.steer("go left", { origin: undefined }, { expectTurnId: "turn-0", handBack: true })).resolves.toEqual({ status: "handed_back" });
         expect(steerFrames(agent)).toHaveLength(0);
 
         const idle = await open();
 
-        await expect(idle.session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "handed_back" });
+        await expect(idle.session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "handed_back" });
         expect(steerFrames(idle.agent)).toHaveLength(0);
         expect(idle.agent.written.some((frame) => frame.method === "session/prompt")).toBe(false);
     });
 
     it.each(["no_turn", "full", "turn_ended"])("are handed back to the caller, who sends them, when the agent returns them (%s)", async (reason) => {
         const { agent, session } = await runningAs("turn-1");
-        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
+        const steering = session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true });
         const request = await frameFor(agent, "neore/steer");
 
         agent.say({ id: request.id, result: { applied: false, reason, steerId: "steer-1" } });
@@ -540,7 +544,7 @@ describe("words the backend names a turn for", () => {
         agent.say({ id: prompt.id, result: { stopReason: "cancelled" } });
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
-        await expect(session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
+        await expect(session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
         expect(steerFrames(agent)).toHaveLength(0);
     });
 
@@ -553,27 +557,27 @@ describe("words the backend names a turn for", () => {
         // The turn ended here; the person's Stop for it arrives after.
         expect(session.cancelTurn("turn-1")).toBe(false);
         expect(session.wasStopped("turn-1")).toBe(true);
-        await expect(session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
+        await expect(session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true })).resolves.toEqual({ status: "dropped" });
 
         // A turn no Stop named, over by now, hands the words back.
-        await expect(session.steer("go left", {}, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "handed_back" });
+        await expect(session.steer("go left", { origin: undefined }, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "handed_back" });
         expect(steerFrames(agent)).toHaveLength(0);
     });
 
     it("are dropped for a turn a Stop withdrew while it still waited in the queue", async () => {
         const { agent, session } = await runningAs("turn-1");
 
-        session.send("then this", { turnId: "turn-2" });
+        session.send("then this", { origin: undefined, turnId: "turn-2" });
         expect(session.cancelTurn("turn-2")).toBe(true);
 
         expect(session.wasStopped("turn-2")).toBe(true);
-        await expect(session.steer("go left", {}, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "dropped" });
+        await expect(session.steer("go left", { origin: undefined }, { expectTurnId: "turn-2", handBack: true })).resolves.toEqual({ status: "dropped" });
         expect(steerFrames(agent)).toHaveLength(0);
     });
 
     it("are dropped, not handed back, when a Stop came after they were sent", async () => {
         const { agent, session } = await runningAs("turn-1");
-        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true });
+        const steering = session.steer("go left", { origin: undefined }, { expectTurnId: "turn-1", handBack: true });
         const request = await frameFor(agent, "neore/steer");
 
         session.cancel();

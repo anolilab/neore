@@ -5433,6 +5433,13 @@
             }
           }
         },
+        "originPrompted": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "preview": {
           "kind": "object",
           "nullable": false,
@@ -5938,6 +5945,13 @@
               "literal": "\"project_untrusted\""
             }
           ]
+        },
+        "startedForOrigin": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "status": {
           "kind": "union",
@@ -10970,6 +10984,33 @@
           "optional": true,
           "unique": false
         },
+        "origin": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "id": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "kind": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"api_key\""
+            },
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "output": {
           "kind": "string",
           "nullable": false,
@@ -11751,6 +11792,20 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "keyStarts": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
+        "keyStartsOffFor": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
         },
         "lastSeenAt": {
           "kind": "number",
@@ -29299,6 +29354,40 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "hostOrigin": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "id": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "kind": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"api_key\""
+            },
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
+        "hostOriginMarked": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "hostPendingPermissions": {
           "kind": "array",

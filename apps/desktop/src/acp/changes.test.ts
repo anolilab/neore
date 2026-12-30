@@ -309,17 +309,17 @@ describe("a patch that does not fit", () => {
         const files = Array.from({ length: MAX_SUMMARY_FILES + 20 }, (_, index) => {
             return { added: 1, path: `${"d/".repeat(200)}${String(index)}.ts`, removed: 0 };
         });
-        const event = turnEndEvent("finished", undefined, { files, patch: "+x\n".repeat(30_000) });
+        const event = turnEndEvent("finished", undefined, { summary: { files, patch: "+x\n".repeat(30_000) } });
 
         expect(wireBytes(event)).toBeLessThanOrEqual(150_000);
         expect(event.summary?.patch).toEqual({ tooLarge: true });
         expect(event.summary?.files.length).toBeGreaterThan(0);
         expect(event.summary?.files.length).toBeLessThanOrEqual(MAX_SUMMARY_FILES);
 
-        const small = turnEndEvent("finished", undefined, { files: [{ added: 1, path: "a.ts", removed: 0 }], patch: "+x\n" });
+        const small = turnEndEvent("finished", undefined, { summary: { files: [{ added: 1, path: "a.ts", removed: 0 }], patch: "+x\n" } });
 
         expect(small.summary).toEqual({ files: [{ added: 1, path: "a.ts", removed: 0 }], patch: "+x\n" });
-        expect(turnEndEvent("finished", undefined, undefined)).toEqual({ kind: "turn_end", reason: "finished" });
+        expect(turnEndEvent("finished")).toEqual({ kind: "turn_end", reason: "finished" });
     });
 });
 
@@ -349,18 +349,20 @@ describe("a path the backend would refuse", () => {
 
     it("never costs the turn its end: the event is sanitised whatever the summary holds", () => {
         const event = turnEndEvent("finished", undefined, {
-            files: [
-                { added: 1, path: "c:x.md", removed: 0 },
-                { added: -1, path: "neg.md", removed: 0 },
-                { added: 1.5, path: "frac.md", removed: 0 },
-                { added: 1, path: "ok.md", removed: 0 },
-            ],
-            patch: "x".repeat(300 * 1024),
+            summary: {
+                files: [
+                    { added: 1, path: "c:x.md", removed: 0 },
+                    { added: -1, path: "neg.md", removed: 0 },
+                    { added: 1.5, path: "frac.md", removed: 0 },
+                    { added: 1, path: "ok.md", removed: 0 },
+                ],
+                patch: "x".repeat(300 * 1024),
+            },
         });
 
         expect(event.summary?.files).toEqual([{ added: 1, path: "ok.md", removed: 0 }]);
         expect(event.summary?.patch).toEqual({ tooLarge: true });
-        expect(turnEndEvent("failed", "boom", { files: [{ added: 1, path: "..", removed: 0 }] })).toEqual({ error: "boom", kind: "turn_end", reason: "failed" });
+        expect(turnEndEvent("failed", "boom", { summary: { files: [{ added: 1, path: "..", removed: 0 }] } })).toEqual({ error: "boom", kind: "turn_end", reason: "failed" });
     });
 });
 

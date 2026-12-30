@@ -40,18 +40,6 @@ pub struct Client<'a> {
     url: String,
 }
 
-fn random<const N: usize>() -> io::Result<[u8; N]> {
-    let mut bytes = [0u8; N];
-
-    #[cfg(unix)]
-    io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut bytes)?;
-
-    #[cfg(windows)]
-    crate::winsys::fill_random(&mut bytes)?;
-
-    Ok(bytes)
-}
-
 impl<'a> Client<'a> {
     pub fn new(
         http: &'a (dyn Http + Sync),
@@ -69,7 +57,7 @@ impl<'a> Client<'a> {
 
     /// Sends one request: `fields` is an object naming the operation, `inner` the signed document it hands over.
     pub fn send(&self, mut fields: Value, inner: Option<&Signed>) -> Answer {
-        let Ok(nonce) = random::<16>() else {
+        let Ok(nonce) = crate::random::bytes::<16>() else {
             return Answer::Unreachable;
         };
 
@@ -112,7 +100,7 @@ pub struct Backoff {
 
 impl Backoff {
     pub fn next(&mut self, cap: Duration) -> Duration {
-        let share = random::<1>().map_or(128, |[byte]| byte);
+        let share = crate::random::bytes::<1>().map_or(128, |[byte]| byte);
 
         self.next_with(cap, share)
     }

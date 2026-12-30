@@ -39,9 +39,10 @@ import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS, STEER_INTERRUPTED_REAS
 import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { activeMove, movingError } from "./lib/move-marker";
-import { withdrawSend, withdrawSteersOfThread } from "./lib/withdraw";
+import { withdrawSteersOfThread } from "./lib/withdraw";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
+import type { TurnOrigin } from "./lib/origin";
 import { forkReplyStamp } from "./lib/fork-reply-stamp";
 import { endStartingSession, REFUSAL_PREFIX } from "./lib/calls";
 import { parseCloneRepo, fitsCloneUrlBytes } from "./lib/clone-repo";
@@ -103,6 +104,8 @@ export interface StartHostSessionInput {
     model?: Pick<StartModel, "optionId" | "valueId">;
     /** The caller's verified active organization (`ctx.user.activeOrganization`), unset in the personal space. */
     organizationId?: string;
+    /** An API key asks for the start (`lib/origin.ts`): signed as its own, and the chat is one the key made. */
+    origin: TurnOrigin | undefined;
     /** The project the thread is filed under; the start then remembers its runner there (`lib/project-runner.ts`). */
     projectId?: Id<"projects">;
     /** What the session the new one forks was handed over (`acpSessions.taintedBy`): carried, so a fork never has less warning than its source. */
@@ -316,6 +319,9 @@ export const startHostSessionFor = async (
             ...(args.fanOutId !== undefined && { fanOutId: args.fanOutId }),
             ...(args.forkSessionId !== undefined && { forkSessionId: args.forkSessionId }),
             hostSessionId,
+            origin: args.origin && { ...args.origin, startsChat: true },
+            // A chat that begins is handed nothing.
+            originPrompted: false,
             ...(model !== undefined && { model }),
             offer,
             ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
@@ -351,7 +357,7 @@ export const startHostSession = authMutation
     })
     .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
     .mutation(async ({ args, ctx }) => {
-        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...args, organizationId: ctx.user.activeOrganization?.id });
+        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...args, organizationId: ctx.user.activeOrganization?.id, origin: undefined });
 
         ctx.log.event("acp.start_host_session", { started: result.started });
 
@@ -512,6 +518,7 @@ export const beginHostFork = internalMutation
             folderId: session.folderId,
             forkOfThreadId: String(thread._id),
             forkSessionId: nativeId,
+            origin: undefined,
             ...(organizationId && { organizationId }),
             ...(!organizationId && capOrganizationId && { capOrganizationId }),
             ...(thread.projectId && { projectId: thread.projectId }),
@@ -750,6 +757,9 @@ export const openHostFork = internalMutation
                 forkOfThreadId: args.forkOfThreadId,
                 forkSessionId: args.forkSessionId,
                 hostSessionId: await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(args.forkOfThreadId) }),
+                // A fork is the person's own act.
+                origin: undefined,
+                originPrompted: current.originPrompted === true,
                 ...(model !== undefined && { model }),
                 offer,
                 ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
@@ -1406,10 +1416,6 @@ export const cancelHostTurn = authMutation
             ctx.log.event("acp.cancel_host_turn", { cancelled: false, reason: "other_turn", withdrewPrompt: false });
 
             return { cancelled: false, reason: "other_turn" as const };
-        }
-
-        if (stream.hostState === "accepted") {
-            await withdrawSend(ctx, stream, ctx.now);
         }
 
         const withdrewPrompt = stream.hostState === "accepted";

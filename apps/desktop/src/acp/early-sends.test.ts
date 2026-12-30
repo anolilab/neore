@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HELD } from "./commands";
 import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, HANDOFF_OPEN_WAIT_MS, LEFT_BEHIND, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
+import type { OriginCall } from "./origin-prompts";
 import type { SessionStatus } from "./types";
 
 interface Rig {
@@ -14,7 +15,9 @@ interface Rig {
     ended: { error?: string; reason: string; turnId: string }[];
     finished: string[];
     held: { threadId: string; turnId: string; user: string }[];
-    sent: { context?: string; sessionId: string; text: string; turnId: string }[];
+    /** Whether the backend was told of each end that the agent never got the message. */
+    neverSent: (boolean | undefined)[];
+    sent: { context?: string; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
@@ -25,6 +28,7 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
         ended: [],
         finished: [],
         held: [],
+        neverSent: [],
         sent: [],
         setStatus: (sessionId, status) => {
             if (status === undefined) {
@@ -44,19 +48,20 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
         isLost: overrides.isLost,
         log: () => undefined,
         observer: {
-            turnEnded: (_sessionId, turnId, reason, error) => {
+            turnEnded: (_sessionId, turnId, reason, error, { neverSent } = {}) => {
+                result.neverSent.push(neverSent);
                 result.ended.push({ turnId, ...error !== undefined && { error }, reason });
             },
             turnHeld: (_sessionId, turnId, user, threadId) => {
                 result.held.push({ threadId, turnId, user });
             },
         },
-        send: (sessionId, text, turnId, context) => {
+        send: (sessionId, text, { context, origin, turnId }) => {
             if (overrides.sendFails === true) {
                 throw new Error("8 prompts are already waiting");
             }
 
-            result.sent.push({ ...context !== undefined && { context }, sessionId, text, turnId });
+            result.sent.push({ ...context !== undefined && { context }, ...origin !== undefined && { origin }, sessionId, text, turnId });
         },
         statusOf: (sessionId) => statuses.get(sessionId),
     });
@@ -65,7 +70,7 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
 };
 
 const call = (callId: string, expiresAt = Date.now() + 60_000) => {
-    return { callId, expiresAt, threadId: "t1" };
+    return { callId, expiresAt, origin: undefined, threadId: "t1" };
 };
 const message = (turnId = "u1") => {
     return { sessionId: "s1", text: "fix it", turnId };
@@ -79,7 +84,38 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+describe("a message an API key sent", () => {
+    const origin: OriginCall = { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
+
+    it("is handed to an open session with its origin, and to one that opens later", () => {
+        const subject = rig();
+
+        subject.setStatus("s1", "idle");
+        subject.early.submit(message("u1"), { ...call("c1"), origin });
+        subject.setStatus("s1", "starting");
+        subject.early.submit(message("u2"), { ...call("c2"), origin });
+        subject.early.opened("s1");
+
+        expect(subject.sent).toEqual([{ ...message("u1"), origin }, { ...message("u2"), origin }]);
+    });
+});
+
 describe("a message for a session that is not open", () => {
+    it.each<[string, (subject: Rig) => void]>([
+        ["is stopped", ({ early }) => early.cancel("s1", "u1")],
+        ["waited too long", () => vi.advanceTimersByTime(60_000)],
+        ["waited for a session that did not open", ({ early }) => early.failed("s1", "no")],
+        ["was not taken by its session", ({ early }) => early.opened("s1")],
+    ])("is told never to have reached the agent when it %s", (_case, happen) => {
+        const subject = rig({ sendFails: true });
+
+        subject.setStatus("s1", "starting");
+        subject.early.submit(message(), call("c1"));
+        happen(subject);
+
+        expect(subject.neverSent).toEqual([true]);
+    });
+
     it("is held while the session is starting, with its turn opened at once, and runs once when it opens", () => {
         const subject = rig();
 

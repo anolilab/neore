@@ -1,0 +1,847 @@
+/**
+ * A prompt an API key sent: the agent gets it only while the person's switch holds and in a mode in which it asks the person, judged right before the prompt
+ * goes out. The modes are those the published adapters report (`asking-mode.ts` names the versions).
+ */
+import { createInterface } from "node:readline";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { OriginPrompt } from "./origin-prompts";
+import type { SessionOptions } from "./session";
+import { AgentSession } from "./session";
+import { stubProcess } from "./testing/stub-process";
+
+const CLAUDE = "@agentclientprotocol/claude-agent-acp";
+const CODEX = "@agentclientprotocol/codex-acp";
+const MODES: Record<string, { asks: string[]; decides: string[] }> = {
+    [CLAUDE]: { asks: ["default"], decides: ["acceptEdits", "plan", "auto", "bypassPermissions", "dontAsk"] },
+    [CODEX]: { asks: ["read-only"], decides: ["workspace-write", "agent", "agent-full-access", "permission-profile:mine", "external-sandbox"] },
+};
+const LABELS: Record<string, string> = { [CLAUDE]: "Manual", [CODEX]: "Read-only" };
+const every = Object.entries(MODES);
+
+type Frame = Record<string, unknown>;
+
+const modeOption = (agent: string, currentValue: string): Frame => {
+    return {
+        category: "mode",
+        currentValue,
+        id: "mode",
+        // The names say nothing: a mode is known by its id alone.
+        name: "Mode",
+        options: [...(MODES[agent]?.asks ?? []), ...(MODES[agent]?.decides ?? [])].map((value) => {
+            return { name: "Always ask", value };
+        }),
+        type: "select",
+    };
+};
+
+const confirmed = (agent: string, value: string): Frame => {
+    return { result: { configOptions: [modeOption(agent, value)] } };
+};
+
+/** An agent that opens in `mode`, answers a change of it as `set` says, and ends each prompt when it is told to (`finish`) or at once. */
+const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = false, isOriginChat, open: opened, resume, set, startModel }: {
+    agent: string;
+    /** What it says of the session before it answers. */
+    before?: Frame[];
+    /** What it says of the session right behind its answer, in one piece with it. */
+    behind?: Frame[];
+    firstParty?: boolean;
+    /** The agent's saved session to fork. */
+    fork?: string;
+    hold?: boolean;
+    isOriginChat?: SessionOptions["isOriginChat"];
+    open: Frame;
+    /** The agent's saved session to load. */
+    resume?: string;
+    set?: (value: string) => Frame | undefined;
+    startModel?: SessionOptions["startModel"];
+}) => {
+    const { child } = stubProcess();
+    const sent: { id: number; method: string; params: Frame }[] = [];
+    const ended: { error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
+    const started: { typed?: boolean; user: string }[] = [];
+    let finish = (): void => {};
+    const write = (frame: Frame): void => {
+        child.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`);
+    };
+
+    createInterface({ input: child.stdin }).on("line", (line) => {
+        const { id, method, params } = JSON.parse(line) as { id: number; method: string; params: Frame };
+
+        sent.push({ id, method, params });
+
+        switch (method) {
+            case "initialize": {
+                write({ id, result: { agentCapabilities: { loadSession: true, sessionCapabilities: { fork: {} } }, agentInfo: { name: agent, version: "1" }, protocolVersion: 1 } });
+                break;
+            }
+            case "session/cancel": {
+                finish();
+                break;
+            }
+            case "session/fork":
+            case "session/load":
+            case "session/new": {
+                const said = (updates: Frame[]): Frame[] =>
+                    updates.map((update) => {
+                        return { method: "session/update", params: { sessionId: resume ?? "native", update } };
+                    });
+
+                // In one write: whoever awaits the answer hears of it after what stands behind it was read.
+                child.stdout.write(
+                    [...said(before), { id, result: { ...(method !== "session/load" && { sessionId: "native" }), ...opened } }, ...said(behind)]
+                        .map((frame) => `${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`)
+                        .join(""),
+                );
+                break;
+            }
+            case "session/prompt": {
+                finish = () => write({ id, result: { stopReason: "end_turn" } });
+
+                if (!hold) {
+                    finish();
+                }
+
+                break;
+            }
+            case "session/set_config_option": {
+                const said = set === undefined ? confirmed(agent, String(params.value)) : set(String(params.value));
+
+                if (said === undefined) {
+                    break;
+                }
+
+                const { after, before: first, ...answer } = said;
+
+                // In one write: what the agent says right after its answer is heard before anything waits for the answer.
+                child.stdout.write([...first === undefined ? [] : [first], { id, ...answer }, ...after === undefined ? [] : [after]].map((frame) => `${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`).join(""));
+                break;
+            }
+            default: {
+                break;
+            }
+        }
+    });
+
+    const session = new AgentSession({
+        agentKey: "a",
+        agentLabel: "My agent",
+        appVersion: "9.9.9",
+        ...firstParty === true && { firstParty },
+        folder: "/work",
+        gate: { ask: async () => { return { outcome: "cancelled" }; }, cancelRequest: () => false, cancelSession: () => {} },
+        observer: {
+            permissionRequested: () => {},
+            permissionResolved: () => {},
+            sessionEnded: () => {},
+            sessionOpened: () => {},
+            text: () => {},
+            thought: () => {},
+            tool: () => {},
+            turnEnded: (_sessionId, turnId, reason, error, { neverSent, originRefusal } = {}) => {
+                ended.push({ error, neverSent, originRefusal, reason, turnId });
+            },
+            turnStarted: (_sessionId, _turnId, user, marks) => {
+                started.push({ typed: marks?.typed, user });
+            },
+        },
+        ...fork !== undefined && { forkSessionId: fork },
+        ...isOriginChat !== undefined && { isOriginChat },
+        onChange: () => {},
+        process: child,
+        ...resume !== undefined && { resumeSessionId: resume },
+        ...startModel !== undefined && { startModel },
+    });
+
+    await session.start();
+
+    return {
+        /** Answers a request that `set` left open. */
+        answer: (id: number | undefined, frame: Frame) => write({ id, ...frame }),
+        ended,
+        finish: () => finish(),
+        prompts: () => sent.filter(({ method }) => method === "session/prompt").length,
+        say: (update: Frame) => write({ method: "session/update", params: { sessionId: resume ?? "native", update } }),
+        sent,
+        session,
+        started,
+    };
+};
+
+const settle = async (): Promise<void> => {
+    for (let turn = 0; turn < 8; turn += 1) {
+        // eslint-disable-next-line no-await-in-loop -- one turn of the event loop after the other
+        await new Promise((resolve) => {
+            setImmediate(resolve);
+        });
+    }
+};
+
+const key = (more: Partial<OriginPrompt> = {}): OriginPrompt => {
+    return { isAllowed: () => true, kind: "api_key", leaves: () => undefined, name: "CI", ...more };
+};
+const send = (session: AgentSession, turnId: string, prompt?: OriginPrompt) => session.send("do it", { origin: prompt, turnId });
+
+const sessions: AgentSession[] = [];
+const opened = async (options: Parameters<typeof open>[0]) => {
+    const rig = await open(options);
+
+    sessions.push(rig.session);
+
+    return rig;
+};
+
+beforeEach(() => {
+    sessions.length = 0;
+});
+
+afterEach(() => {
+    for (const session of sessions) {
+        session.close();
+    }
+
+    vi.restoreAllMocks();
+});
+
+describe("a key's message to a chat the person has", () => {
+    it("reaches Claude Code in the mode in which it asks", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(1);
+        expect(rig.session.snapshot().turns[0]).toMatchObject({ sentBy: { kind: "api_key", name: "CI" } });
+    });
+
+    it("reaches Codex in its mode only once the person chose it here: what it reports of a session it loaded does not say who answers its questions", async () => {
+        const rig = await opened({ agent: CODEX, open: { configOptions: [modeOption(CODEX, "read-only")] }, resume: "saved" });
+
+        expect(rig.session.snapshot().mode).toMatchObject({ current: "read-only", needsChoice: true });
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+        expect(rig.ended[0]?.error).toContain("Choose the mode Read-only for this chat in the Neore window");
+
+        await rig.session.pickMode("read-only");
+        expect(rig.session.snapshot().mode).not.toHaveProperty("needsChoice");
+        send(rig.session, "u2", key());
+        await settle();
+        expect(rig.prompts()).toBe(1);
+
+        // It went elsewhere and came back by itself: nothing is known of its questions again.
+        for (const mode of ["agent", "read-only"]) {
+            rig.say({ configOptions: [modeOption(CODEX, mode)], sessionUpdate: "config_option_update" });
+        }
+
+        await settle();
+        send(rig.session, "u3", key());
+        await settle();
+        expect(rig.prompts()).toBe(1);
+    });
+
+    it.each(["qwen-code", "gemini-cli"])("is kept from %s in every mode, whose sub-agents or whose own changes no table can tell", async (agent) => {
+        const rig = await opened({ agent, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+    });
+
+    it.each(every.flatMap(([agent, { decides }]) => [...decides, "somethingNew"].map((mode) => [agent, mode] as const)))(
+        "is kept from %s in %s, whose mode is left as it is",
+        async (agent, mode) => {
+            const rig = await opened({ agent, open: { configOptions: [modeOption(agent, mode)] } });
+
+            send(rig.session, "u1", key());
+            await settle();
+
+            expect(rig.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/new"]);
+            expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode", reason: "failed", turnId: "u1" }]);
+            expect(rig.ended[0]?.error).toContain(`Choose the mode ${LABELS[agent]} for this chat in the Neore window`);
+            // The person's own prompt is not held to it.
+            send(rig.session, "u2");
+            await settle();
+            expect(rig.prompts()).toBe(1);
+        },
+    );
+
+    it("is judged by the legacy mode state where the agent has no option for it", async () => {
+        const availableModes = [{ id: "default", name: "x" }, { id: "auto", name: "x" }];
+
+        for (const [current, prompts] of [["default", 1], ["auto", 0]] as const) {
+            // eslint-disable-next-line no-await-in-loop -- one session after the other
+            const rig = await opened({ agent: CLAUDE, open: { modes: { availableModes, currentModeId: current } } });
+
+            send(rig.session, "u1", key());
+            // eslint-disable-next-line no-await-in-loop -- see above
+            await settle();
+            expect(rig.prompts()).toBe(prompts);
+        }
+    });
+
+    it.each<[string, Frame]>([
+        ["says nothing of a mode", {}],
+        ["is in a mode another agent asks in", { configOptions: [modeOption(CLAUDE, "default")] }],
+    ])("is kept from an agent that is not listed and %s", async (_case, answer) => {
+        const rig = await opened({ agent: "some-other-agent", open: answer });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+        // There is no mode to choose for it.
+        expect(rig.ended[0]?.error).toContain("Send it from the app.");
+    });
+
+    it.each<[string, Frame]>([
+        ["a mode it did not list", { currentModeId: "brand-new", sessionUpdate: "current_mode_update" }],
+        ["a mode that is no id", { currentModeId: 7, sessionUpdate: "current_mode_update" }],
+        ["no mode in its update", { sessionUpdate: "current_mode_update" }],
+        ["a mode option under no kind", { configOptions: [{ ...modeOption(CLAUDE, "auto"), category: undefined }], sessionUpdate: "config_option_update" }],
+        ["a mode option this app cannot read", { configOptions: [{ category: "mode", currentValue: 7, id: "x", options: 1 }], sessionUpdate: "config_option_update" }],
+        ["options that are no list", { configOptions: "none", sessionUpdate: "config_option_update" }],
+        ["options without the mode it had", { configOptions: [], sessionUpdate: "config_option_update" }],
+        ["one mode that asks and one that does not", { configOptions: [modeOption(CLAUDE, "default"), { ...modeOption(CLAUDE, "auto"), id: "second" }], sessionUpdate: "config_option_update" }],
+    ])("is kept from an agent that asked and then says %s", async (_case, update) => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        rig.say(update);
+        await settle();
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+    });
+
+    it("is judged by the answer that opened the session, not by what was said before it", async () => {
+        const auto = { currentModeId: "auto", sessionUpdate: "current_mode_update" };
+        const rig = await opened({ agent: CLAUDE, before: [auto], open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.prompts()).toBe(1);
+
+        // What a saved session replays is its history: an answer that names no mode leaves none.
+        const loaded = await opened({ agent: CLAUDE, before: [{ ...auto, currentModeId: "default" }], open: {}, resume: "saved" });
+
+        send(loaded.session, "u1", key());
+        await settle();
+        expect(loaded.prompts()).toBe(0);
+    });
+
+    it.each<[string, Partial<Parameters<typeof open>[0]>, string]>([
+        ["opens", {}, "session/new"],
+        ["loads", { resume: "saved" }, "session/load"],
+        ["forks", { fork: "saved" }, "session/fork"],
+    ])("counts a mode the agent says right behind the answer with which it %s a session", async (_case, options, method) => {
+        const asks = { currentModeId: "default", sessionUpdate: "current_mode_update" };
+        const decides = { ...asks, currentModeId: "auto" };
+        const rig = async (before: Frame, answer: string, behind: Frame) =>
+            await opened({
+                agent: CLAUDE,
+                before: [before],
+                behind: [behind],
+                open: { modes: { availableModes: [{ id: "default", name: "x" }, { id: "auto", name: "x" }], currentModeId: answer } },
+                ...options,
+            });
+        const left = await rig(asks, "default", decides);
+        const came = await rig(decides, "auto", asks);
+
+        for (const { session } of [left, came]) {
+            send(session, "u1", key());
+        }
+
+        await settle();
+
+        expect(left.sent.map(({ method: sent }) => sent)).toContain(method);
+        expect(left.prompts()).toBe(0);
+        expect(left.session.snapshot().mode).toMatchObject({ current: "auto" });
+        expect(came.prompts()).toBe(1);
+        expect(came.session.snapshot().mode).toMatchObject({ current: "default" });
+    });
+
+    it("counts a mode the agent names in its answer to the change of its model", async () => {
+        const model = (currentValue: string): Frame => {
+            return { category: "model", currentValue, id: "model", name: "Model", options: [{ name: "a", value: "a" }, { name: "b", value: "b" }], type: "select" };
+        };
+        const rig = await opened({
+            agent: CLAUDE,
+            open: { configOptions: [modeOption(CLAUDE, "default"), model("a")] },
+            set: (value) => { return { result: { configOptions: [modeOption(CLAUDE, "acceptEdits"), model(value)] } }; },
+            startModel: { optionId: "model", valueId: "b" },
+        });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+    });
+
+    it("stays when the core does not let it leave, and is told to the core by the agent's own id of the session", async () => {
+        const leaves = vi.fn((): "not_recorded" | undefined => "not_recorded");
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key({ leaves }));
+        await settle();
+
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native");
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "not_recorded", reason: "failed" }]);
+    });
+
+    it("marks nothing when the switch or the mode keeps it back", async () => {
+        const leaves = vi.fn();
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
+
+        send(rig.session, "u1", key({ leaves }));
+        send(rig.session, "u2", key({ isAllowed: () => false, leaves }));
+        await settle();
+
+        expect(leaves).not.toHaveBeenCalled();
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }, { originRefusal: "key_starts_off" }]);
+    });
+
+    it("is kept from a listed agent that says no mode", async () => {
+        const rig = await opened({ agent: CLAUDE, open: {} });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+    });
+
+    it("reaches Neore's own agent in its default mode", async () => {
+        const modes = { availableModes: [{ id: "default", name: "Default" }, { id: "plan", name: "Plan" }], currentModeId: "default" };
+        const rig = await opened({ agent: "neore-agent", firstParty: true, open: { modes } });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(1);
+    });
+});
+
+describe("a key's message and the person's own", () => {
+    it("is never told to the backend as typed, whatever comes beside it", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        rig.session.send("of a key", { origin: key(), turnId: "u1", typed: true });
+        rig.session.send("typed", { origin: undefined, turnId: "u2", typed: true });
+        await settle();
+
+        expect(rig.started).toStrictEqual([
+            { typed: false, user: "of a key" },
+            { typed: true, user: "typed" },
+        ]);
+    });
+});
+
+describe("a key's message that waited", () => {
+    it("is judged as things stand when its turn comes, and the turn that runs goes on", async () => {
+        const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key());
+        await settle();
+        send(rig.session, "u2", key());
+        expect(rig.session.originTurns("api_key")).toStrictEqual(["u1", "u2"]);
+
+        // The person picks a mode that does not ask, in the window: the agent says so itself before it answers.
+        await rig.session.pickMode("auto");
+        await settle();
+        expect(rig.ended).toStrictEqual([]);
+
+        rig.finish();
+        await settle();
+
+        expect(rig.prompts()).toBe(1);
+        expect(rig.ended).toMatchObject([{ reason: "end_turn", turnId: "u1" }, { originRefusal: "agent_mode", turnId: "u2" }]);
+        expect(rig.session.originTurns("api_key")).toStrictEqual([]);
+    });
+
+    it("does not go out once the switch is off", async () => {
+        let isOn = true;
+        const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const prompt = key({ isAllowed: () => isOn });
+
+        send(rig.session, "u1", prompt);
+        await settle();
+        send(rig.session, "u2", prompt);
+        isOn = false;
+        rig.finish();
+        await settle();
+
+        expect(rig.prompts()).toBe(1);
+        expect(rig.ended.at(-1)).toMatchObject({ originRefusal: "key_starts_off", turnId: "u2" });
+    });
+
+    it("can be stopped by its turn while it waits", async () => {
+        const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1");
+        await settle();
+        send(rig.session, "u2", key());
+
+        expect(rig.session.cancelTurn("u2")).toBe(true);
+        expect(rig.ended).toMatchObject([{ neverSent: true, reason: "cancelled", turnId: "u2" }]);
+    });
+
+    it("is told never to have reached the agent when the turn before it was stopped, which had", async () => {
+        const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1", key());
+        await settle();
+        send(rig.session, "u2", key());
+        rig.session.cancel();
+        await settle();
+
+        expect(rig.ended.map(({ neverSent, reason, turnId }) => [turnId, reason, neverSent])).toStrictEqual([
+            ["u2", "cancelled", true],
+            ["u1", "cancelled", undefined],
+        ]);
+    });
+});
+
+describe("an agent that leaves the mode in which it asks", () => {
+    const asking = { agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } };
+    const leave = { currentModeId: "acceptEdits", sessionUpdate: "current_mode_update" };
+
+    it("is stopped while it works on a key's message, which says why, and what the person typed behind it runs", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "u1", key());
+        await settle();
+        send(rig.session, "u2");
+        rig.say(leave);
+        await settle();
+
+        expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left", reason: "failed", turnId: "u1" }]);
+        expect(rig.ended[0]?.error).toContain("left the mode in which it asks you first");
+        await expect.poll(rig.prompts).toBe(2);
+    });
+
+    it("is stopped when a change that was not answered leaves its mode unknown to us", async () => {
+        const rig = await opened({ ...asking, set: () => undefined });
+
+        send(rig.session, "u1", key());
+        await settle();
+        vi.useFakeTimers();
+
+        const change = rig.session.pickMode("auto");
+        const failed = expect(change).rejects.toThrow("did not answer");
+
+        await vi.advanceTimersByTimeAsync(11_000);
+        await failed;
+        vi.useRealTimers();
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left", turnId: "u1" }]);
+    });
+
+    it("is stopped when it goes to another mode than the one the person chose", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "u1", key());
+        await settle();
+        await rig.session.pickMode("acceptEdits");
+        await settle();
+        expect(rig.ended).toStrictEqual([]);
+        rig.say({ ...leave, currentModeId: "bypassPermissions" });
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left" }]);
+    });
+
+    it("goes on when the person typed the message", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "u1");
+        await settle();
+        rig.say(leave);
+        await settle();
+
+        expect(rig.ended).toStrictEqual([]);
+    });
+
+    it("is stopped in a turn of its own right after a key's", async () => {
+        const rig = await opened({ ...asking, hold: false });
+
+        send(rig.session, "u1", key());
+        await settle();
+        rig.say(leave);
+        rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
+        await expect.poll(() => rig.ended.length).toBe(2);
+
+        expect(rig.ended[1]).toMatchObject({ originRefusal: "agent_mode_left", reason: "failed" });
+    });
+
+    it("is stopped in a turn of its own also when the message right before it never reached the agent", async () => {
+        const rig = await opened({ ...asking, hold: false });
+
+        send(rig.session, "u1", key());
+        await settle();
+        send(rig.session, "u2", key({ isAllowed: () => false }));
+        await settle();
+        rig.say(leave);
+        rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
+        await expect.poll(() => rig.ended.length).toBe(3);
+
+        expect(rig.ended[2]).toMatchObject({ originRefusal: "agent_mode_left", reason: "failed" });
+    });
+
+    it("has its own turn after a key's message listed as work to stop, and not counted as a message", async () => {
+        const rig = await opened({ ...asking, hold: false });
+
+        send(rig.session, "u1", key());
+        await settle();
+        rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
+        await settle();
+
+        const [turnId = ""] = rig.session.originWork("api_key");
+
+        expect(rig.session.originTurns("api_key")).toStrictEqual([]);
+        expect(turnId).not.toBe("");
+        rig.session.cancelTurn(turnId, { keepQueue: true });
+        await settle();
+        expect(rig.session.originWork("api_key")).toStrictEqual([]);
+        expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
+    });
+});
+
+describe("the mode the person picks in the window", () => {
+    it.each([
+        ["in the order they were chosen", [0, 1]],
+        ["the later one first", [1, 0]],
+    ])("is each of two they pick at once while a key's message runs, answered %s", async (_case, order) => {
+        const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] }, set: () => undefined });
+        const modes = ["acceptEdits", "auto"];
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        const picks = Promise.allSettled(modes.map(async (mode) => await rig.session.pickMode(mode)));
+
+        await settle();
+
+        const asked = rig.sent.filter(({ method }) => method === "session/set_config_option");
+
+        for (const index of order) {
+            rig.say({ currentModeId: modes[index], sessionUpdate: "current_mode_update" });
+            rig.answer(asked[index]?.id, confirmed(CLAUDE, modes[index] ?? ""));
+            // eslint-disable-next-line no-await-in-loop -- one answer after the other
+            await settle();
+        }
+
+        await picks;
+        expect(rig.ended).toStrictEqual([]);
+        expect(rig.session.snapshot().status).toBe("busy");
+
+        // A third mode is no choice of theirs.
+        rig.say({ currentModeId: "bypassPermissions", sessionUpdate: "current_mode_update" });
+        await settle();
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left" }]);
+    });
+
+    it("is no choice of theirs when the agent refused it, though the agent goes there later", async () => {
+        const refused = { error: { code: -32_602, message: "no" } };
+        const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] }, set: () => refused });
+
+        send(rig.session, "u1", key());
+        await settle();
+        await expect(rig.session.pickMode("auto")).rejects.toThrow("did not accept");
+        expect(rig.ended).toStrictEqual([]);
+
+        rig.say({ currentModeId: "auto", sessionUpdate: "current_mode_update" });
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left", turnId: "u1" }]);
+    });
+
+    it("counts as unknown when an older change is answered after a newer one", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "auto")] }, set: () => undefined });
+        const older = rig.session.pickMode("default");
+        const isOlderRefused = expect(older).rejects.toThrow("did not apply");
+        const newer = rig.session.pickMode("auto");
+
+        await settle();
+
+        const [first, second] = rig.sent.filter(({ method }) => method === "session/set_config_option");
+
+        // The agent carried out the newer one, and only then says what came of the older.
+        rig.answer(second?.id, confirmed(CLAUDE, "auto"));
+        await newer;
+        rig.answer(first?.id, confirmed(CLAUDE, "default"));
+        await isOlderRefused;
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+    });
+
+    it("is shown with the ones the agent offers, and lets a key's message through once it asks", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
+
+        expect(rig.session.snapshot().mode).toMatchObject({ current: "auto", optionId: "mode" });
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.prompts()).toBe(0);
+
+        await rig.session.pickMode("default");
+        expect(rig.session.snapshot().mode).toMatchObject({ current: "default" });
+        send(rig.session, "u2", key());
+        await settle();
+        expect(rig.prompts()).toBe(1);
+    });
+
+    it("takes only what the agent offers, and nothing for an agent without modes", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
+
+        await expect(rig.session.pickMode("root")).rejects.toThrow("does not offer that choice");
+
+        const none = await opened({ agent: CLAUDE, open: {} });
+
+        expect(none.session.snapshot().mode).toBeUndefined();
+        await expect(none.session.pickMode("default")).rejects.toThrow("offers no modes");
+    });
+});
+
+describe("a chat a key began", () => {
+    const isOriginChat = () => true;
+
+    it.each([
+        [CLAUDE, "auto", "default"],
+        [CODEX, "agent", "read-only"],
+        // Said already, and set all the same: only then are its questions the person's to answer.
+        [CODEX, "read-only", "read-only"],
+    ])(
+        "is put in the mode in which %s asks as it opens, for this session alone",
+        async (agent, normal, asks) => {
+            const rig = await opened({ agent, isOriginChat, open: { configOptions: [modeOption(agent, normal)] } });
+
+            send(rig.session, "u1", key());
+            await settle();
+
+            // One change, of this session's own mode, before the prompt: nothing is written anywhere else, by this app or through the agent.
+            expect(rig.sent.slice(2)).toMatchObject([
+                { method: "session/set_config_option", params: { configId: "mode", sessionId: "native", value: asks } },
+                { method: "session/prompt" },
+            ]);
+
+            // The next one opens as the person has it.
+            const next = await opened({ agent, isOriginChat: () => false, open: { configOptions: [modeOption(agent, normal)] } });
+
+            send(next.session, "u2");
+            await settle();
+            expect(next.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/new", "session/prompt"]);
+        },
+    );
+
+    // codex-acp writes in this order: the change it makes, then the answer.
+    it("is in the mode it was given also when the agent tells of the change before it answers", async () => {
+        const tells = (value: string): Frame => {
+            return {
+                before: { method: "session/update", params: { sessionId: "native", update: { configOptions: [modeOption(CODEX, value)], sessionUpdate: "config_option_update" } } },
+                result: { configOptions: [modeOption(CODEX, value)] },
+            };
+        };
+        const rig = await opened({ agent: CODEX, isOriginChat, open: { configOptions: [modeOption(CODEX, "agent")] }, set: tells });
+
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.prompts()).toBe(1);
+
+        // The person's first pick in a chat of their own counts the same.
+        const own = await opened({ agent: CODEX, open: { configOptions: [modeOption(CODEX, "agent")] }, set: tells });
+
+        await own.session.pickMode("read-only");
+        expect(own.session.snapshot().mode).not.toHaveProperty("needsChoice");
+        send(own.session, "u1", key());
+        await settle();
+        expect(own.prompts()).toBe(1);
+    });
+
+    it("gets no message when the agent told of another mode before it answered with the one it was asked for", async () => {
+        const rig = await opened({
+            agent: CODEX,
+            isOriginChat,
+            open: { configOptions: [modeOption(CODEX, "agent")] },
+            set: (value) => {
+                return {
+                    before: { method: "session/update", params: { sessionId: "native", update: { configOptions: [modeOption(CODEX, "workspace-write")], sessionUpdate: "config_option_update" } } },
+                    result: { configOptions: [modeOption(CODEX, value)] },
+                };
+            },
+        });
+
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.prompts()).toBe(0);
+    });
+
+    it("is put in it again each time its session is loaded, for a typed message too, and the computer is asked by the agent's own id", async () => {
+        const asked = vi.fn(isOriginChat);
+        const rig = await opened({ agent: CLAUDE, isOriginChat: asked, open: { configOptions: [modeOption(CLAUDE, "auto")] }, resume: "saved" });
+
+        send(rig.session, "u1");
+        await settle();
+
+        expect(asked).toHaveBeenCalledExactlyOnceWith("saved", { from: "saved", isFork: false });
+        expect(rig.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/load", "session/set_config_option", "session/prompt"]);
+    });
+
+    it.each<[string, (value: string) => Frame]>([
+        ["refuses the change", () => { return { error: { code: -32_602, message: "no" } }; }],
+        ["says it is in another mode", () => { return { result: { configOptions: [modeOption(CLAUDE, "auto")] } }; }],
+    ])("opens, and gets no message of a key's, when the agent %s", async (_case, set) => {
+        const rig = await opened({ agent: CLAUDE, isOriginChat, open: { configOptions: [modeOption(CLAUDE, "auto")] }, set });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
+    });
+
+    it("gets no message when the agent leaves the mode right after it confirmed it", async () => {
+        const rig = await opened({
+            agent: CLAUDE,
+            isOriginChat,
+            open: { configOptions: [modeOption(CLAUDE, "auto")] },
+            set: (value) => {
+                return {
+                    after: { method: "session/update", params: { sessionId: "native", update: { configOptions: [modeOption(CLAUDE, "auto")], sessionUpdate: "config_option_update" } } },
+                    result: { configOptions: [modeOption(CLAUDE, value)] },
+                };
+            },
+        });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+    });
+
+    it("keeps the mode the person chose since, and refuses a key's message in one that does not ask", async () => {
+        const rig = await opened({ agent: CLAUDE, isOriginChat, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
+
+        send(rig.session, "u1", key());
+        await settle();
+        await rig.session.pickMode("auto");
+        send(rig.session, "u2", key());
+        await settle();
+
+        expect(rig.sent.filter(({ method }) => method === "session/set_config_option")).toHaveLength(2);
+        expect(rig.prompts()).toBe(1);
+        expect(rig.ended.at(-1)).toMatchObject({ originRefusal: "agent_mode", turnId: "u2" });
+    });
+});

@@ -1795,6 +1795,7 @@ const registerIpc = (): void => {
         directPreviews,
         estimates,
         isTrusted: isMainWindow,
+        notify: notifier.system,
         onFolders: (folders) => {
             state.folders = folders;
         },

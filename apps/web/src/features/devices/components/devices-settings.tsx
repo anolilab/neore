@@ -40,6 +40,7 @@ import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
 import { groupSignInSteps } from "../lib/group-device-calls";
 import type { DeviceLoad } from "../lib/load-warnings";
 import AgentSignIn from "./agent-sign-in";
+import DeviceKeyStarts from "./device-key-starts";
 import DeviceLoadWarnings from "./device-load-warnings";
 import DeviceScope from "./device-scope";
 
@@ -50,6 +51,8 @@ interface DeviceView {
     /** The desktop app version the computer last reported; unset when it never did. */
     appVersion?: string;
     createdAt: number;
+    /** Whether the person's API keys may start agents on it. */
+    keyStarts?: boolean;
     lastSeenAt?: number;
     /** The load warnings of the computer's latest heartbeat. */
     load?: DeviceLoad;
@@ -419,6 +422,7 @@ export const DeviceRow: FC<{
             <DeviceLoadWarnings device={device} restorable />
             <StartAgents device={device} online={online} />
             {device.viaDeviceId === undefined && device.transport === undefined && <AgentSignIn device={device} online={online} />}
+            {device.keyStarts === true && <DeviceKeyStarts deviceId={device._id} name={device.name} />}
             <DeviceScope deviceId={device._id} projectIds={device.projectIds} />
             <ConfirmDialog
                 confirmLabel={t`Remove`}

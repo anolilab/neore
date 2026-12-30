@@ -7,11 +7,12 @@
  * Recognised by the label each shape opens with (so history saved before this existed is covered) and, for a page,
  * by its structural marker. A person typing a label by hand is refused too, which only ever asks them.
  */
+import type { PromptOrigin } from "../../acp/validators";
 import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } from "../../lib/attached-parts";
 import { hasLiveDocumentJob } from "../../lib/document-job-id";
 import { extractionFailureNote } from "../../lib/extraction-reason";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
-import { hasNotTypedMarks, isUnclaimedByComputer, notTypedMarksOfMessage } from "../../lib/not-typed-text";
+import { hasNotTypedMarks, isUnclaimedByComputer, type NotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { PAGE_CONTEXT_LABEL } from "./page-context";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
 
@@ -350,6 +351,51 @@ const isTypedPart = (part: ContentPart): part is ContentPart & { text: string } 
  */
 export const outsideAgentTextPart = (text: string): { providerOptions: { neore: { outsideAgent: true } }; text: string; type: "text" } => {
     return { providerOptions: { neore: { outsideAgent: true } }, text, type: "text" };
+};
+
+/**
+ * An outside agent's text ({@link outsideAgentTextPart}) that nobody typed in a chat on a computer: what sent it goes with it, for the person to see who
+ * wrote it, and the not-typed mark, which an edit, a resend and a recalled prompt keep. That mark is the one of any text from a sign-in that is not the
+ * person's own (`extension`): it only restricts, and a kind of its own would not fit the marks already stored.
+ */
+export const originTextPart = (
+    text: string,
+    origin: PromptOrigin,
+): { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin; outsideAgent: true } }; text: string; type: "text" } => {
+    return { providerOptions: { neore: { notTyped: { draft: "extension" }, origin: storedOrigin(origin), outsideAgent: true } }, text, type: "text" };
+};
+
+/** An origin without what belongs to one call alone. */
+const storedOrigin = ({ id, kind, name }: PromptOrigin): PromptOrigin => {
+    return { id, kind, name };
+};
+
+/** What sent a stored message, or undefined for one the person sent: the one question whether nobody typed it. A kind this build does not know counts too. */
+export const promptOriginOf = (message: { content?: unknown } | undefined): PromptOrigin | undefined =>
+    (Array.isArray(message?.content) ? (message.content as ReadonlyArray<ContentPart>) : [])
+        .map((part) => (part.providerOptions as { neore?: { origin?: PromptOrigin } } | undefined)?.neore?.origin)
+        .find((origin) => typeof origin === "object" && origin !== null);
+
+/**
+ * A prompt nobody typed that the person sends again, as it was or edited: their own act, so no outside agent's text, but what sent it first stays with it and it
+ * was not typed.
+ */
+export const sentAgainTextPart = (
+    text: string,
+    origin: PromptOrigin,
+    marks: NotTypedMarks,
+): { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin } }; text: string; type: "text" } =>
+    withOrigin({ text, type: "text" }, origin, marks);
+
+/** `part` as {@link sentAgainTextPart} saves it, with what its `providerOptions.neore` already holds. */
+export const withOrigin = <P extends object>(
+    part: P,
+    origin: PromptOrigin,
+    marks: NotTypedMarks,
+): P & { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin } } } => {
+    const { neore } = ((part as { providerOptions?: unknown }).providerOptions ?? {}) as { neore?: Record<string, unknown> };
+
+    return { ...part, providerOptions: { neore: { ...neore, notTyped: { draft: "extension", ...marks }, origin: storedOrigin(origin) } } };
 };
 
 /** Whether one stored part is an outside agent's text (`outsideAgentTextPart`). */

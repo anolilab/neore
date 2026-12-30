@@ -100,6 +100,13 @@ const MODEL_PROBLEMS = {
 /** Why a session never opened, when it was over its model. */
 export const modelProblemOf = ({ startFailure }: Pick<Session, "startFailure">) => (startFailure === undefined ? undefined : MODEL_PROBLEMS[startFailure]);
 
+/**
+ * Whether a session that never opened leaves open what became of the saved session it was to load: it ended over the chat's model or a project nobody trusts there, or
+ * its start was made for something nobody typed, which can be refused or called off at any point. The next start asks for the saved session again.
+ */
+export const leavesSavedSession = (session: Pick<Session, "startedForOrigin" | "startFailure">): boolean =>
+    session.startedForOrigin === true || session.startFailure === "project_untrusted" || modelProblemOf(session) !== undefined;
+
 /** The model the next session of an agent in a chat starts on: the one its last session there was on. None for a chat started without one. */
 export const carriedModel = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, agentKey: string): Promise<StartModel | undefined> => {
     const last = await ctx.db.acpSessions.findFirst({ orderBy: [{ _creationTime: "desc" }], where: { agentKey, threadId } });

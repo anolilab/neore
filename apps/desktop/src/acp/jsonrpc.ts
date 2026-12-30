@@ -11,6 +11,11 @@ import { INTERNAL_ERROR, RpcError } from "./rpc-error";
 const MAX_LINE_BYTES = 32 * 1024 * 1024;
 
 export interface RpcHandlers {
+    /**
+     * An answer to a request of the host's arrived. Told as it is read: whoever awaits the request hears of it only after what the agent wrote behind it in the
+     * same piece was handled.
+     */
+    answered?: (method: string, params: unknown, result: unknown) => void;
     /** An agent → host notification. */
     notification: (method: string, params: unknown) => void;
     /** An agent → host request, with the id the agent gave it (a later `$/cancel_request` names it). Throw an `RpcError` to answer with an error. */
@@ -18,6 +23,8 @@ export interface RpcHandlers {
 }
 
 interface Pending {
+    method: string;
+    params: unknown;
     reject: (error: Error) => void;
     resolve: (value: unknown) => void;
 }
@@ -72,7 +79,7 @@ export class JsonRpcConnection {
         this.nextId += 1;
 
         return new Promise<Result>((resolve, reject) => {
-            this.pending.set(id, { reject, resolve: (value) => resolve(value as Result) });
+            this.pending.set(id, { method, params, reject, resolve: (value) => resolve(value as Result) });
             this.write({ id, jsonrpc: "2.0", method, params });
         });
     }
@@ -193,6 +200,7 @@ export class JsonRpcConnection {
 
             waiter.reject(new RpcError(typeof code === "number" ? code : INTERNAL_ERROR, typeof text === "string" ? text : "the agent reported an error", data));
         } else {
+            this.handlers.answered?.(waiter.method, waiter.params, message.result);
             waiter.resolve(message.result);
         }
     }

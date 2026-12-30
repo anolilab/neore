@@ -366,7 +366,7 @@ describe("a session and turns the backend sent", () => {
         const { calls, observer } = recorder();
         const { player, session, steps } = await start(refuse, observer);
 
-        session.send("say hi", { turnId: "turn-1" });
+        session.send("say hi", { origin: undefined, turnId: "turn-1" });
         await player.play(steps.slice(4));
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
@@ -384,12 +384,12 @@ describe("a session and turns the backend sent", () => {
 
         session.send("say hi");
         await player.play(steps.slice(4, 5));
-        expect(session.send("second", { turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
+        expect(session.send("second", { origin: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
         expect(calls.filter(([name]) => name === "turnReceived")).toEqual([["turnReceived", "turn-2", "second"]]);
 
         expect(session.cancelTurn("turn-2")).toBe(true);
         expect(session.summary().queued).toBe(0);
-        expect(calls.at(-1)).toEqual(["turnEnded", "turn-2", "cancelled"]);
+        expect(calls.at(-1)).toEqual(["turnEnded", "turn-2", "cancelled", undefined, { neverSent: true }]);
         // A turn that is not waiting and not running is not this session's to cancel.
         expect(session.cancelTurn("turn-2")).toBe(false);
 
@@ -403,8 +403,8 @@ describe("a session and turns the backend sent", () => {
 
         session.send("say hi");
         await player.play(steps.slice(4, 5));
-        session.send("second", { turnId: "turn-2" });
-        session.send("third", { turnId: "turn-3" });
+        session.send("second", { origin: undefined, turnId: "turn-2" });
+        session.send("third", { origin: undefined, turnId: "turn-3" });
         session.cancel();
 
         const ended = calls.filter(([name]) => name === "turnEnded").map((call) => [call[1], call[2]]);
@@ -422,7 +422,7 @@ describe("a session and turns the backend sent", () => {
 
         session.send("say hi");
         await player.play(steps.slice(4, 5));
-        session.send("second", { turnId: "turn-2" });
+        session.send("second", { origin: undefined, turnId: "turn-2" });
         agent.end();
         await expect.poll(() => session.snapshot().status).toBe("ended");
 

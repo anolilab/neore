@@ -225,6 +225,26 @@ export const START_MODEL_NAME_MAX = 200;
 /** The model a session is started for (`lib/start-model.ts`), with the name its agent gave it. */
 export const vStartModel = v.object({ ...startModelIds, name: v.string().max(START_MODEL_NAME_MAX) });
 
+/** What sent a prompt that nobody typed: its kind, its own id (an API key's row) and the name it goes by (`lib/origin.ts`). */
+export const vPromptOrigin = v.object({ id: v.string(), kind: v.literal("api_key"), name: v.string() });
+
+/** Here and not in `lib/origin.ts`: the clients read messages through types that name it, and must not reach what runs in the backend alone. */
+export type PromptOrigin = Infer<typeof vPromptOrigin>;
+
+/**
+ * Why such a prompt was refused, or its turn cut, in the words the computer signs or posts (`apps/desktop/src/acp/origin-prompts.ts`). Whether the agent
+ * had it by then is said for each in one table (`lib/origin.ts#ORIGIN_REFUSALS`).
+ */
+export const vOriginRefusal = v.union(
+    v.literal("agent_mode"),
+    v.literal("agent_mode_left"),
+    v.literal("key_revoked"),
+    v.literal("key_starts_not_here"),
+    v.literal("key_starts_off"),
+    v.literal("key_turns_full"),
+    v.literal("not_recorded"),
+);
+
 /**
  * Why a session that had opened ended without a person's wish, so the chat can go on in a new one: the app on the computer stopped (a quit, a crash, an
  * update), or the agent did not answer a Stop within its grace period. A closed list the computer's close names; any other word is read as no reason.

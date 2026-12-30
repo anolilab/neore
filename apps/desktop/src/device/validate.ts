@@ -305,6 +305,9 @@ export const readCleanupClock = (value: unknown): number => {
 
 export const readSessionId = (value: unknown): string => text(value, "session", 64);
 
+/** One of the modes a session's agent offers, by the agent's own id for it: whether it is one is the session's to say. */
+export const readModeId = (value: unknown): string => text(value, "mode", 128);
+
 /** A background process of Neore's own agent, as the agent named it in its list (`p1`): the window sends back only what it was given. */
 export const readProcessHandle = (value: unknown): string => {
     if (!isProcessId(value)) {

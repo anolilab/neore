@@ -152,7 +152,14 @@ const failure = async (device: Device, hostSessionId: string, extra: Row = {}, c
 
 const startedSession = async (device: Device, clientId = "tap-1") => {
     const started = (await run(
-        async (ctx) => await remote.startHostSessionFor(ctx, ownerId, { agentKey: "claude", clientId, deviceId: device.deviceId as never, folderId: "f1" }),
+        async (ctx) =>
+            await remote.startHostSessionFor(ctx, ownerId, {
+                agentKey: "claude",
+                clientId,
+                deviceId: device.deviceId as never,
+                folderId: "f1",
+                origin: undefined,
+            }),
     )) as { threadId: string };
     const [session] = await sessionsOf(started.threadId);
 

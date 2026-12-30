@@ -106,6 +106,17 @@ describe("createShellNotifier", () => {
         expect(open).toHaveBeenNthCalledWith(2, undefined);
     });
 
+    it("opens what a notice of the shell's own is about, when it is about another window", () => {
+        const { created, notifier, open } = setup();
+        const openOther = vi.fn();
+
+        notifier.system("Started by the API key “CI”", "Claude works in neore.", openOther);
+        created[0]?.listeners.get("click")?.();
+
+        expect(openOther).toHaveBeenCalledOnce();
+        expect(open).not.toHaveBeenCalled();
+    });
+
     it("drops a path that points anywhere but the site, and still shows the notification", () => {
         const { created, notifier, open } = setup();
 

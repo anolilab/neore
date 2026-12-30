@@ -196,6 +196,8 @@ const botKeeps = async (ctx: ShardContext, userId: string, thread: ThreadAccess,
 
 /** What decides a tool's mode for this request, read once. */
 interface Rules {
+    /** The session holds what an API key sent: nothing runs unasked, a tool that only reads included. */
+    asksAlways: boolean;
     descriptorOf: (toolName: string) => ToolDescriptor;
     kept: (toolName: string) => boolean;
     overrides: ToolPermissionOverrides;
@@ -203,7 +205,7 @@ interface Rules {
     threadMode: ThreadPermissionMode | undefined;
 }
 
-const readRules = async (ctx: ShardContext, userId: string, thread: ThreadAccess, server: MCPServerConfig): Promise<Rules> => {
+const readRules = async (ctx: ShardContext, userId: string, thread: ThreadAccess, server: MCPServerConfig, asksAlways: boolean): Promise<Rules> => {
     const [descriptorOf, kept, overrides, permissionCap] = await Promise.all([
         serverToolDescriptors(server),
         botKeeps(ctx, userId, thread, server),
@@ -212,7 +214,7 @@ const readRules = async (ctx: ShardContext, userId: string, thread: ThreadAccess
     ]);
 
     // `full` lifts what a chat's model may do unasked. An agent on a computer reads files anyone may have written, so its calls keep asking.
-    return { descriptorOf, kept, overrides, permissionCap, threadMode: thread?.mode === "full" ? undefined : (thread?.mode ?? undefined) };
+    return { asksAlways, descriptorOf, kept, overrides, permissionCap, threadMode: thread?.mode === "full" ? undefined : (thread?.mode ?? undefined) };
 };
 
 /** The mode of one tool; `off` for one the agent is not offered at all. Time-boxed allows are the chat's own and are not read here. */
@@ -229,6 +231,7 @@ const modeOf = (tool: ListedMcpTool, server: MCPServerConfig, thread: ThreadAcce
     const overrides = chosen === "auto" && tool.annotations?.readOnlyHint !== true ? others : rules.overrides;
 
     return resolveToolPermission(descriptor, overrides, {
+        apiKeyOrigin: rules.asksAlways,
         permissionCap: rules.permissionCap,
         threadMode: rules.threadMode,
     });
@@ -396,7 +399,7 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
     // Neore's own tools, answered here alone (`own-tools.ts`).
     if (asked.server === NEORE_TOOLS_SERVER_ID) {
         const answer = ownTools
-            ? await answerOwnTools(ctx, asked, { deviceId, threadId: admitted.threadId, userId })
+            ? await answerOwnTools(ctx, asked, { asksAlways: admitted.asksAlways, deviceId, threadId: admitted.threadId, userId })
             : { error: "server_not_allowed", status: 403 as const };
 
         if ("error" in answer) {
@@ -412,7 +415,7 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
         return refusal("server_not_allowed");
     }
 
-    const rules = await readRules(ctx, userId, thread, server);
+    const rules = await readRules(ctx, userId, thread, server, admitted.asksAlways);
 
     try {
         const answer = await withServerClient(server, async (client, used) => {

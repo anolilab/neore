@@ -210,6 +210,21 @@ export declare class DeviceCore {
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
   /**
+   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `kind` is the origin's (`api_key`). Asked right before the agent gets
+   * the prompt.
+   */
+  originRefusal(kind: string, switchId: string): string | null
+  /**
+   * The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
+   * running session. Answers why the prompt must stay, or nothing when it may leave.
+   */
+  originPromptLeaves(sessionId: string, nativeSessionId: string, kind: string, switchId: string): string | null
+  /**
+   * A session of an agent on this computer opened, by the agent's own id of it. `byOrigin`: a prompt nobody typed made its chat, with no saved session to go on from; `from`: the
+   * saved session its start asked for, to be forked when `isFork`. Answers whether such a prompt began the chat, as this computer noted it.
+   */
+  originSessionOpened(id: string, byOrigin: boolean, from: string | undefined | null, isFork: boolean): boolean
+  /**
    * The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
    * and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
    * under (`acpPrepare`), and is dropped at dispatch if this is another.

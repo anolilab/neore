@@ -13399,6 +13399,10 @@ msgstr "Could not switch the model. Please try again."
 msgid "Could not try reading this document again. Try again in a moment."
 msgstr "Could not try reading this document again. Try again in a moment."
 
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Could not turn it off. Try again."
+msgstr "Could not turn it off. Try again."
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
 msgstr "Could not turn on the Daily Brief. Try again."
@@ -31228,6 +31232,10 @@ msgstr "Not submitted"
 msgid "Not these"
 msgstr "Not these"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Not typed by you"
+msgstr "Not typed by you"
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Not typing in a field"
 msgstr "Not typing in a field"
@@ -31582,6 +31590,10 @@ msgstr "Off: no tool calls"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Off: none of your domains is verified."
 msgstr "Off: none of your domains is verified."
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Off. What an API key already started goes on until you stop it in its chat."
+msgstr "Off. What an API key already started goes on until you stop it in its chat."
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Offer at most 10 different answers, and wait at most 30 days for one"
@@ -40440,6 +40452,10 @@ msgstr "Sent from <0>{0}</0>"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Sent to {device}…"
 msgstr "Sent to {device}…"
+
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent with the API key “{name}”"
+msgstr "Sent with the API key “{name}”"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Separate tags with commas."
@@ -50909,6 +50925,7 @@ msgid "Turn it on"
 msgstr "Turn it on"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/devices/components/device-key-starts.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "Turn off"
@@ -50933,6 +50950,10 @@ msgstr "Turn off auto-merge?"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Turn off for this chat"
 msgstr "Turn off for this chat"
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Turn off starts from API keys on {name}"
+msgstr "Turn off starts from API keys on {name}"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
@@ -54459,6 +54480,10 @@ msgstr "Write"
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Write a compelling product description for an e-commerce site"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "Write a message first."
+msgstr "Write a message first."
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "Write a summary, or add a comment, before you submit this review."
@@ -55281,6 +55306,10 @@ msgstr "Your Anthropic or OpenAI key"
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
+
+#: src/features/devices/components/device-key-starts.tsx
+msgid "Your API keys can start coding agents on this computer and write to its chats. To turn this on again later, use the Neore app there."
+msgstr "Your API keys can start coding agents on this computer and write to its chats. To turn this on again later, use the Neore app there."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."

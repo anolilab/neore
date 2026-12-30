@@ -20,6 +20,7 @@ import { gatewayRequests, GatewayTokens } from "./gateway-token";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
 import { AcpManager } from "./manager";
+import type { OriginRefusal } from "./origin-prompts";
 import type { PermissionGate } from "./permission";
 import type { QuestionGate } from "./question";
 import type { QuotaPool, QuotaSource } from "./quota";
@@ -482,8 +483,13 @@ export class ServerAgents {
             isLost: (sessionId) => poster.isLost(sessionId),
             log: options.log,
             observer: poster,
-            send: (sessionId, text, turnId, context) => {
-                acp.send(sessionId, text, turnId, context);
+            send: (sessionId, text, { context, origin, turnId }) => {
+                // The core refuses a key's call for a server. One that came this far all the same must not run as the person's.
+                if (origin !== undefined) {
+                    throw new Error("key_starts_not_here" satisfies OriginRefusal);
+                }
+
+                acp.send(sessionId, text, { context, origin, turnId });
             },
             statusOf: (sessionId) => acp.statusOf(sessionId),
         });
