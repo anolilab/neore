@@ -1,8 +1,8 @@
 /** `neore usage`: what the account used over a period, and what is left of today's limits. */
 import type { ParsedCommand } from "./args";
 import { daysFlag, groupingFlag, UsageError } from "./args";
+import { clientFor } from "./client-for";
 import type { Context } from "./commands";
-import { clientFor } from "./commands";
 import { formatDate, formatTable, oneLine, printJson } from "./render";
 
 interface UsageTotals {

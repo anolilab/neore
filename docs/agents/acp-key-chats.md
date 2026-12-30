@@ -213,6 +213,11 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 - **Never sent again by itself.** "Continue when the limit resets" is not offered for a prompt a key wrote, and its job refuses one (`stopped-turn.ts`).
 - **At most three turns** of keys run or wait on one computer: an agent there can hold a key and start more agents with it. Counted by the backend
   (`originTurnsOn`) and again by the desktop (`ORIGINS`, `maxTurns`), over all its sessions and held messages.
+- **How a run ended** is judged by the one function a worker's lead is told by (`lib/host-stop.ts#turnFailureOf`) and kept on the turn (`hostKeyFailure`) as it ends, so
+  the caller reads what was judged then. `not_sent` and the refusals alone say that the agent never got the prompt. A declined, cut or lost answer is an error. The computer
+  sends the name of the mode to choose as a field of its own (`askingMode`), and nothing is read out of its sentences.
+- **A key's stop** keeps what the person queued on the computer behind the run. Not before the agent has opened: nothing can be queued there yet, and the setup of a new
+  worktree has to end with it.
 - **A key that goes.** The key is read again when the computer claims the call: revoked, expired or without the scope, the call is refused and the turn says so. A turn
   the agent already has goes on until somebody stops it. "Stop them now" in the device window ends all of it: the turns, what an agent goes on with by itself after one, and a
   start that is being prepared, its setup script included. A start that a message of the person's waits for goes on.

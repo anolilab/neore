@@ -3456,6 +3456,9 @@ export const schema = defineSchema({
         hostEndReason: v.optional(vHostEndReason),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
+        // Why the turn left the caller behind that origin no whole answer (`acp/lib/finish.ts`), as a code and, for `agent_mode`, the name of the mode to choose; unset
+        // when it did, or was stopped. No text of the computer's: that is the chat's alone.
+        hostKeyFailure: v.optional(v.object({ code: v.string(), mode: v.optional(v.string()) })),
         // What sent this turn's prompt, when nobody typed it (`acp/lib/origin.ts`).
         hostOrigin: v.optional(vPromptOrigin),
         // This prompt is what marked its session (`acpSessions.originPrompted`), so the mark goes again when the agent never got it.

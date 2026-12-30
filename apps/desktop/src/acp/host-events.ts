@@ -138,6 +138,8 @@ export interface AgentChoiceList {
 export type ReportedStop = Extract<StopReason, "max_tokens" | "max_turn_requests" | "refusal">;
 
 export interface TurnEndEvent {
+    /** Beside the stop `agent_mode`: the name of the mode the person is to choose. */
+    askingMode?: string;
     error?: string;
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
@@ -336,6 +338,8 @@ export type CloseReason = "app_stopped" | "stop_unanswered";
 
 /** What the end of a turn says beside its reason and its error. */
 export interface TurnEndDetails {
+    /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
+    askingMode?: string;
     /** The agent never got the prompt: it was dropped, stopped or refused while it waited here. Said only when it is certain. */
     neverSent?: boolean;
     /** Why a prompt of an API key's never reached the agent. */
@@ -645,12 +649,13 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
 export const turnEndEvent = (
     reason: TurnEndEvent["reason"],
     error?: string,
-    { stop, summary, usageLimit }: Pick<TurnEndEvent, "stop" | "summary" | "usageLimit"> = {},
+    { askingMode, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "stop" | "summary" | "usageLimit"> = {},
 ): TurnEndEvent => {
     const base: TurnEndEvent = {
         kind: "turn_end",
         reason,
         ...(error !== undefined && { error: error.slice(0, 1000) }),
+        ...(askingMode !== undefined && { askingMode }),
         ...(stop !== undefined && { stop }),
         ...(usageLimit !== undefined && { usageLimit }),
     };

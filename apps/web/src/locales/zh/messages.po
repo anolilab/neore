@@ -9546,6 +9546,10 @@ msgstr "聊天"
 msgid "Chats in this project search these collections and cite them."
 msgstr "此项目中的聊天会搜索并引用这些集合。"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
+msgid "Chats on your computers"
+msgstr "你电脑上的聊天"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Chats paused by a usage limit will be snoozed"
 msgstr "因用量上限而暂停回复的对话将被暂时搁置"
@@ -54160,6 +54164,10 @@ msgstr "方案适用于谁"
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Who works on it"
 msgstr "由谁处理"
+
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
+msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
+msgstr "持有此密钥的人可以让编程智能体在你的电脑上工作；如果密钥有读取权限，还可以读取其回复。仅在你已通过该电脑上的 Neore 应用开启 API 密钥启动时才有效。"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"

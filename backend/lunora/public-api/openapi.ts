@@ -5,7 +5,7 @@
  */
 import z from "zod/v4";
 
-import { API_ERROR_CODES } from "./errors";
+import { API_ERROR_CODES, type ApiErrorCode } from "./errors";
 import { IDEMPOTENCY_HEADER } from "./idempotency";
 import { MCP_PATH, PUBLIC_API_PREFIX } from "./identity";
 import type { RouteDefinition } from "./routes";
@@ -59,6 +59,12 @@ export const queryParameters = (route: RouteDefinition) => {
 export const bodyJsonSchema = (route: RouteDefinition): { properties?: Record<string, JsonSchema>; required?: string[] } =>
     route.body ? (toSchema(route.body, "input") as { properties?: Record<string, JsonSchema>; required?: string[] }) : {};
 
+/** The refusals a route lists itself, for one status. */
+const ownRefusals = ({ refuses = {} }: RouteDefinition, status: number): string[] =>
+    Object.entries(refuses)
+        .filter(([code]) => API_ERROR_CODES[code as ApiErrorCode] === status)
+        .map(([code, why]) => `\`${code}\` (${why})`);
+
 const operation = (route: RouteDefinition) => {
     const status = String(route.successStatus ?? 200);
     const scopes = route.scopes.map(([resource, action]) => formatScope(resource, action));
@@ -93,7 +99,7 @@ const operation = (route: RouteDefinition) => {
         responses: {
             400: errorResponse("`invalid_request`"),
             401: errorResponse("`unauthenticated` or `invalid_api_key`"),
-            403: errorResponse("`insufficient_scope` or `forbidden`"),
+            403: errorResponse([...ownRefusals(route, 403), "`insufficient_scope` or `forbidden`"].join(", ")),
             404: errorResponse("`not_found`"),
             [status]: { content: successContent, description: "Success" },
             // A retry with the same `clientMessageId` answers the first send's ids with 200 and `duplicate: true`.
@@ -105,8 +111,8 @@ const operation = (route: RouteDefinition) => {
                 route.noIdempotency !== true && {
                     409: errorResponse(
                         [
+                            ...ownRefusals(route, 409),
                             ...(route.mayRefuseHostThread ? ["`host_thread_read_only` (the thread runs on a paired computer)"] : []),
-                            ...(route.takesClientMessageId ? ["`chat_start_in_progress` (a send with this `clientMessageId` is still saving)"] : []),
                             ...(route.stopsRun
                                 ? [
                                       "`run_superseded` (the run has ended and a newer run or app edit of the thread replaced it; `error.details.status` is its final status: `done`, `error` or `timeout`)",

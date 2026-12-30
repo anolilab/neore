@@ -3127,13 +3127,13 @@ export class AgentSession {
     }
 
     private tellEnd(observer: SessionObserver, turn: Turn, reason: StopReason | "failed", error: string | undefined, summary?: TurnSummary): void {
-        const { originRefusal, resetAt } = turn;
+        const { askingMode, originRefusal, resetAt } = turn;
         const neverSent = !turn.own && !turn.hasLeft;
 
         if (originRefusal === undefined && !neverSent && resetAt === undefined && summary === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { originRefusal, ...(neverSent && { neverSent }), resetAt, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, originRefusal, ...(neverSent && { neverSent }), resetAt, summary });
         }
     }
 

@@ -34,6 +34,9 @@ export class Turn implements TurnState {
     /** Why such a prompt was never handed to the agent, or why the agent was stopped while it worked on it. */
     public originRefusal: OriginRefusal | undefined;
 
+    /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
+    public askingMode: string | undefined;
+
     /** The agent works on what this sent, so it has to stay in a mode in which it asks: the turn of such a prompt, or one of the agent's own right after. */
     public heldTo: OriginKind | undefined;
 
@@ -133,8 +136,9 @@ export class Turn implements TurnState {
     }
 
     /** Records why a prompt nobody typed never went to the agent, or why its turn is stopped; {@link end} is what ends the turn. */
-    public refuse(refusal: OriginRefusal): void {
+    public refuse(refusal: OriginRefusal, askingMode?: string): void {
         this.originRefusal = refusal;
+        this.askingMode = askingMode;
     }
 
     /** From here on the agent works on what nobody typed ({@link heldTo}). */

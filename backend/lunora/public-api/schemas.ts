@@ -7,6 +7,8 @@
  */
 import z from "zod/v4";
 
+import { ORIGIN_REFUSALS } from "../acp/lib/origin";
+
 /** Ids are opaque strings; this only keeps garbage out of procedure args. */
 export const zIdSchema = z.string().regex(/^[\w-]{1,64}$/u, "Invalid id");
 
@@ -349,6 +351,82 @@ export const zChatRequestSchema = z.object({
         .optional()
         .meta({ description: "true (default): return immediately with a stream token. false: block until the reply is complete and return its text." }),
     threadId: zIdSchema.optional().meta({ description: "Continue this thread. Omit to start a new one." }),
+});
+
+const zComputerPromptSchema = z.string().min(1).max(30_000).meta({
+    description:
+        "The message for the agent. It is not typed by the person, and marked so. It may not begin with `/`, nor name a skill as `$name` to Codex: that would run a command in the person's name.",
+});
+const zComputerSendIdSchema = zChatRequestSchema.shape.clientMessageId.meta({
+    description:
+        "Your id for this request (1-128 letters, digits, `_` or `-`), kept for 24 hours per key. A retry with the same id and the same request starts and sends nothing again: it answers 200 with `duplicate: true` and the first ids, or 422 `client_message_id_reused` for a different request. Independent of the `Idempotency-Key` header.",
+});
+
+export const zComputerChatRequestSchema = z.object({
+    agentKey: z.string().min(1).max(128).meta({ description: "An agent of the computer, from GET /computers." }),
+    clientMessageId: zComputerSendIdSchema,
+    computerId: zIdSchema.meta({ description: "A computer from GET /computers." }),
+    folderId: z.string().min(1).max(128).meta({ description: "The folder that agent is approved for there, from GET /computers." }),
+    model: z.string().min(1).max(256).optional().meta({ description: "One of the agent's `models` from GET /computers. Omit for the agent's own choice." }),
+    projectId: zIdSchema.optional().meta({ description: "File the chat under this project. Needed for a computer limited to some projects." }),
+    prompt: zComputerPromptSchema,
+});
+
+export const zComputerMessageRequestSchema = z.object({ clientMessageId: zComputerSendIdSchema, prompt: zComputerPromptSchema });
+
+export const zComputerSchema = z.object({
+    agents: z.array(
+        z.object({
+            agentKey: z.string(),
+            agentLabel: z.string(),
+            folderId: z.string(),
+            folderLabel: z.string(),
+            models: z.array(z.object({ id: z.string(), name: z.string() })),
+        }),
+    ),
+    id: z.string(),
+    name: z.string(),
+    online: z.boolean(),
+    projectIds: z.array(z.string()).nullable().meta({ description: "The only projects the computer may be used in; `null` for any chat." }),
+    startsFromKeys: z.boolean().meta({ description: "Its owner lets API keys start agents there, and its app is new enough." }),
+});
+
+export const zComputerSentSchema = z.object({
+    duplicate: z.literal(true).optional().meta({ description: "A retry with the same `clientMessageId`: these are the first request's ids." }),
+    messageId: z.string(),
+    streamId: z.string().meta({ description: "The run's id." }),
+    threadId: z.string(),
+});
+
+/** The refusals of such a message, by whether the agent had it by then (`acp/lib/origin.ts`). */
+const codesOf = (reachedAgent: boolean): string =>
+    Object.entries(ORIGIN_REFUSALS)
+        .filter(([, refusal]) => refusal.reachedAgent === reachedAgent)
+        .map(([code]) => `\`${code}\``)
+        .join(", ");
+
+const zComputerRunStatusSchema = z.enum(["accepted", "running", "waiting_on_person", "done", "stopped", "error"]);
+
+export const zComputerRunSchema = z.object({
+    error: z
+        .object({
+            code: z.string().meta({
+                description: `The agent never got the message, so it can be sent again: \`not_sent\`, or a refusal (${codesOf(false)}). It had the message and may have changed files: ${codesOf(true)} (stopped, because it left the mode in which it asks), \`refusal\` (it declined), \`max_tokens\` and \`max_turn_requests\` (cut at a limit), \`lost\` (its answer did not arrive), \`usage_limit\`, \`interrupted\`, \`timeout\`, \`revoked\` or \`failed\` (also when the computer took the message and never said what came of it).`,
+            }),
+            message: z.string().meta({ description: "A fixed sentence for the code. What the computer itself said is in the chat, for the person." }),
+        })
+        .nullable(),
+    status: zComputerRunStatusSchema,
+    streamId: z.string(),
+    text: z.string().nullable().meta({ description: "The reply, once the run is over; `null` before." }),
+    threadId: z.string(),
+});
+
+export const zComputerStopSchema = z.object({
+    delivered: z.boolean().meta({ description: "The computer was told, or had nothing to be told." }),
+    status: zComputerRunStatusSchema,
+    stopped: z.boolean(),
+    streamId: z.string(),
 });
 
 export const zSkillRunRequestSchema = z.object({

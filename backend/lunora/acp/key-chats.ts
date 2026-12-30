@@ -7,29 +7,27 @@
  * `maxTurns` ({@link ORIGINS}) turns on one computer, no guidance, no steer, no edit of an earlier prompt.
  */
 import type { Infer } from "lunorash/server";
-import { LunoraError, v } from "lunorash/server";
+import { v } from "lunorash/server";
 
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
-import { isOpenToOthers } from "../agent/others-words";
 import { readUserRunPlan } from "../auth/lib/plan";
 import { assertNotPaused } from "../chat/lib/pause-scope";
 import { isKeyStartCapable, keySwitchOf } from "../devices/lib/state";
 import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
-import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { firstMessageRefusal, promptRefusal, readPrompt, type SendRefusalOutcome } from "./lib/first-message";
-import { isHostRunThread } from "./lib/host-thread";
-import { liveKeyOf } from "./lib/key-origin";
+import { chatRefusal, liveKeyOf } from "./lib/key-origin";
+import { keyStartError, type KeySendRefusal, vKeySendRefusal } from "./lib/key-refusals";
 import { namesCommand, ORIGINS, originTurnsOn, refusalText, type TurnOrigin } from "./lib/origin";
 import { sessionOfThread } from "./lib/sessions";
 import { hostStartError, OUTDATED_NOTICE } from "./lib/start";
+import { reportedModels } from "./lib/start-model";
 import { startHostSessionFor } from "./remote";
 import { sendToHostFor } from "./send";
-import { vStartModelChoice } from "./validators";
 
 /** A caller's id for one request answers for a day, as an `Idempotency-Key` does. */
 const REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
@@ -39,34 +37,8 @@ const vSent = v.object({ duplicate: v.optional(v.literal(true)), messageId: v.st
 
 type Sent = Infer<typeof vSent>;
 
-/** Why a message was not taken. Returned and not thrown: what a refused send began (a session that loads again) stays, as for the person's own. */
-const vSendRefusal = v.object({
-    refused: v.union(
-        v.literal("busy"),
-        v.literal("empty"),
-        v.literal("id_reused"),
-        v.literal("key_revoked"),
-        v.literal("key_starts_off"),
-        v.literal("key_turns_full"),
-        v.literal("left_organization"),
-        v.literal("names_command"),
-        v.literal("not_allowed"),
-        v.literal("not_found"),
-        v.literal("offline"),
-        v.literal("outdated"),
-        v.literal("rate_limited"),
-        v.literal("session_ended"),
-        v.literal("session_starting"),
-        v.literal("shared"),
-        v.literal("too_large"),
-        v.literal("turn_running"),
-    ),
-});
-
-type SendRefusal = Infer<typeof vSendRefusal>["refused"];
-
 /** What each outcome of the person's own send means to a caller with a key. One it cannot do anything about, or never gets, reads as the session being over. */
-const SEND_OUTCOMES: Readonly<Record<SendRefusalOutcome, SendRefusal>> = {
+const SEND_OUTCOMES: Readonly<Record<SendRefusalOutcome, KeySendRefusal>> = {
     busy: "busy",
     context_unsupported: "session_ended",
     duplicate: "session_ended",
@@ -88,18 +60,6 @@ const SEND_OUTCOMES: Readonly<Record<SendRefusalOutcome, SendRefusal>> = {
     turn_running: "turn_running",
     worker_thread: "not_allowed",
 };
-
-/** The refusals only a start by a key gets, beside those of any start (`HOST_START_CODES`): the public API words them, and no client of the app sees one. */
-const KEY_START_CODES = {
-    id_reused: "HOST_START_ID_REUSED",
-    key_revoked: "HOST_START_KEY_REVOKED",
-    key_starts_off: "HOST_START_KEY_STARTS_OFF",
-    key_turns_full: "HOST_START_KEY_TURNS_FULL",
-    names_command: "HOST_START_NAMES_COMMAND",
-} as const;
-
-const keyStartError = (refusal: keyof typeof KEY_START_CODES, message: string): LunoraError =>
-    new LunoraError("BAD_REQUEST", message, { data: { code: KEY_START_CODES[refusal] } });
 
 /** One request by the caller's own id: what an earlier try made, or a way to record what this one makes. */
 const requestOf = async (ctx: MutationCtx, args: { apiKeyId: string; asked: unknown; requestId: string; userId: string }) => {
@@ -150,7 +110,8 @@ export const startWithKey = internalMutation
         agentKey: v.string().max(128),
         deviceId: v.string().max(MAX_LENGTH.id),
         folderId: v.string().max(128),
-        model: v.optional(vStartModelChoice),
+        /** One the agent reported on this computer, by the agent's own id for it. */
+        model: v.optional(v.string().max(256)),
         projectId: v.optional(v.string().max(MAX_LENGTH.id)),
         text: v.string().max(100_000),
     })
@@ -211,6 +172,13 @@ export const startWithKey = internalMutation
             throw refused === "outdated" ? hostStartError(refused, OUTDATED_NOTICE) : keyStartError(refused, refusalText(refused, "api_key"));
         }
 
+        const reported = model === undefined ? null : await reportedModels(ctx, { agentKey, deviceId, userId });
+        const optionId = reported?.optionId;
+
+        if (model !== undefined && optionId === undefined) {
+            throw hostStartError("model_unknown", "That agent lets no model be chosen on that computer.");
+        }
+
         const started = await startHostSessionFor(ctx, userId, {
             agentKey,
             // Never the caller's own id: it can come again once its claim has lapsed, and a session of that name would be the earlier chat's.
@@ -218,7 +186,7 @@ export const startWithKey = internalMutation
             deviceId,
             folderId,
             origin: { ...key, startsChat: true },
-            ...(model !== undefined && { model }),
+            ...(model !== undefined && optionId !== undefined && { model: { optionId, valueId: model } }),
             ...(projectId !== undefined && { projectId }),
         });
 
@@ -251,20 +219,10 @@ const computerRefusal = async (ctx: MutationCtx, device: Doc<"devices">): Promis
     return (await originTurnsOn(ctx, "api_key", device.userId, device._id)) >= ORIGINS.api_key.maxTurns ? "key_turns_full" : undefined;
 };
 
-/** Whether a key may write here: a chat of the person's own that runs on a computer, open and theirs alone. Any other reads as missing, but one shared. */
-const chatRefusal = (thread: Doc<"threads"> | null, userId: string): "not_found" | "shared" | undefined => {
-    if (thread?.userId !== userId || thread.deleted === true || thread.deletingAt !== undefined || !isHostRunThread(thread) || isThreadLocked(thread)) {
-        return "not_found";
-    }
-
-    // No chat on a computer can be shared today (`refuseHostThread`), but one can belong to a team.
-    return thread.teamId !== undefined || isOpenToOthers(thread) ? "shared" : undefined;
-};
-
 /** Sends a message into one of the person's chats on a computer. */
 export const sendWithKey = internalMutation
     .input({ ...vIds, text: v.string().max(100_000), threadId: v.string().max(MAX_LENGTH.id) })
-    .output(v.union(vSent, vSendRefusal))
+    .output(v.union(vSent, vKeySendRefusal))
     .mutation(async ({ args, ctx }) => {
         const { apiKeyId, requestId, userId } = args;
         const key = await liveKeyOf(ctx, userId, apiKeyId);

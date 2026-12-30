@@ -83,7 +83,7 @@ const open = async ({
     const { child } = stubProcess();
     const frames = vi.spyOn(child.stdin, "write");
     const sent: { id: number; method: string; params: Frame }[] = [];
-    const ended: { error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
+    const ended: { askingMode?: string; error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
     const started: { typed?: boolean; user: string }[] = [];
     const told: HostSessionInfo[] = [];
     let finish = (): void => {};
@@ -167,8 +167,8 @@ const open = async ({
             text: () => {},
             thought: () => {},
             tool: () => {},
-            turnEnded: (_sessionId, turnId, reason, error, { neverSent, originRefusal } = {}) => {
-                ended.push({ error, neverSent, originRefusal, reason, turnId });
+            turnEnded: (_sessionId, turnId, reason, error, { askingMode, neverSent, originRefusal } = {}) => {
+                ended.push({ askingMode, error, neverSent, originRefusal, reason, turnId });
             },
             turnStarted: (_sessionId, _turnId, user, marks) => {
                 started.push({ typed: marks?.typed, user });
@@ -293,7 +293,7 @@ describe("a key's message to a chat the person has", () => {
             await settle();
 
             expect(rig.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/new"]);
-            expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode", reason: "failed", turnId: "u1" }]);
+            expect(rig.ended).toMatchObject([{ askingMode: LABELS[agent], originRefusal: "agent_mode", reason: "failed", turnId: "u1" }]);
             expect(rig.ended[0]?.error).toContain(`Choose the mode ${LABELS[agent]} for this chat in the Neore window`);
             // The person's own prompt is not held to it.
             send(rig.session, "u2");

@@ -52,7 +52,7 @@ import { appendOwnTurnRow, followsImpersonatedTurn } from "./lib/own-turn";
 import { isQuestionPauseId, parseQuestionPause, permissionPauseId, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
 import { questionSlotsAfter } from "./lib/question-record";
 import { isHostRunThread } from "./lib/host-thread";
-import { saysUnreached } from "./lib/origin";
+import { originRefusalOf, saysUnreached } from "./lib/origin";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
@@ -858,10 +858,12 @@ const applyTurnPost = async (
                 ctx,
                 live,
                 {
+                    askingMode: end.askingMode,
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
                     neverSent: saysUnreached(end.stop),
                     reason: end.reason,
+                    refusal: originRefusalOf(end.stop),
                     stop: reportedStopOf(end.stop),
                     usageLimit: end.usageLimit,
                 },

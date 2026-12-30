@@ -37,6 +37,7 @@
     "add-steer-text-length",
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
+    "add-turn-end-asking-mode",
     "add-turn-end-stop-persistent-chunks",
     "add-usage-limit-persistent-chunks",
     "add-wait-left-persistent-chunks",
@@ -27345,6 +27346,167 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "askingMode": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
+                },
+                "error": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"turn_end\""
+                },
+                "reason": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"cancelled\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"failed\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"finished\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"interrupted\""
+                    }
+                  ]
+                },
+                "stop": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
+                },
+                "summary": {
+                  "kind": "object",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "fields": {
+                    "files": {
+                      "kind": "array",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "of": {
+                        "kind": "object",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "fields": {
+                          "added": {
+                            "kind": "number",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "refined": true
+                          },
+                          "path": {
+                            "kind": "string",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "refined": true
+                          },
+                          "removed": {
+                            "kind": "number",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "refined": true
+                          }
+                        }
+                      },
+                      "refined": true
+                    },
+                    "patch": {
+                      "kind": "union",
+                      "nullable": false,
+                      "optional": true,
+                      "unique": false,
+                      "members": [
+                        {
+                          "kind": "object",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "fields": {
+                            "tooLarge": {
+                              "kind": "literal",
+                              "nullable": false,
+                              "optional": false,
+                              "unique": false,
+                              "literal": "true"
+                            }
+                          }
+                        },
+                        {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "refined": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                "usageLimit": {
+                  "kind": "object",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "fields": {
+                    "resetAt": {
+                      "kind": "number",
+                      "nullable": false,
+                      "optional": true,
+                      "unique": false,
+                      "refined": true
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "at": {
                   "kind": "number",
                   "nullable": false,
@@ -28029,160 +28191,6 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"plan\""
-                }
-              }
-            },
-            {
-              "kind": "object",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
-              "fields": {
-                "error": {
-                  "kind": "string",
-                  "nullable": false,
-                  "optional": true,
-                  "unique": false,
-                  "refined": true
-                },
-                "kind": {
-                  "kind": "literal",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "literal": "\"turn_end\""
-                },
-                "reason": {
-                  "kind": "union",
-                  "nullable": false,
-                  "optional": false,
-                  "unique": false,
-                  "members": [
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"cancelled\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"failed\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"finished\""
-                    },
-                    {
-                      "kind": "literal",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "literal": "\"interrupted\""
-                    }
-                  ]
-                },
-                "stop": {
-                  "kind": "string",
-                  "nullable": false,
-                  "optional": true,
-                  "unique": false,
-                  "refined": true
-                },
-                "summary": {
-                  "kind": "object",
-                  "nullable": false,
-                  "optional": true,
-                  "unique": false,
-                  "fields": {
-                    "files": {
-                      "kind": "array",
-                      "nullable": false,
-                      "optional": false,
-                      "unique": false,
-                      "of": {
-                        "kind": "object",
-                        "nullable": false,
-                        "optional": false,
-                        "unique": false,
-                        "fields": {
-                          "added": {
-                            "kind": "number",
-                            "nullable": false,
-                            "optional": false,
-                            "unique": false,
-                            "refined": true
-                          },
-                          "path": {
-                            "kind": "string",
-                            "nullable": false,
-                            "optional": false,
-                            "unique": false,
-                            "refined": true
-                          },
-                          "removed": {
-                            "kind": "number",
-                            "nullable": false,
-                            "optional": false,
-                            "unique": false,
-                            "refined": true
-                          }
-                        }
-                      },
-                      "refined": true
-                    },
-                    "patch": {
-                      "kind": "union",
-                      "nullable": false,
-                      "optional": true,
-                      "unique": false,
-                      "members": [
-                        {
-                          "kind": "object",
-                          "nullable": false,
-                          "optional": false,
-                          "unique": false,
-                          "fields": {
-                            "tooLarge": {
-                              "kind": "literal",
-                              "nullable": false,
-                              "optional": false,
-                              "unique": false,
-                              "literal": "true"
-                            }
-                          }
-                        },
-                        {
-                          "kind": "string",
-                          "nullable": false,
-                          "optional": false,
-                          "unique": false,
-                          "refined": true
-                        }
-                      ]
-                    }
-                  }
-                },
-                "usageLimit": {
-                  "kind": "object",
-                  "nullable": false,
-                  "optional": true,
-                  "unique": false,
-                  "fields": {
-                    "resetAt": {
-                      "kind": "number",
-                      "nullable": false,
-                      "optional": true,
-                      "unique": false,
-                      "refined": true
-                    }
-                  }
                 }
               }
             },
@@ -29369,6 +29377,26 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "hostKeyFailure": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "code": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "mode": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            }
+          }
         },
         "hostOrigin": {
           "kind": "object",

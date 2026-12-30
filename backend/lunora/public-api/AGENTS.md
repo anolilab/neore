@@ -44,3 +44,7 @@
 - **Memory reads by key** (`GET /memories`, `search_memories`, `get_memory`) return rows only through
   `memory/key-reads.ts`: the user's own current facts, never a bot's or project's, never from a locked chat; memory off
   answers `forbidden`. Its search has a per-user limit (`memory/search`) on top of the per-key one.
+- **Chats on a computer** (`computer-routes.ts`, scope `computer_chats`, never a default and not in "Full access"): thin over `acp/key-chats.ts` and `acp/key-runs.ts`, whose rules and
+  threats are in `docs/agents/acp-key-chats.md`. A send answers 202 and never waits: the agent works on the computer. A run is read and stopped only when a key
+  started it (`hostOrigin`), in an open chat of the owner's; do not let it become a second way to read what the person's own turns got. No route answers a request
+  or a question of the agent, and none may. `/chat` keeps refusing such a chat and names the route. `REFUSALS` there words the closed list of `acp/lib/key-refusals.ts`: a new one does not compile until it does.
