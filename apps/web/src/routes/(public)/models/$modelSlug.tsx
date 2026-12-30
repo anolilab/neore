@@ -30,9 +30,11 @@ export const Route = createFileRoute("/(public)/models/$modelSlug")({
         if (!model && Object.hasOwn(MOVED_MODEL_SLUGS, params.modelSlug)) {
             const successor = getModelBySlug(MOVED_MODEL_SLUGS[params.modelSlug] ?? "");
 
-            throw successor
-                ? redirect({ params: { modelSlug: successor.slug }, replace: true, statusCode: 308, to: "/models/$modelSlug" })
-                : redirect({ replace: true, statusCode: 308, to: "/models" });
+            if (!successor) {
+                throw redirect({ replace: true, statusCode: 308, to: "/models" });
+            }
+
+            throw redirect({ params: { modelSlug: successor.slug }, replace: true, statusCode: 308, to: "/models/$modelSlug" });
         }
 
         if (!model) {
