@@ -24,10 +24,11 @@ beside it (`agent-usage/validators.ts`), with a migration for each of the two ta
 - Read-only, below the agents' known folders. The known folder itself may be a link; below it none is followed. Open through `fs::open_shared`, then check the handle: a pipe cannot block it, and on Windows the agent can still rename or delete the file.
 - No lock. The cancel flag and the time limit are looked at for every line; a reading that is stopped gives **no** rows, since a part would replace right numbers with lower ones.
 - What is over a limit (files, file size, line length), a name that cannot be looked at, and a link to a folder or by a log's name are counted as unread, never dropped in silence; a link into the same known folder is not, as its files are read anyway. A file that grows past the size limit while it is read is unread from there. A broken last line without a line break is still being written and is not counted.
-- **An old file is skipped only by the time of its last change by the system's record** (`ctime`, `ChangeTime`), never by its modified date. One exception: an old Codex session is read when a newer one was made from it, and so on up the line.
-- **OpenCode's database** (`opencode/snapshot.rs`) is read through a file system of our own for SQLite: read-only by its form, no lock, no `-shm`, its log overlaid in memory. Never open it with SQLite's own, in any mode, and never leave out `is_whole`
-  after the last read. What changed meanwhile is read again, and after six tries nothing is told (`Stopped::Busy`).
-- A database that cannot be read is in `unread_databases`, and then **no day is told**: they would look empty and replace right numbers.
+- **An old file is skipped only by the time of its last change by the system's record** (`ctime`, `ChangeTime`), never by its modified date. Where the system notes that time late (Windows, while the file is open) a week is left instead of a day. One exception: an old Codex session is read when a newer one was made from it, and so on up the line.
+- **OpenCode's database** (`opencode/snapshot.rs`; all unsafe code in `opencode/vfs.rs`) is read through a file system of our own for SQLite: read-only by its form, no lock, no `-shm`, its log overlaid in memory. Never open it with SQLite's own, in any mode, and never leave out `is_whole`
+  after the last read. What changed meanwhile is read again, and after six tries nothing is told (`Stopped::Busy`). Frames count by their commit: one that is not committed is neither read nor taken for seen.
+  The places OpenCode writes to are known in `opencode/places.rs` alone. On Windows a database with a `-wal` is never old.
+- A database that cannot be read is in `unread_databases` (`isDatabaseUnread` for the desktop), and then **no day is told**: they would look empty and replace right numbers.
 - `.jsonl.zst` is unread (`compressed_files`): there is no zstd decoder in the tree.
 
 ## COUNTING
@@ -71,8 +72,8 @@ OpenCode (`opencode.rs`; the forms and versions are named there):
 23. The same id in the JSON files, the old tables and the new ones is one answer, and the oldest form is taken: a session that was carried over lost the total.
 24. A copy in another session has the same time, model and counts. It counts once where a session is a fork by its own row (`fork_session_id`), or where the end is the same too (version 1 names no fork). It belongs to the session it was first said in, also when that one
     is gone. Two in one session are two.
-25. What the provider `claude-agent` ran is left out: it is in Claude Code's logs, and OpenCode keeps only the last prompt of a turn.
-26. Tables of a newer name, or without the columns read here, make the database unread. An answer that ended and has no counts is an unread line. Nothing is guessed.
+25. The answers of the provider `claude-agent` are left out: they are in Claude Code's logs, and OpenCode keeps only the last prompt of a turn. Its compactions, titles and tools' questions are in no log of Claude Code's, and count here.
+26. Tables of a newer name, or without the columns read here, make the database unread. An answer that ended and has no counts is an unread line, but for `finish: "error"`: one that was stopped or failed is saved so, and what it used is not known. Nothing is guessed.
 27. A reading sees one moment of the database, the last commit included, while another program writes and empties the log, and that one never waits (`the_program_that_writes`).
 
 SQL selects ids, times and single fields (`json_extract`) alone. A new field goes into `Fields`, never the whole column.

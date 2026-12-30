@@ -796,13 +796,13 @@ fn a_database_that_cannot_be_read_tells_of_no_day_since_an_empty_one_would_repla
     assert_eq!(
         read(),
         Ok(
-            json!({ "days": [{ "date": "2026-03-02", "rows": [] }], "unreadFiles": 0, "unreadLines": 0 })
+            json!({ "isDatabaseUnread": false, "days": [{ "date": "2026-03-02", "rows": [] }], "unreadFiles": 0, "unreadLines": 0 })
         )
     );
 
     std::fs::write(folder.join("opencode.db"), "a later form of a database").unwrap();
     assert_eq!(
         read(),
-        Ok(json!({ "days": [], "unreadFiles": 1, "unreadLines": 0 }))
+        Ok(json!({ "isDatabaseUnread": true, "days": [], "unreadFiles": 1, "unreadLines": 0 }))
     );
 }

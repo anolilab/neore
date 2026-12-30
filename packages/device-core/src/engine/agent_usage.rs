@@ -170,7 +170,8 @@ struct RequestedDay {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ReadAnswer {
-    /// Those asked for, or none with a database that could not be read.
+    /// An agent's database could not be read. Without it the days would look empty, and replace what was told of them before, so none is given.
+    is_database_unread: bool,
     days: Vec<wire::WireDay>,
     unread_files: u64,
     unread_lines: u64,
@@ -624,15 +625,15 @@ fn read_days(
     })
     .map_err(word_of)?;
 
-    // Without a database the days would look empty, and replace what was told of them before.
-    let told = if used.unread_databases > 0 {
-        Vec::new()
-    } else {
-        wire::days(&used.rows, &days)
-    };
+    let is_database_unread = used.unread_databases > 0;
 
     serde_json::to_string(&ReadAnswer {
-        days: told,
+        is_database_unread,
+        days: if is_database_unread {
+            Vec::new()
+        } else {
+            wire::days(&used.rows, &days)
+        },
         unread_files: used.unread_files,
         unread_lines: used.unread_lines,
     })

@@ -57,7 +57,7 @@ export declare class DeviceCore {
   agentUsageStatus(): string
   /**
    * Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices, source }`) and
-   * resolves with the rows as the backend takes them (`{ days, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
+   * resolves with the rows as the backend takes them (`{ days, isDatabaseUnread, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
    * while the switch or the source is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
    */
   agentUsageRead(request: string): Promise<string>

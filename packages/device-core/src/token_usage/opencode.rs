@@ -6,7 +6,9 @@
 //! `opencode/src/session/session.ts#getUsage`, `opencode/src/storage/`.
 
 mod database;
+pub(super) mod places;
 mod snapshot;
+mod vfs;
 
 use std::collections::hash_map::Entry as Slot;
 use std::collections::{HashMap, HashSet};
@@ -20,7 +22,7 @@ use super::prices::Name;
 use super::walk::{Lines, LogFile};
 use super::{Context, Stopped};
 
-/// The provider that runs Claude Code. Its answers are in Claude Code's own logs, whole; OpenCode keeps of the prompts only the last one of a turn.
+/// The provider that runs Claude Code. Its answers in a chat are in Claude Code's own logs, whole; OpenCode keeps of the prompts only the last one of a turn.
 const CLAUDE_CODE: &str = "claude-agent";
 
 /// Where an answer was found. The same id may be in several, and the later one here says most.
@@ -88,30 +90,26 @@ impl Count {
     }
 }
 
-/// What a message says, in the order the queries ask for it.
-#[derive(Deserialize)]
-struct Fields(
-    /// The provider.
-    Option<String>,
-    /// The model.
-    Option<String>,
-    /// When it was complete.
-    Option<i64>,
+/// What a row or a file says of an answer. An event says only what it used.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Fields {
+    provider: Option<String>,
+    model: Option<String>,
+    completed: Option<i64>,
     /// How it ended. Without it the answer was cut off, or goes on.
-    Option<String>,
-    /// Input without the cache.
-    Option<Count>,
-    /// Output.
-    Option<Count>,
-    /// Reasoning.
-    Option<Count>,
-    /// Read from the cache.
-    Option<Count>,
-    /// Written to it.
-    Option<Count>,
+    finish: Option<String>,
+    /// Without the cache.
+    input: Option<Count>,
+    output: Option<Count>,
+    reasoning: Option<Count>,
+    /// From the cache.
+    read: Option<Count>,
+    /// To the cache.
+    written: Option<Count>,
     /// All of them, as the provider counted; version 1.2 and later, and lost when a session was carried over to version 2.
-    Option<Count>,
-);
+    total: Option<Count>,
+}
 
 impl Fields {
     /// `Ok(None)`: it used nothing, or is not OpenCode's to count.
@@ -123,39 +121,31 @@ impl Fields {
         kept: Kept,
         context: &Context,
     ) -> Result<Option<Entry>, ()> {
-        let Fields(
-            provider,
-            model,
-            completed,
-            finish,
-            input,
-            output,
-            reasoning,
-            read,
-            written,
-            total,
-        ) = self;
-
-        if provider.as_deref() == Some(CLAUDE_CODE) {
+        // Claude Code keeps no log of a compaction it is asked for this way, so that is counted here.
+        if self.provider.as_deref() == Some(CLAUDE_CODE) && kept != Kept::Compaction {
             return Ok(None);
         }
 
-        let (Some(input), Some(output)) = (input, output) else {
-            // One that ended has its counts, zeros if nothing else: without them this is a form that is not known here.
-            return if finish.is_some() { Err(()) } else { Ok(None) };
+        let (Some(input), Some(output)) = (self.input, self.output) else {
+            return match self.finish.as_deref() {
+                // It goes on, or was stopped or failed, and what that used is not noted.
+                None | Some("error") => Ok(None),
+                // Any other end has its counts, zeros if nothing else: without them this is a form that is not known here.
+                Some(_) => Err(()),
+            };
         };
         let [input, output, reasoning, read, written] = [
             input,
             output,
-            reasoning.unwrap_or(Count(0.0)),
-            read.unwrap_or(Count(0.0)),
-            written.unwrap_or(Count(0.0)),
+            self.reasoning.unwrap_or(Count(0.0)),
+            self.read.unwrap_or(Count(0.0)),
+            self.written.unwrap_or(Count(0.0)),
         ]
         .map(Count::whole);
         let copied = id(&[
             &time.to_le_bytes(),
-            provider.as_deref().unwrap_or_default().as_bytes(),
-            model.as_deref().unwrap_or_default().as_bytes(),
+            self.provider.as_deref().unwrap_or_default().as_bytes(),
+            self.model.as_deref().unwrap_or_default().as_bytes(),
             [input, output, reasoning, read, written]
                 .map(u64::to_le_bytes)
                 .as_flattened(),
@@ -164,7 +154,7 @@ impl Fields {
             .into_iter()
             .fold(0, u64::saturating_add);
         // Until version 1.4 the output held the reasoning, since then it stands beside it. The total of the row tells which; before there was one, it held it.
-        let is_held = match total {
+        let is_held = match self.total {
             Some(total) => total.whole() <= without_reasoning,
             None => kept == Kept::File,
         };
@@ -198,9 +188,9 @@ impl Fields {
             own,
             session,
             copied,
-            completed,
+            completed: self.completed,
             kept,
-            model: context.prices.name(model.as_deref()),
+            model: context.prices.name(self.model.as_deref()),
             time,
             tokens,
         }))
@@ -219,13 +209,6 @@ pub(super) fn read_database(
         Err(Failed::Changed) => Err(Stopped::Busy),
         Err(Failed::Stopped(stopped)) => Err(stopped),
     }
-}
-
-/// The folder of the sessions among the JSON files: `storage/session/<project>/<session>.json`.
-const SESSIONS: &str = "session";
-
-pub(super) fn is_of_session(file: &LogFile) -> bool {
-    file.folders().nth(1) == Some(SESSIONS)
 }
 
 /// A JSON file of the versions before 1.2: a session, or a message in `storage/message/<session>/<message>.json`. The ids are the names, as OpenCode takes them.
@@ -287,7 +270,7 @@ pub(super) fn read_file(
         return Ok(false);
     };
 
-    if is_of_session(file) {
+    if places::is_of_session(file) {
         let Ok(session) = serde_json::from_slice::<SessionFile>(text) else {
             return Ok(false);
         };
@@ -320,18 +303,18 @@ pub(super) fn read_file(
     };
     let counts = message.tokens.unwrap_or_default();
     let cache = counts.cache.unwrap_or_default();
-    let fields = Fields(
-        message.provider,
-        message.model,
-        message.time.and_then(|time| time.completed),
-        message.finish,
-        counts.input,
-        counts.output,
-        counts.reasoning,
-        cache.read,
-        cache.write,
-        None,
-    );
+    let fields = Fields {
+        provider: message.provider,
+        model: message.model,
+        completed: message.time.and_then(|time| time.completed),
+        finish: message.finish,
+        input: counts.input,
+        output: counts.output,
+        reasoning: counts.reasoning,
+        read: cache.read,
+        written: cache.write,
+        total: None,
+    };
 
     match fields.answer(own, id(&[session.as_bytes()]), created, Kept::File, context) {
         Ok(answer) => found.answers.extend(answer),

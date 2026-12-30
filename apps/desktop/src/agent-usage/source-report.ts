@@ -32,8 +32,9 @@ interface CountedDay {
 }
 
 interface Counted {
-    /** Those asked for, or none when the agent's database could not be read: they would look empty. */
     days: CountedDay[];
+    /** Then there are no days: without the database they would look empty. */
+    isDatabaseUnread: boolean;
     unreadFiles: number;
     unreadLines: number;
 }
@@ -215,7 +216,7 @@ export class SourceReport {
         const { on, signal } = telling;
         const counted = await this.count(telling, days);
 
-        if (counted.days.length === 0) {
+        if (counted.isDatabaseUnread) {
             progress.settled(on, [], counted);
 
             throw new ReportFailedError("unread", "unread");

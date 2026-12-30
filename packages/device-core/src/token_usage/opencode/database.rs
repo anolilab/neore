@@ -1,6 +1,7 @@
 //! The queries on OpenCode's database. Each selects the columns and the fields of a JSON column that are counted, in SQL: no text of a message comes out of it.
 
 use std::collections::HashSet;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use rusqlite::types::ValueRef;
@@ -9,8 +10,8 @@ use rusqlite::{params, Connection, Row};
 use super::super::merge::{id, Id};
 use super::super::walk::{self, LogFile};
 use super::super::Context;
-use super::snapshot::{Failed, Sizes, Snapshot};
-use super::{Fields, Found, Kept, Session};
+use super::snapshot::{log_path, Failed, Sizes, Snapshot};
+use super::{vfs, Fields, Found, Kept, Session};
 
 /// OpenCode wrote to the database on every one of these tries. The next report asks again.
 const TRIES: usize = 6;
@@ -18,14 +19,30 @@ const TRIES: usize = 6;
 /// A database holds what was said as well, and only the pages with an answer of the days are read. So it may be larger than a log.
 const LARGER: u64 = 16;
 
-/// What a message has to say, in the order of [`Fields`].
-const OF_SESSION_MESSAGE: &str = "'$.model.providerID', '$.model.id', '$.time.completed', '$.finish', \
-    '$.tokens.input', '$.tokens.output', '$.tokens.reasoning', '$.tokens.cache.read', '$.tokens.cache.write', '$.tokens.total'";
-const OF_MESSAGE: &str = "'$.providerID', '$.modelID', '$.time.completed', '$.finish', \
-    '$.tokens.input', '$.tokens.output', '$.tokens.reasoning', '$.tokens.cache.read', '$.tokens.cache.write', '$.tokens.total'";
-/// An event names no model.
-const OF_EVENT: &str = "'$.none', '$.none', '$.none', '$.none', \
-    '$.tokens.input', '$.tokens.output', '$.tokens.reasoning', '$.tokens.cache.read', '$.tokens.cache.write', '$.tokens.total'";
+/// The names of [`Fields`], and where the JSON of a row has each.
+type Paths = [(&'static str, &'static str)];
+
+const OF_SESSION_MESSAGE: &Paths = &[
+    ("provider", "$.model.providerID"),
+    ("model", "$.model.id"),
+    ("completed", "$.time.completed"),
+    ("finish", "$.finish"),
+];
+const OF_MESSAGE: &Paths = &[
+    ("provider", "$.providerID"),
+    ("model", "$.modelID"),
+    ("completed", "$.time.completed"),
+    ("finish", "$.finish"),
+];
+/// The same in every form, and all an event has.
+const COUNTS: &Paths = &[
+    ("input", "$.tokens.input"),
+    ("output", "$.tokens.output"),
+    ("reasoning", "$.tokens.reasoning"),
+    ("read", "$.tokens.cache.read"),
+    ("written", "$.tokens.cache.write"),
+    ("total", "$.tokens.total"),
+];
 
 /// What the answers from `from` to `to` say, if the database can be read.
 pub(super) fn read(
@@ -50,7 +67,7 @@ pub(super) fn read(
         let Some(snapshot) = Snapshot::take(&file.path, &open, sizes, context.stop)? else {
             return Ok(Found::default());
         };
-        let found = snapshot.connect(context.stop).and_then(|connected| {
+        let found = vfs::connect(&snapshot, context.stop).and_then(|connected| {
             Reader {
                 connection: &connected.connection,
                 context,
@@ -74,17 +91,23 @@ pub(super) fn read(
 fn is_old(file: &LogFile, from: i64, context: &Context) -> bool {
     let changed = |path: &Path| match file.open_beside(path) {
         Ok(handle) => (context.changed_at)(file, &handle).map(Some),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => Some(None),
         Err(_) => None,
     };
-    let (Some(Some(database)), Some(log)) = (
-        changed(&file.path),
-        changed(&super::snapshot::log_path(&file.path)),
-    ) else {
-        return false;
-    };
 
-    walk::is_before(database.max(log.unwrap_or(i64::MIN)), from)
+    match (changed(&file.path), changed(&log_path(&file.path))) {
+        (Some(Some(database)), Some(log)) => is_before(database, log, from, walk::IS_NOTED_LATE),
+        _ => false,
+    }
+}
+
+/// Whether a database that last changed at `database`, with a log that did at `log` if there is one, holds nothing from `from` or later. While OpenCode is open
+/// there is a log, and where times are noted late that of neither file says anything then.
+fn is_before(database: i64, log: Option<i64>, from: i64, is_noted_late: bool) -> bool {
+    match log {
+        Some(_) if is_noted_late => false,
+        log => walk::is_before(database.max(log.unwrap_or(i64::MIN)), from, is_noted_late),
+    }
 }
 
 struct Reader<'a> {
@@ -131,7 +154,7 @@ impl Reader<'_> {
                     "SELECT id, session_id, time_created, {}, NULL FROM message
                      WHERE id IN (SELECT id FROM message WHERE time_created >= ?1 AND time_created < ?2)
                      AND CASE WHEN json_valid(data) THEN json_extract(data, '$.role') = 'assistant' ELSE 1 END",
-                    fields("data", OF_MESSAGE)
+                    fields("data", &[OF_MESSAGE, COUNTS])
                 ),
             ),
             (
@@ -140,7 +163,7 @@ impl Reader<'_> {
                 format!(
                     "SELECT id, session_id, time_created, {}, type FROM session_message
                      WHERE time_created >= ?1 AND time_created < ?2 AND type IN ('assistant', 'compaction')",
-                    fields("data", OF_SESSION_MESSAGE)
+                    fields("data", &[OF_SESSION_MESSAGE, COUNTS])
                 ),
             ),
         ];
@@ -164,7 +187,7 @@ impl Reader<'_> {
                  WHERE e.aggregate_id = s.id AND e.type >= 'session.usage.recorded.' AND e.type < 'session.usage.recorded/'
                  AND e.created >= ?1 AND e.created < ?2
                  AND CASE WHEN json_valid(e.data) THEN json_extract(e.data, '$.source') <> 'compaction' ELSE 1 END",
-                fields("e.data", OF_EVENT)
+                fields("e.data", &[COUNTS])
             );
 
             self.answers(&query, Kept::Event, &mut found)?;
@@ -256,9 +279,18 @@ impl Reader<'_> {
     }
 }
 
-/// The fields of a column as one JSON list, `NULL` when it holds no JSON.
-fn fields(column: &str, paths: &str) -> String {
-    format!("CASE WHEN json_valid({column}) THEN json_extract({column}, {paths}) END")
+/// The fields of a column as one JSON object, `NULL` when it holds no JSON.
+fn fields(column: &str, paths: &[&Paths]) -> String {
+    let fields: Vec<_> = paths
+        .concat()
+        .iter()
+        .map(|(name, path)| format!("'{name}', json_extract({column}, '{path}')"))
+        .collect();
+
+    format!(
+        "CASE WHEN json_valid({column}) THEN json_object({}) END",
+        fields.join(", ")
+    )
 }
 
 /// `session_v3`, `session_message_v2`: OpenCode names the tables of a new form so, and leaves the old ones.
@@ -276,4 +308,23 @@ fn hashed(row: &Row, column: usize) -> Result<Option<Id>, Failed> {
         ValueRef::Text(text) if !text.is_empty() => Some(id(&[text])),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::clock::DAY;
+    use super::*;
+
+    #[test]
+    fn a_database_with_a_log_is_never_old_where_the_time_of_a_change_is_noted_late() {
+        let from = 100 * DAY;
+        let long_ago = from - 30 * DAY;
+
+        assert!(is_before(long_ago, None, from, false));
+        assert!(is_before(long_ago, Some(long_ago), from, false));
+        assert!(!is_before(long_ago, Some(from), from, false));
+
+        assert!(is_before(long_ago, None, from, true));
+        assert!(!is_before(long_ago, Some(long_ago), from, true));
+    }
 }

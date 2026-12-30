@@ -10,7 +10,7 @@ import { Progress } from "./progress";
 import type { AgentUsageCore } from "./sender";
 import { AgentUsageSender } from "./sender";
 import type { UsageSource } from "./sources";
-import { bySource, progressFileOf } from "./sources";
+import { bySource, progressFileOf, SOURCE_AGENTS, USAGE_SOURCES } from "./sources";
 import type { Owed } from "./status";
 
 const MINUTE = 60_000;
@@ -37,6 +37,8 @@ class FakeCore implements AgentUsageCore {
 
     public pisLogs = new Map<string, number>();
 
+    public openCodesDatabase: Map<string, number> | "unreadable" = new Map<string, number>();
+
     /** The limits of a deletion are the core's. */
     public isGivingUp = false;
 
@@ -60,9 +62,6 @@ class FakeCore implements AgentUsageCore {
     /** What each answer to a deletion was told as. */
     public unsettled: [deviceId: string, source: UsageSource | null, isUnknown: boolean | undefined][] = [];
 
-    /** Pi's stands for a database that cannot be read. */
-    public isPisUnreadable = false;
-
     private endReading: (() => void) | undefined;
 
     public constructor(public deviceId: string | null = "dev1") {}
@@ -78,7 +77,11 @@ class FakeCore implements AgentUsageCore {
             throw new Error("off");
         }
 
-        const [logs, readings] = source === "pi" ? [this.pisLogs, this.pisReadings] : [this.logs, this.readings];
+        const [logs, readings] = {
+            claude_codex: [this.logs, this.readings] as const,
+            opencode: [this.openCodesDatabase, []] as const,
+            pi: [this.pisLogs, this.pisReadings] as const,
+        }[source];
 
         readings.push(days.map(({ key }) => key));
 
@@ -94,12 +97,13 @@ class FakeCore implements AgentUsageCore {
             }
         }
 
-        if (source === "pi" && this.isPisUnreadable) {
-            return JSON.stringify({ days: [], unreadFiles: 1, unreadLines: 0 });
+        if (logs === "unreadable") {
+            return JSON.stringify({ days: [], isDatabaseUnread: true, unreadFiles: 1, unreadLines: 0 });
         }
 
         return JSON.stringify({
             days: days.map(({ key }) => { return { date: key, rows: logs.has(key) ? [{ answers: logs.get(key) }] : [] }; }),
+            isDatabaseUnread: false,
             unreadFiles: 2,
             unreadLines: 1,
         });
@@ -134,8 +138,7 @@ class FakeCore implements AgentUsageCore {
 
     public signAgentUsage(payload: string): string {
         const { agents, deviceId, op } = JSON.parse(payload) as Post;
-        const isPis = agents?.join(",") === "pi";
-        const source = isPis ? "pi" : "claude_codex";
+        const source = USAGE_SOURCES.find((one) => SOURCE_AGENTS[one].join(",") === agents?.join(",")) ?? "claude_codex";
         const owed = this.owed.filter((one) => one.deviceId === deviceId);
         const isOwed = op === "clear" ? owed.some((one) => one.source === (agents === undefined ? null : source)) : owed.some((one) => one.source === null || one.source === source);
 
@@ -194,7 +197,7 @@ let posts: Post[];
 let prices: Mock<() => Promise<string | undefined>>;
 let removed: string[];
 let sender: AgentUsageSender;
-/** What the backend holds, `day → answers`, by computer, and by `<computer> pi` of Pi. */
+/** What the backend holds, `day → answers`, by computer, and by `<computer> pi` of Pi and `<computer> opencode` of OpenCode. */
 let stored: Map<string, Map<string, unknown>>;
 let zone: string;
 
@@ -206,6 +209,7 @@ const taking = (post: Post): { body: unknown; status: number } => {
 
         if (post.agents === undefined) {
             stored.delete(`${post.deviceId} pi`);
+            stored.delete(`${post.deviceId} opencode`);
         }
 
         return { body: { cleared: true }, status: 200 };
@@ -680,24 +684,24 @@ describe("a tick for each agent", () => {
     });
 
     it("tells of no day while the core could not read the database, also the first time, and of all of them once it can", async () => {
-        core.isPisUnreadable = true;
-        await tickPi(true);
+        core.openCodesDatabase = "unreadable";
+        posts = [];
+        await tick("opencode", true);
 
-        expect(pisPosts()).toEqual([]);
-        expect(sender.view().sources[1]).toEqual({ source: "pi", trouble: "unread", unreadFiles: 1, unreadLines: 0 });
+        expect(posts).toEqual([]);
+        expect(sender.view().sources[1]).toEqual({ source: "opencode", trouble: "unread", unreadFiles: 1, unreadLines: 0 });
 
-        core.isPisUnreadable = false;
+        core.openCodesDatabase = new Map([["2026-10-02", 3], [TODAY, 4]]);
         await pass(HOUR);
-        expect(keptDays("dev1 pi")).toContain("2026-10-02");
+        expect(keptDays("dev1 opencode")).toContain("2026-10-02");
 
         // Later too: what was told stays as it is.
-        core.isPisUnreadable = true;
-        core.pisLogs.set(TODAY, 9);
+        core.openCodesDatabase = "unreadable";
         posts = [];
         await pass(2 * HOUR);
         expect(posts).toEqual([]);
-        expect(stored.get("dev1 pi")?.get(TODAY)).toEqual([{ answers: 4 }]);
-        expect(troubleOf("pi")).toBe("unread");
+        expect(stored.get("dev1 opencode")?.get(TODAY)).toEqual([{ answers: 4 }]);
+        expect(troubleOf("opencode")).toBe("unread");
     });
 
     it("asks for the deletion of one that is taken off until it is confirmed, and goes on with the others", async () => {

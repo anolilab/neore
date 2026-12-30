@@ -313,7 +313,7 @@ impl Context<'_> {
         self.stop.check()?;
 
         // A session names the one it is a sub-agent of, which may go on while its own file stays as it was.
-        let oldest = if file.agent == Agent::OpenCode && opencode::is_of_session(file) {
+        let oldest = if file.agent == Agent::OpenCode && opencode::places::is_of_session(file) {
             i64::MIN
         } else {
             oldest
@@ -357,6 +357,7 @@ impl Context<'_> {
 
         Ok(())
     }
+
     fn database(&self, file: &LogFile, days: (i64, i64), seen: &mut Seen) -> Result<(), Stopped> {
         match opencode::read_database(file, days, self)? {
             Some(found) => seen.opencode.add(found),

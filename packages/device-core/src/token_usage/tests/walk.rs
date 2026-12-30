@@ -418,3 +418,11 @@ fn a_file_that_grows_past_the_limit_while_it_is_read_is_unread_from_there() {
     assert_eq!(read(""), (1, false));
     assert_eq!(read(&line), (1, true));
 }
+
+#[test]
+fn a_file_is_old_a_day_before_the_days_and_a_week_before_them_where_a_change_is_noted_late() {
+    for (left, is_noted_late) in [(DAY, false), (7 * DAY, true)] {
+        assert!(!reading::is_before(MONDAY - left, MONDAY, is_noted_late));
+        assert!(reading::is_before(MONDAY - left - 1, MONDAY, is_noted_late));
+    }
+}

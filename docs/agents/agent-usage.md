@@ -83,11 +83,12 @@ file is not read: the person agreed to the sessions' folder. A `PI_CODING_AGENT_
 OpenCode keeps everything in SQLite (`opencode.db`, `opencode-<release>.db` for some builds), in WAL mode, open while it runs. A reading must write nothing beside it, take no lock, see what was just
 written, and never give a half number.
 
-**What is done.** SQLite is compiled into the addon and gets its pages from a file system of our own (a VFS, `opencode/snapshot.rs`) with one file in it, which cannot be written to. It opens `opencode.db` and `opencode.db-wal` for reading, follows
+**What is done.** SQLite is compiled into the addon and gets its pages from a file system of our own (a VFS, `opencode/vfs.rs`, over `opencode/snapshot.rs`) with one file in it, which cannot be written to. It opens `opencode.db` and `opencode.db-wal` for reading, follows
 the log's frames by their checksums as SQLite does after a crash, and gives each page in its newest committed version. SQLite itself is told that the file never changes and has no log, so it asks for no lock and makes no file.
 
 **Why that is safe without a lock.** Without one, OpenCode may write a checkpoint while we read. A checkpoint changes a page of the database only after its new version was committed to the log, and the log begins anew, with other random numbers in its header, only
-after a checkpoint of all of it. So after the last read `is_whole` asks: was the database not written to (its size and times), or, if it was, is the log the same one, with no newer frame of a page that was read from the database? If not, everything is dropped and
+after a checkpoint of all of it. So after the last read `is_whole` asks: was the database not written to (its size and times), or, if it was, is the log the same one, with no newer commit that holds a page that was read from the database? Newer means after the last commit that was seen, not after the last frame: a large transaction is written to the log
+before it is committed, and may be committed, or taken back and written over, while we read. If not, everything is dropped and
 read again, six times at most, and then the report says `busy` and is tried again later. The test has another process that writes two answers in each commit and empties the log every few commits: each count seen is odd, none is
 lower than the one before, no write and no checkpoint is ever refused, and with the check taken out the test fails at once.
 
@@ -117,10 +118,11 @@ reasoning in the output and beside it, and the row's total, which shows that, wa
 boundary is not needed for it. Version 1 notes nothing, so there the end has to be the same millisecond as well. After a carry-over to version 2 whose old tables are gone the ends differ, and such a copy counts twice.
 
 **Claude Code inside OpenCode** (`claude-agent`). Claude Code writes its own log of these turns, and OpenCode's row is not enough to count them by: it adds up the output of all requests of a turn, and has the prompt of the last one only (`claude-agent/language-model/usage.ts`), under a name such as
-`opus` that is no model of the list. So they are left out here, ticked or not, and count as Claude Code's, outside Neore, when that is ticked. Counting them here while it is not would give numbers that are too low, and both numbers for the 90 days that are told anew once it is ticked. With several accounts
-of Claude Code set in OpenCode, those in another folder than Claude Code's own are in neither. The question says that these turns need Claude Code's tick.
+`opus` that is no model of the list. So the answers are left out here, ticked or not, and count as Claude Code's, outside Neore, when that is ticked. Counting them here while it is not would give numbers that are too low, and both numbers for the 90 days that are told anew once it is ticked. With several accounts
+of Claude Code set in OpenCode, those in another folder than Claude Code's own are in neither. The question says that these answers need Claude Code's tick.
+A compaction, a title and a tool's own question it asks Claude Code without keeping a session (`persistSession: false`), so no log has them and they count here; the model of a compaction is mostly `other`.
 
-**What is not in the database:** the model of a title and of a tool's own question (`unknown`, no cost), an interrupted compaction, the messages a person took back (`revert`) or deleted with their session, and how long a cache write is kept (counted as five minutes).
+**What is not in the database:** the model of a title and of a tool's own question (`unknown`, no cost), an interrupted compaction, what an answer used that was stopped or failed (`finish: "error"`, without counts), the messages a person took back (`revert`) or deleted with their session, and how long a cache write is kept (counted as five minutes).
 
 **A new form.** OpenCode has changed its tables by adding new ones and leaving the old, so an old table that is still there proves nothing. `session_v3`, `message_v2` and the like make the whole database unread, and so does a missing column. The card then says that
 the database could not be read and that nothing new was sent, and no day is told: a day without rows would delete what was told of it. One database that cannot be read holds back the others' numbers too, until it has not changed for longer than the days that are asked for.
@@ -132,7 +134,9 @@ the database could not be read and that nothing new was sent, and no day is told
 A line is written after the time it names, so a file that last changed before the first day holds nothing for it. The modified date does not
 say that: a restored or copied file keeps the old one. The system's own time of the last change (`ctime`, on Windows
 `ChangeTime`) is set at every write, copy, restore and change of date, and no program can set it back. It can only be too new, and then a
-file is read for nothing. A day is left for a clock that was set back. A volume that keeps no such time (FAT) has all its files read.
+file is read for nothing. A day is left for a clock that was set back. Windows may note the change of an open file
+only when it is closed, and Codex keeps its log open for as long as it runs, so a week is left there; a session that is open for longer without a close is missed. OpenCode is open for longer still, so there its database is
+skipped only without a `-wal`, which the last program to close it takes away. A volume that keeps no such time (FAT) has all its files read.
 
 ## Days
 

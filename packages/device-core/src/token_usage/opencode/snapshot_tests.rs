@@ -1,8 +1,13 @@
 //! The snapshot alone, with a second connection that writes as OpenCode does.
 
-use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::ffi::OsString;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 
+use rusqlite::functions::FunctionFlags;
+use rusqlite::Connection;
+
+use super::super::vfs::{connect, Connected};
 use super::*;
 use crate::test_dir::TestDir;
 
@@ -11,7 +16,7 @@ struct Written {
     writer: Connection,
 }
 
-/// A database with a page of a number for each of `name`'s rows, all of it in the log.
+/// A database of two tables with a row on nearly every page and one with a single row, all of it in the log.
 fn written(name: &str) -> Written {
     let dir = TestDir::new(&format!("snapshot-{name}")).canonical();
     let writer = Connection::open(dir.join("opencode.db")).unwrap();
@@ -21,7 +26,7 @@ fn written(name: &str) -> Written {
             "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; PRAGMA busy_timeout = 0;
              CREATE TABLE a (id INTEGER PRIMARY KEY, n INTEGER, filler BLOB); CREATE TABLE b (n INTEGER);
              WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 50) INSERT INTO a SELECT x, 1, zeroblob(3000) FROM c;
-             INSERT INTO b VALUES (1);",
+             CREATE TABLE c (n INTEGER, filler BLOB); INSERT INTO c SELECT 1, filler FROM a; INSERT INTO b VALUES (1);",
         )
         .unwrap();
 
@@ -59,8 +64,9 @@ impl Written {
         assert_eq!(busy, 0, "a reader held a lock");
     }
 
-    /// The name, the bytes and the time of the last change of every file.
-    fn files(&self) -> Vec<(std::ffi::OsString, Vec<u8>, SystemTime)> {
+    /// The name, the bytes and the time of the last change of every file. Windows notes that time late, so there a write of the writer's own from before may still
+    /// move it, and it is left out.
+    fn files(&self) -> Vec<(OsString, Vec<u8>, Option<SystemTime>)> {
         let mut files: Vec<_> = std::fs::read_dir(&self.dir)
             .unwrap()
             .map(|entry| {
@@ -69,7 +75,7 @@ impl Written {
                 (
                     entry.file_name(),
                     std::fs::read(entry.path()).unwrap_or_default(),
-                    entry.metadata().unwrap().modified().unwrap(),
+                    cfg!(unix).then(|| entry.metadata().unwrap().modified().unwrap()),
                 )
             })
             .collect();
@@ -112,7 +118,7 @@ fn it_sees_the_last_commit_and_leaves_every_file_as_it_was() {
 
         let before = written.files();
         let snapshot = written.take(&stop);
-        let connected = snapshot.connect(&stop).unwrap();
+        let connected = connect(&snapshot, &stop).unwrap();
 
         assert_eq!((sum(&connected, "a"), sum(&connected, "b")), (50, 2));
 
@@ -132,7 +138,14 @@ fn it_sees_the_last_commit_and_leaves_every_file_as_it_was() {
 
         drop(connected);
         assert_eq!(snapshot.is_whole(&written.open(), &stop), Ok(true));
-        assert!(written.files() == before);
+
+        for (now, before) in written.files().iter().zip(&before) {
+            // Not the bytes: they are too many to print.
+            assert_eq!((&now.0, now.2), (&before.0, before.2));
+            assert!(now.1 == before.1, "{:?} has other contents", now.0);
+        }
+
+        assert_eq!(written.files().len(), before.len());
         written.writer.execute_batch("ROLLBACK").unwrap();
     }
 }
@@ -154,7 +167,7 @@ fn what_was_read_holds_until_a_checkpoint_changes_it() {
         write("b");
 
         let snapshot = written.take(&stop);
-        let connected = snapshot.connect(&stop).unwrap();
+        let connected = connect(&snapshot, &stop).unwrap();
 
         sum(&connected, "a");
         then();
@@ -181,6 +194,39 @@ fn what_was_read_holds_until_a_checkpoint_changes_it() {
         written.checkpoint("TRUNCATE");
         write("b");
     }));
+
+    // A transaction was under way, and SQLite had written some of it to the log already. It ends while half of `a` is read.
+    let ends = |end: &str| {
+        written.checkpoint("TRUNCATE");
+        written
+            .writer
+            .execute_batch(
+                "PRAGMA cache_size = 1; UPDATE a SET n = 1; PRAGMA wal_checkpoint(TRUNCATE);
+                 BEGIN; UPDATE a SET n = 100; UPDATE c SET n = 100;",
+            )
+            .unwrap();
+
+        let snapshot = written.take(&stop);
+        let connected = connect(&snapshot, &stop).unwrap();
+        let first = sum(&connected, "a WHERE id <= 25");
+
+        written.writer.execute_batch(end).unwrap();
+        written.checkpoint("PASSIVE");
+
+        let second = sum(&connected, "a WHERE id > 25");
+
+        drop(connected);
+
+        (
+            first == second,
+            snapshot.is_whole(&written.open(), &stop).unwrap(),
+        )
+    };
+
+    assert_eq!(ends("COMMIT"), (false, false));
+    assert_eq!(ends("ROLLBACK; UPDATE a SET n = 7"), (false, false));
+    // Taken back, and nothing that was read is another.
+    assert_eq!(ends("ROLLBACK; UPDATE b SET n = 7"), (true, true));
 }
 
 /// Windows notes the time of a write late, so it is not asked there.
@@ -202,7 +248,7 @@ fn a_page_that_is_newer_in_the_log_alone_was_read_right_while_the_database_is_no
     written.writer.execute("UPDATE b SET n = 2", []).unwrap();
 
     let snapshot = written.take(&stop);
-    let connected = snapshot.connect(&stop).unwrap();
+    let connected = connect(&snapshot, &stop).unwrap();
 
     assert_eq!(sum(&connected, "a"), 50);
     written.writer.execute("UPDATE a SET n = 5", []).unwrap();
@@ -223,7 +269,7 @@ fn a_database_whose_last_writer_is_gone_is_read_and_one_that_came_back_is_notice
     let open = |path: &Path| crate::fs::open_shared(&[dir.to_path_buf()], path);
     let path = dir.join("opencode.db");
     let snapshot = Snapshot::take(&path, &open, SIZES, &stop).unwrap().unwrap();
-    let connected = snapshot.connect(&stop).unwrap();
+    let connected = connect(&snapshot, &stop).unwrap();
 
     assert_eq!(sum(&connected, "a"), 50);
     assert_eq!(snapshot.is_whole(&open, &stop), Ok(true));
@@ -255,7 +301,7 @@ fn a_frame_that_is_not_written_whole_ends_the_log() {
         std::fs::write(log_path(&path), log).unwrap();
 
         let snapshot = Snapshot::take(&path, &open, SIZES, &stop).unwrap().unwrap();
-        let connected = snapshot.connect(&stop).unwrap();
+        let connected = connect(&snapshot, &stop).unwrap();
 
         sum(&connected, "b")
     };
@@ -269,26 +315,40 @@ fn a_frame_that_is_not_written_whole_ends_the_log() {
 
 #[test]
 fn a_query_ends_soon_after_it_is_cancelled() {
-    let cancel = AtomicBool::new(false);
+    /// How many rows SQLite may still go through: it asks every so many steps, and a row takes several.
+    const SOON: u64 = 10_000;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    let after = Arc::new(AtomicU64::new(0));
     let stop = going(&cancel);
     let written = written("cancel");
     let snapshot = written.take(&stop);
-    let connected = snapshot.connect(&stop).unwrap();
+    let connected = connect(&snapshot, &stop).unwrap();
+    let (flag, rows) = (Arc::clone(&cancel), Arc::clone(&after));
 
-    std::thread::scope(|scope| {
-        let cancelled = scope.spawn(|| {
-            // Long enough for the query to be under way.
-            std::thread::sleep(Duration::from_millis(30));
-            cancel.store(true, Ordering::Relaxed);
-            Instant::now()
-        });
-        // It would never end by itself, and reads no page.
-        let endless = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
-        let counted = connected
-            .connection
-            .query_row(endless, [], |row| row.get::<_, i64>(0));
+    // Cancels the query it is called in, and counts how long that goes on.
+    connected
+        .connection
+        .create_scalar_function("cancel", 1, FunctionFlags::SQLITE_UTF8, move |call| {
+            flag.store(true, Ordering::Relaxed);
 
-        assert!(counted.is_err());
-        assert!(cancelled.join().unwrap().elapsed() < Duration::from_secs(1));
-    });
+            if rows.fetch_add(1, Ordering::Relaxed) > SOON {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
+
+            call.get::<i64>(0)
+        })
+        .unwrap();
+
+    // It would never end by itself, and reads no page.
+    let endless = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(cancel(x)) FROM c";
+    let counted = connected
+        .connection
+        .query_row(endless, [], |row| row.get::<_, i64>(0));
+
+    assert_eq!(
+        counted.unwrap_err().sqlite_error_code(),
+        Some(rusqlite::ErrorCode::OperationInterrupted)
+    );
+    assert!((1..=SOON).contains(&after.load(Ordering::Relaxed)));
 }

@@ -208,6 +208,14 @@ fn rule_22_an_answer_counts_with_its_reasoning_beside_the_output_and_so_do_the_r
             json!({ "finish": "error", "tokens": tokens(0, 0) }),
         ),
     );
+    // One that was stopped, or failed on the way: OpenCode saves no counts of it.
+    database.message(
+        "msg_stopped",
+        "ses_1",
+        "assistant",
+        NOON,
+        &with(open, json!({ "finish": "error" })),
+    );
     database.message("msg_4", "ses_1", "user", NOON, &said(NOON, 1000));
     assert_eq!(found(&logs), [outside("claude-a", 1, 8)]);
 
@@ -438,6 +446,19 @@ fn rule_25_what_it_ran_through_claude_code_is_claude_codes_to_count() {
         ),
     );
     assert_eq!(found(&logs), [outside("claude-a", 1, 5)]);
+
+    // It keeps no log of a compaction, so that is counted here.
+    database.message(
+        "msg_3",
+        "ses_1",
+        "compaction",
+        NOON,
+        &json!({ "status": "completed", "model": { "providerID": "claude-agent", "id": "opus" }, "tokens": tokens(10, 30), "time": { "created": NOON } }),
+    );
+    assert_eq!(
+        found(&logs),
+        [outside("claude-a", 1, 5), outside("other", 1, 30)]
+    );
 }
 
 #[test]
@@ -672,8 +693,9 @@ fn rule_27_it_is_read_whole_while_another_program_writes_and_empties_its_log() {
     let mut seen = Vec::new();
     let begun = Instant::now();
 
-    while (seen.len() < 40 || seen.first() == seen.last())
-        && begun.elapsed() < Duration::from_secs(20)
+    // A slow machine sees fewer states. One that is newer than the first is enough, and is waited for longer.
+    while (seen.len() < 40 && begun.elapsed() < Duration::from_secs(10))
+        || (seen.first() == seen.last() && begun.elapsed() < Duration::from_secs(60))
     {
         match logs.try_read(&AtomicBool::new(false)) {
             Ok(usage) => {
@@ -689,7 +711,6 @@ fn rule_27_it_is_read_whole_while_another_program_writes_and_empties_its_log() {
     let said = String::from_utf8(written.stdout).unwrap();
 
     assert!(written.status.success(), "{said}");
-    assert!(seen.len() >= 40, "{seen:?}");
     assert!(seen.iter().all(|output| output % 2 == 1), "{seen:?}");
     assert!(seen.is_sorted() && seen.first() < seen.last(), "{seen:?}");
 

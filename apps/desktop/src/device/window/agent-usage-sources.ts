@@ -21,7 +21,7 @@ const SENT = "It sends your account numbers for each day and model: tokens, answ
 
 /** That database holds the chats too, and OpenCode has it open. */
 const DATABASE =
-    "The database holds your chats as well: Neore takes only times, models, token counts and ids out of it, never their text, and changes nothing in it. What OpenCode ran through Claude Code counts as Claude Code's, only with that tick.";
+    "The database holds your chats as well: Neore takes only times, models, token counts and ids out of it, never their text, and changes nothing in it. The answers OpenCode got through Claude Code count as Claude Code's, only with that tick.";
 
 const questionOf = (source: UsageSource, asked: string, end: string): string => `${asked} Neore then reads ${FOLDERS[source]}. ${SENT} ${end}`;
 
