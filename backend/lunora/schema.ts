@@ -480,6 +480,8 @@ export const schema = defineSchema({
         startedForOrigin: v.optional(v.literal(true)),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
+        // A caller whose message waited for that start was told why it failed (`acp/key-chats.ts`): the next message starts the agent again.
+        startFailureTold: v.optional(v.literal(true)),
         status: vAcpSessionStatus,
         // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
         // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same

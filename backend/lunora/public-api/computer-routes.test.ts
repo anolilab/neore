@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RUN_FAILURE_TEXT } from "../acp/key-runs";
 import { ORIGIN_REFUSALS } from "../acp/lib/origin";
+import { REFUSALS } from "./computer-routes";
+import { API_ERROR_CODES } from "./errors";
 import { CLI_DEVICE_SCOPES, DEFAULT_API_SCOPES, hasScope } from "./scopes";
 import { buildOpenApiDocument } from "./openapi";
 import { ROUTES } from "./routes";
@@ -60,6 +62,22 @@ describe("the codes a run ends with", () => {
         );
         expect(JSON.stringify(buildOpenApiDocument())).toContain("`names_command`");
     });
+});
+
+it("the documentation has every code of a refusal, with its status", () => {
+    const docs = readFileSync(join(import.meta.dirname, "../../../docs/api.mdx"), "utf8");
+    const table = docs.slice(docs.indexOf("| `code` | Meaning |")).split("\n\n", 1)[0]!;
+
+    for (const [code] of Object.values(REFUSALS)) {
+        expect(table).toContain(`| \`${code}\` (${String(API_ERROR_CODES[code])}) |`);
+    }
+
+    // What a caller can only tell apart by its reason. `unsupported` is said of several agents with one message, which a key cannot start.
+    for (const [reason, [code]] of Object.entries(REFUSALS)) {
+        if (code === "conflict" && reason !== "unsupported") {
+            expect(table).toContain(`\`${reason}\``);
+        }
+    }
 });
 
 describe("computer routes", () => {
@@ -167,6 +185,9 @@ describe("computer routes", () => {
         ["shared", "forbidden"],
         ["not_found", "not_found"],
         ["key_revoked", "forbidden"],
+        ["project_untrusted", "conflict"],
+        ["model_unavailable", "conflict"],
+        ["session_ended", "conflict"],
     ])("words the refusal %s of a message as %s", async (refused, code) => {
         await expect(
             ask(

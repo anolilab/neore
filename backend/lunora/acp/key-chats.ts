@@ -219,6 +219,31 @@ const computerRefusal = async (ctx: MutationCtx, device: Doc<"devices">): Promis
     return (await originTurnsOn(ctx, "api_key", device.userId, device._id)) >= ORIGINS.api_key.maxTurns ? "key_turns_full" : undefined;
 };
 
+/** What the computer said of an agent that did not start, to a caller with a key. */
+const START_FAILURES: Readonly<Record<NonNullable<Doc<"acpSessions">["startFailure"]>, KeySendRefusal>> = {
+    agent_signed_out: "agent_signed_out",
+    model_gone: "model_unavailable",
+    model_refused: "model_unavailable",
+    model_unanswered: "model_unavailable",
+    model_unconfirmed: "model_unavailable",
+    model_unlisted: "model_unavailable",
+    project_untrusted: "project_untrusted",
+};
+
+/**
+ * Why the agent did not start for the message before, once. A message that has to wait for a saved session is not taken, so there is no run that could say it: without this the
+ * caller would be told to try again for ever, and each try would start the agent once more.
+ */
+const untoldFailureOf = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<KeySendRefusal | undefined> => {
+    if (session.status !== "ended" || session.nativeSessionId === undefined || session.startFailure === undefined || session.startFailureTold === true) {
+        return undefined;
+    }
+
+    await ctx.db.patch("acpSessions", session._id, { startFailureTold: true });
+
+    return START_FAILURES[session.startFailure];
+};
+
 /** Sends a message into one of the person's chats on a computer. */
 export const sendWithKey = internalMutation
     .input({ ...vIds, text: v.string().max(100_000), threadId: v.string().max(MAX_LENGTH.id) })
@@ -266,7 +291,7 @@ export const sendWithKey = internalMutation
             return { refused: "names_command" as const };
         }
 
-        const unavailable = await computerRefusal(ctx, device);
+        const unavailable = (await computerRefusal(ctx, device)) ?? (await untoldFailureOf(ctx, session));
 
         if (unavailable !== undefined) {
             return { refused: unavailable };

@@ -31,6 +31,7 @@ const {
     reset,
     rows,
     run,
+    send,
     settle,
     start,
 } = await keyChatFixtures();
@@ -138,6 +139,10 @@ describe("what a caller reads and stops", () => {
             error: { code: "project_untrusted", message: expect.stringContaining("They look at it under Coding agents") },
             status: "error",
         });
+
+        // The run has said so: the next message is not answered with it once more, and starts the agent.
+        await expect(send(ids.threadId as string)).resolves.toMatchObject({ streamId: expect.any(String) });
+        await settle();
 
         const second = await start();
 

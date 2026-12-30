@@ -77,6 +77,9 @@ Nothing waits for a computer that is not there. These refusals mean nothing was 
 | `computer_turns_full` (409) | Three messages from API keys already run or wait there |
 | `computer_busy` (409) | The computer or the chat is busy, or the agent is still opening: try again in a moment |
 | `turn_running` (409) | The agent still works on the message before |
+| `conflict` (409) | `error.details.reason` says which. `session_ended`: the agent of this chat has ended and cannot go on, so start a new chat. `project_untrusted`, `agent_signed_out` or `model_unavailable`: the agent did not start for your message before, and why. Told once: the next message starts it again. `worktrees_off`: worktrees are off for that folder |
+| `client_message_id_reused` (422) | That `clientMessageId` was already used for another request |
+| `rate_limited` (429) | Too many starts or messages in a short time: try again in a minute |
 | `invalid_request` (400) | Among others: the prompt names a slash command or a skill of the agent (`error.details.reason` is `names_command`). It must not [begin with `/`, or name a skill as `$name` for Codex](/docs/devices#starts-from-api-keys) |
 | `forbidden` (403) | Your organization or the project does not allow it, or other people can use the chat; `error.details.reason` says which |
 | `not_found` (404) | No such computer, a folder not approved for that agent, a locked chat, or a chat that does not run on a computer |

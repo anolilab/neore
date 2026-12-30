@@ -216,6 +216,8 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 - **How a run ended** is judged by the one function a worker's lead is told by (`lib/host-stop.ts#turnFailureOf`) and kept on the turn (`hostKeyFailure`) as it ends, so
   the caller reads what was judged then. `not_sent` and the refusals alone say that the agent never got the prompt. A declined, cut or lost answer is an error. The computer
   sends the name of the mode to choose as a field of its own (`askingMode`), and nothing is read out of its sentences.
+- **A start that fails under a message** that had to wait for the agent's saved session leaves no run that could say why, since the message was not taken. The next message of a key's is
+  answered with the reason, once (`key-chats.ts#untoldFailureOf`), and starts nothing. The one after it does.
 - **A key's stop** keeps what the person queued on the computer behind the run. Not before the agent has opened: nothing can be queued there yet, and the setup of a new
   worktree has to end with it.
 - **A key that goes.** The key is read again when the computer claims the call: revoked, expired or without the scope, the call is refused and the turn says so. A turn

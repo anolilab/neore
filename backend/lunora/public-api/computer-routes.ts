@@ -20,7 +20,8 @@ import {
 } from "./schemas";
 
 /** What each refusal is to the caller, whole: `reason` goes along where several share a code. */
-const REFUSALS: Readonly<Record<KeyChatRefusal, readonly [ApiErrorCode, string]>> = {
+export const REFUSALS: Readonly<Record<KeyChatRefusal, readonly [ApiErrorCode, string]>> = {
+    agent_signed_out: ["conflict", "The agent did not start: it is signed out on that computer. Its owner signs it in there, then send again."],
     busy: ["computer_busy", "The computer or the chat is busy. Try again in a moment."],
     empty: ["invalid_request", "The prompt is empty."],
     failed: ["computer_busy", "The computer cannot start an agent right now."],
@@ -30,6 +31,10 @@ const REFUSALS: Readonly<Record<KeyChatRefusal, readonly [ApiErrorCode, string]>
     key_starts_off: ["computer_starts_off", "Starts from API keys are off on that computer. Its owner turns them on in the Neore app there."],
     key_turns_full: ["computer_turns_full", "As many messages from API keys as may be already run or wait on that computer."],
     left_organization: ["forbidden", "The account is no longer a member of the chat's organization."],
+    model_unavailable: [
+        "conflict",
+        "The agent did not start: it is not on the model of this chat, which it may not offer any more. Send again to try once more, or start a new chat.",
+    ],
     model_unknown: ["invalid_request", "That agent does not offer this model on that computer. See GET /computers."],
     names_command: [
         "invalid_request",
@@ -41,6 +46,10 @@ const REFUSALS: Readonly<Record<KeyChatRefusal, readonly [ApiErrorCode, string]>
     offline: ["computer_offline", "That computer is not online. Nothing was sent, and nothing waits for it."],
     out_of_scope: ["forbidden", "That computer may only be used in some projects. Name one of them as `projectId`."],
     outdated: ["computer_outdated", "The Neore app on that computer is too old for this. Update it there."],
+    project_untrusted: [
+        "conflict",
+        "The agent did not start: the project tells coding agents to run something in files that its owner has not trusted as they are now. They look at it under Coding agents in the Neore window on that computer, then send again.",
+    ],
     rate_limited: ["rate_limited", "Too many starts or messages in a short time. Try again in a minute."],
     session_ended: ["conflict", "The agent of this chat has ended and cannot go on. Start a new chat."],
     session_starting: ["computer_busy", "The agent is still opening its session. Try again in a moment."],
@@ -141,7 +150,7 @@ export const COMPUTER_ROUTES: ReadonlyArray<RouteDefinition> = [
         method: "post",
         operationId: "startComputerChat",
         path: "/computer-chats",
-        refuses: SEND_REFUSES,
+        refuses: { ...SEND_REFUSES, conflict: "worktrees are off for that folder; nothing was sent" },
         response: zComputerSentSchema,
         scopes: [["computer_chats", "write"]],
         successStatus: 202,
@@ -177,7 +186,11 @@ export const COMPUTER_ROUTES: ReadonlyArray<RouteDefinition> = [
         method: "post",
         operationId: "sendComputerMessage",
         path: "/computer-chats/{threadId}/messages",
-        refuses: { ...SEND_REFUSES, turn_running: "the message before is still worked on" },
+        refuses: {
+            ...SEND_REFUSES,
+            conflict: "the agent of the chat has ended, or did not start for the message before; `details.reason` says which, and nothing was sent",
+            turn_running: "the message before is still worked on",
+        },
         response: zComputerSentSchema,
         scopes: [["computer_chats", "write"]],
         successStatus: 202,

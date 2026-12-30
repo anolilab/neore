@@ -8,6 +8,7 @@ import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
 /** Why a message was not taken. Returned and not thrown: what a refused send began (a session that loads again) stays, as for the person's own. */
 export const vKeySendRefusal = v.object({
     refused: v.union(
+        v.literal("agent_signed_out"),
         v.literal("busy"),
         v.literal("empty"),
         v.literal("id_reused"),
@@ -15,11 +16,13 @@ export const vKeySendRefusal = v.object({
         v.literal("key_starts_off"),
         v.literal("key_turns_full"),
         v.literal("left_organization"),
+        v.literal("model_unavailable"),
         v.literal("names_command"),
         v.literal("not_allowed"),
         v.literal("not_found"),
         v.literal("offline"),
         v.literal("outdated"),
+        v.literal("project_untrusted"),
         v.literal("rate_limited"),
         v.literal("session_ended"),
         v.literal("session_starting"),

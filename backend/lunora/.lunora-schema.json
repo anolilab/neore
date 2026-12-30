@@ -5948,6 +5948,13 @@
             }
           ]
         },
+        "startFailureTold": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "startedForOrigin": {
           "kind": "literal",
           "nullable": false,
