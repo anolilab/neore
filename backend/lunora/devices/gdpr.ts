@@ -62,6 +62,7 @@ export const collectDevicesForExport = internalQuery
                     acpOffers,
                     acpRemoteSignIn,
                     agentAuth,
+                    agentUsage,
                     appVersion,
                     contextPush,
                     createdAt,
@@ -83,6 +84,8 @@ export const collectDevicesForExport = internalQuery
                         acpOffers,
                         acpRemoteSignIn,
                         agentAuth,
+                        // The reports themselves are in the export's records (`agent-usage/gdpr.ts`).
+                        agentUsageReportedAt: agentUsage?.reportedAt,
                         appVersion,
                         contextPush,
                         createdAt,

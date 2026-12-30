@@ -43,6 +43,9 @@ export const storeRecordsExportSection = internalAction
             const args = { ...(cursor !== undefined && { cursor }), userId };
 
             switch (name) {
+                case "agentUsage": {
+                    return await ctx.runQuery(internal.agent_usage.gdpr.collectAgentUsageForExport, args);
+                }
                 case "apiKeys": {
                     return await ctx.runQuery(internal.auth.gdpr.collectApiKeysForExport, args);
                 }
