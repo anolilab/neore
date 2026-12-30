@@ -573,6 +573,10 @@ fn a_database_that_last_changed_before_the_days_is_not_opened_and_one_too_large_
 
     logs.limits = Limits::default();
     logs.old.push("opencode.db");
+    // Still open, with its log beside it: Windows may not have noted the last write yet, so there it is read.
+    assert_eq!(logs.read().rows.len(), usize::from(cfg!(windows)));
+
+    drop(database);
     assert_eq!(logs.read(), Usage::default());
 }
 
