@@ -1249,6 +1249,11 @@ jobs:
             - name: "Package the unpacked Linux app"
               run: "pnpm --filter @neore/desktop exec electron-builder --dir --linux --x64 --config electron-builder.yml --publish never"
 
+            # The e2e suite runs the unpackaged app, which reads its pages from a folder and not from the asar.
+            - name: "Open the packaged app's local pages"
+              timeout-minutes: 5
+              run: "xvfb-run -a pnpm --filter @neore/desktop run smoke:packaged"
+
     # The macOS half of the desktop check. It builds the addon and the shell bundles and runs the
     # smoke test, and stops there: no installer, no signing, nothing published. A break that only
     # shows on darwin (the addon's link step, the sandbox code path) surfaces here, not on the tag.
@@ -1427,6 +1432,10 @@ jobs:
 
             - name: "Check node-pty sits outside the asar"
               run: "pnpm --filter @neore/desktop run smoke:artifacts -- --unpacked-only"
+
+            - name: "Open the packaged app's local pages"
+              timeout-minutes: 5
+              run: "pnpm --filter @neore/desktop run smoke:packaged"
 
             # Launches the real shell: a terminal opens, runs a command and survives a reload, and every
             # shell is gone after quit. Only the terminal cases run here; the rest of the suite is not green yet.

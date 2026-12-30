@@ -38,6 +38,8 @@ module.exports = async function afterPack(context) {
         [FuseV1Options.EnableNodeCliInspectArguments]: false,
         [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
         [FuseV1Options.OnlyLoadAppFromAsar]: true,
-        [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
+        // Without it Electron finds no page inside the asar, and every local window stays empty. It also lets a `file:` page read other
+        // files and any site: ours have a policy that connects to nothing, and no other page is ever loaded from a file.
+        [FuseV1Options.GrantFileProtocolExtraPrivileges]: true,
     });
 };

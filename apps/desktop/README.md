@@ -72,6 +72,7 @@ export NEORE_SITE_URL=https://app.example.com NEORE_BACKEND_URL=https://api.exam
 pnpm --filter @neore/desktop run pack        # unpacked app in release/
 pnpm --filter @neore/desktop run dist        # installers via electron-builder, never publishes
 pnpm --filter @neore/desktop run smoke:artifacts
+pnpm --filter @neore/desktop run smoke:packaged   # starts the unpacked app and opens its local pages; only for a build with a loopback NEORE_SITE_URL
 ```
 
 Both set `NEORE_RELEASE=1`, so a missing site or backend URL, an http backend, or an http gateway, fails the build.
