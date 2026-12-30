@@ -38,7 +38,7 @@ let renewAnswer: ForkRenewal = "renewed";
 /** The handoff the backend says the chat's agent is still owed: carried by every reserving clear answer while set. */
 let owed: string | undefined;
 /** What the observer was told when a turn started: the session, turn and prompt, and the handoff flag when one was given. */
-const startedTurns: unknown[][] = [];
+const startedTurns: Parameters<SessionObserver["turnStarted"]>[] = [];
 /** What the observer was told became of words added to a turn: the session, the call and what happened. */
 const steerOutcomes: unknown[][] = [];
 
@@ -237,7 +237,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         // No turn runs, so the words are handed back and started as a prompt typed here, which the held fork refuses.
         await expect(manager.steerRemote(id, "go left instead", "turn-gone")).rejects.toThrow(FORK_HELD_MESSAGE);
 
-        expect(manager.snapshot(id).refused?.map((entry) => entry.text)).toEqual(["go left instead"]);
+        // Not typed in this window: sent again from its box, they must not pass for that.
+        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "go left instead" }]);
         expect(manager.snapshot(id).turns).toEqual([]);
     });
 
@@ -896,8 +897,38 @@ describe("a prompt typed here in a chat whose agent is still owed a handoff", ()
         expect(received()).toEqual(["Earlier conversation: the question and its answer.\n\nhello"]);
         expect(manager.snapshot(id).turns[0]).toMatchObject({ user: "hello" });
         // The observer is told the turn carried it, with the typed words: that post is what ends the backend's wait.
-        expect(startedTurns).toEqual([[id, expect.any(String), "hello", true]]);
+        expect(startedTurns).toEqual([[id, expect.any(String), "hello", { carriesHandoff: true, typed: false }]]);
         expect(scratch.violations()).toEqual([]);
+    });
+
+    it("is told as typed when it was typed in the window, at once and from the queue, with the handoff or without", async () => {
+        const id = await start();
+
+        await manager.sendLocal(id, "slow turn", { typed: true });
+        await manager.sendLocal(id, "queued", { typed: true });
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(2);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(startedTurns).toEqual([
+            [id, expect.any(String), "slow turn", { carriesHandoff: true, typed: true }],
+            [id, expect.any(String), "queued", { carriesHandoff: false, typed: true }],
+        ]);
+    });
+
+    it("is not told as typed when it came from the web or the phone: sent by the backend, or handed back by the agent", async () => {
+        owed = undefined;
+
+        const id = await start();
+
+        manager.send(id, "from the backend", "turn-1");
+        await manager.steerRemote(id, "go left instead", "turn-gone");
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(2);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(startedTurns).toEqual([
+            [id, "turn-1", "from the backend", { carriesHandoff: false, typed: false }],
+            [id, expect.any(String), "go left instead", { carriesHandoff: false, typed: false }],
+        ]);
     });
 
     it("is sent unchanged, with no flag, when the answer owes nothing", async () => {
@@ -909,7 +940,7 @@ describe("a prompt typed here in a chat whose agent is still owed a handoff", ()
         await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
 
         expect(received()).toEqual(["hello"]);
-        expect(startedTurns).toEqual([[id, expect.any(String), "hello"]]);
+        expect(startedTurns).toEqual([[id, expect.any(String), "hello", { carriesHandoff: false, typed: false }]]);
     });
 
     it("puts it in front of one prompt only, though the backend has not heard of the first yet and still offers it", async () => {
@@ -921,7 +952,7 @@ describe("a prompt typed here in a chat whose agent is still owed a handoff", ()
         await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
 
         expect(received()).toEqual(["Earlier conversation: the question and its answer.\n\nfirst", "second"]);
-        expect(startedTurns.map((args) => args.length)).toEqual([4, 3]);
+        expect(startedTurns.map((args) => args[3]?.carriesHandoff)).toEqual([true, false]);
     });
 
     it("is not given to a queued prompt behind the one that carries it", async () => {
@@ -1126,7 +1157,7 @@ describe("a prompt typed here that waits behind a running turn", () => {
         const id = await start();
 
         manager.send(id, "slow turn");
-        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+        await expect(manager.sendLocal(id, "second", { typed: true })).resolves.toMatchObject({ status: "queued" });
         await expect(manager.sendLocal(id, async () => "from a hook")).resolves.toMatchObject({ status: "queued" });
         expect(manager.snapshot(id).queued).toEqual(["second", "from a hook"]);
 
@@ -1137,7 +1168,7 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(manager.snapshot(id).queued).toEqual([]);
         expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
         // The typed prompt's text goes back to the window; the hook's prompt is not typed text.
-        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second" }]);
+        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second", typed: true }]);
         // Neither prompt was judged again: only the first question was asked, and its reservations are given back.
         expect(asked).toEqual([id, id]);
         expect(released).toHaveLength(2);

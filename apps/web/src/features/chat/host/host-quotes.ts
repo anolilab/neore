@@ -81,7 +81,7 @@ const sameQuote = (quote: HostQuote, incoming: { file?: FileQuoteSource; message
  * quote that fits alone is still refused when the typed text and the other quotes leave no room for it.
  */
 export const addHostQuote = (
-    draft: { quotes: ReadonlyArray<HostQuote>; typed: string },
+    draft: { quotes: ReadonlyArray<HostQuote>; text: string },
     incoming: { file?: FileQuoteSource; fileText?: boolean; messageId: string; prompt?: string; text: string },
     id: string,
     limit: number,
@@ -118,5 +118,5 @@ export const addHostQuote = (
         },
     ];
 
-    return composeHostPrompt(quotes, draft.typed).length > limit ? { kind: "too_long" } : { kind: "added", quotes };
+    return composeHostPrompt(quotes, draft.text).length > limit ? { kind: "too_long" } : { kind: "added", quotes };
 };

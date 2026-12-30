@@ -77,7 +77,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
         mutationFn: async () => {
             harness.calls.prompts += 1;
 
-            return [{ _id: "p1", content: "", name: "Saved prompt" }];
+            return [{ _id: "p1", content: "PROMPT-CONTENT", name: "Saved prompt" }];
         },
     };
     const skills = {
@@ -106,11 +106,12 @@ const promptMatch: SlashCommandMatch = { command: "prompt", from: 1, query: "", 
 const skillMatch: SlashCommandMatch = { command: "skill", from: 1, query: "", startOffset: 0, text: "/skill ", to: 8, wholeDraft: true };
 
 interface Edits {
+    onInsert: (from: number, to: number, text: string) => void;
     onPrepend: (text: string) => void;
     onReplace: (from: number, to: number, text: string) => void;
 }
 
-const NO_EDITS: Edits = { onPrepend: () => {}, onReplace: () => {} };
+const NO_EDITS: Edits = { onInsert: () => {}, onPrepend: () => {}, onReplace: () => {} };
 
 const popup = (client: QueryClient, match: SlashCommandMatch | null, warm: boolean, edits: Edits = NO_EDITS) => (
     <QueryClientProvider client={client}>
@@ -229,13 +230,26 @@ describe("SlashCommandPopup prompts and skills", () => {
         expect(harness.calls).toStrictEqual({ prompts: 2, skills: 2 });
     });
 
+    it.each([
+        ["a saved prompt", promptMatch, "Saved prompt", 9, "PROMPT-CONTENT"],
+        ["a skill", skillMatch, "Code review", 8, "/review "],
+    ])("hands %s to the editor as the app's text, not the person's", async (_name, match, label, to, text) => {
+        const edits = { onInsert: vi.fn(), onPrepend: vi.fn(), onReplace: vi.fn() };
+
+        render(popup(new QueryClient(), match, true, edits));
+        await userEvent.click(await screen.findByText(label));
+
+        expect(edits.onInsert.mock.calls).toEqual([[1, to, text]]);
+        expect(edits.onReplace).not.toHaveBeenCalled();
+    });
+
     it("lists the skills a $ names by prefix, and puts a pick from mid-draft at the start, where a skill runs", async () => {
         const user = userEvent.setup();
 
         expect.hasAssertions();
 
         const client = new QueryClient();
-        const edits = { onPrepend: vi.fn(), onReplace: vi.fn() };
+        const edits = { onInsert: vi.fn(), onPrepend: vi.fn(), onReplace: vi.fn() };
         // "check this $co": the words before it stay.
         const midDraft: SlashCommandMatch = { command: "skill", from: 12, query: "co", startOffset: 11, text: "$co", to: 15, trigger: "$", wholeDraft: false };
         const view = render(popup(client, midDraft, true, edits));

@@ -147,6 +147,25 @@ describe("EditComposer in a coding-agent chat", () => {
         expect(second?.["requestId"]).toBe(first?.["requestId"]);
     });
 
+    it.each([
+        ["is", undefined, true],
+        ["is not", { neore: { notTyped: { draft: "computer" } } }, undefined],
+    ])("says that the person typed it when the earlier prompt %s free of a not-typed mark", async (_name, providerMetadata, expected) => {
+        harness.thread = { runner: "host" };
+        harness.sendHostMessage.mockResolvedValue({ ok: true });
+        render(
+            <EditComposer
+                message={{ id: "m1", parts: [{ providerMetadata, text: "Fix the bug", type: "text" }], role: "user", text: "Fix the bug" } as never}
+            />,
+        );
+
+        await userEvent.type(screen.getByRole("textbox"), " now");
+        await userEvent.click(screen.getByRole("button", { name: "Send from here" }));
+
+        await waitFor(() => expect(harness.sendHostMessage).toHaveBeenCalledTimes(1));
+        expect((harness.sendHostMessage.mock.calls[0]?.[0] as { typed?: boolean }).typed).toBe(expected);
+    });
+
     it("opens a review sent from the diff as its comments again, on the reply they were made on", async () => {
         const patch = ["--- a/src/a.ts", "+++ b/src/a.ts", "@@ -1 +1 @@", "-const a = 1;", "+const a = 2;"].join("\n");
         const comment = {

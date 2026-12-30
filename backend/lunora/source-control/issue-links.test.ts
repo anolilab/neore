@@ -11,7 +11,7 @@ import { saveEditedSiblingHandler } from "../agent/branches";
 import { addMessagesHandler } from "../agent/messages";
 import { _deletePageForThreadId, restoreThread, softDeleteThread } from "../agent/threads";
 import { appWrittenTextPart } from "../chat/lib/attached-text";
-import { withNotTypedMarks } from "../lib/not-typed-text";
+import { COMPUTER_MARKS, withNotTypedMarks } from "../lib/not-typed-text";
 import schema from "../schema";
 import { issueLinkAllowed, linkIssue } from "./issue-agent";
 import { linkTypedIssues } from "./issue-links";
@@ -136,10 +136,18 @@ describe("linking the issues pasted into a message", () => {
         ["a message nobody is sending", issue(1), { fromUser: false }, {}],
         ["an imported turn", issue(1), { linkIssues: false }, {}],
         ["a temporary chat", issue(1), {}, { isTemporary: true }],
+        ["a computer's prompt recalled into a cloud chat", [withNotTypedMarks({ text: issue(1), type: "text" }, COMPUTER_MARKS)], {}, {}],
+        ["a link's draft in a chat on a computer", [withNotTypedMarks({ text: issue(1), type: "text" }, { draft: "promptLink" })], {}, { runner: "host" }],
     ])("links nothing from %s", async (_case, content, args, extra) => {
         await say(await thread("Work", extra), content, args);
 
         expect(await links()).toStrictEqual([]);
+    });
+
+    it("links the issue of a prompt an older desktop app saved, which does not say who typed it", async () => {
+        await say(await thread("Work", { runner: "host" }), [withNotTypedMarks({ text: issue(1), type: "text" }, COMPUTER_MARKS)]);
+
+        expect(await links()).toMatchObject([{ url: issue(1) }]);
     });
 
     it("reads nothing without an issue link, and a failed read never reaches the message", async () => {

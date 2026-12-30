@@ -72,7 +72,7 @@ describe("a turn on a linked server", () => {
     it("holds the prompt until the server can be asked, and says while it waits", async () => {
         const { link, linkedServer, prompts, readiness, session } = await setup();
 
-        session.send("say hi", "turn-1");
+        session.send("say hi", { turnId: "turn-1" });
         await expect.poll(() => link.listen.mock.calls.length).toBe(1);
 
         link.listen.mock.calls[0]?.[0](true);
@@ -92,7 +92,7 @@ describe("a turn on a linked server", () => {
     it("ends as failed, with the reason, when the server does not come back; the agent never hears the prompt", async () => {
         const { prompts, readiness, session, turnEnded } = await setup();
 
-        session.send("say hi", "turn-1");
+        session.send("say hi", { turnId: "turn-1" });
         readiness.resolve("The linked server did not come back.");
 
         await expect.poll(() => session.snapshot().status).toBe("idle");
@@ -104,7 +104,7 @@ describe("a turn on a linked server", () => {
     it("ends the wait at a Stop, without telling the agent", async () => {
         const { agent, link, prompts, session } = await setup();
 
-        session.send("say hi", "turn-1");
+        session.send("say hi", { turnId: "turn-1" });
         await expect.poll(() => link.ready.mock.calls.length).toBe(1);
         session.cancel();
 
@@ -121,7 +121,7 @@ describe("a turn on a linked server", () => {
         const { answer, link, prompts, readiness, session, turnEnded } = await setup();
 
         readiness.resolve(undefined);
-        session.send("say hi", "turn-1");
+        session.send("say hi", { turnId: "turn-1" });
         await expect.poll(() => prompts().length).toBe(1);
 
         link.failure = GONE;
@@ -131,7 +131,7 @@ describe("a turn on a linked server", () => {
         expect(turnEnded.mock.calls[0]?.slice(1, 4)).toStrictEqual(["turn-1", "failed", GONE]);
 
         link.failure = undefined;
-        session.send("again", "turn-2");
+        session.send("again", { turnId: "turn-2" });
         await expect.poll(() => prompts().length).toBe(2);
     });
 
@@ -139,7 +139,7 @@ describe("a turn on a linked server", () => {
         const { answer, prompts, readiness, session, turnEnded } = await setup();
 
         readiness.resolve(undefined);
-        session.send("say hi", "turn-1");
+        session.send("say hi", { turnId: "turn-1" });
         await expect.poll(() => prompts().length).toBe(1);
         answer({ error: { code: -32_603, message: "crashed" } });
 

@@ -39,7 +39,7 @@ const setup = async (gate: PermissionGate) => {
     let turns = 0;
     const run = async (body: () => void) => {
         turns += 1;
-        session.send("go", `turn-${String(turns)}`);
+        session.send("go", { turnId: `turn-${String(turns)}` });
         await expect.poll(() => prompts().length).toBe(turns);
         body();
         agent.say({ id: prompts().at(-1)?.id as number, result: { stopReason: "end_turn" } });

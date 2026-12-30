@@ -212,6 +212,8 @@ export interface RefusedPrompt {
     at: number;
     id: number;
     text: string;
+    /** Typed in this window. Absent for words added to a turn from the web or the phone: sent again from the box, they are not marked as typed here. */
+    typed?: true;
 }
 
 /** What the session list shows; the transcript is read per session. */

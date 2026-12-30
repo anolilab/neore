@@ -57,9 +57,11 @@ interface SlashCommandPopupProps {
     onDismiss: () => void;
     /** Runs `/fork` and resolves to whether the chat was forked. Present only while the chat can be forked, which is when the menu lists it. */
     onFork?: () => Promise<boolean>;
+    /** Puts a saved prompt or a skill's command in place of the slash text: words the person did not type. */
+    onInsert: (from: number, to: number, text: string) => void;
     /** Reports whether the menu is showing. A slash with nothing to list shows none, so the composer may open another list. */
     onOpenChange?: (open: boolean) => void;
-    /** Puts text in front of the draft's first words and leaves the caret where it is. */
+    /** Puts text the person did not type in front of the draft's first words and leaves the caret where it is. */
     onPrepend: (text: string) => void;
     /** Called to replace the slash text range in the editor */
     onReplace: (from: number, to: number, replacement: string) => void;
@@ -163,6 +165,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
     onDismiss,
     onFork,
     onOpenChange,
+    onInsert,
     onPrepend,
     onReplace,
     readDraft,
@@ -426,12 +429,12 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                 return;
             }
 
-            onReplace(match.from, match.to, prompt.content);
+            onInsert(match.from, match.to, prompt.content);
             // Into the draft's other text, which keeps its own mark.
             noteSavedPrompt(prompt, user?.id, { replaced: false });
             onDismiss();
         },
-        [match, onReplace, onDismiss, user?.id],
+        [match, onInsert, onDismiss, user?.id],
     );
 
     const handleSelectSkill = useCallback(
@@ -447,12 +450,12 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                 onReplace(match.from, match.to, "");
                 onPrepend(command);
             } else {
-                onReplace(match.from, match.to, command);
+                onInsert(match.from, match.to, command);
             }
 
             onDismiss();
         },
-        [match, onPrepend, onReplace, onDismiss],
+        [match, onInsert, onPrepend, onReplace, onDismiss],
     );
 
     // Effect Events: the keydown listener is attached once per open/close and

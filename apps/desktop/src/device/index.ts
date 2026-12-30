@@ -3006,7 +3006,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpSession, (id) => requireAcp().snapshot(readSessionId(id)));
 
     // A prompt typed in this window waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`); the page sees the refusal's own words.
-    local(LOCAL_CHANNEL.acpSend, async (id, prompt) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt)));
+    local(LOCAL_CHANNEL.acpSend, async (id, prompt, typed) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt), { typed: typed === true }));
 
     local(LOCAL_CHANNEL.acpCancel, (id) => {
         const sessionId = readSessionId(id);

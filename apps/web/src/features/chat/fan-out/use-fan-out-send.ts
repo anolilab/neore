@@ -171,7 +171,11 @@ const useFanOutSend = ({ isNewThread, isTextMode, text: draft }: { isNewThread: 
      * Sends `text` to each agent. `composer.onAllSent` is told once all of them have it, before a chat opens, so the draft goes with the composer it is in.
      * Otherwise the draft stays, with the agents that do not have it still chosen: sent again as it is, it goes to them alone.
      */
-    const send = async (text: string, draftFrom: DraftFrom | undefined, composer: { isStillHere: () => boolean; onAllSent: () => void }): Promise<void> => {
+    const send = async (
+        text: string,
+        { draftFrom, isTyped }: { draftFrom: DraftFrom | undefined; isTyped: boolean },
+        composer: { isStillHere: () => boolean; onAllSent: () => void },
+    ): Promise<void> => {
         if (pick === undefined) {
             return;
         }
@@ -196,6 +200,7 @@ const useFanOutSend = ({ isNewThread, isTextMode, text: draft }: { isNewThread: 
                     text,
                     ...(agent.model !== undefined && { model: { optionId: agent.model.optionId, valueId: agent.model.valueId } }),
                     ...(draftFrom !== undefined && { draftFrom }),
+                    ...(isTyped && { typed: true }),
                     ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
                 }),
             wait,

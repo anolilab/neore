@@ -91,7 +91,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     acpRegistrySearch: (query: string) => Promise<RegistryListing[]>;
     /** What each agent reported at its last start, by agent key. An agent not started since this app began has none. */
     acpReports: () => Promise<Record<string, CapabilityReport>>;
-    acpSend: (sessionId: string, prompt: string) => Promise<{ position?: number; status: "queued" | "started" }>;
+    /** `typed`: the person typed all of it in this window. */
+    acpSend: (sessionId: string, prompt: string, typed: boolean) => Promise<{ position?: number; status: "queued" | "started" }>;
     acpSession: (sessionId: string) => Promise<SessionSnapshot>;
     acpSessions: () => Promise<SessionSummary[]>;
     /** The setup script of an approved folder, run in its new worktrees once approved here (`acp/setup/`). */

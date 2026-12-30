@@ -27,6 +27,7 @@ interface Post {
     sessionId: string;
     threadId?: string;
     turnId?: string;
+    typed?: boolean;
 }
 
 /** What the real ingest does with a turn post, in the same words (`backend/lunora/acp/ingest.ts`). */
@@ -668,7 +669,7 @@ describe("a session and turns the backend started", () => {
 
         await open(host);
         host.turnStarted("s1", "t1", "plain");
-        host.turnStarted("s1", "t2", "typed here", true);
+        host.turnStarted("s1", "t2", "typed here", { carriesHandoff: true });
         await settle(POST_INTERVAL_MS);
 
         const plain = backend.posts.find(({ post }) => post.turnId === "t1")?.post;
@@ -679,6 +680,34 @@ describe("a session and turns the backend started", () => {
         expect(plain).not.toHaveProperty("carriesHandoff");
         expect(carried?.events[0]).toEqual({ kind: "turn_start", text: "typed here" });
         expect(carried).toMatchObject({ carriesHandoff: true });
+    });
+
+    it("posts `typed` for a prompt typed in the window on its first post alone, and for no other prompt", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "typed here", { typed: true });
+        host.text("s1", "t1", "On it.");
+        await settle(POST_INTERVAL_MS);
+        host.text("s1", "t1", " Done.");
+        await settle(POST_INTERVAL_MS);
+        host.turnStarted("s1", "t2", "a hook's prompt");
+        host.turnReceived("s1", "t3", "from the backend");
+        host.turnHeld("s1", "t4", "held for the session", "thread-1");
+        await settle(POST_INTERVAL_MS);
+
+        const postsOf = (turnId: string) => backend.posts.flatMap(({ post }) => (post.turnId === turnId ? [post] : []));
+        const [first, ...later] = postsOf("t1");
+
+        // On the post, not on the event: a backend that predates it refuses an event with a field it does not know.
+        expect(first).toMatchObject({ typed: true });
+        expect(first).not.toHaveProperty("carriesHandoff");
+        expect(first?.events[0]).toEqual({ kind: "turn_start", text: "typed here" });
+        expect(later.length).toBeGreaterThan(0);
+
+        for (const post of [...later, ...postsOf("t2"), ...postsOf("t3"), ...postsOf("t4")]) {
+            expect(post).not.toHaveProperty("typed");
+        }
     });
 
     it("posts a turn the agent began itself with `ownTurn` on its first post alone, and no words for the person", async () => {

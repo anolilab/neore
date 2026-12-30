@@ -114,11 +114,11 @@ const LOST = { cause: new TypeError("Failed to fetch"), code: "OFFLINE_NOT_QUEUE
 const composer = { isStillHere: vi.fn(() => true), onAllSent: vi.fn() };
 const NEW_CHAT = { isNewThread: true, isTextMode: true, text: "fix it" };
 const render = (options = NEW_CHAT) => renderHook(() => useFanOutSend(options));
-const send = async (text = "fix it") => {
+const send = async (text = "fix it", isTyped = false) => {
     const { result } = render();
 
     await act(async () => {
-        await result.current.send(text, "sharedPrompt", composer);
+        await result.current.send(text, { draftFrom: "sharedPrompt", isTyped }, composer);
     });
 };
 const sentTo = (): { agentKey: string; clientId: string; fanOutId: string }[] =>
@@ -150,6 +150,16 @@ afterEach(() => {
 });
 
 describe(useFanOutSend, () => {
+    it("says that the person typed the message only when the composer vouches for it", async () => {
+        await send("fix it", true);
+        expect(state.start.mock.calls.map(([input]) => (input as { typed?: boolean }).typed)).toEqual([true, true, true]);
+
+        state.start.mockClear();
+        useFanOutStore.setState({ attempt: undefined, pick });
+        await send("fix it");
+        expect(state.start.mock.calls.every(([input]) => !("typed" in (input as object)))).toBe(true);
+    });
+
     it("starts each agent with the message under one id, empties the draft before a chat opens, and shows the chats side by side", async () => {
         composer.onAllSent.mockImplementationOnce(() => expect(state.navigate).not.toHaveBeenCalled());
         await send();

@@ -1,4 +1,7 @@
-import type { DraftFrom } from "@neore/backend/not-typed-text";
+import type { DraftFrom, NotTypedMarks } from "@neore/backend/not-typed-text";
+import { mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
+
+import type { UIMessage } from "@/lib/agent";
 
 import { useChatUIStore } from "../stores/chat-ui-store";
 
@@ -21,8 +24,24 @@ export const markComposerDraft = (origin: DraftOrigin): void => {
     useChatUIStore.getState().setComposerDraftFrom(origin);
 };
 
+/** The app put text in the live composer that needs no mark: the draft no longer counts as typed by the person. */
+export const noteComposerFilled = (): void => {
+    useChatUIStore.getState().noteComposerFilled();
+};
+
+/** Whether a send of the live draft may say that the person typed all of it. */
+export const isComposerTyped = (): boolean => {
+    const { composerBox, composerDraftFrom: origin } = useChatUIStore.getState();
+
+    return composerBox.isTyped && origin === undefined;
+};
+
 /** The live composer's mark, read when its draft leaves it (a send, the queue, a steer). */
 export const composerDraftFrom = (): DraftOrigin | undefined => useChatUIStore.getState().composerDraftFrom;
+
+/** The not-typed marks of a user message's text, which ride on its text parts as the UI part's `providerMetadata`. */
+export const notTypedMarksOf = (message: Pick<UIMessage, "parts">): NotTypedMarks =>
+    mergeNotTypedMarks(...message.parts.map((part) => (part.type === "text" ? notTypedMarksOfPart({ providerOptions: part.providerMetadata }) : {})));
 
 /** What the composer needs of a saved prompt to tell whose words it holds (`backend/lunora/prompts/content-author.ts`). */
 export type SavedPromptAuthorship = {

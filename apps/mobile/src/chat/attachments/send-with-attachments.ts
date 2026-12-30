@@ -14,6 +14,8 @@ export interface ComposedMessage {
     isComments?: boolean;
     /** The app's own words (Continue), not the message box's, which stays as it is. */
     isFixed?: boolean;
+    /** Whether the person typed all of the text, as the box said at the press. */
+    isTyped?: boolean;
     text: string;
 }
 
@@ -48,7 +50,7 @@ export const sendWithAttachments = async ({
     }
 
     // Read at the press: words dictated before it can still arrive while the files upload, and nobody has read those.
-    const written = { draftFrom: draft.draftFrom(), text: draft.get() };
+    const written = { draftFrom: draft.draftFrom(), isTyped: draft.isTyped(), text: draft.get() };
 
     // With no files the send runs at once, in the press itself: a hardware Enter's newline is matched against it.
     if (isBlocked || attachments.list().length === 0) {

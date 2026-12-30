@@ -2793,6 +2793,10 @@ export const schema = defineSchema({
         text: v.optional(v.string()),
         threadId: v.id("threads"),
         tool: v.boolean(),
+        // A prompt of a chat on a computer its owner provably typed: in the agent's window on that computer, or in the web app's or the phone's
+        // composer in their own sign-in. Unset means not typed (a hook's prompt, an imported turn, an older app, a row from before the column).
+        // Server-only; a copy of the row does not carry it.
+        typedHere: v.optional(v.boolean()),
         // What the person typed into a user message (`agent/shared.ts#typedTextColumn`: no attachment, quote or placeholder),
         // written beside `text` on insert, edit and rewrite. Only the composer's prompt search reads it, through
         // `typed_text_search`; `text` stays the message as it was sent. Unset on every other row.

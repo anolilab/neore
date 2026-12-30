@@ -2365,7 +2365,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         type("Fix the build");
         await press("Send", () => expect(posted).toHaveLength(1));
 
-        expect(posted).toStrictEqual([{ body: { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" }, url: "https://lunora/hosts/send" }]);
+        expect(posted).toStrictEqual([{ body: { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1", typed: true }, url: "https://lunora/hosts/send" }]);
         expect(harness.startedIds).toStrictEqual([]);
         expect(content()).toContain("Claude Code · my-app · Ready");
         // The agent takes text only.
@@ -2516,6 +2516,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
             await until(() => expect(drafted()).toStrictEqual(["One more"]));
 
             expect(posted[1]).toStrictEqual(posted[0]);
+            expect(posted[0]?.body).not.toHaveProperty("typed");
             expect(posted[0]?.body.text).toBe("I reviewed the changes you made and have 1 comment on the diff. Please address it.\n\nComment 1 on src/a.ts (the whole file):\nWhy?");
             expect(returnedPrompts.entries()).toStrictEqual([]);
             expect(mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.value).toBe("my own words");
@@ -2669,8 +2670,8 @@ describe("the chat screen of a chat that runs on a computer", () => {
             await pause(SESSION_STARTING_WAIT_MS);
 
             expect(posted.map(({ body }) => body)).toStrictEqual([
-                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
-                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" },
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1", typed: true },
+                { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1", typed: true },
             ]);
             expect(returnedPrompts.list("t1")).toStrictEqual([]);
         });
@@ -2824,6 +2825,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await press("Continue", () => expect(posted).toHaveLength(1));
 
         expect(posted[0]?.body.text).toBe("Continue where you left off.");
+        expect(posted[0]?.body).not.toHaveProperty("typed");
         expect(mounted.container?.querySelector("textarea")?.value).toBe("My next idea");
     });
 

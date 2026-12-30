@@ -237,7 +237,7 @@ const SignedOutComposerToolbar: FC = () => {
 export const SignedOutComposer: FC = () => {
     const { t } = useLingui();
     const text = useChatUIStore((state) => state.composerText);
-    const setText = useChatUIStore((state) => state.setComposerText);
+    const editText = useChatUIStore((state) => state.editComposerText);
 
     const handleSubmit = useCallback(() => {
         const { composerDraftFrom, composerText: draft } = useChatUIStore.getState();
@@ -261,7 +261,7 @@ export const SignedOutComposer: FC = () => {
             >
                 <ComposerInputArea
                     onAddAttachment={openLoginPrompt}
-                    onChange={setText}
+                    onChange={editText}
                     onSubmit={handleSubmit}
                     placeholder={t`Type your message...`}
                     suggestions={false}

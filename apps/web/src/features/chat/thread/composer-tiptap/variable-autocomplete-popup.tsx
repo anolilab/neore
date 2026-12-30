@@ -34,8 +34,8 @@ interface VariableAutocompletePopupProps {
     match: VariableAutocompleteMatch | null;
     /** Called to dismiss the popup */
     onDismiss: () => void;
-    /** Called to replace the {{ text range in the editor with the full variable */
-    onReplace: (from: number, to: number, replacement: string) => void;
+    /** Puts the full variable, which the person did not type, in place of the {{ text range. */
+    onInsert: (from: number, to: number, text: string) => void;
     /** Whether the composer this list belongs to offers the send-and-next command: its chord is then the editor's, not the list's. */
     sendAndNextOffered?: boolean;
 }
@@ -58,7 +58,7 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     editorRect,
     match,
     onDismiss,
-    onReplace,
+    onInsert,
     sendAndNextOffered = false,
 }) => {
     const { i18n, t } = useLingui();
@@ -101,11 +101,11 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
             // For simplicity, we replace from {{ to cursor with the full {{variable}}
             const replacement = formatVariable(variableName);
 
-            onReplace(match.from, match.to, replacement);
+            onInsert(match.from, match.to, replacement);
             setSearchQuery("");
             onDismiss();
         },
-        [match, onReplace, onDismiss],
+        [match, onInsert, onDismiss],
     );
 
     // Keyboard navigation. The handler body is an Effect Event so the listener is

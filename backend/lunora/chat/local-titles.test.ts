@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sha256Hex } from "../lib/crypto";
 import { encryptKey } from "../lib/encryption";
+import { COMPUTER_MARKS, userTextContent } from "../lib/not-typed-text";
 import schema from "../schema";
 import { getLocalTitleNeed, saveLocalTitle, titleFromPrompt } from "./local-titles";
 
@@ -125,6 +126,20 @@ describe("getLocalTitleNeed", () => {
                 }),
         );
         await expect(need(host)).resolves.not.toBeNull();
+
+        // An imported transcript's prompt, or an older app's: nobody said who typed it, and it still names the chat it is in.
+        const recalled = await seedChat();
+
+        await run(async (ctx) => {
+            for (const threadId of [host, recalled]) {
+                const prompt = await ctx.db.messages.findFirst({ where: { threadId } });
+
+                await ctx.db.patch("messages", prompt._id, { message: { content: userTextContent(prompt.text, COMPUTER_MARKS), role: "user" } });
+            }
+        });
+        await expect(need(host)).resolves.toMatchObject({ prompt: "How do I bake a loaf of bread at home?" });
+        // Recalled into a cloud chat it names nothing.
+        await expect(need(recalled)).resolves.toBeNull();
     });
 
     it("gives no one else the prompt, and none of a locked chat", async () => {

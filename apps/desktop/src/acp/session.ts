@@ -179,14 +179,6 @@ const FOLDER_BEING_MOVED = "this thread is being moved, so the message was not s
 
 export type SendResult = { position: number; status: "queued" } | { status: "started" };
 
-/** What {@link AgentSession.send} is given when words sent into a running turn become an ordinary prompt. */
-interface SteerFallback {
-    beforeRun?: () => Promise<void>;
-    onDropped?: (reason: StopReason | "failed") => void;
-    onTurn?: (turnId: string | undefined) => void;
-    turnId?: string;
-}
-
 /** What became of words sent into a running turn ({@link AgentSession.steer}). */
 export type SteerResult = SendResult | { status: "applied" } | { status: "dropped" } | { status: "handed_back" } | { status: "lost" };
 
@@ -204,7 +196,7 @@ interface SteerOptions {
     report?: { callId: string };
 }
 
-/** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
+/** A prompt as {@link AgentSession.send} takes it, and as it waits behind a running turn. */
 interface QueuedPrompt {
     /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
     beforeRun?: () => Promise<void>;
@@ -217,8 +209,14 @@ interface QueuedPrompt {
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
     onTurn?: (turnId: string | undefined) => void;
     prompt: string;
+    /** Set when the backend queued it (`acp_send`). */
     turnId?: string;
+    /** The person typed it in the agent's window on this computer. */
+    typed?: boolean;
 }
+
+/** What {@link AgentSession.send} is told beside the prompt. */
+type SendOptions = Omit<QueuedPrompt, "prompt">;
 
 /** An update the agent sent while the session opened, with the session it names. */
 interface StartupUpdate {
@@ -968,16 +966,11 @@ export class AgentSession {
      * limit and the backend's record of the turn's text stay the typed prompt alone, and the observer is told the turn carried it.
      * `context` is the account guidance the backend sent beside the prompt: a block of its own in front of the prompt for the agent
      * only (`promptParams`). Like the handoff it is kept out of the turn, the observer and everything the window or the backend is told.
+     * `typed` says the person typed the prompt in the agent's window on this computer; the observer is told so. Every other prompt goes without it.
      */
-    public send(
-        prompt: string,
-        turnId?: string,
-        onTurn?: (turnId: string | undefined) => void,
-        beforeRun?: () => Promise<void>,
-        onDropped?: (reason: StopReason | "failed") => void,
-        handoff?: string,
-        context?: string,
-    ): SendResult {
+    public send(prompt: string, options: SendOptions = {}): SendResult {
+        const { turnId } = options;
+
         if (this.status === "ended") {
             throw new Error("this session has ended");
         }
@@ -1005,7 +998,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ beforeRun, context, handoff, onDropped, onTurn, prompt, turnId });
+            this.queue.push({ ...options, prompt });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -1018,7 +1011,7 @@ export class AgentSession {
             return { position: this.queue.length, status: "queued" };
         }
 
-        this.run(prompt, turnId, onTurn, handoff, context);
+        this.run({ ...options, prompt });
 
         return { status: "started" };
     }
@@ -1272,7 +1265,7 @@ export class AgentSession {
      * A session that cannot be steered (no turn, the turn is the agent's own, not offered) sends them as an ordinary prompt at once. There is no time limit: a tool
      * can run for minutes, and the answer comes when the agent has decided. `fallback` is what {@link send} is given when the words become a prompt.
      */
-    public async steer(words: string, fallback: SteerFallback = {}, options: SteerOptions = {}): Promise<SteerResult> {
+    public async steer(words: string, fallback: SendOptions = {}, options: SteerOptions = {}): Promise<SteerResult> {
         // A Stop ended (or is ending) the turn the words are for: they go with it, as the rest of the queue does.
         if (options.expectTurnId !== undefined && this.stoppedTurns.includes(options.expectTurnId)) {
             return { status: "dropped" };
@@ -1280,7 +1273,7 @@ export class AgentSession {
 
         // Not a turn of the person's that runs now, or another turn than the one the words are for: they are not put into it.
         if (!this.steerControl || (options.expectTurnId !== undefined && this.current?.id !== options.expectTurnId)) {
-            return options.handBack === true ? { status: "handed_back" } : this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
+            return options.handBack === true ? { status: "handed_back" } : this.send(words, fallback);
         }
 
         if (words.trim() === "" || words.length > MAX_PROMPT_LENGTH) {
@@ -1384,7 +1377,7 @@ export class AgentSession {
      * are they; a move that took the folder meanwhile refuses them (they are given back to the caller); and a prompt that starts at once is first
      * judged by the caller's `beforeRun` as one that waits would be.
      */
-    private async steerFallback(words: string, fallback: SteerFallback, dropsBefore: number, options: SteerOptions): Promise<SteerResult> {
+    private async steerFallback(words: string, fallback: SendOptions, dropsBefore: number, options: SteerOptions): Promise<SteerResult> {
         if (this.queueDrops !== dropsBefore) {
             return { status: "dropped" };
         }
@@ -1398,7 +1391,7 @@ export class AgentSession {
         }
 
         if (fallback.beforeRun === undefined || !this.startsAtOnce()) {
-            return this.send(words, fallback.turnId, fallback.onTurn, fallback.beforeRun, fallback.onDropped);
+            return this.send(words, fallback);
         }
 
         await fallback.beforeRun();
@@ -1413,7 +1406,7 @@ export class AgentSession {
             throw new Error(FOLDER_BEING_MOVED);
         }
 
-        return this.send(words, fallback.turnId, fallback.onTurn, this.startsAtOnce() ? undefined : fallback.beforeRun, fallback.onDropped);
+        return this.send(words, { ...fallback, beforeRun: this.startsAtOnce() ? undefined : fallback.beforeRun });
     }
 
     /** Whether a prompt sent now starts a turn at once, which is the one case {@link send} does not run the caller's `beforeRun` for. */
@@ -1841,7 +1834,7 @@ export class AgentSession {
         }
 
         this.status = "idle";
-        this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
+        this.run(next);
     }
 
     /** The session's notice, once, as the first words of the first reply: the same path the agent's own text takes, so the window and the backend show it alike. */
@@ -1886,17 +1879,13 @@ export class AgentSession {
         }
     }
 
-    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
+    private run({ context, handoff, onTurn, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         this.ownTurnsInARow = 0;
         this.begin(turn);
         this.observe((observer) => {
-            if (handoff === undefined) {
-                observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt));
-            } else {
-                observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt), true);
-            }
+            observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt), { carriesHandoff: handoff !== undefined, typed: typed === true });
         });
         onTurn?.(turn.id);
         this.adoptOpenCalls(turn);
@@ -2486,7 +2475,7 @@ export class AgentSession {
             this.takenOver = undefined;
             this.options.onChange();
         } else {
-            this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
+            this.run(next);
         }
     }
 

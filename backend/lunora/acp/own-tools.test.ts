@@ -9,20 +9,7 @@ import { join } from "node:path";
 import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-    as,
-    fakes,
-    httpContext,
-    pair,
-    type Paired,
-    registerModules,
-    type Row,
-    run,
-    seedSession,
-    setup,
-    state,
-    teardown,
-} from "../../test/gateway-token-fixtures";
+import { as, pair, type Paired, type Row, run, seedSession, state, teardown } from "../../test/gateway-token-fixtures";
 
 const provider = vi.hoisted(() => {
     return { hostOpened: 0, impersonatedBy: undefined as string | undefined };
@@ -62,106 +49,15 @@ vi.mock("../source-control/open-host", () => {
     };
 });
 
-const { signDevicePayload } = await import("../devices/lib/signing");
-const connectedServers = await import("./connected-servers");
-const { hostMcpHttpAction } = await import("./mcp-proxy");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
-const { resetFloodGuard, resetOwnerCache } = await import("./http");
-const { NEORE_TOOLS_KEY } = await import("./lib/own-tools-key");
 const { WORDS_MARK_VERSION } = await import("../agent/others-words");
-
-const MODULES = {
-    acp_connected_servers: connectedServers,
-    acp_own_tools_reads: await import("./own-tools-reads"),
-    agent_threads: await import("../agent/threads"),
-    auth_functions: await import("../auth/functions"),
-    auth_organization_policy: await import("../auth/organization-policy"),
-    bots_functions: await import("../bots/functions"),
-    chat_sensitive_terms_store: await import("../chat/sensitive-terms-store"),
-    chat_tool_permissions: await import("../chat/tool-permissions"),
-    connectors_store: await import("../connectors/store"),
-    projects_tool_choice: await import("../projects/tool-choice"),
-    source_control_pr_agent: await import("../source-control/pr-agent"),
-    source_control_pr_watch: await import("../source-control/pr-watch"),
-};
-
-let nonces = 0;
-
-const post = async (device: Paired, fields: Row, sessionId = "s1") => {
-    const payload = JSON.stringify({ check: "mcp", deviceId: device.deviceId, issuedAt: Date.now(), kind: "turn", sessionId, v: 1, ...fields });
-    const signature = await signDevicePayload(device.secret, "turn", payload);
-    const response = await hostMcpHttpAction(
-        httpContext(),
-        new Request("https://example.test/hosts/mcp", { body: JSON.stringify({ payload, signature }), method: "POST" }),
-    );
-
-    return { json: (await response.json()) as Row, status: response.status };
-};
-
-const call = async (device: Paired, tool: string, input: Row = {}, fields: Row = {}, sessionId?: string) => {
-    nonces += 1;
-
-    return await post(device, { arguments: input, nonce: `n${String(nonces)}`, request: "call", server: "neore", tool, ...fields }, sessionId);
-};
-
-/** What a tool that ran answered. */
-const output = (answer: { json: Row }): Row => answer.json.result.structuredContent as Row;
-
-const turnOn = async (allowed = true, userId = state.owner) =>
-    await as(userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey: NEORE_TOOLS_KEY } as never);
-
-/** A chat the person types into (`tags: ["chat"]`), with no rows. */
-const chat = async (fields: Row): Promise<string> =>
-    await run(
-        async (ctx) => await ctx.db.insert("threads", { status: "active", tags: ["chat"], title: "A chat", updatedAt: 1, userId: state.owner, ...fields }),
-    );
-
-const say = async (threadId: string, order: number, role: "assistant" | "user", text: string, userId = state.owner, extra: Row = {}) =>
-    await run(
-        async (ctx) =>
-            await ctx.db.insert("messages", {
-                message: role === "user" ? { content: text, role } : { content: [{ text, type: "text" }], role },
-                order,
-                status: "success",
-                stepOrder: role === "user" ? 0 : 1,
-                text,
-                threadId,
-                tool: false,
-                ...(role === "user" && { typedText: text }),
-                userId,
-                ...extra,
-            }),
-    );
-
-/** A chat that opens with a prompt the owner typed, as every chat the agent may read does. */
-const opened = async (fields: Row, words = "Opening words"): Promise<string> => {
-    const id = await chat(fields);
-
-    await say(id, 0, "user", words);
-
-    return id;
-};
-
-/** A paired computer with an open personal chat and Neore's tools turned on. */
-const ready = async () => {
-    const device = await pair(state.owner);
-    const { threadId } = await seedSession(device, "s1", { organization: "none" });
-
-    await turnOn();
-
-    return { device, threadId };
-};
-
-const listedIds = async (device: Paired): Promise<string[]> => (output(await call(device, "list_chats")).chats as Row[]).map((listed) => listed.id as string);
+const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
+const { call, chat, connectedServers, listedIds, opened, output, post, ready, reset, say, turnOn } = await ownToolsFixtures();
 
 beforeEach(async () => {
-    await setup();
-    await registerModules(MODULES);
+    await reset();
     provider.hostOpened = 0;
     provider.impersonatedBy = undefined;
-    fakes.jobs.length = 0;
-    resetFloodGuard();
-    resetOwnerCache();
 });
 
 afterEach(teardown);
@@ -303,7 +199,7 @@ describe("which chats an agent reads", () => {
         const untagged = await opened({ tags: undefined });
         const trigger = await opened({ tags: ["trigger"] });
         const develop = await opened({ tags: ["chat", "develop"] });
-        // A chat run on a computer: a prompt saved there may come from a repository's hook or an imported transcript.
+        // A chat run on a computer whose first prompt is not marked as typed: one from before the mark, a hook's, an imported transcript's.
         const onComputer = await opened({ runner: "host", tags: ["chat", "host"] });
         // A chat whose first row is no prompt the owner typed: its title may come from someone else's words.
         const noPrompt = await chat({});

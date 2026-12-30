@@ -60,6 +60,8 @@ interface FileMentionPopupProps {
     match: FileMentionMatch | null;
     /** Called to dismiss the popup */
     onDismiss: () => void;
+    /** Puts a handle, which the person did not type, in place of the @ text range. */
+    onInsert: (from: number, to: number, text: string) => void;
     /** Called to replace the @ text range in the editor */
     onReplace: (from: number, to: number, replacement: string) => void;
     /** Called when a chat is selected, to attach its text */
@@ -133,6 +135,7 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
     editorRect,
     match,
     onDismiss,
+    onInsert,
     onReplace,
     onSelectChat,
     onSelectFileUpload,
@@ -284,11 +287,11 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
                 return;
             }
 
-            onReplace(match.from, match.to, `@${slug} `);
+            onInsert(match.from, match.to, `@${slug} `);
             setSearchQuery("");
             onDismiss();
         },
-        [match, onReplace, onDismiss],
+        [match, onInsert, onDismiss],
     );
 
     // Handle "Upload new file" selection

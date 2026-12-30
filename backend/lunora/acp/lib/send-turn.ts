@@ -9,7 +9,7 @@ import { appWrittenTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
-import { type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
+import { hasNotTypedMarks, type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
 import type { HostContextForTurn } from "./host-context-send";
 import { touchSession } from "./sessions";
 
@@ -48,6 +48,8 @@ export const queueHostTurn = async (
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         text: string;
         threadId: Id<"threads">;
+        /** The owner typed the text in their own sign-in: saved as `messages.typedHere`, unless anything else here says they did not. */
+        typed?: boolean;
         userId: string;
     },
     now: number,
@@ -97,6 +99,8 @@ export const queueHostTurn = async (
         await ctx.db.patch("acpSessions", session._id, { taintedBy: sessionTaint });
     }
 
+    const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
+    const isTyped = args.typed === true && appWritten !== true && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
         messages: [
@@ -107,6 +111,7 @@ export const queueHostTurn = async (
         ],
         ...(parentMessageId !== undefined && { parentMessageId }),
         threadId,
+        ...(isTyped && { typedHere: true as const }),
         userId,
     });
     const prompt = messages[0];
@@ -127,7 +132,7 @@ export const queueHostTurn = async (
             carriesRestoreNotice: Boolean(restoreNotice),
             context: carried && { digest: carried.digest, stamp: carried.stamp },
             hostState: "accepted",
-            impersonated: args.impersonated === true || args.marks?.impersonated === true,
+            impersonated: isImpersonated,
             messageId: prompt._id,
             threadId,
             turnId,

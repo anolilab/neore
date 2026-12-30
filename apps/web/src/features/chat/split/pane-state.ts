@@ -122,6 +122,7 @@ const parkLiveComposer = (threadId: string): void => {
         attachedReferences: ui.attachedReferences,
         composerAttachments: ui.composerAttachments,
         composerDraftFrom: ui.composerDraftFrom,
+        composerIsTyped: ui.composerBox.isTyped,
         composerText: ui.composerText,
     });
     ui.clearComposer();

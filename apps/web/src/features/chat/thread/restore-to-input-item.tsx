@@ -7,11 +7,12 @@
  */
 
 import { isGuestTextPart } from "@neore/backend/guest-text";
-import { draftFromOfMarks, mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
+import { draftFromOfMarks } from "@neore/backend/not-typed-text";
 import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { extractComposerRestorePayload, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
+import { notTypedMarksOf } from "@/features/chat/core/utils/draft-origin";
 import { isViewersOwnMessage } from "@/features/chat/core/utils/message-author";
 import type { UIMessage } from "@/lib/agent";
 
@@ -20,10 +21,6 @@ import { MessageEntry } from "./message-entry";
 /** A guest's note the owner sent on: its mark rides on the text part, as the UI part's `providerMetadata`. */
 const carriesGuestText = (message: UIMessage): boolean =>
     message.parts.some((part) => part.type === "text" && isGuestTextPart({ providerOptions: part.providerMetadata }));
-
-/** The not-typed marks of a user message's text (`@neore/backend/not-typed-text`), read like the guest mark. */
-const notTypedMarksOf = (message: UIMessage) =>
-    mergeNotTypedMarks(...message.parts.map((part) => (part.type === "text" ? notTypedMarksOfPart({ providerOptions: part.providerMetadata }) : {})));
 
 /**
  * Back into the composer; text the viewer did not type keeps its mark there (an admin's as `impersonated`), so its next

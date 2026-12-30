@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 
+import type { TypedBoxStep } from "../../test/typed-box-cases";
+import { TYPED_BOX_CASES } from "../../test/typed-box-cases";
 import { guestTextPart } from "../chat/lib/attached-text";
+import type { TypedBox } from "./not-typed-text";
 import {
     NOT_TYPED_DRAFTS,
     mergeNotTypedMarks,
     notTypedMarksOfMessage,
     notTypedMarksOfPart,
     parseNotTypedDraft,
+    typedBox,
     userTextContent,
     withNotTypedMarks,
 } from "./not-typed-text";
@@ -63,5 +67,24 @@ describe("the mark on text the owner did not type", () => {
         expect(notTypedMarksOfPart(withMark({ draft: "elsewhere" }))).toStrictEqual({ impersonated: true });
         expect(notTypedMarksOfPart(withMark({}))).toStrictEqual({ impersonated: true });
         expect(notTypedMarksOfPart({})).toStrictEqual({});
+    });
+});
+
+const STEPS: Record<TypedBoxStep, (box: TypedBox) => TypedBox> = {
+    filled: typedBox.filled,
+    "sent all": (box) => typedBox.sent(box, true),
+    "sent some": (box) => typedBox.sent(box, false),
+    undone: typedBox.undone,
+};
+
+describe("whether a message box may say that the person typed its text", () => {
+    it.each(TYPED_BOX_CASES)("is $isTyped after $steps", ({ isTyped, steps }) => {
+        let box = typedBox.empty;
+
+        for (const step of steps) {
+            box = STEPS[step](box);
+        }
+
+        expect(box.isTyped).toBe(isTyped);
     });
 });

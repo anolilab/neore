@@ -1089,6 +1089,25 @@ describe("forkHostThread", () => {
         });
     });
 
+    it("leaves the owner's typed mark on the source's prompt, not on its copy", async () => {
+        const { threadId } = await started();
+
+        await say(threadId, [
+            ["first question", "success", 0],
+            ["first answer", "success", 1],
+        ]);
+
+        const [prompt] = await rows("messages", { order: 0, threadId });
+
+        await run(async (ctx) => await ctx.db.patch("messages", prompt?._id as never, { typedHere: true }));
+
+        const result = (await fork(threadId)) as { threadId: string };
+        const [copy] = await rows("messages", { order: 0, threadId: result.threadId });
+
+        expect(copy).toMatchObject({ copiedFromMessageId: prompt?._id });
+        expect(copy).not.toHaveProperty("typedHere");
+    });
+
     it("copies the source chat's settled messages into the new chat, in order", async () => {
         const { threadId } = await started();
 
@@ -5552,6 +5571,82 @@ describe("sendToHost", () => {
         expect(envelope).toMatchObject({ deviceId: device.deviceId, tool: "acp_send" });
         expect(envelope.input).toMatchObject({ sessionId: "host-s1", text: "fix the bug", turnId: stream.hostTurnId });
         expect(await sessionStatus()).toBe("busy");
+    });
+
+    describe("whether the owner typed the prompt", () => {
+        /** Sends `fields` into a new chat on a computer, and answers the prompt's mark. */
+        const markOf = async (threadId: string, fields: Row): Promise<unknown> => {
+            const result = (await run(
+                async (ctx) =>
+                    await ctx.runMutation(send.sendToHost, {
+                        plan: "free",
+                        requestId: crypto.randomUUID(),
+                        text: "fix it",
+                        threadId,
+                        userId: ownerId,
+                        ...fields,
+                    }),
+            )) as Row;
+
+            expect(result.outcome).toBe("sent");
+
+            const [prompt] = await rows("messages", { _id: result.messageId });
+
+            return prompt?.typedHere;
+        };
+
+        it("is saved when the client says so for the owner's own sign-in", async () => {
+            const { threadId } = await readyThread();
+
+            await expect(markOf(threadId, { notTyped: {}, typed: true })).resolves.toBe(true);
+        });
+
+        it.each([
+            ["the client does not say so (the app's own words, a quote, an older app)", {}],
+            ["the draft came from elsewhere", { notTyped: { draft: "promptLink" }, typed: true }],
+            ["a browser extension sent it", { notTyped: { draft: "extension" }, typed: true }],
+            ["an admin acting as the owner sent it", { impersonated: true, notTyped: { impersonated: true }, typed: true }],
+        ])("is not when %s", async (_name, fields) => {
+            const { threadId } = await readyThread();
+
+            await expect(markOf(threadId, fields)).resolves.toBeUndefined();
+        });
+
+        it("is not for a prompt the app wrote or an admin began, whatever the caller says", async () => {
+            for (const fields of [{ appWritten: true }, { impersonated: true }]) {
+                const { threadId } = await readyThread();
+                const queued = (await run(async (ctx) => {
+                    const session = await ctx.db.acpSessions.findFirst({ where: { threadId: threadId as never } });
+
+                    return await queueHostTurn(
+                        ctx,
+                        { session, text: "fix it", threadId: threadId as never, typed: true, userId: ownerId, ...fields } as never,
+                        Date.now(),
+                    );
+                })) as Row;
+
+                const [prompt] = await rows("messages", { _id: queued.messageId });
+
+                expect(prompt).toBeDefined();
+                expect(prompt).not.toHaveProperty("typedHere");
+            }
+        });
+
+        it.each([
+            ["stays with an edit of a prompt that was typed", true],
+            ["does not come with an edit of a prompt that was not", undefined],
+        ])("%s", async (_name, typed) => {
+            const { threadId } = await readyThread();
+
+            await markOf(threadId, { typed });
+
+            const [prompt] = await rows("messages", { threadId });
+            const stream = await streamOf(threadId);
+
+            await run(async (ctx) => await ctx.db.patch("persistentStreams", stream._id as never, { status: "done" }));
+
+            await expect(markOf(threadId, { fromMessageId: prompt?._id, typed: true })).resolves.toBe(typed);
+        });
     });
 
     it("strips hidden characters from the prompt on every send, so the saved message and the computer get only the visible text", async () => {

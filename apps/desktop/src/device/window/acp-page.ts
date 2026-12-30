@@ -2265,10 +2265,16 @@ export const initAcp = async (): Promise<void> => {
                 throw new Error("open a session first");
             }
 
-            await globalThis.neoreDevice.acpSend(sessionId, prompt);
+            await globalThis.neoreDevice.acpSend(sessionId, prompt, promptDrafts.isTyped(sessionId));
             refusedPrompts.sent(sessionId);
         },
     );
+
+    $("acp-prompt").addEventListener("input", (event) => {
+        if ((event as InputEvent).inputType.startsWith("history")) {
+            promptDrafts.undone();
+        }
+    });
 
     $("acp-prompt-form").addEventListener("submit", (event) => {
         event.preventDefault();

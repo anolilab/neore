@@ -185,6 +185,15 @@ const renewWhile = (reservation: Reservation, intervalMs: number, firstMs: numbe
 
 const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
+/** How {@link AcpManager.sendLocal} is told to judge a prompt. */
+interface LocalPromptOptions {
+    onlyIfIdle?: boolean;
+    /** Words the person added to this turn from the web or the phone, which the agent handed back. */
+    steer?: { onDropped?: () => void; turnId: string };
+    /** The person typed it in the agent's window. A hook's prompt, and words from the web or the phone, never say so. */
+    typed?: boolean;
+}
+
 /** How many refused typed prompts a session keeps for the window to pick up. */
 const MAX_KEPT_REFUSALS = 5;
 
@@ -787,7 +796,7 @@ export class AcpManager {
     public send(sessionId: string, prompt: string, turnId?: string, context?: string): SendResult {
         this.refuseWhileMoving(sessionId);
 
-        return this.require(sessionId).send(prompt, turnId, undefined, undefined, undefined, undefined, context);
+        return this.require(sessionId).send(prompt, { context, turnId });
     }
 
     /**
@@ -799,7 +808,7 @@ export class AcpManager {
     public async sendLocal(
         sessionId: string,
         prompt: string | (() => Promise<string>),
-        options: { onlyIfIdle?: boolean; steer?: { onDropped?: () => void; turnId: string } } = {},
+        options: LocalPromptOptions = {},
     ): Promise<SendResult> {
         this.refuseWhileMoving(sessionId);
 
@@ -1710,7 +1719,7 @@ export class AcpManager {
     private async handOver(
         sessionId: string,
         prompt: string | (() => Promise<string>),
-        options: { onlyIfIdle?: boolean; steer?: { onDropped?: () => void; turnId: string } },
+        options: LocalPromptOptions,
         submittedAt: number,
     ): Promise<HandedOver> {
         const now = this.options.now ?? (() => performance.now());
@@ -1832,7 +1841,7 @@ export class AcpManager {
                 }
 
                 if (options.steer === undefined) {
-                    this.keepRefused(sessionId, prompt);
+                    this.keepRefused(sessionId, prompt, options.typed);
 
                     return;
                 }
@@ -1862,7 +1871,7 @@ export class AcpManager {
                 }
             };
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, onTurn, recheck, dropped, handoff) };
+            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, onDropped: dropped, onTurn, typed: options.typed }) };
 
             return sent;
         } finally {
@@ -1885,9 +1894,9 @@ export class AcpManager {
     }
 
     /** Keeps a typed prompt that was refused after it was queued, so the window can show it and give its text back. Only the last few are kept. */
-    private keepRefused(sessionId: string, text: string): void {
+    private keepRefused(sessionId: string, text: string, typed = false): void {
         this.refusalCount += 1;
-        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { at: Date.now(), id: this.refusalCount, text }].slice(-MAX_KEPT_REFUSALS));
+        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { at: Date.now(), id: this.refusalCount, text, ...typed && { typed: true as const } }].slice(-MAX_KEPT_REFUSALS));
         this.changed();
     }
 
