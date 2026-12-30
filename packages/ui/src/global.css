@@ -110,9 +110,9 @@
     --info: var(--color-blue-500);
     --info-foreground: var(--color-blue-700);
     --success: var(--color-emerald-500);
-    --success-foreground: var(--color-emerald-700);
+    --success-foreground: var(--color-emerald-800);
     --warning: oklch(0.7 0.18 65);
-    --warning-foreground: var(--color-amber-700);
+    --warning-foreground: var(--color-amber-800);
 
     /*
      * ── Surfaces ──────────────────────────────────────────────
