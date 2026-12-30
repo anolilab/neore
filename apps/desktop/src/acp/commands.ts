@@ -24,7 +24,8 @@
  * agent has opened, or failed to. {@link HostCommands.recover}, at app start, runs the ones a dead process left in
  * that state, once: it checks the envelope with the core again (consent revoked meanwhile, expiry), and a command
  * that has been acted on has its envelope removed, so the prompt text does not stay on disk. The window between a
- * command being acted on and that write is not atomic: a process killed inside it acts on the command twice.
+ * command being acted on and that write is not atomic: a process killed inside it acts on the command twice. Not on a prompt nobody typed: the core
+ * keeps the id of each such call whose prompt left, and refuses it from then on (`already_sent`).
  */
 import { mkdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
@@ -164,7 +165,7 @@ interface Prepared {
     /** The core's guidance epoch when the call was prepared; absent for a core that does not say. */
     guidanceEpoch?: number;
     /** What made the call, when it was not the person. */
-    origin?: OriginCall;
+    origin?: Omit<OriginCall, "callId">;
     pairingEpoch: number;
     refusal: string | null;
     /** The server's name when the command is for a server; null for this computer. */
@@ -352,7 +353,7 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
         ...(prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch }),
-        origin: prepared.origin,
+        origin: prepared.origin && { ...prepared.origin, callId: prepared.callId },
         pairingEpoch: prepared.pairingEpoch,
         threadId: threadOf(envelope),
     };

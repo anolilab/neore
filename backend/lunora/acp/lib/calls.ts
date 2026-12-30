@@ -34,7 +34,7 @@ import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
 import { onHandoffEnded } from "./handoff-end";
 import { onMoveEnded, settleFailedMove } from "./move-end";
-import { type OriginRefusal, originRefusalOf, refusalText } from "./origin";
+import { ORIGIN_REFUSALS, type OriginRefusal, originRefusalOf, refusalText } from "./origin";
 import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
 import { onRetireEnded } from "./retire";
@@ -319,8 +319,10 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         } else if (stream.hostState === "accepted") {
             // The person is told to send again: their text is the saved message. A claim that was refused for the same reason
             // (`refuseClaim`) already carries the notice, which is shown as it is.
-            const neverSent = isKnownUndone(call, end);
-            const refusal = neverSent && stream.hostOrigin !== undefined ? originRefusalOf(reason) : undefined;
+            const isUndone = isKnownUndone(call, end);
+            const refusal = isUndone && stream.hostOrigin !== undefined ? originRefusalOf(reason) : undefined;
+            // The computer did not carry this call out a second time, but the agent had its prompt from the first.
+            const neverSent = isUndone && (refusal === undefined || !ORIGIN_REFUSALS[refusal].reachedAgent);
             const refusalWords = refusal && stream.hostOrigin && refusalText(refusal, stream.hostOrigin.kind);
 
             const refusedAtClaim = end.error === CONTEXT_OFF_NOTICE || end.error === CONTEXT_SCOPE_NOTICE ? end.error : undefined;

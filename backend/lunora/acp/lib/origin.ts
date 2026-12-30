@@ -75,6 +75,11 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         reachedAgent: true,
         text: (message) => `The agent left the mode in which it asks you first while it worked on ${message}, so it was stopped.`,
     },
+    already_sent: {
+        reachedAgent: true,
+        text: (message) =>
+            `The app on the computer stopped just as the agent got ${message}, so it was not sent a second time. What the agent did until then stays.`,
+    },
     key_revoked: { reachedAgent: false, text: () => "The API key was revoked, or may no longer use computer chats, before the computer took the message." },
     key_starts_not_here: { reachedAgent: false, text: () => "API keys cannot start agents on that machine." },
     key_starts_off: { reachedAgent: false, text: () => "Starts from API keys are switched off on this computer, so the message was not sent." },

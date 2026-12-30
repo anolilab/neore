@@ -66,9 +66,7 @@ export class OriginGuard {
      * core noted the prompt. `given` is all the agent would get, `project` what {@link lookAtProject} found. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing. Nothing may be awaited between this and the request.
      */
     public takesPrompt(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): boolean {
-        // The typed text by itself too: behind a note or a handoff the agent would not take its slash for a command, but the message still names one.
-        const isCommand = this.mode.namesCommand(turn.user, given);
-        const refusal = this.refusalOf(prompt, isCommand ? "names_command" : project && "project_untrusted");
+        const refusal = this.refusalOf(turn, prompt, { given, project });
 
         if (refusal === undefined) {
             this.mode.promptLeaves();
@@ -149,9 +147,19 @@ export class OriginGuard {
         return { agentKey: this.session.agentKey, folder: this.session.folder };
     }
 
-    /** `found`: what was already found against the prompt or the project. */
-    private refusalOf(prompt: OriginPrompt, found: OriginRefusal | undefined): OriginRefusal | undefined {
-        return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), this.place);
+    private refusalOf(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): OriginRefusal | undefined {
+        try {
+            // The typed text by itself too: behind a note or a handoff the agent would not take its slash for a command, but the message still names one.
+            const isCommand = this.mode.namesCommand(turn.user, given);
+            const found = isCommand ? "names_command" : project && "project_untrusted";
+
+            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), this.place);
+        } catch (error) {
+            // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
+            this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);
+
+            return "not_recorded";
+        }
     }
 
     private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {

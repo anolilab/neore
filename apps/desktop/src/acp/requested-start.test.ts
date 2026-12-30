@@ -330,6 +330,22 @@ describe("the repository's setup script in a start's worktree", () => {
     });
 
     it.each([
+        ["a person's Stop, which has no reason of its own", undefined, "the start was stopped before the agent began"],
+        ["a run that came too late", "unattended_late" as const, "in time, so this run was left out"],
+        ["a day that is full", "unattended_day_full" as const, "within 24 hours have started"],
+    ])("tells the messages that wait of %s", async (_name, originRefusal, words) => {
+        const { deps, early, poster } = dependenciesFor(newCheckout);
+
+        deps.assertStillWanted.mockImplementation(() => {
+            throw new StartCalledOff(originRefusal);
+        });
+        await runRequestedStart(WORKTREE_COMMAND, deps);
+
+        expect(early.failed).toHaveBeenCalledExactlyOnceWith("s1", expect.stringContaining(words), ...(originRefusal === undefined ? [] : [originRefusal]));
+        expect(poster.startCalledOff).toHaveBeenCalledExactlyOnceWith("s1");
+    });
+
+    it.each([
         ["a held", true],
         ["a not held", false],
     ])("keeps the note of %s run for the thread when no agent starts", async (_name, hold) => {

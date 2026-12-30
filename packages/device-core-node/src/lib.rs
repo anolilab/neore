@@ -55,6 +55,8 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<String> {
 #[napi(object, js_name = "OriginSession")]
 pub struct OriginSessionJs {
     pub agent_key: String,
+    /// The id of the call that brought the prompt.
+    pub call_id: String,
     /// The folder it runs in.
     pub folder: String,
     /// The agent's own id of it.
@@ -1251,19 +1253,23 @@ impl DeviceCore {
         self.state.acp_context_allowed(device_id.as_deref())
     }
 
-    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON), `agentKey` and
+    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call `callId` was prepared with (JSON), `agentKey` and
     /// `folder` where it runs. Asked right before the agent gets the prompt.
     #[napi]
     pub fn origin_refusal(
         &self,
         origin: String,
+        call_id: String,
         agent_key: String,
         folder: String,
     ) -> Result<Option<String>> {
         let origin = call_origin(&origin)?;
         let at = OriginPlace::of_session(&origin, &agent_key, &folder);
 
-        Ok(self.state.origin_refusal(&origin, &at).map(str::to_owned))
+        Ok(self
+            .state
+            .origin_refusal(&call_id, &origin, &at)
+            .map(str::to_owned))
     }
 
     /// The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
@@ -1279,6 +1285,7 @@ impl DeviceCore {
             .origin_prompt_leaves(
                 &OriginSession {
                     agent_key: &session.agent_key,
+                    call_id: &session.call_id,
                     folder: &session.folder,
                     native_session_id: &session.native_session_id,
                     session_id: &session.session_id,

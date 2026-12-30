@@ -132,6 +132,14 @@ pub enum RunSource {
 const ORIGIN_TOOLS: [&str; 2] = ["acp_send", "acp_start"];
 const ORIGIN_NAME_MAX: usize = 200;
 
+/// How long after the backend made a call its run may still begin. It bounds what the desktop has to read as a number, too.
+pub const RUN_AHEAD_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// The id of one switch-on ([`CallOrigin::switch_id`]).
+pub(crate) fn new_switch_id() -> Result<String, String> {
+    crate::random::hex::<16>().map_err(|_| "no random number could be read".to_owned())
+}
+
 impl CallOrigin {
     /// Whether the envelope's version, origin and tool belong together: `v: 1` names no origin, `v: 2` names one, and only on a start or a send.
     fn fits(call: &CallEnvelope) -> bool {
@@ -145,7 +153,11 @@ impl CallOrigin {
                     && match origin.kind {
                         OriginKind::ApiKey => origin.source.is_none() && origin.leave_by.is_none(),
                         OriginKind::Unattended => {
-                            origin.source.is_some() && origin.leave_by.is_some()
+                            origin.source.is_some()
+                                && call.issued_at <= call.expires_at
+                                && origin.leave_by.is_some_and(|leave_by| {
+                                    leave_by <= call.issued_at.saturating_add(RUN_AHEAD_MS)
+                                })
                         }
                     }
             }

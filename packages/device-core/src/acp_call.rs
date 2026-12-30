@@ -27,6 +27,7 @@ use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
 use crate::envelope::{self, CallEnvelope, CallOrigin, Domain, OriginKind, Signed};
 use crate::store::Host;
+use crate::unattended::clock::Clock;
 use crate::unattended::OriginPlace;
 
 /// Ids the backend mints (session, turn, thread, request) and the agent's own option ids.
@@ -45,6 +46,8 @@ pub const KEY_STARTS_OFF: &str = "key_starts_off";
 pub const KEY_STARTS_NOT_HERE: &str = "key_starts_not_here";
 /// The prompt could not be noted in [`crate::origin_sessions`], so a later start of its session would not know of it.
 pub const NOT_RECORDED: &str = "not_recorded";
+/// The agent had the prompt of this call already, before the app stopped: it is not given again.
+pub const ALREADY_SENT: &str = "already_sent";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
@@ -331,6 +334,8 @@ pub struct AcpPrepared {
 /// A running session a prompt nobody typed is about to reach.
 pub struct OriginSession<'a> {
     pub agent_key: &'a str,
+    /// The id of the call that brought the prompt.
+    pub call_id: &'a str,
     /// The folder it runs in, as the desktop started it.
     pub folder: &'a str,
     /// The agent's own id of it.
@@ -574,6 +579,7 @@ impl DeviceState {
     ) -> Option<&'static str> {
         let OriginSession {
             agent_key,
+            call_id,
             folder,
             native_session_id,
             session_id,
@@ -581,17 +587,23 @@ impl DeviceState {
         let at = OriginPlace::of_session(origin, agent_key, folder);
         let held = self.save_lock.lock().unwrap();
 
-        if let Some(reason) = self.origin_refusal(origin, &at) {
+        if self.origin_sessions.had_call(call_id, now_ms()) {
+            return Some(ALREADY_SENT);
+        }
+
+        if let Some(reason) = self.origin_refusal(call_id, origin, &at) {
             return Some(reason);
         }
 
         let noted = self
             .origin_sessions
-            .prompt_leaves(native_session_id, now_ms())
+            .prompt_leaves(native_session_id, call_id, now_ms())
             .and_then(|()| match origin.kind {
                 OriginKind::ApiKey => Ok(()),
                 // Last, so what counts as a run did leave.
-                OriginKind::Unattended => self.unattended_leaves(origin, &at, native_session_id),
+                OriginKind::Unattended => {
+                    self.unattended_leaves(origin, &at, call_id, native_session_id)
+                }
             });
 
         if let Err(error) = noted {
@@ -750,6 +762,20 @@ impl DeviceState {
             .into());
         }
 
+        // Before the switch is asked: the agent had this one, and the answer has to say so.
+        if self.origin_sessions.had_call(&call.call_id, now_ms()) {
+            return Err(ALREADY_SENT.into());
+        }
+
+        if let Some(leave_by) = origin.leave_by {
+            self.unattended_deadlines.received(
+                &call.call_id,
+                leave_by,
+                call.issued_at,
+                Clock::read(),
+            );
+        }
+
         // A send names its session alone. Where that runs is judged before the prompt leaves.
         let (agent_key, folder_id) = (
             id_of(&call.input, "agentKey"),
@@ -765,7 +791,7 @@ impl DeviceState {
             _ => OriginPlace::Any,
         };
 
-        if let Some(reason) = self.origin_refusal(origin, &at) {
+        if let Some(reason) = self.origin_refusal(&call.call_id, origin, &at) {
             return Err(reason.into());
         }
 
@@ -3234,6 +3260,7 @@ mod tests {
     fn session_of(native_session_id: &str) -> OriginSession<'_> {
         OriginSession {
             agent_key: "claude",
+            call_id: "k0",
             folder: "/code/app",
             native_session_id,
             session_id: "s1",

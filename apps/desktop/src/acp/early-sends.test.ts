@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 describe("a message an API key sent", () => {
-    const origin: OriginCall = { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
+    const origin: OriginCall = { callId: "c1", kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
 
     it("is handed to an open session with its origin, and to one that opens later", () => {
         const subject = rig();
@@ -238,7 +238,7 @@ describe("a message for a session that is not open", () => {
 
     it("says of a start refused over an API key why, to the messages of keys alone", () => {
         const subject = rig();
-        const origin: OriginCall = { kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" };
+        const origin: OriginCall = { callId: "c1", kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" };
 
         subject.early.submit(message(), { ...call("c1"), origin });
         subject.early.submit({ ...message(), turnId: "u2" }, call("c2"));

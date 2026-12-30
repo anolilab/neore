@@ -1,6 +1,7 @@
 import type { AcpCommand } from "./commands";
 import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import type { OriginRefusal } from "./origin-prompts";
+import { refusalWords } from "./origin-prompts";
 import type { SetupStart } from "./setup/worktree-setup";
 import { SETUP_OPEN_WAIT_MS, SETUP_SKIPPED_NOTES } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
@@ -14,12 +15,12 @@ import { WorktreeStartFailed } from "./worktree-start";
 export type StartCommand = Extract<AcpCommand, { kind: "start" }>;
 
 /**
- * A start called off before its agent: the pairing it was asked under went, or a Stop came while its worktree was being made or while it waited
- * for its setup or for the worktree. Neither the worktree nor the agent failed, so its session is closed as one that never opened. The message is
+ * A start called off before its agent: the pairing it was asked under went, a Stop came while its worktree was being made or while it waited
+ * for its setup or for the worktree, or what nobody typed may not run any more (`originRefusal` says why). Neither the worktree nor the agent failed, so its session is closed as one that never opened. The message is
  * the app's own.
  */
 export class StartCalledOff extends Error {
-    public constructor() {
+    public constructor(public readonly originRefusal?: OriginRefusal) {
         super("the start was stopped before the agent began");
         this.name = "StartCalledOff";
     }
@@ -152,6 +153,9 @@ const reportFailure = (command: StartCommand, dependencies: RequestedStartDepend
 
     const isRefusedByCore = isUntrustedProject(error);
     const standing = error instanceof ProjectNotAcceptedError ? error.standing : isRefusedByCore && "untrusted";
+    const calledOffFor = error instanceof StartCalledOff ? error.originRefusal : undefined;
+    const ownWords = calledOffFor === undefined ? (error as Error).message : refusalWords(calledOffFor, { agentLabel: command.agentLabel });
+    const originRefusal = standing === false ? calledOffFor : "project_untrusted";
 
     if (standing !== false) {
         dependencies.projectUntrusted(command, standing);
@@ -159,8 +163,8 @@ const reportFailure = (command: StartCommand, dependencies: RequestedStartDepend
 
     dependencies.early().failed(
         command.sessionId,
-        isRefusedByCore ? UNTRUSTED_FOR_CHAT : (error as Error).message,
-        ...(standing === false ? [] : ["project_untrusted" as const]),
+        isRefusedByCore ? UNTRUSTED_FOR_CHAT : ownWords,
+        ...(originRefusal === undefined ? [] : [originRefusal]),
     );
     dependencies.poster().startFailed(command.sessionId);
 

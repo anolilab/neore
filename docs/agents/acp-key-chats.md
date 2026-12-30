@@ -42,6 +42,10 @@ a key could hold every idle chat at the computer's window. The mark holds until 
   backend signs. The record is on disk before the prompt leaves, or the prompt stays (`not_recorded`). A record that is damaged or unreadable counts every saved
   session as written to by a key. It keeps 10,000 sessions; past that the ones unused the longest go.
 
+**No prompt twice.** The same record keeps the id of each call whose prompt left (the newest 1,000). An app that stops after that, and before its receipt log is told, finds the
+call in the log again as it starts: the core then refuses it with `already_sent`, for every kind of origin. The agent had that one, so the mark stays (`ORIGIN_REFUSALS`, `reachedAgent`). A record that was damaged may have
+held any call that is still good, so for the 15 minutes one can be, no prompt leaves (`not_recorded`).
+
 A start made for such a prompt (`acpSessions.startedForOrigin`) can be refused or called off at any point, so however it ends it says nothing of the agent's saved session: the
 person's next message asks for it once more, at once (`leavesSavedSession`).
 
@@ -212,7 +216,8 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
   without one says `undefined`. A caller that forgot it would have a key's prompt run as the person's.
 - **Never sent again by itself.** "Continue when the limit resets" is not offered for a prompt a key wrote, and its job refuses one (`stopped-turn.ts`).
 - **At most three turns** of keys run or wait on one computer: an agent there can hold a key and start more agents with it. Counted by the backend
-  (`originTurnsOn`) and again by the desktop (`ORIGINS`, `maxTurns`), over all its sessions and held messages.
+  (`originTurnsOn`) and again by the desktop (`ORIGINS`, `maxTurns`), over all its sessions and held messages. The desktop also counts what an agent goes on with by itself
+  after one, which the backend does not know of, but not against a message for that very session.
 - **How a run ended** is judged by the one function a worker's lead is told by (`lib/host-stop.ts#turnFailureOf`) and kept on the turn (`hostKeyFailure`) as it ends, so
   the caller reads what was judged then. `not_sent` and the refusals alone say that the agent never got the prompt. A declined, cut or lost answer is an error. The computer
   sends the name of the mode to choose as a field of its own (`askingMode`), and nothing is read out of its sentences.

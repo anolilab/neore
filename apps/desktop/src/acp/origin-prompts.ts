@@ -54,6 +54,7 @@ interface OriginRules {
 export const ORIGIN_REFUSALS = [
     "agent_mode",
     "agent_mode_left",
+    "already_sent",
     "not_recorded",
     "key_starts_not_here",
     "key_starts_off",
@@ -69,7 +70,7 @@ export const ORIGIN_REFUSALS = [
 
 export type OriginRefusal = (typeof ORIGIN_REFUSALS)[number];
 
-const SOURCE_WORDS: Readonly<Record<RunSource, string>> = {
+export const SOURCE_WORDS: Readonly<Record<RunSource, string>> = {
     event: "an event",
     pull_request: "the pull request watch",
     schedule: "the schedule",
@@ -105,8 +106,9 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
 
 export const originRefusalOf = (word: string): OriginRefusal | undefined => ORIGIN_REFUSALS.find((refusal) => refusal === word);
 
-/** What a call that nobody typed carries besides its command, as the core judged it (`OriginCall` in `acp_call.rs`). */
+/** What a call that nobody typed carries besides its command, as the core judged it (`CallOrigin` in `envelope.rs`), and the id of that call. */
 export interface OriginCall extends OriginSender {
+    callId: string;
     /** Of a run nobody is there for: its prompt leaves before this or not at all, epoch ms. The core judges it. */
     leaveBy?: number;
     /** Of a start: it makes the chat. Believed only of one that asks for no saved session, so it never says anything of a chat that is there. */
@@ -151,6 +153,8 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
             : `${agentLabel} is in a mode in which it does not ask you first, so ${message} was not sent. Choose the mode ${askingMode} for this chat in the Neore window on the computer, then send again.`),
     agent_mode_left: ({ agentLabel, message }) =>
         `${agentLabel} left the mode in which it asks you first while it worked on ${message}, so it was stopped. What it did until then stays.`,
+    already_sent: ({ message }) =>
+        `The app on this computer stopped just as the agent got ${message}, so it was not sent a second time. What the agent did until then stays.`,
     key_starts_not_here: () => "API keys cannot start agents on that machine.",
     key_starts_off: () => "Starts from API keys are switched off on this computer, so the message was not sent.",
     key_turns_full: () => `At most ${String(ORIGINS.api_key.maxTurns)} messages from API keys run on one computer at once.`,

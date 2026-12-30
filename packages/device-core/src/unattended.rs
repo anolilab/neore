@@ -4,15 +4,21 @@
 //! ([`AcpConsent::starts_unattended`]), so whatever ends the approval ends it too. A run names the id of the switch-on it was signed under, is judged when its
 //! call arrives and again right before the agent gets the prompt, and is noted here ([`runs`]) before it leaves.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::acp::AcpConsent;
 use crate::acp_worktree::{consent_for, consent_for_id};
-use crate::engine::{now_ms, validate_roots, DeviceState};
+use crate::engine::{validate_roots, DeviceState};
 use crate::envelope::{CallOrigin, OriginKind};
 use crate::store::Settings;
 
+use clock::Clock;
+
+pub mod clock;
 pub mod runs;
 
 /// The fixed reasons a run is refused with. The backend matches them, so they are tokens, not sentences.
@@ -87,16 +93,11 @@ impl UnattendedUpdate {
         let consent = consent.ok_or("that agent is not approved for that folder")?;
 
         if consent.starts_unattended.is_none() {
-            consent.starts_unattended = Some(switch_id()?);
+            consent.starts_unattended = Some(crate::envelope::new_switch_id()?);
         }
 
         Ok(())
     }
-}
-
-/// The id of one switch-on: a call signed under an earlier one is refused.
-pub(crate) fn switch_id() -> Result<String, String> {
-    crate::random::hex::<16>().map_err(|_| "no random number could be read".to_owned())
 }
 
 /// The switches that are on, for the manifest: ids only.
@@ -136,25 +137,62 @@ fn approval(settings: &Settings, switch_id: &str, at: &OriginPlace) -> Option<Ac
     .filter(is_on)
 }
 
+/// Until when the prompt of each call has to leave, by the clock that cannot be set, from when the call came: a time on the wall that goes back gives a run no
+/// second chance.
+#[derive(Default)]
+pub struct Deadlines {
+    by_call: Mutex<HashMap<String, u64>>,
+}
+
+impl Deadlines {
+    /// The first time a call comes counts. `issued_at` is the backend's clock, as `leave_by` is: no more time is left than it gave.
+    pub(crate) fn received(&self, call_id: &str, leave_by: u64, issued_at: u64, clock: Clock) {
+        let left = leave_by
+            .saturating_sub(clock.wall)
+            .min(leave_by.saturating_sub(issued_at));
+        let mut by_call = self.by_call.lock().unwrap();
+
+        // Kept beyond its time, so the same call does not get a new one.
+        by_call.retain(|_, until| clock.up < until.saturating_add(crate::envelope::RUN_AHEAD_MS));
+        by_call
+            .entry(call_id.to_owned())
+            .or_insert(clock.up.saturating_add(left));
+    }
+
+    /// Whether the time is over, or the call never came.
+    fn is_over(&self, call_id: &str, clock: Clock) -> bool {
+        self.by_call
+            .lock()
+            .unwrap()
+            .get(call_id)
+            .is_none_or(|until| clock.up >= *until)
+    }
+}
+
 impl DeviceState {
     /// Why a run may not start or go on now, or `None` when it may.
     pub(crate) fn unattended_refusal(
         &self,
         settings: &Settings,
+        call_id: &str,
         origin: &CallOrigin,
         at: &OriginPlace,
     ) -> Option<&'static str> {
-        let now = now_ms();
+        let clock = Clock::read();
 
         if approval(settings, &origin.switch_id, at).is_none() {
             return Some(OFF);
         }
 
-        if origin.leave_by.is_none_or(|leave_by| now >= leave_by) {
+        if origin
+            .leave_by
+            .is_none_or(|leave_by| clock.wall >= leave_by)
+            || self.unattended_deadlines.is_over(call_id, clock)
+        {
             return Some(LATE);
         }
 
-        self.unattended_runs.is_full(now).then_some(DAY_FULL)
+        self.unattended_runs.refusal(clock)
     }
 
     /// Notes that a run's prompt leaves. An error means it is not on disk, and the prompt must stay.
@@ -162,23 +200,29 @@ impl DeviceState {
         &self,
         origin: &CallOrigin,
         at: &OriginPlace,
+        call_id: &str,
         native_session_id: &str,
     ) -> Result<(), String> {
-        let approval = approval(&self.settings(), &origin.switch_id, at)
+        let settings = self.settings();
+        let approval = approval(&settings, &origin.switch_id, at)
             .ok_or("the approval of its folder is gone")?;
+        let pairing = settings.pairing.ok_or("this computer is not paired")?;
         let source = origin
             .source
             .ok_or("the run does not say what started it")?;
 
-        self.unattended_runs.leaves(runs::Run {
-            agent_key: approval.agent_key,
-            at: now_ms(),
-            changes: Vec::new(),
-            folder_id: approval.folder_id,
-            name: origin.name.clone(),
-            session_id: native_session_id.to_owned(),
-            source,
-        })
+        self.unattended_runs.leaves(
+            runs::Run {
+                agent_key: approval.agent_key,
+                call_id: call_id.to_owned(),
+                folder_id: approval.folder_id,
+                name: origin.name.clone(),
+                session_id: native_session_id.to_owned(),
+                source,
+            },
+            &pairing.device_id,
+            Clock::read(),
+        )
     }
 }
 

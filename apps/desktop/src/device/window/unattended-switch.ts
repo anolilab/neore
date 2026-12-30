@@ -1,5 +1,9 @@
 /** The switch "May be started without me" of one approved agent in one folder: what the person is asked, and what happens to the runs at work when it goes off. */
 import type { DeviceWindowApi } from "./api";
+import { confirmThenUpdate } from "./confirm-then-update";
+
+/** Whether the window shows the switch and its help. Not before something can start a run: it would promise what does not happen. */
+export const OFFERS_UNATTENDED: boolean = false;
 
 const question = (agentLabel: string, folderLabel: string): string =>
     `Let schedules, webhooks and pull request watches of yours start ${agentLabel} in “${folderLabel}” while you are away? What it asks waits for you in this window. `
@@ -24,11 +28,7 @@ export const switchUnattended = async (
     on: boolean,
 ): Promise<void> => {
     if (on) {
-        const { pairingEpoch } = await device.settingsGet();
-
-        if (await device.confirm(question(agentLabel, folderLabel))) {
-            await device.settingsUpdate({ expectPairingEpoch: pairingEpoch, unattended: { agentKey, allowed: true, folderId } });
-        }
+        await confirmThenUpdate(device, question(agentLabel, folderLabel), { unattended: { agentKey, allowed: true, folderId } });
 
         return;
     }

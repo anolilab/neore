@@ -40,6 +40,7 @@ use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::state_file::{Kept, State};
 use crate::store::{self, Host, Pairing, Settings};
 use crate::token_usage::Source;
+use crate::unattended::clock::Clock;
 use crate::unattended::{OriginPlace, UnattendedUpdate};
 use crate::unseen::{self, TextKind};
 
@@ -145,6 +146,7 @@ pub struct DeviceState {
     agent_usage_reading: agent_usage::Reading,
     /// The agents' saved sessions that a prompt nobody typed began or reached, kept on disk.
     pub(crate) origin_sessions: crate::origin_sessions::OriginSessions,
+    pub(crate) unattended_deadlines: crate::unattended::Deadlines,
     pub(crate) unattended_runs: crate::unattended::runs::Runs,
     audit_path: PathBuf,
     /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
@@ -307,6 +309,18 @@ impl DeviceState {
                 .join(crate::acp_install::INSTALLING_DIR),
         );
 
+        let unattended_runs = crate::unattended::runs::Runs::open(
+            &data_dir.join("acp-unattended-runs.json"),
+            Clock::read(),
+        );
+
+        // Settings that could not be read say nothing of the pairing.
+        if storage == Storage::Ok {
+            let device_id = settings.pairing.as_ref().map(|pairing| &*pairing.device_id);
+
+            unattended_runs.keep_for(device_id, Clock::read());
+        }
+
         DeviceState {
             panels: panel::PanelLink::default(),
             acp_permissions: AcpPermissions::default(),
@@ -318,10 +332,8 @@ impl DeviceState {
                 &data_dir.join("acp-origin-sessions.json"),
                 now_ms(),
             ),
-            unattended_runs: crate::unattended::runs::Runs::open(
-                &data_dir.join("acp-unattended-runs.json"),
-                now_ms(),
-            ),
+            unattended_deadlines: crate::unattended::Deadlines::default(),
+            unattended_runs,
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
             jobs: Jobs::default(),
@@ -680,13 +692,18 @@ impl DeviceState {
     }
 
     /// Why a call that nobody typed may not run now, or `None` when it may: the switch for its kind of origin is off, or was switched off since the call was signed.
-    pub fn origin_refusal(&self, origin: &CallOrigin, at: &OriginPlace) -> Option<&'static str> {
+    pub fn origin_refusal(
+        &self,
+        call_id: &str,
+        origin: &CallOrigin,
+        at: &OriginPlace,
+    ) -> Option<&'static str> {
         let settings = self.settings();
 
         match origin.kind {
             OriginKind::ApiKey => (settings.key_starts.as_deref() != Some(&origin.switch_id))
                 .then_some(crate::acp_call::KEY_STARTS_OFF),
-            OriginKind::Unattended => self.unattended_refusal(&settings, origin, at),
+            OriginKind::Unattended => self.unattended_refusal(&settings, call_id, origin, at),
         }
     }
 
@@ -1086,7 +1103,7 @@ impl DeviceState {
                     // It lets text the person did not type reach an agent: never without the pairing the person said yes under.
                     return Err("starts from API keys are turned on from the device window, which names the pairing it read".into());
                 } else if settings.key_starts.is_none() {
-                    settings.key_starts = Some(crate::unattended::switch_id()?);
+                    settings.key_starts = Some(envelope::new_switch_id()?);
                 }
             }
 
@@ -5052,7 +5069,7 @@ mod tests {
         let first = reported();
         assert!(first.as_str().is_some_and(|id| id.len() == 32));
         assert_eq!(
-            state.origin_refusal(&signed_under(&first), &OriginPlace::Any),
+            state.origin_refusal("c1", &signed_under(&first), &OriginPlace::Any),
             None
         );
 
@@ -5061,12 +5078,12 @@ mod tests {
         assert_eq!(reported(), first);
         update(json!({ "keyStarts": false })).unwrap();
         assert!(state
-            .origin_refusal(&signed_under(&first), &OriginPlace::Any)
+            .origin_refusal("c1", &signed_under(&first), &OriginPlace::Any)
             .is_some());
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         assert_ne!(reported(), first);
         assert!(state
-            .origin_refusal(&signed_under(&first), &OriginPlace::Any)
+            .origin_refusal("c1", &signed_under(&first), &OriginPlace::Any)
             .is_some());
 
         update(json!({ "unpair": true })).unwrap();

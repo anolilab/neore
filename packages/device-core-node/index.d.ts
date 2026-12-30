@@ -213,10 +213,10 @@ export declare class DeviceCore {
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
   /**
-   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON), `agentKey` and
+   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call `callId` was prepared with (JSON), `agentKey` and
    * `folder` where it runs. Asked right before the agent gets the prompt.
    */
-  originRefusal(origin: string, agentKey: string, folder: string): string | null
+  originRefusal(origin: string, callId: string, agentKey: string, folder: string): string | null
   /**
    * The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
    * running session. Answers why the prompt must stay, or nothing when it may leave.
@@ -632,6 +632,8 @@ export declare function lowPowerMode(): boolean
 /** A running session a prompt nobody typed is about to reach. */
 export interface OriginSession {
   agentKey: string
+  /** The id of the call that brought the prompt. */
+  callId: string
   /** The folder it runs in. */
   folder: string
   /** The agent's own id of it. */

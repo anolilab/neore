@@ -260,6 +260,20 @@ describe("a key's message to a chat the person has", () => {
         expect(rig.session.snapshot().turns[0]?.sentBy).toEqual({ kind: "unattended", name: "Nightly", source: "schedule" });
     });
 
+    it("ends as refused when it cannot be judged, and the session takes the next one", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const refusal = (): undefined => {
+            throw new Error("the core is gone");
+        };
+
+        send(rig.session, "u1", key({ refusal }));
+        send(rig.session, "u2", key());
+        await settle();
+
+        expect(rig.ended[0]).toMatchObject({ neverSent: true, originRefusal: "not_recorded", reason: "failed", turnId: "u1" });
+        expect(rig.prompts()).toBe(1);
+    });
+
     it("reaches Codex in its mode only once the person chose it here: what it reports of a session it loaded does not say who answers its questions", async () => {
         const rig = await opened({ agent: CODEX, open: { configOptions: [modeOption(CODEX, "read-only")] }, resume: "saved" });
 
@@ -888,13 +902,13 @@ describe("an agent that leaves the mode in which it asks", () => {
         rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
         await settle();
 
-        const [turnId = ""] = rig.session.originWork("api_key");
+        const [turnId = ""] = rig.session.originOwnTurns("api_key");
 
         expect(rig.session.originTurns("api_key")).toStrictEqual([]);
         expect(turnId).not.toBe("");
         rig.session.cancelTurn(turnId, { keepQueue: true });
         await settle();
-        expect(rig.session.originWork("api_key")).toStrictEqual([]);
+        expect(rig.session.originOwnTurns("api_key")).toStrictEqual([]);
         expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
     });
 });

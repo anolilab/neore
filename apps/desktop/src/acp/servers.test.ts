@@ -295,7 +295,7 @@ describe("coding agents on a server", () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
         const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
-        const key = { kind: "api_key" as const, name: "CI", startsChat: false, switchId: "on-1" };
+        const key = { callId: "c1", kind: "api_key" as const, name: "CI", startsChat: false, switchId: "on-1" };
 
         expect(() => runtime.early.submit({ sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, origin: key, threadId: "thread-1" })).toThrow(
             "key_starts_not_here",

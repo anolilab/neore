@@ -1105,8 +1105,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** Why a call that nobody typed may not run any more: its origin's switch is off or another one, or an unpair has begun. */
-    const originRefusalNow = (origin: OriginCall, { agentKey, folder }: OriginPlace): OriginRefusal | undefined => {
-        const reason = unpairing ? ORIGINS[origin.kind].off : requireCore().originRefusal(JSON.stringify(origin), agentKey, folder);
+    const originRefusalNow = ({ callId, ...origin }: OriginCall, { agentKey, folder }: OriginPlace): OriginRefusal | undefined => {
+        const reason = unpairing ? ORIGINS[origin.kind].off : requireCore().originRefusal(JSON.stringify(origin), callId, agentKey, folder);
 
         // A word this app does not know refuses here too.
         return reason === null ? undefined : originRefusalOf(reason) ?? ORIGINS[origin.kind].off;
@@ -1121,7 +1121,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return {
             kind: origin.kind,
             leaves: (nativeSessionId, { agentKey, folder }) => {
-                const reason = requireCore().originPromptLeaves(JSON.stringify(origin), { agentKey, folder, nativeSessionId, sessionId });
+                const { callId, ...signed } = origin;
+                const reason = requireCore().originPromptLeaves(JSON.stringify(signed), { agentKey, callId, folder, nativeSessionId, sessionId });
 
                 // A word this app does not know keeps the prompt here too.
                 return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
@@ -1140,15 +1141,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const originTurns = (kind: OriginKind): { sessionId: string; turnId: string }[] => [...state.acp?.originTurns(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
 
     /** Refuses one more where as many as may be are under way: an agent here can hold an API key itself, and start more agents with it. */
-    const refuseTurnsFull = (origin: OriginCall | undefined): void => {
-        if (origin !== undefined && originTurns(origin.kind).length >= ORIGINS[origin.kind].maxTurns) {
+    const refuseTurnsFull = (origin: OriginCall | undefined, sessionId: string): void => {
+        if (origin === undefined) {
+            return;
+        }
+
+        // What an agent goes on with by itself counts too, but not against a prompt for that very session, which takes it over.
+        const ownTurns = (state.acp?.originOwnTurns(origin.kind) ?? []).filter((turn) => turn.sessionId !== sessionId);
+
+        if (originTurns(origin.kind).length + ownTurns.length >= ORIGINS[origin.kind].maxTurns) {
             throw new Error(ORIGINS[origin.kind].full);
         }
     };
 
     /** What the person can end of it: those turns, what an agent goes on with by itself after one, and a start that has no message here yet. */
     const originWork = (kind: OriginKind, isMeant: (sessionId: string) => boolean = () => true): { sessionId: string; turnId?: string }[] => {
-        const turns = [...state.acp?.originWork(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
+        const turns = [...state.acp?.originOwnTurns(kind) ?? [], ...originTurns(kind)];
         const starts = [...originStarts].filter(([sessionId, start]) => start.kind === kind && !start.isCalledOff && turns.every((turn) => turn.sessionId !== sessionId));
 
         return [
@@ -1315,10 +1323,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         const { origin } = call;
         // Called off, or its switch is off since: an agent would wait for a message that is refused. Not one the person's own message waits for.
-        const isStartOver = (): boolean =>
-            origin !== undefined
-            && (originStarts.get(command.sessionId)?.isCalledOff === true || originRefusalNow(origin, { agentKey: command.agentKey, folder: command.folderPath }) !== undefined)
-            && state.early?.holdsTyped(command.sessionId) !== true;
+        const overReason = (): OriginRefusal | "called_off" | undefined => {
+            if (origin === undefined || state.early?.holdsTyped(command.sessionId) === true) {
+                return undefined;
+            }
+
+            return originStarts.get(command.sessionId)?.isCalledOff === true
+                ? "called_off"
+                : originRefusalNow(origin, { agentKey: command.agentKey, folder: command.folderPath });
+        };
 
         if (origin !== undefined) {
             originStarts.set(command.sessionId, { agentKey: command.agentKey, folder: command.folderPath, isCalledOff: false, kind: origin.kind });
@@ -1337,8 +1350,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             assertStillWanted: (start) => {
                 assertPaired();
 
-                if (state.setup?.wasStopped(start.sessionId) === true || isStartOver()) {
-                    throw new StartCalledOff();
+                const over = state.setup?.wasStopped(start.sessionId) === true ? "called_off" : overReason();
+
+                if (over !== undefined) {
+                    throw new StartCalledOff(over === "called_off" ? undefined : over);
                 }
             },
             early: () => server?.early ?? requireEarly(),
@@ -1386,7 +1401,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     // An unpair can be over before the run is registered, where it would have stopped it: no script starts for that pairing, nor for a
                     // computer the account removed or may have.
                     begin: async (start, worktree) =>
-                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => isStillPaired() && standing() === false && !isStartOver()),
+                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => isStillPaired() && standing() === false && overReason() === undefined),
                     starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
                 },
             }),
@@ -2037,7 +2052,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return retireCall(command, call, server !== undefined);
             }
             case "send": {
-                refuseTurnsFull(call.origin);
+                refuseTurnsFull(call.origin, command.sessionId);
 
                 return sendCommand(command, call, server);
             }
@@ -2053,7 +2068,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
                 // agent has opened (or failed to); the backend learns the session is open from its own `session_open`. It runs up to its
                 // first wait here: a message replayed after it finds the session starting, not left behind.
-                refuseTurnsFull(call.origin);
+                refuseTurnsFull(call.origin, command.sessionId);
                 announceOriginStart(call.origin, command);
 
                 void startRequestedSession(command, call, server);

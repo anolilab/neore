@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { CostEstimates } from "../acp/cost-estimate";
 import { LEFT_BEHIND } from "../acp/early-sends";
@@ -449,8 +449,8 @@ const makeCore = () => {
                 },
             ]),
         ),
-        originPromptLeaves: vi.fn((_origin: string, _session: { agentKey: string; folder: string; nativeSessionId: string; sessionId: string }): string | null => null),
-        originRefusal: vi.fn((_origin: string, _agentKey: string, _folder: string): string | null => null),
+        originPromptLeaves: vi.fn((_origin: string, _session: { agentKey: string; callId: string; folder: string; nativeSessionId: string; sessionId: string }): string | null => null),
+        originRefusal: vi.fn((_origin: string, _callId: string, _agentKey: string, _folder: string): string | null => null),
         originSessionOpened: vi.fn((_nativeSessionId: string, _byKey: boolean, _from: string | undefined, _isFork: boolean): boolean => false),
         originSessionStarted: vi.fn((_nativeSessionId: string): boolean => false),
         pair: vi.fn(async () => true),
@@ -1863,6 +1863,24 @@ describe("coding agents on a server", () => {
             expect(outcome()).toBe("accepted");
         });
 
+        it("count what an agent goes on with by itself, but not against a message for that very session", async () => {
+            const { AcpManager } = await import("../acp/manager");
+            const own = vi.spyOn(AcpManager.prototype, "originOwnTurns").mockImplementation((kind) => (kind === "api_key" ? [{ sessionId: "s-own", turnId: "own" }] : []));
+
+            onTestFinished(() => own.mockRestore());
+            spawnAgent.mockImplementationOnce(() => {
+                throw new Error("no agent in this test");
+            });
+            await requestStart(true);
+            await arrives("k5");
+            await arrives("k6");
+
+            await arrives("k7");
+            expect(outcome()).toBe("key_turns_full");
+            await arrives("k8", true, "s-own");
+            expect(outcome()).toBe("accepted");
+        });
+
         it("are stopped from the device window alone", () => {
             expect(() => invoke(LOCAL_CHANNEL.stopKeyTurns, siteEvent())).toThrow();
         });
@@ -1950,7 +1968,7 @@ describe("coding agents on a server", () => {
             it("is judged by the core with all it was signed with, and where it runs", async () => {
                 await starts("r1");
 
-                await vi.waitFor(() => expect(core.originRefusal).toHaveBeenCalledWith(JSON.stringify(nightly), "claude", "/work"));
+                await vi.waitFor(() => expect(core.originRefusal).toHaveBeenCalledWith(JSON.stringify(nightly), "r1", "claude", "/work"));
             });
 
             it("is counted and stopped for its own agent and folder alone, and is no work of an API key", async () => {
@@ -1966,6 +1984,44 @@ describe("coding agents on a server", () => {
 
                 expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), ...PAIR)).toBe(1);
                 expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), ...PAIR)).toBe(0);
+            });
+
+            it("is stopped in the sessions that are open too, in the folder and in its worktrees", async () => {
+                const { AcpManager } = await import("../acp/manager");
+                const open = (id: string, agentKey: string, folder: string) => {
+                    return { agentKey, agentLabel: agentKey, folder, id, queued: 0, status: "busy" as const };
+                };
+                const other = "/work.neore-worktrees/0a1b2c3d";
+
+                const summaries = vi.spyOn(AcpManager.prototype, "summaries").mockReturnValue([open("s1", "claude", "/work"), open("s2", "claude", other), open("s3", "codex", "/work"), open("s4", "claude", "/elsewhere")]);
+                const turns = vi.spyOn(AcpManager.prototype, "originTurns").mockImplementation((kind) =>
+                    (kind === "unattended" ? ["s1", "s3", "s4"].map((sessionId) => { return { sessionId, turnId: `u-${sessionId}` }; }) : []));
+                const own = vi.spyOn(AcpManager.prototype, "originOwnTurns").mockImplementation((kind) => (kind === "unattended" ? [{ sessionId: "s2", turnId: "u-s2" }] : []));
+
+                const cancelled = vi.spyOn(AcpManager.prototype, "cancelTurn").mockReturnValue(true);
+
+                onTestFinished(() => {
+                    for (const spy of [summaries, turns, own, cancelled]) {
+                        spy.mockRestore();
+                    }
+                });
+
+                const consent = { agentKey: PAIR[0], folderId: PAIR[1], folderLabel: "neore", folderPath: "/work" };
+
+                core.acpView.mockReturnValue(
+                    JSON.stringify({
+                        agents: [],
+                        consents: [consent, { ...consent, agentKey: "codex" }],
+                        envNames: [],
+                        folderFeatures: { [PAIR[1]]: { worktrees: true } },
+                        worktrees: [{ branch: "neore/0a1b2c3d", folderId: PAIR[1], id: "0a1b2c3d", path: other, threadId: "t2" }],
+                    }),
+                );
+                await starts("r1");
+
+                // The start under way is one of them.
+                expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), ...PAIR)).toBe(3);
+                expect(cancelled.mock.calls.map(([sessionId, turnId]) => [sessionId, turnId])).toEqual([["s2", "u-s2"], ["s1", "u-s1"]]);
             });
 
             it("is stopped from the device window alone", () => {
@@ -2011,12 +2067,14 @@ describe("coding agents on a server", () => {
                 expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 0 });
             });
 
-            it("starts no agent once the switch is off", async () => {
+            it("starts no agent once the switch is off, and the message that waits hears why", async () => {
                 const goOn = await starting();
 
+                await arrives("k1", true, "s-k1");
                 core.originRefusal.mockReturnValue("key_starts_off");
                 await goOn();
                 expect(spawnAgent).not.toHaveBeenCalled();
+                await vi.waitFor(() => expect(posted()).toContain(String.raw`\"stop\":\"key_starts_off\"`));
             });
 
             it("goes on when a message the person typed waits for it", async () => {
