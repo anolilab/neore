@@ -41,6 +41,32 @@ export interface Spent {
     seconds: number;
 }
 
+/** Whoever waited for an ended child now holds its whole life, the part before the last reading included: how much that is, by who holds it. */
+const carriedBy = (gone: ProcessUsage[], table: ReadonlyMap<string, ProcessUsage>, living: ReadonlySet<string>): ReadonlyMap<string, number> => {
+    const byPid = new Map<number, ProcessUsage>();
+
+    for (const row of table.values()) {
+        byPid.set(row.pid, row);
+    }
+
+    const carried = new Map<string, number>();
+
+    for (const ended of gone) {
+        let parent = byPid.get(ended.ppid);
+
+        // Bounded: a table read while pids are reused could loop.
+        for (let steps = 0; parent !== undefined && !living.has(identity(parent)) && steps < table.size; steps += 1) {
+            parent = byPid.get(parent.ppid);
+        }
+
+        if (parent !== undefined) {
+            carried.set(identity(parent), (carried.get(identity(parent)) ?? 0) + (ended.cpu ?? 0) + (ended.reaped ?? 0));
+        }
+    }
+
+    return carried;
+};
+
 /**
  * The processor seconds a session used since the last reading, judged process by process: one that ended takes its
  * history with it, so a sum of the session's totals would fall. The answer is not certain when a process holds less of
@@ -56,29 +82,8 @@ export const spentSince = (
     living: ReadonlySet<string>,
     most: number,
 ): Spent => {
-    const byPid = new Map<number, ProcessUsage>();
-
-    for (const row of table.values()) {
-        byPid.set(row.pid, row);
-    }
-
-    // Whoever waited for an ended child now holds its whole life, the part before the last reading included.
-    const carried = new Map<string, number>();
     const gone = before.filter((row) => !living.has(identity(row)));
-
-    for (const ended of gone) {
-        let parent = byPid.get(ended.ppid);
-
-        // Bounded: a table read while pids are reused could loop.
-        for (let steps = 0; parent !== undefined && !living.has(identity(parent)) && steps < table.size; steps += 1) {
-            parent = byPid.get(parent.ppid);
-        }
-
-        if (parent !== undefined) {
-            carried.set(identity(parent), (carried.get(identity(parent)) ?? 0) + (ended.cpu ?? 0) + (ended.reaped ?? 0));
-        }
-    }
-
+    const carried = carriedBy(gone, table, living);
     let isCertain = gone.every((row) => row.cpu !== undefined);
     let seconds = 0;
 
@@ -96,12 +101,15 @@ export const spentSince = (
         // Where no process holds what its children used, nothing was deducted either.
         const reaped = row.reaped === undefined ? 0 : row.reaped - (earlier?.reaped ?? 0) - (carried.get(identity(row)) ?? 0);
 
-        if (reaped < NO_LESS_THAN || own + reaped > most * ROUNDING_MARGIN) {
+        if (reaped < NO_LESS_THAN) {
             isCertain = false;
         }
 
         seconds += Math.max(0, own) + Math.max(0, reaped);
     }
 
-    return { isCertain, seconds: Math.min(seconds, most * ROUNDING_MARGIN) };
+    const bound = most * ROUNDING_MARGIN;
+
+    // Together more than there was: a child that ended between its own row and its parent's is in both.
+    return { isCertain: isCertain && seconds <= bound, seconds: Math.min(seconds, bound) };
 };

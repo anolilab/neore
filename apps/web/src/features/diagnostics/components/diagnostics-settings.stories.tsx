@@ -1,3 +1,4 @@
+import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
@@ -14,7 +15,7 @@ import {
 } from "@/storybook/fixtures/device-usage";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunoraHandlers } from "@/storybook/lunora";
+import { lunoraError, lunoraHandlers } from "@/storybook/lunora";
 
 import DiagnosticsSettings from "./diagnostics-settings";
 
@@ -138,6 +139,21 @@ export const ReadingFailed: Story = {
         await expect(await canvas.findByRole("alert", undefined, WAIT)).toHaveTextContent("Neore could not read what the programs on this computer use.");
         await expect(await canvas.findByText("This computer has room to spare", undefined, WAIT)).toBeVisible();
         await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    },
+};
+
+/** The figures are there, and the backend cannot say whose they are. */
+export const NamesFailed: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), lunoraError(api.devices.usage_chats.listUsageChats, "BAD_REQUEST")),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("alert", undefined, WAIT)).toHaveTextContent("The names of the chats could not be loaded.");
+        await expect(canvas.getByRole("table", { name: "Chats" })).toBeVisible();
     },
 };
 

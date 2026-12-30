@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -378,6 +378,25 @@ describe(UsageWatcher, () => {
         expect(second.history.spans.at(-1)?.sessions).toStrictEqual([{ cpu: 0, id: "chat", isLeft: true, memoryKb: GIB }]);
     });
 
+    it("writes nothing over a week that is there and cannot be read now", async () => {
+        const log = vi.fn<(message: string) => void>();
+
+        // A folder in the place of the file: there, and no read of it succeeds.
+        mkdirSync(file);
+
+        const usage = watcher({ log });
+
+        await beats(usage, 11 * MINUTE);
+        await usage.written;
+        usage.close();
+
+        expect(statSync(file).isDirectory()).toBe(true);
+        expect(readdirSync(folder)).toStrictEqual(["usage-history.json"]);
+        expect(log).toHaveBeenCalledTimes(1);
+        // What is measured from here on is shown all the same.
+        expect(usage.history.spans.length).toBeGreaterThan(0);
+    });
+
     it("writes every ten minutes and as a slow time begins, not with each reading", async () => {
         vi.useRealTimers();
 
@@ -395,16 +414,14 @@ describe(UsageWatcher, () => {
         expect(existsSync(file)).toBe(false);
 
         await step(1);
-        await vi.waitFor(() => {
-            expect(existsSync(file)).toBe(true);
-        });
+        await usage.written;
+        expect(existsSync(file)).toBe(true);
 
         rmSync(file);
         warnings = { ...FINE, lowMemory: true };
         await step(1);
-        await vi.waitFor(() => {
-            expect(readFileSync(file, "utf8")).toContain('"kind":"memory"');
-        });
+        await usage.written;
+        expect(readFileSync(file, "utf8")).toContain('"kind":"memory"');
     });
 
     it("holds no name of a program but of the three heaviest of a slow time", async () => {

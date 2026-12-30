@@ -115,6 +115,21 @@ describe("the file of a week", () => {
         expect(decodeUsage(encodeUsage({ seen, slow, spans }, BOOT), BOOT + 1000)).toStrictEqual({ seen, slow, spans });
     });
 
+    it("ends a slow time that lasted when the app stopped with the last measurement, not with its worst moment", () => {
+        const history = new UsageHistory();
+
+        for (let minute = 0; minute < 10; minute += 1) {
+            const [from, to] = [minute * MINUTE, (minute + 1) * MINUTE];
+
+            history.add(span(from, to));
+            history.mark(new Map([["cpu", slowSpan(from, to)]]), START + to);
+        }
+
+        const again = new UsageHistory(decodeUsage(encodeUsage({ seen, slow: history.slow, spans: history.spans }, BOOT), BOOT));
+
+        expect(again.slow.map(({ from, to }) => [from, to])).toStrictEqual([[START, START + 10 * MINUTE]]);
+    });
+
     it("forgets the processes, and only them, after another boot", () => {
         expect(decodeUsage(encodeUsage({ seen, slow, spans }, BOOT), BOOT + MINUTE)).toStrictEqual({ seen: [], slow, spans });
     });

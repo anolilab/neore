@@ -1523,6 +1523,10 @@ msgid "{day}, {start} to {end}"
 msgstr "{day}, das {start} às {end}"
 
 #: src/features/diagnostics/components/slow-text.ts
+msgid "{day}, {start} to {endDay}, {end}"
+msgstr "{day}, {start} a {endDay}, {end}"
+
+#: src/features/diagnostics/components/slow-text.ts
 msgid "{day}, {start} to now"
 msgstr "{day}, das {start} até agora"
 
@@ -46548,6 +46552,10 @@ msgstr "O nome não pode ser usado"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The name is reserved"
 msgstr "O nome é reservado"
+
+#: src/features/diagnostics/components/read-error.tsx
+msgid "The names of the chats could not be loaded."
+msgstr "Não foi possível carregar os nomes dos chats."
 
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "The Neore app on that computer is out of date. Update it, then try again."

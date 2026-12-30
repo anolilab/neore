@@ -16,7 +16,7 @@ import { APP_COLOR, causeOfNow, chatColor, chatsOf, LEFT_COLOR, memorySegments }
 import { ChatName, useChatName } from "./chat-name";
 import { MemoryBar } from "./memory-bar";
 import ProcessDetails from "./process-details";
-import ReadError from "./read-error";
+import ReadError, { NamesError } from "./read-error";
 import { useSlowText } from "./slow-text";
 import { slowKey } from "./usage-past";
 import { UsageRow, UsageTable } from "./usage-table";
@@ -121,7 +121,8 @@ const Figures: FC<{ now: Now }> = ({ now }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const [sortBy, setSortBy] = useState<"cpu" | "memoryKb">("memoryKb");
-    const chatOf = useUsageChats(now.sessions.map(({ id }) => id));
+    const chats = useUsageChats(now.sessions.map(({ id }) => id));
+    const { chatOf } = chats;
     const nameOf = useChatName();
     const { free, neore, others, segments } = memorySegments({ ...now, ...now.computer }, now.computer.totalMemoryKb);
     // A chat keeps the colour it has in the bar, however the list is sorted.
@@ -133,6 +134,7 @@ const Figures: FC<{ now: Now }> = ({ now }) => {
     return (
         <>
             <Summary chatOf={chatOf} now={now} />
+            <NamesError chats={chats} />
             <div className="space-y-2">
                 <MemoryBar label={t`Memory: Neore and its agents ${ours}, other apps ${theirs}, free ${unused}`} segments={segments} />
                 <p aria-hidden="true" className="text-muted-foreground flex flex-wrap justify-between gap-x-4 text-xs tabular-nums">

@@ -66,8 +66,9 @@ the pids and starts of the sessions' programs. No path, argument, title or text.
 heaviest. Steps of a minute for 24 hours, then of five minutes up to 7 days; a step has the average of the processor and the most memory. At most
 2 MB: beyond that the oldest go. A full week with ten chats all the time is below it.
 
-It is written every 10 minutes, when a slow time begins or ends, and at quit. It is only figures: a file that cannot be read or is not ours begins a
-new week, and a failed write is one line in the log.
+It is written every 10 minutes, when a slow time begins or ends, and at quit. It is only figures: a file that is damaged or not
+ours begins a new week, and a failed write is one line in the log. One that is there and cannot be read is left alone: until the app starts again nothing
+is written.
 
 **A slow time** begins when the memory or processor warning is raised while an agent runs and ends when it is cleared, or when nothing is measured
 any more. Two of a kind less than 2 minutes apart are one. The low disk warning makes none: a full disk stays full for days and slows nothing down

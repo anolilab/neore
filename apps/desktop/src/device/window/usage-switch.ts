@@ -8,13 +8,19 @@ export const initUsageSwitch = async (): Promise<void> => {
     toggle.checked = await neoreDevice.usageMeasuringGet();
     toggle.disabled = false;
     toggle.addEventListener("change", async () => {
+        const isOn = toggle.checked;
+
         error.textContent = "";
+        // One change at a time: a late failure must not turn back a newer choice.
+        toggle.disabled = true;
 
         try {
-            await neoreDevice.usageMeasuringSet(toggle.checked);
+            await neoreDevice.usageMeasuringSet(isOn);
         } catch (error_) {
-            toggle.checked = !toggle.checked;
+            toggle.checked = !isOn;
             error.textContent = ipcMessage(error_);
+        } finally {
+            toggle.disabled = false;
         }
     });
 };

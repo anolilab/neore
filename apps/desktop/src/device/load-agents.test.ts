@@ -197,6 +197,24 @@ describe("the heaviest coding agent", () => {
         await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
     });
 
+    it("names nobody when a session's processes did more together than the computer can have done", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        addProcess(100, 1, 1);
+        addProcess(101, 100, 1);
+        addProcess(200, 1, 1);
+        await sample([CLAUDE, CODEX], BUSY);
+
+        // 30 seconds of four cores are 120: the child's 80 were read with it and again with its parent, and neither alone is too much.
+        clock = 30_000;
+        addProcess(100, 1, 1, [0, 0, 8000, 0]);
+        addProcess(101, 100, 1, [8000, 0, 0, 0]);
+        addProcess(200, 1, 1, [9000, 0, 0, 0]);
+
+        await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
+    });
+
     it("does not hold commands that ended before the warning against its first share", async () => {
         let clock = 0;
         const sample = createAgentLoadSampler(computer(), () => clock);

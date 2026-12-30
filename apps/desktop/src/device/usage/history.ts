@@ -118,9 +118,11 @@ export class UsageHistory {
 
     public constructor(stored?: Pick<StoredUsage, "slow" | "spans">) {
         this.#spans = stored?.spans ?? [];
-        // One that lasted when the app stopped: it is not known for how long after.
+        // One that lasted when the app stopped: until the last measurement, and it is not known for how long after.
+        const measuredUntil = this.#spans.at(-1)?.to ?? 0;
+
         this.#slow = (stored?.slow ?? []).map((time) => {
-            return { ...time, to: time.to ?? Math.max(time.from, time.worst.to) };
+            return { ...time, to: time.to ?? Math.max(time.from, time.worst.to, measuredUntil) };
         });
     }
 

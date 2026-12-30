@@ -1066,6 +1066,13 @@ describe("the figures for the Diagnostics page", () => {
 describe("the week of figures of what the agents used", () => {
     const history = (): string => path.join(fake.userData, "usage-history.json");
 
+    /** Nothing is being written here, so a delete that was queued has its turn, and is done, before the next turn of the event loop. */
+    const queueIsPast = async (): Promise<void> => {
+        await new Promise((resolve) => {
+            setImmediate(resolve);
+        });
+    };
+
     beforeEach(() => {
         writeFileSync(history(), "{}");
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
@@ -1094,9 +1101,7 @@ describe("the week of figures of what the agents used", () => {
         fake.windows.length = 0;
         registerDeviceIpc(options);
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
+        await queueIsPast();
 
         expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(false);
         expect(existsSync(history())).toBe(true);
@@ -1115,10 +1120,7 @@ describe("the week of figures of what the agents used", () => {
         core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: before, platform: "macos" }));
         core.pair.mockResolvedValue(true);
         await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "dev-new", secret: "a".repeat(64) });
-        // The delete is queued behind any write.
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
+        await queueIsPast();
 
         expect(existsSync(history())).toBe(stays);
     });

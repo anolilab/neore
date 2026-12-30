@@ -23,7 +23,8 @@ export const useSlowText = (): { titleOf: (slow: SlowTime) => string; whenOf: (s
             return kind === "memory" ? t`Memory was almost full for ${duration}` : t`The processor was busy for ${duration}`;
         },
         whenOf: ({ from, to }) => {
-            const day = formatDate(from, locale, { day: "numeric", month: "short", weekday: "short" });
+            const dayOf = (at: number): string => formatDate(at, locale, { day: "numeric", month: "short", weekday: "short" });
+            const day = dayOf(from);
             const start = clock(from);
 
             if (to === undefined) {
@@ -31,6 +32,11 @@ export const useSlowText = (): { titleOf: (slow: SlowTime) => string; whenOf: (s
             }
 
             const end = clock(to);
+            const endDay = dayOf(to);
+
+            if (endDay !== day) {
+                return t`${day}, ${start} to ${endDay}, ${end}`;
+            }
 
             return t`${day}, ${start} to ${end}`;
         },

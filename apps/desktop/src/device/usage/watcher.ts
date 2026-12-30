@@ -158,6 +158,9 @@ export class UsageWatcher {
 
     #isOn: boolean;
 
+    /** The file is there and could not be read. */
+    #isUnread = false;
+
     #isWatched = false;
 
     /** Read from the file when first needed: not while the app starts. */
@@ -278,6 +281,7 @@ export class UsageWatcher {
         this.#last = undefined;
         this.#latest = undefined;
         this.#kept = this.#fresh();
+        this.#isUnread = false;
         this.#schedule();
         this.#delete();
     }
@@ -290,7 +294,7 @@ export class UsageWatcher {
         // A reading or a write that is still to come is not waited for.
         this.#run += 1;
 
-        if (!this.#isOn || this.#kept === undefined) {
+        if (!this.#isOn || this.#isUnread || this.#kept === undefined) {
             return;
         }
 
@@ -330,8 +334,13 @@ export class UsageWatcher {
 
             try {
                 text = this.#isOn ? readFileSync(this.#options.file, "utf8") : "";
-            } catch {
-                // None yet, or one that cannot be read: a new week begins.
+            } catch (error) {
+                // None yet, or one that cannot be read now. That one may be whole: nothing is written over it until the next start reads it again.
+                this.#isUnread = (error as NodeJS.ErrnoException).code !== "ENOENT";
+
+                if (this.#isUnread) {
+                    this.#say(error);
+                }
             }
 
             this.#kept = this.#fresh(decodeUsage(text, this.#boot()));
@@ -518,7 +527,7 @@ export class UsageWatcher {
     }
 
     #write(): void {
-        if (!this.#isOn) {
+        if (!this.#isOn || this.#isUnread) {
             return;
         }
 

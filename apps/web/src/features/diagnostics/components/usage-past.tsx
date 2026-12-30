@@ -20,7 +20,7 @@ import { APP_COLOR, chatColor, LEFT_COLOR, memorySegments } from "../lib/segment
 import { ChatName, useChatName } from "./chat-name";
 import { MemoryBar, Swatch } from "./memory-bar";
 import PastChart from "./past-chart";
-import ReadError from "./read-error";
+import ReadError, { NamesError } from "./read-error";
 import { useSlowText } from "./slow-text";
 
 export interface PastView {
@@ -150,7 +150,8 @@ const Shown: FC<{ onView: (view: PastView) => void; past: Past; view: PastView }
     const nameOf = useChatName();
     const slow = past.slow.toSorted((left, right) => right.from - left.from);
     const open = slow.find((one) => slowKey(one) === view.slow) ?? slow[0];
-    const chatOf = useUsageChats([...(open?.worst.sessions.map(({ id }) => id) ?? []), ...slow.flatMap(({ sessionId }) => sessionId ?? [])]);
+    const chats = useUsageChats([...(open?.worst.sessions.map(({ id }) => id) ?? []), ...slow.flatMap(({ sessionId }) => sessionId ?? [])]);
+    const { chatOf } = chats;
     const count = slow.length;
     /* eslint-disable no-restricted-syntax -- not a conversion to a string: a bare `plural()` compiles to the global i18n, which this app never activates */
     const summary = count === 0 ? t`No slow time` : t`${plural(count, { one: "# slow time", other: "# slow times" })}`;
@@ -161,6 +162,7 @@ const Shown: FC<{ onView: (view: PastView) => void; past: Past; view: PastView }
             <p className="text-sm font-medium" role="status">
                 {summary}
             </p>
+            <NamesError chats={chats} />
             <PastChart bars={past.bars} period={past.period} />
             {count > 0 && (
                 <ul className="space-y-1">
@@ -195,7 +197,7 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
     const { data: past, isError, isFetching, refetch } = useUsagePast(view.period);
     const isEmpty = past !== undefined && past.slow.length === 0 && past.bars.every(({ used }) => used === undefined);
 
-    if (past?.isKept === false) {
+    if (past?.isKept === false && !isError) {
         return (
             <Empty>
                 <EmptyHeader>
@@ -234,11 +236,9 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
             <p className="sr-only" role="status">
                 {past === undefined && !isError && t`Loading…`}
             </p>
-            {isError && past === undefined && (
-                <ReadError isFetching={isFetching} message={t`Neore could not read the history of this computer.`} onRetry={refetch} />
-            )}
+            {isError && <ReadError isFetching={isFetching} message={t`Neore could not read the history of this computer.`} onRetry={refetch} />}
             {past === undefined && !isError && <Skeleton aria-hidden="true" className="h-48 w-full" />}
-            {isEmpty && (
+            {past?.isKept === true && isEmpty && (
                 <Empty>
                     <EmptyHeader>
                         <EmptyTitle>{t`Nothing measured in this time`}</EmptyTitle>
@@ -246,7 +246,7 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
                     </EmptyHeader>
                 </Empty>
             )}
-            {past !== undefined && !isEmpty && <Shown onView={onView} past={past} view={view} />}
+            {past?.isKept === true && !isEmpty && <Shown onView={onView} past={past} view={view} />}
             <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span>{t`Measured once a minute while an agent runs. Kept on this computer for 7 days.`}</span>
                 <SettingsButton />
