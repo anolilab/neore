@@ -40,7 +40,7 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 // Three text models on the free tier, so no plan lookup runs.
 const A = "openai/gpt-4.1-mini";
-const B = "google/gemini-2.0-flash-001";
+const B = "google/gemini-2.5-flash-lite";
 const C = "openai/gpt-4.1-nano";
 
 const QUOTA = "chat/dailyText:free";

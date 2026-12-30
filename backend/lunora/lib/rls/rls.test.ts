@@ -355,7 +355,7 @@ describe("shared access still works", () => {
     it("a collaborator with a write grant is refused a switch while the owner's tool approval is open", async () => {
         const threadId = await seedThread({ model: "openai/gpt-4.1-mini" });
         // The switch itself is an action over internal functions; its checks run the same in the guarded preview.
-        const switchArgs = { model: "google/gemini-2.0-flash-001", threadId };
+        const switchArgs = { model: "google/gemini-2.5-flash-lite", threadId };
 
         await run(async (context) => {
             await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "write", threadId, userId: GRANTEE });
@@ -431,7 +431,7 @@ describe("shared access still works", () => {
             }
         });
 
-        const args = { clientId: "click", target: { kind: "model", model: "google/gemini-2.0-flash-001" }, threadId };
+        const args = { clientId: "click", target: { kind: "model", model: "google/gemini-2.5-flash-lite" }, threadId };
         const switchAction = procedureAt("chat_agent_switch", "switchThreadAgent");
 
         await expect(as(GRANTEE).action(switchAction, args as never)).rejects.toMatchObject({ code: "NOT_FOUND" });

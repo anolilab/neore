@@ -18,6 +18,8 @@ packages/ai/src/
 │   ├── local-endpoint.ts # LOCAL_ENDPOINT_HOSTS (loopback-only local model servers)
 │   ├── free-tier.ts      # FREE_TIER_TEXT_MODELS, requiresPaidPlan
 │   ├── custom-model-id.ts
+│   ├── retired.ts        # Ids of models a provider dropped, and what runs them now (resolveRetiredModelId)
+│   ├── retired-names.ts  # What those models were called, and by whom made (pastModelOf), effortForRun
 │   └── index.ts          # Re-exports from above
 ├── capabilities/         # What a RUNNER can do (not a model): types, static declarations, gating rules; dependency-free `@neore/ai/capabilities`
 ├── design/               # Design presets, styles, templates, prompt enhancer
@@ -35,7 +37,7 @@ packages/ai/src/
 
 **To add or modify a model, edit `models/registry.ts` only.**
 
-About 345 entries live in `MODEL_REGISTRY: ModelDefinition[]` in `registry.ts` (text, image, video, music, speech). There are no per-provider config files.
+About 275 entries live in `MODEL_REGISTRY: ModelDefinition[]` in `registry.ts` (text, image, video, music, speech). There are no per-provider config files.
 
 ### ModelDefinition fields
 
@@ -47,6 +49,8 @@ interface ModelDefinition {
 
     // Agent config (text models)
     contextOptions?: { recentMessages?: number; ... };
+    contextWindow?: number;      // Read first by getModelContextWindow; absent = judged by the id
+    reasonsOnRequest?: true;     // Thinks only when asked: Auto's reasoning tier asks for medium
     instructions?: string;
     maxRetries?: number;
     maxSteps?: number;

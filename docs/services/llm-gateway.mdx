@@ -93,9 +93,9 @@ The combined score maps to one of four tiers, each with a ranked model pool:
 | Tier | Score | Preferred models |
 |------|-------|-----------------|
 | Simple | ≤ 0.25 | gemini-2.5-flash, gpt-4o-mini, llama-4-scout |
-| Standard | ≤ 0.55 | gpt-4o, gemini-2.5-pro, claude-sonnet-4 |
-| Complex | ≤ 0.80 | claude-sonnet-4, gpt-4.1, gemini-2.5-pro |
-| Reasoning | ≤ 1.0 | claude-opus-4, o3, gemini-2.5-pro |
+| Standard | ≤ 0.55 | gpt-4o, gemini-2.5-pro, claude-sonnet-5.6 |
+| Complex | ≤ 0.80 | claude-sonnet-5.6, gpt-4.1, gemini-2.5-pro |
+| Reasoning | ≤ 1.0 | claude-opus-5.6, gpt-5.1, gemini-2.5-pro |
 
 The selector picks the healthiest, cheapest model in the tier's pool, falling back to the next tier if the top candidate's circuit breaker is open.
 

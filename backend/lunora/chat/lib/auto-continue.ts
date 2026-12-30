@@ -11,7 +11,7 @@
  */
 
 import type { ModelMessage } from "@ai-sdk/provider-utils";
-import { resolveRetiredModelId } from "@neore/ai/models";
+import { MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
 
 import { computeTaint } from "../../devices/lib/taint";
 import { DROPPED_SUMMARY_NOTE, formatTaintLine, SUMMARY_HEADER } from "./compressed-history";
@@ -241,22 +241,17 @@ export const estimateTokens = (messages: ModelMessage[]): number => charsToToken
 // ─── Context Window Sizes ───────────────────────────────────────────────────
 
 /**
- * Known context window sizes by model ID pattern.
- * Falls back to 128K if unknown. Checked from most specific to least.
+ * The context window of a model: the one its registry row states, else judged by the id, from most specific to least, with 128K for
+ * an id that says nothing. A retired id is sized as the model that now runs it.
  */
 export const getModelContextWindow = (modelId: string): number => {
-    // A model Cloudflare removed is sized as the model that now runs it.
-    const canonicalId = resolveRetiredModelId(modelId);
-    const id = canonicalId.toLowerCase();
+    const stated = MODEL_LOOKUP.get(modelId)?.contextWindow;
 
-    // The two Workers AI models with a long window, by their exact ids: a custom endpoint may carry the same words in its own model id.
-    if (canonicalId === "cf-qwen3.8-27b") {
-        return 262_144;
+    if (stated !== undefined) {
+        return stated;
     }
 
-    if (canonicalId === "cf-gemma-4-26b") {
-        return 256_000;
-    }
+    const id = resolveRetiredModelId(modelId).toLowerCase();
 
     // Gemini models: 1M-2M context
     if (id.includes("gemini-2")) {

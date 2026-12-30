@@ -86,10 +86,10 @@ describe("mock LLM gate", () => {
 
         expect(resolveApiKey("openrouter", env)).toBe("mock");
 
-        const model = (await createProviderModelForEnv(env, "openrouter", "google/gemini-2.5-flash", "mock")) as LanguageModelV3;
+        const model = (await createProviderModelForEnv(env, "openrouter", "google/gemini-3-flash-preview", "mock")) as LanguageModelV3;
 
         expect(model.provider).toBe("mock");
-        await expect(new PricingService(env).getPricing("google/gemini-2.5-flash")).resolves.toStrictEqual(MOCK_PRICING);
+        await expect(new PricingService(env).getPricing("google/gemini-3-flash-preview")).resolves.toStrictEqual(MOCK_PRICING);
     });
 });
 
@@ -223,7 +223,7 @@ describe("mock LLM through /internal/model/proxy", () => {
         const body = JSON.stringify({
             action: "stream",
             callOptions: { prompt: userPrompt("ping [[reasoning]]") },
-            modelApiId: "google/gemini-2.5-flash",
+            modelApiId: "google/gemini-3-flash-preview",
             modelId: "gemini-2.5-flash",
             provider: "openrouter",
             requestId: "req-mock-1",

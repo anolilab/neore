@@ -131,7 +131,7 @@ export const DefaultModels: Story = {
                         preferences: {
                             defaultModels: { textToImage: "cf-flux-1-schnell", textToText: "anthropic/claude-sonnet-4.5" },
                         },
-                        settings: { ...APP_SETTINGS, backupModels: ["google/gemini-2.5-flash", "cf-kimi-k2.5"] },
+                        settings: { ...APP_SETTINGS, backupModels: ["google/gemini-3-flash-preview", "cf-kimi-k2.5"] },
                     }),
                     ...shellFixtures(),
                     ...chatFixtures(),

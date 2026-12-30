@@ -1,5 +1,6 @@
 "use client";
 
+import { pastModelOf } from "@neore/ai/models";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import type { FC } from "react";
 
@@ -13,28 +14,19 @@ interface MessageModelBadgeProps {
 const MessageModelBadge: FC<MessageModelBadgeProps> = ({ model }) => {
     const models = useFeatureFlaggedModels();
     const { data: userSettings } = useUserSettings();
-    const modelDefinition = model ? (models.find((m) => m.id === model) ?? null) : null;
-    const modelInfo = model
-        ? {
-              displayName: userSettings?.modelNicknames?.[model] || (modelDefinition ? (modelDefinition.name ?? modelDefinition.id) : model),
-              modelDefinition,
-          }
-        : null;
 
-    if (!modelInfo?.displayName) {
+    if (!model) {
         return null;
     }
 
+    const modelDefinition = models.find((m) => m.id === model);
+    // The reply is the retired model's own, whatever runs its chats now.
+    const { maker, name } = pastModelOf(model, () => modelDefinition);
+
     return (
         <div className="text-muted-foreground ml-1 flex items-center gap-1.5 text-xs">
-            {modelInfo.modelDefinition?.displayProvider && (
-                <ProviderIcon
-                    className="size-3 shrink-0"
-                    provider={modelInfo.modelDefinition.provider || modelInfo.modelDefinition.displayProvider}
-                    providerIcon={modelInfo.modelDefinition.displayProvider}
-                />
-            )}
-            <span>{modelInfo.displayName}</span>
+            {maker && <ProviderIcon className="size-3 shrink-0" provider={modelDefinition?.provider || maker} providerIcon={maker} />}
+            <span>{userSettings?.modelNicknames?.[model] || (name ?? model)}</span>
         </div>
     );
 };

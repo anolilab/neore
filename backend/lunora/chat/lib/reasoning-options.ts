@@ -1,4 +1,4 @@
-import { resolveRetiredModelId } from "@neore/ai/models";
+import { effortForRun, MEDIUM_EFFORT, MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
 
 /**
  * Build the `providerOptions` bag for a reasoning-capable model.
@@ -30,15 +30,17 @@ import { resolveRetiredModelId } from "@neore/ai/models";
  */
 
 /**
- * The effort a run sends: the stored one, else, for an id that named an always-thinking variant a provider has since
- * removed (`anthropic/claude-sonnet-4.6:thinking`, now an alias of its own model), the slider's midpoint, so a chat
- * saved on that variant keeps thinking. Any other id without a stored effort sends none, as before.
+ * The effort of a run on `model`: the one that is set, else what the model it was saved as asks for (`effortForRun`), so a chat
+ * saved on a removed model that always reasoned keeps thinking. A send resolves that id before the run, so `savedModel`, the id the
+ * chat still holds, is the one that names it. Pass it only when the run is on the chat's own model: a bot, a switched agent, Auto or
+ * a skill picked another one, which gets no effort nobody asked for.
  */
-export const effortForRun = (model: string, effort: number | undefined): number | undefined =>
-    effort ?? (model.endsWith(":thinking") && resolveRetiredModelId(model) !== model ? RETIRED_THINKING_EFFORT : undefined);
+export const effortOnSavedModel = (model: string, savedModel: string | undefined, effort: number | undefined): number | undefined =>
+    effortForRun(savedModel !== undefined && resolveRetiredModelId(savedModel) === model ? savedModel : model, effort);
 
-/** The slider's midpoint (`EFFORT_DEFAULT` in the web app), which reads as "medium". */
-const RETIRED_THINKING_EFFORT = 50;
+/** The effort of an Auto reply with none of its own: medium where the reasoning tier picked a model that would not think unasked. */
+export const effortForRoute = (model: string, tier: string): number | undefined =>
+    tier === "reasoning" && MODEL_LOOKUP.get(model)?.reasonsOnRequest ? MEDIUM_EFFORT : undefined;
 
 /** The composer slider's five stops, collapsed onto the three levels every provider accepts. */
 export type ReasoningLevel = "high" | "low" | "medium";

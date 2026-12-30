@@ -1,5 +1,5 @@
 import type { ReturnOf } from "@lunora/react";
-import { MODEL_LOOKUP } from "@neore/ai/models";
+import { MODEL_LOOKUP, RETIRED_MODELS } from "@neore/ai/models";
 import type { api } from "@neore/backend/api";
 
 import { makerInName } from "./agent-fill";
@@ -20,18 +20,31 @@ const lettersOf = (id: string): string => id.toLowerCase().replaceAll(/[^a-z0-9]
 /** The ids of the catalogue that name a maker's own model: `anthropic/claude-opus-5.6`, and not the same model of a reseller. */
 const MAKER_PREFIX = /^(?:anthropic|google|openai|x-ai)\//;
 
-/** The makers' own models by the letters and digits of their id: an agent writes `claude-opus-5-6` for the catalogue's `anthropic/claude-opus-5.6`. */
-const CATALOGUE = new Map(
-    [...MODEL_LOOKUP]
+interface Catalogued {
+    id: string;
+    maker?: string;
+    name?: string;
+}
+
+const byLetters = (models: ReadonlyArray<readonly [string, { maker?: string; name?: string }]>): (readonly [string, Catalogued])[] =>
+    models
         .filter(([id]) => MAKER_PREFIX.test(id))
-        .map(([id, { name }]) => {
+        .map(([id, { maker, name }]) => {
             const model = id.replace(MAKER_PREFIX, "");
 
-            return [lettersOf(model), { id: model, name }] as const;
-        }),
-);
+            return [lettersOf(model), { id: model, maker, name }] as const;
+        });
 
-const catalogued = (model: string): { id: string; name?: string } => CATALOGUE.get(lettersOf(model.replace(DATE_SUFFIX, ""))) ?? { id: model };
+/**
+ * The makers' own models by the letters and digits of their id: an agent writes `claude-opus-5-6` for the catalogue's
+ * `anthropic/claude-opus-5.6`. The models we retired are among them: an agent used them itself.
+ */
+const CATALOGUE = new Map([
+    ...byLetters(Object.entries(RETIRED_MODELS).map(([id, { name, provider }]) => [id, { maker: provider, name }] as const)),
+    ...byLetters([...MODEL_LOOKUP].map(([id, { displayProvider, name }]) => [id, { maker: displayProvider, name }] as const)),
+]);
+
+const catalogued = (model: string): Catalogued => CATALOGUE.get(lettersOf(model.replace(DATE_SUFFIX, ""))) ?? { id: model };
 
 /** The rows as the chart and the list of models take them: a model of each agent on its own, and every token of a prompt together. */
 export const toUsageRows = (rows: AgentUsageRow[]): UsageDayModel[] =>
@@ -58,5 +71,7 @@ export const agentModelInfo = (modelId: string, words: { other: string; unknown:
         return { name: words[model] };
     }
 
-    return { maker: makerInName(model), name: catalogued(model).name ?? model };
+    const { maker, name } = catalogued(model);
+
+    return { maker: maker ?? makerInName(model), name: name ?? model };
 };

@@ -926,8 +926,10 @@ agents that are gone (no process with the id in `agent-<pid>-…`) and untouched
 names the file and the whole size (`fold::kept_whole`).
 
 **Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the prompt-cache prices of the models the gateway lists,
-compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the file as checked in is a seed with no prices; the
-gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
+compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (a file marked `seed` holds no prices). Beside the
+gateway's list a snapshot keeps the models we retired that their maker still sells, since the agent may ask the maker itself: those
+the maker's own list on models.dev names, a deprecated one too, until the maker takes it off. Every other id must be one the gateway
+lists and enables (`services/llm-gateway/src/agent-model-catalog.test.ts`), so a model that leaves the registry needs a new snapshot. `Config::catalog` fills what is still missing after the provider's list
 and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache prices, unless
 `NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
 default window and no cost line. A `NEORE_AGENT_CONTEXT` the starter named is the window of every model (`session.rs#window`) and goes

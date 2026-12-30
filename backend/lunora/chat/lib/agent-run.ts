@@ -16,7 +16,7 @@ import { isThreadLocked } from "../../lib/thread-lock";
 import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
 import { messageCarriesGuestText } from "./attached-text";
 import { assistantText } from "./assistant-text";
-import { MODEL_LOOKUP, type ModelDefinition, type ModelFilterRules, parseCustomModelId } from "@neore/ai/models";
+import { effortForRun, MODEL_LOOKUP, type ModelDefinition, type ModelFilterRules, parseCustomModelId } from "@neore/ai/models";
 import type { UserPersonalization } from "@neore/ai/prompts";
 import { buildLearnedProceduresContext, buildMemoryContext, withoutMemoryContext } from "@neore/ai/prompts";
 
@@ -73,7 +73,7 @@ import {
     stopWhenStopped,
     toolProgressSink,
 } from "./persist-stream";
-import { buildReasoningProviderOptions, effortForRun } from "./reasoning-options";
+import { buildReasoningProviderOptions } from "./reasoning-options";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { AskUserQuestionAnswer } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";

@@ -6,6 +6,8 @@
  *   - block: reject future requests until period resets
  *   - notify_and_block: both
  */
+import { resolveRetiredModelId } from "@neore/ai/models";
+
 import type { AppEnv } from "../env.js";
 import { sqliteTime } from "../lib/sqlite-time.js";
 import type { UsageLogEntry } from "./tracker.js";
@@ -51,8 +53,8 @@ export const evaluateRules = async (
 
             const modelFilter = rule["model_filter"] as string | null;
 
-            // Apply model filter
-            if (modelFilter && newUsage.modelId !== modelFilter) {
+            // Apply model filter. Both sides as the model that runs: a rule may name a retired model, whose calls its successor takes.
+            if (modelFilter && resolveRetiredModelId(newUsage.modelId) !== resolveRetiredModelId(modelFilter)) {
                 continue;
             }
 

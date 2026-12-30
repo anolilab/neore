@@ -210,7 +210,7 @@ describe("what counts as a context reset", () => {
 });
 
 describe("a stored handoff across a context reset (/clear)", () => {
-    const B = "google/gemini-2.0-flash-001";
+    const B = "google/gemini-2.5-flash-lite";
     const handoffPart = (startMessageId: string, handoff: string) => {
         return {
             from: { kind: "model" as const, model: A },

@@ -48,7 +48,7 @@ vi.mock("../env", async (importOriginal) => {
 const { autoState, groupState, modelState, prefsState, registry, skillState, toolsState } = vi.hoisted(() => {
     return {
         /** What `resolveAutoModel` was asked, and the organization the plan read was made for. */
-        autoState: { plans: [] as unknown[], requests: 0 },
+        autoState: { answer: undefined as { effort?: number; model: string } | undefined, plans: [] as unknown[], requests: 0 },
         /** What `getGroupRunConfig` answers, and how often it was asked. */
         groupState: { calls: 0, config: null as unknown },
         /** The model `getAgent` hands out; `builtAgents` counts the runs that got as far as generating, `tools` names the last one's tools. */
@@ -160,7 +160,7 @@ vi.mock("./lib/auto-model", async (importOriginal) => {
             autoState.requests += 1;
             await request.plan();
 
-            return request.fallbackModel;
+            return autoState.answer ?? { model: request.fallbackModel };
         }),
     };
 });
@@ -343,6 +343,7 @@ beforeEach(async () => {
     prefsState.readFailed = false;
     modelState.builtAgents = 0;
     modelState.model = scriptedModel([textStep("Hello there.")]);
+    autoState.answer = undefined;
     autoState.plans = [];
     autoState.requests = 0;
     skillState.calls = [];
@@ -1390,6 +1391,30 @@ describe("runStreamingAgent: an Auto thread", () => {
         await run({ model: MODEL });
 
         expect(autoState.plans).toEqual([undefined]);
+    });
+
+    it("asks for the effort the route names when nothing else sets one", async () => {
+        autoState.answer = { effort: 50, model: "openai/gpt-5.1" };
+        await patchThread({});
+        await run({ model: MODEL });
+
+        expect((modelState.model as MockLanguageModelV3).doStreamCalls[0]?.providerOptions).toMatchObject({ openrouter: { reasoning: { effort: "medium" } } });
+        const stream = await harness.run(async (ctx: any) => await ctx.db.get("persistentStreams", ids.streamId));
+
+        // A resume of this reply is not routed again.
+        expect(stream.runArgs.streamingConfig).toMatchObject({ model: "openai/gpt-5.1", reasoningEffort: 50 });
+    });
+
+    it("lets the thread's own effort stand over the one the route names", async () => {
+        autoState.answer = { effort: 50, model: "openai/gpt-5.1" };
+        await patchThread({});
+
+        const context = await loadRunContext({} as never, {} as never);
+
+        vi.mocked(loadRunContext).mockResolvedValueOnce({ ...context, threadSettings: { reasoningEffort: 100 } as never });
+        await run({ model: MODEL });
+
+        expect((modelState.model as MockLanguageModelV3).doStreamCalls[0]?.providerOptions).toMatchObject({ openrouter: { reasoning: { effort: "high" } } });
     });
 
     it("does not route when the invoked skill names a preferred model, even the thread's own", async () => {

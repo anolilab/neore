@@ -206,6 +206,22 @@ describe("chat export", () => {
             expect(formatAsMarkdown(thread, rows)).toContain("_New task run · earlier messages were not sent to the model_");
         });
 
+        it("names a retired model as it was called then", () => {
+            const old = {
+                ...divider,
+                providerMetadata: {
+                    neoreAgentSwitch: {
+                        from: { kind: "model", model: "openai/o3" },
+                        mode: "full",
+                        startMessageId: "m1",
+                        to: { kind: "model", model: "x-ai/grok-code-fast-1" },
+                    },
+                },
+            } as unknown as Doc<"messages">;
+
+            expect(formatAsMarkdown(thread, [old])).toContain("_Switched from o3 to Grok Code_");
+        });
+
         it.each(["portable", "delta"] as const)("annotates a %s handoff divider too", (mode) => {
             const handoff = {
                 ...divider,

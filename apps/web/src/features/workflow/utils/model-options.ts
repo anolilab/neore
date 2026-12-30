@@ -1,5 +1,5 @@
 import type { GatewayModel, VideoOptions } from "@neore/ai/models";
-import { falVideoInputsOf, MODEL_LOOKUP, snapVideoOptions } from "@neore/ai/models";
+import { falVideoInputsOf, MODEL_LOOKUP, resolveRetiredModelId, snapVideoOptions } from "@neore/ai/models";
 
 import type { VideoNodeData } from "../types";
 
@@ -25,13 +25,10 @@ export const getModelLabel = (modelId: string | undefined, models: GatewayModel[
         return fallback;
     }
 
-    const registryModel = models.find((m) => m.id === modelId);
+    // The step runs from now on, so a retired model is named as the one that runs it.
+    const id = resolveRetiredModelId(modelId);
 
-    if (registryModel?.name) {
-        return registryModel.name;
-    }
-
-    return getShortModelName(modelId);
+    return models.find((m) => m.id === id)?.name || getShortModelName(id);
 };
 
 /** Base option shape shared by all workflow node model selects */

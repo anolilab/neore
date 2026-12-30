@@ -121,7 +121,7 @@ describe("GatewayLanguageModel over the gateway binding", () => {
         );
         const model = new GatewayLanguageModel({
             gateway: gatewayFetch(servicesCtx({ llmGateway: gateway })),
-            modelApiId: "google/gemini-2.5-flash",
+            modelApiId: "google/gemini-3-flash-preview",
             modelId: "gemini-2.5-flash",
             provider: "openrouter",
             threadId: "t1",
@@ -168,7 +168,7 @@ describe("GatewayLanguageModel over the gateway binding", () => {
         );
         const model = new GatewayLanguageModel({
             gateway: gatewayFetch(servicesCtx({ llmGateway: gateway })),
-            modelApiId: "google/gemini-2.5-flash",
+            modelApiId: "google/gemini-3-flash-preview",
             modelId: "gemini-2.5-flash",
             provider: "openrouter",
         });

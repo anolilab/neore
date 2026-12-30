@@ -30,7 +30,7 @@ import {
     DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL,
 } from "@neore/ai/constants";
 import type { ImageSize, ModelDefinition } from "@neore/ai/models";
-import { exceedsFreePlanCap, FAL_IMAGE, MODEL_LOOKUP, REFERENCE_MEDIA_CAPS, resolveWorkflowModel, WORKFLOW_KIND_ACCEPTS } from "@neore/ai/models";
+import { effortForRun, exceedsFreePlanCap, FAL_IMAGE, MODEL_LOOKUP, REFERENCE_MEDIA_CAPS, resolveWorkflowModel, WORKFLOW_KIND_ACCEPTS } from "@neore/ai/models";
 import { getFollowupSuggestionsPrompt, getThreadTitlePrompt } from "@neore/ai/prompts";
 import { buildCinemaPrompt } from "@neore/ai/prompts/cinema";
 import { markAiGeneratedImage, sniffImageMediaType, withPngOutput } from "@neore/ai/provenance";
@@ -146,7 +146,7 @@ import { getMessageFileIds, redactUIMessagesForPublicViewer } from "./lib/public
 import type { ReferenceRow } from "./lib/message-reference-ids";
 import { loadChatFiles, referenceFileIds, stampReferenceIds } from "./lib/message-reference-ids";
 import { toolResultRowIds, trimToolOutputs } from "./tool-output-trim";
-import { buildReasoningProviderOptions, effortForRun } from "./lib/reasoning-options";
+import { buildReasoningProviderOptions } from "./lib/reasoning-options";
 import {
     buildFalReferenceImageInput,
     buildFalReferenceVideoInput,

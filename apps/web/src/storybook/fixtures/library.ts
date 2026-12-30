@@ -634,7 +634,7 @@ const RUNS: Run[] = [
         nextIndex: 24,
         status: "completed",
         summary: summary(17, 24),
-        target: { kind: "model", model: "google/gemini-2.5-flash" },
+        target: { kind: "model", model: "google/gemini-3-flash-preview" },
         tokenBudget: 500_000,
         unpricedTokens: 0,
     },

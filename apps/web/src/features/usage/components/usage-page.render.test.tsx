@@ -34,8 +34,12 @@ vi.mock("@tanstack/react-router", () => {
     return { Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> };
 });
 
-vi.mock("@neore/ai/models", () => {
+vi.mock("@neore/ai/models", async (importOriginal) => {
+    const { pastModelOf } = await importOriginal<typeof import("@neore/ai/models")>();
+
     return {
+        pastModelOf,
+        RETIRED_MODELS: {},
         MODEL_LOOKUP: new Map([
             ["anthropic/claude-a", { displayProvider: "Anthropic", name: "Claude A" }],
             ["openai/gpt-a", { displayProvider: "OpenAI", name: "GPT A" }],
@@ -151,6 +155,26 @@ describe("UsagePage", () => {
         expect(screen.getByRole("meter", { name: "Claude A: share of the total" }).getAttribute("aria-valuenow")).toBe("71");
         // A model the catalogue does not know shows under its id.
         expect(screen.getByText("other-maker/model")).toBeDefined();
+    });
+
+    it("shows what a retired model used under the name and maker it had", async () => {
+        gateway.fetch.mockResolvedValue({
+            days: 30,
+            rows: [
+                { ...rows[0], modelId: "openai/o3" },
+                { ...rows[1], modelId: "arcee-ai/trinity-mini" },
+            ],
+            today: "2026-12-11",
+        });
+        render(<Page />, { wrapper });
+
+        expect(await screen.findByRole("meter", { name: "o3: share of the total" })).toBeDefined();
+        expect(screen.getByRole("meter", { name: "Trinity Mini: share of the total" })).toBeDefined();
+        expect(
+            within(screen.getAllByRole("list")[0] as HTMLElement)
+                .getAllByRole("listitem")
+                .map((item) => item.textContent),
+        ).toEqual([expect.stringContaining("OpenAI$3.00"), expect.stringContaining("Other$1.00")]);
     });
 
     it("moves through the days with the arrow keys and turns the numbers to the picked day", async () => {

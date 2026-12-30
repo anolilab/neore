@@ -127,11 +127,14 @@ describe.each([
     ["createCategoryChat", runCategory],
 ])("%s under the user's model filter rules", (_name, run) => {
     it("uses the default model, and passes the rules on, when the rules allow it", async () => {
-        state.rules = { blockedModels: ["openai/o3"] };
+        state.rules = { blockedModels: ["openai/gpt-5.1"] };
 
         await expect(run()).rejects.toThrow(REACHED);
 
-        expect(getAgent).toHaveBeenCalledWith(DEFAULT_TITLE_GENERATION_MODEL, expect.objectContaining({ modelFilterRules: { blockedModels: ["openai/o3"] } }));
+        expect(getAgent).toHaveBeenCalledWith(
+            DEFAULT_TITLE_GENERATION_MODEL,
+            expect.objectContaining({ modelFilterRules: { blockedModels: ["openai/gpt-5.1"] } }),
+        );
     });
 
     it("uses the next allowed model when the rules exclude the default", async () => {
