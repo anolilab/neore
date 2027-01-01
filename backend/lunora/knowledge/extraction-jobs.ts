@@ -19,6 +19,7 @@ import { type ActionCtx, internalAction, internalMutation, internalQuery, type M
 import { jobManifestKey, jobOutputPrefix, MAX_MANIFEST_BYTES, MAX_SLICE_BYTES, permanentFailureOf, readJson, slicesOf } from "../agent/extraction-assemble";
 import { insertVector } from "../agent/vector";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
+import { OrganizationPolicyUnreadableError } from "../chat/lib/embedding-policy";
 import { DOCUMENT_JOBS_SECRET } from "../env";
 import { claimFence, claimOnce } from "../lib/claim-once";
 import { deleteObjectsExcept } from "../lib/delete-objects-except";
@@ -27,13 +28,14 @@ import { isSafeJobPath } from "../lib/document-job-id";
 import { createDocumentJobsClient, isSubmittableDocument } from "../lib/document-jobs-client";
 import { extractionMessageFor, jobReasonOf } from "../lib/extraction-reason";
 import { enqueueJob, enqueueJobAfterCommit } from "../lib/job-queue";
+import { NoAllowedUtilityModelError } from "../lib/no-allowed-utility-model-error";
 import { isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
 import { CHUNK_TARGET_TOKENS, type ChunkOptions, chunkText, estimateTokens, type TextChunk } from "./chunking";
 import { deleteKnowledgeFileChunks } from "./file-removal";
 import { knowledgeFileSpace } from "./file-space";
 import { chunkMetadata } from "./functions";
 import { chunkingFor, documentTextFrom, embedChunks, EMBEDDING_MODEL_NAME, INGEST_PARSER_VERSION, type ParsedDocument, summarizeDocument } from "./ingest";
-import { knowledgeJobState } from "./job-state";
+import { type KnowledgeJobState, knowledgeJobState } from "./job-state";
 
 /** Passages a file read by a job may yield. The parser path keeps `MAX_CHUNKS_PER_DOCUMENT`. */
 export const MAX_CHUNKS_PER_JOB_DOCUMENT = 20_000;
@@ -58,6 +60,8 @@ const CLEAR_PER_STEP = 500;
 
 const STEP_SCOPE = "knowledge-index-step";
 const ORPHAN_SCOPE = "knowledge-job-orphan";
+const FAILED_PURGE_SCOPE = "knowledge-job-failed-purge";
+const FAILED_PURGE_TTL_MS = 24 * 60 * 60 * 1000;
 /** A message for an orphan job tells the Worker to stop it at most this often per job. */
 const ORPHAN_CANCEL_TTL_MS = 10 * 60 * 1000;
 
@@ -180,7 +184,15 @@ export const failKnowledgeJob = internalMutation
         return true;
     });
 
-/** What the check and the start need of a file that still waits for `jobId`, or `null` once it is settled, removed or another job's. */
+/** The states the check and the start are told of; any other answers `null`. */
+const ANSWERED = ["born", "clearing", "failed", "indexing", "reading"] as const;
+
+const isAnswered = (state: KnowledgeJobState): state is (typeof ANSWERED)[number] => (ANSWERED as ReadonlyArray<KnowledgeJobState>).includes(state);
+
+/**
+ * What the check and the start need of a file that waits for `jobId` or has failed on it, or `null` once it is indexed, removed or another
+ * job's.
+ */
 export const knowledgeJobLiveness = internalQuery
     .input({ fileId: v.id("knowledgeFiles"), jobId: v.string() })
     .output(
@@ -189,7 +201,7 @@ export const knowledgeJobLiveness = internalQuery
             v.object({
                 cursor: v.optional(v.object({ chunkInSlice: v.number(), slice: v.number(), sliceCount: v.number() })),
                 fileRef: v.string(),
-                state: v.union(v.literal("born"), v.literal("clearing"), v.literal("indexing"), v.literal("reading")),
+                state: v.union(v.literal("born"), v.literal("clearing"), v.literal("failed"), v.literal("indexing"), v.literal("reading")),
                 updatedAt: v.number(),
                 userId: v.string(),
             }),
@@ -199,7 +211,7 @@ export const knowledgeJobLiveness = internalQuery
         const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: args.fileId } });
         const state = knowledgeJobState(file, args.jobId);
 
-        if (!file || file.ingestFileRef === undefined || (state !== "born" && state !== "clearing" && state !== "indexing" && state !== "reading")) {
+        if (!file || file.ingestFileRef === undefined || !isAnswered(state)) {
             return null;
         }
 
@@ -234,7 +246,9 @@ export const startKnowledgeJob = internalAction
 
         if (answer?.ok) {
             // Removed or failed while the call was in flight: a stop sent then found no job to stop.
-            if ((await ctx.runQuery(internal.knowledge.extraction_jobs.knowledgeJobLiveness, { fileId: args.fileId, jobId })) === null) {
+            const live = await ctx.runQuery(internal.knowledge.extraction_jobs.knowledgeJobLiveness, { fileId: args.fileId, jobId });
+
+            if (live === null || live.state === "failed") {
                 await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, { fileRef, jobId, purge: "job" });
             }
 
@@ -372,9 +386,25 @@ const withCarriedHeading = (chunks: TextChunk[], heading: string | undefined): T
     return chunks.map((chunk, index) => (first === -1 || index < first ? { ...chunk, sectionHeading: heading } : chunk));
 };
 
-/** The heading the next slice carries: the last one in this slice's own content (not in the tables appended after it), else the one carried. */
-const headingAfter = (data: ParsedDocument, mimeType: string, chunking: ChunkOptions, carried: string | undefined): string | undefined =>
-    chunking.headings ? (chunkText(documentTextFrom({ ...data, tables: [] }, mimeType), chunking).at(-1)?.sectionHeading ?? carried) : undefined;
+/**
+ * The heading the next slice carries: the last one in this slice's own content, else the one carried. `chunks` is what was cut of `text`;
+ * only when tables were appended to it, under headings of their own, is the content cut again without them.
+ */
+const headingAfter = (
+    data: ParsedDocument,
+    mimeType: string,
+    chunking: ChunkOptions,
+    { carried, chunks, text }: { carried: string | undefined; chunks: ReadonlyArray<TextChunk>; text: string },
+): string | undefined => {
+    if (!chunking.headings) {
+        return undefined;
+    }
+
+    const content = documentTextFrom({ ...data, tables: [] }, mimeType);
+    const own = text === content ? chunks : chunkText(content, chunking);
+
+    return own.at(-1)?.sectionHeading ?? carried;
+};
 
 /** Moves a file read by its job to `indexing`, at its first passage, and queues the first step. */
 export const startKnowledgeIndexing = internalMutation
@@ -626,7 +656,8 @@ const runBatch = async (ctx: ActionCtx, args: { chunkInSlice: number; fileId: Id
     }
 
     const chunking = { headings, pages };
-    const chunks = withCarriedHeading(chunkText(documentTextFrom(data, file.mimeType, tablesBefore), chunking), headingAtSliceStart);
+    const text = documentTextFrom(data, file.mimeType, tablesBefore);
+    const chunks = withCarriedHeading(chunkText(text, chunking), headingAtSliceStart);
 
     if (chunkCount + chunks.length - chunkInSlice > MAX_CHUNKS_PER_JOB_DOCUMENT) {
         await fail(TOO_MANY_PASSAGES_MESSAGE);
@@ -635,8 +666,24 @@ const runBatch = async (ctx: ActionCtx, args: { chunkInSlice: number; fileId: Id
     }
 
     const passages = chunks.slice(chunkInSlice, chunkInSlice + PASSAGES_PER_BATCH);
-    // The rules and the organization's policy are read for every batch: a list set while a long file is indexed holds from then on.
-    const vectors = passages.length > 0 ? await embedChunks(ctx, { chunks: passages, space: await knowledgeFileSpace(ctx, file), userId: file.userId }) : [];
+    let vectors: (number[] | null)[] = [];
+
+    try {
+        // The rules and the organization's policy are read for every batch: a list set while a long file is indexed holds from then on.
+        if (passages.length > 0) {
+            vectors = await embedChunks(ctx, { chunks: passages, space: await knowledgeFileSpace(ctx, file), userId: file.userId });
+        }
+    } catch (error) {
+        // Rules or a policy that cannot be read fail the file with their own message, as an ingest does; anything else is tried again.
+        if (!(error instanceof NoAllowedUtilityModelError || error instanceof OrganizationPolicyUnreadableError)) {
+            throw error;
+        }
+
+        await fail(error.message);
+
+        return;
+    }
+
     const end = chunkInSlice + passages.length;
     let next: { chunkInSlice: number; headingAtSliceStart?: string; slice: number; tablesBefore: number };
 
@@ -645,7 +692,7 @@ const runBatch = async (ctx: ActionCtx, args: { chunkInSlice: number; fileId: Id
     } else {
         next = {
             chunkInSlice: 0,
-            headingAtSliceStart: headingAfter(data, file.mimeType, chunking, headingAtSliceStart),
+            headingAtSliceStart: headingAfter(data, file.mimeType, chunking, { carried: headingAtSliceStart, chunks, text }),
             slice: slice + 1,
             tablesBefore: tablesBefore + data.tables.length,
         };
@@ -742,10 +789,13 @@ export const finishKnowledgeIndex = internalAction
                 // A summary is optional, and so is reading the text for it.
                 const data = await readSlice(ctx, file.ingestFileRef, args.jobId, 0).catch(() => undefined);
 
-                if (data) {
+                // A collection that cannot be read leaves the file without a summary: no model is called without its organization's policy.
+                const space = data && (await knowledgeFileSpace(ctx, file).catch(() => undefined));
+
+                if (data && space) {
                     summary = await summarizeDocument(ctx, {
                         name: file.name,
-                        space: await knowledgeFileSpace(ctx, file),
+                        space,
                         text: documentTextFrom(data, file.mimeType),
                         userId: file.userId,
                     });
@@ -798,11 +848,38 @@ export const scheduleKnowledgeCheck = internalMutation
         return null;
     });
 
-/** What `knowledgeJobLiveness` answers for a file still waiting. */
+/**
+ * Deletes what the job of a failed file wrote, once. The reaper sets only the status, and a Worker that already said `done` sends nothing
+ * more, so nothing else would delete the slices of a file reaped while it was indexed.
+ */
+export const purgeFailedKnowledgeJob = internalMutation
+    .input({ fileId: v.id("knowledgeFiles"), jobId: v.string() })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const file = await rowOf(ctx, args.fileId);
+
+        if (!file?.ingestFileRef || knowledgeJobState(file, args.jobId) !== "failed") {
+            return false;
+        }
+
+        if (!(await claimOnce(ctx, FAILED_PURGE_SCOPE, `${file.ingestFileRef}:${args.jobId}`, FAILED_PURGE_TTL_MS))) {
+            return false;
+        }
+
+        await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, {
+            fileRef: file.ingestFileRef,
+            jobId: args.jobId,
+            purge: "job",
+        });
+
+        return true;
+    });
+
+/** What `knowledgeJobLiveness` answers for a file still waiting, or failed on its job. */
 interface Liveness {
     cursor?: { chunkInSlice: number; slice: number; sliceCount: number };
     fileRef: string;
-    state: "born" | "clearing" | "indexing" | "reading";
+    state: (typeof ANSWERED)[number];
     userId: string;
 }
 
@@ -860,7 +937,8 @@ const resumeSteps = async ({ fileId, jobId }: { fileId: Id<"knowledgeFiles">; jo
 
 /**
  * The check that runs beside a job: asks the Worker when a read has been quiet, and restarts batches or a clear that stopped. Reschedules
- * itself while the file waits for the job, and stops when it does not. Its own errors are logged, never thrown, so it keeps one chain.
+ * itself while the file waits for the job, and stops when it does not, deleting the job's output when the file failed. Its own errors are
+ * logged, never thrown, so it keeps one chain.
  */
 export const checkKnowledgeJob = internalAction
     .input({ fileId: v.id("knowledgeFiles"), jobId: v.string() })
@@ -869,6 +947,12 @@ export const checkKnowledgeJob = internalAction
         const live = await ctx.runQuery(internal.knowledge.extraction_jobs.knowledgeJobLiveness, args);
 
         if (live === null) {
+            return null;
+        }
+
+        if (live.state === "failed") {
+            await ctx.runMutation(internal.knowledge.extraction_jobs.purgeFailedKnowledgeJob, args);
+
             return null;
         }
 

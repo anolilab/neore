@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
 import { deleteBatch } from "../agent/vector";
+import { OrganizationPolicyUnreadableError } from "../chat/lib/embedding-policy";
+import { ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import { releaseKey } from "../lib/claim-once";
 import schema from "../schema";
 import { insertJobDocument, isJobDocument } from "./documents";
@@ -26,6 +28,7 @@ import {
     knowledgeJobLiveness,
     MAX_CHUNKS_PER_JOB_DOCUMENT,
     PASSAGES_PER_BATCH,
+    purgeFailedKnowledgeJob,
     READER_CHANGED_MESSAGE,
     READER_UNAVAILABLE_MESSAGE,
     scheduleKnowledgeCheck,
@@ -36,6 +39,7 @@ import {
     TOO_MANY_PASSAGES_MESSAGE,
 } from "./extraction-jobs";
 import { getCollectionOrganization, getFile } from "./functions";
+import { STUCK_INGEST_MS, sweepKnowledgeFiles } from "./housekeeping";
 import { INGEST_PARSER_VERSION } from "./ingest";
 
 const state = vi.hoisted(() => {
@@ -46,6 +50,10 @@ const state = vi.hoisted(() => {
         /** What `enqueueJob` was asked to send from an action. */
         enqueued: [] as { args: Record<string, unknown>; path: string; shardKey?: string }[],
         failEmbedding: false,
+        /** Thrown by the embedding policy read while set. */
+        policyError: undefined as Error | undefined,
+        /** Thrown by the read of the person's model rules while set. */
+        rulesError: undefined as Error | undefined,
         summaryPrompts: [] as string[],
         worker: (_method: string, _path: string): Response | Promise<Response> => new Response(null, { status: 500 }),
         workerCalls: [] as { body?: Record<string, unknown>; method: string; path: string }[],
@@ -85,6 +93,10 @@ vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../chat/lib/model-filter-rules")>()),
         loadModelFilterRules: async () => {
+            if (state.rulesError) {
+                throw state.rulesError;
+            }
+
             return {};
         },
     };
@@ -92,7 +104,13 @@ vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
 vi.mock("../chat/lib/embedding-policy", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../chat/lib/embedding-policy")>()),
-        organizationAllowsEmbeddingsOrThrow: async () => state.embeddingsAllowed,
+        organizationAllowsEmbeddingsOrThrow: async () => {
+            if (state.policyError) {
+                throw state.policyError;
+            }
+
+            return state.embeddingsAllowed;
+        },
     };
 });
 vi.mock("../chat/lib/gateway-embedding-model", async (importOriginal) => {
@@ -170,6 +188,7 @@ const FUNCTIONS: Record<string, unknown> = {
     [refOf(jobs.finishKnowledgeIndex)]: finishKnowledgeIndex,
     [refOf(jobs.indexKnowledgeBatch)]: indexKnowledgeBatch,
     [refOf(jobs.knowledgeJobLiveness)]: knowledgeJobLiveness,
+    [refOf(jobs.purgeFailedKnowledgeJob)]: purgeFailedKnowledgeJob,
     [refOf(jobs.scheduleKnowledgeCheck)]: scheduleKnowledgeCheck,
     [refOf(jobs.startKnowledgeIndexing)]: startKnowledgeIndexing,
     [refOf(jobs.startKnowledgeJob)]: startKnowledgeJob,
@@ -322,6 +341,8 @@ beforeEach(async () => {
     objects = new Map([[STORAGE_KEY, "%PDF"]]);
     delivered = 0;
     state.embeddingsAllowed = true;
+    state.policyError = undefined;
+    state.rulesError = undefined;
     state.embedded = [];
     state.enqueued = [];
     state.failEmbedding = false;
@@ -763,13 +784,94 @@ describe("checkKnowledgeJob", () => {
     });
 
     it("stops once the file is settled", async () => {
-        await patchRow({ status: "failed" });
+        await patchRow({ status: "indexed" });
 
         const before = checks();
 
         await check();
 
         expect(checks()).toBe(before);
+        expect(scheduled(jobs.stopKnowledgeJob)).toStrictEqual([]);
+    });
+});
+
+describe("a job file the reaper fails", () => {
+    const reap = async (): Promise<void> => {
+        await patchRow({ updatedAt: Date.now() - STUCK_INGEST_MS - 1000 });
+        await harness.run(async (ctx: any) => await ctx.runMutation(sweepKnowledgeFiles, {}));
+    };
+
+    it("while it is indexed has its job's output deleted by the next check, once", async () => {
+        await start();
+        await writeOutput([{ content: "text" }]);
+        await consume("done");
+        await reap();
+
+        const file = await row();
+        const args = { fileId, jobId: file.ingestJobId };
+        const before = scheduled(jobs.checkKnowledgeJob).length;
+
+        expect(file.status).toBe("failed");
+
+        await act(checkKnowledgeJob, args);
+        await act(checkKnowledgeJob, args);
+
+        const purges = scheduled(jobs.stopKnowledgeJob);
+
+        expect(purges.map((job) => job.args)).toStrictEqual([{ fileRef: fileRef(), jobId: file.ingestJobId, purge: "job" }]);
+        expect(scheduled(jobs.checkKnowledgeJob)).toHaveLength(before);
+
+        await act(stopKnowledgeJob, purges[0]!.args);
+
+        expect([...objects.keys()]).toStrictEqual([STORAGE_KEY]);
+    });
+
+    it("before its start ran has no job at the Worker, no check and nothing to delete", async () => {
+        await reap();
+        await drainQueue();
+
+        await expect(row()).resolves.toMatchObject({ status: "failed" });
+        expect(state.workerCalls).toStrictEqual([]);
+        expect(scheduled(jobs.checkKnowledgeJob)).toStrictEqual([]);
+        expect(scheduled(jobs.stopKnowledgeJob)).toStrictEqual([]);
+    });
+});
+
+describe("a policy that cannot be read", () => {
+    beforeEach(async () => {
+        await start();
+        await writeOutput([{ content: "text" }]);
+        await consume("done");
+    });
+
+    it.each([
+        ["the organization's policy", "policyError", new OrganizationPolicyUnreadableError()],
+        ["the person's own rules", "rulesError", new ModelFilterRulesUnavailableError()],
+    ] as const)("fails the file at once with that message: %s", async (_, read, error) => {
+        state[read] = error;
+        await drainQueue();
+
+        await expect(row()).resolves.toMatchObject({ error: error.message, status: "failed" });
+        expect(await chunks()).toStrictEqual([]);
+        expect(state.embedded).toStrictEqual([]);
+    });
+});
+
+describe("the heading a slice hands to the next", () => {
+    const table = { markdown: "| a |\n|---|\n| 1 |", pageNumber: 1 };
+
+    it.each([
+        ["nothing was appended", { content: "# Guide\n\n## Limits\n\nText." }],
+        ["a table was appended under a heading of its own", { content: "# Guide\n\n## Limits\n\nText.", tables: [table] }],
+    ])("is its content's last one when %s", async (_, first) => {
+        await start();
+        await writeOutput([first, { content: "Continued." }]);
+        await consume("done");
+        await drainQueue();
+
+        const stored = await chunks();
+
+        expect(stored.find((chunk) => chunk.content === "Continued.")?.metadata).toStrictEqual({ sectionHeading: "Guide > Limits" });
     });
 });
 

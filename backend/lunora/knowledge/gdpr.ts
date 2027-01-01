@@ -28,7 +28,9 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
 
     for (const file of files) {
         // A job's file is marked first, so no batch adds passages behind this walk, and its job is stopped at once.
-        if (file.ingestJobId !== undefined && file.status !== DELETING_STATUS) {
+        const marking = file.ingestJobId !== undefined && file.status !== DELETING_STATUS;
+
+        if (marking) {
             await ctx.db.patch("knowledgeFiles", file._id, { status: DELETING_STATUS, updatedAt: ctx.now });
             await scheduleKnowledgeJobStop(ctx, file);
         }
@@ -69,7 +71,12 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
         ]);
         // A document added without the vault (folder, Notion export) has its own object.
         await scheduleObjectDeletion(ctx, [file.storageKey]);
-        await scheduleKnowledgeJobStop(ctx, file);
+
+        // A file marked by an earlier pass is stopped again here, for a write that was in flight then.
+        if (!marking) {
+            await scheduleKnowledgeJobStop(ctx, file);
+        }
+
         await ctx.db.delete("knowledgeFiles", file._id);
     }
 

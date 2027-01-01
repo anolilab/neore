@@ -23,6 +23,7 @@ import { type KnowledgeSource, mergeKnowledgeSources } from "./citations";
 import { deleteKnowledgeFileChunks, DELETING_STATUS, removeKnowledgeFile } from "./file-removal";
 import { isStuckIngest } from "./housekeeping";
 import { normalizeRelativePath, requireOwnCollectionId } from "./documents-shared";
+import { listedKnowledgeFileFields } from "./schema";
 import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
 import { MAX_LENGTH } from "../lib/validators";
 
@@ -359,7 +360,7 @@ export const getVaultFile = internalQuery.input({ vaultFileId: v.id("files") }).
  * | batch claim, batch commit                       | -       | dropped    | dropped              | dropped              | applies (4)               | dropped | dropped | dropped  | dropped |
  * | finish                                          | -       | dropped    | dropped              | dropped              | applies (5)               | dropped | dropped | dropped  | dropped |
  * | clear step                                      | -       | dropped    | applies (2)          | dropped              | dropped                   | dropped | dropped | dropped  | dropped |
- * | check                                           | -       | reschedules| resumes, reschedules | settles, reschedules | resumes, reschedules      | stops   | stops   | stops    | stops   |
+ * | check                                           | -       | reschedules| resumes, reschedules | settles, reschedules | resumes, reschedules      | stops   | purges  | stops    | stops   |
  * | removeFile                                      | applies | mark `deleting`, drain, stop and purge (every state)                                      |          | refused |
  * | collection delete mark, move                    | applies | applies; stop and purge at the drain's end                                                | applies  | -       |
  * | erasure                                         | applies | applies, and stop and purge                                                               |          | -       |
@@ -370,6 +371,7 @@ export const getVaultFile = internalQuery.input({ vaultFileId: v.id("files") }).
  * (4) only with the row's job id and the cursor the message names.
  * (5) only with the row's job id and the cursor past the last slice.
  *
+ * The check of a `failed` file deletes what its job wrote, once, and stops: the reaper sets only the status.
  * An orphan's `done` or `failed` deletes what its job wrote; its progress tells the Worker to stop it. The refusals of the parser writers
  * on a job row are defence: nothing schedules `ingestFile` for one. The job writers are in `extraction-jobs.ts`.
  */
@@ -567,13 +569,16 @@ export const recordKnowledgeSources = internalMutation
  * List all knowledge files for the current user — not those being removed
  * in the background (`DELETING_STATUS`).
  */
-export const listFiles = authQuery.query(async ({ ctx }) => {
+export const listFiles = authQuery.output(v.array(v.object(listedKnowledgeFileFields))).query(async ({ ctx }) => {
     const files = await ctx.db
         .query("knowledgeFiles")
         .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user.userId))
         .collect();
 
-    return files.filter((file) => file.status !== DELETING_STATUS);
+    // What a document job keeps for itself stays on the server; its `ingestProgress` is for the client.
+    return files
+        .filter((file) => file.status !== DELETING_STATUS)
+        .map(({ ingestCursor: _cursor, ingestFileRef: _fileRef, ingestJobId: _jobId, ingestPinned: _pinned, ...file }) => file);
 });
 
 /**

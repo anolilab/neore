@@ -46,6 +46,7 @@ import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoa
 import { vSnoozeWake } from "./chat/snooze-validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
+import { vKnowledgeIngestProgress } from "./knowledge/schema";
 import { vExecutionStatus, vNodeStatus, vRunOrigin } from "./workflow/validators";
 import { vSnapshotMessage } from "./chat/lib/snapshot-validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
@@ -2517,16 +2518,7 @@ export const schema = defineSchema({
         ingestJobId: v.optional(v.string()),
         // What the job's pages and index batches are read and cut with, fixed when it starts.
         ingestPinned: v.optional(v.object({ headings: v.boolean(), pages: v.boolean(), parserVersion: v.number() })),
-        ingestProgress: v.optional(
-            v.object({
-                chunksDone: v.number(),
-                pagesDone: v.number(),
-                pagesTotal: v.number(),
-                phase: v.union(v.literal("clearing"), v.literal("indexing"), v.literal("reading")),
-                // Deliveries of the job's start that could not hand it to the Worker.
-                submits: v.optional(v.number()),
-            }),
-        ),
+        ingestProgress: v.optional(vKnowledgeIngestProgress),
         mimeType: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),

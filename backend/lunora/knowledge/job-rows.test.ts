@@ -19,6 +19,7 @@ import {
     completeKnowledgeIndex,
     failKnowledgeJob,
     knowledgeJobLiveness,
+    purgeFailedKnowledgeJob,
     startKnowledgeIndexing,
 } from "./extraction-jobs";
 import { DELETING_STATUS } from "./file-removal";
@@ -265,13 +266,13 @@ describe("a collection delete and a move, on a job's file", () => {
 });
 
 describe("erasing an account with a job's file", () => {
-    it.each(EVERY_STATE)("removes a %s row and stops its job", async (state) => {
+    it.each(EVERY_STATE)("removes a %s row and stops its job once", async (state) => {
         const fileId = await jobRow(state);
 
         await harness.run(async (ctx: any) => await eraseKnowledgeForUser(ctx, USER));
 
         await expect(rowOf(fileId)).resolves.toBeNull();
-        expect(scheduled()).toContainEqual(stopJob());
+        expect(scheduled().filter((job) => job.path === stopJob().path)).toStrictEqual([stopJob()]);
     });
 
     it("marks a file with more passages than one pass takes, so nothing is added behind the walk, and stops its job at once", async () => {
@@ -368,7 +369,7 @@ const WRITERS: Record<string, Writer> = {
             }),
     },
     check: {
-        applies: ["born", "clearing", "indexing", "reading"],
+        applies: ["born", "clearing", "failed", "indexing", "reading"],
         refused: null,
         run: async (ctx, fileId) => await ctx.runQuery(knowledgeJobLiveness, { fileId, jobId: JOB }),
     },
@@ -382,6 +383,11 @@ const WRITERS: Record<string, Writer> = {
         applies: ["indexing", "reading"],
         refused: false,
         run: async (ctx, fileId) => await ctx.runMutation(failKnowledgeJob, { error: "no", fileId, jobId: JOB }),
+    },
+    "failed output purge": {
+        applies: ["failed"],
+        refused: false,
+        run: async (ctx, fileId) => await ctx.runMutation(purgeFailedKnowledgeJob, { fileId, jobId: JOB }),
     },
     finish: {
         applies: ["indexing"],
