@@ -259,6 +259,27 @@ const streamUntilCancelled = (text: string) => (options: { abortSignal: AbortSig
     };
 };
 
+/** As `streamText` behaves when a stream is stopped: it opens a step, ends the parts as usual and rejects the usage. */
+const sdkStreamUntilCancelled = (text: string) => (options: { abortSignal: AbortSignal }) => {
+    const stopped = new Promise<never>((_resolve, reject) => {
+        options.abortSignal.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+        });
+    });
+
+    stopped.catch(() => undefined);
+
+    return {
+        finishReason: stopped,
+        fullStream: (async function* sendThenWait() {
+            yield { type: "start-step" };
+            yield { text, type: "text-delta" };
+            await stopped.catch(() => undefined);
+        })(),
+        usage: stopped,
+    };
+};
+
 /** Starts a streamed call, reads its first frame, and abandons it. */
 const abandonStream = async (token: string, env: never): Promise<void> => {
     const response = await fetchApp(chatRequest(token, { ...BODY, stream: true }), env);
@@ -337,7 +358,7 @@ describe("a stream that ends with no reported usage", () => {
 
 describe("a stopped stream of a key without a budget", () => {
     it("is charged the estimate for its input and the output already sent, and recorded", async () => {
-        stream.fn.mockImplementation(streamUntilCancelled("x".repeat(400)));
+        stream.fn.mockImplementation(sdkStreamUntilCancelled("x".repeat(400)));
 
         const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
         const { db, env } = freshEnv();
@@ -357,6 +378,37 @@ describe("a stopped stream of a key without a budget", () => {
                 { cost_microdollars: cost, error_code: null, finish_reason: "cancelled" },
             ]);
         });
+        report.mockRestore();
+    });
+
+    it("is recorded by what was registered with waitUntil, after the client has dropped the connection", async () => {
+        stream.fn.mockImplementation(sdkStreamUntilCancelled("x".repeat(400)));
+
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const { db, env } = freshEnv();
+
+        await insertKey(db, "gk_plain_waituntil", { budget: null, scope: null });
+
+        const registered: Promise<unknown>[] = [];
+        const context = {
+            passThroughOnException: () => undefined,
+            props: {},
+            waitUntil: (promise: Promise<unknown>) => {
+                registered.push(promise);
+            },
+        };
+        const response = await app.fetch(
+            chatRequest("gk_plain_waituntil", { ...BODY, stream: true }),
+            env as unknown as AppEnv,
+            context as unknown as ExecutionContext,
+        );
+        const reader = response.body?.getReader();
+
+        await reader?.read();
+        await reader?.cancel();
+        await Promise.allSettled(registered);
+
+        expect(report).toHaveBeenCalledTimes(1);
         report.mockRestore();
     });
 

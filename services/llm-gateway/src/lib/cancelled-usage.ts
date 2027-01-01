@@ -73,6 +73,8 @@ export interface StreamedPart {
 export interface StreamMeter {
     /** The estimate for the prompt and everything noted so far. */
     estimate: () => ReturnType<typeof estimateCancelledUsage>;
+    /** The provider took the call and began to answer. Not so while a refused call waits to be retried. */
+    hasProviderAnswered: () => boolean;
     /** Counts what a stream has sent. Call it on every part. */
     note: (part: StreamedPart) => void;
 }
@@ -82,13 +84,20 @@ export const createStreamMeter = (messages: unknown, tools?: unknown): StreamMet
     const promptChars = countPromptTextChars(messages, tools === undefined ? undefined : JSON.stringify(tools));
     let emittedChars = 0;
     let reasoningChars = 0;
+    let isAnswered = false;
 
     return {
         estimate: () => estimateCancelledUsage({ emittedChars, promptChars, reasoningChars }),
+        hasProviderAnswered: () => isAnswered,
         note: (part) => {
             switch (part.type) {
                 case "reasoning-delta": {
                     reasoningChars += part.text?.length ?? 0;
+                    break;
+                }
+
+                case "start-step": {
+                    isAnswered = true;
                     break;
                 }
 

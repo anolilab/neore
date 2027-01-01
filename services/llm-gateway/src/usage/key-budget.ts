@@ -30,7 +30,7 @@ import { createStreamMeter } from "../lib/cancelled-usage.js";
 import { logger } from "../lib/logger.js";
 import { sqliteTime } from "../lib/sqlite-time.js";
 import type { TokenCounts } from "../lib/token-counter.js";
-import { extractTokenCounts } from "../lib/token-counter.js";
+import { extractTokenCounts, hasReportedUsage } from "../lib/token-counter.js";
 import { estimateInputTokensUpperBound } from "../lib/token-estimator.js";
 import type { ModelPricing } from "../providers/pricing.js";
 import { priceCall } from "./call-cost.js";
@@ -223,10 +223,6 @@ export interface StartOptions {
     /** Keeps the settle alive if the request is cancelled (the client dropped the connection). */
     waitUntil: (promise: Promise<unknown>) => void;
 }
-
-/** Whether the provider reported token counts at all (zero counts reported are usage; none reported is not). */
-export const hasReportedUsage = (usage: Partial<LanguageModelUsage> | undefined): boolean =>
-    usage !== undefined && (usage.inputTokens !== undefined || usage.outputTokens !== undefined);
 
 /**
  * Starts a metered call: reserves the most it can cost before any provider is called, or says why it cannot. The

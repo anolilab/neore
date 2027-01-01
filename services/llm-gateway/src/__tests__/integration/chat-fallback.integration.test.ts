@@ -7,6 +7,7 @@
  * mock model, which is the real factory's answer under MOCK_LLM.
  */
 import type { LanguageModelV3, LanguageModelV3CallOptions } from "@ai-sdk/provider";
+import { APICallError } from "@ai-sdk/provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MODEL_MAP } from "../../models.js";
@@ -18,7 +19,14 @@ import { createMockEnv, makeVirtualKeyRow } from "../helpers/mock-env.js";
 import { useTrackedAppFetch } from "../helpers/tracked-app-fetch.js";
 
 const state = vi.hoisted(() => {
-    return { abortSignal: undefined as AbortSignal | undefined, failNextModel: false, hangNextStream: false, streamErrorNext: false, topPs: [] as unknown[] };
+    return {
+        abortSignal: undefined as AbortSignal | undefined,
+        failNextModel: false,
+        hangNextStream: false,
+        refuseNextStream: false,
+        streamErrorNext: false,
+        topPs: [] as unknown[],
+    };
 });
 
 vi.mock("../../providers/factory.js", async (importOriginal) => {
@@ -44,6 +52,14 @@ vi.mock("../../providers/factory.js", async (importOriginal) => {
                 },
                 doStream: async (options: LanguageModelV3CallOptions) => {
                     state.topPs.push(options.topP);
+
+                    if (state.refuseNextStream) {
+                        state.refuseNextStream = false;
+                        state.abortSignal = options.abortSignal;
+
+                        // A busy provider: the SDK waits before it asks again.
+                        throw new APICallError({ isRetryable: true, message: "busy", requestBodyValues: {}, statusCode: 429, url: "mock" });
+                    }
 
                     if (state.hangNextStream) {
                         state.hangNextStream = false;
@@ -194,6 +210,29 @@ describe("chat fallback: cost", () => {
         expect(report.mock.calls.map(([sent]) => sent)).toEqual([
             expect.objectContaining({ completionTokens: 2, costMicrodollars: 30 + 2 * 70, promptTokens: 1, requestId: res.headers.get("X-Request-Id") }),
         ]);
+    });
+});
+
+describe("a stream stopped before the provider answered", () => {
+    it("is not charged: the refused call was still waiting to be asked again", async () => {
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const fixture = await env();
+
+        state.abortSignal = undefined;
+        state.refuseNextStream = true;
+
+        const res = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }], stream: true }), fixture);
+
+        await vi.waitFor(() => {
+            expect(state.abortSignal).toBeDefined();
+        });
+        await res.body?.cancel();
+
+        // A whole call after it: by its report, anything the stopped one had to say was said.
+        const next = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }] }), fixture);
+
+        expect(report.mock.calls.map(([sent]) => sent.requestId)).toEqual([next.headers.get("X-Request-Id")]);
+        report.mockRestore();
     });
 });
 
