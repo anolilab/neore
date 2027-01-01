@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -436,14 +436,9 @@ describe("useCopyLink", () => {
 
         await act(async () => {
             first.resolve();
-
-            for (let tick = 0; tick < 20; tick += 1) {
-                await Promise.resolve();
-            }
-
-            await new Promise((resolve) => {
-                setTimeout(resolve, 20);
-            });
+        });
+        await waitFor(() => {
+            expect(clipboard).toBe("line-b");
         });
         await passFrames();
 
@@ -480,10 +475,6 @@ describe("useCopyLink", () => {
             for (let tick = 0; tick < 20; tick += 1) {
                 await Promise.resolve();
             }
-
-            await new Promise((resolve) => {
-                setTimeout(resolve, 20);
-            });
         });
     };
 
