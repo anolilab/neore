@@ -1,6 +1,5 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { SessionTaint } from "./session-taint";
-import { goesOnWithUntypedWork } from "./untyped-work";
 import { taintOfSession } from "./session-taint";
 import type { MutationCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
@@ -22,8 +21,7 @@ export const FORK_FALLBACK_MAX_PAGES = 5;
  * 2 MB, so five pages of 100 can read 1 GB; the pages are cut by this budget instead (the next starts at the row that ended the last, so
  * none is skipped) and the scan stops once it is spent, with the earlier rows noted as left out. The walk overshoots the budget by a
  * couple of rows at most (each read takes only the rows that cannot pass it at the 2 MB maximum), and the rest of the open report's
- * mutation (the session, thread and device rows, the divider insert) is small, so about 12 MiB is the most it reads, and as much again in a chat
- * whose rows do not say whose work it goes on with (`untyped-work.ts`);
+ * mutation (the session, thread and device rows, the divider insert) is small, so about 12 MiB is the most the whole transaction reads;
  * this scan is smaller than the fork-end walk's `FORK_READ_BYTES` (16 MiB) because a 6 KiB handoff needs far less than a copy does.
  */
 export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
@@ -32,7 +30,7 @@ export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
 export interface ForkFallbackPlan {
     handoff: string;
     leaf: NonNullable<Awaited<ReturnType<typeof leafRowOf>>>;
-    /** The summary holds what an API key wrote (`HandoffSource.originPrompted`), or goes on with work nobody typed in the chat the fork was made of. */
+    /** The summary holds what an API key wrote (`HandoffSource.originPrompted`). */
     originPrompted: boolean;
     thread: Doc<"threads">;
 }
@@ -104,10 +102,7 @@ export const planForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessio
         handoff = composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] });
     }
 
-    // Asked while the chat's link to its source stands, which {@link settleForkFallback} takes back: the copied rows alone may not say whose work they go on with.
-    const originPrompted = source.originPrompted || (await goesOnWithUntypedWork(ctx, { session, threadId: thread._id }));
-
-    return { handoff, leaf, originPrompted, thread };
+    return { handoff, leaf, originPrompted: source.originPrompted, thread };
 };
 
 /** Writes the divider and marks the chat as handed over, for a plan made by {@link planForkFallback}. */
@@ -162,9 +157,9 @@ export const dropBranchLinks = async (ctx: MutationCtx, threadId: Doc<"acpSessio
  * left out, it is made here.
  */
 export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, now: number, plan?: ForkFallbackPlan | null): Promise<void> => {
-    const fallback = plan === undefined ? await planForkFallback(ctx, session) : plan;
-
     await dropBranchLinks(ctx, session.threadId);
+
+    const fallback = plan === undefined ? await planForkFallback(ctx, session) : plan;
 
     if (fallback !== null) {
         await writeForkFallback(ctx, session, fallback);

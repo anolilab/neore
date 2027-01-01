@@ -69,9 +69,9 @@ const judge = (row: Row, { isSentToAgent = false }: { isSentToAgent?: boolean } 
 /**
  * What the agent's own session holds of the chat's prompts: those sent to it, in any of the chat's sessions that loaded it. An agent the chat comes back to loads the one
  * it had, and never saw what another did meanwhile as its own work. `isWhole`: nothing was in it before this chat, as there is in a fork of another chat's that was not
- * given up for a handoff.
+ * given up for a handoff. `opensChat`: it is the one the chat began with, so what the chat was made from went to it.
  */
-const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row: Row) => boolean; isWhole: boolean; since: number }> => {
+const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row: Row) => boolean; isWhole: boolean; opensChat: boolean; since: number }> => {
     const { page: sessions } = await ctx.db.acpSessions.findMany({
         limit: MAX_SESSIONS,
         orderBy: [{ _creationTime: "desc" }],
@@ -90,6 +90,7 @@ const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row:
             return sentTo !== undefined && ownIds.has(sentTo._id);
         },
         isWhole: first?._id !== sessions.at(-1)?._id || first?.restored !== true || first.forkFallbackAt !== undefined,
+        opensChat: first?._id === sessions.at(-1)?._id && first?.restored !== true,
         since: first?._creationTime ?? session._creationTime,
     };
 };
@@ -122,7 +123,8 @@ export const goesOnWithUntypedWork = async (
             answerOf = (row) => (isContextResetRow(row) ? false : judge(row)),
             atTop = isHandedUntypedWork,
         }: {
-            answerOf?: (row: Row) => boolean | undefined;
+            /** Undefined: the row does not say. Null: nothing above it counts, as at the top. */
+            answerOf?: (row: Row) => boolean | null | undefined;
             atTop?: () => Promise<boolean>;
         } = {},
     ): Promise<boolean> => {
@@ -134,13 +136,13 @@ export const goesOnWithUntypedWork = async (
             const found = rows.map((row) => answerOf(row)).find((answer) => answer !== undefined);
 
             if (found !== undefined) {
-                return found;
+                return found ?? (await atTop());
             }
 
             from = next;
         }
 
-        return from === null ? await atTop() : isMarked;
+        return await (from === null ? atTop() : isHandedUntypedWork());
     };
     const thread = await ctx.db.get("threads", threadId);
 
@@ -152,19 +154,19 @@ export const goesOnWithUntypedWork = async (
         return true;
     }
 
-    const { holds, isWhole, since } = await memoryOf(ctx, session);
-    const isBefore = isMarked && !isWhole;
+    const { holds, isWhole, opensChat, since } = await memoryOf(ctx, session);
+    const wasBefore = async (): Promise<boolean> => (opensChat ? await comesFromUntypedChat(ctx, threadId) : isMarked && !isWhole);
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
     return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {
         answerOf: (row) => {
             // Nothing older than its first session here is in it, so a long chat is not read to its top for it.
             if (row._creationTime < since) {
-                return isBefore;
+                return null;
             }
 
             return holds(row) ? judge(row, { isSentToAgent: true }) : undefined;
         },
-        atTop: async () => isBefore,
+        atTop: wasBefore,
     });
 };

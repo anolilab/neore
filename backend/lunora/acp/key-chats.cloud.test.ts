@@ -1,7 +1,7 @@
 /** What becomes of a key's prompts in a CLOUD chat (`outsideAgentTextPart`, which names no key) once that chat goes on with an agent on a computer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CODEX, MODEL, OFFERS, type Row, state } from "../../test/key-chat-fixtures";
+import { CAN_LOAD_AND_FORK, CODEX, MODEL, OFFERS, type Row, state } from "../../test/key-chat-fixtures";
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     const fixtures = await import("../../test/key-chat-fixtures");
@@ -42,7 +42,7 @@ const { insertThread, insertThreadRelationship } = await import("../agent/table-
 const { saveCopy } = await import("../chat/copy-shared-chat");
 const { appWrittenTextPart, outsideAgentTextPart } = await import("../chat/lib/attached-text");
 const { patchRow } = await import("../lib/patch");
-const { settleForkFallback } = await import("./lib/fork-fallback");
+const { dropBranchLinks, settleForkFallback } = await import("./lib/fork-fallback");
 
 const CONTINUE = { own: true, text: "Continue where you left off." };
 const KEY_PROMPT = [outsideAgentTextPart("Fix the build")];
@@ -266,35 +266,78 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
         await expect(isHeld(fork)).resolves.toBe(true);
     });
 
-    it.each([
-        ["", CONTINUE.text, true],
-        [", but not the person's own work there", "Look around", false],
-    ])("marks a fork whose agent started fresh instead%s", async (_case, last, isMarked) => {
+    it.each<[string, string, boolean, (ctx: any, session: Row) => Promise<void>]>([
+        ["fell back", CONTINUE.text, true, async (ctx, session) => await settleForkFallback(ctx, session as never, Date.now())],
+        ["never opened", CONTINUE.text, true, async (ctx, session) => await dropBranchLinks(ctx, session.threadId as never)],
+        [
+            "fell back, but not where the person's own work is last",
+            "Look around",
+            false,
+            async (ctx, session) => await settleForkFallback(ctx, session as never, Date.now()),
+        ],
+    ])("holds it in a fork that %s", async (_case, last, held, loseLink) => {
         const source = await moved(await cloudChat(KEY_PROMPT));
 
         await forgetMarks(source);
         await say(source, last);
 
         const fork = await moved(await cloudChat("Look around"));
+        const before = await rows("messages", { threadId: fork });
+        const session = await newestSession(fork);
 
         await run(async (ctx) => {
             const link = await ctx.db.threadRelationships.findFirst({ where: { threadId: fork } });
 
             await ctx.db.patch("threadRelationships", link._id, { branchType: "branch", parentThreadId: source });
+            await ctx.db.delete("messages", before[0]!._id);
         });
         await internally(cloneMessageBatch, { paginationOpts: { cursor: null, numItems: 50 }, sourceThreadId: source, targetThreadId: fork });
-
-        const session = await newestSession(fork);
-
-        await run(async (ctx) => {
-            await settleForkFallback(ctx, session as never, Date.now());
-        });
+        await run(async (ctx) => await loseLink(ctx, session));
         await expect(rows("threadRelationships", { threadId: fork })).resolves.toStrictEqual([]);
+        await expect(isHeld(fork)).resolves.toBe(held);
+        await expect(isHeld(fork, { text: "Now lint it" })).resolves.toBe(false);
+        await expect(isHeld(fork)).resolves.toBe(false);
+    });
 
-        const fresh = await newestSession(fork);
+    it("holds it for the agent the chat came to when it is back in its own session, whatever another did meanwhile", async () => {
+        const LOADED = { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", status: "idle" };
+        const threadId = await moved(await cloudChat(KEY_PROMPT));
 
-        expect(fresh.originPrompted === true).toBe(isMarked);
-        await expect(isHeld(fork)).resolves.toBe(isMarked);
+        await forgetMarks(threadId);
+        // Sent before a "Continue" said on its row what it went on with.
+        await say(threadId, CONTINUE.text);
+        await patchNewest(threadId, LOADED);
+        await report({ acpOffers: [...OFFERS, CODEX] });
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
+        await expect(isHeld(threadId)).resolves.toBe(false);
+
+        await switchTo(threadId, agent(OFFERS[0]!));
+        await patchNewest(threadId, LOADED);
+        await settle();
+        await expect(isHeld(threadId)).resolves.toBe(true);
+        await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
+        await expect(isHeld(threadId)).resolves.toBe(false);
+    });
+
+    it("holds it where the chat on the computer is too long to read through itself", async () => {
+        const threadId = await moved(await cloudChat(KEY_PROMPT));
+
+        await forgetMarks(threadId);
+
+        for (let sent = 0; sent < 12; sent += 1) {
+            await run(
+                async (ctx) =>
+                    await addMessagesHandler(ctx, {
+                        messages: [{ message: { content: "x".repeat(300_000), role: "assistant" }, status: "success" }],
+                        threadId,
+                        userId: state.ownerId,
+                    } as never),
+            );
+        }
+
+        await expect(isHeld(threadId)).resolves.toBe(true);
     });
 
     it.each([
