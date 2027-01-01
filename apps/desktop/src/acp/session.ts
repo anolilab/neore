@@ -3072,7 +3072,7 @@ export class AgentSession {
 
         if (wasRunning !== undefined) {
             this.observeUnanswered(wasRunning);
-            void this.observeEnd(wasRunning, said);
+            void this.observeEnd(wasRunning, this.guard.cutReasonOf(wasRunning) ?? said);
         }
 
         if (wasRunning?.heldTo === "unattended") {

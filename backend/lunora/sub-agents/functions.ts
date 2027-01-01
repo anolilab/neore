@@ -770,6 +770,11 @@ const computerLeadProblem = async (
         return "A worker cannot start workers from a computer. Do this part of the work yourself.";
     }
 
+    // Locked since the call was admitted: the lock ends no turn that runs.
+    if (isThreadLocked(parent)) {
+        return "This chat is locked, so nothing was started.";
+    }
+
     const turn = await newestHostTurn(ctx, parent._id);
 
     // Read again here: the turn the call was admitted in can have ended, and another begun, since.
@@ -1902,7 +1907,12 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
             await ctx.db.patch("persistentStreams", hostTurn._id, { hostHoldsResults: true });
         }
 
-        await schedulePostCheck(ctx, run, Math.min(heldPostDelayMs(waits), HOST_TURN_LOOK_MS), { attempt, failures, waits: waits + 1 });
+        // After a timeout the next turn can be a short one, which nothing marks unless it is seen while it runs.
+        await schedulePostCheck(ctx, run, isLiveStream(hostTurn) ? Math.min(heldPostDelayMs(waits), HOST_TURN_LOOK_MS) : heldPostDelayMs(0), {
+            attempt,
+            failures,
+            waits: waits + 1,
+        });
 
         return false;
     }

@@ -51,6 +51,7 @@ const open = async ({
     behind = [],
     cancelGraceMs,
     cancelSettleMs,
+    deaf,
     firstParty,
     fork,
     gate = { outcome: "cancelled" },
@@ -73,6 +74,8 @@ const open = async ({
     cancelGraceMs?: number;
     /** How long what waits stands back after a stop. */
     cancelSettleMs?: number;
+    /** It does not answer a cancel. */
+    deaf?: boolean;
     firstParty?: boolean;
     /** The agent's saved session to fork. */
     fork?: string;
@@ -123,7 +126,10 @@ const open = async ({
                 break;
             }
             case "session/cancel": {
-                finish();
+                if (deaf !== true) {
+                    finish();
+                }
+
                 break;
             }
             case "session/fork":
@@ -602,6 +608,17 @@ describe("a session that an agent asked for", () => {
         await rig.session.pickMode("acceptEdits");
         send(rig.session, "u3");
         await expect.poll(rig.prompts).toBe(2);
+    });
+
+    it("says why it was cut also when its agent does not stop and the session ends for it", async () => {
+        const rig = await opened({ agent: CLAUDE, cancelGraceMs: 1, deaf: true, hasToAsk: true, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+
+        send(rig.session, "u1");
+        await settle();
+        rig.say({ currentModeId: "acceptEdits", sessionUpdate: "current_mode_update" });
+        await expect.poll(() => rig.ended.length).toBe(1);
+
+        expect(rig.ended[0]?.error).toContain("left the mode in which it asks you first");
     });
 
     it("does not open when its agent refuses that mode, or is one nobody knows to ask", async () => {

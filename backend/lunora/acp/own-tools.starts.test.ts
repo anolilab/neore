@@ -473,6 +473,11 @@ describe("a worker", () => {
         const last = await turn(threadId, "t5");
         const own = at("t5");
 
+        // Locked after the call was admitted.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+        await expect(startNow(threadId, own)).resolves.toMatchObject({ error: expect.stringContaining("locked") });
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: null }));
+
         // Another account's, by its own id.
         await expect(startNow(threadId, { ...own, userId: state.other })).resolves.toMatchObject({ error: expect.stringContaining("Only the owner") });
 
