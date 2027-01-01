@@ -17,6 +17,14 @@ export const SCHEDULE_FOLLOW_UP_TOOL_NAME = "scheduleFollowUp";
 /** Active automations the agent created for one person: recurring tasks and switched-on reminders together. */
 export const MAX_AGENT_AUTOMATIONS = 10;
 
+/** The chat and the call a follow-up was proposed in, kept on the task or trigger it makes. */
+export interface AgentOrigin {
+    /** A coding agent on the person's computer proposed it, which reads files anyone may have written: its runs are told nothing of the person's. */
+    fromComputer?: true;
+    sourceThreadId: string;
+    sourceToolCallId: string;
+}
+
 type FollowUpKind = "reminder" | "task";
 
 export interface FollowUpInput {

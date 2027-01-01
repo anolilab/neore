@@ -164,7 +164,7 @@ export const grantThreadOwnerAccess = internalMutation
     .input({ fileId: v.id("chatFiles"), threadId: v.string() })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        // `get` throws on a malformed id; that names no thread either.
+        // A malformed id reads as no thread, as `"workflow"` does; the catch only keeps a failed read from failing the grant.
         const thread: { userId?: string } | null = await ctx.db.get("threads", args.threadId as Id<"threads">).catch(() => null);
 
         await grantFileAccess(ctx, args.fileId, thread?.userId);

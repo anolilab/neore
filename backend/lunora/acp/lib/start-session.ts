@@ -3,7 +3,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { setThreadHost } from "../../agent/table-writes";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
-import { isStartModelCapable } from "../../devices/lib/state";
+import { isAskingStartCapable, isStartModelCapable } from "../../devices/lib/state";
 import { TAINT_VERSION } from "../../devices/lib/taint-version";
 import { ORIGIN_TAINT, type TurnOrigin } from "./origin";
 import { sessionOfThread } from "./sessions";
@@ -19,6 +19,8 @@ import { type WorktreeAsk, worktreeStartFor } from "./worktree";
 export const openHostSession = async (
     ctx: MutationCtx,
     args: {
+        /** An agent asked for the session, not the person: it opens in the mode in which its agent asks them. Every later session of the thread does too, whatever is passed here. */
+        asks?: boolean;
         device: Doc<"devices">;
         /** The send to several agents this chat is one of (`acpSessions.fanOutId`). A later session of the thread keeps it, whatever is passed here. */
         fanOutId?: string;
@@ -59,6 +61,13 @@ export const openHostSession = async (
     const fanOutId = previous?.fanOutId ?? args.fanOutId;
     const model = (await carriedModel(ctx, threadId, offer.agentKey)) ?? args.model;
 
+    const asks = args.asks === true || previous?.asks === true;
+
+    // An older app would open the agent in a mode of its own, which can decide by itself.
+    if (asks && !isAskingStartCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // An older app would start the agent on its default model without a word.
     if (model !== undefined && !isStartModelCapable(device)) {
         return { error: "outdated" };
@@ -87,6 +96,7 @@ export const openHostSession = async (
     await ctx.db.insert("acpSessions", {
         agentKey: offer.agentKey,
         agentLabel: offer.agentLabel,
+        ...(asks && { asks: true }),
         // A fork's session says in its first open whether the agent forked: turns wait for it (`sendToHostFor`).
         ...(forkSessionId !== undefined && { awaitingForkResult: true }),
         createdAt: now,
@@ -122,6 +132,7 @@ export const openHostSession = async (
             deviceId: device._id,
             input: {
                 agentKey: offer.agentKey,
+                ...(asks && { asks: true }),
                 folderId: offer.folderId,
                 // Not kept on the row: a fork opens under an id of its own, and the row's `nativeSessionId` is the id a load must come back as.
                 ...(forkSessionId !== undefined && { forkSessionId }),

@@ -37,6 +37,10 @@ const wasReportedElsewhere = async (ctx: MutationCtx, stream: Stream): Promise<b
     return (await ctx.db.pullRequestGuides.findFirst({ where: { threadId, userId: stream.userId } })) !== null;
 };
 
+/** Whether the turn timed out so lately that its computer may still go on with it: until then nothing is to be written behind it. */
+export const mayBeTakenUp = (stream: Stream, now: number): boolean =>
+    stream.hostEndReason === "timeout" && stream.status === "timeout" && now < stream._creationTime + HOST_TURN_MAX_MS;
+
 /** The stream live again, or undefined when it stays ended. Writes nothing in that case. */
 export const reviveTimedOutStream = async (
     ctx: MutationCtx,
@@ -44,7 +48,7 @@ export const reviveTimedOutStream = async (
 ): Promise<Stream | undefined> => {
     const { isHeard, now, stream, thread } = args;
 
-    if (stream.hostEndReason !== "timeout" || stream.status !== "timeout" || now >= stream._creationTime + HOST_TURN_MAX_MS || isThreadLocked(thread)) {
+    if (!mayBeTakenUp(stream, now) || isThreadLocked(thread)) {
         return undefined;
     }
 

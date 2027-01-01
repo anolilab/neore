@@ -50,6 +50,11 @@ export const unmaskedToken = {
             return;
         }
 
+        // The log masks an argument by its name, so one marked as a whole covers the keys inside it.
+        if (parents.some((parent) => isValidator(parent, "sensitive"))) {
+            return;
+        }
+
         if (contains(node.value, (child) => isValidator(child, "string")) && !contains(node.value, (child) => isValidator(child, "sensitive"))) {
             file.report(node);
         }
@@ -59,38 +64,45 @@ export const unmaskedToken = {
     message: "The request log records this value. Wrap it: v.sensitive(v.string()…).",
 };
 
-/** The names of the arguments this file declares as plain strings. */
-const stringArguments = (program) => {
-    const names = new Set();
-    const visit = (value) => {
-        let current = value;
+/** Whether `value` is a `v.string()` (optional or not) with no `.max()` or `.length()` on it. */
+const isUnboundedString = (value) => {
+    let current = value;
 
-        while (isCall(current) && isCall(unwrap(current.callee)?.object)) {
-            current = unwrap(current.callee).object;
+    while (isCall(current) && isCall(unwrap(current.callee)?.object)) {
+        if (/^(?:length|max)$/u.test(memberName(unwrap(current.callee)) ?? "")) {
+            return false;
         }
 
-        return isValidator(current, "optional") ? visit(current.arguments[0]) : isValidator(current, "string");
-    };
+        current = unwrap(current.callee).object;
+    }
 
-    contains(program, (node) => {
-        if (isCall(node) && /^(?:args|input)$/u.test(memberName(unwrap(node.callee)) ?? "") && node.arguments[0]?.type === "ObjectExpression") {
-            for (const entry of node.arguments[0].properties) {
-                if (keyName(entry) && visit(entry.value)) {
-                    names.add(keyName(entry));
-                }
-            }
-        }
-
-        return false;
-    });
-
-    return names;
+    return isValidator(current, "optional") ? isUnboundedString(current.arguments[0]) : isValidator(current, "string");
 };
 
-const namesByProgram = new WeakMap();
+/** The builder and the `.input({ … })` object of the procedure whose handler holds the node, when it can be read. */
+const procedureOf = (parents) => {
+    const handler = parents.findLast((parent) => isCall(parent) && /^(?:action|mutation|query)$/u.test(memberName(unwrap(parent.callee)) ?? ""));
+    let input;
+    let current = unwrap(handler?.callee)?.object;
 
+    while (isCall(current)) {
+        if (/^(?:args|input)$/u.test(memberName(unwrap(current.callee)) ?? "")) {
+            input = current.arguments[0];
+        }
+
+        current = unwrap(current.callee)?.object;
+    }
+
+    return { builder: current?.type === "Identifier" ? current.name : undefined, input };
+};
+
+/**
+ * A cast to an id type on an argument that a client can send and that has no length bound. The cast is a claim to the type
+ * checker; `v.id` would change only the type, and no runtime check follows from either. Procedures built from an `internal*`
+ * builder are not reachable by a client, and a cast outside a procedure's own handler is not judged.
+ */
 export const castToId = {
-    enter: (node, _parents, file) => {
+    enter: (node, parents, file) => {
         if (node.type !== "TSAsExpression" || node.typeAnnotation.typeName?.name !== "Id") {
             return;
         }
@@ -101,29 +113,50 @@ export const castToId = {
             return;
         }
 
-        if (!namesByProgram.has(file.program)) {
-            namesByProgram.set(file.program, stringArguments(file.program));
+        const { builder, input } = procedureOf(parents);
+
+        if (!builder || /^internal/u.test(builder) || input?.type !== "ObjectExpression") {
+            return;
         }
 
-        if (namesByProgram.get(file.program).has(name)) {
+        const declared = input.properties.find((entry) => keyName(entry) === name);
+
+        if (declared && isUnboundedString(declared.value)) {
             file.report(node);
         }
     },
     files: isBackend,
     id: "argument-cast-to-id",
-    message: 'A cast checks nothing, so a malformed value reaches the database. Declare the argument as v.id("<table>").',
+    message:
+        "A cast to an id type is a claim to the type checker and checks nothing at run time (v.id would change only the type, and has no bound either). Bound the argument: v.string().max(MAX_LENGTH.id). What protects the row is the owner check after the read.",
     needs: " as Id<",
 };
 
+/**
+ * A `runMutation` inside a mutation rides the caller's transaction (`runMutationTransaction` in the generated shard): SQLite in a
+ * Durable Object has no savepoints. The call is atomic with its caller while the caller lets a failure through. When the caller catches
+ * it, the nested mutation's shard writes stay while the shard drops its deferred deletes and scheduled jobs: a half-applied call that reads as done.
+ */
 export const nestedRun = {
     enter: (node, parents, file) => {
-        if (isCall(node) && /(?:^|\.)run(?:Mutation|Query)$/u.test(chain(node.callee) ?? "") && /^(?:mutation|query)$/u.test(transactionKind(parents) ?? "")) {
+        if (!isCall(node) || !/(?:^|\.)runMutation$/u.test(chain(node.callee) ?? "") || transactionKind(parents) !== "mutation") {
+            return;
+        }
+
+        const inside = parents.slice(parents.findLastIndex((parent) => isFunction(parent)) + 1);
+        const isTried = inside.some((parent, index) => parent.type === "TryStatement" && parent.handler && parent.block === (inside[index + 1] ?? node));
+        const isCaught = inside.some(
+            (parent) => isCall(parent) && memberName(unwrap(parent.callee)) === "catch" && contains(unwrap(parent.callee).object, (child) => child === node),
+        );
+
+        if (isTried || isCaught) {
             file.report(node);
         }
     },
     files: isBackend,
     id: "run-inside-transaction",
-    message: "A query or mutation that calls runQuery or runMutation opens another transaction level. Call the other module's plain helper with ctx.db.",
+    message:
+        "A mutation that calls runMutation inside a try/catch (or with .catch) keeps the nested writes when the nested call fails and is caught, while its scheduled jobs and deferred deletes are dropped: no savepoint. Let the failure through, or make the half-applied state safe and say so.",
 };
 
 const isEndless = (node) =>

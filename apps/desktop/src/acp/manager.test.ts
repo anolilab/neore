@@ -143,6 +143,15 @@ describe("a start nobody at this computer typed", () => {
     const startOf = async (unwatched: boolean): Promise<string> =>
         await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s1", threadId: "t1", ...unwatched && { unwatched } });
 
+    it("opens no session that has to ask with an agent nobody knows to ask, and any other as before", async () => {
+        withProject(undefined);
+
+        const remote = { folderId: "f1", sessionId: "s1", threadId: "t1" };
+
+        await expect(manager.startSession("fake", "Fake", scratch.work, { ...remote, asks: true })).rejects.toThrow("could not be put in a mode in which it asks you first");
+        await expect(manager.startSession("fake", "Fake", scratch.work, { ...remote, sessionId: "s2" })).resolves.toBe("s2");
+    });
+
     // A hook or a server of the project runs as the agent's process starts, long before a prompt is judged.
     it("starts no process in a project that is not what the person accepted, and none where nobody can say", async () => {
         const standing = vi.fn(async (): Promise<"changed" | "same"> => "changed");

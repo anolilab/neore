@@ -27,6 +27,7 @@ import {
     ArrowElbowDownLeftIcon,
     ArrowElbowDownRightIcon,
     ArrowUpIcon,
+    ChatCircleDotsIcon,
     ChatCircleIcon,
     ClipboardIcon,
     EyeIcon,
@@ -51,7 +52,7 @@ import type { Query } from "@tanstack/react-query";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import type { FC } from "react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
@@ -68,6 +69,7 @@ import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
+import NextWaitingChat, { useOpenNextWaitingChat, WaitingChatsRead } from "@/features/chat/thread-list/components/next-waiting-chat";
 import { useResumableThreadIds } from "@/features/chat/thread-list/hooks/use-resumable-thread-ids";
 import useThreadHandlers from "@/features/chat/thread-list/hooks/use-thread-handlers";
 import type { ThreadState } from "@/features/chat/thread-list/lib/derived-sections";
@@ -277,6 +279,10 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     const { deleteBranch, switchToBranch } = useThreadManager(shouldQuery);
     const { data: pinnedThreads } = useQuery(crpc.chat.functions.getPinnedThreads.queryOptions(shouldQuery ? {} : skipToken));
     const resumableThreadIds = useResumableThreadIds(shouldQuery);
+
+    // The chat list's "Needs you" section, read while the palette is open: its entry shows only when a chat waits.
+    const [waitingIds, setWaitingIds] = useState<string[]>([]);
+    const openNextWaitingChat = useOpenNextWaitingChat();
 
     // The palette's input text: message search follows it, and picking a project clears it.
     const [searchInput, setSearchInput] = useState("");
@@ -741,6 +747,20 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         }
 
         const navigationItems: Item[] = [
+            ...(isOpen && waitingIds.length > 0
+                ? [
+                      {
+                          icon: <ChatCircleDotsIcon className="size-4" />,
+                          label: t`Go to the next chat that needs you`,
+                          onClick: () => {
+                              close();
+                              openNextWaitingChat(waitingIds);
+                          },
+                          shortcut: keyboardShortcuts.nextWaitingChat || undefined,
+                          value: "nav-next-waiting-chat",
+                      },
+                  ]
+                : []),
             {
                 icon: <ChatCircleIcon className="size-4" />,
                 label: t`Go to chat`,
@@ -1041,6 +1061,11 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
     return (
         <>
+            {shouldQuery && (
+                <Suspense fallback={null}>
+                    <WaitingChatsRead onRead={setWaitingIds} />
+                </Suspense>
+            )}
             {confirmDialog}
             <DeleteConfirmationDialog
                 description={t`Are you sure you want to delete this chat? This action cannot be undone and will permanently remove all messages in this conversation.`}
@@ -1267,7 +1292,13 @@ const GlobalCommandPalette = () => {
         return null;
     }
 
-    return <GlobalCommandPaletteContent isMounted={isMounted} />;
+    return (
+        <>
+            {/* Mounted with the palette, which every signed-in page has: the shortcut works wherever the palette does. */}
+            <NextWaitingChat />
+            <GlobalCommandPaletteContent isMounted={isMounted} />
+        </>
+    );
 };
 
 export default GlobalCommandPalette;

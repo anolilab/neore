@@ -341,6 +341,8 @@ const vClaim = v.union(
         continueThreadId: v.optional(v.string()),
         /** No earlier turns sent to the model. */
         freshContext: v.optional(v.boolean()),
+        /** A coding agent on a computer set the task up (`tasks.fromComputer`): the run is told nothing of the person's. */
+        fromComputer: v.optional(v.boolean()),
         /** What the check of this work's slot saw ("check first", `tasks/precheck.ts`); every round of it is told. */
         given: v.optional(v.object({ parts: v.array(vTaskGivenPart), unreadable: v.boolean() })),
         goal: v.optional(v.object({ description: v.optional(v.string()), successCriteria: v.optional(v.string()), title: v.string() })),
@@ -475,6 +477,7 @@ export const claimRound = internalMutation
                 goal && goal.userId === task.userId
                     ? { description: goal.description ?? undefined, successCriteria: goal.successCriteria ?? undefined, title: goal.title }
                     : undefined,
+            ...(task.fromComputer && { fromComputer: true }),
             instructions: task.instructions,
             model: task.model ?? undefined,
             organizationId: task.organizationId ?? undefined,

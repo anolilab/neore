@@ -235,6 +235,7 @@ export const clearMovePlan = internalMutation
  */
 export const applyHostMove = authMutation
     .use(rateLimit("hosts/start"))
+    // repo-rule-disable-next-line unmasked-token-argument -- the token of the move plan this caller just read; it names that plan and opens nothing else
     .input({ requestId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads"), token: v.string().max(64) })
     .output(v.union(v.object({ started: v.literal(true) }), v.object({ reason: vMoveReason })))
     .mutation(async ({ args, ctx }) => {

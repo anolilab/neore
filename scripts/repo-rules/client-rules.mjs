@@ -69,6 +69,7 @@ export const hostMatchedAsText = {
             const source = object.type === "Identifier" ? initializerOf(file.program, object.name) : object;
             const pattern = source?.regex?.pattern;
 
+            // repo-rule-disable-next-line host-matched-as-text -- this tests the source text of a regular expression for the words localhost and 127.0.0.1; it does not decide whether a host is local
             if (pattern && LOCAL_HOST.test(pattern) && !/\$|\(\?=|\\b/u.test(pattern)) {
                 file.report(node);
             }
