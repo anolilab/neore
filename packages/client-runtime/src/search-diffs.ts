@@ -1,6 +1,6 @@
 /** Finding a file of a change by its path, and a text in the diffs of all of them. Everything here looks at what was loaded already. */
 import type { FileLine } from "./diff-gaps";
-import type { DiffSide, NumberedDiffLine } from "./pull-request-diff";
+import type { DiffSide } from "./pull-request-diff";
 import { diffLineTarget, numberDiffLines } from "./pull-request-diff";
 
 /** The longest text searched for; a pasted paragraph is not a search. */
@@ -54,12 +54,6 @@ interface SearchedLine {
 /** Numbered once for a patch: the next letter typed searches the same lines again. */
 const numbered = new WeakMap<SearchedFile, ReadonlyArray<SearchedLine>>();
 
-const searchedLine = (line: NumberedDiffLine, at: number): SearchedLine[] => {
-    const target = diffLineTarget(line);
-
-    return target === null ? [] : [{ at, line: target.line, side: target.side, text: line.text.slice(1) }];
-};
-
 /** The lines of a file from top to bottom: those of its patch, and those shown around its changes where they stand. */
 const linesOf = (file: SearchedFile): ReadonlyArray<SearchedLine> => {
     const known = numbered.get(file);
@@ -81,11 +75,12 @@ const linesOf = (file: SearchedFile): ReadonlyArray<SearchedLine> => {
     };
 
     for (const [at, line] of patch.entries()) {
-        if (line.place !== null) {
-            passUntil(line.place.new);
-        }
+        const target = diffLineTarget(line);
 
-        lines.push(...searchedLine(line, at));
+        if (target !== null) {
+            passUntil(target.place.new);
+            lines.push({ at, line: target.line, side: target.side, text: line.text.slice(1) });
+        }
     }
 
     passUntil(Infinity);

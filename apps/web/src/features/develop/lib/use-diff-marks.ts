@@ -3,6 +3,9 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { clearHighlights, DIFF_HIGHLIGHTS, installHighlightStyles, setHighlights } from "@/features/chat/thread/find/highlight";
 
+/** The line a match is in: of the patch by its position, or one shown around a change by its number. */
+const lineOf = ({ at, line }: Pick<DiffMatch, "at" | "line">): string => (at === null ? `file:${String(line)}` : String(at));
+
 /** The row a match is in, when its file is open and the line is drawn. */
 export const rowOfMatch = (container: HTMLElement, { at, key, line }: DiffMatch): HTMLElement | null => {
     const file = [...container.querySelectorAll<HTMLElement>("[data-review-file]")].find((element) => element.dataset.fileKey === key);
@@ -87,11 +90,11 @@ export const useDiffMarks = (container: HTMLElement | null, matches: ReadonlyArr
                 const rows = new Map<string, Element>();
 
                 for (const row of file.querySelectorAll<HTMLElement>("[data-line-row], [data-file-line]")) {
-                    rows.set(row.dataset.lineRow === undefined ? `file:${String(row.dataset.fileLine)}` : row.dataset.lineRow, row);
+                    rows.set(row.dataset.lineRow ?? lineOf({ at: null, line: Number(row.dataset.fileLine) }), row);
                 }
 
                 for (const match of own) {
-                    const row = rows.get(match.at === null ? `file:${String(match.line)}` : String(match.at));
+                    const row = rows.get(lineOf(match));
                     const range = row && rangeOfMatch(row, match);
 
                     if (range !== undefined) {

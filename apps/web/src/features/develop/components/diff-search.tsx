@@ -19,7 +19,7 @@ import { rowOfMatch, useDiffMarks } from "../lib/use-diff-marks";
 const MAX_SPOKEN_CHARS = 200;
 
 /** What a search cannot see, beside what it found. */
-export interface SearchLimits {
+interface SearchLimits {
     /** Files whose diff the host cut. */
     cut: number;
     /** Not every file could be loaded. */
