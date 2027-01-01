@@ -90,8 +90,6 @@ export const queueHostTurn = async (
     // left running: the computer takes it as the prompt before. An agent that is still starting has had none, so there it is taken as written, the narrower of the two.
     const isContinue = isContinuePrompt(text);
     const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0 || (isContinue && session.status === "starting");
-    // Only ever in place of the person's own standing, for which their client vouched, and which an app that does not know the key goes by.
-    const keepsStanding = isContinue && !isAsWritten;
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
     const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
@@ -110,7 +108,8 @@ export const queueHostTurn = async (
                     turnId,
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
                     ...(origin === undefined && takesAsWritten && { asWritten: true }),
-                    ...(keepsStanding && !takesAsWritten && { keepStanding: true }),
+                    // Only ever in place of the person's own standing, for which their client vouched, and which an app that does not know the key goes by.
+                    ...(isContinue && !takesAsWritten && { keepStanding: true }),
                     ...(guidance && { context: guidance.text }),
                 },
                 kind: "acp_send",
