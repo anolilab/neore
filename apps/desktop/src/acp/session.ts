@@ -911,6 +911,7 @@ export class AgentSession {
             this.mcpServers = (await this.options.connectedServers?.open(this.id, {
                     ask: async (question) => await this.askServerCall(question),
                     isRunning: () => this.status === "busy" && this.current !== undefined && !this.cancelRequested,
+                    ownWordsTurnId: (input) => this.ownWordsTurnId(input),
                 })) ?? [];
 
             // The session can have ended while the servers were asked for: `end` ran before there was anything to close.
@@ -1408,6 +1409,7 @@ export class AgentSession {
         }
 
         this.noteSender(undefined);
+        this.asWritten.addsWords();
         this.steerCount += 1;
         // The person is there, and what the agent does from here on is their words' doing too.
         this.runTurn.end();
@@ -3864,6 +3866,24 @@ export class AgentSession {
     }
 
     /**
+     * The turn that runs, when the person's own words alone began what the agent does in it (`ServerCaller.ownWordsTurnId`). Not before its prompt reached the agent,
+     * nor for a turn the agent began itself. A call that holds one of the agent's secrets is not vouched for: asked about, it is refused (`askServerCall`).
+     */
+    private ownWordsTurnId(input: Record<string, unknown>): string | undefined {
+        const turn = this.current;
+
+        return turn?.hasLeft === true && !turn.own && !turn.isAsWritten && this.asWritten.isAllOwn && !this.holdsSecret(input) ? turn.id : undefined;
+    }
+
+    /** Whether one of the agent's secrets is in the input, in a text of it or across its JSON. In JSON alone one with a line break in it is written in another way. */
+    private holdsSecret(input: Record<string, unknown>): boolean {
+        const { scrub } = this.options.process;
+        const sent = JSON.stringify(input);
+
+        return scrub(sent) !== sent || JSON.stringify(input, (_key, value: unknown) => typeof value === "string" ? scrub(value) : value) !== sent;
+    }
+
+    /**
      * A call to one of the person's MCP servers that needs their word (`connected-servers.ts`): asked like a request of the agent's own, so it is answered in
      * the device window or on another device, once, and only while a turn runs. The server and the tool are named and the whole input is put where a
      * command goes: that is what every place shows in full, what a cut of refuses a yes from another device, and what the phone's alert cannot allow. An
@@ -3873,7 +3893,7 @@ export class AgentSession {
         const command = JSON.stringify(input, undefined, 2);
 
         // The question would show it masked, and a yes is for what was shown.
-        if (this.options.process.scrub(command) !== command) {
+        if (this.holdsSecret(input)) {
             return "secret";
         }
 

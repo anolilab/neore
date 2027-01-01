@@ -10174,8 +10174,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "デスクトップアプリの Claude Code、Codex などのエージェントが、このサーバーのツールを呼び出せます。サインイン情報は Neore に残ります。読み取り専用でない操作は、先に確認を求めます。変更は新しいチャットから反映されます。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "デスクトップアプリの Claude Code、Codex などのエージェントは、同じスペースとこのコンピューターのプロジェクトにあるあなた自身のチャット（あなたのコンピューターで動くコーディングエージェントとのチャットを含む）で、あなたが入力した内容を読み取れます。そのチャットにリンクされた{requestNouns}も読み取れます。他の人の言葉が一度も入っていないクラウドのチャットでは、アシスタントの返信も読み取れますが、コンピューター上のエージェントの返信は読み取れません。変更できるのは、そのチャットにリンクされた{requestNouns}のいずれかの監視を開始することだけです。毎回確認が表示され、変化はエージェントではなくあなたに通知されます。他の人と共有したチャット、グループチャット、公開チャット、ロックしたチャットは見えません。エージェントは読んだ内容を到達できる場所へ送れるため、信頼できるエージェントにだけオンにしてください。変更は新しいチャットから反映されます。"
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "デスクトップアプリの Claude Code、Codex などのエージェントは、同じスペースとこのコンピューターのプロジェクトにあるあなた自身のチャット（あなたのコンピューターで動くコーディングエージェントとのチャットを含む）で、あなたが入力した内容を読み取れます。そのチャットにリンクされた{requestNouns}も読み取れます。他の人の言葉が一度も入っていないクラウドのチャットでは、アシスタントの返信も読み取れますが、コンピューター上のエージェントの返信は読み取れません。また、そのチャットにリンクされた{requestNouns}をあなたとして変更することもできます。コメントへの返信、スレッドの解決、チェックの再実行、タイトルと説明の編集、変化をあなたに知らせる監視の開始です。毎回確認が表示されますが、そのツールを「自動」に設定していて、エージェントが取り組んでいるメッセージがあなた自身のものである場合は表示されません。監視の開始は必ず確認され、マージは決してできません。他の人と共有したチャット、グループチャット、公開チャット、ロックしたチャットは見えません。エージェントは読んだ内容を到達できる場所へ送れるため、信頼できるエージェントにだけオンにしてください。変更は新しいチャットから反映されます。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -25620,8 +25620,8 @@ msgid "Let Codex find out why the login test fails once in a while."
 msgstr "ログインのテストがときどき失敗する理由を Codex に調べさせて。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Let coding agents read my chats and {requestNouns}"
-msgstr "コーディングエージェントにチャットと{requestNouns}の読み取りを許可"
+msgid "Let coding agents read my chats and work on {requestNouns}"
+msgstr "コーディングエージェントにチャットの読み取りと{requestNouns}の作業を許可"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"

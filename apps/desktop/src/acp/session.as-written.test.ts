@@ -4,7 +4,9 @@ import { createInterface } from "node:readline";
 import { namesCodexSkill } from "@neore/ai/utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ServerCaller } from "./connected-servers";
 import type { OriginPrompt } from "./origin-prompts";
+import type { PermissionGate } from "./permission";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
 import { UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
@@ -27,10 +29,22 @@ const options = (model: string): Frame => {
 
 const sessions: AgentSession[] = [];
 
+const SECRET = "line one\nline two";
+
 const open = async ({ agent = CLAUDE, checkProject, resume, version = "0.120.1" }: { agent?: string; checkProject?: () => Promise<void>; resume?: (id: number, write: (frame: Frame) => void) => void; version?: string } = {}) => {
     const { child } = stubProcess();
     const sent: { method: string; params: Frame }[] = [];
     const ended: { error?: string; originRefusal?: string; reason: string }[] = [];
+    const started: string[] = [];
+    /** At each prompt the agent gets: whether the turn that runs is vouched for as begun by the person's own words. */
+    const vouched: boolean[] = [];
+    /** The same for a call that holds a secret, and the answer to a question about it. */
+    const withSecret: unknown[] = [];
+    /** The person, who answers nothing. */
+    const ask = vi.fn<PermissionGate["ask"]>(async () => {
+        return { outcome: "cancelled" };
+    });
+    let caller: ServerCaller | undefined;
     const write = (frame: Frame): void => {
         child.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`);
     };
@@ -50,6 +64,11 @@ const open = async ({ agent = CLAUDE, checkProject, resume, version = "0.120.1" 
                 break;
             }
             case "session/prompt": {
+                vouched.push(caller?.ownWordsTurnId({}) === started.at(-1));
+                withSecret.push(
+                    caller?.ownWordsTurnId({ body: SECRET }),
+                    caller?.ask({ arguments: { body: SECRET }, server: "Neore", signal: new AbortController().signal, tool: "reply" }),
+                );
                 write({ id, result: { stopReason: "end_turn" } });
                 break;
             }
@@ -68,8 +87,16 @@ const open = async ({ agent = CLAUDE, checkProject, resume, version = "0.120.1" 
         agentLabel: "My agent",
         appVersion: "9.9.9",
         checkProject,
+        connectedServers: {
+            close: () => {},
+            open: async (_sessionId, given) => {
+                caller = given;
+
+                return [];
+            },
+        },
         folder: "/work",
-        gate: { ask: async () => { return { outcome: "cancelled" }; }, cancelRequest: () => false, cancelSession: () => {} },
+        gate: { ask, cancelRequest: () => false, cancelSession: () => {} },
         hostInfo: { agentKey: "a", agentLabel: "My agent", folderId: "f1", folderLabel: "work" },
         observer: {
             permissionRequested: () => {},
@@ -82,17 +109,19 @@ const open = async ({ agent = CLAUDE, checkProject, resume, version = "0.120.1" 
             turnEnded: (_sessionId, _turnId, reason, error, { originRefusal } = {}) => {
                 ended.push({ error, originRefusal, reason });
             },
-            turnStarted: () => {},
+            turnStarted: (_sessionId, turnId) => {
+                started.push(turnId);
+            },
         },
         onChange: () => {},
-        process: child,
+        process: { ...child, scrub: (text) => text.replaceAll(SECRET, "***") },
     });
 
     sessions.push(session);
     await session.start();
     sent.length = 0;
 
-    return { ended, sent, session };
+    return { ask, caller: () => caller as ServerCaller, ended, sent, session, vouched, withSecret, write };
 };
 
 const untilEnded = async (ended: unknown[], count = 1): Promise<void> => await vi.waitFor(() => expect(ended).toHaveLength(count));
@@ -414,5 +443,127 @@ describe("a prompt that holds text the person did not write", () => {
         expect(sent).toEqual([]);
         expect(ended[0]).toMatchObject({ originRefusal: "agent_outdated", reason: "failed" });
         expect(ended[0]?.error).toContain("Update My agent on this computer");
+    });
+});
+
+describe("the turn vouched for as begun by the person's own words alone", () => {
+    const own = { origin: undefined };
+    const goOn = { keepStanding: true, origin: undefined };
+    const quoted = { asWritten: true, origin: undefined };
+
+    it.each([
+        ["what the person typed", [["hello", own]], [true]],
+        ["Continue behind it", [["hello", own], [CONTINUE, goOn]], [true, true]],
+        ["text of others", [["> quoted", quoted]], [false]],
+        ["Continue behind text of others", [["> quoted", quoted], [CONTINUE, goOn]], [false, false]],
+        ["an API key's", [["hello", { origin: key }]], [false]],
+        ["Continue behind an API key's", [["hello", { origin: key }], [CONTINUE, goOn]], [false, false]],
+        ["a webhook's", [["hello", { origin: webhook }]], [false]],
+        ["Continue behind a webhook's", [["hello", { origin: webhook }], [CONTINUE, goOn]], [false, false]],
+        ["an earlier conversation brought along", [["hello", { handoff: "Earlier", origin: undefined }]], [false]],
+        ["Continue in a session that got no prompt here", [[CONTINUE, goOn]], [false]],
+        // The switch back starts the program again, so nothing of the earlier work goes on.
+        ["what the person typed behind text of others", [["> quoted", quoted], ["hello", own]], [false, true]],
+    ] as const)("is none but theirs: %s", async (_name, prompts, expected) => {
+        const { ended, session, vouched } = await open();
+
+        for (const [text, said] of prompts) {
+            session.send(text, { ...said });
+        }
+
+        await untilEnded(ended, prompts.length);
+
+        expect(vouched).toEqual(expected);
+    });
+
+    it.each([["Codex, which is not started again", { agent: CODEX }], ["a Claude Code that cannot be told", { version: "0.119.2" }]])(
+        "is none any more once text of others went to an agent whose work on it can still go on: %s",
+        async (_name, which) => {
+            const { ended, session, vouched } = await open(which);
+
+            session.send("hello");
+            session.send("> quoted", quoted);
+            session.send("hello again");
+            await untilEnded(ended, 3);
+
+            expect(vouched).toEqual([true, false, false]);
+        },
+    );
+
+    it("is none before the prompt reached the agent, between turns and in a turn the agent began itself", async () => {
+        const { caller, ended, sent, session, write } = await open();
+
+        expect(caller().ownWordsTurnId({})).toBeUndefined();
+
+        session.send("hello");
+
+        // The turn began, and the request is not written yet when the agent is still at the work of before.
+        await untilEnded(ended);
+        expect(sent).toHaveLength(1);
+        expect(caller().ownWordsTurnId({})).toBeUndefined();
+
+        write({ method: "session/update", params: { sessionId: "native", update: { content: { text: "And another thing", type: "text" }, sessionUpdate: "agent_message_chunk" } } });
+        await vi.waitFor(() => expect(session.snapshot().turns.at(-1)).toMatchObject({ own: true }));
+        expect(caller().isRunning()).toBe(true);
+        expect(caller().ownWordsTurnId({})).toBeUndefined();
+    });
+
+    it("is none for a call with a secret of the agent's in it, also one that JSON writes in another way, and such a call is not asked about", async () => {
+        const { ended, session, withSecret } = await open();
+
+        session.send("hello");
+        await untilEnded(ended);
+
+        await expect(Promise.all(withSecret)).resolves.toEqual([undefined, "secret"]);
+    });
+
+    it("is asked of the person in a run nobody is there for, whatever their rules allow the run itself", async () => {
+        const allows = vi.fn(async () => {
+            return { change: { added: 1, path: "a", removed: 0 } as never, optionId: "allow" };
+        });
+        const rules = { allows, counts: () => undefined, end: () => {}, prepare: async () => {}, stands: () => true };
+        const { ask, caller, ended, session } = await open();
+        let answer: Promise<unknown> | undefined;
+
+        session.send("hello", {
+            origin: {
+                ...webhook,
+                leaves: () => {
+                    // The agent calls as soon as it has the prompt.
+                    queueMicrotask(() => {
+                        answer = caller().ask({ arguments: { body: "x" }, server: "Neore", signal: new AbortController().signal, tool: "reply" });
+                    });
+
+                    return undefined;
+                },
+                rules,
+            },
+        });
+        await untilEnded(ended);
+
+        await expect(answer).resolves.toBe("declined");
+        expect(ask).toHaveBeenCalledOnce();
+        expect(allows).not.toHaveBeenCalled();
+    });
+
+    it("is none while the agent is still made ready for the prompt", async () => {
+        let answer = (): void => {};
+        const { caller, ended, sent, session } = await open({
+            resume: (id, write) => {
+                answer = () => write({ id, result: options("sonnet") });
+            },
+        });
+
+        session.send("> quoted", quoted);
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
+        answer();
+        await untilEnded(ended);
+
+        session.send("hello");
+        await vi.waitFor(() => expect(sent).toHaveLength(3));
+        expect(caller().isRunning()).toBe(true);
+        expect(caller().ownWordsTurnId({})).toBeUndefined();
+        answer();
+        await untilEnded(ended, 2);
     });
 });

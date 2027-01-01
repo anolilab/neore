@@ -184,5 +184,10 @@ describe("the person's servers in a session", () => {
 
         await expect(ask({ ...question(), arguments: { body: "planted-agent-value" } })).resolves.toBe("secret");
         expect(shown).toEqual([]);
+
+        // Nor is it vouched for, or the person's Auto would send it unasked.
+        expect(caller.ownWordsTurnId({ body: "harmless" })).toBe(manager.snapshot(id).turns.at(-1)?.id);
+        expect(caller.ownWordsTurnId({ body: "it is planted-agent-value" })).toBeUndefined();
+        expect(caller.ownWordsTurnId({ nested: { list: ["planted-agent-value"] } })).toBeUndefined();
     });
 });

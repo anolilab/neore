@@ -183,6 +183,8 @@ export const queueHostTurn = async (
             impersonated: isImpersonated,
             messageId: prompt._id,
             origin: origin && { marksSession, of: origin },
+            // A "Continue" counts here: whose work it goes on with is known on the computer alone, which says so at each call.
+            ownWords: isOwn && !isAsWritten && carried?.tainted !== true,
             threadId,
             turnId,
             userId,
