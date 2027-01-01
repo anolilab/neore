@@ -70,20 +70,7 @@
   `purpose=knowledge` (never for a guest) is not staged: it writes to the final key `knowledge/<userId>/<uploadId>` (knowledge types, 5 MB), outside the sweep and
   the hour's reap; a job a day later deletes it only while no `knowledgeFiles` row names it (`knowledge/uploads.ts`).
 
-- **Guest merges** (`lib/account-merge.ts`; [reference](../../../docs/agents/guest-merge.md)): keep every step safe
-  to run twice; save progress through `releaseMergeLease`, never from the job payload; every writing step checks the
-  lease generation first. Import markers, progress records and the pins-left signal never get a time to live. Every
-  stop (cap, sweep drop, erasure, gone account, shared store) ends its markers and keeps the guest. Every step that
-  writes guest data on the new account's side, or takes a copy back, checks both erasing markers first
-  (`stoppedForErasure`); what moved before stays the new account's. A copy of a row the guest deleted (before or
-  during the clear) is taken back only while it matches its import marker; the marker stays. A guest memory that is an older version
-  (`supersededBy`) of a copy the account deleted is not copied; its marker is written, and a cleanup record
-  takes what was copied of it and its digest entries; a retired memory is copied without its vector
-  (`recordMergedMemoryCleanups`: cheap rows in the import's write, the work in the cleanup jobs). A guest digest, copied after the memories, is pruned of memories
-  not on the new shard by the delete rule (`withoutGoneMemories`, `digestAfterRemoval`); one without `sourceIds`, or past the page's source-read caps (`DIGEST_SOURCE_LOOKUPS_PER_PAGE`, `DIGEST_SOURCE_BYTES_PER_PAGE`; only real reads are charged), loses its summary. Trigger- or sync-kept
-  fields (`DERIVED_FIELDS`) stay out of digests and keep the new shard's value. A run-cap stop leaves a stop record,
-  read before any lease or record. A row the new shard keeps (`kept`) is read past, and the `guest` step then stops
-  for good, keeping the guest.
+- **Guest merges** (`lib/account-merge.ts`; [reference](../../../docs/agents/guest-merge.md)): keep every step safe to run twice; save progress through `releaseMergeLease`, never from the job payload; every writing step checks the lease generation first. Import markers, progress records and the pins-left signal never get a time to live. Every stop (cap, sweep drop, erasure, gone account, shared store) ends its markers and keeps the guest. Every step that writes guest data on the new account's side, or takes a copy back, checks both erasing markers first (`stoppedForErasure`); what moved before stays the new account's. A copy of a row the guest deleted (before or during the clear) is taken back only while it matches its import marker; the marker stays. A guest memory that is an older version (`supersededBy`) of a copy the account deleted is not copied. A guest digest, copied after the memories, is pruned of memories not on the new shard by the delete rule (`withoutGoneMemories`, `digestAfterRemoval`); one without `sourceIds`, or past the page's source-read caps (`DIGEST_SOURCE_LOOKUPS_PER_PAGE`, `DIGEST_SOURCE_BYTES_PER_PAGE`; only real reads are charged), loses its summary. Trigger- or sync-kept fields (`DERIVED_FIELDS`) stay out of digests and keep the new shard's value. A run-cap stop leaves a stop record, read before any lease or record. A row the new shard keeps (`kept`) is read past, and the `guest` step then stops for good, keeping the guest.
 
 - **Secret detection** — `packages/ai/src/utils/secret-redaction.ts` (`redactSecrets`, `containsSecret`;
   `@neore/ai/utils/secret-redaction`, re-exported at `lib/secret-redaction.ts`) is the one detector, shared with the web composer, for provider keys, JWTs, `Bearer` values, private key blocks,
