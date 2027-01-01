@@ -19,9 +19,6 @@ import type { SplitSide } from "./split-rows";
 import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
 import { FoldedHunkRow, WhitespaceNote } from "./whitespace-notes";
 
-/** Nothing hangs off a line here. */
-const NONE_KEPT: ReadonlySet<number> = new Set();
-
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-success/10",
     context: "",
@@ -163,7 +160,7 @@ const DiffView = ({
     const tokens = useDiffHighlight(patch, path);
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
     const pairs = useMemo(() => pairDiffLines(lines), [lines]);
-    const quiet = useQuietDiff({ isSideBySide, kept: NONE_KEPT, lines, pairs, path });
+    const quiet = useQuietDiff({ isSideBySide, lines, pairs, path });
     const { changed, rows } = quiet;
     const drawn = useMemo(
         () =>
@@ -216,10 +213,10 @@ const DiffView = ({
                     <DiffBlocks as="span" className="block" gutter={3.25} lines={lines} rowPlaces={quiet.placesOf(rows)} total={lines.length}>
                         {drawRows({
                             as: "span",
-                            copy: (index) => <SplitCopy as="span" gutter="w-9 any-pointer-coarse:w-14" text={quiet.lineAt(index).text} tokens={tokens[index]} />,
-                            folded: (at) => (
-                                <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />
+                            copy: (index) => (
+                                <SplitCopy as="span" gutter="w-9 any-pointer-coarse:w-14" text={quiet.lineAt(index).text} tokens={tokens[index]} />
                             ),
+                            folded: (at) => <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />,
                             isSideBySide,
                             line: drawLine,
                             rows,

@@ -4,19 +4,19 @@ import { useMemo, useState } from "react";
 
 import { useDiffViewStore } from "./diff-view-store";
 
-const NO_HUNKS: ReadonlySet<number> = new Set();
+const NONE: ReadonlySet<number> = new Set();
 
 /** The rows of one file's diff, without the changes that are only whitespace while the person has those hidden. */
 export const useQuietDiff = <Line extends { kind: DiffLineKind | "header"; text: string }>({
     isSideBySide,
-    kept,
+    kept = NONE,
     lines,
     pairs,
     path,
 }: {
     isSideBySide: boolean;
-    /** Lines that are shown as they are, by position in the patch. */
-    kept: ReadonlySet<number>;
+    /** Lines that are shown as they are, by position in the patch: those something hangs off. */
+    kept?: ReadonlySet<number>;
     lines: ReadonlyArray<Line>;
     pairs: ReadonlyArray<DiffPair>;
     path: string | undefined;
@@ -29,8 +29,11 @@ export const useQuietDiff = <Line extends { kind: DiffLineKind | "header"; text:
         setAsked(null);
     }
 
-    const shown = asked?.lines === lines ? asked.hunks : NO_HUNKS;
-    const quiet = useMemo(() => (isOn ? quietDiff(lines, pairs, { kept, rule: quietRuleOf(path), shown }) : undefined), [isOn, kept, lines, pairs, path, shown]);
+    const shown = asked?.lines === lines ? asked.hunks : NONE;
+    const quiet = useMemo(
+        () => (isOn ? quietDiff(lines, pairs, { kept, rule: quietRuleOf(path), shown }) : undefined),
+        [isOn, kept, lines, pairs, path, shown],
+    );
     const rows = useMemo(() => {
         if (quiet === undefined) {
             return diffRows(lines, isSideBySide ? pairs : undefined);
@@ -53,7 +56,9 @@ export const useQuietDiff = <Line extends { kind: DiffLineKind | "header"; text:
                 rows.flatMap((row) => {
                     const line = row.kind === "same" ? lines[row.new] : undefined;
 
-                    return row.kind === "same" && line !== undefined ? [[row.new, { ...line, kind: "context" as const, text: ` ${line.text.slice(1)}` }] as const] : [];
+                    return row.kind === "same" && line !== undefined
+                        ? [[row.new, { ...line, kind: "context" as const, text: ` ${line.text.slice(1)}` }] as const]
+                        : [];
                 }),
             ),
         [lines, rows],
@@ -76,9 +81,7 @@ export const useQuietDiff = <Line extends { kind: DiffLineKind | "header"; text:
         /** Shows all of the file, or hides it again. */
         toggle: (): void =>
             setAsked(
-                quiet !== undefined && quiet.hidden > 0
-                    ? { hunks: new Set(lines.flatMap(({ kind }, at) => (kind === "hunk" ? [at] : []))), lines }
-                    : null,
+                quiet !== undefined && quiet.hidden > 0 ? { hunks: new Set(lines.flatMap(({ kind }, at) => (kind === "hunk" ? [at] : []))), lines } : null,
             ),
     };
 };

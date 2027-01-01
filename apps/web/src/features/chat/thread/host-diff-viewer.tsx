@@ -14,16 +14,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { DiffFile, DiffFileLine, DiffRow, PatchFile, PatchLineKind } from "@neore/client-runtime";
-import {
-    classifyPatch,
-    describeRange,
-    linesOfRow,
-    pairPatchLines,
-    parsePatchFiles,
-    rangeOf,
-    sameHunk,
-    splitPatchFiles,
-} from "@neore/client-runtime";
+import { classifyPatch, describeRange, linesOfRow, pairPatchLines, parsePatchFiles, rangeOf, sameHunk, splitPatchFiles } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
@@ -207,11 +198,9 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
 
     const onKeyDown = (event: KeyboardEvent<HTMLElement>, index: number) => {
         const shift = event.shiftKey;
-        const ofSide = order.filter((line) => sideOf(file, line) === sideOf(file, index));
         // A selection goes from line to line as the patch has them, which is not the order on screen where a re-spaced line stands between.
-        const byPosition = order.toSorted((a, b) => a - b);
-        const extended = isSideBySide ? ofSide : byPosition;
-        const reach = shift ? extended : order;
+        const selectable = isSideBySide ? order.filter((line) => sideOf(file, line) === sideOf(file, index)) : order.toSorted((a, b) => a - b);
+        const reach = shift ? selectable : order;
         let target: number | undefined;
 
         switch (event.key) {
@@ -470,18 +459,20 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
             </div>
             <WhitespaceNote hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
             <div data-wrap={isSideBySide ? "" : undefined}>
-                {!quiet.isAll && <div
-                    aria-label={t`Lines of ${revealHidden(file.path).text}`}
-                    aria-multiselectable="true"
-                    className="grid overflow-x-auto font-mono text-xs leading-5"
-                    data-copy-side={isSideBySide ? "new" : undefined}
-                    onPointerDown={isSideBySide ? takeCopySide : undefined}
-                    role="listbox"
-                >
-                    <DiffBlocks className="grid" gutter={1.5} lines={file.lines} rowPlaces={quiet.placesOf(rows)} total={file.lines.length}>
-                        {drawRows({ as: "div", copy: drawCopy, folded: drawFolded, isSideBySide, line: drawLine, rows })}
-                    </DiffBlocks>
-                </div>}
+                {!quiet.isAll && (
+                    <div
+                        aria-label={t`Lines of ${revealHidden(file.path).text}`}
+                        aria-multiselectable="true"
+                        className="grid overflow-x-auto font-mono text-xs leading-5"
+                        data-copy-side={isSideBySide ? "new" : undefined}
+                        onPointerDown={isSideBySide ? takeCopySide : undefined}
+                        role="listbox"
+                    >
+                        <DiffBlocks className="grid" gutter={1.5} lines={file.lines} rowPlaces={quiet.placesOf(rows)} total={file.lines.length}>
+                            {drawRows({ as: "div", copy: drawCopy, folded: drawFolded, isSideBySide, line: drawLine, rows })}
+                        </DiffBlocks>
+                    </div>
+                )}
             </div>
             {mine && range && !isSelectionInBox && (
                 <div className="border-border border-t p-2">
@@ -527,9 +518,6 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
 
 DiffFileView.displayName = "DiffFileView";
 
-/** Nothing hangs off a line of a diff that is only read. */
-const NONE_KEPT: ReadonlySet<number> = new Set();
-
 interface PlainFileProps {
     file: PatchFile;
     isSideBySide: boolean;
@@ -542,7 +530,7 @@ interface PlainFileProps {
 const PlainFile = memo(({ file, isSideBySide, tokens, total }: PlainFileProps) => {
     const { t } = useLingui();
     const pairs = useMemo(() => pairPatchLines(file.lines), [file]);
-    const quiet = useQuietDiff({ isSideBySide, kept: NONE_KEPT, lines: file.lines, pairs, path: file.path });
+    const quiet = useQuietDiff({ isSideBySide, lines: file.lines, pairs, path: file.path });
 
     return (
         <>
