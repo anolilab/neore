@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 
 import type { UsageChat } from "../hooks/use-device-usage";
@@ -19,7 +20,7 @@ export const useChatName = (): ((chat: UsageChat | null | undefined) => string) 
             return t`A chat that is no longer here`;
         }
 
-        return chat.isLocked === true ? t`Locked chat` : (chat.title ?? t`Untitled chat`);
+        return chat.isLocked === true ? t`Locked chat` : (shownChatTitle(chat.title, t`New chat`) ?? t`Untitled chat`);
     };
 };
 

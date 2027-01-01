@@ -23,6 +23,10 @@ export const setTriggerDelivery = authMutation
         }
 
         if (args.connectionId !== null) {
+            if (trigger.computerAgent) {
+                throw new LunoraError("BAD_REQUEST", "Runs on your computer cannot be sent to a messenger. You are told by a notification when one ends.");
+            }
+
             await requireDeliveryTarget(ctx, ctx.user.userId, args.connectionId);
         }
 

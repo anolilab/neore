@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@neore/ui/components/breadcrumb";
 import { Button } from "@neore/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import type { TiptapCanvasEditorRef } from "@neore/ui/components/tiptap-canvas-editor";
 import cn from "@neore/ui/utils/cn";
 import {
@@ -516,13 +517,12 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                         pending={resolving}
                     />
                 )}
-                {presence.editors.length > 0 && (
-                    <p aria-live="polite" className="border-border/50 bg-warning/10 text-foreground border-b px-4 py-2 text-xs" role="status">
-                        {canWrite
+                <StatusMessage className="border-border/50 bg-warning/10 text-foreground border-b px-4 py-2 text-xs">
+                    {presence.editors.length > 0 &&
+                        (canWrite
                             ? t`${editorNames} is editing this page. If you both change the same version, the second save is stopped and asked what to do.`
-                            : t`${editorNames} is editing this page.`}
-                    </p>
-                )}
+                            : t`${editorNames} is editing this page.`)}
+                </StatusMessage>
                 {!canWrite && (
                     <p className="border-border/50 text-muted-foreground border-b px-4 py-2 text-xs" role="note">
                         {canComment ? t`You can comment on this page but not edit it.` : t`You can view this page but not edit it.`}

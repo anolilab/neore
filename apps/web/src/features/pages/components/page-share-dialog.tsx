@@ -14,6 +14,8 @@ import { useId, useState } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { Private, PrivateField } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showSuccess } from "@/lib/toast";
 
@@ -32,6 +34,7 @@ const copy = async (value: string, done: string): Promise<void> => {
 
 const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
     const crpc = useCRPC();
     const baseId = useId();
     const [invitePermission, setInvitePermission] = useState<Permission>("comment");
@@ -75,7 +78,9 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                         >
                             {publicLink && (
                                 <div className="flex gap-2">
-                                    <Input aria-label={t`Public link`} readOnly value={publicLink} />
+                                    <PrivateField label={t`Public link`} value={publicLink}>
+                                        <Input aria-label={t`Public link`} readOnly value={publicLink} />
+                                    </PrivateField>
                                     <Button
                                         aria-label={t`Copy public link`}
                                         onClick={() => {
@@ -132,7 +137,9 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                         {inviteLink && (
                             <div className="space-y-1">
                                 <div className="flex gap-2">
-                                    <Input aria-label={t`Invite link`} readOnly value={inviteLink} />
+                                    <PrivateField label={t`Invite link`} value={inviteLink}>
+                                        <Input aria-label={t`Invite link`} readOnly value={inviteLink} />
+                                    </PrivateField>
                                     <Button
                                         aria-label={t`Copy invite link`}
                                         onClick={() => {
@@ -154,7 +161,7 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                     {sharing && sharing.grants.length === 0 && <p className="text-muted-foreground py-3 text-xs">{t`Only you.`}</p>}
                     <ul className="py-3">
                         {sharing?.grants.map((grant) => {
-                            const name = grant.name ?? grant.email ?? t`Unknown user`;
+                            const name = grant.name ?? standIn(grant.email, t`Hidden email address`) ?? t`Unknown user`;
 
                             return (
                                 <li
@@ -163,7 +170,11 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                                 >
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-sm font-medium">{name}</span>
-                                        {grant.email && grant.name && <span className="text-muted-foreground block truncate text-xs">{grant.email}</span>}
+                                        {grant.email && grant.name && (
+                                            <span className="text-muted-foreground block truncate text-xs">
+                                                <Private label={t`Email address`}>{grant.email}</Private>
+                                            </span>
+                                        )}
                                     </span>
                                     <Select
                                         items={permissionItems}

@@ -13,6 +13,7 @@ fn settings() -> Settings {
         folder_id: "f1".into(),
         folder_label: "app".into(),
         folder_path: "/code/app".into(),
+        starts_from_others: None,
         starts_unattended: None,
         unattended_rules: crate::request_rules::Rules::default(),
     });

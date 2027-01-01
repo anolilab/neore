@@ -7,6 +7,7 @@ import { WebContentsView } from "electron";
 
 import { guarded } from "../guarded.js";
 import { allowsFrameNavigation, allowsNavigation, isServicePort, parsePageUrl } from "./address.js";
+import { watchPageErrors } from "./agent/page-errors.js";
 import type { CertificateGuard } from "./certificate-warning.js";
 import { routeCertificates, TabFamily } from "./certificate-warning.js";
 import type { GoAction } from "./channels.js";
@@ -457,6 +458,7 @@ const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo, fam
             events.onChange();
         },
     });
+    watchPageErrors(contents, profile);
     routeLogins(contents, profile, questions);
     routeDialogs(contents, questions);
 

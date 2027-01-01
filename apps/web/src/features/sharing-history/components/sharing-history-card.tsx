@@ -8,6 +8,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 
 import type { SharingHistoryFilters } from "../hooks/use-sharing-history";
 import HistoryFilters from "./history-filters";
@@ -17,6 +18,7 @@ import HistoryList from "./history-list";
 const SharingHistoryCard = ({ className, classNames }: SettingsCardProperties) => {
     const { authClient } = useAuth();
     const { t } = useLingui();
+    const standIn = useStandIn();
     const { data: organization, isPending: organizationPending } = useActiveOrganization(authClient);
     const { data: session, isPending: sessionPending } = useSession(authClient);
     const [chosen, setChosen] = useState<"mine" | "organization">("organization");
@@ -28,7 +30,7 @@ const SharingHistoryCard = ({ className, classNames }: SettingsCardProperties) =
     const isOwner = members.some((member) => member.userId === session?.user.id && member.role === "owner");
     const view = isOwner ? chosen : "mine";
     const people = members.map((member) => {
-        return { id: member.userId, name: member.user.name || member.user.email };
+        return { id: member.userId, name: member.user.name || standIn(member.user.email, t`Hidden email address`) };
     });
 
     return (

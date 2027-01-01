@@ -59,11 +59,16 @@ describe("the first page of a small window", () => {
         const rows = [...document.querySelectorAll<HTMLElement>("#acp-agents li")].map(({ textContent }) => textContent.trim());
         const boxes = [...document.querySelectorAll<HTMLInputElement>("#acp-agents input")];
 
-        expect(boxes.map((box) => box.closest("label")?.textContent.trim())).toEqual(["May be started without me", "Change files without asking"]);
+        expect(boxes.map((box) => box.closest("label")?.textContent.trim())).toEqual([
+            "May be started without me",
+            "Change files without asking",
+            "Also by webhooks, with text others wrote",
+        ]);
         expect(boxes.every((box) => box.closest(".setup") !== null)).toBe(true);
-        expect(rows.slice(-2)).toEqual([
+        expect(rows.slice(-3)).toEqual([
             "Change files without askingSwitch on Worktrees for this folder first: a rule answers only in a worktree of its own.",
             "Always waits for you: running commands, reading the linked pull request.",
+            "Also by webhooks, with text others wroteNo rule answers in such a run.",
         ]);
         expect([...document.querySelectorAll("#acp-unattended-why li")].map(({ textContent }) => textContent)).toEqual([
             `Running commands (Claude Code): ${COMMANDS}`,

@@ -18,7 +18,13 @@ describe(promptOriginOf, () => {
         expect(promptOriginOf([sentBy({ id: "r1", kind: "unattended", name: "Nightly", source })])).toStrictEqual({ kind: "task", name: "Nightly" });
     });
 
-    it.each([{ source: "webhook" }, { source: "pull_request" }, { source: "constructor" }, {}])("calls no other run a task of the person's: %j", (more) => {
+    it("names the trigger a webhook came to", () => {
+        const origin = { id: "e1", kind: "unattended", name: "Issues", source: "webhook" };
+
+        expect(promptOriginOf([sentBy(origin)])).toStrictEqual({ kind: "webhook", name: "Issues" });
+    });
+
+    it.each([{ source: "event" }, { source: "pull_request" }, { source: "constructor" }, {}])("calls no other run a task of the person's: %j", (more) => {
         expect(promptOriginOf([sentBy({ id: "r1", kind: "unattended", name: "Nightly", ...more })])).toStrictEqual({ kind: "other" });
     });
 

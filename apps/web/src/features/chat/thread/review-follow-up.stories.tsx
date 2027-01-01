@@ -96,6 +96,9 @@ const openDialog = async (): Promise<HTMLElement> => {
 
     const dialog = await screen.findByRole("dialog", { name: "Changes since this review" });
 
+    // The popup is mounted at `data-starting-style` (`opacity: 0`) and leaves it on a drawn frame, so no transition runs before that and
+    // `transitionsEnded` would return at once. A frame can trail by seconds on a loaded runner (`pressable` in `play.ts` waits as long).
+    await waitFor(() => expect(dialog).not.toHaveAttribute("data-starting-style"), { timeout: 5000 });
     await transitionsEnded(dialog);
 
     return dialog;
@@ -392,6 +395,62 @@ export const DialogWhitespaceHidden: Story = {
         await userEvent.keyboard("{Enter}");
         await expect(dialog.getByRole("option", { name: /, unchanged: const rounded/u })).toHaveFocus();
         await expect(await dialog.findByText("1 whitespace change is hidden.")).toBeVisible();
+    },
+};
+
+/** A match in a reply that was never opened: the line says which reply it is in, and going there opens it. Escape closes the search, not the dialog. */
+export const DialogSearch: Story = {
+    parameters: { chat: { replies: [ROUNDS_ONCE, ADDS_TESTS, NO_DIFF_KEPT] } satisfies ChatParameters },
+    play: async () => {
+        const element = await openDialog();
+        const dialog = within(element);
+        const second = dialog.getByRole("button", { name: reply(2) });
+
+        await expect(second).toHaveAttribute("aria-expanded", "false");
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "expect(");
+        await expect(await dialog.findByText("1 match in 1 file")).toBeVisible();
+        await expect(dialog.getByText(/The diff of 1 reply is not available, so it is not searched\./u)).toBeVisible();
+        await userEvent.keyboard("{Enter}");
+        await expect(second).toHaveAttribute("aria-expanded", "true");
+        await expect(dialog.getByText(/^Reply 2: src\/billing\/invoice\.test\.ts, line 8/u)).toBeVisible();
+        await waitFor(() => expect(CSS.highlights.get("diff-find-current")?.size).toBe(1));
+
+        const bar = dialog.getByRole("search");
+
+        // The bar stays on top, and the keys of the review stop below it.
+        dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u }).focus();
+        await userEvent.keyboard("pn");
+        await expect(document.activeElement?.getBoundingClientRect().top).toBeGreaterThanOrEqual(bar.getBoundingClientRect().bottom);
+        await userEvent.click(dialog.getByRole("textbox", { name: "Search in the diffs" }));
+        await userEvent.keyboard("{Escape}");
+        await expect(dialog.queryByRole("search")).toBeNull();
+        await expect(dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u })).toHaveFocus();
+        await expect(element).toBeVisible();
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal");
+        // From a line as well, the search is the first to close.
+        dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u }).focus();
+        await userEvent.keyboard("{Escape}");
+        await expect(dialog.queryByRole("search")).toBeNull();
+        await expect(element).toBeVisible();
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal");
+        await userEvent.keyboard("{Enter}");
+    },
+};
+
+/** The same where the diffs are only read. */
+export const DialogSearchReadOnly: Story = {
+    parameters: { chat: { isShared: true, replies: [ROUNDS_ONCE, ADDS_TESTS] } satisfies ChatParameters },
+    play: async () => {
+        const dialog = within(await openDialog());
+
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal(lines)");
+        await userEvent.keyboard("{Enter}");
+        await expect(await dialog.findByText(/^Reply 2: src\/billing\/invoice\.test\.ts, line 8/u)).toBeVisible();
+        await waitFor(() => expect(CSS.highlights.get("diff-find-current")?.size).toBe(1));
     },
 };
 

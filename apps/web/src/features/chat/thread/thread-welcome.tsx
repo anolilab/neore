@@ -10,16 +10,16 @@ import { useLingui } from "@lingui/react/macro";
 import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
-import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
+import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
 
 const ThreadWelcome: FC = () => {
     const { t } = useLingui();
     const { data: sessionData } = useAuthSession();
-    const { hidePersonalInfo } = useUserPreferences();
+    const hidesPersonalInfo = useHidesPersonalInfo();
 
     const getWelcomeMessage = () => {
-        // Don't show name if hidePersonalInfo is enabled
-        if (hidePersonalInfo) {
+        // No name while personal information is hidden
+        if (hidesPersonalInfo) {
             return t`What are we making today?`;
         }
 

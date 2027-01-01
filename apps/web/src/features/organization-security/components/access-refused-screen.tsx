@@ -13,6 +13,7 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { outboundDestination } from "@/features/auth/lib/sign-in-redirect";
 import { ssoRefusal, startSso } from "@/features/auth/lib/sso-sign-in";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import ConfirmSecondFactorDialog from "./confirm-second-factor-dialog";
@@ -69,6 +70,8 @@ const ContinueWithSso = ({ providerId }: { providerId: string }) => {
 const AccessRefusedScreen = () => {
     const { authClient, basePath, navigate, viewPaths } = useAuth();
     const { t } = useLingui();
+    const standIn = useStandIn();
+    const hiddenEmail = t`Hidden email address`;
     const crpc = useCRPC();
     const { data, isError, refetch } = useQuery(crpc.organization_security.functions.getMySignInStanding.queryOptions({}, { live: false }));
     const [isLeaving, setIsLeaving] = useState(false);
@@ -125,7 +128,7 @@ const AccessRefusedScreen = () => {
         return (
             <PlainPage>
                 <PlainMessage action={<Button onClick={signOut}>{t`Sign out`}</Button>} title={t`${organizationName} has closed this account`}>
-                    {t`${data.email} is no longer in the company directory of ${organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it.`}
+                    {t`${standIn(data.email, hiddenEmail)} is no longer in the company directory of ${organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it.`}
                 </PlainMessage>
             </PlainPage>
         );
@@ -214,7 +217,7 @@ const AccessRefusedScreen = () => {
                 >
                     {data.address === null
                         ? t`${organizationName} allows access only from its own network. Connect to it, for example with the company's VPN, and try again.`
-                        : t`${organizationName} allows access only from its own network, and you are at ${data.address}. Connect to it, for example with the company's VPN, and try again.`}
+                        : t`${organizationName} allows access only from its own network, and you are at ${standIn(data.address, t`Hidden IP address`)}. Connect to it, for example with the company's VPN, and try again.`}
                 </PlainMessage>
                 <div className="mt-8 flex flex-col gap-10">
                     {acceptsSecondFactor && (
@@ -247,13 +250,13 @@ const AccessRefusedScreen = () => {
         <PlainPage action={<Button onClick={signOut} variant="ghost">{t`Sign out`}</Button>}>
             {reason === "sso" && providerId !== undefined ? (
                 <PlainMessage title={t`Sign in with ${organizationName}`}>
-                    {t`${organizationName} requires its own single sign-on. Sign in with it to continue as ${data.email}.`}
+                    {t`${organizationName} requires its own single sign-on. Sign in with it to continue as ${standIn(data.email, hiddenEmail)}.`}
                 </PlainMessage>
             ) : (
                 <PlainMessage title={reason === "two_factor" ? t`Confirm it's you` : t`Set up two-factor sign-in`}>
                     {reason === "two_factor"
-                        ? t`${organizationName} requires two-factor sign-in. Enter a code to continue as ${data.email}.`
-                        : t`${organizationName} requires two-factor sign-in of every member. Add an authenticator app to ${data.email} to continue.`}
+                        ? t`${organizationName} requires two-factor sign-in. Enter a code to continue as ${standIn(data.email, hiddenEmail)}.`
+                        : t`${organizationName} requires two-factor sign-in of every member. Add an authenticator app to ${standIn(data.email, hiddenEmail)} to continue.`}
                 </PlainMessage>
             )}
             <div className="mt-8 flex flex-col gap-10">

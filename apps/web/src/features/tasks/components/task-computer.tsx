@@ -6,37 +6,12 @@ import { LaptopIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 
+import ComputerRunState from "@/features/devices/components/computer-run-state";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { BoardTask, TaskRun } from "../lib/task-board";
 
 type ComputerAgent = NonNullable<BoardTask["computerAgent"]>;
-type ComputerRun = NonNullable<BoardTask["computerRun"]>;
-
-/** Where the run under way stands on its computer. */
-const RunState: FC<{ agent: ComputerAgent; run: ComputerRun }> = ({ agent: { deviceName }, run }) => {
-    const { i18n, t } = useLingui();
-
-    if (run.state === "running") {
-        return t`At work on ${deviceName}`;
-    }
-
-    const until = i18n.date(new Date(run.until), { timeStyle: "short" });
-
-    if (run.state === "waiting_for_person") {
-        return (
-            <span className="text-warning-foreground font-medium">
-                {run.answerIn === "chat"
-                    ? t`Has a question for you. Answer it in its chat or in the Neore window on ${deviceName}, until ${until}`
-                    : t`Waits for your answer in the Neore window on ${deviceName}, until ${until}`}
-            </span>
-        );
-    }
-
-    return run.reason === "computer_offline"
-        ? t`Waits until ${until} for ${deviceName} to come online`
-        : t`Waits until ${until} for the other runs on ${deviceName}`;
-};
 
 /** On the card: who works the task, and where the run stands. */
 export const TaskComputerLines: FC<{ agent: ComputerAgent; run: BoardTask["computerRun"] }> = ({ agent, run }) => (
@@ -49,7 +24,7 @@ export const TaskComputerLines: FC<{ agent: ComputerAgent; run: BoardTask["compu
         </li>
         {run !== null && (
             <li>
-                <RunState agent={agent} run={run} />
+                <ComputerRunState deviceName={agent.deviceName} run={run} />
             </li>
         )}
     </>
@@ -69,7 +44,7 @@ export const TaskComputerDetails: FC<{ agent: ComputerAgent; run: BoardTask["com
                 {agent.agentLabel} · {agent.folderLabel} · {agent.deviceName}
                 {run !== null && (
                     <span className="block">
-                        <RunState agent={agent} run={run} />
+                        <ComputerRunState deviceName={agent.deviceName} run={run} />
                     </span>
                 )}
                 {left !== undefined && (

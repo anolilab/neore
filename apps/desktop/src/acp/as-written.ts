@@ -38,11 +38,28 @@ export class AsWritten {
     /** How the agent takes prompts now. Undefined: a change of it failed, so it may be either. */
     private isOn: boolean | undefined = false;
 
+    /** Whether the last prompt the agent got was one to be taken as written. Undefined: it got none yet. */
+    private last: boolean | undefined;
+
     /** `meta`: what the session was opened with, which every change of it has to say again. */
     public constructor(private readonly meta: Meta | undefined) {}
 
     public identify(agent: Pick<Handshake, "agentId" | "agentVersion">): void {
         this.agent = agent;
+    }
+
+    /**
+     * How "Continue" is to be taken: as the last prompt the agent got, which is the work it goes on with. That starts nothing again, so what runs in the background goes on
+     * too. A session that got none here (one just loaded, say) does not know whose words its work came from, so they count as those of others. {@link changeFor} still
+     * judges what the agent does now: after a change that failed, this prompt needs one like any other.
+     */
+    public get standing(): boolean {
+        return this.last ?? true;
+    }
+
+    /** A prompt goes to the agent. */
+    public leaves(isAsWritten: boolean): void {
+        this.last = isAsWritten;
     }
 
     /** The agent reads names in a prompt and cannot be told not to: a version from before it could. */
@@ -60,6 +77,18 @@ export class AsWritten {
         }
 
         return beginsWithCommand(text) ? `This is a text, and no command:\n\n${text}` : text;
+    }
+
+    /**
+     * The guidance beside a prompt as the agent is given it, in any turn: no name in it is the person's word in this message, whoever wrote it. A skill a model wrote is saved
+     * like one of theirs, so nothing tells the two apart. Unlike in text of others, the agent is told how to read the names, which can be a script's.
+     */
+    public guidanceOf(context: string): string {
+        if (this.agent?.agentId !== CODEX || !namesCodexSkill(context)) {
+            return context;
+        }
+
+        return `In this guidance a name that stood behind a dollar sign is written in braces, as in \`\${name}\`, so that it calls no skill. The braces are no part of it.\n\n${withoutCodexNames(context)}`;
     }
 
     /** The change that has to be made before a prompt that is to be taken as written, or one that is not. Undefined where there is none to make. */

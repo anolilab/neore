@@ -8,6 +8,7 @@ import { KeyIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
+import { Private } from "@/features/hiding/components/private";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 
 import type { ApiKey } from "../../../types/data-structure-types";
@@ -73,8 +74,10 @@ const APIKeyCell = ({ apiKey, className, classNames, refetch }: APIKeyCellProper
                         <span className="truncate text-sm font-medium">{apiKey.name}</span>
 
                         <span className="text-muted-foreground flex-1 truncate text-xs">
-                            {apiKey.start}
-                            ******
+                            <Private label={t`API key`}>
+                                {apiKey.start}
+                                ******
+                            </Private>
                         </span>
                     </div>
 

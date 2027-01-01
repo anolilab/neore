@@ -31,6 +31,7 @@ const useShortcutLabels = () => {
         help: t`Show keyboard shortcuts`,
         jumpToLastMessage: t`Jump to my last message`,
         helpKey: t`Show keyboard shortcuts (outside text fields)`,
+        hideWhileSharing: t`Hide private details`,
         increaseEffort: t`Raise reasoning effort`,
         lastItem: t`Go to last item`,
         listCancel: t`Leave selection or navigation`,
@@ -60,8 +61,8 @@ const useShortcutLabels = () => {
         reviewPreviousFile: t`Previous file`,
         reviewToggleViewed: t`Mark file as viewed or not viewed`,
         sendAndNextThread: t`Send and open next chat`,
-        sidebarLeft: t`Toggle left sidebar`,
-        sidebarRight: t`Toggle right sidebar`,
+        sidebarLeft: t`Toggle chat list`,
+        sidebarRight: t`Toggle chat details`,
         toggleThreadRead: t`Mark open chat as unread or read`,
     };
 

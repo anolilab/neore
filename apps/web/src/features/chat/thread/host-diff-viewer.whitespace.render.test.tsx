@@ -2,12 +2,14 @@
 import { composeDiffComments, draftFromSent, parseDiffComments } from "@neore/client-runtime";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 import { useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import { useDiffViewStore } from "@/features/develop/lib/diff-view-store";
 
+import { useDialogSearch } from "./agent-diff-search";
 import HostDiffViewer from "./host-diff-viewer";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
@@ -22,6 +24,9 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
+
+/** The diff of a dialog of its own. */
+const Alone = (props: ComponentProps<typeof HostDiffViewer>) => <HostDiffViewer {...props} search={useDialogSearch(vi.fn()).search} />;
 
 const PATCH = [
     "--- a/src/a.ts",
@@ -47,7 +52,7 @@ const FOLDED = /^Only whitespace has changed in lines 21 to 22/u;
 const NOTHING_ELSE = /Only whitespace has changed in this file\./u;
 const HIDDEN = /whitespace changes? (?:is|are) hidden/u;
 const SHOW_ALL = { name: "Show whitespace changes" };
-const viewer = (comment = true) => <HostDiffViewer comment={comment ? { messageId: "m1", threadId: "t1" } : undefined} patch={PATCH} />;
+const viewer = (comment = true) => <Alone comment={comment ? { messageId: "m1", threadId: "t1" } : undefined} patch={PATCH} />;
 const options = () => screen.getAllByRole("option").map((option) => option.getAttribute("aria-label")?.replace(" Press Enter to show them.", ""));
 /** By the very label: a query by name takes several blanks for one. */
 const line = (label: string): HTMLElement => {
@@ -233,7 +238,7 @@ describe("HostDiffViewer: whitespace changes hidden", () => {
     });
 
     it("says that nothing else has changed in a file", () => {
-        render(<HostDiffViewer comment={{ messageId: "m1", threadId: "t1" }} patch={"--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+ a"} />);
+        render(<Alone comment={{ messageId: "m1", threadId: "t1" }} patch={"--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+ a"} />);
 
         expect(screen.getByText(NOTHING_ELSE)).toBeTruthy();
         expect(screen.queryByRole("listbox")).toBeNull();

@@ -144,6 +144,7 @@ import {
     vPrecheckSeen,
     vPrecheckState,
     vPrecheckUnreadable,
+    vTriggerRunComputer,
     vTriggerWorkflow,
     vWebhookSignatureScheme,
 } from "./triggers/validators";
@@ -6272,6 +6273,8 @@ export const schema = defineSchema({
 
     triggerExecutions: defineTable({
         completedAt: v.optional(v.number()),
+        // A delivery an agent on the person's computer works on, or that waits for that computer (`triggers/computer.ts`).
+        computer: v.optional(vTriggerRunComputer),
         // Messenger announcement (`notifications/messenger-delivery.ts`): the connection the routine named when this run
         // FIRST settled with a result and a chat, and whether the announcement was scheduled. A redelivered settlement
         // announces only what was owed then, never to a destination enabled later or twice.
@@ -6298,7 +6301,8 @@ export const schema = defineSchema({
         startedAt: v.number(),
         // "filtered": a run that was skipped and ran nothing: a verified delivery whose payload failed the
         // trigger's filters, or a quiet routine's scheduled run with nothing to report. `error` holds the reason.
-        status: v.union(v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("filtered")),
+        // "stopped": a run on the person's computer that was ended before it was done, and nothing is broken.
+        status: v.union(v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("filtered"), v.literal("stopped")),
         threadId: v.optional(v.string()),
         triggerId: v.id("triggers"),
         // The workflow run this one started, whose own end is told by `workflow/engine.ts`.
@@ -6319,6 +6323,13 @@ export const schema = defineSchema({
         botId: v.optional(v.id("bots")),
         // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
         checksFirst: v.optional(v.boolean()),
+        // Webhook triggers: the agent on the person's own computer that works on each delivery, by the names of when it was chosen (`triggers/computer-target.ts`). Only
+        // the person's own sign-in sets or changes it, and switches such a trigger on.
+        computerAgent: v.optional(vTaskComputerAgent),
+        // Another with each change that takes the trust from what came before (`triggers/computer.ts#endUnsent`): what was accepted under an earlier one starts nothing there any more.
+        computerFrom: v.optional(v.number()),
+        // Why the computer was last said to take no delivery, until one starts there: all in a row for one reason are told once.
+        computerSkipTold: v.optional(v.string()),
         createdAt: v.number(),
         // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),

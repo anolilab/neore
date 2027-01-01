@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
+import { Private } from "@/features/hiding/components/private";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 const DataAccess: FC = () => {
@@ -30,10 +31,12 @@ const DataAccess: FC = () => {
                                 <Heading className="text-sm font-medium" fallbackLevel={4}>{t`Profile information`}</Heading>
                                 <div className="divide-border/50 divide-y text-sm">
                                     <p className="flex justify-between gap-4 py-2">
-                                        <span className="text-muted-foreground">{t`Email:`}</span> {dataSummary.profile.email}
+                                        <span className="text-muted-foreground">{t`Email:`}</span>{" "}
+                                        <Private label={t`Email address`}>{dataSummary.profile.email}</Private>
                                     </p>
                                     <p className="flex justify-between gap-4 py-2">
-                                        <span className="text-muted-foreground">{t`Name:`}</span> {dataSummary.profile.name || t`Not set`}
+                                        <span className="text-muted-foreground">{t`Name:`}</span>{" "}
+                                        {dataSummary.profile.name ? <Private label={t`Name`}>{dataSummary.profile.name}</Private> : t`Not set`}
                                     </p>
                                     <p className="flex justify-between gap-4 py-2">
                                         <span className="text-muted-foreground">{t`Account created:`}</span>{" "}

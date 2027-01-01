@@ -4,6 +4,7 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import type { FC, KeyboardEvent } from "react";
 import { useEffect } from "react";
@@ -150,11 +151,9 @@ const TeamNoteForm: FC<{
                     </Label>
                 </>
             )}
-            {targetGone && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`The entry this replaces is no longer there. This will be saved on its own.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-xs">
+                {targetGone && t`The entry this replaces is no longer there. This will be saved on its own.`}
+            </StatusMessage>
             <div className="flex gap-2">
                 <Button aria-describedby={describedBy} aria-disabled={isSaving} id={submitId} onClick={onSubmit} size="sm" type="button">
                     {isSaving ? t`Saving...` : labels[draft.mode]}

@@ -22,6 +22,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -50,7 +51,7 @@ const ParentChatBreadcrumb: FC<ParentChatBreadcrumbProps> = ({ className, thread
     // A locked source (a branch inherits the lock) answers without a title until it is unlocked too.
     const unlockProof = useUnlockProof(parentThreadId);
     const { data: parent } = useQuery(crpc.chat.functions.getThread.queryOptions(parentThreadId ? { threadId: parentThreadId, unlockProof } : skipToken));
-    const title = parentThreadId ? parent?.title : undefined;
+    const title = parentThreadId ? shownChatTitle(parent?.title, t`New chat`) : undefined;
 
     if (!parentThreadId || !title) {
         return null;

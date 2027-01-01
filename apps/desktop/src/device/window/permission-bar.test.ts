@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PermissionView } from "../../acp/types";
-import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
+import { allowButtons, approveAllIds, barSignature, groupBySession } from "./permission-bar";
 
 const view = (id: number, sessionId: string, overrides: Partial<PermissionView> = {}): PermissionView => {
     return {
@@ -76,5 +76,51 @@ describe("the approval bar", () => {
 
         expect(approveAllIds(incomplete)).toBeUndefined();
         expect(approveAllIds(noAllow)).toBeUndefined();
+    });
+});
+
+const SPELLED_OUT = /^Allow once: Allow.+once$/u;
+
+describe(allowButtons, () => {
+    const command = { command: "npm test", kind: "execute" };
+    const labels = (options: [optionId: string, name: string][], request: Parameters<typeof allowButtons>[1] = command) =>
+        allowButtons(
+            options.map(([optionId, name]) => {
+                return { kind: "allow_once", name, optionId };
+            }),
+            request,
+        ).map(({ label }) => label);
+
+    it("says it plainly for the only option, whatever the agent calls it", () => {
+        expect(labels([["yes", "Yes"]])).toEqual(["Allow once"]);
+    });
+
+    it("says it once for a plain option beside another, which keeps its name", () => {
+        expect(labels([["allow_once", "Allow once"], ["sandbox", "Run in sandbox"]])).toEqual(["Allow once", "Allow once: Run in sandbox"]);
+    });
+
+    it("keeps the words of every option that lets more through, not only of the first", () => {
+        expect(labels([["yes", "Yes"], ["acceptEdits", "Allow"]], { kind: "other" })).toEqual(["Allow once: Yes", "Allow once: Allow"]);
+        expect(labels([["allow", "Allow"]], { kind: "switch_mode" })).toEqual(["Allow once: Allow"]);
+    });
+
+    it("keeps a plain name whose id says more", () => {
+        expect(labels([["sandbox", "Run in sandbox"], ["allow-session", "Allow"]])).toEqual(["Allow once: Run in sandbox", "Allow once: Allow"]);
+    });
+
+    it("keeps the names of two options that would look the same without them", () => {
+        expect(labels([["allow", "Allow"], ["allow-once", "Allow once"]])).toEqual(["Allow once: Allow", "Allow once: Allow once"]);
+        expect(labels([["allow", "Allow once"], ["other", ""]])).toEqual(["Allow once: Allow once", "Allow once: "]);
+    });
+
+    it("keeps a name that only begins plainly, in any script", () => {
+        expect(labels([["allow", "Allow \u{5168}\u{90E8}"], ["sandbox", "Run in sandbox"]])[0]).toBe("Allow once: Allow \u{5168}\u{90E8}");
+    });
+
+    it("keeps a name with a hidden character, spelled out", () => {
+        const [label] = labels([["allow", "Allow\u{200B} once"], ["sandbox", "Run in sandbox"]]);
+
+        expect(label).toMatch(SPELLED_OUT);
+        expect(label).not.toContain("\u{200B}");
     });
 });

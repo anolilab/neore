@@ -10,7 +10,7 @@ import { boardTask } from "./library";
 type Devices = ReturnOf<typeof api.devices.functions.listDevices>;
 type Runs = ReturnOf<typeof api.tasks.functions.getTaskRuns>;
 
-const LAPTOP = {
+export const LAPTOP = {
     agentKey: "claude",
     agentLabel: "Claude Code",
     deviceId: "device_laptop",
@@ -27,12 +27,21 @@ export const COMPUTERS = [
     {
         _id: "device_laptop",
         acpOffers: [
-            { agentKey: "claude", agentLabel: "Claude Code", folderId: "storefront", folderLabel: "storefront", unattended: true, worktreesLeft: 2 },
+            {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                folderId: "storefront",
+                folderLabel: "storefront",
+                unattended: true,
+                unattendedOthers: true,
+                worktreesLeft: 2,
+            },
             {
                 agentKey: "codex",
                 agentLabel: "Codex",
                 folderId: "storefront",
                 folderLabel: "storefront",
+                othersRefusal: "switch_off",
                 unattended: false,
                 unattendedRefusal: "switch_off",
                 worktreesLeft: 2,
@@ -42,6 +51,7 @@ export const COMPUTERS = [
                 agentLabel: "Claude Code",
                 folderId: "notes",
                 folderLabel: "notes",
+                othersRefusal: "worktrees_off",
                 unattended: true,
                 unattendedRefusal: "worktrees_off",
                 worktreeRefusal: "worktrees_off",
@@ -57,7 +67,17 @@ export const COMPUTERS = [
     },
     {
         _id: "device_studio",
-        acpOffers: [{ agentKey: "claude", agentLabel: "Claude Code", folderId: "api", folderLabel: "api", unattended: true, worktreesLeft: 9 }],
+        acpOffers: [
+            {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                folderId: "api",
+                folderLabel: "api",
+                othersRefusal: "others_off",
+                unattended: true,
+                worktreesLeft: 9,
+            },
+        ],
         appVersion: "1.24.0",
         createdAt: ago(30 * DAY),
         lastSeenAt: ago(3 * DAY),
@@ -75,7 +95,8 @@ export const SWITCHED_OFF: Devices = COMPUTERS.map((computer) => {
         : computer;
 });
 
-const UNANSWERED = "The agent asked something and nobody answered for 30 minutes, so the run was stopped. The chat can go on.";
+/** In the words of the backend, as every reason here: its own test compares them (`acp/lib/run-limits.test.ts`). */
+export const UNANSWERED = "The agent asked something and nobody answered for 30 minutes, so the run was stopped. The chat can go on.";
 
 /** The same without the laptop. */
 export const LAPTOP_REMOVED = COMPUTERS.filter((computer) => computer._id !== "device_laptop");

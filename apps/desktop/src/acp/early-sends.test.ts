@@ -20,7 +20,7 @@ interface Rig {
     held: { threadId: string; turnId: string; user: string }[];
     /** Whether the backend was told of each end that the agent never got the message. */
     neverSent: (boolean | undefined)[];
-    sent: { context?: string; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
+    sent: { context?: string; keepStanding?: boolean; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
@@ -59,12 +59,12 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
                 result.held.push({ threadId, turnId, user });
             },
         },
-        send: (sessionId, text, { context, origin, turnId }) => {
+        send: (sessionId, text, { context, keepStanding, origin, turnId }) => {
             if (overrides.sendFails === true) {
                 throw new Error("8 prompts are already waiting");
             }
 
-            result.sent.push({ ...context !== undefined && { context }, ...origin !== undefined && { origin }, sessionId, text, turnId });
+            result.sent.push({ ...context !== undefined && { context }, ...keepStanding !== undefined && { keepStanding }, ...origin !== undefined && { origin }, sessionId, text, turnId });
         },
         statusOf: (sessionId) => statuses.get(sessionId),
     });
@@ -100,6 +100,20 @@ describe("a message an API key sent", () => {
         subject.early.opened("s1");
 
         expect(subject.sent).toEqual([{ ...message("u1"), origin }, { ...message("u2"), origin }]);
+    });
+});
+
+describe("Continue", () => {
+    it("says that it is taken as the prompt before it to an open session, and to one that opens later", () => {
+        const subject = rig();
+
+        subject.setStatus("s1", "idle");
+        subject.early.submit({ ...message("u1"), keepStanding: true }, call("c1"));
+        subject.setStatus("s1", "starting");
+        subject.early.submit({ ...message("u2"), keepStanding: true }, call("c2"));
+        subject.early.opened("s1");
+
+        expect(subject.sent).toEqual([{ ...message("u1"), keepStanding: true }, { ...message("u2"), keepStanding: true }]);
     });
 });
 

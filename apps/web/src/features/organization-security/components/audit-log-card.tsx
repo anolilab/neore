@@ -15,6 +15,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import TeamLine from "@/features/team-plan/components/team-line";
 import { saveBlob } from "@/lib/download";
 import { useAction, useLunora } from "@/lib/lunora/crpc";
@@ -34,6 +35,7 @@ const MIME_TYPES: Record<AuditExportFormat, string> = { csv: "text/csv;charset=u
 const AuditLogCard = ({ className, classNames }: SettingsCardProperties) => {
     const { authClient } = useAuth();
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
     const client = useLunora();
     const queryClient = useQueryClient();
     const switchId = useId();
@@ -97,7 +99,7 @@ const AuditLogCard = ({ className, classNames }: SettingsCardProperties) => {
     const groups: Record<string, string> = { [ANY]: t`All events`, ...Object.fromEntries(AUDIT_GROUPS.map((group) => [group, i18n._(GROUP_LABELS[group])])) };
     const persons: Record<string, string> = {
         [ANY]: t`Everyone`,
-        ...Object.fromEntries(people.map((member) => [member.userId, member.user.name || member.user.email])),
+        ...Object.fromEntries(people.map((member) => [member.userId, member.user.name || standIn(member.user.email, t`Hidden email address`)])),
     };
 
     return (

@@ -61,6 +61,8 @@ export type KeyboardShortcuts = {
     firstItem: string;
     focusSearch: string;
     help: string;
+    /** Covers private details on this screen (`features/hiding`); it never uncovers them. Unbound until the person records a key. */
+    hideWhileSharing?: string;
     /** Steps the composer's reasoning effort up (`composer.increaseEffort`). Unbound until the user sets it. */
     increaseEffort?: string;
     /** Scrolls the open thread to the newest prompt you sent, so its reply is in view (`jump-to-last-message.tsx`). */

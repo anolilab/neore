@@ -194,7 +194,7 @@ const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
 /** How {@link AcpManager.sendLocal} is told to judge a prompt. */
 interface LocalPromptOptions {
-    /** It holds text the person did not write: a hook's, with the names of files. */
+    /** It holds text the person did not write: a hook's, with the names of files, or a draft of the window's that was not all typed there. */
     asWritten?: boolean;
     onlyIfIdle?: boolean;
     /** Words the person added to this turn from the web or the phone, which the agent handed back. */
@@ -878,7 +878,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; keepStanding?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);

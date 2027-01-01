@@ -10,6 +10,9 @@ import { formatDate } from "@neore/ui/utils/locale-format";
 import { GhostIcon, ProhibitIcon, ShieldIcon, TrendUpIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
+import { Private } from "@/features/hiding/components/private";
+import { useStandIn } from "@/features/hiding/lib/hiding";
+
 import { useAdminDashboardStats } from "../hooks/use-admin";
 import { AdminBlock, AdminRows, AdminSection, AdminStatGrid } from "./admin-section";
 
@@ -37,6 +40,7 @@ interface RecentUser {
 
 const AdminDashboardStats = () => {
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
     const { data: stats, isPending } = useAdminDashboardStats();
     const [growthFilter, setGrowthFilter] = useState<"all" | "regular" | "anonymous">("all");
 
@@ -190,7 +194,7 @@ const AdminDashboardStats = () => {
                                   .join("")
                                   .toUpperCase()
                                   .slice(0, 2)
-                            : user.email.slice(0, 2).toUpperCase();
+                            : standIn(user.email.slice(0, 2).toUpperCase(), "");
 
                         const joinedDate = formatDate(user._creationTime, i18n.locale, {
                             day: "numeric",
@@ -201,8 +205,8 @@ const AdminDashboardStats = () => {
                         return (
                             <div className="flex items-center gap-3 py-3" key={user._id}>
                                 <Avatar className="size-8">
-                                    <AvatarImage alt={user.name || user.email} src={user.image || undefined} />
-                                    <AvatarFallback className="text-xs" name={user.name || user.email}>
+                                    <AvatarImage alt={user.name || standIn(user.email, t`Hidden email address`)} src={user.image || undefined} />
+                                    <AvatarFallback className="text-xs" name={user.name || standIn(user.email, undefined)}>
                                         {initials}
                                     </AvatarFallback>
                                 </Avatar>
@@ -216,7 +220,9 @@ const AdminDashboardStats = () => {
                                             </Badge>
                                         )}
                                     </div>
-                                    <p className="text-muted-foreground truncate text-xs">{user.email}</p>
+                                    <p className="text-muted-foreground truncate text-xs">
+                                        <Private label={t`Email address`}>{user.email}</Private>
+                                    </p>
                                 </div>
                                 <span className="text-muted-foreground text-xs whitespace-nowrap">{joinedDate}</span>
                             </div>

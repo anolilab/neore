@@ -10,6 +10,8 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import { useInbox } from "../lib/use-develop";
 import FailureNotice from "./failure-notice";
 import type { HostInfo } from "./host-info";
@@ -42,6 +44,7 @@ const InboxList = ({
     selected: { number: number; repository: string } | undefined;
 }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const inbox = useInbox(section, address);
 
     if (section === undefined) {
@@ -118,7 +121,7 @@ const InboxList = ({
                                         <span>
                                             {item.repository}#{item.number}
                                         </span>
-                                        <span>{item.authorLogin}</span>
+                                        <span>{shownLogin(item.authorLogin)}</span>
                                         <time dateTime={new Date(item.updatedAt).toISOString()}>{new Date(item.updatedAt).toLocaleDateString()}</time>
                                         {item.draft && <Badge variant="secondary">{t`Draft`}</Badge>}
                                     </span>

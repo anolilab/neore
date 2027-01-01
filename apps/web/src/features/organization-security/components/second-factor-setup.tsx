@@ -11,6 +11,7 @@ import CopyButton from "@/components/copy-button";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import twoFactorPassword from "@/features/auth/lib/two-factor-password";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
+import { Private, PrivateBlock } from "@/features/hiding/components/private";
 
 import SecondFactorCodeForm from "./second-factor-code-form";
 
@@ -72,22 +73,28 @@ const SecondFactorSetup = ({ hasPassword, onDone }: { hasPassword: boolean; onDo
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-3">
                 <p className="text-sm">{t`Scan this code with your authenticator app, or enter the key by hand.`}</p>
-                <div className="w-fit rounded-lg bg-white p-3">
-                    <QrCodeSvg size={176} value={setup.totpURI} />
-                </div>
+                <PrivateBlock label={t`QR code`}>
+                    <div className="w-fit rounded-lg bg-white p-3">
+                        <QrCodeSvg size={176} value={setup.totpURI} />
+                    </div>
+                </PrivateBlock>
                 <div className="flex items-center gap-2">
-                    <code className="bg-muted rounded px-2 py-1 text-xs break-all">{secret}</code>
+                    <code className="bg-muted rounded px-2 py-1 text-xs break-all">
+                        <Private label={t`Code key`}>{secret}</Private>
+                    </code>
                     <CopyButton textToCopy={secret} />
                 </div>
             </div>
             <div className="flex flex-col gap-3">
                 <p className="text-sm">{t`Save these backup codes now: they are shown once, and each signs you in once if you lose your device.`}</p>
                 <div className="flex items-start gap-2">
-                    <ul className="bg-muted grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg p-3 font-mono text-sm">
-                        {setup.backupCodes.map((code) => (
-                            <li key={code}>{code}</li>
-                        ))}
-                    </ul>
+                    <PrivateBlock label={t`Backup codes`}>
+                        <ul className="bg-muted grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg p-3 font-mono text-sm">
+                            {setup.backupCodes.map((code) => (
+                                <li key={code}>{code}</li>
+                            ))}
+                        </ul>
+                    </PrivateBlock>
                     <CopyButton textToCopy={setup.backupCodes.join("\n")} />
                 </div>
             </div>

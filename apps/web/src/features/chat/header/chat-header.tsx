@@ -19,11 +19,13 @@ import HandoffAction from "@/features/chat/handoff/handoff-action";
 import HandoffBranch from "@/features/chat/handoff/handoff-branch";
 import HostWorktree from "@/features/chat/host/host-worktree";
 import ThreadImagesButton from "@/features/chat/image-gallery/thread-images-button";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import MoveAction from "@/features/chat/move/move-action";
 import CopySharedChatButton from "@/features/chat/sharing/copy-shared-chat-button";
 import ThreadShareButton from "@/features/chat/sharing/thread-share-button";
 import { useThreadContextShown } from "@/features/chat/sidebar/use-thread-context-shown";
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
+import MenuTrigger from "@/features/layout/components/menu-trigger";
 import SiteHeader, { SiteHeaderActions } from "@/features/layout/components/site-header";
 
 import CommitButton from "./commit-button";
@@ -50,7 +52,14 @@ interface SplitHeaderSlots {
  */
 export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }) => {
     const { t } = useLingui();
-    const menu = <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" side="right" />;
+    const menu = (
+        <SidebarTrigger
+            className="text-muted-foreground hover:text-foreground"
+            icon={<SidebarSimpleIcon mirrored />}
+            label={t`Toggle chat details`}
+            name="right"
+        />
+    );
     const themeToggle = <ModeToggle className="text-muted-foreground hover:text-foreground" />;
 
     if (split) {
@@ -69,7 +78,7 @@ export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }
     }
 
     return (
-        <SiteHeader menu={menu} panelRow themeToggle={themeToggle} trigger={<SidebarTrigger className="ml-2" name="left" side="left" />} workspaceSwitch>
+        <SiteHeader menu={menu} panelRow themeToggle={themeToggle} trigger={<MenuTrigger className="ml-2" />} workspaceSwitch>
             <h1 className="text-sm font-medium">{t`Locked chat`}</h1>
         </SiteHeader>
     );
@@ -94,8 +103,9 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
     const isContextShown = useThreadContextShown(validThreadId, model) && isValid;
     // Shown as it is: no copy of its own, so a rename from the list is what the header renders next time.
     const currentTitle = (isValid ? titleOnScreen(actualThreadId ?? "", threadData?.title) : threadData?.title) || title;
+    const shownTitle = shownChatTitle(currentTitle, t`New chat`);
 
-    const handleSave = async (newTitle: string) => {
+    const handleSave = async (newTitle: string, openedWith: string) => {
         if (!validThreadId || !model) {
             return;
         }
@@ -106,7 +116,8 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             return;
         }
 
-        if (trimmedTitle === currentTitle) {
+        // Also against the title the editor opened with: an automatic one can arrive meanwhile, and a save that changed nothing must not replace it.
+        if (trimmedTitle === shownTitle || trimmedTitle === openedWith) {
             return;
         }
 
@@ -173,7 +184,12 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             <TemporaryChatDropdown threadId={actualThreadId} />
             <CopySharedChatButton ownerId={threadData?.userId} threadId={actualThreadId} />
             <ThreadShareButton threadId={actualThreadId} />
-            <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" side="right" />
+            <SidebarTrigger
+                className="text-muted-foreground hover:text-foreground"
+                icon={<SidebarSimpleIcon mirrored />}
+                label={t`Toggle chat details`}
+                name="right"
+            />
         </>
     );
     const overflow = (
@@ -203,7 +219,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
                 )}
                 // The title is prose: the desktop shell turns spellcheck off page-wide.
                 spellCheck
-                value={isValid ? currentTitle : undefined}
+                value={isValid ? shownTitle : undefined}
             />
             {statelessMode && (
                 <Badge className="gap-1" variant="secondary">
@@ -245,7 +261,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             menu={menu}
             overflow={overflow}
             panelRow
-            trigger={<SidebarTrigger className="ml-2" name="left" side="left" />}
+            trigger={<MenuTrigger className="ml-2" />}
             workspaceSwitch
         >
             {titleContent}
