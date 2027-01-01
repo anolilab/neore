@@ -3,22 +3,8 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { getLiveQueryManager } from "./live-queries";
 
-interface Wakeable {
-    wakeConnections?: () => void;
-}
-
 /** A second wake this soon after one is the same wake: a sleep and wake in quick succession checks once. */
 export const MIN_WAKE_GAP_MS = 5000;
-
-/**
- * Has the live client open each socket that is waiting out its reconnect delay, and drop that delay. The client does this
- * itself on a browser's `online` and `visibilitychange`; a computer that wakes fires neither when the window never hid
- * and the network never dropped. The method is not in the client's public types (upstream: `docs/agents/lunora-upstream.md`);
- * `wake-check.test.ts` fails if an update of the client drops it. A socket that looks open is left to the client's own heartbeat.
- */
-export const wakeLiveConnections = (client: LunoraClient): void => {
-    (client as unknown as Wakeable).wakeConnections?.();
-};
 
 export interface WakeCheckDependencies {
     client: LunoraClient;
@@ -30,9 +16,10 @@ export interface WakeCheckDependencies {
 }
 
 /**
- * What a page does once when the computer wakes: reopen a socket that waits for its next attempt, and read the open screens'
- * queries that are past their `staleTime` and have no subscription (a subscribed one is made current by the reseed after a
- * reconnect, and a read would only give back its last push). A read already running is kept, not cut and restarted.
+ * What a page does once when the computer wakes: have the client check its sockets (`client.wake()`), and read the open
+ * screens' queries that are past their `staleTime` and have no subscription (a subscribed one is made current by the reseed
+ * after a reconnect, and a read would only give back its last push). A read already running is kept, not cut and restarted.
+ * The reads are HTTP calls, so they do not wait for a socket the client is still probing.
  */
 export const createWakeCheck = ({
     client,
@@ -50,7 +37,7 @@ export const createWakeCheck = ({
         }
 
         lastAt = now;
-        wakeLiveConnections(client);
+        client.wake();
 
         if (isOnline()) {
             void queryClient.refetchQueries({ predicate: (query) => !isSubscribed(query.queryHash), stale: true, type: "active" }, { cancelRefetch: false });
