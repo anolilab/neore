@@ -158,6 +158,20 @@ describe("shelvesOf: settled and dismissed", () => {
         expect(since({ previousHeadSha: HEAD })).toBe(0);
         expect(since(null)).toBe(0);
     });
+
+    it("counts an open finding as new since the last push only when it is new and the reading follows another commit", () => {
+        const findings = [
+            finding("a", { arrival: "new" }),
+            finding("b", { arrival: "late" }),
+            finding("c", { arrival: "new", firstSeenSha: "older" }),
+            finding("d", { arrival: "new", settledSha: HEAD, state: "fixed" }),
+        ];
+        const since = (more: Partial<Reading>): number => run({ store: store(findings, { reading: reading(more) }) }).newSinceLastPush;
+
+        expect(since({ previousHeadSha: "3e1d2b0" })).toBe(1);
+        expect(since({ previousHeadSha: null })).toBe(0);
+        expect(since({ previousHeadSha: HEAD })).toBe(0);
+    });
 });
 
 describe("shelvesOf: what a row says", () => {

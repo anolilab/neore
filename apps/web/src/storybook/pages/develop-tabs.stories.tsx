@@ -743,8 +743,9 @@ export const GuideStale: Story = {
     parameters: { msw: { handlers: handlers({ guide: { ...GUIDE, freshness: "stale", guide: { ...GUIDE.guide, headSha: "0".repeat(40) } } }) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/written for an earlier commit/, undefined, PAGE_WAIT)).toBeVisible();
-        // The steps stay readable, without code of another commit.
-        await expect(await canvas.findByText(/another commit than the one this guide was written for/, undefined, PAGE_WAIT)).toBeVisible();
+        // The steps stay readable, without code of another commit, and the page says so once.
+        await expect(await canvas.findByRole("heading", { name: "1. Per-owner title cache" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.queryByText(/another commit than the one this guide was written for/)).toBeNull();
         await showTabs(canvas);
     },
 };

@@ -2470,6 +2470,10 @@ msgstr "无法将 {names} 添加到比较中。"
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}，另有 {more} 项"
 
+#: src/features/develop/components/findings-tab.tsx
+msgid "{newCount, plural, one {# is new since the last push} other {# are new since the last push}}"
+msgstr "{newCount, plural, other {自上次推送以来新增 # 个}}"
+
 #: src/features/workflow/components/version-history.tsx
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, other {# 个节点}}"
@@ -30437,6 +30441,10 @@ msgstr "新闻简报头图图像"
 msgid "Next"
 msgstr "下一步"
 
+#: src/features/develop/components/guide-reader.tsx
+msgid "Next and previous step"
+msgstr "下一步和上一步"
+
 #: ../../packages/ui/src/components/ai-elements/message.tsx
 msgid "Next branch"
 msgstr "下一个分支"
@@ -39397,8 +39405,8 @@ msgid "Review the snapshot"
 msgstr "查看快照"
 
 #: src/features/develop/components/develop-page.tsx
-msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
-msgstr "审查需要你处理的内容：每项变更的描述、提交、文件、差异和检查，以及你自己对它的审查。"
+#~ msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
+#~ msgstr "审查需要你处理的内容：每项变更的描述、提交、文件、差异和检查，以及你自己对它的审查。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "review, security"
@@ -50460,8 +50468,12 @@ msgid "This goal was deleted since you opened it"
 msgstr "自你打开后，此目标已被删除"
 
 #: src/features/develop/components/guide-tab.tsx
-msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
-msgstr "此指南是针对较早的提交撰写的。此后{requestNoun}已发生变化：请重新撰写，以查看当前的变更。"
+#~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
+#~ msgstr "此指南是针对较早的提交撰写的。此后{requestNoun}已发生变化：请重新撰写，以查看当前的变更。"
+
+#: src/features/develop/components/guide-tab.tsx
+msgid "This guide was written for an earlier commit. Write it again to see the change as it is now, with its code."
+msgstr "此指南是为较早的提交撰写的。重新撰写即可查看当前的更改及其代码。"
 
 #: src/features/develop/components/inbox-list.tsx
 #~ msgid "This host does not offer an inbox yet."

@@ -2470,6 +2470,10 @@ msgstr "{names} を比較に追加できませんでした。"
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}、他 {more} 件"
 
+#: src/features/develop/components/findings-tab.tsx
+msgid "{newCount, plural, one {# is new since the last push} other {# are new since the last push}}"
+msgstr "{newCount, plural, other {前回のプッシュ以降の新規 # 件}}"
+
 #: src/features/workflow/components/version-history.tsx
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, other {# 個のノード}}"
@@ -30437,6 +30441,10 @@ msgstr "ニュースレターのヒーロー画像"
 msgid "Next"
 msgstr "次へ"
 
+#: src/features/develop/components/guide-reader.tsx
+msgid "Next and previous step"
+msgstr "次と前のステップ"
+
 #: ../../packages/ui/src/components/ai-elements/message.tsx
 msgid "Next branch"
 msgstr "次のブランチ"
@@ -39397,8 +39405,8 @@ msgid "Review the snapshot"
 msgstr "スナップショットを確認"
 
 #: src/features/develop/components/develop-page.tsx
-msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
-msgstr "対応が必要なものをレビューします。各変更の説明、コミット、ファイル、差分、チェック、そしてご自身のレビューを確認できます。"
+#~ msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
+#~ msgstr "対応が必要なものをレビューします。各変更の説明、コミット、ファイル、差分、チェック、そしてご自身のレビューを確認できます。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "review, security"
@@ -50460,8 +50468,12 @@ msgid "This goal was deleted since you opened it"
 msgstr "開いた後にこの目標が削除されました"
 
 #: src/features/develop/components/guide-tab.tsx
-msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
-msgstr "このガイドは以前のコミットに対して作成されました。その後{requestNoun}が変更されています。現在の変更を確認するには、もう一度作成してください。"
+#~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
+#~ msgstr "このガイドは以前のコミットに対して作成されました。その後{requestNoun}が変更されています。現在の変更を確認するには、もう一度作成してください。"
+
+#: src/features/develop/components/guide-tab.tsx
+msgid "This guide was written for an earlier commit. Write it again to see the change as it is now, with its code."
+msgstr "このガイドは以前のコミットに対して書かれたものです。もう一度作成すると、現在の変更をコードと一緒に確認できます。"
 
 #: src/features/develop/components/inbox-list.tsx
 #~ msgid "This host does not offer an inbox yet."

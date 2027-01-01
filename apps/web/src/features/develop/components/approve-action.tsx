@@ -11,6 +11,7 @@ import { CheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { hasQueuedSaves, reviewQueueKey } from "../lib/review-saves";
+import { TOUCH } from "../lib/touch";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
 import { useReviewActions, useReviewDraft, useReviewStanding } from "../lib/use-review";
@@ -142,6 +143,7 @@ const ApproveAction = ({
             )}
             {!started && (
                 <Button
+                    className={TOUCH}
                     disabled={approving || stale || stored?.submitting === true}
                     focusableWhenDisabled
                     onBlur={() => setConfirming(false)}
@@ -153,7 +155,6 @@ const ApproveAction = ({
                             void approve();
                         }
                     }}
-                    size="sm"
                     variant="outline"
                 >
                     <CheckIcon aria-hidden className="size-4" />

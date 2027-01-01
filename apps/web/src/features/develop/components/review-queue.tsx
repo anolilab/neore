@@ -6,6 +6,7 @@ import { hostCapabilityOf } from "@neore/backend/source-control/capabilities";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import cn from "@neore/ui/utils/cn";
 import {
     ArrowsClockwiseIcon,
     CheckCircleIcon,
@@ -43,6 +44,21 @@ const ICONS: Record<ReasonKind, ComponentType<{ "aria-hidden"?: boolean; classNa
     newCommits: GitCommitIcon,
     ownOpen: CircleDashedIcon,
     waited: ClockIcon,
+};
+
+/** The colour goes with the words beside it, and never says more: what is not known stays grey. */
+const COLOURS: Record<ReasonKind, string> = {
+    approvedClear: "text-success-foreground",
+    approvedUnknown: "text-muted-foreground",
+    asked: "text-warning-foreground",
+    changesAsked: "text-warning-foreground",
+    clear: "text-success-foreground",
+    conflicts: "text-destructive",
+    draft: "text-muted-foreground",
+    failing: "text-destructive",
+    newCommits: "text-warning-foreground",
+    ownOpen: "text-muted-foreground",
+    waited: "text-warning-foreground",
 };
 
 /** The reason as a sentence, with the age in words. */
@@ -113,7 +129,7 @@ const Row = ({ entry, onOpen, reasonText }: { entry: QueueEntry; onOpen: (entry:
                 onClick={() => onOpen(entry)}
                 type="button"
             >
-                <Icon aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", COLOURS[entry.reason.kind])} />
                 <span className="min-w-0 space-y-0.5">
                     <span className="block text-sm font-medium break-words">{entry.title}</span>
                     <span className="text-foreground block text-sm">{reasonText(entry)}</span>
@@ -262,7 +278,7 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
             {first !== undefined && (
                 <div className="surface-raised space-y-3 rounded-xl p-5">
                     <p className="flex items-start gap-2 text-sm">
-                        <FirstIcon aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                        <FirstIcon aria-hidden className={cn("mt-0.5 size-4 shrink-0", COLOURS[first.reason.kind])} />
                         <span>{reasonText(first)}</span>
                     </p>
                     <h3 className="text-xl font-semibold break-words">{first.title}</h3>

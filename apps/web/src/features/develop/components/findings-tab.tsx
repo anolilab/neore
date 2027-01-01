@@ -439,7 +439,10 @@ const FindingsTab = ({
     const hiddenText = hiddenParts.flatMap(([n, say]) => (n > 0 ? [say(n)] : [])).join(", ");
     const problems = incompleteSources(sources);
     const allRead = open.state === "known" && open.count === 0;
-    const { sinceLastPush } = shelves;
+    // Of a reading of an earlier commit nobody can say that: pushes have come since.
+    const isLatest = coverage.kind !== "none" && !coverage.newer;
+    const newCount = isLatest ? shelves.newSinceLastPush : 0;
+    const sinceLastPush = isLatest ? shelves.sinceLastPush : 0;
     const toggleShelf = (shelf: "dismissed" | "settled") =>
         setShelfOpen((known) => (shelf === "settled" ? { ...known, settled: !known.settled } : { ...known, dismissed: !known.dismissed }));
 
@@ -488,7 +491,13 @@ const FindingsTab = ({
                         </div>
                     )}
                     <section aria-labelledby={`${headingId}-open`} className="space-y-2" ref={setColumn}>
-                        <ShelfHeader count={openText} id={`${headingId}-open`}>
+                        <ShelfHeader
+                            count={openText}
+                            id={`${headingId}-open`}
+                            {...(newCount > 0 && {
+                                note: t({ message: plural(newCount, { one: "# is new since the last push", other: "# are new since the last push" }) }),
+                            })}
+                        >
                             {t({ context: "findings that are open", message: "Open" })}
                         </ShelfHeader>
                         {open.state === "loading" && shelves.open.length === 0 && (
@@ -642,9 +651,10 @@ export default FindingsTab;
 /** The tab's label: its name, and how many are open when that is known, also said in words. */
 export const FindingsLabel = () => {
     const { t } = useLingui();
-    const { open } = useFoundFindings();
+    const { open, reading } = useFoundFindings();
 
-    if (open.state !== "known" && open.state !== "at_least") {
+    // Before the first reading a 0 would look like "nothing wrong", when nobody has looked.
+    if ((open.state !== "known" && open.state !== "at_least") || (open.count === 0 && reading === null)) {
         return <>{t`Findings`}</>;
     }
 

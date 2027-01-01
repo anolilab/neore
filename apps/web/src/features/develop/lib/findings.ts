@@ -54,6 +54,8 @@ export interface Row {
 
 export interface Shelves {
     dismissed: Row[];
+    /** Open findings of Neore's in code that changed between the last two readings. */
+    newSinceLastPush: number;
     open: Row[];
     settled: Row[];
     /** Findings of Neore's that the last reading settled on its own head, after an earlier one. */
@@ -267,9 +269,15 @@ export const shelvesOf = ({ discussions, fallbackTitle, store, threads }: Findin
     const settledOnHead = (store?.findings ?? []).filter(
         (finding) => finding.settledSha === reading?.headSha && (finding.state === "fixed" || finding.state === "left"),
     );
-    const sinceLastPush = reading !== null && reading.previousHeadSha !== null && reading.previousHeadSha !== reading.headSha ? settledOnHead.length : 0;
+    const followsPush = reading !== null && reading.previousHeadSha !== null && reading.previousHeadSha !== reading.headSha;
 
-    return { dismissed, open, settled, sinceLastPush };
+    return {
+        dismissed,
+        newSinceLastPush: followsPush ? open.filter((row) => row.arrival === "new").length : 0,
+        open,
+        settled,
+        sinceLastPush: followsPush ? settledOnHead.length : 0,
+    };
 };
 
 /** A source of the findings: the store, the review threads, the comments on the whole change. `off` where the host has none. */

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Sources, Store, StoreFinding } from "../lib/findings";
 import { openCountOf, shelvesOf } from "../lib/findings";
-import FindingsTab from "./findings-tab";
+import FindingsTab, { FindingsLabel } from "./findings-tab";
 
 const HEAD = "a".repeat(40);
 const PATCH = ["@@ -1,2 +1,3 @@", " a", "-b", "+b2", "+c", "@@ -20,2 +21,3 @@", " d", "-e", "+e2", "+f"].join("\n");
@@ -181,14 +181,14 @@ const thread = {
 
 const READY: Sources = { discussions: "off", store: "ready", threads: "ready" };
 
-const give = (findings: StoreFinding[], threads: (typeof thread)[] = []) => {
+const give = (findings: StoreFinding[], threads: (typeof thread)[] = [], previousHeadSha: string | null = null) => {
     const store: Store = {
         findings,
         reading: {
             at: 1,
             headSha: HEAD,
             leftOut: 0,
-            previousHeadSha: null,
+            previousHeadSha,
             readCount: 3,
             source: "cloud",
             total: 5,
@@ -201,14 +201,14 @@ const give = (findings: StoreFinding[], threads: (typeof thread)[] = []) => {
     found.current = { discussions: [], open: openCountOf(shelves, READY), reading: store.reading, shelves, sources: READY, store, threads };
 };
 
-const view = () => (
+const view = (headSha = HEAD) => (
     <FindingsTab
         address={{ number: 7, repository: "octo/hello" }}
         baseBranch="main"
         baseSha="base"
         capabilities={{} as never}
         headBranch="feat"
-        headSha={HEAD}
+        headSha={headSha}
         hostLabel="Host"
         onOpenFile={vi.fn()}
         onOpenGuide={vi.fn()}
@@ -239,7 +239,40 @@ const DISMISS_BUTTON = /Dismiss…/u;
 const COMES_BACK = /comes back/u;
 const NOTE_FIELD = /Note for yourself/u;
 
+describe("FindingsLabel", () => {
+    it("shows no 0 before the first reading, and counts once there is something to count", () => {
+        give([]);
+
+        const { container, rerender } = render(<FindingsLabel />);
+
+        expect(container.textContent).toBe("Findings 0, 0 open");
+
+        found.current = { ...found.current, reading: null };
+        rerender(<FindingsLabel />);
+
+        expect(container.textContent).toBe("Findings");
+
+        give([], [thread]);
+        found.current = { ...found.current, reading: null };
+        rerender(<FindingsLabel />);
+
+        expect(container.textContent).toBe("Findings 1, 1 open");
+    });
+});
+
 describe("FindingsTab", () => {
+    it("says how many are new since the last push, and not once another push has come since the reading", () => {
+        give([finding("a", { arrival: "new" })], [], "earlier");
+
+        const { rerender } = render(view());
+
+        expect(screen.getByText("1 is new since the last push")).toBeTruthy();
+
+        rerender(view("c".repeat(40)));
+
+        expect(screen.queryByText("1 is new since the last push")).toBeNull();
+    });
+
     it("opens the first finding, draws its code with the whole patch and only its hunk open, and says what was read", () => {
         give([finding("a"), finding("b", { severity: "minor" })]);
         render(view());

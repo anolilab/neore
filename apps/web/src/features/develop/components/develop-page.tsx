@@ -202,7 +202,7 @@ const ReviewWorkspace = ({
                 {failureText}
             </p>
             {selected === undefined ? (
-                <div className="mx-auto w-full max-w-[712px] space-y-6">
+                <div className="space-y-6">
                     {ended ? (
                         <QueueEnd onBack={backToList} skipped={review.queue.skipped.length} waiting={review.queue.wait.length} />
                     ) : (
@@ -239,7 +239,7 @@ const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: Develo
     const hostQuery = useDevelopHost();
 
     if (hostQuery.isPending) {
-        return <Skeleton aria-label={t`Loading the review queue`} className="mx-auto h-40 max-w-7xl" role="status" />;
+        return <Skeleton aria-label={t`Loading the review queue`} className="mx-auto h-40 max-w-[712px]" role="status" />;
     }
 
     if (hostQuery.isError) {
@@ -259,18 +259,15 @@ const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: Develo
     return (
         // `relative` keeps the page's visually hidden texts inside its scroller: past it they make the app's frame scrollable, and a
         // `scrollIntoView` then moves the frame, which nobody can scroll back.
-        <div className={cn("relative mx-auto flex w-full flex-1 flex-col", selected === undefined && "max-w-7xl gap-6")}>
-            <div className="space-y-1 has-[button]:mb-4 has-[nav]:mb-4">
+        <div className={cn("relative mx-auto flex w-full flex-1 flex-col", selected === undefined && "max-w-[712px]")}>
+            <div className="has-[button]:mb-4 has-[nav]:mb-4">
                 <DevelopHeader
                     current={current}
                     hosts={hosts}
-                    isCompact={selected !== undefined}
+                    isCompact
                     onHostChange={(next) => onSearchChange(next === null ? {} : { host: next })}
                     repository={selected?.repository}
                 />
-                {selected === undefined && (
-                    <p className="text-muted-foreground text-sm">{t`Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it.`}</p>
-                )}
             </div>
             {connected ? (
                 <ReviewWorkspace

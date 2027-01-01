@@ -72,11 +72,11 @@ export const GuideProposals = ({
                     {statusLabels[proposal.status] === undefined ? (
                         <div className="flex gap-2">
                             {proposal.kind === "comment" && (
-                                <Button className={TOUCH} disabled={busy} onClick={() => onApply(proposal.id)} size="sm" type="button">
+                                <Button className={TOUCH} disabled={busy} onClick={() => onApply(proposal.id)} size="sm" type="button" variant="outline">
                                     {t`Add to my review`}
                                 </Button>
                             )}
-                            <Button className={TOUCH} disabled={busy} onClick={() => onDismiss(proposal.id)} size="sm" type="button" variant="outline">
+                            <Button className={TOUCH} disabled={busy} onClick={() => onDismiss(proposal.id)} size="sm" type="button" variant="ghost">
                                 {t`Dismiss`}
                             </Button>
                         </div>

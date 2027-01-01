@@ -6,7 +6,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Kbd } from "@neore/ui/components/kbd";
 import cn from "@neore/ui/utils/cn";
-import { CaretDownIcon, CaretRightIcon, ChatCircleTextIcon, InfoIcon, RobotIcon, WarningCircleIcon, WarningIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, RobotIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef } from "react";
 
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
@@ -26,29 +26,9 @@ import CommentComposer from "./comment-composer";
 import CommentItem from "./comment-item";
 import FindingCode from "./finding-code";
 import DismissForm from "./finding-dismiss";
+import SeverityIcon from "./severity-icon";
 
-const Icon = ({ row }: { row: Row }) => {
-    const className = "mt-0.5 size-4 shrink-0";
-
-    switch (row.severity) {
-        case "minor": {
-            return <InfoIcon aria-hidden className={cn(className, "text-muted-foreground")} />;
-        }
-        case "must_fix": {
-            return <WarningCircleIcon aria-hidden className={cn(className, "text-destructive")} weight="fill" />;
-        }
-        case "should_fix": {
-            return <WarningIcon aria-hidden className={cn(className, "text-warning-foreground")} />;
-        }
-        default: {
-            return row.kind === "finding" ? (
-                <InfoIcon aria-hidden className={cn(className, "text-muted-foreground")} />
-            ) : (
-                <ChatCircleTextIcon aria-hidden className={cn(className, "text-muted-foreground")} />
-            );
-        }
-    }
-};
+const SEVERITY_COLOUR = { minor: "", must_fix: "text-destructive font-medium", should_fix: "text-warning-foreground font-medium" } as const;
 
 /** Path and line, or "On the whole change". */
 export const usePlaceText = () => {
@@ -185,22 +165,22 @@ const FindingItem = ({
                 aria-expanded={open}
                 className={cn(
                     "hover:bg-foreground/5 focus-visible:ring-ring flex w-full items-start gap-3 rounded-lg px-4 py-3 text-start outline-none focus-visible:ring-2",
-                    current && "border-primary border-s-2",
+                    current && "bg-foreground/5",
                 )}
                 id={`finding-row-${row.key}`}
                 onClick={onToggle}
                 ref={head}
                 type="button"
             >
-                <Icon row={row} />
+                <SeverityIcon className="mt-0.5" severity={row.severity} />
                 <span className="min-w-0 flex-1 space-y-0.5">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-medium break-words">{row.title}</span>
+                        <span className="text-sm font-medium break-words">{row.title}</span>
                         {row.arrival === "new" && <Badge variant="secondary">{t`New`}</Badge>}
                         {row.arrival === "late" && <Badge variant="secondary">{t`Seen only now`}</Badge>}
                     </span>
                     <span className="text-muted-foreground block text-xs break-words">
-                        <span className={cn(row.severity === "must_fix" && "text-destructive font-medium")}>{severityWordOf(row, words)}</span>
+                        <span className={row.severity === null ? undefined : SEVERITY_COLOUR[row.severity]}>{severityWordOf(row, words)}</span>
                         {" · "}
                         <span className="font-mono">{placeText}</span>
                         {" · "}
@@ -217,7 +197,7 @@ const FindingItem = ({
                 )}
             </button>
             {open && (
-                <div className="space-y-3 px-4 ps-11 pb-4" id={detailId}>
+                <div className="space-y-3 px-4 ps-11 pt-2 pb-4" id={detailId}>
                     {row.finding !== undefined && row.finding.body !== "" && (
                         <p className="max-w-[72ch] text-sm break-words whitespace-pre-wrap">{row.finding.body}</p>
                     )}

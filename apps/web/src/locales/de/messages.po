@@ -2470,6 +2470,10 @@ msgstr "Nicht zum Vergleich hinzugefügt: {names}."
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} weitere"
 
+#: src/features/develop/components/findings-tab.tsx
+msgid "{newCount, plural, one {# is new since the last push} other {# are new since the last push}}"
+msgstr "{newCount, plural, one {# ist neu seit dem letzten Push} other {# sind neu seit dem letzten Push}}"
+
 #: src/features/workflow/components/version-history.tsx
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, one {# Node} other {# Nodes}}"
@@ -30437,6 +30441,10 @@ msgstr "Newsletter-Hero-Bild"
 msgid "Next"
 msgstr "Weiter"
 
+#: src/features/develop/components/guide-reader.tsx
+msgid "Next and previous step"
+msgstr "Nächster und vorheriger Schritt"
+
 #: ../../packages/ui/src/components/ai-elements/message.tsx
 msgid "Next branch"
 msgstr "Nächster Branch"
@@ -39397,8 +39405,8 @@ msgid "Review the snapshot"
 msgstr "Snapshot prüfen"
 
 #: src/features/develop/components/develop-page.tsx
-msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
-msgstr "Prüfe, was dich braucht: Beschreibung, Commits, Dateien, Diff und Checks jeder Änderung sowie dein eigenes Review dazu."
+#~ msgid "Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it."
+#~ msgstr "Prüfe, was dich braucht: Beschreibung, Commits, Dateien, Diff und Checks jeder Änderung sowie dein eigenes Review dazu."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "review, security"
@@ -50460,8 +50468,12 @@ msgid "This goal was deleted since you opened it"
 msgstr "Dieses Ziel wurde gelöscht, seit du es geöffnet hast"
 
 #: src/features/develop/components/guide-tab.tsx
-msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
-msgstr "Dieser Leitfaden wurde für einen früheren Commit geschrieben. Der {requestNoun} hat sich seitdem geändert: Schreibe ihn erneut, um die Änderung im aktuellen Stand zu sehen."
+#~ msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
+#~ msgstr "Dieser Leitfaden wurde für einen früheren Commit geschrieben. Der {requestNoun} hat sich seitdem geändert: Schreibe ihn erneut, um die Änderung im aktuellen Stand zu sehen."
+
+#: src/features/develop/components/guide-tab.tsx
+msgid "This guide was written for an earlier commit. Write it again to see the change as it is now, with its code."
+msgstr "Dieser Leitfaden wurde für einen früheren Commit geschrieben. Lass ihn erneut schreiben, um die Änderung in ihrem jetzigen Stand und mit ihrem Code zu sehen."
 
 #: src/features/develop/components/inbox-list.tsx
 #~ msgid "This host does not offer an inbox yet."

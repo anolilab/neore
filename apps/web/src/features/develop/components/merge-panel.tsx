@@ -20,6 +20,7 @@ import { createPortal } from "react-dom";
 
 import { shortSha } from "../lib/format";
 import { useMakeRoomFor } from "../lib/part-room";
+import { TOUCH } from "../lib/touch";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useChecksAndMergeActions, useMergeStatus } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -300,26 +301,37 @@ const MergePanel = ({
         },
     };
     const dialog = pending === null ? null : dialogs[pending];
+    // A merge the host would take now is the one next step: waiting for its rules stays with the other ways of merging. It is not dropped,
+    // because a repository with a merge queue takes changes only that way.
+    const autoWaits = state === "clean" && canMerge && actionSlot !== null && primary !== "merge_when_ready";
+    const autoMergeOn = stack === null && canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
+        <Button
+            className={TOUCH}
+            disabled={busy}
+            focusableWhenDisabled
+            onClick={() => setPending("auto")}
+            variant={primary === "merge_when_ready" ? "default" : "outline"}
+        >
+            {t`Merge when ready`}
+        </Button>
+    );
     const buttons = (
         <div className="flex flex-wrap items-center gap-2">
             {stack === null && canMerge && allowedMethod !== null && (
                 // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
-                <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("merge")} variant={primary === "merge" ? "default" : "outline"}>
+                <Button
+                    className={TOUCH}
+                    disabled={busy}
+                    focusableWhenDisabled
+                    onClick={() => setPending("merge")}
+                    variant={primary === "merge" ? "default" : "outline"}
+                >
                     {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
                 </Button>
             )}
-            {stack === null && canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
-                <Button
-                    disabled={busy}
-                    focusableWhenDisabled
-                    onClick={() => setPending("auto")}
-                    variant={primary === "merge_when_ready" ? "default" : "outline"}
-                >
-                    {t`Merge when ready`}
-                </Button>
-            )}
+            {!autoWaits && autoMergeOn}
             {canAutoMerge && autoMergeEnabled && (
-                <Button disabled={working} onClick={() => setPending("autoOff")} variant="outline">
+                <Button className={TOUCH} disabled={working} onClick={() => setPending("autoOff")} variant="outline">
                     {t`Turn off auto-merge`}
                 </Button>
             )}
@@ -371,6 +383,7 @@ const MergePanel = ({
             {stack !== null && canAutoMerge && !autoMergeEnabled && (
                 <p className="text-muted-foreground text-xs">{t`Auto-merge is not available for a ${requestNoun} in a stack.`}</p>
             )}
+            {autoWaits && autoMergeOn}
             {actionSlot === null ? buttons : createPortal(buttons, actionSlot)}
             {canAutoMerge && autoMergeEnabled && (
                 <p className="text-muted-foreground text-xs">{t`Auto-merge is on: it merges once ${hostLabel}'s rules are met.`}</p>

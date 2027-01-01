@@ -39,6 +39,7 @@ import { baseStanding, checksStanding, reviewsStanding } from "../lib/readiness"
 import { readingCoverageOf } from "../lib/reading-coverage";
 import { revealAndFocus } from "../lib/reveal";
 import type { DevelopTab } from "../lib/search";
+import { TOUCH } from "../lib/touch";
 import type { Action } from "../lib/turn";
 import { turnOf } from "../lib/turn";
 import { useChecksSummary } from "../lib/use-checks-summary";
@@ -146,19 +147,14 @@ const Row = ({
 
     if (action !== undefined && "href" in action) {
         button = (
-            <a
-                className={cn(buttonVariants({ size: "sm", variant: "ghost" }), "-me-2 ms-auto", stretch)}
-                href={action.href}
-                rel="noopener noreferrer"
-                target="_blank"
-            >
+            <a className={cn(buttonVariants({ size: "sm", variant: "ghost" }), "-me-2", stretch)} href={action.href} rel="noopener noreferrer" target="_blank">
                 <span className="max-sm:sr-only">{action.label}</span>
                 <ArrowSquareOutIcon aria-hidden className="size-3" />
             </a>
         );
     } else if (action !== undefined) {
         button = (
-            <Button className={cn("ms-auto -me-2", stretch)} onClick={action.onClick} size="sm" variant="ghost">
+            <Button className={cn("-me-2", stretch)} onClick={action.onClick} size="sm" variant="ghost">
                 <span className="max-sm:sr-only">{action.label}</span>
                 <CaretRightIcon aria-hidden className="size-3.5 sm:hidden" />
             </Button>
@@ -166,14 +162,17 @@ const Row = ({
     }
 
     return (
-        <li className="border-border/50 relative flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2 text-sm">
-            <StandingIcon standing={standing} />
-            <span className="min-w-24 font-medium sm:shrink-0">
-                {label}
-                {/* The text beside it says it to the eye. */}
-                <span className="sr-only">: {word}</span>
-            </span>
-            <span className="text-muted-foreground min-w-40 flex-1 break-words">{text}</span>
+        <li className="border-border/50 relative flex min-h-11 items-center gap-x-3 border-t px-4 py-2 text-sm">
+            <StandingIcon className="max-sm:mt-0.5 max-sm:self-start" standing={standing} />
+            {/* On a phone the text stands under the label: beside it, it had a column of a few words. */}
+            <div className="flex min-w-0 flex-1 gap-x-3 max-sm:flex-col">
+                <span className="min-w-24 font-medium sm:shrink-0">
+                    {label}
+                    {/* The text beside it says it to the eye. */}
+                    <span className="sr-only">: {word}</span>
+                </span>
+                <span className="text-muted-foreground min-w-0 flex-1 break-words">{text}</span>
+            </div>
             {button}
         </li>
     );
@@ -558,6 +557,7 @@ const TurnCard = ({
                             {action !== null && onAction !== undefined && (
                                 <Button
                                     aria-busy={busyWithAgent || undefined}
+                                    className={cn("h-auto min-h-7 max-w-full py-1 text-start whitespace-normal", TOUCH)}
                                     disabled={busyWithAgent || (action.kind === "read_again" && isRefreshing)}
                                     focusableWhenDisabled
                                     onClick={onAction}
@@ -567,7 +567,7 @@ const TurnCard = ({
                                 </Button>
                             )}
                             {turn.quiet === "finish_review" && (
-                                <Button onClick={() => openPart("review")} variant="outline">
+                                <Button className={TOUCH} onClick={() => openPart("review")} variant="outline">
                                     {t`Finish my review`}
                                 </Button>
                             )}
@@ -600,7 +600,7 @@ const TurnCard = ({
                 {isCompact && <DetailsToggle onToggle={() => setShowsDetails(!showsDetails)} open={showsDetails} />}
                 <Button
                     aria-label={t`Refresh`}
-                    className="pointer-coarse:size-11"
+                    className="pointer-coarse:-my-2.5 pointer-coarse:-me-2.5 pointer-coarse:size-11"
                     disabled={isRefreshing}
                     focusableWhenDisabled
                     onClick={refresh}

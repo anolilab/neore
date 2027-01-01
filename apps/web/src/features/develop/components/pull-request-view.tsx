@@ -9,6 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@neore/ui/components/collapsible";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
+import cn from "@neore/ui/utils/cn";
 import { ArrowSquareOutIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -24,6 +25,7 @@ import { PartRoomContext } from "../lib/part-room";
 import { revealAndFocus } from "../lib/reveal";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
+import { TOUCH } from "../lib/touch";
 import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { HostTextContext } from "../lib/use-media";
 import { useRequestNoun } from "../lib/use-request-noun";
@@ -318,12 +320,15 @@ const PullRequestView = ({
                         </span>
                         {href && (
                             <a
-                                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs hover:underline"
+                                className={cn(
+                                    "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs hover:underline max-sm:-mx-3 max-sm:min-w-11 max-sm:justify-center",
+                                    TOUCH,
+                                )}
                                 href={href}
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >
-                                {t`Open on ${host.label}`}
+                                <span className="max-sm:sr-only">{t`Open on ${host.label}`}</span>
                                 <ArrowSquareOutIcon aria-hidden className="size-3" />
                             </a>
                         )}
@@ -334,13 +339,13 @@ const PullRequestView = ({
                             <Button
                                 aria-controls="develop-pr-actions"
                                 aria-expanded={editOpen}
-                                className="ms-auto"
+                                className={cn("ms-auto max-sm:-me-3 max-sm:min-w-11", TOUCH)}
                                 onClick={() => setEditOpen((open) => !open)}
                                 size="sm"
                                 variant="ghost"
                             >
                                 <DotsThreeIcon aria-hidden />
-                                {t`Edit, labels, reviewers`}
+                                <span className="max-sm:sr-only">{t`Edit, labels, reviewers`}</span>
                             </Button>
                         )}
                     </div>
@@ -458,9 +463,9 @@ const PullRequestView = ({
                                 ref={views}
                                 value={current}
                             >
-                                <TabsList aria-label={t`${requestNoun} views`} className="max-w-full justify-start overflow-x-auto">
+                                <TabsList aria-label={t`${requestNoun} views`} className="max-w-full justify-start overflow-x-auto pointer-coarse:h-auto!">
                                     {tabs.map((candidate) => (
-                                        <TabsTrigger key={candidate} value={candidate}>
+                                        <TabsTrigger className={TOUCH} key={candidate} value={candidate}>
                                             {candidate === "findings" ? <FindingsLabel /> : tabLabels[candidate]}
                                         </TabsTrigger>
                                     ))}

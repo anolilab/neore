@@ -1,11 +1,12 @@
 /* eslint-disable testing-library/no-node-access -- focus and the current step are read off the document */
 /** The guide reader: where it starts and what has focus, and the J and K keys between its steps. */
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { GuideFinding } from "./guide-reader";
 import GuideReader from "./guide-reader";
 
 const HEAD = "a".repeat(40);
@@ -151,5 +152,31 @@ describe("GuideReader keys", () => {
 
         expect(document.activeElement).toBe(panel());
         expect(currentStep()).toContain("Title 1");
+    });
+});
+
+describe("GuideReader steps", () => {
+    it("marks a step with the worst of its open findings, as an icon with a count and in words", () => {
+        const at = (id: string, severity: GuideFinding["severity"]): GuideFinding => {
+            return { id, line: 2, path: PATHS[1] as string, severity, side: "new", startLine: null, title: id };
+        };
+
+        render(reader({ findings: [at("a", "minor"), at("b", "must_fix")] }));
+
+        const [first, second] = within(screen.getByRole("list", { name: "Reading order" })).getAllByRole("listitem");
+
+        expect(first?.textContent).not.toContain("open finding");
+        expect(second?.textContent).toContain("2 open findings · Must fix");
+    });
+
+    it("leaves it to the page to say that the guide is outdated", () => {
+        const other = { headSha: "b".repeat(40), id: "guide-1", stops };
+        const view = render(reader({ guide: other }));
+
+        expect(screen.getByRole("button", { name: "Write it again" })).toBeTruthy();
+
+        view.rerender(reader({ guide: other, isOutdated: true }));
+
+        expect(screen.queryByRole("button", { name: "Write it again" })).toBeNull();
     });
 });

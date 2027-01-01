@@ -12,6 +12,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
 import { useKeptText } from "../lib/kept-text";
+import { TOUCH } from "../lib/touch";
 import { useCommentActions } from "../lib/use-conversation";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -72,7 +73,14 @@ const CommentItem = ({
                     {comment.isBot === true && <Badge variant="outline">{t`Bot`}</Badge>}
                 </p>
                 {canEdit && box === null && (
-                    <Button aria-label={t`Edit your comment of ${when}`} onClick={() => open(comment.body)} ref={editButton} size="sm" variant="ghost">
+                    <Button
+                        aria-label={t`Edit your comment of ${when}`}
+                        className={TOUCH}
+                        onClick={() => open(comment.body)}
+                        ref={editButton}
+                        size="sm"
+                        variant="ghost"
+                    >
                         {t`Edit`}
                     </Button>
                 )}

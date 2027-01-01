@@ -11,6 +11,7 @@ import { Switch } from "@neore/ui/components/switch";
 import { useId, useState } from "react";
 
 import { useKeptText } from "../lib/kept-text";
+import { TOUCH } from "../lib/touch";
 import { useCommentActions, useDiscussions } from "../lib/use-conversation";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -129,6 +130,7 @@ const Conversation = ({ address, capabilities, hostLabel }: ConversationProps) =
             </p>
             {comment.box === null ? (
                 <Button
+                    className={TOUCH}
                     onClick={() => {
                         setPosted(false);
                         comment.open();

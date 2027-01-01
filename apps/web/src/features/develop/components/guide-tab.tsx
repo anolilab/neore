@@ -15,6 +15,7 @@ import { guideFindingsOf } from "../lib/findings";
 import { useFoundFindings } from "../lib/findings-context";
 import type { HostOffer } from "../lib/guide";
 import { hostOffersFor, offerKey } from "../lib/guide";
+import { TOUCH } from "../lib/touch";
 import { useComputerRefusals } from "../lib/use-computer-refusals";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useGuide, useGuideActions, useGuideDevices, useNow, useRefreshPullForOtherGuideHead } from "../lib/use-guide";
@@ -274,9 +275,15 @@ const GuideTab = ({
                     )}
                     {ready !== undefined && (
                         <>
-                            <StatusMessage className="border-warning/30 bg-warning/10 rounded-lg border px-3 py-2 text-sm">
-                                {stale &&
-                                    t`This guide was written for an earlier commit. The ${requestNoun} has changed since: write it again to see the change as it is now.`}
+                            <StatusMessage className="border-warning/30 bg-warning/10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm">
+                                {stale && (
+                                    <>
+                                        <span>{t`This guide was written for an earlier commit. Write it again to see the change as it is now, with its code.`}</span>
+                                        <Button className={TOUCH} onClick={rewrite} size="sm" type="button" variant="outline">
+                                            {t`Write it again`}
+                                        </Button>
+                                    </>
+                                )}
                             </StatusMessage>
                             {ready.summary !== "" && <p className="text-sm break-words whitespace-pre-wrap">{ready.summary}</p>}
                             {ready.leftOut > 0 && (
@@ -297,6 +304,7 @@ const GuideTab = ({
                                 key={ready.id}
                                 newCommentStore={newComments}
                                 {...(onFinish !== undefined && { onFinish })}
+                                isOutdated={stale}
                                 onMark={onMark}
                                 onOpenFile={onOpenFile}
                                 onRewrite={rewrite}
@@ -336,7 +344,7 @@ const GuideTab = ({
                         writeForm
                     ) : (
                         <details className="rounded-xl border px-4 py-2" onToggle={(event) => setWriteOpen(event.currentTarget.open)} open={isWriteOpen}>
-                            <summary className="cursor-pointer text-sm font-medium">{t`Write it again`}</summary>
+                            <summary className="cursor-pointer text-sm font-medium pointer-coarse:py-3">{t`Write it again`}</summary>
                             <div className="pt-2">{writeForm}</div>
                         </details>
                     )}

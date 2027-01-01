@@ -4,6 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { Button } from "@neore/ui/components/button";
+import { Kbd } from "@neore/ui/components/kbd";
 import { Progress } from "@neore/ui/components/progress";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
@@ -27,6 +28,7 @@ import FailureNotice from "./failure-notice";
 import FilePart, { FileDiff } from "./file-part";
 import type { GuideStopView } from "./guide-view";
 import type { NewCommentStore } from "./new-comment-session";
+import SeverityIcon from "./severity-icon";
 
 /** An open finding of Neore's own in the code of a step. */
 export interface GuideFinding {
@@ -242,6 +244,7 @@ const GuideReader = ({
     onFinish,
     onMark,
     onOpenFile,
+    isOutdated = false,
     onRewrite,
     pullUrl,
     readStops,
@@ -260,6 +263,8 @@ const GuideReader = ({
     /** The pull request's current head. */
     headSha: string;
     hostLabel: string;
+    /** The page already says that the guide is of an earlier commit: the reader does not say it a second time. */
+    isOutdated?: boolean;
     newCommentStore: NewCommentStore;
     /** The last step's button finishes the review. */
     onFinish?: () => void;
@@ -477,7 +482,7 @@ const GuideReader = ({
     return (
         <PartOpensContext value={opens}>
             <div className="space-y-3" onKeyDown={onKeyDown} ref={root} role="presentation">
-                {loadedOther && (
+                {loadedOther && !isOutdated && (
                     <div
                         className="border-warning/30 bg-warning/10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm"
                         role="note"
@@ -521,6 +526,7 @@ const GuideReader = ({
                             <ol aria-label={t`Reading order`} className="space-y-1">
                                 {steps.map((item, index) => {
                                     const isCurrent = index === current;
+                                    const { count, top } = standing(index);
                                     const note = standingText(index);
                                     const action = actionOf(index);
 
@@ -548,8 +554,14 @@ const GuideReader = ({
                                                             </>
                                                         )}
                                                     </span>
-                                                    {note !== null && <span className="text-muted-foreground block text-xs">{note}</span>}
                                                 </span>
+                                                {note !== null && (
+                                                    <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
+                                                        <SeverityIcon severity={top} />
+                                                        <span aria-hidden>{count}</span>
+                                                        <span className="sr-only">{note}</span>
+                                                    </span>
+                                                )}
                                             </button>
                                             {isCurrent && (
                                                 <div className="space-y-2 px-2 ps-8 pb-2">
@@ -578,6 +590,11 @@ const GuideReader = ({
                                     );
                                 })}
                             </ol>
+                            <p className="text-muted-foreground flex items-center gap-1 px-2 text-xs pointer-coarse:hidden">
+                                <Kbd>J</Kbd>
+                                <Kbd>K</Kbd>
+                                <span className="ps-1">{t`Next and previous step`}</span>
+                            </p>
                         </div>
                     </nav>
                     <div className="min-w-0 space-y-6" ref={setColumn}>
@@ -603,7 +620,12 @@ const GuideReader = ({
                                             {index + 1}. {item.title}
                                         </h3>
                                         {isRead(item) && <span className="text-muted-foreground text-xs">{t`Read`}</span>}
-                                        {note !== null && <span className="text-muted-foreground text-xs">{note}</span>}
+                                        {note !== null && (
+                                            <span className="text-muted-foreground inline-flex items-center gap-1 self-center text-xs">
+                                                <SeverityIcon severity={standing(index).top} />
+                                                {note}
+                                            </span>
+                                        )}
                                     </div>
                                     {item.explanation !== "" && <p className="text-sm break-words whitespace-pre-wrap lg:hidden">{item.explanation}</p>}
                                     {item.plan === undefined ? (
