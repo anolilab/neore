@@ -50,6 +50,11 @@ export const unmaskedToken = {
             return;
         }
 
+        // The log masks an argument by its name, so one marked as a whole covers the keys inside it.
+        if (parents.some((parent) => isValidator(parent, "sensitive"))) {
+            return;
+        }
+
         if (contains(node.value, (child) => isValidator(child, "string")) && !contains(node.value, (child) => isValidator(child, "sensitive"))) {
             file.report(node);
         }

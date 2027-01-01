@@ -716,6 +716,7 @@ export const pollWatchedPullRequest = internalAction
         // Opened once a poll: the token and the driver it is sent through must come from the same answer.
         let opened: Promise<OpenHost> | undefined;
         const hostOf = async (target: WatchTarget): Promise<OpenHost> => {
+            // repo-rule-disable-next-line cached-rejection -- `opened` lives for one poll of this action run: a failed open fails this poll the same way each time, and the next poll opens again
             opened ??= openHost(ctx, target.userId, target.repository);
 
             return await opened;

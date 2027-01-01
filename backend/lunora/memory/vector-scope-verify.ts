@@ -126,6 +126,7 @@ export const memoryVectorEntriesPage = internalQuery
         claimedAt: v.optional(v.number()),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         recheck: v.optional(v.boolean()),
+        // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one repair run, checked against that run's claim row; it is no credential
         token: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string(),
     })
@@ -289,6 +290,7 @@ export const requeueMemoryVectorsForRun = async (ctx: MutationCtx, userId: strin
     (await isCurrentVerifyRun(ctx, userId, run.claimedAt, run.token, claimScopeOf(run.recheck))) ? await requeueMemoryVectors(ctx, userId, ids) : [];
 
 export const requeueMemoryVectorsStep = internalMutation
+    // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one repair run, checked against that run's claim row; it is no credential
     .input({ claimedAt: v.number(), ids: v.array(vVectorId), recheck: v.optional(v.boolean()), token: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(v.array(v.string()))
     .mutation(async ({ args, ctx }) => {
@@ -321,6 +323,7 @@ const CANARY_VECTOR: number[] = Array.from({ length: 1024 }, (_, index) => (inde
  * index like any other write. Nothing for an account being erased or a run that no longer holds the claim. Its id, or `null`.
  */
 export const writeBucketCanaryStep = internalMutation
+    // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one repair run, checked against that run's claim row; it is no credential
     .input({ claimedAt: v.number(), recheck: v.optional(v.boolean()), token: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(v.union(v.string(), v.null()))
     .mutation(async ({ args, ctx }) => {
@@ -377,6 +380,7 @@ export const markBucketIndexReadyStep = internalMutation
 
 /** Puts the run off until the index serves the bucket filter, giving its counted attempt back (see `deferMemoryVectorVerify`). */
 export const deferMemoryVectorVerifyStep = internalMutation
+    // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one repair run, checked against that run's claim row; it is no credential
     .input({ claimedAt: v.number(), recheck: v.optional(v.boolean()), token: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
@@ -393,6 +397,7 @@ export const saveMemoryVectorVerifyProgressStep = internalMutation
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.boolean(),
         recheck: v.optional(v.boolean()),
+        // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one repair run, checked against that run's claim row; it is no credential
         token: v.optional(v.string().max(MAX_LENGTH.id)),
     })
     .output(v.boolean())
@@ -728,6 +733,7 @@ export const verifyMemoryVectorScope = internalAction
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.optional(v.boolean()),
         recheck: v.optional(v.boolean()),
+        // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one repair run, checked against that run's claim row; it is no credential
         token: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string(),
     })

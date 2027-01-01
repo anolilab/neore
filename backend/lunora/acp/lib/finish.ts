@@ -475,6 +475,7 @@ export const endLiveHostTurns = async (
     end: Pick<HostTurnEnd, "error" | "neverSent" | "reason">,
     now: number,
 ): Promise<void> => {
+    // repo-rule-disable-next-line endless-mutation-loop -- a thread has at most one live host stream (ingest answers busy to a second), so a pass ends one; LIVE_STREAM_BATCH only bounds a thread that broke that
     for (;;) {
         const { page: live } = await ctx.db.persistentStreams.findMany({
             limit: LIVE_STREAM_BATCH,

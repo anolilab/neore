@@ -140,7 +140,7 @@ const vRespondArgs = {
     platformChatId: v.string(),
     platformThreadTs: v.optional(v.string()), // Slack thread timestamp
     replyToId: v.optional(v.string()), // Teams activity id
-    replyToken: v.optional(v.string()), // LINE reply token
+    replyToken: v.optional(v.sensitive(v.string())), // LINE reply token
     serviceUrl: v.optional(v.string()), // Teams Bot Connector endpoint
     threadId: v.id("threads"),
     userId: v.string(),
@@ -465,7 +465,7 @@ export const sendNotice = internalAction
         platformChatId: v.string(),
         platformThreadTs: v.optional(v.string()),
         replyToId: v.optional(v.string()),
-        replyToken: v.optional(v.string()),
+        replyToken: v.optional(v.sensitive(v.string())),
         serviceUrl: v.optional(v.string()),
         text: v.string(),
         userId: v.string(),
@@ -641,7 +641,7 @@ export const sendMemoryDigest = internalAction
         platformThreadTs: v.optional(v.string()),
         platformUserId: v.string(),
         replyToId: v.optional(v.string()),
-        replyToken: v.optional(v.string()),
+        replyToken: v.optional(v.sensitive(v.string())),
         serviceUrl: v.optional(v.string()),
         userId: v.string(),
     })
@@ -717,7 +717,7 @@ export const sendChatCommandReply = internalAction
         platformThreadTs: v.optional(v.string()),
         platformUserId: v.string(),
         replyToId: v.optional(v.string()),
-        replyToken: v.optional(v.string()),
+        replyToken: v.optional(v.sensitive(v.string())),
         serviceUrl: v.optional(v.string()),
         text: v.optional(v.string()),
         userId: v.string(),
