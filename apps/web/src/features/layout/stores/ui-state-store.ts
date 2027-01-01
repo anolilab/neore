@@ -6,8 +6,9 @@ import type { PersistStorage, StorageValue } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
-import type { ContrastId, DarkStyleId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
+import type { ChatWidthId, ContrastId, DarkStyleId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
 import type { AccentChoice, ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
+import { isListCommand } from "@/features/keyboard/lib/list-commands";
 
 const platformModifier = "ctrl";
 
@@ -21,12 +22,14 @@ export type ModalState = {
     isOpen: boolean;
 };
 
-/** Accent colour, code-block and diagram themes, UI density and font family — see `features/appearance`. */
+/** Accent colour, code-block and diagram themes, UI density, chat width and font family — see `features/appearance`. */
 export type AppearanceSettings = {
     /** A preset, or `system` (the OS accent; desktop shell only, never synced to `userSettings`). */
     accentColor: AccentChoice;
     /** Absent means on: long code blocks scroll inside a 24-line cap until expanded. */
     capLongCodeBlocks?: boolean;
+    /** How wide the chat column is on a large screen. */
+    chatWidth: ChatWidthId;
     codeHighlightTheme: CodeHighlightThemeId;
     /** Absent means off. */
     codeLineNumbers?: boolean;
@@ -77,6 +80,8 @@ export type KeyboardShortcuts = {
     nextItem: string;
     /** Scrolls the open chat to the next prompt (`turn-navigation.ts`). Unbound until the person records a key. */
     nextTurn?: string;
+    /** Opens the next chat of the list's "Needs you" section (`chat/thread-list/components/next-waiting-chat.tsx`). */
+    nextWaitingChat: string;
     openModelPicker: string;
     /** Scrolls the open chat to the previous prompt (`turn-navigation.ts`). Unbound until the person records a key. */
     previousTurn?: string;
@@ -171,6 +176,9 @@ export const defaultKeyboardShortcuts: KeyboardShortcuts = {
     newChat: `${platformModifier}+n`,
     newTemporaryChat: `${platformModifier}+shift+n`,
     nextItem: "arrowdown",
+    // "J" for jump. Not a chord a browser keeps for itself (Ctrl+J opens downloads, which a page may take over), none of macOS's or
+    // Windows' own, not in the desktop app's menu, and no other command here has it.
+    nextWaitingChat: `${platformModifier}+j`,
     openModelPicker: `${platformModifier}+shift+m`,
     prevItem: "arrowup",
     // Unbound until the person records a key (Settings > Keyboard): Cmd/Ctrl+Enter already sends and stays, and a new default must not move
@@ -260,12 +268,16 @@ export const mergeKeyboardShortcuts = (saved: Partial<KeyboardShortcuts> | undef
     // A binding on F6 or Shift+F6 is cleared: those keys move focus, and a saved action on them would run as well.
     const merged = withoutFocusAreaKeys({ ...defaultKeyboardShortcuts, ...saved });
 
-    // The thread actions are newer than many saved sets. A saved binding already on one of their default chords would make both fire, so the
-    // new action stays unbound there; a binding the user saved for it is theirs and stays. Send and Next Thread has no default chord, so
-    // a saved set without it keeps what its owner has: Cmd/Ctrl+Enter still sends and stays in the thread.
-    for (const key of ["archiveThread", "deleteThread"] as const) {
+    // The thread actions and the jump to a waiting chat are newer than many saved sets. A saved binding already on one of their default
+    // chords would make both fire, so the new action stays unbound there; a binding the user saved for it is theirs and stays. Send and
+    // Next Thread has no default chord, so a saved set without it keeps what its owner has: Cmd/Ctrl+Enter still sends and stays in the
+    // thread.
+    for (const key of ["archiveThread", "deleteThread", "nextWaitingChat"] as const) {
         const defaultChord = defaultKeyboardShortcuts[key];
-        const takenBySaved = Object.values(saved ?? {}).some((chord) => typeof chord === "string" && chord === defaultChord);
+        // For the jump, a list key on the chord takes nothing: it runs only inside an open menu, ahead of every other command.
+        const takenBySaved = Object.entries(saved ?? {}).some(
+            ([command, chord]) => chord === defaultChord && !(key === "nextWaitingChat" && isListCommand(command)),
+        );
 
         if (saved?.[key] === undefined && takenBySaved) {
             merged[key] = "";
@@ -293,6 +305,7 @@ const defaultUIState = {
     appearance: {
         accentColor: "default",
         capLongCodeBlocks: true,
+        chatWidth: "standard",
         codeHighlightTheme: "default",
         codeLineNumbers: false,
         density: "comfortable",

@@ -95,6 +95,13 @@ describe(allowButtons, () => {
         expect(labels([["yes", "Yes"]])).toEqual(["Allow once"]);
     });
 
+    it("says Start for a plan, with the same option and the agent's own words where they tell more", () => {
+        const plan = { kind: "switch_mode", plan: "1. Do it" };
+
+        expect(labels([["default", "Yes, and manually approve edits"]], plan)).toEqual(["Start: Yes, and manually approve edits"]);
+        expect(labels([["default", "Yes"]], { plan: "1. Do it" })).toEqual(["Start: Yes"]);
+    });
+
     it("says it once for a plain option beside another, which keeps its name", () => {
         expect(labels([["allow_once", "Allow once"], ["sandbox", "Run in sandbox"]])).toEqual(["Allow once", "Allow once: Run in sandbox"]);
     });

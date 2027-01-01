@@ -14,7 +14,7 @@ import ThreadContext from "./thread-context";
 /** What the server answers, by query; a missing name answers `null`, as a read that is not the caller's does. */
 const server = vi.hoisted(() => new Map<string, unknown>());
 const chat = vi.hoisted(() => {
-    return { messages: [] as unknown[] };
+    return { editing: null as string | null, messages: [] as unknown[] };
 });
 const sidebar = vi.hoisted(() => {
     return { setState: vi.fn() };
@@ -81,7 +81,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
     };
 });
 vi.mock("@/features/chat/core/stores/chat-ui-store", () => {
-    return { useChatUIStore: (select: (state: unknown) => unknown) => select({ setActiveRightSidebarTab: setTab }) };
+    return { useChatUIStore: (select: (state: unknown) => unknown) => select({ editingMessageId: chat.editing, setActiveRightSidebarTab: setTab }) };
 });
 vi.mock("@neore/ui/components/sidebar", () => {
     return { useSidebar: () => sidebar };
@@ -202,6 +202,7 @@ beforeEach(() => {
     server.clear();
     server.set("devices", []);
     server.set("issues", []);
+    chat.editing = null;
     chat.messages = REPLIES;
     shell.status = { deviceId: "d1", hosts: [], platform: "linux" };
     useAsideStore.setState({ byThread: {} });
@@ -306,6 +307,7 @@ describe("the Branch row", () => {
     it.each([
         ["failed", { branch: "billing/round-once", state: "failed" }],
         ["not made yet", {}],
+        ["not reported yet", { branch: "billing/round-once" }],
     ])("is not drawn while the worktree is %s", async (_state, worktree) => {
         asOwner({ ...SESSION, worktree });
         renderPanel();
@@ -337,6 +339,16 @@ describe("the Latest changes row", () => {
         turnDiffChannel.consume(opened)();
 
         expect(opened).toHaveBeenCalledWith({ messageId: "m3" });
+    });
+
+    it("offers no diff while that reply is edited, when nothing on the page could open it", async () => {
+        chat.editing = "m3";
+        asOwner();
+        renderPanel();
+
+        await screen.findByText("Latest changes");
+
+        expect(screen.queryByRole("button", { name: "Open diff" })).toBeNull();
     });
 
     it("offers no diff that was too large to keep", async () => {
@@ -398,9 +410,10 @@ describe("the plan row", () => {
 
     it("is not drawn in a browser", async () => {
         asOwner();
-        renderPanel();
+        const { settled } = renderPanel();
 
         await screen.findByText("Computer");
+        await settled();
 
         expect(screen.queryByRole("meter")).toBeNull();
     });

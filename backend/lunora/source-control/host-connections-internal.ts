@@ -32,6 +32,7 @@ export const listServers = internalQuery
 export const saveHostConnection = internalMutation
     .input({
         basePath: v.string().max(MAX_LENGTH.url),
+        // repo-rule-disable-next-line unmasked-token-argument -- the token is already encrypted here; the request log then holds what the table holds
         encryptedToken: v.string(),
         expiresAt: v.union(v.number(), v.null()),
         kind: vConnectedHostKind,

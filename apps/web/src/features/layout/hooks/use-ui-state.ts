@@ -4,10 +4,12 @@ import { useMemo } from "react";
 
 import type { ContrastId, DarkStyleId } from "@/features/appearance/lib/display-preferences";
 import {
+    DEFAULT_CHAT_WIDTH,
     DEFAULT_CONTRAST,
     DEFAULT_DARK_STYLE,
     DEFAULT_DENSITY,
     DEFAULT_MAIN_FONT,
+    isChatWidthId,
     isContrastId,
     isDarkStyleId,
     isDensityId,
@@ -53,6 +55,7 @@ type AppearanceSettingsHookReturn = AppearanceSettings & {
     resetAppearance: () => void;
     setAccentColor: (accentColor: AppearanceSettings["accentColor"]) => void;
     setCapLongCodeBlocks: (capLongCodeBlocks: boolean) => void;
+    setChatWidth: (chatWidth: AppearanceSettings["chatWidth"]) => void;
     setCodeHighlightTheme: (codeHighlightTheme: AppearanceSettings["codeHighlightTheme"]) => void;
     setCodeLineNumbers: (codeLineNumbers: boolean) => void;
     setContrast: (contrast: ContrastId) => void;
@@ -175,7 +178,8 @@ export const useAppearanceSettings = (): AppearanceSettingsHookReturn => {
 
     return {
         ...appearance,
-        // Persisted state from before density and font existed has neither key (zustand merges shallowly), so read them through the guards.
+        // Persisted state from before density, chat width and font existed has none of these keys (zustand merges shallowly), so read them through the guards.
+        chatWidth: isChatWidthId(appearance.chatWidth) ? appearance.chatWidth : DEFAULT_CHAT_WIDTH,
         contrast: isContrastId(appearance.contrast) ? appearance.contrast : DEFAULT_CONTRAST,
         darkStyle: isDarkStyleId(appearance.darkStyle) ? appearance.darkStyle : DEFAULT_DARK_STYLE,
         density: isDensityId(appearance.density) ? appearance.density : DEFAULT_DENSITY,
@@ -183,6 +187,7 @@ export const useAppearanceSettings = (): AppearanceSettingsHookReturn => {
         resetAppearance,
         setAccentColor: (accentColor: AppearanceSettings["accentColor"]) => update({ accentColor }, "accentColor"),
         setCapLongCodeBlocks: (capLongCodeBlocks: boolean) => update({ capLongCodeBlocks }),
+        setChatWidth: (chatWidth: AppearanceSettings["chatWidth"]) => update({ chatWidth }),
         setCodeHighlightTheme: (codeHighlightTheme: AppearanceSettings["codeHighlightTheme"]) => update({ codeHighlightTheme }),
         setCodeLineNumbers: (codeLineNumbers: boolean) => update({ codeLineNumbers }),
         setContrast: (contrast: ContrastId) => update({ contrast }),

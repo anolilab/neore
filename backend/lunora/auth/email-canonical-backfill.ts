@@ -500,6 +500,7 @@ export const fillEmailCanonicalBatch = async (ctx: BackfillCtx, { ids, token }: 
 };
 
 export const checkEmailCanonical = internalMutation
+    // repo-rule-disable-next-line unmasked-token-argument -- the token of a check run the server made and keeps as a claim key; it names that run and is no credential
     .input({ token: v.optional(v.string().max(MAX_LENGTH.id)) })
     .output(
         v.union(
@@ -517,6 +518,7 @@ export const checkEmailCanonical = internalMutation
     .mutation(async ({ args, ctx }) => await checkEmailCanonicalPage(ctx, { ...(args.token !== undefined && { token: args.token }) }));
 
 export const fillEmailCanonical = internalMutation
+    // repo-rule-disable-next-line unmasked-token-argument -- the token of a check run the server made and keeps as a claim key; it names that run and is no credential
     .input({ ids: v.array(v.id("user")).max(EMAIL_CANONICAL_BATCH), token: v.string().max(MAX_LENGTH.id) })
     .output(
         v.object({

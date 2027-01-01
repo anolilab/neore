@@ -46,6 +46,7 @@ const useShortcutLabels = () => {
         newTemporaryChat: t`New temporary chat`,
         nextItem: t`Next item`,
         nextTurn: t`Go to the next prompt`,
+        nextWaitingChat: t`Go to the next chat that needs you`,
         nextTab: t`Next chat tab (split view)`,
         openModelPicker: t`Open model picker`,
         prevItem: t`Previous item`,
@@ -61,7 +62,7 @@ const useShortcutLabels = () => {
         reviewPreviousFile: t`Previous file`,
         reviewToggleViewed: t`Mark file as viewed or not viewed`,
         sendAndNextThread: t`Send and open next chat`,
-        sidebarLeft: t`Toggle chat list`,
+        sidebarLeft: t`Toggle chat list or admin menu`,
         sidebarRight: t`Toggle chat details`,
         toggleThreadRead: t`Mark open chat as unread or read`,
     };

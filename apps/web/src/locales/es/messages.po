@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Preguntar por las líneas {lines}"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modelo: {modelFilter}"
@@ -139,6 +143,10 @@ msgstr "\"{truncatedName}\" y {moreCount} más rechazados"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "\"{truncatedName}\" ha sido rechazado"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "«<0>{chat}</0>» ha cambiado los mismos archivos en esta carpeta. Comprueba que no se haya sobrescrito ningún trabajo."
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
@@ -3367,6 +3375,10 @@ msgstr "Un agente de programación no puede comprobar primero páginas ni chats:
 msgid "A coding agent needs a repository to work on"
 msgstr "Un agente de programación necesita un repositorio en el que trabajar"
 
+#: src/features/settings/components/personalization/follow-ups-switch.tsx
+msgid "A coding agent on your computer can offer one too, if you let it use Neore's tools: only while it works on a message you wrote yourself, and what it sets up gets no access to your accounts."
+msgstr "Un agente de programación en tu ordenador también puede proponer uno, si le dejas usar las herramientas de Neore: solo mientras trabaja en un mensaje que has escrito tú, y lo que configura no tiene acceso a tus cuentas."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A coding agent on your computer gets them too, if you let Neore share them there."
 msgstr "Un agente de programación en tu ordenador también las recibe, si permites que Neore las comparta allí."
@@ -6105,6 +6117,10 @@ msgstr "analítica"
 msgid "Analytics"
 msgstr "Analíticas"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "y {more} más"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
 msgstr "Ángulo"
@@ -7059,6 +7075,10 @@ msgstr "Pedir a todos un segundo factor"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "ask first"
 msgstr "preguntar primero"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "Pedir cambios"
 
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
@@ -8838,6 +8858,7 @@ msgstr "Canadá"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -9474,10 +9495,13 @@ msgid "Chat link copied"
 msgstr "Enlace del chat copiado"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "Lista de chats"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "Lista de chats o menú de administración"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -9596,6 +9620,15 @@ msgstr "Chat reactivado"
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Chat Variables"
 msgstr "Variables del chat"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "Ancho del chat"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "Ancho del chat actualizado"
 
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -10932,6 +10965,10 @@ msgstr "Colorear"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "Colorear días por"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "columna"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -15423,6 +15460,7 @@ msgid "Deselect image"
 msgstr "Deseleccionar imagen"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21556,6 +21594,12 @@ msgstr "Ir a la diapositiva {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Ir al paso {0}"
 
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "Ir al siguiente chat que te necesita"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
 msgstr "Ir al siguiente prompt"
@@ -22753,6 +22797,10 @@ msgstr "Cómo cambiar"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How triggers work"
 msgstr "Cómo funcionan los disparadores"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "El ancho de los mensajes y del cuadro de mensaje en una pantalla grande. Una pantalla pequeña siempre se llena."
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -25840,6 +25888,10 @@ msgstr "Channel Access Token de LINE"
 msgid "LINE Channel Secret"
 msgstr "Channel Secret de LINE"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "longitud de línea"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
 msgstr "Números de línea ocultos"
@@ -26636,6 +26688,7 @@ msgid "Locked"
 msgstr "Bloqueado"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -28723,9 +28776,12 @@ msgstr "Más"
 msgid "More about you"
 msgstr "Más sobre ti"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -28948,6 +29004,10 @@ msgstr "Ir a la última columna (misma fila)"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last row (same column)"
 msgstr "Ir a la última fila (misma columna)"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "Pasar al cuadro de mensaje"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
@@ -30234,6 +30294,10 @@ msgstr "Ningún chat ha trabajado todavía en este issue."
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Ningún modelo de chat sería utilizable: ningún ID de las listas es un modelo de chat de un proveedor permitido, así que los miembros no podrían chatear."
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "Ahora mismo ningún chat te necesita."
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32893,6 +32957,11 @@ msgstr "Abre la lista de modelos en un chat nuevo, cámbiala de «Individual» a
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Abre el selector de modelos en el compositor ({0})"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "Abre el siguiente chat que espera tu aprobación o respuesta, en el orden de la lista de chats ({0})"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
@@ -40553,6 +40622,7 @@ msgstr "Estilo visual semirrealista"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -43237,6 +43307,10 @@ msgstr "Estándar"
 msgid "Standard — fast & efficient"
 msgstr "Estándar: rápida y eficiente"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "Estándar (predeterminado)"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
 msgstr "Tarjeta estándar"
@@ -43286,6 +43360,11 @@ msgstr "Destacados"
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Start"
 msgstr "Inicio"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "Empezar"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
@@ -43521,6 +43600,10 @@ msgstr "Iniciando {0}…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "Iniciando la importación..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Empezar significa, en palabras del agente: {allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -45816,6 +45899,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "No se pudo leer aquí la dirección de ese repositorio. La rama ya tiene push."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "Esa solicitud ya no está en espera."
 
@@ -47642,6 +47726,10 @@ msgstr "La imagen es un ejemplo dibujado."
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "Los marcadores sustituyen a tus términos sensibles en los prompts de imagen, vídeo y música y en el texto a voz. El modelo que dibuja, filma, compone o pone voz nunca ve las palabras, así que es posible que la imagen, el clip, la pista o la voz no las muestren ni las digan. Desactivado de forma predeterminada."
 
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "El plan se rechazó, pero tu mensaje no se envió."
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
 msgstr "La política ha cambiado desde que la abriste"
@@ -48554,6 +48642,10 @@ msgstr "Estas herramientas se ejecutan sin preguntar hasta la hora indicada. Rev
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "Se adjuntan; no se envía nada hasta que lo envíes."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
+msgstr "También pueden iniciar workers, otros agentes que hacen una sola tarea en un chat propio: en la nube, donde un worker solo puede buscar y leer la web pública, o en este ordenador, en la misma carpeta. Si los seguimientos del asistente están activados en tus ajustes, también pueden proponer recordatorios y tareas periódicas. Se te pregunta antes de cada seguimiento y de cada worker en un ordenador, y antes de un worker en la nube, salvo que hayas puesto Delegate To Sub Agent en Auto y el mensaje en el que trabajan sea tuyo."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "They never get a request of yours."
@@ -50588,17 +50680,20 @@ msgid "Toggle chat details ({0})"
 msgstr "Mostrar u ocultar los detalles del chat ({0})"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "Mostrar u ocultar la lista de chats"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "Mostrar u ocultar la lista de chats o el menú de administración"
+
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle chat list ({0})"
-msgstr "Mostrar u ocultar la lista de chats ({0})"
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "Mostrar u ocultar la lista de chats o el menú de administración ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -52146,6 +52241,7 @@ msgstr "Sin título"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
@@ -54286,6 +54382,7 @@ msgstr "Lo que cuesta Neore: gratis con 20 mensajes al día, Pro por 20 $ al mes
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "Lo que verán los lectores. Los secretos están ocultos y los archivos no se incluyen."
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
@@ -54758,6 +54855,14 @@ msgstr "Por qué: {why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "¿Por qué?"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "ancho"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "Amplio"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"

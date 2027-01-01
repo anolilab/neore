@@ -1,16 +1,19 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { DownloadSimpleIcon, ImageIcon, PauseIcon, PlayIcon, VideoCameraIcon } from "@phosphor-icons/react";
+import { DotsThreeIcon, DownloadSimpleIcon, ImageIcon, PauseIcon, PlayIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogClose, DialogPopup } from "@ui/components/dialog";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@ui/components/resizable";
 import { ScrollArea } from "@ui/components/scroll-area";
 import { ZoomableImage } from "@ui/components/zoomable-image";
+import useKeyboardInset from "@ui/hooks/use-keyboard-inset";
+import MOBILE_BREAKPOINT_QUERY from "@ui/utils/breakpoints";
 import cn from "@ui/utils/cn";
 import { saveFromUrl } from "@ui/utils/save-from-url";
 import * as React from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
+import { useMediaMatch } from "rooks";
 
 import { MediaPreviewDialogContext } from "./media-preview-dialog-context";
 import { useMediaPreviewDialog } from "./use-media-preview-dialog";
@@ -38,6 +41,8 @@ interface MediaPreviewDialogProps {
 
 const MediaPreviewDialog = ({ children, media, onOpenChange, open }: MediaPreviewDialogProps) => {
     const { t } = useLingui();
+    const isPhone = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+    const keyboardInset = useKeyboardInset(isPhone && open);
     const [isPlaying, setIsPlaying] = useState(false);
     const [wasOpen, setWasOpen] = useState(open);
 
@@ -52,8 +57,8 @@ const MediaPreviewDialog = ({ children, media, onOpenChange, open }: MediaPrevie
     }
 
     const contextValue = useMemo(() => {
-        return { isPlaying, media, setIsPlaying };
-    }, [isPlaying, media]);
+        return { isPhone, isPlaying, media, setIsPlaying };
+    }, [isPhone, isPlaying, media]);
 
     return (
         <MediaPreviewDialogContext value={contextValue}>
@@ -61,9 +66,13 @@ const MediaPreviewDialog = ({ children, media, onOpenChange, open }: MediaPrevie
                 <DialogPopup
                     aria-label={t`Preview`}
                     bottomStickOnMobile={false}
-                    className="max-h-[90vh] w-[95vw] max-w-5xl overflow-hidden p-0"
+                    className="max-h-[90vh] w-[95vw] max-w-5xl overflow-hidden p-0 max-md:fixed max-md:inset-0 max-md:max-h-none max-md:w-auto max-md:max-w-none max-md:rounded-none max-md:pointer-coarse:[&>button]:top-1.5 max-md:pointer-coarse:[&>button]:size-11"
+                    data-keyboard={keyboardInset > 0 ? "open" : undefined}
                     showCloseButton
+                    style={{ paddingBottom: keyboardInset }}
                 >
+                    {/* A phone's window is filled: the row with the button to close it stays put over what scrolls. */}
+                    {isPhone && <p className="font-heading flex h-14 shrink-0 items-center border-b px-4 text-lg font-semibold">{t`Preview`}</p>}
                     {children}
                 </DialogPopup>
             </Dialog>
@@ -77,11 +86,41 @@ interface MediaPreviewDialogContentProps {
     className?: string;
 }
 
-const MediaPreviewDialogContent = ({ children, className }: MediaPreviewDialogContentProps) => (
-    <div className={cn("flex h-[80vh]", className)} data-slot="media-preview-dialog-content">
-        <ResizablePanelGroup orientation="horizontal">{children}</ResizablePanelGroup>
-    </div>
-);
+const MediaPreviewDialogContent = ({ children, className }: MediaPreviewDialogContentProps) => {
+    const { isPhone } = useMediaPreviewDialog();
+
+    return (
+        <div
+            className={cn("flex h-[80vh] max-md:h-auto max-md:min-h-0 max-md:flex-1 max-md:flex-col max-md:overflow-y-auto", className)}
+            data-slot="media-preview-dialog-content"
+        >
+            {isPhone ? children : <ResizablePanelGroup orientation="horizontal">{children}</ResizablePanelGroup>}
+        </div>
+    );
+};
+
+/** One of the two halves: a column that can be resized, or on a phone a part of the page that scrolls. */
+const PreviewPane = ({
+    children,
+    className,
+    defaultSize,
+    minSize,
+}: {
+    children: React.ReactNode;
+    className?: string;
+    defaultSize: number;
+    minSize: number;
+}) => {
+    const { isPhone } = useMediaPreviewDialog();
+
+    return isPhone ? (
+        <div className={cn("shrink-0 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11", className)}>{children}</div>
+    ) : (
+        <ResizablePanel defaultSize={defaultSize} minSize={minSize}>
+            {children}
+        </ResizablePanel>
+    );
+};
 
 // Preview panel (left side)
 interface MediaPreviewPanelProps {
@@ -122,11 +161,11 @@ const MediaPreviewPanel = ({ children, className, defaultSize = 60, minSize = 30
 
     if (!media) {
         return (
-            <ResizablePanel defaultSize={defaultSize} minSize={minSize}>
+            <PreviewPane className="h-[45dvh]" defaultSize={defaultSize} minSize={minSize}>
                 <div className={cn("bg-muted flex h-full items-center justify-center", className)}>
                     <ImageIcon className="text-muted-foreground size-16" />
                 </div>
-            </ResizablePanel>
+            </PreviewPane>
         );
     }
 
@@ -140,7 +179,7 @@ const MediaPreviewPanel = ({ children, className, defaultSize = 60, minSize = 30
     );
 
     return (
-        <ResizablePanel defaultSize={defaultSize} minSize={minSize}>
+        <PreviewPane className="h-[45dvh]" defaultSize={defaultSize} minSize={minSize}>
             <div className={cn("dark relative flex h-full flex-col bg-black/95", className)}>
                 {/* Media display */}
                 <div className="relative flex flex-1 items-center justify-center p-4">
@@ -189,7 +228,7 @@ const MediaPreviewPanel = ({ children, className, defaultSize = 60, minSize = 30
 
                 {children}
             </div>
-        </ResizablePanel>
+        </PreviewPane>
     );
 };
 
@@ -205,12 +244,12 @@ interface MediaPreviewSettingsPanelProps {
 
 const MediaPreviewSettingsPanel = ({ children, className, defaultSize = 40, description, minSize = 25, title }: MediaPreviewSettingsPanelProps) => {
     const { t } = useLingui();
-    const { media } = useMediaPreviewDialog();
+    const { isPhone, media } = useMediaPreviewDialog();
 
     return (
         <>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={defaultSize} minSize={minSize}>
+            {!isPhone && <ResizableHandle withHandle />}
+            <PreviewPane defaultSize={defaultSize} minSize={minSize}>
                 <div className={cn("bg-background flex h-full flex-col", className)}>
                     {/* Header */}
                     {(title || description) && (
@@ -233,7 +272,33 @@ const MediaPreviewSettingsPanel = ({ children, className, defaultSize = 40, desc
                         </div>
                     )}
                 </div>
-            </ResizablePanel>
+            </PreviewPane>
+        </>
+    );
+};
+
+/** Actions of the footer that a phone keeps behind one button, so those that run the image stay in view. */
+const MediaPreviewDialogMoreActions = ({ children }: { children: React.ReactNode }) => {
+    const { t } = useLingui();
+    const [isShown, setIsShown] = useState(false);
+    const id = useId();
+
+    return (
+        <>
+            <Button
+                aria-controls={id}
+                aria-expanded={isShown}
+                aria-label={t`More actions`}
+                className="me-auto md:hidden"
+                onClick={() => setIsShown((wasShown) => !wasShown)}
+                size="icon"
+                variant="ghost"
+            >
+                <DotsThreeIcon aria-hidden="true" className="size-5" />
+            </Button>
+            <div className={cn("flex-wrap gap-2 max-md:order-last max-md:w-full md:contents", isShown ? "flex" : "hidden")} id={id}>
+                {children}
+            </div>
         </>
     );
 };
@@ -252,9 +317,22 @@ const MediaPreviewDialogFooter = ({ cancelLabel, children, className, isSubmitti
     const { t } = useLingui();
 
     return (
-        <div className={cn("bg-muted/50 flex items-center justify-end gap-2 border-t px-4 py-3", className)} data-slot="media-preview-dialog-footer">
+        <div
+            className={cn(
+                "bg-muted/50 flex items-center justify-end gap-2 border-t px-4 py-3 max-md:shrink-0 max-md:flex-wrap max-md:in-data-[keyboard=open]:hidden max-md:pointer-coarse:[&_button]:min-h-11 max-md:pointer-coarse:[&_button]:min-w-11",
+                className,
+            )}
+            data-slot="media-preview-dialog-footer"
+        >
             {children}
-            <DialogClose render={<Button variant="outline">{cancelLabel ?? t`Cancel`}</Button>} />
+            {/* A phone has the button over the image, always in view, and needs the room here. */}
+            <DialogClose
+                render={
+                    <Button className="max-md:hidden" variant="outline">
+                        {cancelLabel ?? t`Cancel`}
+                    </Button>
+                }
+            />
             {onSubmit && (
                 <Button disabled={isSubmitting} onClick={onSubmit}>
                     {isSubmitting ? t`Generating...` : (submitLabel ?? t`Generate`)}
@@ -264,4 +342,4 @@ const MediaPreviewDialogFooter = ({ cancelLabel, children, className, isSubmitti
     );
 };
 
-export { MediaPreviewDialog, MediaPreviewDialogContent, MediaPreviewDialogFooter, MediaPreviewPanel, MediaPreviewSettingsPanel };
+export { MediaPreviewDialog, MediaPreviewDialogContent, MediaPreviewDialogFooter, MediaPreviewDialogMoreActions, MediaPreviewPanel, MediaPreviewSettingsPanel };

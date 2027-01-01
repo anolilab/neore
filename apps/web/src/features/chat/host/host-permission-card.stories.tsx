@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, userEvent, waitFor } from "storybook/test";
+
+import { expectInPage, PHONE } from "@/storybook/play";
 
 import PermissionRequestCard from "./host-permission-card";
 
@@ -19,6 +21,25 @@ const PLAN = [
 ].join("\n");
 
 const NOT_ALL_SHOWN = /Scroll to read all of it/u;
+
+/** What a card of a plan can be asked for besides an answer. `field` is the open text field. */
+const changesWith = (field?: { error?: string; isDeclined?: boolean; text: string }) => {
+    return {
+        ...(field && { field: { isBlocked: false, isDeclined: false, isGone: false, isSending: false, ...field } }),
+        onClose: fn(),
+        onOpen: fn(),
+        onSend: fn(),
+        onText: fn(),
+    };
+};
+
+const PLAN_REQUEST = { folder: "neore", options: OPTIONS, plan: PLAN, requestId: "r2", tool: "Ready to code?" };
+
+const answersOf = (canvas: { getAllByRole: (role: string) => HTMLElement[] }) =>
+    canvas
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+        .filter((name) => name !== "Quote plan");
 
 const meta = {
     args: {
@@ -96,14 +117,65 @@ export const PlanWithAWideCodeBlock: Story = {
     },
 };
 
-/** An agent that finished planning asks to start: the plan can be read, and quoted in the message, before the answer. */
+/** An agent that finished planning asks to start: the plan can be read, and quoted in the message, before one of three answers. */
 export const ProposedPlan: Story = {
-    args: { request: { folder: "neore", options: OPTIONS, plan: PLAN, requestId: "r2", tool: "Ready to code?" } },
-    play: async ({ canvas }) => {
+    args: { changes: changesWith(), request: PLAN_REQUEST },
+    play: async ({ args, canvas }) => {
         await expect(await canvas.findByRole("heading", { name: "Fix the session refresh" })).toBeVisible();
         await expect(canvas.getByRole("button", { name: "Quote plan" })).toBeVisible();
         await waitFor(() => expect(canvas.queryByText(NOT_ALL_SHOWN)).toBeNull());
-        await expect(canvas.getByRole("button", { name: "Allow once" })).toBeVisible();
+        await expect(answersOf(canvas)).toStrictEqual(["Decline", "Ask for changes", "Start"]);
+        await userEvent.click(canvas.getByRole("button", { name: "Start" }));
+        await expect(args.onAnswer).toHaveBeenCalledWith({ optionId: "allow" });
+    },
+};
+
+/** "Ask for changes" is open: what should change is typed in the card, and Send declines the plan with it. */
+export const PlanAskingForChanges: Story = {
+    args: { changes: changesWith({ text: "Keep the old session cookie until every client has moved." }), request: PLAN_REQUEST },
+    play: async ({ args, canvas }) => {
+        await expect(await canvas.findByRole("textbox", { name: "What should change?" })).toBeVisible();
+        await expect(canvas.queryByRole("button", { name: "Start" })).toBeNull();
+        await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+        await expect(args.changes?.onSend).toHaveBeenCalledWith({ optionId: "reject" });
+    },
+};
+
+/** The plan was declined and the words did not get through: they stay in the field, to send again or to take to the message box. */
+export const PlanChangesNotSent: Story = {
+    args: {
+        changes: changesWith({
+            error: "Your computer is offline. Open Neore on it and try again.",
+            isDeclined: true,
+            text: "Keep the old session cookie until every client has moved.",
+        }),
+        request: PLAN_REQUEST,
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("alert")).toHaveTextContent("Your computer is offline");
+        await expect(canvas.getByRole("note")).toHaveTextContent("The plan was declined, but your message was not sent.");
+        await expect(canvas.getByRole("textbox", { name: "What should change?" })).toHaveValue("Keep the old session cookie until every client has moved.");
+        await expect(canvas.getByRole("button", { name: "Move to message box" })).toBeVisible();
+    },
+};
+
+/** The agent offers no one-time way to accept its plan: nothing starts it from here, and changes can still be asked for. */
+export const PlanThatCannotBeAccepted: Story = {
+    args: { changes: changesWith(), request: { ...PLAN_REQUEST, options: OPTIONS.slice(1), requestId: "r11" } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("This agent offers no safe way to accept the plan once. You can only decline it.")).toBeVisible();
+        await expect(answersOf(canvas)).toStrictEqual(["Decline", "Ask for changes"]);
+    },
+};
+
+/** All three answers stay in the page at a phone's width. */
+export const PlanOnAPhone: Story = {
+    ...PHONE,
+    args: { changes: changesWith(), request: PLAN_REQUEST },
+    play: async ({ canvas }) => {
+        for (const name of ["Decline", "Ask for changes", "Start"]) {
+            await expectInPage(await canvas.findByRole("button", { name }));
+        }
     },
 };
 

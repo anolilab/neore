@@ -196,7 +196,8 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
             // rather than left to ask for a nesting that would be refused.
             ...(claim.mode !== "worker" && chainPausesForApproval(claim.chainSource) && { pauseForApproval: { subAgentRunId: runId } }),
             ...(!canNest(claim.depth) && { withheldTools: [SUB_AGENT_TOOL_NAME, MESSAGE_WORKER_TOOL_NAME] }),
-            personalization: "full",
+            // A coding agent on a computer reads files anyone may have written, and the worker can open any address.
+            personalization: claim.leadOnComputer ? "none" : "full",
             // A message the user typed into the worker's thread is the prompt as written, and saved as typed.
             ...(worker && claim.clientId !== undefined ? { prompt: claim.task, promptTyped: true as const } : { prompt: buildSubAgentPrompt(claim.task) }),
             // A failed read is not a stop request: the run goes on and asks again after the next step.

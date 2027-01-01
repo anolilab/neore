@@ -130,11 +130,13 @@ export type AcpCommand =
           selected: number[];
           worktree?: { id: string; path: string };
       }
-      | { asWritten?: boolean; context?: string; keepStanding?: boolean; kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string }
+      | { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; kind: "send"; sessionId: string; steerReport?: boolean; steerTurnId?: string; text: string; turnId: string }
       | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
       | {
           agentKey: string;
           agentLabel: string;
+          /** The session opens in the mode in which its agent asks the person, or not at all. */
+          asks?: boolean;
           folderId: string;
           folderLabel: string;
           folderPath: string;

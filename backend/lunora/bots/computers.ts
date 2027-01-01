@@ -128,6 +128,7 @@ export const noteBotComputerUse = internalMutation
             return null;
         }
 
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
         const now = Date.now();
 
         if (bot.computerByOthersAt === undefined && !holdsOnlyOwnersWords(thread)) {

@@ -127,6 +127,8 @@ export const LOCAL_CHANNEL = {
     hostRemove: "neore:device-local:host-remove",
     hostSavedSessionsForget: "neore:device-local:host-saved-sessions-forget",
     hostUpgrade: "neore:device-local:host-upgrade",
+    lidAwakeGet: "neore:device-local:lid-awake-get",
+    lidAwakeSet: "neore:device-local:lid-awake-set",
     loadWarnings: "neore:device-local:load-warnings",
     mcpCommandsAdd: "neore:device-local:mcp-commands-add",
     mcpCommandsCancel: "neore:device-local:mcp-commands-cancel",
@@ -169,6 +171,8 @@ export const LOCAL_EVENT = {
     /** A recording of the browser panel was kept or deleted: read `browserRecordings`. */
     browserRecordings: "neore:device-local:browser-recordings-changed",
     changed: "neore:device-local:changed",
+    /** The closed-lid switch changed: read `lidAwakeGet`. */
+    lidAwake: "neore:device-local:lid-awake-changed",
     /** A review of servers found in other tools' config files is waiting: read `mcpImportCurrent`. */
     mcpImport: "neore:device-local:mcp-import",
     prompt: "neore:device-local:prompt",
