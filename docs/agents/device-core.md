@@ -1387,10 +1387,6 @@ From `apps/desktop/AGENTS.md`, word for word (the sentences that lost a part or 
 
 ## MCP config files of other tools
 
-From `packages/device-core/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+From `packages/device-core/AGENTS.md`, word for word (the subject that the item keeps as one line of rules):
 
-- The engine gates the page's read (`engine.rs#mcp_import_plan` / `mcp_import_run`): the `mcpImport` setting is off by default, set only by the local window's `settings_update` (an enable names the `expectPairingEpoch`), off again by a pairing or unpair; one plan waits under an id, is consumed by one run, and a settings change since the plan voids it.
-
-- **MCP config files of other tools** (`src/mcp_import/`, desktop only): read by tool id and scope, never a path; user files through the same link walk and confined open as the global instruction files (`global_instructions.rs#reopen`), a project file is the fixed name at the top of a shared folder reached through no link; streamed through a closed parse (8 MiB, 100 servers, a repeated key refuses the file, no serde message is ever shown).
-
-- `${...}` and a bare `$VAR` are flagged, never expanded.
+- The one reader that keeps a command line and variable values is `commands.rs`, for the local window's own review (`engine/mcp_commands.rs`, user-level files only, no scope parameter, a project plan refused): its rows carry the command line and variable NAMES, the values stay in a `Launch` that has no `Serialize` and a `Debug` of counts, and `mcp_commands_add` re-reads every file and refuses unless each hashes as it did at the review, then writes through `set_servers` (the one place the server list changes).
