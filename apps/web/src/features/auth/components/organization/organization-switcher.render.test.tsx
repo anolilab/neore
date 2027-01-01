@@ -8,7 +8,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { setHiding } from "@/features/hiding/lib/hiding";
+
+const OWN_ADDRESS = /member@example\.test/u;
+const OWN_NAME = /member/iu;
 
 const harness = vi.hoisted(() => {
     return {
@@ -35,10 +40,12 @@ vi.mock("@tanstack/react-router", () => {
 vi.mock("@neore/chat-ui/org-switcher/org-switcher", () => {
     return {
         default: ({
+            currentUser,
             isPending,
             onSwitch,
             organizations,
         }: {
+            currentUser?: object;
             isPending: boolean;
             onSwitch: (id: string) => void;
             organizations: { id: string; name: string }[];
@@ -47,10 +54,19 @@ vi.mock("@neore/chat-ui/org-switcher/org-switcher", () => {
                 "div",
                 null,
                 createElement("output", null, isPending ? "switching" : "idle"),
+                createElement("pre", null, JSON.stringify(currentUser)),
                 organizations.map((organization) =>
                     createElement("button", { key: organization.id, onClick: () => onSwitch(organization.id), type: "button" }, organization.name),
                 ),
             ),
+    };
+});
+
+vi.mock("@/features/layout/hooks/use-ui-state", () => {
+    return {
+        useUserPreferences: () => {
+            return { hidePersonalInfo: false };
+        },
     };
 });
 
@@ -128,6 +144,16 @@ afterEach(() => {
 });
 
 describe("OrganizationSwitcher", () => {
+    it("hands the person's own name and address on only while nothing is hidden", () => {
+        render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(OrganizationSwitcher)));
+        expect(screen.getByText(OWN_ADDRESS)).toBeTruthy();
+
+        act(() => setHiding(true));
+        onTestFinished(() => setHiding(false));
+
+        expect(screen.queryByText(OWN_NAME)).toBeNull();
+    });
+
     it("drops the cached billing read when the visitor switches organizations, and no other cached read", async () => {
         const user = userEvent.setup();
 

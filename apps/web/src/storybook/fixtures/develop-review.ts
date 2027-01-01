@@ -479,7 +479,7 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
                 { color: "0e8a16", name: "performance" },
                 { color: null, name: "sidebar" },
             ],
-            people: ["ada", "grace", "linus"],
+            people: ["ada", "grace", "linus@acme.test"],
             readAs: sessionFor(getActivePersona())?.user.id ?? "",
             status: "ok" as const,
         })),
@@ -511,7 +511,8 @@ export const FORKED_PULL: NonNullable<DevelopReviewOptions["pull"]> = {
         mergeState: "clean",
         number: 482,
         repository: "acme/storefront",
-        reviewers: ["ada", "grace"],
+        // Some hosts (Azure DevOps) name a person by their email address.
+        reviewers: ["ada", "grace", "linus@acme.test"],
         state: "open",
         title: "Keep the title of an archived thread",
         updatedAt: ago(HOUR),

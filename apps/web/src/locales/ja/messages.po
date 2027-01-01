@@ -849,7 +849,7 @@ msgstr "{1} 件の評価で {0}"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "入力 {0}、出力 {1}（100 万トークンあたり）"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
 msgstr "{0} は {organizationName} の会社ディレクトリに登録されていないため、ここでは使えません。誤りだと思われる場合は会社の管理者にお問い合わせください。個人データのコピーや削除をご希望の場合は、当社のサポートにご連絡ください。"
@@ -917,7 +917,7 @@ msgid "{0} more skills are on this computer and not listed."
 msgstr "このコンピューターには、一覧にないスキルがあと {0} 件あります。"
 
 #. placeholder {0}: arrivals.length
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
 msgstr "新しい通知 {0} 件"
 
@@ -1121,7 +1121,7 @@ msgstr "未読 {0} 件"
 msgid "{0} uses"
 msgstr "{0} 回使用"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: detail.commitCount
 #. placeholder {2}: detail.baseBranch
 #. placeholder {3}: detail.headBranch
@@ -1141,7 +1141,7 @@ msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}、参加者 {1} 人。参加者はスキルとして含まれます。"
 
 #. placeholder {0}: LABELS[server.kind]
-#. placeholder {1}: server.login
+#. placeholder {1}: shownLogin(server.login)
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}（{1} として）"
@@ -2011,6 +2011,18 @@ msgstr "{label} はトークンを受け付けましたが、このアカウン�
 msgid "{label}, {count}"
 msgstr "{label}、{count}"
 
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden"
+msgstr "{label}、非表示"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it for a moment"
+msgstr "{label}、非表示。しばらく表示"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it to read or edit it"
+msgstr "{label}、非表示。表示して確認または編集"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "{LAST_SECONDS} seconds left"
 msgstr "残り{LAST_SECONDS}秒"
@@ -2344,7 +2356,7 @@ msgstr "{open, plural, other {未解決のスレッド # 件以上。}}"
 msgid "{openCount} open comments"
 msgstr "未解決のコメント {openCount} 件"
 
-#. placeholder {0}: data.address
+#. placeholder {0}: standIn(data.address, t`Hidden IP address`)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
 msgstr "{organizationName} は自社ネットワークからのアクセスのみを許可していますが、現在の接続元は {0} です。会社の VPN などでそのネットワークに接続してから、もう一度お試しください。"
@@ -2361,17 +2373,17 @@ msgstr "{organizationName} はメンバーに定期的な再サインインを�
 msgid "{organizationName} has closed this account"
 msgstr "{organizationName} がこのアカウントを閉鎖しました"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
 msgstr "{organizationName} では独自のシングルサインオンが必須です。{0} として続行するには、シングルサインオンでサインインしてください。"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
 msgstr "{organizationName} はすべてのメンバーに二要素サインインを必須としています。続行するには、{0} に認証アプリを追加してください。"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
 msgstr "{organizationName} では二要素サインインが必須です。{0} として続行するには、コードを入力してください。"
@@ -6384,6 +6396,10 @@ msgstr "API"
 msgid "API format"
 msgstr "API 形式"
 
+#: src/features/auth/components/settings/api-key/api-key-cell.tsx
+#: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
+#: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
+#: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "API key"
@@ -7131,8 +7147,8 @@ msgstr "アサーションコンシューマーサービス (ACS) のアドレ�
 msgid "Assigned to"
 msgstr "担当"
 
-#. placeholder {0}: detail.assignees.join(", ")
-#. placeholder {0}: issue.assignees.join(", ")
+#. placeholder {0}: detail.assignees.map((login) => shownLogin(login)).join(", ")
+#. placeholder {0}: issue.assignees.map((login) => shownLogin(login)).join(", ")
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "Assigned to {0}"
@@ -7701,6 +7717,7 @@ msgid "Backup code is required"
 msgstr "バックアップコードは必須です"
 
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
 msgid "Backup codes"
 msgstr "バックアップコード"
 
@@ -10445,6 +10462,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/notifications/components/notification-sheet.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -10589,10 +10607,12 @@ msgstr "クラウドプロバイダーアカウント"
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
+#: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/workflow/components/nodes/code-node.tsx
 #: src/features/workflow/types/index.ts
 #: src/routes/_shortcut/code/index.tsx
@@ -10632,6 +10652,11 @@ msgstr "コードハイライトのテーマを更新しました"
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Code is required"
 msgstr "コードは必須です"
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Code key"
+msgstr "コードキー"
 
 #: src/features/code/components/code-shell.tsx
 msgid "Code mode is not available for your account yet."
@@ -12809,12 +12834,20 @@ msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "自動でコピーできませんでした。下のスナップショットのリンクをコピーしてください。"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Invite link: {inviteLink}"
-msgstr "自動コピーできませんでした。招待リンク：{inviteLink}"
+#~ msgid "Could not copy automatically. Invite link: {inviteLink}"
+#~ msgstr "自動コピーできませんでした。招待リンク：{inviteLink}"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Public link: {publicLink}"
-msgstr "自動コピーできませんでした。公開リンク：{publicLink}"
+msgid "Could not copy automatically. Invite link: <0>{inviteLink}</0>"
+msgstr "自動コピーできませんでした。招待リンク：<0>{inviteLink}</0>"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+#~ msgid "Could not copy automatically. Public link: {publicLink}"
+#~ msgstr "自動コピーできませんでした。公開リンク：{publicLink}"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Could not copy automatically. Public link: <0>{publicLink}</0>"
+msgstr "自動コピーできませんでした。公開リンク：<0>{publicLink}</0>"
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "Could not copy the file."
@@ -13561,6 +13594,10 @@ msgstr "国"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Counts from the day a chat was archived, or from its last activity after that."
 msgstr "チャットをアーカイブした日、またはその後の最後の操作から数えます。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Cover private details on this screen. The key only turns hiding on. Not bound by default."
+msgstr "この画面の個人情報を隠します。このキーは非表示をオンにするだけです。デフォルトでは未割り当てです。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
@@ -16925,8 +16962,18 @@ msgstr "メール"
 msgid "Email"
 msgstr "メール"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/audit-log-card.tsx
+#: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
+#: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/security/change-email-card.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 msgid "Email address"
 msgstr "メールアドレス"
 
@@ -20455,6 +20502,10 @@ msgstr "フッター"
 msgid "For {name}"
 msgstr "対象: {name}"
 
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "For a call or a recording: covers your name, email addresses, billing details, keys, codes and share links on this screen. Press a cover to see one for a moment. What you save, send and copy stays the same. It does not cover what is written in chats, pictures or previews. On this device only."
+msgstr "通話や録画のときに、この画面の名前、メールアドレス、請求情報、キー、コード、共有リンクを隠します。隠れた部分を押すと、しばらく表示されます。保存、送信、コピーする内容は変わりません。チャットの文章、画像、プレビューは隠しません。このデバイスのみです。"
+
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
 msgstr "対象: 削除されたアカウント"
@@ -22154,6 +22205,26 @@ msgstr "計画、予算、今後のステップについては次のとおりで
 msgid "Hidden characters were removed from your message."
 msgstr "メッセージから非表示の文字を削除しました。"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/team/add-team-member-dialog.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
+#: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/hiding/lib/use-shown-login.ts
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/projects/components/team-note-sharing.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
+#: src/features/sharing-history/components/sharing-history-card.tsx
+#: src/routes/auth/extension.tsx
+msgid "Hidden email address"
+msgstr "非表示のメールアドレス"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Hidden from git"
@@ -22169,9 +22240,17 @@ msgstr "gitから非表示"
 msgid "Hidden in the model picker"
 msgstr "モデル選択で非表示"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Hidden IP address"
+msgstr "非表示のIPアドレス"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "hidden labs"
 msgstr "非表示のラボ"
+
+#: src/features/hiding/components/cover.tsx
+msgid "Hidden: {label}. Show"
+msgstr "非表示：{label}。表示"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22225,6 +22304,16 @@ msgstr "パスワードを非表示"
 msgid "Hide personal information"
 msgstr "個人情報を非表示"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Hide private details"
+msgstr "個人情報を隠す"
+
+#: src/components/command-palette.tsx
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "Hide private details while sharing"
+msgstr "画面共有中に個人情報を隠す"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Hide raw"
 msgstr "元データを隠す"
@@ -22256,9 +22345,21 @@ msgstr "表示済みのファイルを隠す"
 msgid "Hide whitespace changes"
 msgstr "空白の変更を非表示"
 
+#: src/features/hiding/components/cover.tsx
+msgid "Hide: {label}"
+msgstr "隠す：{label}"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "UI から名前とメールアドレスを非表示にします。"
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is already on. Turn it off at the bottom of the window."
+msgstr "非表示はすでにオンです。ウィンドウの下部でオフにできます。"
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is on"
+msgstr "非表示オン"
 
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 #: src/features/chat/thread/widgets/stock-widget.tsx
@@ -23967,6 +24068,7 @@ msgstr "招待を作成"
 msgid "Invite for the summer party"
 msgstr "夏のパーティーの招待状"
 
+#: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite link"
 msgstr "招待リンク"
@@ -24007,7 +24109,7 @@ msgstr "{0} さんからの招待"
 msgid "Invited to join"
 msgstr "招待先："
 
-#. placeholder {0}: entry.invited
+#. placeholder {0}: coverEmail(entry.invited)
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "Invited: {0}"
 msgstr "招待済み: {0}"
@@ -24031,6 +24133,10 @@ msgstr "スキルを呼び出す"
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "iOS and Android, still early"
 msgstr "iOS と Android（まだ初期段階）"
+
+#: src/features/admin/components/user-sessions-dialog.tsx
+msgid "IP address"
+msgstr "IP アドレス"
 
 #: src/features/workflow/templates/index.ts
 msgid "ip-adapter"
@@ -27159,7 +27265,7 @@ msgstr "マラーティー語"
 msgid "Marathi (India)"
 msgstr "マラーティー語（インド）"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Mark all read"
 msgstr "すべて既読にする"
 
@@ -29004,6 +29110,7 @@ msgstr "名前"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -31557,8 +31664,11 @@ msgid "Notification workflows, channels, and recipient preferences"
 msgstr "通知ワークフロー、チャネル、受信者の設定"
 
 #: src/features/home/components/home-page.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/notifications/components/notification-bell.tsx
 #: src/features/notifications/components/notification-settings.tsx
+#: src/features/notifications/components/notification-sheet.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications"
 msgstr "通知"
 
@@ -31570,7 +31680,7 @@ msgstr "このサイトの通知はブラウザーでブロックされていま
 msgid "Notifications are blocked for this site in your browser. Allow them in the site settings to turn this on."
 msgstr "このサイトの通知はブラウザーでブロックされています。オンにするにはサイトの設定で許可してください。"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications, {badge} unread"
 msgstr "通知、未読 {badge} 件"
 
@@ -32522,7 +32632,7 @@ msgstr "変更履歴をすべて開く"
 msgid "Open Graph Image"
 msgstr "Open Graph 画像"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Open home"
 msgstr "ホームを開く"
 
@@ -33039,7 +33149,7 @@ msgstr "{tabLabel} を開きました: {label}"
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "{hostLabel} 上でリバートの{requestNoun}を開きました。"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
 #: src/features/develop/components/issue-view.tsx
 msgid "Opened by {0}, {1}"
@@ -36092,6 +36202,11 @@ msgstr "このブランチを {base} にリベースし、コンフリクトを�
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "このフォークのブランチをローカルのコピーで {base} にリベースし、コンフリクトを解消し、ビルドとテストを確認するプロンプトをコンポーザーに入力します。プッシュはされません。送信はされません。"
 
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "QR code"
+msgstr "QR コード"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/media-run-settings.tsx
 msgid "Quality"
@@ -37427,7 +37542,7 @@ msgstr "キーを削除"
 msgid "Remove member"
 msgstr "メンバーを削除"
 
-#. placeholder {0}: member.user.name || member.user.email
+#. placeholder {0}: member.user.name || standIn(member.user.email, hiddenEmail)
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Remove member {0}"
 msgstr "メンバー {0} を削除"
@@ -39966,6 +40081,8 @@ msgstr "シークレット"
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Secret"
 msgstr "シークレット"
 
@@ -41772,7 +41889,7 @@ msgstr "署名"
 msgid "Signed in"
 msgstr "サインイン済み"
 
-#. placeholder {0}: ownSignIn.accountLabel
+#. placeholder {0}: shownLogin(ownSignIn.accountLabel)
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "サインイン済み · {0}"
@@ -43566,6 +43683,10 @@ msgstr "生成を停止"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Stop hands-free mode (Esc)"
 msgstr "ハンズフリーモードを停止（Esc）"
+
+#: src/components/command-palette.tsx
+msgid "Stop hiding private details"
+msgstr "個人情報の非表示をやめる"
 
 #: src/features/admin/components/impersonation-banner.tsx
 msgid "Stop Impersonating"
@@ -46598,7 +46719,7 @@ msgstr "エクスポートファイルが生成されませんでした。新し
 msgid "The extension could not be connected."
 msgstr "拡張機能を接続できませんでした。"
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "拡張機能は {0} としてチャットを読み取り・送信できるようになります。拡張機能でサインアウトするか、アカウント設定でセッションを終了すれば、いつでも切断できます。"
@@ -47289,7 +47410,7 @@ msgstr "そのコンピューターの Neore アプリは古いため、この�
 msgid "The Neore app on that computer is too old for this. Update it there."
 msgstr "そのコンピューターのNeoreアプリは古いため対応していません。そのコンピューターで更新してください。"
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The Neore app on this device will be signed in as {0}. Only continue if you started signing in from the app just now."
 msgstr "このデバイスの Neore アプリが {0} としてサインインします。たった今アプリからサインインを始めた場合のみ続行してください。"
@@ -50378,11 +50499,10 @@ msgstr "チャットの詳細を切り替え"
 msgid "Toggle chat details ({0})"
 msgstr "チャットの詳細を切り替え ({0})"
 
-#: src/features/chat/header/chat-header.tsx
-#: src/features/chat/header/title-row.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "チャットリストを切り替え"
@@ -51234,6 +51354,7 @@ msgstr "オンにする"
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/devices/components/switch-off-row.tsx
+#: src/features/hiding/components/hiding-host.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "オフにする"
@@ -52592,6 +52713,7 @@ msgid "user"
 msgstr "ユーザー"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/organization/organization-switcher.tsx
 #: src/features/auth/components/organization/personal-account-view.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 #: src/features/auth/components/user-view.tsx

@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import type { GitServerInput } from "./hooks/use-git-servers";
 import { useGitServers } from "./hooks/use-git-servers";
 import RequestNounSetting from "./request-noun-setting";
@@ -175,6 +177,7 @@ const ConnectDialog: FC<{ onClose: () => void; replacing: Server | null }> = ({ 
 
 const ServerRow: FC<{ onRemove: () => void; onReplace: () => void; server: Server }> = ({ onRemove, onReplace, server }) => {
     const { i18n, t } = useLingui();
+    const shownLogin = useShownLogin();
     const address = addressOf(server);
     // Read once: a row that stays open for days is no reason to re-render it.
     const [now] = useState(() => Date.now());
@@ -187,7 +190,7 @@ const ServerRow: FC<{ onRemove: () => void; onReplace: () => void; server: Serve
             <div className="min-w-0 space-y-0.5">
                 <p className="truncate text-sm font-medium">{address}</p>
                 <p className="text-muted-foreground text-xs">
-                    {t`${LABELS[server.kind]}, as ${server.login}`}
+                    {t`${LABELS[server.kind]}, as ${shownLogin(server.login)}`}
                     {ends !== undefined && !hasEnded && ` · ${t`token ends on ${ends}`}`}
                 </p>
             </div>

@@ -8,6 +8,7 @@ import type { FC } from "react";
 
 import type { SignInMethod } from "@/features/auth/hooks/use-last-signin-method";
 import useLastSignInMethod from "@/features/auth/hooks/use-last-signin-method";
+import { Private } from "@/features/hiding/components/private";
 
 interface LastSignInMessageProperties {
     className?: string;
@@ -58,7 +59,9 @@ const LastSignInMessage: FC<LastSignInMessageProperties> = ({ className, classNa
                 {t`You signed in with`}
                 <Badge className={cn("mx-2", classNames?.badge)} variant="secondary">
                     {lastSignIn.email ? (
-                        <span className="ml-1 font-medium">{lastSignIn.email}</span>
+                        <span className="ml-1 font-medium">
+                            <Private label={t`Email address`}>{lastSignIn.email}</Private>
+                        </span>
                     ) : (
                         <>
                             <MethodIcon className={cn("mr-1 h-3 w-3", classNames?.icon)} method={lastSignIn.method} />

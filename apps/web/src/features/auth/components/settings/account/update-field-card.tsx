@@ -14,6 +14,7 @@ import type { SettingsCardClassNames } from "@/components/settings/settings-card
 import SettingsCard from "@/components/settings/settings-card";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { PrivateField } from "@/features/hiding/components/private";
 
 import { getLocalizedError } from "../../../lib/utilities";
 import type { FieldType } from "../../../types/form-validation-types";
@@ -184,21 +185,23 @@ const UpdateFieldCard = ({
                                     <form.AppField name={name}>
                                         {(field) => (
                                             <field.FormItem>
-                                                <field.FormControl>
-                                                    <Input
-                                                        aria-label={fieldLabel}
-                                                        autoComplete={name === "name" || name === "username" ? name : "off"}
-                                                        className={classNames?.input}
-                                                        disabled={isSubmitting}
-                                                        onBlur={field.handleBlur}
-                                                        onChange={(e) => {
-                                                            field.handleChange(e.target.value);
-                                                        }}
-                                                        placeholder={placeholder}
-                                                        type={type === "number" ? "number" : "text"}
-                                                        value={field.state.value as string}
-                                                    />
-                                                </field.FormControl>
+                                                <PrivateField label={fieldLabel} value={String(field.state.value ?? "")}>
+                                                    <field.FormControl>
+                                                        <Input
+                                                            aria-label={fieldLabel}
+                                                            autoComplete={name === "name" || name === "username" ? name : "off"}
+                                                            className={classNames?.input}
+                                                            disabled={isSubmitting}
+                                                            onBlur={field.handleBlur}
+                                                            onChange={(e) => {
+                                                                field.handleChange(e.target.value);
+                                                            }}
+                                                            placeholder={placeholder}
+                                                            type={type === "number" ? "number" : "text"}
+                                                            value={field.state.value as string}
+                                                        />
+                                                    </field.FormControl>
+                                                </PrivateField>
                                                 {instructions !== undefined && (
                                                     <field.FormDescription className="text-xs">{instructions}</field.FormDescription>
                                                 )}

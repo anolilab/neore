@@ -14,6 +14,7 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { ssoRefusal, startSso } from "@/features/auth/lib/sso-sign-in";
 import { isValidEmail } from "@/features/auth/lib/utilities";
+import { PrivateField } from "@/features/hiding/components/private";
 import { TEAM_PLAN_REQUIRED } from "@/features/team-plan/lib/team-plan-error";
 
 import { AUTH_FORM, AUTH_TITLE } from "./auth-styles";
@@ -90,16 +91,18 @@ const SsoSignIn = () => {
                 )}
                 <div className="grid gap-2">
                     <Label className={AUTH_FORM.label} htmlFor={id}>{t`Work email`}</Label>
-                    <Input
-                        autoComplete="email"
-                        className={AUTH_FORM.input}
-                        disabled={isPending}
-                        id={id}
-                        onChange={(event) => setEmail(event.target.value)}
-                        required
-                        type="email"
-                        value={email}
-                    />
+                    <PrivateField label={t`Work email`} value={email}>
+                        <Input
+                            autoComplete="email"
+                            className={AUTH_FORM.input}
+                            disabled={isPending}
+                            id={id}
+                            onChange={(event) => setEmail(event.target.value)}
+                            required
+                            type="email"
+                            value={email}
+                        />
+                    </PrivateField>
                 </div>
                 <Button className={cn("w-full", AUTH_FORM.button, AUTH_FORM.primaryButton)} disabled={isPending || !isValidEmail(email.trim())} type="submit">
                     {isPending ? (
