@@ -97,10 +97,10 @@ export interface PullRequestAgentDependencies {
     ) => Promise<{ status: "already" | "capped" | "not_allowed" | "not_linked" | "ok" | "thread_locked" | "thread_unavailable" | "too_many" }>;
 }
 
-/** What a read needs: everything but the watch, so a read cannot reach a write in this backend. */
+/** What a read needs, and a change on the host: everything but the watch, so neither can reach a write in this backend. */
 export type PullRequestReadDependencies = Omit<PullRequestAgentDependencies, "setWatch">;
 
-/** The person's own connection and the thread's links, for one read. */
+/** The person's own connection and the thread's links, for one read or one change on the host. */
 export const agentReadDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string, threadId: string): PullRequestReadDependencies => {
     return {
         allowed: async () => await ctx.runQuery(internal.source_control.pr_agent.pullRequestToolsAllowed, { threadId, userId }),
@@ -544,7 +544,7 @@ export type AgentWriteOutcome<T extends object> = TargetRefusal | WriteOutcome<T
 
 /** Replies under the review comment `commentId` names, on that pull request: the driver refuses a comment of another one. */
 export const replyForAgent = async (
-    dependencies: PullRequestAgentDependencies,
+    dependencies: PullRequestReadDependencies,
     wanted: WantedPullRequest,
     commentId: string,
     body: string,
@@ -591,7 +591,7 @@ const findThread = async <T extends { id: string }>(readPage: (after: string | n
  * thread by its id alone, and would then change one of a pull request that is not linked to this chat.
  */
 export const resolveForAgent = async (
-    dependencies: PullRequestAgentDependencies,
+    dependencies: PullRequestReadDependencies,
     wanted: WantedPullRequest,
     threadId: string,
     resolved: boolean,
@@ -656,7 +656,7 @@ export interface RerunResult {
  * that is not a failed check on that head is skipped, so a call cannot reach a check of another pull request.
  */
 export const rerunFailedForAgent = async (
-    dependencies: PullRequestAgentDependencies,
+    dependencies: PullRequestReadDependencies,
     wanted: WantedPullRequest,
     checkIds: string[] | undefined,
 ): Promise<
@@ -802,7 +802,7 @@ const rerunGroups = async <T extends { id: string }>(
  * differs from what that read showed (changed while the person was deciding), it is refused, `description_changed`.
  */
 export const editForAgent = async (
-    dependencies: PullRequestAgentDependencies,
+    dependencies: PullRequestReadDependencies,
     wanted: WantedPullRequest,
     edit: PullRequestEdit,
     descriptionRevision?: string,

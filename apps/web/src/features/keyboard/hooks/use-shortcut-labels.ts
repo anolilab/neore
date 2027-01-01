@@ -61,7 +61,7 @@ const useShortcutLabels = () => {
         reviewPreviousFile: t`Previous file`,
         reviewToggleViewed: t`Mark file as viewed or not viewed`,
         sendAndNextThread: t`Send and open next chat`,
-        sidebarLeft: t`Toggle chat list`,
+        sidebarLeft: t`Toggle chat list or admin menu`,
         sidebarRight: t`Toggle chat details`,
         toggleThreadRead: t`Mark open chat as unread or read`,
     };

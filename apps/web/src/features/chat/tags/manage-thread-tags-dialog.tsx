@@ -5,6 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import cn from "@neore/ui/utils/cn";
 import { ArrowDownIcon, ArrowUpIcon, CircleNotchIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
@@ -12,6 +13,7 @@ import { useId, useState } from "react";
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import isImeKey from "@/lib/is-ime-key";
 import { showError } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import ThreadTagColorPicker from "./thread-tag-color-picker";
 import type { ThreadTag, ThreadTagColor } from "./thread-tag-logic";
@@ -105,6 +107,7 @@ const TagRow: FC<TagRowProperties> = ({ index, mutations, onRequestDelete, tag, 
                 />
                 <Button
                     aria-label={t`Move ${tag.name} up`}
+                    className={TOUCH_TARGET}
                     disabled={index === 0 || mutations.reorderTags.isPending}
                     onClick={() => {
                         reorder(-1);
@@ -116,6 +119,7 @@ const TagRow: FC<TagRowProperties> = ({ index, mutations, onRequestDelete, tag, 
                 </Button>
                 <Button
                     aria-label={t`Move ${tag.name} down`}
+                    className={TOUCH_TARGET}
                     disabled={index === tags.length - 1 || mutations.reorderTags.isPending}
                     onClick={() => {
                         reorder(1);
@@ -127,7 +131,7 @@ const TagRow: FC<TagRowProperties> = ({ index, mutations, onRequestDelete, tag, 
                 </Button>
                 <Button
                     aria-label={t`Delete tag ${tag.name}`}
-                    className="hover:text-destructive"
+                    className={cn("hover:text-destructive", TOUCH_TARGET)}
                     onClick={() => {
                         onRequestDelete(tag);
                     }}

@@ -59,20 +59,24 @@ export const signedIn = (harness: Harness, userId: string) => {
  * A caller as `userId` from a live sign-in not their own (`lunora/auth/lib/caller-session.ts#callerSessionNotOwn`): a browser extension's
  * grant, or an admin's session acting as them.
  */
-export const signedInNotOwn = async (harness: Harness, userId: string, kind: "extension" | "impersonating") => {
+export const signedInNotOwn = async (harness: Harness, userId: string, kind: "extension" | "impersonating") =>
+    await signedInWith(harness, userId, kind === "extension" ? { clientGrant: "extension" } : { impersonatedBy: "admin-1" });
+
+/** A caller as `userId` from a live sign-in with these fields on its row: one with a `clientGrant` is an app's (the phone's is `mobile`). */
+export const signedInWith = async (harness: Harness, userId: string, fields: { clientGrant?: string; impersonatedBy?: string }) => {
     const signIn = (await harness.run(
         async (ctx: any) =>
             await ctx.db.insert("session", {
                 createdAt: 1,
                 expiresAt: FAR,
-                token: `token-${kind}-of-${userId}-${String(Math.random())}`,
+                token: `token-${fields.clientGrant ?? "web"}-of-${userId}-${String(Math.random())}`,
                 updatedAt: 1,
                 userId,
-                ...(kind === "extension" ? { clientGrant: "extension" } : { impersonatedBy: "admin-1" }),
+                ...fields,
             }),
     )) as string;
 
-    return harness.withIdentity((kind === "extension" ? { grantSessionId: signIn, userId } : { sessionId: signIn, userId }) as never);
+    return harness.withIdentity((fields.clientGrant === undefined ? { sessionId: signIn, userId } : { grantSessionId: signIn, userId }) as never);
 };
 
 /** `db`, except that a sign-in cannot be read. */

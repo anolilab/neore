@@ -66,7 +66,7 @@ import { QUESTION_PREVIEW_MAX } from "./lib/request-preview";
 import { isSendOrPayKey, isSendOrPayTool } from "./lib/send-pay-tools";
 import { listBuiltInTools } from "./lib/tool-builder";
 import type { ToolPermissionMode } from "./lib/tool-permissions";
-import { defaultToolPermission, isAlwaysAllowRefused, serverToolDescriptors, toolPermissionKey } from "./lib/tool-permissions";
+import { defaultToolPermission, isAlwaysAllowRefused, NOT_YOURS_TO_ALLOW, serverToolDescriptors, toolPermissionKey } from "./lib/tool-permissions";
 import { resumeClaimedRun } from "./lib/tool-approval-resume";
 import { connectorTrustId, liveTrustedServers, MAX_TRUSTED_SERVERS, mcpTrustId } from "./lib/low-risk-trust";
 import { channelRefusal } from "./lib/approved-in-the-chat";
@@ -746,6 +746,11 @@ export const setToolPermission = authMutation
 
         if (mode === "auto" && !(await canKeepAllow(ctx, key))) {
             throw new LunoraError("BAD_REQUEST", "This server's name or address has changed. Reload the page and choose again");
+        }
+
+        // An admin acting as the person, or an extension's grant.
+        if (mode === "auto" && isAlwaysAllowRefused(key) && (await callerSessionNotOwn(ctx))) {
+            throw new LunoraError("FORBIDDEN", NOT_YOURS_TO_ALLOW);
         }
 
         await writeToolPermission(ctx, key, mode);

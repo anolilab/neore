@@ -3,7 +3,9 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { approvalActionsFor, registerApprovalActionsWith } from "./approval-category";
+import { hostPermissionText } from "@/chat/host-permissions/text";
+
+import { approvalActionsFor, hostPermissionActionsFor, registerApprovalActionsWith } from "./approval-category";
 import {
     APPROVE_ACTION,
     DENY_ACTION,
@@ -57,9 +59,27 @@ describe("registerApprovalActionsWith", () => {
             HOST_PERMISSION_CATEGORY,
             HOST_PERMISSION_DENY_ONLY_CATEGORY,
         ]);
-        expect(calls[2]?.actions.map((action) => action.identifier)).toStrictEqual([APPROVE_ACTION, DENY_ACTION]);
+        expect(calls[2]?.actions.map((action) => action.identifier)).toStrictEqual([DENY_ACTION, APPROVE_ACTION]);
         expect(calls[3]?.actions.map((action) => action.identifier)).toStrictEqual([DENY_ACTION]);
         expect(new Set(calls.map((call) => call.identifier)).size).toBe(4);
+    });
+
+    it("titles a host permission's actions Decline and Allow once, and leaves a tool approval's as Approve and Deny", async () => {
+        const titles = new Map<string, string[]>();
+
+        await registerApprovalActionsWith(async (identifier, actions) => {
+            titles.set(
+                identifier,
+                actions.map((action) => action.buttonTitle),
+            );
+        }, "en-US");
+
+        expect(Object.fromEntries(titles)).toStrictEqual({
+            [HOST_PERMISSION_CATEGORY]: ["Decline", "Allow once"],
+            [HOST_PERMISSION_DENY_ONLY_CATEGORY]: ["Decline"],
+            [TOOL_APPROVAL_CATEGORY]: ["Approve", "Deny"],
+            [TOOL_DENY_ONLY_CATEGORY]: ["Deny"],
+        });
     });
 
     it("lets a failed registration reach the caller, so the setup can retry", async () => {
@@ -88,5 +108,18 @@ describe("approvalActionsFor", () => {
         expect(approvalActionsFor(undefined).map((action) => action.buttonTitle)).toStrictEqual(["Approve", "Deny"]);
         expect(approvalActionsFor("xx").map((action) => action.buttonTitle)).toStrictEqual(["Approve", "Deny"]);
         expect(approvalActionsFor("constructor").map((action) => action.buttonTitle)).toStrictEqual(["Approve", "Deny"]);
+    });
+});
+
+describe("hostPermissionActionsFor", () => {
+    it.each(["de", "en", "es", "fr", "it", "ja", "pl", "pt", "zh"])("names the answers as the card in the chat does (%s)", (locale) => {
+        const { allow, decline } = hostPermissionText(locale);
+
+        expect(hostPermissionActionsFor(locale).map((action) => action.buttonTitle)).toStrictEqual([decline, allow]);
+    });
+
+    it("gives Traditional Chinese for a Traditional script or region", () => {
+        expect(hostPermissionActionsFor("zh-Hant-TW").map((action) => action.buttonTitle)).toStrictEqual(["拒絕", "允許一次"]);
+        expect(hostPermissionActionsFor("zh-CN").map((action) => action.buttonTitle)).toStrictEqual(["拒绝", "允许一次"]);
     });
 });

@@ -72,6 +72,8 @@ export const userSettingsFieldsWithoutUserId = {
     chatFailedToastEnabled: v.optional(v.boolean()),
     chatFinishedToastEnabled: v.optional(v.boolean()),
     chatInputToastEnabled: v.optional(v.boolean()),
+    // Appearance: how wide the chat column is (`apps/web/src/features/appearance/lib/display-preferences.ts`). Absent = standard.
+    chatWidth: v.optional(v.union(v.literal("standard"), v.literal("wide"))),
     codeFont: v.optional(v.union(v.literal("fira-code"), v.literal("mono"), v.literal("consolas"), v.literal("jetbrains"), v.literal("source-code-pro"))),
     // Appearance: Shiki theme pair for code blocks (`apps/web/src/features/appearance/lib/code-themes.ts`).
     codeHighlightTheme: v.optional(

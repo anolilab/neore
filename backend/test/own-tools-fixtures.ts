@@ -2,7 +2,8 @@
  * What the suites of Neore's own tools for a coding agent share (`acp/own-tools*.test.ts`): a paired computer with an open chat, signed calls of
  * `POST /hosts/mcp`, and chats to read. The mocks stay in each suite, since `vi.mock` is hoisted there; the modules are imported after them.
  */
-import { as, fakes, httpContext, pair, type Paired, registerModules, type Row, run, seedSession, setup, state } from "./gateway-token-fixtures";
+import { fakes, httpContext, pair, type Paired, registerModules, type Row, run, seedSession, setup, state } from "./gateway-token-fixtures";
+import { signedIn } from "./signed-in";
 
 export const ownToolsFixtures = async () => {
     const { signDevicePayload } = await import("../lunora/devices/lib/signing");
@@ -49,7 +50,7 @@ export const ownToolsFixtures = async () => {
     const output = (answer: { json: Row }): Row => answer.json.result.structuredContent as Row;
 
     const turnOn = async (allowed = true, userId = state.owner) =>
-        await as(userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey: NEORE_TOOLS_KEY } as never);
+        await signedIn(state.harness, userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey: NEORE_TOOLS_KEY } as never);
 
     /** A chat the person types into (`tags: ["chat"]`), with no rows. */
     const chat = async (fields: Row): Promise<string> =>

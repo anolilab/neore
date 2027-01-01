@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { reportFromHandshake } from "./capabilities";
+import type { ServerCaller } from "./connected-servers";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import type { PermissionGate } from "./permission";
 import { AgentSession } from "./session";
@@ -27,6 +28,8 @@ const frameFor = async (agent: MemoryAgent, method: string, nth = 1): Promise<Re
 };
 
 interface Opening {
+    /** Told what the session gives its MCP servers (`connected-servers.ts`). */
+    caller?: (caller: ServerCaller) => void;
     firstParty?: boolean;
     folderIsRemote?: boolean;
     heldForMove?: () => boolean;
@@ -67,6 +70,14 @@ const open = async (opening: Opening = OFFERING) => {
         agentKey: "neore",
         agentLabel: "Neore",
         appVersion: "9.9.9",
+        connectedServers: {
+            close: () => {},
+            open: async (_id, caller) => {
+                opening.caller?.(caller);
+
+                return [];
+            },
+        },
         folder: "/work",
         gate,
         hostInfo: { agentKey: "neore", agentLabel: "Neore", folderId: "f1", folderLabel: "work" },
@@ -173,6 +184,31 @@ describe("words put into a run nobody is there for", () => {
         void session.steer("go left instead");
         await frameFor(agent, "neore/steer");
         expect(end).toHaveBeenCalledOnce();
+    });
+});
+
+describe("the turn words went into", () => {
+    it("is vouched for no more as begun by the person's own words alone: nobody said whose these are", async () => {
+        let caller: ServerCaller | undefined;
+        const { agent, session } = await running({
+            ...OFFERING,
+            caller: (given) => {
+                caller = given;
+            },
+        });
+
+        expect(caller?.ownWordsTurnId({})).toBe(session.snapshot().turns.at(-1)?.id);
+
+        const steering = session.steer("and left");
+
+        // From before the agent answers: it may act on them by then.
+        expect(caller?.ownWordsTurnId({})).toBeUndefined();
+
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+        await steering;
+        expect(caller?.ownWordsTurnId({})).toBeUndefined();
     });
 });
 

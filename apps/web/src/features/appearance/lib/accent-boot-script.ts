@@ -2,9 +2,12 @@ import { toScriptLiteral } from "@/lib/inline-script";
 
 import { ACCENT_IDS, DEFAULT_ACCENT } from "./accent-presets";
 import {
+    CHAT_WIDTH_ATTRIBUTE,
+    CHAT_WIDTH_IDS,
     CONTRAST_ATTRIBUTE,
     DARK_STYLE_ATTRIBUTE,
     DARK_STYLE_IDS,
+    DEFAULT_CHAT_WIDTH,
     DEFAULT_DARK_STYLE,
     DEFAULT_DENSITY,
     DEFAULT_MAIN_FONT,
@@ -25,6 +28,7 @@ const BOOT_ATTRIBUTES = [
     { attribute: ACCENT_ATTRIBUTE, fallback: DEFAULT_ACCENT, ids: ACCENT_IDS, key: "accentColor" },
     { attribute: DARK_STYLE_ATTRIBUTE, fallback: DEFAULT_DARK_STYLE, ids: DARK_STYLE_IDS, key: "darkStyle" },
     { attribute: DENSITY_ATTRIBUTE, fallback: DEFAULT_DENSITY, ids: DENSITY_IDS, key: "density" },
+    { attribute: CHAT_WIDTH_ATTRIBUTE, fallback: DEFAULT_CHAT_WIDTH, ids: CHAT_WIDTH_IDS, key: "chatWidth" },
     { attribute: FONT_ATTRIBUTE, fallback: DEFAULT_MAIN_FONT, ids: MAIN_FONT_IDS, key: "mainFont" },
 ] as const;
 
@@ -65,7 +69,7 @@ const NATIVE_BOOT = [
 ].join("");
 
 /**
- * Inline `<head>` script that puts the stored accent, dark style, density and font on
+ * Inline `<head>` script that puts the stored accent, dark style, density, chat width and font on
  * `<html>` BEFORE first paint, the way next-themes applies the theme class: the
  * store only rehydrates after the JS bundle runs, which would flash the default
  * first. Rendered through the root route's `head().scripts`, so it carries the

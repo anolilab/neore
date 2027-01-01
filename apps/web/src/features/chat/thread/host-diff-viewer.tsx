@@ -41,6 +41,7 @@ import { revealHidden } from "@/lib/reveal-hidden";
 
 import type { DialogSearch, FoundLine } from "./agent-diff-search";
 import AgentDiffSearch, { diffFileKey } from "./agent-diff-search";
+import AskAboutLines from "./ask-about-lines";
 import DiffFileNote from "./diff-file-note";
 import ReviewKeysHint from "./review-keys-hint";
 
@@ -496,11 +497,12 @@ const DiffFileView = memo(({ commented, file, fileIndex, foundAt, isSideBySide, 
                 )}
             </div>
             {mine && range && !isSelectionInBox && (
-                <div className="border-border border-t p-2">
+                <div className="border-border flex flex-wrap gap-2 border-t p-2">
                     <Button onClick={() => startComment(mine.head)} size="sm" type="button" variant="outline">
                         <ChatCircleDotsIcon aria-hidden="true" className="size-4" />
                         {t`Comment on lines ${rangeLabel}`}
                     </Button>
+                    <AskAboutLines path={file.path} range={range} />
                 </div>
             )}
             {boxRange && (

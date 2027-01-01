@@ -125,7 +125,6 @@ interface MessageItemProps {
     index: number;
     isLast?: boolean;
     isStreaming?: boolean;
-    maxWidth?: string;
     message: UIMessage;
 }
 
@@ -316,186 +315,133 @@ const EMPTY_COMPONENTS: NonNullable<MessageItemProps["components"]> = {};
 /** A finished reply with visible text; the server edits that text in place (`agent_branches.editAssistantReply`). */
 const canEditReply = (message: UIMessage): boolean => message.role === "assistant" && message.status === "success" && message.text.trim() !== "";
 
-const MessageItem: FC<MessageItemProps> = memo(
-    ({ className, components, index, isLast: isLastProp, isStreaming: isStreamingProp, maxWidth: maxWidthProp, message }) => {
-        const isLast = isLastProp ?? false;
-        const isStreaming = isStreamingProp ?? false;
-        const maxWidth = maxWidthProp ?? "var(--thread-max-width)";
-        const {
-            ActionBar = DefaultActionBar,
-            AssistantMessage = DefaultAssistantMessage,
-            SystemMessage = DefaultSystemMessage,
-            UserMessage = DefaultUserMessage,
-        } = components ?? EMPTY_COMPONENTS;
+const MessageItem: FC<MessageItemProps> = memo(({ className, components, index, isLast: isLastProp, isStreaming: isStreamingProp, message }) => {
+    const isLast = isLastProp ?? false;
+    const isStreaming = isStreamingProp ?? false;
+    const {
+        ActionBar = DefaultActionBar,
+        AssistantMessage = DefaultAssistantMessage,
+        SystemMessage = DefaultSystemMessage,
+        UserMessage = DefaultUserMessage,
+    } = components ?? EMPTY_COMPONENTS;
 
-        // Interaction state
-        const { isCopied, isHovered, setHovered } = useMessageInteractionState(message.id);
+    // Interaction state
+    const { isCopied, isHovered, setHovered } = useMessageInteractionState(message.id);
 
-        // Actions
-        const { copyMessage, reloadMessage } = useChatActions();
+    // Actions
+    const { copyMessage, reloadMessage } = useChatActions();
 
-        const messageIsStreaming = isStreaming || message.status === "streaming";
+    const messageIsStreaming = isStreaming || message.status === "streaming";
 
-        // Handlers
-        const handleMouseEnter = useCallback(() => {
-            if (!messageIsStreaming) {
-                setHovered(true);
-            }
-        }, [messageIsStreaming, setHovered]);
+    // Handlers
+    const handleMouseEnter = useCallback(() => {
+        if (!messageIsStreaming) {
+            setHovered(true);
+        }
+    }, [messageIsStreaming, setHovered]);
 
-        const handleMouseLeave = useCallback(() => {
-            setHovered(false);
-        }, [setHovered]);
+    const handleMouseLeave = useCallback(() => {
+        setHovered(false);
+    }, [setHovered]);
 
-        const handleCopy = useCallback(() => {
-            copyMessage(message.id);
-        }, [copyMessage, message.id]);
+    const handleCopy = useCallback(() => {
+        copyMessage(message.id);
+    }, [copyMessage, message.id]);
 
-        const handleCopyPlain = useCallback(() => {
-            copyMessage(message.id, "plain");
-        }, [copyMessage, message.id]);
+    const handleCopyPlain = useCallback(() => {
+        copyMessage(message.id, "plain");
+    }, [copyMessage, message.id]);
 
-        const { t } = useLingui();
+    const { t } = useLingui();
 
-        const handleReload = useCallback(async () => {
-            const started = await reloadMessage(message.id);
+    const handleReload = useCallback(async () => {
+        const started = await reloadMessage(message.id);
 
-            // The prompt is on a page that is not loaded: say so, rather than doing nothing.
-            if (started === false) {
-                toast.error(t`Load the earlier messages, then try again: this reply's prompt is not loaded.`);
-            } else if (started === "model-unavailable") {
-                // A local reply is not sent to another model: the viewer selects the model that wrote it.
-                toast.error(t`Select the model that wrote this reply to continue it.`);
-            }
-        }, [reloadMessage, message.id, t]);
+        // The prompt is on a page that is not loaded: say so, rather than doing nothing.
+        if (started === false) {
+            toast.error(t`Load the earlier messages, then try again: this reply's prompt is not loaded.`);
+        } else if (started === "model-unavailable") {
+            // A local reply is not sent to another model: the viewer selects the model that wrote it.
+            toast.error(t`Select the model that wrote this reply to continue it.`);
+        }
+    }, [reloadMessage, message.id, t]);
 
-        const handleEdit = useCallback(() => {
-            useChatUIStore.getState().startEditing(message.id, message.role === "user" ? editableTextOf(message) : message.text);
-        }, [message]);
+    const handleEdit = useCallback(() => {
+        useChatUIStore.getState().startEditing(message.id, message.role === "user" ? editableTextOf(message) : message.text);
+    }, [message]);
 
-        // Render content
-        const content = (
-            <>
-                {message.role !== "system" && <MessageSelectCheckbox disabled={messageIsStreaming || message.status === "pending"} message={message} />}
-                <MessageContent isStreaming={messageIsStreaming} message={message} />
-                {message.role === "user" && <PromptOriginNote parts={message.parts} />}
-                {message.role === "assistant" && (
-                    // Cards, not message text: they keep out of its typography. The wrapper is no box, so they stay items of the row.
-                    <div className="not-prose contents">
-                        {message.hostStop && <HostStopNote error={message.error} stop={message.hostStop} />}
-                        {message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
-                        {message.usageLimit && isLast && <UsageLimitOffer />}
-                        {message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
-                        {message.hostCheck && <HostCheckLine check={message.hostCheck} />}
-                        {message.hostQuestions && <HostQuestionsRecord questions={message.hostQuestions} />}
-                        {message.connectorStates && <ConnectorStateCard parts={message.connectorStates} replyUserId={message.userId} />}
-                    </div>
-                )}
-                {/* A failed last local reply can be asked again: the same prompt, saved as a sibling reply. A gateway failure keeps its own Retry. */}
-                {message.role === "assistant" && message.status === "failed" && isLast && message.localReply === true && (
-                    <Button className="mb-2 min-h-11 gap-1.5" onClick={handleReload} size="default" variant="outline">
-                        <ArrowsClockwiseIcon aria-hidden="true" className="size-4" />
-                        <Trans>Continue</Trans>
-                    </Button>
-                )}
-            </>
+    // Render content
+    const content = (
+        <>
+            {message.role !== "system" && <MessageSelectCheckbox disabled={messageIsStreaming || message.status === "pending"} message={message} />}
+            <MessageContent isStreaming={messageIsStreaming} message={message} />
+            {message.role === "user" && <PromptOriginNote parts={message.parts} />}
+            {message.role === "assistant" && (
+                // Cards, not message text: they keep out of its typography. The wrapper is no box, so they stay items of the row.
+                <div className="not-prose contents">
+                    {message.hostStop && <HostStopNote error={message.error} stop={message.hostStop} />}
+                    {message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
+                    {message.usageLimit && isLast && <UsageLimitOffer />}
+                    {message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
+                    {message.hostCheck && <HostCheckLine check={message.hostCheck} />}
+                    {message.hostQuestions && <HostQuestionsRecord questions={message.hostQuestions} />}
+                    {message.connectorStates && <ConnectorStateCard parts={message.connectorStates} replyUserId={message.userId} />}
+                </div>
+            )}
+            {/* A failed last local reply can be asked again: the same prompt, saved as a sibling reply. A gateway failure keeps its own Retry. */}
+            {message.role === "assistant" && message.status === "failed" && isLast && message.localReply === true && (
+                <Button className="mb-2 min-h-11 gap-1.5" onClick={handleReload} size="default" variant="outline">
+                    <ArrowsClockwiseIcon aria-hidden="true" className="size-4" />
+                    <Trans>Continue</Trans>
+                </Button>
+            )}
+        </>
+    );
+
+    // Render action bar
+    const actionBar = (
+        <ActionBar
+            isCopied={isCopied}
+            isHovered={isHovered}
+            isStreaming={messageIsStreaming}
+            message={message}
+            messageIndex={index}
+            onCopy={handleCopy}
+            onCopyPlain={handleCopyPlain}
+            onEdit={message.role === "user" || canEditReply(message) ? handleEdit : undefined}
+            onReload={message.role === "assistant" ? handleReload : undefined}
+        />
+    );
+
+    // A prompt that quotes lines of a file is kept out of analytics capture whole: its bubble, its edit box, its translation and its
+    // select box are all inside this element. `data-file-quote` lets a selection in it be told apart (`text-selection-menu.tsx`).
+    const carriesQuote = message.role === "user" && carriesFileQuote(getVisibleUserText(message));
+
+    // Container props
+    const containerProps = {
+        className: cn("message-item", carriesQuote && "ph-no-capture", className),
+        "data-file-quote": carriesQuote ? "" : undefined,
+        "data-message-id": message.id,
+        "data-message-index": index,
+        "data-message-role": message.role,
+        onMouseEnter: handleMouseEnter,
+        onMouseLeave: handleMouseLeave,
+    };
+
+    // Render based on role
+    if (message.role === "user") {
+        return (
+            <div {...containerProps}>
+                <UserMessage actionBar={actionBar} isLast={isLast} isPending={message.status === "pending"} message={message}>
+                    {content}
+                </UserMessage>
+                {/* Only what looks like a review follows the message list; every other row is told apart by this one check. */}
+                {message.text.startsWith(REVIEW_MESSAGE_START) && <ReviewFollowUp isLast={isLast} message={message} />}
+            </div>
         );
+    }
 
-        // Render action bar
-        const actionBar = (
-            <ActionBar
-                isCopied={isCopied}
-                isHovered={isHovered}
-                isStreaming={messageIsStreaming}
-                message={message}
-                messageIndex={index}
-                onCopy={handleCopy}
-                onCopyPlain={handleCopyPlain}
-                onEdit={message.role === "user" || canEditReply(message) ? handleEdit : undefined}
-                onReload={message.role === "assistant" ? handleReload : undefined}
-            />
-        );
-
-        // A prompt that quotes lines of a file is kept out of analytics capture whole: its bubble, its edit box, its translation and its
-        // select box are all inside this element. `data-file-quote` lets a selection in it be told apart (`text-selection-menu.tsx`).
-        const carriesQuote = message.role === "user" && carriesFileQuote(getVisibleUserText(message));
-
-        // Container props
-        const containerProps = {
-            className: cn("message-item", carriesQuote && "ph-no-capture", className),
-            "data-file-quote": carriesQuote ? "" : undefined,
-            "data-message-id": message.id,
-            "data-message-index": index,
-            "data-message-role": message.role,
-            onMouseEnter: handleMouseEnter,
-            onMouseLeave: handleMouseLeave,
-            style: { "--thread-max-width": maxWidth } as React.CSSProperties,
-        };
-
-        // Render based on role
-        if (message.role === "user") {
-            return (
-                <div {...containerProps}>
-                    <UserMessage actionBar={actionBar} isLast={isLast} isPending={message.status === "pending"} message={message}>
-                        {content}
-                    </UserMessage>
-                    {/* Only what looks like a review follows the message list; every other row is told apart by this one check. */}
-                    {message.text.startsWith(REVIEW_MESSAGE_START) && <ReviewFollowUp isLast={isLast} message={message} />}
-                </div>
-            );
-        }
-
-        if (message.role === "assistant") {
-            return (
-                <div {...containerProps}>
-                    <AssistantMessage actionBar={actionBar} isLast={isLast} message={message}>
-                        {content}
-                    </AssistantMessage>
-                </div>
-            );
-        }
-
-        if (message.role === "system") {
-            const agentSwitch = message.parts.find((part) => part.type === "data-agentSwitch");
-
-            if (agentSwitch && "data" in agentSwitch) {
-                return (
-                    <div {...containerProps}>
-                        <AgentSwitchDivider part={agentSwitch.data as AgentSwitchPart} />
-                        {isLast && <UsageLimitOffer />}
-                    </div>
-                );
-            }
-
-            const contextReset = message.parts.find((part) => part.type === "data-contextReset");
-
-            if (contextReset) {
-                return (
-                    <div {...containerProps}>
-                        <ContextResetDivider reason={"data" in contextReset ? (contextReset.data as ContextResetPart | undefined)?.reason : undefined} />
-                    </div>
-                );
-            }
-
-            const ownTurn = message.parts.find((part) => part.type === "data-ownTurn");
-
-            if (ownTurn && "data" in ownTurn) {
-                return (
-                    <div {...containerProps}>
-                        <OwnTurnDivider part={ownTurn.data as OwnTurnPart} />
-                    </div>
-                );
-            }
-
-            return (
-                <div {...containerProps}>
-                    <SystemMessage>{content}</SystemMessage>
-                    <MessageTimestamp createdAt={message._creationTime} />
-                </div>
-            );
-        }
-
-        // Unknown role - render as assistant style
+    if (message.role === "assistant") {
         return (
             <div {...containerProps}>
                 <AssistantMessage actionBar={actionBar} isLast={isLast} message={message}>
@@ -503,8 +449,57 @@ const MessageItem: FC<MessageItemProps> = memo(
                 </AssistantMessage>
             </div>
         );
-    },
-);
+    }
+
+    if (message.role === "system") {
+        const agentSwitch = message.parts.find((part) => part.type === "data-agentSwitch");
+
+        if (agentSwitch && "data" in agentSwitch) {
+            return (
+                <div {...containerProps}>
+                    <AgentSwitchDivider part={agentSwitch.data as AgentSwitchPart} />
+                    {isLast && <UsageLimitOffer />}
+                </div>
+            );
+        }
+
+        const contextReset = message.parts.find((part) => part.type === "data-contextReset");
+
+        if (contextReset) {
+            return (
+                <div {...containerProps}>
+                    <ContextResetDivider reason={"data" in contextReset ? (contextReset.data as ContextResetPart | undefined)?.reason : undefined} />
+                </div>
+            );
+        }
+
+        const ownTurn = message.parts.find((part) => part.type === "data-ownTurn");
+
+        if (ownTurn && "data" in ownTurn) {
+            return (
+                <div {...containerProps}>
+                    <OwnTurnDivider part={ownTurn.data as OwnTurnPart} />
+                </div>
+            );
+        }
+
+        return (
+            <div {...containerProps}>
+                <SystemMessage>{content}</SystemMessage>
+                <MessageTimestamp createdAt={message._creationTime} />
+            </div>
+        );
+    }
+
+    // Unknown role - render as assistant style
+    return (
+        <div {...containerProps}>
+            <AssistantMessage actionBar={actionBar} isLast={isLast} message={message}>
+                {content}
+            </AssistantMessage>
+        </div>
+    );
+});
 
 MessageItem.displayName = "MessageItem";
 

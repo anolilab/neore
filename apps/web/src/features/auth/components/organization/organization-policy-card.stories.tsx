@@ -137,6 +137,11 @@ export const WarnsBeforeSaving: Story = {
         await expect(await canvas.findByText(/does not include bge-m3/u)).toBeVisible();
         await expect(canvas.getByText(/does not include bge-reranker-base/u)).toBeVisible();
 
+        // A person in the field hears the warnings as its description, though they are not live regions.
+        await expect(canvas.getByRole("textbox", { name: "Allowed model ids, one per line" })).toHaveAccessibleDescription(
+            expect.stringContaining("does not include bge-m3"),
+        );
+
         await userEvent.click(await pressable(canvas, "Save policy"));
 
         const dialog = await screen.findByRole("alertdialog");
@@ -174,6 +179,7 @@ export const ProviderWarning: Story = {
 
         await userEvent.click(within(group).getByRole("checkbox", { name: "openrouter" }));
         await expect(await canvas.findByText(/does not include cloudflare/u)).toBeVisible();
+        await expect(group).toHaveAccessibleDescription(expect.stringContaining("does not include cloudflare"));
     },
 };
 
@@ -252,6 +258,9 @@ export const UnknownModelId: Story = {
 
         await typeModels(canvas, [CHAT_MODEL, "gpt-9-imaginary"]);
         await expect(await canvas.findByText(/Not a known model: gpt-9-imaginary/u)).toBeVisible();
+        await expect(canvas.getByRole("textbox", { name: "Allowed model ids, one per line" })).toHaveAccessibleDescription(
+            expect.stringContaining("Not a known model: gpt-9-imaginary"),
+        );
         await expect(canvas.queryByText(/No chat model would be usable/u)).toBeNull();
 
         await userEvent.click(await pressable(canvas, "Save policy"));

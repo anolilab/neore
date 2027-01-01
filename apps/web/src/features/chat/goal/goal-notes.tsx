@@ -49,7 +49,7 @@ const useStopLabel = (): ((reason: NonNullable<ThreadGoalView["stopReason"]>) =>
 };
 
 /** The goal at the top of its run: the text, where it stands, and a stop while it works. */
-export const GoalBanner: FC<{ goal: ThreadGoalView; maxWidth?: string; threadId: string }> = ({ goal, maxWidth, threadId }) => {
+export const GoalBanner: FC<{ goal: ThreadGoalView; threadId: string }> = ({ goal, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const stopLabel = useStopLabel();
@@ -72,7 +72,7 @@ export const GoalBanner: FC<{ goal: ThreadGoalView; maxWidth?: string; threadId:
             aria-label={t`Goal`}
             className="bg-muted/40 mx-auto my-3 flex w-full items-start gap-3 rounded-lg border px-3 py-2"
             data-goal-status={goal.status}
-            style={{ maxWidth: maxWidth ?? "65ch" }}
+            style={{ maxWidth: "var(--thread-max-width)" }}
         >
             <TargetIcon aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
             <div className="min-w-0 flex-1">
@@ -97,7 +97,7 @@ export const GoalBanner: FC<{ goal: ThreadGoalView; maxWidth?: string; threadId:
 };
 
 /** A reviewer's verdict on one round, as a small note under the reply it judged. */
-export const GoalVerdictNote: FC<{ goal: ThreadGoalView; maxWidth?: string; verdict: GoalVerdictView }> = ({ goal, maxWidth, verdict }) => {
+export const GoalVerdictNote: FC<{ goal: ThreadGoalView; verdict: GoalVerdictView }> = ({ goal, verdict }) => {
     const { t } = useLingui();
     const stopLabel = useStopLabel();
     const isLast = verdict.round === goal.round;
@@ -115,7 +115,7 @@ export const GoalVerdictNote: FC<{ goal: ThreadGoalView; maxWidth?: string; verd
             className={cn("text-muted-foreground mx-auto my-2 flex w-full items-start gap-2 text-xs", verdict.met && "text-foreground")}
             data-goal-verdict={verdict.met ? "met" : "unmet"}
             role="status"
-            style={{ maxWidth: maxWidth ?? "65ch" }}
+            style={{ maxWidth: "var(--thread-max-width)" }}
         >
             <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <p className="min-w-0 break-words">
@@ -127,7 +127,7 @@ export const GoalVerdictNote: FC<{ goal: ThreadGoalView; maxWidth?: string; verd
 };
 
 /** What a goal's reviewer found missing, shown where the instruction that carried it to the agent sits. */
-export const GoalReviewNote: FC<{ maxWidth?: string; reason: string }> = ({ maxWidth, reason }) => {
+export const GoalReviewNote: FC<{ reason: string }> = ({ reason }) => {
     const { t } = useLingui();
 
     return (
@@ -135,7 +135,7 @@ export const GoalReviewNote: FC<{ maxWidth?: string; reason: string }> = ({ maxW
             className="text-muted-foreground mx-auto my-2 flex w-full items-start gap-2 text-xs"
             data-goal-review="true"
             role="status"
-            style={{ maxWidth: maxWidth ?? "65ch" }}
+            style={{ maxWidth: "var(--thread-max-width)" }}
         >
             <CircleDashedIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <p className="min-w-0 break-words">{t`Review: ${reason}`}</p>

@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Zu Zeilen {lines} fragen"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · Modell: {modelFilter}"
@@ -139,6 +143,10 @@ msgstr "\"{truncatedName}\" und {moreCount} weitere abgelehnt"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "\"{truncatedName}\" wurde abgelehnt"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "„<0>{chat}</0>“ hat dieselben Dateien in diesem Ordner geändert. Prüfe, dass keine Arbeit überschrieben wurde."
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
@@ -420,9 +428,11 @@ msgstr "{0, plural, one {# Datei hat keinen Diff zum Durchsuchen.} other {# Date
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, one {# Datei wurde diesmal nicht gelesen} other {# Dateien wurden diesmal nicht gelesen}}: Importiere erneut, um den Rest hinzuzufügen."
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# Datei} other {# Dateien}}"
@@ -2406,6 +2416,7 @@ msgstr "{path}, Zeile {0}"
 msgid "{path}, old file, line {0}"
 msgstr "{path}, alte Datei, Zeile {0}"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -6102,6 +6113,10 @@ msgstr "Analytics"
 msgid "Analytics"
 msgstr "Analytics"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "und {more} weitere"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
 msgstr "Winkel"
@@ -8249,6 +8264,7 @@ msgstr "Brainstorming"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -9470,10 +9486,13 @@ msgid "Chat link copied"
 msgstr "Chat-Link kopiert"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "Chat-Liste"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "Chat-Liste oder Admin-Menü"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -9592,6 +9611,15 @@ msgstr "Zurückstellung des Chats aufgehoben"
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Chat Variables"
 msgstr "Chat-Variablen"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "Chatbreite"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "Chatbreite aktualisiert"
 
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -10186,8 +10214,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "Claude Code, Codex und andere Agenten in der Desktop-App können seine Tools aufrufen. Deine Anmeldung bleibt bei Neore. Alles, was nicht nur liest, fragt dich zuerst. Neue Chats übernehmen eine Änderung."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "Claude Code, Codex und andere Agenten in der Desktop-App können lesen, was du in deinen eigenen Chats getippt hast, auch in Chats mit einem Coding-Agenten auf einem deiner Computer, im selben Bereich und in den Projekten des Computers, und die {requestNouns}, die mit ihrem Chat verknüpft sind. Sie können auch die Antworten des Assistenten in Cloud-Chats lesen, in denen nie Worte anderer standen, aber nie die Antworten eines Agenten auf einem Computer. Sie können nur eines ändern: eine Beobachtung für eine der mit ihrem Chat verknüpften {requestNouns} starten. Du wirst jedes Mal gefragt, und die Beobachtung meldet dir, nicht ihnen, wenn sich etwas ändert. Sie sehen nie Chats, die mit anderen geteilt sind, und keine Gruppen-, öffentlichen oder gesperrten Chats. Was ein Agent liest, kann er überallhin senden, wo er hinkommt. Schalte das also nur für Agenten ein, denen du vertraust. Neue Chats übernehmen eine Änderung."
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex und andere Agenten in der Desktop-App können lesen, was du in deinen eigenen Chats getippt hast, auch in Chats mit einem Coding-Agenten auf einem deiner Computer, im selben Bereich und in den Projekten des Computers, und die {requestNouns}, die mit ihrem Chat verknüpft sind. Sie können auch die Antworten des Assistenten in Cloud-Chats lesen, in denen nie Worte anderer standen, aber nie die Antworten eines Agenten auf einem Computer. Sie können die {requestNouns}, die mit ihrem Chat verknüpft sind, auch in deinem Namen ändern: auf einen Kommentar antworten, einen Thread als erledigt markieren, Prüfungen erneut starten, Titel und Beschreibung bearbeiten und eine Beobachtung starten, die dir meldet, wenn sich etwas ändert. Du wirst jedes Mal gefragt, außer du hast das Werkzeug auf „Automatisch“ gestellt und die Nachricht, an der sie arbeiten, stammt von dir selbst. Bei einer Beobachtung wirst du immer gefragt, und zusammenführen können sie nie. Sie sehen nie Chats, die mit anderen geteilt sind, und keine Gruppen-, öffentlichen oder gesperrten Chats. Was ein Agent liest, kann er überallhin senden, wo er hinkommt. Schalte das also nur für Agenten ein, denen du vertraust. Neue Chats übernehmen eine Änderung."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -10928,6 +10956,10 @@ msgstr "Einfärben"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "Tage einfärben nach"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "Spalte"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -22750,6 +22782,10 @@ msgstr "So wechselst du"
 msgid "How triggers work"
 msgstr "So funktionieren Trigger"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "Wie breit Nachrichten und das Eingabefeld auf einem großen Bildschirm sind. Ein kleiner Bildschirm wird immer ganz genutzt."
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How would you like the AI to respond?"
@@ -24564,6 +24600,10 @@ msgstr "Die Felder können nicht verwendet werden: {problem}"
 msgid "Its folder was not removed."
 msgstr "Sein Ordner wurde nicht entfernt."
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "Eigene Kopie des Ordners"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Der Besitzer hat dieses Vorgehen bearbeitet, daher kann es nicht bearbeitet oder gelöscht werden, solange du als er oder sie handelst."
@@ -25268,6 +25308,10 @@ msgstr "neueste"
 msgid "Latest and most capable from Kling"
 msgstr "Das Neueste und Leistungsfähigste von Kling"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "Neueste Änderungen"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "Neueste Codex-Generation mit verbesserten Fähigkeiten"
@@ -25544,6 +25588,10 @@ msgstr "Links"
 msgid "Left empty, it is today."
 msgstr "Leer bedeutet heute."
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "Vom Tarif deines Agenten übrig"
+
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
 msgstr "Organisation erfolgreich verlassen"
@@ -25636,8 +25684,8 @@ msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Lass Codex herausfinden, warum der Login-Test ab und zu fehlschlägt."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Let coding agents read my chats and {requestNouns}"
-msgstr "Coding-Agenten meine Chats und {requestNouns} lesen lassen"
+msgid "Let coding agents read my chats and work on {requestNouns}"
+msgstr "Coding-Agenten meine Chats lesen und an {requestNouns} arbeiten lassen"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"
@@ -25823,6 +25871,10 @@ msgstr "LINE Channel Access Token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "LINE Channel Secret"
 msgstr "LINE Channel Secret"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "Zeilenlänge"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
@@ -26620,6 +26672,7 @@ msgid "Locked"
 msgstr "Gesperrt"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -32642,6 +32695,7 @@ msgstr "Aktuelle URL öffnen"
 msgid "Open device settings"
 msgstr "Geräteeinstellungen öffnen"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Diff öffnen"
@@ -40904,6 +40958,10 @@ msgstr "Server über SSH"
 msgid "Service"
 msgstr "Dienst"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "Sitzung"
+
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
 msgstr "Sitzungs- und Adressgrenzen"
@@ -41380,6 +41438,10 @@ msgstr "Aktionen für ausgewählten Text anzeigen"
 msgid "Show all"
 msgstr "Alle anzeigen"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "Alle anzeigen ({count})"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "Alle {changes} anzeigen"
@@ -41668,6 +41730,10 @@ msgstr "Seitenpanel"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side question"
 msgstr "Nebenfrage"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
+msgstr "Nebenfragen"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side questions are not available for this chat, or the question is too long."
@@ -43207,6 +43273,10 @@ msgstr "Standard"
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Standard — fast & efficient"
 msgstr "Standard – schnell & effizient"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "Normal (Standard)"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
@@ -50559,17 +50629,20 @@ msgid "Toggle chat details ({0})"
 msgstr "Chat-Details umschalten ({0})"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "Chat-Liste umschalten"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "Chat-Liste oder Admin-Menü umschalten"
+
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle chat list ({0})"
-msgstr "Chat-Liste umschalten ({0})"
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "Chat-Liste oder Admin-Menü umschalten ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -52117,6 +52190,7 @@ msgstr "Unbenannt"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
@@ -54036,6 +54110,10 @@ msgstr "WeChat Token"
 msgid "Wed"
 msgstr "Mi"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "Woche"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"
 msgstr "Werktags um {time} ({zone})"
@@ -54725,6 +54803,14 @@ msgstr "Warum: {why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "Warum?"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "breit"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "Breit"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"

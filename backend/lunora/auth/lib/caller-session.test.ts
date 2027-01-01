@@ -1,7 +1,7 @@
 /** An answer counts as the owner's only from a live, unmarked session of their own; anything else marks it. */
 import { describe, expect, it } from "vitest";
 
-import { callerSessionMarks, callerSessionNotOwn } from "./caller-session";
+import { callerSessionMarks, callerSessionNotOwn, refuseNotOwnSession } from "./caller-session";
 
 const NOW = 1_000_000;
 const OWNER = "user-owner";
@@ -69,5 +69,32 @@ describe("callerSessionNotOwn", () => {
         };
 
         await expect(callerSessionNotOwn(contextWith({ identity: { sessionId: "s1" }, read: failing }))).resolves.toBe(true);
+    });
+});
+
+describe("refuseNotOwnSession", () => {
+    const refused = async (options: Parameters<typeof contextWith>[0]) => await refuseNotOwnSession(contextWith(options), "Only the person can do this");
+
+    it("lets the person's own web session and apps through", async () => {
+        await expect(refused({ identity: { sessionId: "s1" }, session: liveSession })).resolves.toBeUndefined();
+        await expect(refused({ identity: { grantSessionId: "g1" }, session: { ...liveSession, clientGrant: "mobile" } })).resolves.toBeUndefined();
+    });
+
+    it.each([
+        ["an admin acting as the person", { identity: { sessionId: "s1" }, impersonatedBy: "admin", session: liveSession }],
+        ["a browser extension's grant", { identity: { grantSessionId: "g1" }, session: { ...liveSession, clientGrant: "extension" } }],
+        ["a session row that is gone", { identity: { sessionId: "s1" }, session: null }],
+        ["an expired session", { identity: { sessionId: "s1" }, session: { ...liveSession, expiresAt: NOW } }],
+        ["no sign-in at all", { identity: { userId: OWNER }, session: liveSession }],
+    ])("refuses %s", async (_name, options) => {
+        await expect(refused(options)).rejects.toMatchObject({ code: "FORBIDDEN", message: "Only the person can do this" });
+    });
+
+    it("refuses a sign-in that could not be read, and asks to try again", async () => {
+        const failing = async (): Promise<SessionRow> => {
+            throw new Error("down");
+        };
+
+        await expect(refused({ identity: { sessionId: "s1" }, read: failing })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
     });
 });

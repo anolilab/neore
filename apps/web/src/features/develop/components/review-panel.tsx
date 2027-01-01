@@ -8,6 +8,7 @@ import { isApprovalFromEarlier, VERDICT_CAPABILITIES } from "@neore/client-runti
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
@@ -413,12 +414,14 @@ const ReviewPanel = ({
             {emulated && (
                 <p className="text-muted-foreground text-xs">{t`${hostLabel} has no batched review: your comments are posted one after another when you submit.`}</p>
             )}
-            {stale && (
-                <p className="text-muted-foreground text-xs" id={`${summaryId}-stale`} role="status">
-                    {/* An unknown base commit is not a refresh in progress, and waiting would not change it: say what is wrong. */}
-                    {baseSha === "" ? baseUnconfirmed : t`Submitting waits for the latest state of this ${requestNoun}.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-xs" id={`${summaryId}-stale`}>
+                {stale && (
+                    <>
+                        {/* An unknown base commit is not a refresh in progress, and waiting would not change it: say what is wrong. */}
+                        {baseSha === "" ? baseUnconfirmed : t`Submitting waits for the latest state of this ${requestNoun}.`}
+                    </>
+                )}
+            </StatusMessage>
             <div className="flex flex-wrap items-center gap-2">
                 <Button
                     aria-describedby={stale ? `${summaryId}-stale` : undefined}
