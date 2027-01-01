@@ -91,8 +91,9 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
     (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent and for the job that continues at a reset. "Continue" looks through other ones, commands that
     begin no work (`/compact`), a hook's prompt and prompts that never reached the agent (`providerMetadata.neore.neverSent`). A worker gets no such sentence: its lead's text has words in front, and a key cannot write to it. Three things are read: the chat's path, the path the prompt joins, and what the agent's own session holds (`nativeSessionId`). An
     agent remembers what came after the prompt the person went back to, and one the chat comes back to loads its own session, which ends where it left. Where one cannot say, as in a fork, the session's mark does.
+    A prompt of the person's that was cut off before the agent's first word is looked through too: it may not have had it.
   - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
-    sentence typed by hand in the window after the app was started again, or behind a command or a hook's prompt. No button there sends it, and the mode stands beside the box.
+    sentence typed by hand in the window where the session was just opened (the app was started again, the agent switched), or behind a command or a hook's prompt. No button there sends it, and the mode stands beside the box.
   - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.
   - An app from before the key drops it and behaves as it did, so no protocol number was needed and nothing is refused that was not. Its own open session is not held either. A new app with a
     backend from before it holds only in the session that is open.

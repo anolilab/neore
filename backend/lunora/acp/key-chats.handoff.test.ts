@@ -48,6 +48,7 @@ const remote = await import("./remote");
 const { openHostSession } = await import("./lib/start-session");
 const { onAcpCallEnded } = await import("./lib/calls");
 const { applyHostEvents } = await import("./ingest");
+const { clearHostSessionHandler } = await import("./switch");
 
 beforeEach(reset);
 
@@ -161,6 +162,38 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await settle();
         await answered(await typed(threadId));
         await expect(isHeld(threadId)).resolves.toBe(false);
+    });
+
+    it("holds it also when a clear stands on another branch than the one it came back on", async () => {
+        const LOADED = { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", status: "idle" };
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+        await patchNewest(threadId, LOADED);
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+
+        const first = await typed(threadId);
+
+        await answered(first);
+        await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
+        await run(
+            async (ctx) =>
+                await clearHostSessionHandler(
+                    { ...ctx, log: { event: () => {} } } as never,
+                    { clientId: "clear", threadId: threadId as never, userId: state.ownerId } as never,
+                ),
+        );
+        await settle();
+        await patch("threads", threadId, { activeLeafMessageId: first.messageId });
+        await switchTo(threadId, agent(OFFERS[0]!));
+        await expect(newestSession(threadId)).resolves.toMatchObject({ nativeSessionId: "native-1" });
+        await patchNewest(threadId, LOADED);
+        await settle();
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+
+        expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
     });
 
     it("has a fork held where nothing says what the session it came from worked on last, until the person wrote in it", async () => {

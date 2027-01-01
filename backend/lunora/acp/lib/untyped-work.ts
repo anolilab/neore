@@ -26,10 +26,6 @@ const MAX_BYTES = 4 * 1024 * 1024;
 
 /** Whether the last thing the agent worked on, by this row, is what nobody typed. Undefined for a row that does not say. */
 const judge = (row: Row): boolean | undefined => {
-    if (isContextResetRow(row)) {
-        return false;
-    }
-
     const message = row.message as (Message & { role?: string }) | undefined;
 
     // What is known never to have reached an agent is no work of its. "Unreceived" is less sure, so it lets only a prompt of the person's be passed over.
@@ -92,14 +88,14 @@ export const goesOnWithUntypedWork = async (
     const judgeFrom = async (
         start: Row | null,
         read: typeof walkPath,
-        { atTop = isMarked, holds = () => true }: { atTop?: boolean; holds?: (row: Row) => boolean } = {},
+        { answerOf = (row) => (isContextResetRow(row) ? false : judge(row)), atTop = isMarked }: { answerOf?: typeof judge; atTop?: boolean } = {},
     ): Promise<boolean> => {
         const meter: ByteMeter = { limit: MAX_BYTES, used: 0 };
         let from = start;
 
         for (let page = 0; from && page < MAX_PAGES && meter.used < meter.limit; page += 1) {
             const { next, rows } = await read(ctx, threadId, from, { limit: PAGE_ROWS, meter });
-            const found = rows.map((row) => (isContextResetRow(row) || holds(row) ? judge(row) : undefined)).find((answer) => answer !== undefined);
+            const found = rows.map((row) => answerOf(row)).find((answer) => answer !== undefined);
 
             if (found !== undefined) {
                 return found;
@@ -122,5 +118,9 @@ export const goesOnWithUntypedWork = async (
 
     const { holds, isWhole } = await memoryOf(ctx, session);
 
-    return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, { atTop: isMarked && !isWhole, holds });
+    // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
+    return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {
+        answerOf: (row) => (holds(row) ? judge(row) : undefined),
+        atTop: isMarked && !isWhole,
+    });
 };
