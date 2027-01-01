@@ -77,6 +77,23 @@ its files you have viewed. Neore tells the kind from the path, so an unusual
 name can end up under **Code**. Turn off **Group files by kind** under
 **View options** to see the files in your host's order.
 
+## Find a file, and search in the diffs
+
+**Find a file** over the list takes a part of a path, or several parts with a
+space between them. Choosing a file opens it and goes there, also when it is
+hidden as viewed.
+
+The magnifying glass opens **Search in the diffs**. It finds plain text in the
+changed lines of every file that has loaded, closed and hidden ones too, and in
+the lines you have shown around a change. `Enter` and `Shift+Enter` go to the
+next and the previous match: its file opens, and a hidden whitespace change is
+shown. `Escape` closes the search and leaves you at the line you went to. Turn
+on **Match case** to tell upper from lower case.
+
+The search runs in your browser. Nothing you type is sent or stored. It says
+what it could not search: files that are still loading, files your host sent no
+diff for, and diffs that were cut short. At most 2,000 matches are listed.
+
 ## The words that changed
 
 In a line that was changed, a stronger colour marks the words that differ from

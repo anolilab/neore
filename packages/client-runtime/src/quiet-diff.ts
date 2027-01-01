@@ -194,7 +194,7 @@ export const quietDiff = (
     { kept, rule, shown }: QuietOptions,
 ): QuietDiff => {
     const result: (DiffPair | FoldedHunk)[] = [];
-    const places = Array.from<number>({ length: lines.length }).fill(0);
+    const places = lines.map(() => 0);
     let place = 0;
     let hidden = 0;
     let hunk: { at: number; hidden: number; isKept: boolean; start: number } | undefined;

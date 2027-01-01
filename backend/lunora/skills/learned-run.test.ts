@@ -65,6 +65,21 @@ const note = async (procedureId: unknown, userId = OWNER) =>
     await run(async (ctx) => await ctx.runMutation(noteRunProcedureUse as never, { procedureId, userId }));
 const row = async (id: unknown): Promise<any> => await run(async (ctx) => await ctx.db.get("learnedSkills", id));
 
+describe("noteRunProcedureUse", () => {
+    it("stamps the procedure with the transaction's time, years before the wall clock here", async () => {
+        const FIXED = 1_700_000_000_000;
+
+        harness.close();
+        harness = lunoraTest(schema as never, { now: FIXED });
+
+        const id = await procedure("Release");
+
+        await note(id);
+
+        expect(await row(id)).toMatchObject({ lastUsedAt: FIXED, useCount: 1 });
+    });
+});
+
 describe("listRunProcedures", () => {
     it("lists the active rows of the scopes it is given, whole pairs only, without steps", async () => {
         await procedure("own", { lastUsedAt: 5 });

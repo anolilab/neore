@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { GitPullRequestIcon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
@@ -112,11 +113,9 @@ const WorkOnPullRequest = ({
                     </Button>
                 )}
             </div>
-            {canStart && stale && (
-                <p className="text-muted-foreground text-xs" id={`${titleId}-stale`} role="status">
-                    {t`Starting work waits for the latest state of this ${requestNoun}.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-xs" id={`${titleId}-stale`}>
+                {canStart && stale && t`Starting work waits for the latest state of this ${requestNoun}.`}
+            </StatusMessage>
             <div aria-live="polite" role="status">
                 {error !== null && <p className="text-destructive text-sm">{error}</p>}
             </div>

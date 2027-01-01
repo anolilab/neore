@@ -20,6 +20,7 @@ import {
 } from "./alert-dialog";
 import { Button } from "./button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from "./drawer";
+import DrawerPart from "./drawer-part";
 
 const IsMobileContext = React.createContext(false);
 
@@ -57,9 +58,7 @@ const AlertDialogTrigger = (props: React.ComponentProps<typeof BaseAlertDialogTr
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
-        const { className, ...rest } = props;
-
-        return <DrawerTrigger className={typeof className === "function" ? undefined : className} {...(rest as React.ComponentProps<typeof DrawerTrigger>)} />;
+        return <DrawerPart as={DrawerTrigger} {...props} />;
     }
 
     return <BaseAlertDialogTrigger {...props} />;

@@ -252,12 +252,13 @@ const isRootClosed = (writer: RootWriter): boolean => {
 
 /**
  * The words that are an answer about one path: it changed, it may not be written, a link or a file is in the way, its name is refused. Any other
- * word, one this version does not know too, says nothing about the path and is never read as an answer.
+ * word says nothing about the path and is never read as an answer: one this version does not know, and `aside_denied`, a file that was found
+ * aside and may not be put back now.
  */
 const ABOUT_THE_PATH: ReadonlySet<string> = new Set(["changed", "denied", "outside_folder", "path", "secret", "too_large"]);
 
 /** Why a run stopped, for the words a person can do something about; every other one is a `fault`. */
-const STOP_REASONS: Readonly<Record<string, StopReason>> = { denied: "denied", not_enabled: "not_enabled", outside_folder: "in_the_way" };
+const STOP_REASONS: Readonly<Record<string, StopReason>> = { aside_denied: "denied", denied: "denied", not_enabled: "not_enabled", outside_folder: "in_the_way" };
 
 /** What the writer said to one step: its answer, or that the path is left as it is, and with which word. */
 type Said<Answer> = { answer: Answer } | { left: string };

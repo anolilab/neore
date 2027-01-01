@@ -18,6 +18,7 @@ import {
     DialogTrigger as BaseDialogTrigger,
 } from "./dialog";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from "./drawer";
+import DrawerPart from "./drawer-part";
 import { IsMobileContext } from "./responsive-dialog-context";
 
 /**
@@ -49,19 +50,12 @@ const Dialog = ({ children, dismissible, onOpenChange, open, ...props }: React.P
 /**
  * Responsive dialog trigger. Renders DialogTrigger on desktop and
  * DrawerTrigger on mobile.
- *
- * Accepts the Base UI DialogTrigger props on desktop. On mobile,
- * only runtime-compatible props are forwarded to the vaul DrawerTrigger.
  */
 const DialogTrigger = (props: React.ComponentProps<typeof BaseDialogTrigger>) => {
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
-        // Base UI and vaul Trigger types differ (e.g. className can be a function
-        // in Base UI but not in vaul). At runtime the props are compatible.
-        const { className, ...rest } = props;
-
-        return <DrawerTrigger className={typeof className === "function" ? undefined : className} {...(rest as React.ComponentProps<typeof DrawerTrigger>)} />;
+        return <DrawerPart as={DrawerTrigger} {...props} />;
     }
 
     return <BaseDialogTrigger {...props} />;
@@ -165,13 +159,13 @@ const DialogDescription = ({ className, ...props }: React.ComponentProps<"p"> & 
 };
 
 /**
- * Responsive dialog close button.
+ * Responsive dialog close button. An element given as `render` is the button, as for the trigger.
  */
 const DialogClose = (props: React.ComponentProps<typeof BaseDialogClose>) => {
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
-        return <DrawerClose {...(props as React.ComponentProps<typeof DrawerClose>)} />;
+        return <DrawerPart as={DrawerClose} {...props} />;
     }
 
     return <BaseDialogClose {...props} />;

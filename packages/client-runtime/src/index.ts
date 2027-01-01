@@ -37,6 +37,7 @@ export * from "./quiet-diff";
 export * from "./recent-searches";
 export * from "./restore-own-text";
 export * from "./retire-reason";
+export * from "./search-diffs";
 export * from "./session-read";
 export * from "./shard-routing";
 export * from "./sign-in-lock";

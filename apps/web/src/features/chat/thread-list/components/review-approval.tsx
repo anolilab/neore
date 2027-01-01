@@ -14,6 +14,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/responsive-popover";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CheckIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -175,11 +176,9 @@ const ReviewContent: FC<{ onAnswered: () => void; onClose: () => void; threadId:
 
         body = (
             <>
-                {(gone || requests.length === 0) && (
-                    <p className="text-muted-foreground text-xs" role="status">
-                        {t`This request was answered or has changed. Open the chat to see what is waiting.`}
-                    </p>
-                )}
+                <StatusMessage className="text-muted-foreground text-xs">
+                    {(gone || requests.length === 0) && t`This request was answered or has changed. Open the chat to see what is waiting.`}
+                </StatusMessage>
                 {/* One answer resumes the run, and only the latest turn takes answers (`claimToolApproval`): the rest go stale when it moves on. */}
                 {requests.length > 1 && (
                     <p className="text-muted-foreground text-xs">{t`Your first answer continues the chat. After that, you may not be able to answer the other requests.`}</p>

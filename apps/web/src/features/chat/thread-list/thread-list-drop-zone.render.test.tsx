@@ -5,6 +5,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createPortal } from "react-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { said } from "@/lib/status-regions-test-kit";
+
 const navigate = vi.hoisted(() => vi.fn());
 const requestComposerAttach = vi.hoisted(() => vi.fn());
 const withdrawComposerAttach = vi.hoisted(() => vi.fn());
@@ -210,12 +212,12 @@ describe("ThreadListDropZone", () => {
     it("announces the drop target while files are dragged over the list", async () => {
         renderZone();
 
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(said()).toEqual([]);
 
         fireEvent.dragEnter(screen.getByTestId("thread-list-drop-zone"), filesTransfer([new File(["a"], "a.txt", { type: "text/plain" })]));
 
         await waitFor(() => {
-            expect(screen.getByRole("status").textContent).toBe(DROP_HINT);
+            expect(said()).toEqual([DROP_HINT]);
         });
     });
 

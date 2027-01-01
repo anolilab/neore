@@ -87,6 +87,7 @@ const InboxList = ({
             </div>
             {note && <p className="text-muted-foreground text-xs">{note}</p>}
             {inbox.isPending && (
+                // repo-rule-disable-next-line live-region-mounted-with-its-message -- a loading placeholder: it is there from the first render and leaves with the data, so there is no text added to a region that was already on the page
                 <div aria-label={t`Loading`} className="space-y-2" role="status">
                     <Skeleton className="h-14 w-full" />
                     <Skeleton className="h-14 w-full" />

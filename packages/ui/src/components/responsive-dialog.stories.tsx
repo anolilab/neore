@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 
 import { Button } from "./button";
 import {
@@ -14,6 +14,7 @@ import {
     DialogTrigger,
 } from "./responsive-dialog";
 
+const pressed = fn();
 const triggerClass = "rounded-md border px-3 py-1.5 text-sm";
 
 /** A centered dialog on wide screens and a bottom sheet below 768 px; the Mobile viewport shows the sheet. */
@@ -45,6 +46,64 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+/** The sheet's close button and trigger are the elements given to them, with their text. */
+export const Phone: Story = {
+    args: { open: undefined },
+    globals: { viewport: { isRotated: false, value: "mobile" } },
+    play: async ({ canvas }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Invite people" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    },
+    render: (args) => (
+        <Dialog {...args}>
+            <DialogTrigger render={<Button variant="outline">Invite people</Button>} />
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Invite people</DialogTitle>
+                    <DialogDescription>They get an email with a link to join.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                    <DialogClose render={<Button variant="outline">Cancel</Button>} />
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    ),
+};
+
+/** On the sheet too, what stands beside `render` reaches the button: its text, its name, its handler, and that it is off. */
+export const PhoneTextAsChildren: Story = {
+    args: { open: undefined },
+    globals: { viewport: { isRotated: false, value: "mobile" } },
+    play: async ({ canvas }) => {
+        pressed.mockClear();
+        await userEvent.click(canvas.getByRole("button", { name: "Invite people" }));
+        await expect(pressed).toHaveBeenCalledOnce();
+        await expect(await screen.findByRole("button", { name: "Discard the invitation" })).toBeDisabled();
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    },
+    render: (args) => (
+        <Dialog {...args}>
+            <DialogTrigger onClick={pressed} render={<Button variant="outline" />}>
+                Invite people
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Invite people</DialogTitle>
+                    <DialogDescription>They get an email with a link to join.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                    <DialogClose aria-label="Discard the invitation" disabled render={<Button variant="destructive" />}>
+                        Discard
+                    </DialogClose>
+                    <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    ),
+};
 
 export const OpensFromTrigger: Story = {
     args: { open: undefined },

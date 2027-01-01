@@ -87,7 +87,7 @@ const DiffRow = memo(
         );
 
         return (
-            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} data-side={side} {...handlers} {...hunkRow}>
+            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} data-line-row={index} data-side={side} {...handlers} {...hunkRow}>
                 <DiffLineLink
                     copiedUrl={copiedUrl}
                     fileLink={fileLink}
@@ -97,7 +97,10 @@ const DiffRow = memo(
                     rowActs
                     target={row.target}
                 />
-                <span className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
+                <span
+                    className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap"
+                    data-line-text=""
+                >
                     {row.text === "" ? " " : <DiffLineContent changed={row.changed} text={row.text} tokens={row.tokens} />}
                 </span>
             </span>
@@ -112,6 +115,7 @@ const DiffRow = memo(
 const DiffView = ({
     baseBranch,
     baseSha,
+    foundAt,
     headSha,
     isSideBySide = false,
     onLinkFocusLost,
@@ -128,6 +132,9 @@ const DiffView = ({
     /** The base branch's current commit, when the pull request detail names it. */
     // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
     baseSha?: string | undefined;
+    /** A line a search went to, by position in the patch: shown whatever is hidden around it. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    foundAt?: number | undefined;
     /** The pull request's current head: a line links to the host's page only while the patch is this head's. */
     headSha: string;
     isSideBySide?: boolean;
@@ -160,7 +167,8 @@ const DiffView = ({
     const tokens = useDiffHighlight(patch, path);
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
     const pairs = useMemo(() => pairDiffLines(lines), [lines]);
-    const quiet = useQuietDiff({ isSideBySide, lines, pairs, path });
+    const kept = useMemo(() => (foundAt === undefined ? undefined : new Set([foundAt])), [foundAt]);
+    const quiet = useQuietDiff({ isSideBySide, kept, lines, pairs, path });
     const { changed, rows } = quiet;
     const drawn = useMemo(
         () =>

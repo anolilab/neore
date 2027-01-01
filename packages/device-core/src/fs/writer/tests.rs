@@ -1083,6 +1083,40 @@ fn a_file_that_was_to_be_removed_and_changed_aside_is_told_and_stays_there() {
 }
 
 #[test]
+fn a_file_that_was_found_and_may_not_go_back_has_a_word_of_its_own() {
+    let (fixture, _, stamp) = cut_off_replace("cut-read-only");
+
+    fs::set_permissions(&fixture.root, fs::Permissions::from_mode(0o555)).unwrap();
+
+    // The super-user may write anywhere: nothing to see then.
+    let is_free = fs::write(fixture.root.join("probe"), "").is_ok();
+    let found = put_back_cut_off(&fixture.root, "f.txt", &stamp, true);
+    // A name that nothing is aside for.
+    let none = put_back_cut_off(
+        &fixture.root,
+        "g.txt",
+        &Stamp {
+            ino: "1".to_owned(),
+            ..stamp.clone()
+        },
+        true,
+    );
+
+    fs::set_permissions(&fixture.root, fs::Permissions::from_mode(0o755)).unwrap();
+
+    if !is_free {
+        // Not `denied`: that leaves a row, and the end of the restore would take away the way to put this file back.
+        assert_eq!(found.map_err(WriteError::phrase), Err("aside_denied"));
+        assert_eq!(none, Ok(false));
+        assert_eq!(asides(&fixture.root).len(), 2);
+        assert_eq!(
+            put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+            Ok(true)
+        );
+    }
+}
+
+#[test]
 fn a_file_that_changed_aside_stays_there_when_the_new_one_had_been_in_place() {
     let (fixture, _, stamp) = cut_off_replace("cut-changed-placed");
     let aside = aside_of(&fixture.root, "old");
