@@ -151,9 +151,10 @@ both. An edit, and a prompt run again word for word, go by what the row says of 
 - **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it: the agent is not started again for it. Right after a prompt that was taken as
   written it still is, since the session has to be switched back, and what runs in the background ends then. Leaving it switched would take a third thing for the call to say.
 - **The phone's box** is not told of an undo, only of the new text (`draft-store.ts`). What brings several words back at once counts as one. So does a whole text the box held with
-  the app's words in it, and a word with a sign (`@`, `/`, `$`) that the app's words are in, or a part of them. Other single words do not: the keyboard puts those in at once too,
-  and a draft of the person's own that was put back would end the claim for each one it shares with the next message.
-- **The device window** says `asWritten` of a draft it does not call typed (`device/index.ts`, `acpSend`): one that words from the web or the phone were given back into.
+  the app's words in it, and a name of the app's (a word with `@`, `/` or `$`) that comes back whole or in part. Other single words do not, and neither does a name the person began to
+  type: the keyboard puts those in at once too, and a draft of the person's own that was put back would end the claim for each one it shares with the next message.
+- **The device window** says `asWritten` of a draft it does not call typed (`device/index.ts`, `acpSend`): one that words from the web or the phone were given back into. An undo ends the claim there for
+  good once any draft held such words: the window has one undo history.
 
 **A slash exempts nothing.** Claude Code reads the other names in a prompt that begins with one too, whether there is such a command or not (measured; the lines of a `>` quote it
 leaves alone). So a command with words behind it that the app put there is a text like any other, and so is one of an app that does not say whose it is. A command of the person's

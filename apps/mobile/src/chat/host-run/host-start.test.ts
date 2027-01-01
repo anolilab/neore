@@ -7,10 +7,10 @@ import { hostRunText } from "./text";
 const english = hostRunText("en");
 const NAME = /[@$/]|ultra/iu;
 
-const post = async (prompt: string, over: { draftFrom?: "suggestion"; typed?: boolean } = {}) => {
+const post = async (prompt: string) => {
     const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({ messageId: "m1" }));
 
-    await startHostTurn({ backendUrl: "https://lunora", clientMessageId: "c1", fetch, jwt: "jwt", prompt, text: english, threadId: "t1", typed: false, ...over });
+    await startHostTurn({ backendUrl: "https://lunora", clientMessageId: "c1", fetch, jwt: "jwt", prompt, text: english, threadId: "t1", typed: false });
 
     return JSON.parse(fetch.mock.calls[0]?.[1].body as string) as { own?: boolean; text: string };
 };

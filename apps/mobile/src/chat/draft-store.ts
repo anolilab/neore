@@ -34,8 +34,10 @@ const SPACE = /\s+/u;
 const NAME_SIGN = /[$/@]/u;
 /** A short word with no sign. The keyboard puts those in at once as well, and what an agent reads in a plain word is longer (`ultracode`). */
 const SHORT_PLAIN_TEXT = /^[\p{L}\p{M}\p{N}]{1,8}$/u;
-/** From how many characters on a piece that is put in behind a typed sign is taken for a part of the app's word. */
+/** From how many characters on a piece without a sign is taken for a part of a name. */
 const MIN_PIECE_LENGTH = 4;
+/** A sign and two characters: who typed those is completing a name of their own. */
+const MIN_TYPED_NAME_LENGTH = 3;
 
 const wordsOf = (text: string): string[] => text.split(SPACE).filter(Boolean);
 
@@ -71,21 +73,33 @@ const hasBroughtBack = (before: string, after: string, filled: Filled): boolean 
         return true;
     }
 
-    // One character at a time is how a person types.
-    if (added.length < 2) {
+    const isSigned = NAME_SIGN.test(added);
+
+    // One character at a time is how a person types. A sign that makes one of the app's names whole again is the exception.
+    if (added.length < 2 && !isSigned) {
         return false;
+    }
+
+    const known = new Set(wordsOf(before));
+    const changed = wordsOf(after).filter((word) => !known.has(word));
+
+    if (added.length < 2) {
+        return changed.some((word) => word.length > 1 && word.startsWith(added) && filled.words.has(word));
     }
 
     if ([added, after.trim()].some((text) => filled.texts.has(text) && !SHORT_PLAIN_TEXT.test(text))) {
         return true;
     }
 
-    const known = new Set(wordsOf(before));
-    const named = wordsOf(after).filter((word) => !known.has(word) && NAME_SIGN.test(word));
-    const isTellingPiece = NAME_SIGN.test(added) || added.length >= MIN_PIECE_LENGTH;
+    const names = [...filled.words].filter((word) => word.length > 1 && NAME_SIGN.test(word));
+    const isTellingPiece = isSigned || added.length >= MIN_PIECE_LENGTH;
 
-    // The sign can be the person's own, typed before the undo. Beside the same sign, where the added piece begins is not known, so the whole word is looked at too.
-    return named.some((word) => [...filled.words].some((own) => (isTellingPiece && own.includes(added)) || (own.length > 1 && NAME_SIGN.test(own) && word.includes(own))));
+    return changed.some((word) => {
+        const isCompleted = [...known].some((start) => start.length >= MIN_TYPED_NAME_LENGTH && NAME_SIGN.test(start) && word.startsWith(start));
+
+        // Beside a sign the person typed, where the added piece begins is not known, so the whole word is looked at too.
+        return NAME_SIGN.test(word) && !isCompleted && names.some((name) => word.includes(name) || (isTellingPiece && name.includes(added)));
+    });
 };
 
 export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => {
@@ -104,7 +118,6 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
 
     const markFilled = (text: string) => {
         box = typedBox.filled();
-
         filled.texts.add(text.trim());
 
         for (const word of wordsOf(text)) {

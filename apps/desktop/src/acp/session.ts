@@ -2259,8 +2259,7 @@ export class AgentSession {
 
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
     private async askAgent(given: string, context: string | undefined): Promise<unknown> {
-        // Guidance is never the person's word in this message, whoever wrote it: a skill a model wrote is saved like one of theirs, and nothing tells the two apart.
-        const guidance = context === undefined ? undefined : this.asWritten.textOf(context);
+        const guidance = context === undefined ? undefined : this.asWritten.guidanceOf(context);
 
         try {
             return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, guidance));

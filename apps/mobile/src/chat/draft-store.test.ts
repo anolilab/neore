@@ -37,7 +37,7 @@ describe("whether the person typed all of the message box", () => {
         ["a name beside what was typed since", "$deploy", ["o", "ok", "ok $deploy"]],
         ["a name right behind what was typed since", "@agent-writer", ["@", "@agent-writer@"]],
         ["a part of a name behind a typed bracket", "@src/secret/keys", ["(", "(@src/secret"]],
-        ["a word behind a sign the person typed", "loop", ["/", "/loop"]],
+        ["a name behind a sign the person typed", "@agent-writer", ["@", "@agent-writer"]],
         ["a name the person had begun to delete", "@agent-writer", ["@agent-wri"]],
     ])("ends when an undo brings a single word of the app's back after a send: %s", (_name, shared, edits) => {
         const draft = createDraftStore(shared, "shellLink");
@@ -75,6 +75,9 @@ describe("whether the person typed all of the message box", () => {
         ["Great 👍 thanks", "👍"],
         ["Is this done", "well-", "well-is"],
         ["look at src/app.ts", "@", "@src"],
+        ["Please review the changes", "/", "/review"],
+        ["/review auth", "/rev", "/review "],
+        ["Fix the tests in utils", "@src/", "@src/utils"],
     ])("stays for what the keyboard puts in at once after %j was sent: %s", (putBack, ...edits) => {
         const draft = createDraftStore();
 
@@ -102,6 +105,18 @@ describe("whether the person typed all of the message box", () => {
         draft.restart("");
         draft.edit(changed);
         draft.edit("ultracode");
+
+        expect(draft.isTyped()).toBe(false);
+    });
+
+    it("ends when an undo brings back the sign alone that the person had taken off a name", () => {
+        const draft = createDraftStore("/deploy", "shellLink");
+
+        draft.edit("deploy");
+        draft.restart("");
+        draft.edit("deploy");
+        expect(draft.isTyped()).toBe(true);
+        draft.edit("/deploy");
 
         expect(draft.isTyped()).toBe(false);
     });

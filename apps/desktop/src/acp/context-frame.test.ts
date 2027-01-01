@@ -166,7 +166,7 @@ describe("a frame an agent replays as the person's words", () => {
 
         codex.identify({ agentId: "@agentclientprotocol/codex-acp", agentVersion: "2.18.0" });
 
-        const guidance = codex.textOf("$a".repeat(32 * 1024));
+        const guidance = codex.guidanceOf("$a".repeat(32 * 1024));
 
         expect(Buffer.byteLength(guidance)).toBeGreaterThan(2 * 64 * 1024);
         expect(withoutFramedContext(`before ${frameContext(guidance)} after`)).toBe("before  after");
