@@ -372,13 +372,7 @@ describe("making a summary", () => {
     });
 
     it("a second run of a cut that a run in flight already holds never calls the model", async () => {
-        let finish: (value: { text: string; usage: object }) => void = () => {};
-
-        // The engines range (Node 22.0) predates `Promise.withResolvers`, so the resolver is taken from the executor.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
-        const answer = new Promise<{ text: string; usage: object }>((resolve) => {
-            finish = resolve;
-        });
+        const { promise: answer, resolve: finish } = Promise.withResolvers<{ text: string; usage: object }>();
 
         generateText.mockImplementationOnce(async () => await answer);
         await seedThread(ROWS);

@@ -7,7 +7,7 @@ import { basename, extname } from "node:path";
 
 // `@neore/ai` is a devDependency on purpose: packem bundles it, so `dist` runs on Node alone (no workspace package at run time).
 import type { OrganizationPolicy, PolicyListWarning } from "@neore/ai/organization-policy";
-// eslint-disable-next-line import/no-extraneous-dependencies
+// eslint-disable-next-line import/no-extraneous-dependencies -- a devDependency on purpose: packem bundles it, so `dist` runs on Node alone
 import {
     CLAUDE_PROVIDER,
     EMBEDDING_MODEL_ID,

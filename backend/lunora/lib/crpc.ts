@@ -54,9 +54,7 @@ import { rateLimitGuard } from "./rate-limiter";
 import { rowLevelSecurity } from "./rls/policies";
 import { withRlsScope } from "./rls/scope";
 
-// Const aliases, not `export { … } from`: the lazy function registry resolves a builder chain through
-// const initialisers back to the generated factory, and cannot follow a re-export specifier.
-/* eslint-disable unicorn/prefer-export-from */
+/* eslint-disable unicorn/prefer-export-from -- Const aliases, not `export { … } from`: the lazy function registry resolves a builder chain through const initialisers back to the generated factory, and cannot follow a re-export specifier */
 export const internalAction = generatedInternalAction;
 export const internalMutation = generatedInternalMutation;
 export const internalQuery = generatedInternalQuery;
