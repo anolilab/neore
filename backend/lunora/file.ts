@@ -124,7 +124,7 @@ export const getChatFileExtraction = authQuery
 
         // A run that was never scheduled (a commit failed after the global write) leaves `pending` for good: past five minutes it reads as an
         // unavailable reader, so the chip offers "Try again".
-        if (isStalePending(file, Date.now())) {
+        if (isStalePending(file, ctx.now)) {
             return { reason: "unavailable" as const, status: "failed" as const };
         }
 

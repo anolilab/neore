@@ -356,7 +356,6 @@ describe("ComposerInput with /fork in the draft", () => {
 
         harness.fork.mockImplementation(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the configured Node range (22.0) predates it
                 await new Promise<boolean>((resolve) => {
                     finish = resolve;
                 }),
@@ -475,7 +474,6 @@ describe("ComposerInput with /fork in the draft", () => {
 
         harness.fork.mockImplementation(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the configured Node range (22.0) predates it
                 await new Promise<boolean>((resolve) => {
                     finish = resolve;
                 }),

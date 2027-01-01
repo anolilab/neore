@@ -62,6 +62,7 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
                 `Pull requests that name you as a reviewer and have no vote from you yet. One that names only your team is not listed. ${ACROSS_PROJECTS}`,
             ),
             readyToMerge: synthetic("Approved, with nobody waiting or rejecting, and it merges cleanly. Branch policies are not checked."),
+            reasons: NOT_OFFERED,
         },
         issues: {
             read: divergent(

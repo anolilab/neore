@@ -55,7 +55,6 @@ vi.mock("./host-send-errors", () => {
 const deferred = () => {
     let settle: (value: unknown) => void = () => {};
     let fail: (reason: unknown) => void = () => {};
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web's TypeScript lib has no `Promise.withResolvers`
     const promise = new Promise<unknown>((resolve, reject) => {
         settle = resolve;
         fail = reject;

@@ -3,7 +3,7 @@
  * shows its requests (answered on the child's thread) with a link to that thread. The link opens the thread where the
  * setting says: the side panel by default, and the other place for Ctrl, Cmd or the middle button.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -297,7 +297,6 @@ describe("where a sub-agent's chat opens", () => {
 
         harness.showInSplitView.mockImplementationOnce(
             () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web package's TS lib has no Promise.withResolvers
                 new Promise<void>((resolve) => {
                     settle = resolve;
                 }),
@@ -308,10 +307,9 @@ describe("where a sub-agent's chat opens", () => {
         fireEvent.click(link, { ctrlKey: true });
         settle();
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 10);
+        await waitFor(() => {
+            expect(harness.openBeside).toHaveBeenCalledWith("child-1", "parent-1");
         });
-        expect(harness.openBeside).toHaveBeenCalledWith("child-1", "parent-1");
         expect(harness.navigate).not.toHaveBeenCalled();
     });
 

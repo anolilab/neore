@@ -357,7 +357,6 @@ describe("selecting and restoring", () => {
         // The backend takes a moment to queue the apply: the dialog says it is restoring meanwhile.
         let queued!: () => void;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.applyHold = new Promise<void>((resolve) => {
             queued = resolve;
         });

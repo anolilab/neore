@@ -1,5 +1,6 @@
 /** What an agent session reports about its turns, and what the backend is told of them (`ingest.ts`). */
 import type { CapabilityReport } from "@neore/ai/capabilities";
+import { cutText as cutWhole } from "@neore/ai/utils";
 
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
@@ -470,14 +471,14 @@ export const capPermissionRequest = (request: PermissionRequestEvent): Permissio
         complete: request.complete !== false && !cut,
         kind: "permission_request",
         options: request.options.slice(0, MAX_OPTIONS).map((option) => {
-            return { kind: option.kind.slice(0, 64), name: option.name.slice(0, 200), optionId: option.optionId.slice(0, 128) };
+            return { kind: option.kind.slice(0, 64), name: cutWhole(option.name, 200), optionId: option.optionId.slice(0, 128) };
         }),
         requestId: capRequestId(request.requestId),
-        tool: request.tool.slice(0, 500),
-        ...(request.folder !== undefined && { folder: request.folder.slice(0, 500) }),
-        ...(request.command !== undefined && { command: request.command.slice(0, MAX_COMMAND_CHARS) }),
-        ...(request.target !== undefined && { target: request.target.slice(0, MAX_TARGET_CHARS) }),
-        ...(request.toolKind !== undefined && { toolKind: request.toolKind.slice(0, MAX_TOOL_KIND_CHARS) }),
+        tool: cutWhole(request.tool, 500),
+        ...(request.folder !== undefined && { folder: cutWhole(request.folder, 500) }),
+        ...(request.command !== undefined && { command: cutWhole(request.command, MAX_COMMAND_CHARS) }),
+        ...(request.target !== undefined && { target: cutWhole(request.target, MAX_TARGET_CHARS) }),
+        ...(request.toolKind !== undefined && { toolKind: cutWhole(request.toolKind, MAX_TOOL_KIND_CHARS) }),
     };
 
     if (request.plan === undefined) {

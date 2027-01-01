@@ -4,6 +4,7 @@ import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } fr
 
 import { createLunoraActionQueryOptions, useAction, useCRPC, useLunora } from "@/lib/lunora/crpc";
 
+import { refreshQueue } from "./refresh-queue";
 import { isSessionAccount, isSessionUnder } from "./session-live";
 import type { PullRequestAddress } from "./use-develop";
 import { DEVELOP_QUERY_ROOT, useDevelopUser } from "./use-develop";
@@ -58,7 +59,7 @@ export const useReviewThreads = (address: PullRequestAddress | undefined, enable
     });
 };
 
-/** How many reviewers approve the commit on screen and how many ask for changes, for the readiness card. */
+/** How many reviewers approve the commit on screen and how many ask for changes, for the turn card. */
 export const useReviewStanding = (address: PullRequestAddress, headSha: string, enabled: boolean) => {
     const client = useLunora();
     const userId = useDevelopUser();
@@ -104,9 +105,11 @@ export const useReviewActions = (address: PullRequestAddress) => {
 
     /** What a verdict on the host changes on the page: where the reviews stand, and what the host says of merging. */
     const refreshVerdict = async () =>
-        await Promise.all(
-            ["merge", "standing"].map(async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] })),
-        );
+        await Promise.all([
+            ...["merge", "standing"].map(async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] })),
+            // The lists and their reasons move with it: the pull request leaves "needs my review", or waits for somebody else.
+            refreshQueue(queryClient, userId),
+        ]);
 
     return {
         // An approval on its own, from the header. It waits for nothing (`networkMode`): one paused offline would go out long after it was confirmed.

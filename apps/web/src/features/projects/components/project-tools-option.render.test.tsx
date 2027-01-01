@@ -259,7 +259,6 @@ describe("the project's servers and apps", () => {
         let release: () => void = () => {};
 
         // The refetch that follows the first save is held open.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
         harness.gate = new Promise<void>((resolve) => {
             release = resolve;
         });

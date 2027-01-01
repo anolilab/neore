@@ -123,7 +123,6 @@ const settle = async (ms = 250) => {
 const holdCheck = () => {
     let release: () => void = () => {};
 
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web package's TS lib has no Promise.withResolvers
     check.gate = new Promise<void>((resolve) => {
         release = resolve;
     });

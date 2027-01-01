@@ -21,11 +21,14 @@ const TAB = cn(buttonVariants({ size: "sm", variant: "ghost" }), "aria-[current=
 const DevelopHeader = ({
     current,
     hosts,
+    isCompact = false,
     onHostChange,
     repository,
 }: {
     current: DevelopHost<HostInfo>;
     hosts: ReadonlyArray<DevelopHost<HostInfo>>;
+    /** What is open below has a heading of its own: the page's title is then for a screen reader only. */
+    isCompact?: boolean;
     /** Another host's lists were asked for: its address, or `null` for the connector's host. */
     onHostChange: (address: string | null) => void;
     repository?: string;
@@ -44,7 +47,7 @@ const DevelopHeader = ({
 
     return (
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-xl font-semibold tracking-tight">{t`Develop`}</h1>
+            <h1 className={isCompact ? "sr-only" : "text-xl font-semibold tracking-tight"}>{t`Develop`}</h1>
             {isHostCapabilityAvailable(host.capabilities, "issues.read") && (
                 <nav aria-label={t`Develop views`} className="surface-well flex gap-0.5 rounded-lg p-0.5">
                     {/* Exact: the router marks the link of the page shown, and Issues lives below this path. */}

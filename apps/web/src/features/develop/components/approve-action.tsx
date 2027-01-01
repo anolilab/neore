@@ -6,10 +6,12 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import { VERDICT_CAPABILITIES } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import cn from "@neore/ui/utils/cn";
 import { CheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { hasQueuedSaves, reviewQueueKey } from "../lib/review-saves";
+import { TOUCH } from "../lib/touch";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
 import { useReviewActions, useReviewDraft, useReviewStanding } from "../lib/use-review";
@@ -18,8 +20,8 @@ import { useReviewMessages } from "../lib/use-review-messages";
 /**
  * Approves a change from its header in two clicks: the first asks, the second posts an approval of the version on screen. Offered to a
  * person who did not write the change and has not approved this version yet, once the host has said both. A review already started is
- * never sent by it: the button then leads to the review panel, where its comments and summary are, and the server refuses an approval that
- * would go past one this page has not heard of yet (`approvePullRequest`).
+ * never sent by it: the button is not offered then, and the server refuses an approval that would go past one this page has not heard of
+ * yet (`approvePullRequest`).
  *
  * Mounted anew for each version of the change (`key`), so a first click never confirms a version that came after it.
  */
@@ -29,10 +31,10 @@ const ApproveAction = ({
     baseBranch,
     baseSha,
     capabilities,
+    className,
     hasTypedSummary,
     headSha,
     hostLabel,
-    onFinishReview,
     stale,
 }: {
     address: PullRequestAddress;
@@ -40,11 +42,11 @@ const ApproveAction = ({
     baseBranch: string;
     baseSha: string;
     capabilities: HostCapabilityReportInput;
+    className?: string;
     /** A summary is being typed in the review panel and may not be saved yet. */
     hasTypedSummary: boolean;
     headSha: string;
     hostLabel: string;
-    onFinishReview: () => void;
     /** The page is not confirmed current: nothing is posted from it. */
     stale: boolean;
 }) => {
@@ -74,7 +76,7 @@ const ApproveAction = ({
 
     if (viewer.verdict === "approved") {
         return (
-            <Badge className="ml-auto gap-1" variant="secondary">
+            <Badge className={cn("gap-1", className)} variant="secondary">
                 <CheckIcon aria-hidden className="size-3" />
                 {t`Approved by you`}
             </Badge>
@@ -133,18 +135,15 @@ const ApproveAction = ({
     const label = approving ? t`Approving…` : idleLabel;
 
     return (
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", className)}>
             {feedback !== null && (
                 <p className="text-destructive text-xs" role="alert">
                     {feedback}
                 </p>
             )}
-            {started ? (
-                <Button onClick={onFinishReview} size="sm" variant="outline">
-                    {t`Finish review`}
-                </Button>
-            ) : (
+            {!started && (
                 <Button
+                    className={TOUCH}
                     disabled={approving || stale || stored?.submitting === true}
                     focusableWhenDisabled
                     onBlur={() => setConfirming(false)}
@@ -156,7 +155,6 @@ const ApproveAction = ({
                             void approve();
                         }
                     }}
-                    size="sm"
                     variant="outline"
                 >
                     <CheckIcon aria-hidden className="size-4" />
