@@ -696,8 +696,9 @@ export const listShardRowsToClear = internalQuery
         const read = limit + skip.size;
         const withDigests = async (all: Record<string, unknown>[]) => {
             const rows = withinClearBytes(all.filter((row) => !skip.has(row._id as string)).slice(0, limit));
+            const digests = await Promise.all(rows.map(async (row) => await rowDigest(args.table, row)));
 
-            return { digests: await Promise.all(rows.map(async (row) => await rowDigest(args.table, row))), rows };
+            return { digests, rows: args.table === "threads" ? await withLiveRequestLeases(ctx, rows) : rows };
         };
 
         const ownerField = shardOwnerField(args.table);
@@ -1967,6 +1968,16 @@ export const importShardRows = internalMutation
                     continue;
                 }
                 // Otherwise the new account changed the row since the merge wrote it: its edit stays.
+            }
+
+            // A request begun since the copy (the lease is no digest's part, so the branches above ignore it): its lease is carried too.
+            if (args.table === "threads" && existing !== null) {
+                const sentLease = reowned["followupDispatch"] as { expiresAt: number } | undefined;
+                const copiedLease = existing["followupDispatch"] as { expiresAt: number } | undefined;
+
+                if (sentLease !== undefined && sentLease.expiresAt > Date.now() && sentLease.expiresAt > (copiedLease?.expiresAt ?? 0)) {
+                    await db.patch("threads", id, { followupDispatch: sentLease });
+                }
             }
 
             present.push(id);

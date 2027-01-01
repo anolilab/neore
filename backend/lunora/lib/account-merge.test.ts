@@ -5562,6 +5562,51 @@ describe("mergeGuestInto across two real shards", () => {
             }
         });
 
+        it("carries the lease of a request begun after the chat was copied, when the clear imports it again", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("begun later")))) as string;
+                const row = (await merge.shards.guest.run(async (context: any) => await context.db.get("threads", id))) as Row;
+                const importRow = async (fields: Record<string, unknown>) =>
+                    await merge.shards.user.run(
+                        async (context: any) => await asLeaseHolder(context, importShardRows, { rows: [{ ...row, ...fields }], table: "threads" }),
+                    );
+
+                await importRow({});
+                expect(await inFlightOn(merge, id)).toBe(false);
+
+                await importRow({ followupDispatch: { claimedAt: Date.now(), expiresAt: Date.now() + 120_000, requestId: "reply-1" } });
+
+                expect(await inFlightOn(merge, id)).toBe(true);
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("lists the lease with the chat to clear, and leaves its digest as it was", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("clearing")))) as string;
+                const listClear = async () =>
+                    (await merge.shards.guest.run(
+                        async (context: any) => await context.runQuery(listShardRowsToClear, { from: "guest", table: "threads" }),
+                    )) as { digests: string[]; rows: Row[] };
+                const before = await listClear();
+
+                await takeClaim(merge, id);
+
+                const after = await listClear();
+
+                expect(before.rows[0]).not.toHaveProperty("followupDispatch");
+                expect(after.rows[0]).toMatchObject({ followupDispatch: { requestId: "reply-1" } });
+                expect(after.digests).toStrictEqual(before.digests);
+            } finally {
+                merge.close();
+            }
+        });
+
         it("sends no lease for a request that has ended or lapsed", async () => {
             const merge = twoShards();
 
