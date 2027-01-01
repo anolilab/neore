@@ -44,12 +44,22 @@ const PATCH = [
 
 const ADD = /^Add/u;
 const FOLDED = /^Only whitespace has changed in lines 21 to 22/u;
+const NOTHING_ELSE = /Only whitespace has changed in this file\./u;
 const HIDDEN = /whitespace changes? (?:is|are) hidden/u;
 const SHOW_ALL = { name: "Show whitespace changes" };
 const viewer = (comment = true) => <HostDiffViewer comment={comment ? { messageId: "m1", threadId: "t1" } : undefined} patch={PATCH} />;
 const options = () => screen.getAllByRole("option").map((option) => option.getAttribute("aria-label")?.replace(" Press Enter to show them.", ""));
-const line = (name: string) => screen.getByRole("option", { name });
-// eslint-disable-next-line testing-library/no-node-access -- focus placement is what these tests assert
+/** By the very label: a query by name takes several blanks for one. */
+const line = (label: string): HTMLElement => {
+    const found = screen.getAllByRole("option").find((option) => option.getAttribute("aria-label") === label);
+
+    if (found === undefined) {
+        throw new Error(`No line "${label}"`);
+    }
+
+    return found;
+};
+
 const focused = () => document.activeElement?.getAttribute("aria-label");
 
 describe("HostDiffViewer: whitespace changes hidden", () => {
@@ -146,7 +156,10 @@ describe("HostDiffViewer: whitespace changes hidden", () => {
 
         expect(quiet).not.toBe("");
         expect(quiet).toBe(whole);
-        expect(draftFromSent(parseDiffComments(quiet) as never, "m1", PATCH)).toEqual(draftFromSent(parseDiffComments(whole) as never, "m1", PATCH));
+
+        const [comment] = draftFromSent(parseDiffComments(quiet)?.comments ?? [], [{ id: "m1", patch: PATCH, paths: ["src/a.ts"] }]);
+
+        expect(comment?.range?.quoted.length).toBeGreaterThan(0);
     });
 
     it("keeps a line with a comment on it as the patch has it", async () => {
@@ -157,7 +170,7 @@ describe("HostDiffViewer: whitespace changes hidden", () => {
         await user.keyboard("{Enter}Why?");
         await user.click(screen.getByRole("button", { name: ADD }));
 
-        expect(options().slice(1, 4)).toEqual(["Line 2, unchanged:    one", "Line 3, removed: -two", "Line 3, added: +  two"]);
+        expect(options().slice(1, 5)).toEqual(["Line 2, unchanged:    one", "Line 3, removed: -two", "Line 4, removed: -old", "Line 3, added: +  two"]);
         expect(screen.getByText("2 whitespace changes are hidden.")).toBeTruthy();
     });
 
@@ -222,7 +235,7 @@ describe("HostDiffViewer: whitespace changes hidden", () => {
     it("says that nothing else has changed in a file", () => {
         render(<HostDiffViewer comment={{ messageId: "m1", threadId: "t1" }} patch={"--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+ a"} />);
 
-        expect(screen.getByText(/Only whitespace has changed in this file\./u)).toBeTruthy();
+        expect(screen.getByText(NOTHING_ELSE)).toBeTruthy();
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 });

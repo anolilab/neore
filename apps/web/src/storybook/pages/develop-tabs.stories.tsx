@@ -24,6 +24,7 @@ import {
     MERGE_STACKED,
     RICH_PULL,
     SEVERAL_HOSTS,
+    SPACED_FILES,
     THREADS,
 } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
@@ -367,6 +368,34 @@ export const FilesRangeComment: Story = {
         await expect(await canvas.findByRole("textbox", { name: /^Comment on lines 17 to/ })).toHaveFocus();
         await userEvent.click(canvas.getByRole("button", { name: "Change the lines" }));
         await expect(await canvas.findByText("Now press the comment button of the line at the other end.")).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** Changes that are only whitespace drawn as unchanged lines, a hunk and a file with nothing else in one line, and each of them shown on request. */
+export const FilesWhitespaceHidden: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    beforeEach: () => {
+        useDiffViewStore.setState({ hideWhitespace: true });
+
+        return () => {
+            useDiffViewStore.setState({ hideWhitespace: false });
+        };
+    },
+    parameters: { msw: { handlers: handlers({ files: SPACED_FILES, threads: [] }) } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: /rename-thread\.ts/ }, PAGE_WAIT));
+        await expect(await canvas.findByText("4 whitespace changes are hidden.", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByText("Only whitespace has changed in lines 42 to 44.")).toBeVisible();
+
+        await userEvent.click(canvas.getByRole("button", { name: /thread\.css/ }));
+        await expect(await canvas.findByText(/Only whitespace has changed in this file/)).toBeVisible();
+
+        const [, css] = canvas.getAllByRole("button", { name: "Show whitespace changes" });
+
+        await userEvent.click(css as HTMLElement);
+        await expect(await canvas.findByRole("button", { name: "Hide whitespace changes" })).toHaveFocus();
+        await userEvent.click(canvas.getByRole("button", { name: "Hide whitespace changes" }));
         await showTabs(canvas);
     },
 };

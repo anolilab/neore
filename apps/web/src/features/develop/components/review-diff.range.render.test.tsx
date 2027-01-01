@@ -70,6 +70,7 @@ const ONE_FILE = /cannot share a comment/u;
 const NEW_FILE = /^New file, line/u;
 const ONE_BLOCK = /covers lines of one block/u;
 const PRESS_OTHER_END = /press the comment button of the line at the other end/u;
+const HIDDEN = /hidden/u;
 const COMMENT = /^Comment on line/u;
 const UNSAVED_RANGE = /^Your unsaved comment on lines 11 to 13/u;
 const RANGE_BOX = /^Comment on lines/u;
@@ -376,7 +377,7 @@ describe("with whitespace changes hidden", () => {
 
         await user.click(buttonOf("   two"));
         // While its box is open the line is as the patch has it.
-        expect(texts().slice(2, 5)).toEqual(["   one", "-two", "+  two"]);
+        expect(texts().slice(2)).toEqual(["   one", "-two", "-was", "+  two", "+is", " end"]);
         await save(user);
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ line: 3, side: "new", startLine: null }));
     });
@@ -436,6 +437,6 @@ describe("with whitespace changes hidden", () => {
         );
 
         expect(texts()).toEqual(SPACED.split("\n"));
-        expect(screen.queryByText(/hidden/u)).toBeNull();
+        expect(screen.queryByText(HIDDEN)).toBeNull();
     });
 });

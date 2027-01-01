@@ -143,6 +143,7 @@ const focused = () => document.activeElement;
 const FILE_ROW = /(?:docs|src)\/a\.(?:md|test\.ts|ts)|pnpm-lock\.yaml/u;
 const LOGO = /logo\.png/u;
 const CHANGE = /^Change: /u;
+const NOTHING_ELSE = /Only whitespace has changed in this file/u;
 const FIRST = "@@ -1,1 +1,2 @@";
 const SECOND = "@@ -9,1 +10,2 @@";
 const LAST = "@@ -5,1 +5,2 @@";
@@ -187,7 +188,7 @@ describe("the review keys in the files of a change", () => {
         Object.assign(host, {
             files: [
                 file("src/a.ts", `@@ -1,1 +1,1 @@\n-one\n+ one\n${SECOND}\n nine\n+ten`),
-                file("docs/a.ts", "@@ -3,1 +3,1 @@\n-x\n+ x"),
+                file("src/b.ts", "@@ -3,1 +3,1 @@\n-x\n+ x"),
                 file("src/c.ts", ONE_CHANGE),
             ],
         });
@@ -197,8 +198,8 @@ describe("the review keys in the files of a change", () => {
         await user.keyboard("j");
         expect(focused()).toBe(change(SECOND));
         await user.keyboard("j");
-        expect(focused()).toBe(row("docs/a.ts"));
-        expect(screen.getByText(/Only whitespace has changed in this file/u)).toBeTruthy();
+        expect(focused()).toBe(row("src/b.ts"));
+        expect(screen.getByText(NOTHING_ELSE)).toBeTruthy();
         await user.keyboard("j");
         expect(focused()).toBe(change(LAST));
         await user.keyboard("kk");
