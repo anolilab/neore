@@ -92,6 +92,8 @@ import {
     vCachedRequest,
     vConnectedHostKind,
     vDraftComment,
+    vEarlierSent,
+    vFinding,
     vGuideFailure,
     vGuideProposal,
     vGuideSource,
@@ -99,6 +101,8 @@ import {
     vGuideStop,
     vPollStatus,
     vReviewVerdict,
+    vReading,
+    vThreadDismissal,
     vViewedMark,
 } from "./source-control/validators";
 import { pullRequestEventTriggers } from "./source-control/pr-event-triggers";
@@ -4109,12 +4113,33 @@ export const schema = defineSchema({
         })
         .triggers((t) => auditTriggersFor(t, "prompts", AUDIT_TABLES["prompts"]!)),
 
+    // Develop mode: the findings Neore made on one pull request for one person, and what they did about them
+    // (`source-control/findings-*.ts`). One row per user and pull request, built like `viewedFileMarks`: `expiresAt` moves out with
+    // every write and in once the pull request is seen merged or closed. `reading` is what the newest guide covered.
+    pullRequestFindings: defineTable({
+        expiresAt: v.number(),
+        findings: v.array(vFinding),
+        hostOrigin: v.string(),
+        number: v.number(),
+        reading: v.union(vReading, v.null()),
+        repository: v.string(),
+        threads: v.array(vThreadDismissal),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
+
     // Develop mode (`source-control/`): the AI guide of a pull request, one row per (user, host origin,
     // repository, number, head commit). A guide is about the head it was built for; a pull request that has
     // moved on reads it as stale. Written by the generation job and the host turn's finalizer only; the page
     // changes nothing but a proposal's status.
     pullRequestGuides: defineTable({
         createdAt: v.number(),
+        // Which earlier findings were shown to the model under which short id (`findings-logic.ts`): a host guide is read long after its
+        // prompt was built. Absent on a row made before findings had a store, and on one written with no earlier finding to show.
+        earlierSent: v.optional(v.array(vEarlierSent)),
         // Why it did not finish, when `status` is `failed`.
         failure: v.optional(vGuideFailure),
         // 0 until the guide is ready.
@@ -4129,6 +4154,8 @@ export const schema = defineSchema({
         leftOut: v.number(),
         number: v.number(),
         proposals: v.array(vGuideProposal),
+        // The stops the person has read, by id. On the row, so it belongs to this head and goes with this guide.
+        readStops: v.optional(v.array(v.string())),
         repository: v.string(),
         source: vGuideSource,
         status: vGuideStatus,
@@ -4502,6 +4529,19 @@ export const schema = defineSchema({
         verdict: v.union(vReviewVerdict, v.null()),
     })
         .shardBy("userId")
+        .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
+
+    // Develop mode: a pull request a person put back in the review queue for a while (`source-control/queue-functions.ts`). At most
+    // 200 a person; a row is swept once `until` has passed.
+    reviewQueueSkips: defineTable({
+        hostOrigin: v.string(),
+        number: v.number(),
+        repository: v.string(),
+        until: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_until", ["until"])
         .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
 
     // The user's outbound run webhook (`run-webhooks/`): one row per user. The secret is encrypted ("tool-keys") and is never
@@ -5432,7 +5472,6 @@ export const schema = defineSchema({
         .index("teamId_role", ["teamId", "role"])
         .index("membershipKey", ["membershipKey"])
         .triggers((t) => auditTriggersFor(t, "teamMember", AUDIT_TABLES["teamMember"]!)),
-
     teamSettings: defineTable({
         allowedModels: v.optional(v.array(v.string())),
         organizationId: v.string(),
@@ -5442,6 +5481,7 @@ export const schema = defineSchema({
         .index("teamId", ["teamId"])
         .index("organizationId", ["organizationId"])
         .triggers((t) => auditTriggersFor(t, "teamSettings", AUDIT_TABLES["teamSettings"]!)),
+
     temporaryThreads: defineTable({
         expiresAt: v.number(),
         retentionHours: v.optional(v.number()),
@@ -5490,7 +5530,6 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
-
     /**
      * The last revision of a thread grant (`agent/grant-revision.ts`), one row per thread and grantee. It outlives the
      * grant row, so a grant written after a removal continues past the removal's revision and a denial names it. Erased
@@ -5581,6 +5620,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_threadId", ["threadId"])
         .index("by_userId", ["userId"]),
+
     // Whether a person follows a thread for new-reply notifications (`chat/follows/functions.ts`). A row exists only
     // once a state is set (by the person, or by share/accept); no row means "off".
     // Global (D1) like `threadAccess`: the follower, the thread's owner and the erasure of either read the same rows.
@@ -6454,7 +6494,6 @@ export const schema = defineSchema({
         .index("by_user_project_date", ["userId", "projectKey", "date"])
         // The retention sweep (`gdpr/retention.ts`), which serves a whole shard.
         .index("by_date", ["date"]),
-
     // The export's pieces: one per rows page, projects page and title or verification step of a run. The export's clear step
     // removes them after the usage object, and the sweep and erasure remove the rest.
     usageExportPieces: defineTable({
@@ -6491,6 +6530,7 @@ export const schema = defineSchema({
         .index("by_createdAt", ["createdAt"])
         // A run's pieces of one pass and kind, in their order: what the usage action reads them by.
         .index("by_request", ["requestId", "pass", "kind", "seq"]),
+
     // One row per project a pass names, written once per pass: a project on several rows pages is read once. Cleared with the pass.
     usageExportProjects: defineTable({
         pass: v.number(),
@@ -6534,7 +6574,6 @@ export const schema = defineSchema({
     })
         .global()
         .index("by_organization_and_slot", ["organizationId", "slot"], { unique: true }),
-
     // Everyone with ledger rows under an organization, whether or not they are still a member: the organization view lists these, so a
     // member who leaves keeps counting. Global, so the live path, the view and erasure reach it from any shard.
     usageOrganizationContributors: defineTable({
@@ -6554,6 +6593,7 @@ export const schema = defineSchema({
         // The entry a merging guest was handed over to: the guest is not booked again while the merge runs (`insertContributor`).
         .index("by_organization_and_merged_from", ["organizationId", "mergedFrom"])
         .index("by_user", ["userId"]),
+
     // One row per reply filed under a project the user's organization owns, when the reply is recorded. The organization view sums
     // these by instant, so a project moved into an organization later does not expose its earlier usage, and a reply stays with the
     // organization it was recorded under. Sharded with the member, so erasure and the member's view read the member's shard.

@@ -35,6 +35,7 @@ const vGuideView = v.object({
     instructions: v.string(),
     leftOut: v.number(),
     proposals: v.array(vGuideProposal),
+    readStops: v.array(v.string()),
     source: vGuideSource,
     status: vGuideStatus,
     stops: v.array(vGuideStop),
@@ -65,6 +66,7 @@ export const getGuide = authQuery
                 instructions: guide.instructions,
                 leftOut: guide.leftOut,
                 proposals: guide.proposals,
+                readStops: guide.readStops ?? [],
                 source: guide.source,
                 status,
                 stops: guide.stops,
@@ -73,6 +75,25 @@ export const getGuide = authQuery
                 ...(guide.threadId !== undefined && { threadId: guide.threadId }),
             },
         };
+    });
+
+/** Marks one stop of a guide read or not read. The marks sit on the guide row, so they belong to its head. */
+export const markGuideStep = authMutation
+    .use(rateLimit("sourceControl/draft"))
+    .input({ guideId: v.id("pullRequestGuides"), read: v.boolean(), stopId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ status: v.union(v.literal("not_found"), v.literal("ok")) }))
+    .mutation(async ({ args, ctx }) => {
+        const guide = await ctx.db.pullRequestGuides.findFirst({ where: { _id: args.guideId, userId: ctx.user.userId } });
+
+        if (!guide || guide.stops.every((stop) => stop.id !== args.stopId)) {
+            return { status: "not_found" as const };
+        }
+
+        const others = (guide.readStops ?? []).filter((id) => id !== args.stopId);
+
+        await ctx.db.patch("pullRequestGuides", guide._id, { readStops: args.read ? [...others, args.stopId] : others });
+
+        return { status: "ok" as const };
     });
 
 /**

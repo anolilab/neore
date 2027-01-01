@@ -4,9 +4,11 @@
  * through `assembleGuide` before anything is kept.
  */
 import type { HostDriver } from "./driver";
-import type { AssembledGuide } from "./guide-logic";
-import { assembleGuide } from "./guide-logic";
-import type { GuidePromptInput } from "./guide-prompt";
+import { sha256Hex } from "../lib/crypto";
+import type { SentFile } from "./findings-logic";
+import type { AssembledGuide, EarlierSent } from "./guide-logic";
+import { assembleGuide, isMechanicalFile } from "./guide-logic";
+import type { EarlierFinding, GuidePromptInput } from "./guide-prompt";
 import { buildCloudGuidePrompt } from "./guide-prompt";
 import type { HostRequest } from "./origin-fetch";
 import type { PullRequestFile, PullRequestRef } from "./types";
@@ -75,17 +77,52 @@ export const readPullRequestForGuide = async (driver: GuideReads, request: HostR
     };
 };
 
-export const promptInputOf = (read: PullRequestForGuide, instructions: string): GuidePromptInput => {
-    return { ...read, instructions };
+export const promptInputOf = (read: PullRequestForGuide, instructions: string, earlier: EarlierFinding[] = []): GuidePromptInput => {
+    return { ...read, earlier, instructions };
 };
+
+/** A short hash of each file's WHOLE patch, for the files the host gave whole: a later reading compares against it. */
+export const patchHashesOf = async (files: ReadonlyArray<PullRequestFile>): Promise<{ hash: string; path: string }[]> =>
+    await Promise.all(
+        files
+            .filter((file) => file.patchState === "full" && file.patch !== null)
+            .map(async (file) => {
+                const digest = await sha256Hex(file.patch ?? "");
+
+                return { hash: digest.slice(0, 16), path: file.path };
+            }),
+    );
+
+/**
+ * The files of a reading by a coding agent, so the fold can tell which ones have left the change. Which files the agent read is not
+ * known: none of this is counted as read or lets a finding be called fixed.
+ */
+export const hostSentOf = (files: ReadonlyArray<PullRequestFile>): SentFile[] =>
+    files.map((file) => {
+        if (isMechanicalFile(file)) {
+            return { path: file.path, state: "mechanical" as const };
+        }
+
+        if (file.patch === null) {
+            return { path: file.path, state: file.patchState === "over_budget" ? ("not_sent" as const) : ("no_diff" as const) };
+        }
+
+        return { path: file.path, state: file.patchState === "full" ? ("read" as const) : ("cut" as const) };
+    });
 
 /** What asks the model: the prompt in, the model's parsed answer out. Its answer is untrusted, like the pull request. */
 export type AskModel = (prompt: { prompt: string; system: string }) => Promise<unknown>;
 
-export const buildGuide = async (read: PullRequestForGuide, instructions: string, ask: AskModel): Promise<AssembledGuide> => {
-    const answer = await ask(buildCloudGuidePrompt(promptInputOf(read, instructions)));
+export const buildGuide = async (
+    read: PullRequestForGuide,
+    instructions: string,
+    ask: AskModel,
+    earlier: EarlierFinding[] = [],
+): Promise<{ earlierSent: EarlierSent[]; guide: AssembledGuide; sent: SentFile[] }> => {
+    const { earlierSent, sent, ...prompt } = buildCloudGuidePrompt(promptInputOf(read, instructions, earlier));
+    const answer = await ask(prompt);
 
-    return assembleGuide(read.files, answer, read.leftOut);
+    return { earlierSent, guide: assembleGuide(read.files, answer, read.leftOut, earlierSent), sent };
 };
 
 /**
@@ -96,6 +133,7 @@ export const guideFromHostAnswer = (
     read: PullRequestForGuide,
     askedHeadSha: string,
     answerJson: string | null,
+    earlierSent: ReadonlyArray<EarlierSent> = [],
 ): { failure: "head_moved" | "no_answer" } | { guide: AssembledGuide } => {
     if (answerJson === null) {
         return { failure: "no_answer" };
@@ -105,5 +143,5 @@ export const guideFromHostAnswer = (
         return { failure: "head_moved" };
     }
 
-    return { guide: assembleGuide(read.files, JSON.parse(answerJson) as unknown, read.leftOut) };
+    return { guide: assembleGuide(read.files, JSON.parse(answerJson) as unknown, read.leftOut, earlierSent) };
 };

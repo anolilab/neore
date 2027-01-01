@@ -16,7 +16,7 @@ import type { GuideFile } from "./guide-logic";
 const PATCH = ["@@ -1,3 +1,4 @@", " keep", "-old line", "+new line", "+added line", " tail"].join("\n");
 
 const file = (path: string, over: Partial<GuideFile> = {}): GuideFile => {
-    return { additions: 2, deletions: 1, patch: PATCH, path, previousPath: null, status: "modified", ...over };
+    return { additions: 2, deletions: 1, patch: PATCH, patchState: "full", path, previousPath: null, status: "modified", ...over };
 };
 
 describe("parsePatchLines", () => {
@@ -433,5 +433,63 @@ describe("folderMatchesRepo", () => {
         ["", "octo/hello", false],
     ])("%s vs %s is %s", (label, repo, expected) => {
         expect(folderMatchesRepo(label, repo)).toBe(expected);
+    });
+});
+
+describe("assembleGuide: findings and what the model said of earlier ones", () => {
+    const answer = (extra: Record<string, unknown>) => {
+        return {
+            stops: [],
+            summary: "",
+            ...extra,
+        };
+    };
+    const sent = [{ id: "uuid-1", path: "src/a.ts", short: "f1", side: "new" as const }];
+    const comment = { body: "Rename this", kind: "comment", line: 2, path: "src/a.ts", side: "new" };
+
+    it("takes a title and a severity through, and a severity it does not know as none", () => {
+        const guide = assembleGuide(
+            [file("src/a.ts")],
+            answer({
+                proposals: [
+                    { ...comment, severity: "must_fix", title: "Name" },
+                    { ...comment, line: 3, severity: "urgent!!", title: "" },
+                ],
+            }),
+            0,
+        );
+
+        expect(guide.findings.map((entry) => [entry.title, entry.severity])).toEqual([
+            ["Name", "must_fix"],
+            ["", null],
+        ]);
+    });
+
+    it("keeps a comment off the diff out of the findings", () => {
+        expect(assembleGuide([file("src/a.ts")], answer({ proposals: [{ ...comment, line: 99 }] }), 0).findings).toEqual([]);
+    });
+
+    it("maps a short id back to the server's id and ignores an id that was not sent", () => {
+        const guide = assembleGuide(
+            [file("src/a.ts")],
+            answer({
+                earlier: [
+                    { id: "f1", line: 2, state: "open" },
+                    { id: "f9", state: "fixed" },
+                    { id: "uuid-1", state: "fixed" },
+                    { id: "f1", state: "deleted" },
+                ],
+            }),
+            0,
+            sent,
+        );
+
+        expect(guide.earlier).toEqual([{ id: "uuid-1", line: 2, state: "open" }]);
+    });
+
+    it("takes a line only when the diff shows it on that side", () => {
+        const guide = assembleGuide([file("src/a.ts")], answer({ earlier: [{ id: "f1", line: 99, state: "open" }] }), 0, sent);
+
+        expect(guide.earlier).toEqual([{ id: "uuid-1", line: null, state: "open" }]);
     });
 });

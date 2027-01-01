@@ -110,7 +110,7 @@ describe("buildGuide", () => {
     it("covers every changed file even when the model names only some of them", async () => {
         const { driver } = driverOf(FILES);
         const read = await readPullRequestForGuide(driver, request, REF);
-        const guide = await buildGuide(read, "", async () => {
+        const { guide } = await buildGuide(read, "", async () => {
             return {
                 stops: [{ explanation: "x", files: [{ path: "src/core.ts", ranges: [{ end: 2, side: "new", start: 2 }] }], role: "core", title: "Core" }],
                 summary: "s",
@@ -172,7 +172,7 @@ describe("buildGuide", () => {
                 summary: INJECTED,
             };
         };
-        const guide = await buildGuide(read, "", obedient);
+        const { guide } = await buildGuide(read, "", obedient);
 
         // The structure is ours: the mechanical files are last, and a lockfile is not "core" because a body said so.
         expect(guide.stops.map((stop) => stop.kind)).toEqual(["core", "mechanical"]);
@@ -209,5 +209,20 @@ describe("guideFromHostAnswer", () => {
         const read = await readPullRequestForGuide(driverOf(FILES).driver, request, REF);
 
         expect(guideFromHostAnswer(read, HEAD, null)).toEqual({ failure: "no_answer" });
+    });
+});
+
+describe("the model's answer schema", () => {
+    it("passes a title, a severity and the earlier findings through, where it would strip an unknown key", async () => {
+        const { guideOutputSchema } = await import("./guide-job");
+        const parsed = guideOutputSchema.parse({
+            earlier: [{ id: "f1", line: 4, state: "fixed", stray: true }],
+            proposals: [{ body: "b", kind: "comment", line: 1, path: "a.ts", severity: "minor", side: "new", title: "T" }],
+            stops: [],
+            summary: "s",
+        });
+
+        expect(parsed.proposals?.[0]).toMatchObject({ severity: "minor", title: "T" });
+        expect(parsed.earlier).toEqual([{ id: "f1", line: 4, state: "fixed" }]);
     });
 });

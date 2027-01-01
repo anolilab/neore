@@ -54,3 +54,15 @@ comes back by it if every read were lost. No client prints it (`snoozeEndOf`, `s
 - **The mark** (`threads.snoozeWake`) is fixed words, the number and the repository; `markThreadViewed` removes it. A locked chat's stub keeps
   only the reason. A time snooze ends without a notification, and so does this one.
 - A pull request linked while the chat is snoozed is waited on too (`waitOnNewLink`), and only what happens after the link counts (`countsFrom`).
+
+## Findings and the review queue
+
+Tables `pullRequestFindings` (one row per person and pull request, the repository lower-cased) and `reviewQueueSkips`. Both are shard-local, exported, erased with the account, and swept by the hourly housekeeping (`sweepFindings`, `sweepQueueSkips`).
+
+- **Who writes.** The guide's save is the only writer of findings and of the reading (`foldIntoStore`, inside `saveGuide`, after `isRunning`), so a redelivered job folds nothing and a dismissal made during a run stays. A person's own call changes a finding's standing (`dismissFinding`, `reopenFinding`, `addFindingToReview`). The model's answer is input: `assembleGuide` keeps a comment only on a line the diff shows, maps `earlier` ids back through the short ids that were sent (an id that was not sent is gone), and reads an unknown severity as none.
+- **Short ids.** The prompt shows open findings as `f1`, `f2`, inside the evidence block. A cloud job keeps the map in memory; a computer's guide stores it on the guide row (`earlierSent`), since its answer is read long after the prompt was built. The host prompt adds findings only after its files fit, so a finding never costs a file.
+- **What was read** is counted from what was sent: `read` (driver patch whole and sent whole, an empty patch too), `cut`, `not_sent`, `mechanical`, `no_diff`. `fixed` needs the answer and a `read` file. A computer's reading has `readCount: null` and no unread list, and its agent's "fixed" settles nothing: which files it read is not known. It may move an open finding to a line the diff shows.
+- **Arrival.** `first` without an earlier reading; `late` for an equal patch hash, `new` for a different one. "Not in the earlier reading" is known only when that reading kept its hashes, did not cut its unread list, left no file out, and came from the cloud.
+- **Row bound.** 1,000,000 bytes: the hashes go first (absent, not empty), then the unread list is cut with `unreadCount` kept, and last the oldest settled findings. 100 findings (oldest fixed or left, then oldest dismissed), 200 thread dismissals.
+- **Expiry.** 90 days after the last write, 14 days once the pull request was seen merged or closed (`getPullRequest`, for every driver).
+- **Queue facts.** `getQueueFacts` is one GraphQL search (capability `inbox.reasons`, driver member `listQueueFacts`, GitHub only); the search text and login are variables, an entry the account cannot see is left out, and anything not told is `unknown` or `null`. A skip is clamped to now..48 hours, 200 a person.

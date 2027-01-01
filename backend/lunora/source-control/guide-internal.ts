@@ -12,7 +12,8 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 import { filedRepoOf, hostOriginOf } from "./host-drivers";
 import { GUIDES_KEPT_PER_PULL, isRunning } from "./guide-logic";
-import { vGuideFailure, vGuideProposal, vGuideSource, vGuideStop } from "./validators";
+import { foldIntoStore } from "./findings-internal";
+import { vEarlierAnswer, vGuideFailure, vGuideProposal, vGuideSource, vGuideStop, vProposedFinding, vSentFile } from "./validators";
 
 const address = { number: v.number(), repository: v.string().max(MAX_LENGTH.short), userId: v.string().max(MAX_LENGTH.id) };
 
@@ -29,6 +30,8 @@ export const guidesFor = async (ctx: Pick<QueryCtx, "db">, userId: string, repo:
 };
 
 export interface ReserveGuideInput {
+    /** The earlier findings the prompt showed, for a guide that is answered later (a computer's). */
+    earlierSent?: { id: string; path: string; short: string; side: "new" | "old" }[];
     headSha: string;
     instructions: string;
     jobId?: string;
@@ -70,6 +73,7 @@ export const reserveGuide = async (
         updatedAt: now,
         userId: row.userId,
         ...(row.jobId !== undefined && { jobId: row.jobId }),
+        ...(row.earlierSent !== undefined && row.earlierSent.length > 0 && { earlierSent: row.earlierSent }),
     });
 
     // The newest GUIDES_KEPT_PER_PULL stay; this one is among them.
@@ -106,6 +110,16 @@ export const readGuideForJob = internalQuery
 /** Fills the row. Only a row still running takes it: a redelivered job, or an answer that arrives after the run's window (the page already reads it as abandoned), writes nothing. */
 export const saveGuide = internalMutation
     .input({
+        // What the findings store is told: folded in the SAME transaction, and only when this call takes the row.
+        fold: v.optional(
+            v.object({
+                earlier: v.array(vEarlierAnswer),
+                found: v.array(vProposedFinding),
+                hashes: v.array(v.object({ hash: v.string(), path: v.string() })),
+                sent: v.array(vSentFile),
+                total: v.number(),
+            }),
+        ),
         guideId: v.id("pullRequestGuides"),
         headSha: v.string().max(MAX_LENGTH.short),
         leftOut: v.number(),
@@ -133,6 +147,14 @@ export const saveGuide = internalMutation
             summary: args.summary,
             updatedAt: ctx.now,
         });
+
+        if (args.fold !== undefined) {
+            await foldIntoStore(
+                ctx,
+                { number: guide.number, repository: guide.repository, userId: args.userId },
+                { ...args.fold, headSha: args.headSha, leftOut: args.leftOut, source: guide.source },
+            );
+        }
 
         return true;
     });

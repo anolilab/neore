@@ -190,3 +190,127 @@ export const vGuideProposal = v.union(
         status: v.union(v.literal("applied"), v.literal("dismissed"), v.literal("proposed")),
     }),
 );
+
+// ─── Findings ───────────────────────────────────────────────────────────────
+
+export const vFindingSeverity = v.union(v.literal("must_fix"), v.literal("should_fix"), v.literal("minor"), v.null());
+
+export const vDismissReason = v.union(v.literal("not_a_problem"), v.literal("accepted"), v.literal("later"));
+
+/** What was made of a file when the guide was read: see `findings-logic.ts#FileReadState`. */
+export const vUnreadState = v.union(v.literal("cut"), v.literal("mechanical"), v.literal("no_diff"), v.literal("not_sent"));
+
+/** One finding Neore made, and where it stands. `id` is made on the server; a model's id is never kept. */
+export const vFinding = v.object({
+    arrival: v.union(v.literal("first"), v.literal("late"), v.literal("new")),
+    body: v.string(),
+    dismissal: v.optional(v.object({ at: v.number(), note: v.string(), reason: vDismissReason })),
+    firstSeenAt: v.number(),
+    firstSeenSha: v.string(),
+    id: v.string(),
+    inReview: v.boolean(),
+    lastReadSha: v.string(),
+    line: v.number(),
+    path: v.string(),
+    settledSha: v.optional(v.string()),
+    severity: vFindingSeverity,
+    side: vDiffSide,
+    startLine: v.union(v.number(), v.null()),
+    state: v.union(v.literal("dismissed"), v.literal("fixed"), v.literal("left"), v.literal("open")),
+    title: v.string(),
+});
+
+/** A host thread the person dismissed here. */
+export const vThreadDismissal = v.object({ at: v.number(), note: v.string(), reason: vDismissReason, threadId: v.string() });
+
+/** What the last reading of the pull request covered, without the hashes a later reading compares against. */
+export const vReadingView = v.object({
+    at: v.number(),
+    headSha: v.string(),
+    leftOut: v.number(),
+    previousHeadSha: v.union(v.string(), v.null()),
+    readCount: v.union(v.number(), v.null()),
+    source: vGuideSource,
+    total: v.number(),
+    unread: v.array(v.object({ path: v.string(), state: vUnreadState })),
+    // Set only when `unread` was cut to fit the row: how many files were not read in all.
+    unreadCount: v.optional(v.number()),
+});
+
+/** The stored reading: `hashes` is absent once dropped to fit the row, which is not the same as no file having one. */
+export const vReading = v.object({
+    at: v.number(),
+    hashes: v.optional(v.array(v.object({ hash: v.string(), path: v.string() }))),
+    headSha: v.string(),
+    leftOut: v.number(),
+    previousHeadSha: v.union(v.string(), v.null()),
+    readCount: v.union(v.number(), v.null()),
+    source: vGuideSource,
+    total: v.number(),
+    unread: v.array(v.object({ path: v.string(), state: vUnreadState })),
+    unreadCount: v.optional(v.number()),
+});
+
+/** Which part of a dismissal of a host thread failed: the reply, or the resolve after it. */
+export const vWriteFailedAt = v.union(
+    v.object({
+        stage: v.union(v.literal("reply"), v.literal("resolve")),
+        status: v.union(
+            v.literal("forbidden"),
+            v.literal("host_error"),
+            v.literal("needs_reconnect"),
+            v.literal("not_connected"),
+            v.literal("not_found"),
+            v.literal("rate_limited"),
+        ),
+    }),
+    v.object({ reason: v.union(v.string(), v.null()), stage: v.union(v.literal("reply"), v.literal("resolve")), status: v.literal("rejected") }),
+    v.object({ stage: v.union(v.literal("reply"), v.literal("resolve")), status: v.literal("unconfirmed") }),
+);
+
+/** A finding the guide's answer proposed, as `assembleGuide` checked it against the diff. */
+export const vProposedFinding = v.object({
+    body: v.string(),
+    line: v.number(),
+    path: v.string(),
+    severity: vFindingSeverity,
+    side: vDiffSide,
+    startLine: v.union(v.number(), v.null()),
+    title: v.string(),
+});
+
+/** The answer about one earlier finding, by the id the server made for it. */
+export const vEarlierAnswer = v.object({ id: v.string(), line: v.union(v.number(), v.null()), state: v.union(v.literal("fixed"), v.literal("open")) });
+
+/** An earlier finding as it was shown to the model: its short id, and where the server maps it back. */
+export const vEarlierSent = v.object({ id: v.string(), path: v.string(), short: v.string(), side: vDiffSide });
+
+/** How the reading counted a file, from what was sent to the model. */
+export const vSentFile = v.object({
+    path: v.string(),
+    state: v.union(v.literal("cut"), v.literal("mechanical"), v.literal("no_diff"), v.literal("not_sent"), v.literal("read")),
+});
+
+export const vQueueCheck = v.union(v.literal("failing"), v.literal("none"), v.literal("passing"), v.literal("pending"), v.literal("unknown"));
+
+export const vQueueFact = v.object({
+    askedAt: v.union(v.number(), v.null()),
+    changedFiles: v.union(v.number(), v.null()),
+    checks: vQueueCheck,
+    decision: v.union(v.literal("approved"), v.literal("changes_requested"), v.literal("review_required"), v.null()),
+    mergeState: v.union(
+        v.literal("behind"),
+        v.literal("blocked"),
+        v.literal("clean"),
+        v.literal("conflicting"),
+        v.literal("draft"),
+        v.literal("unknown"),
+        v.literal("unstable"),
+    ),
+    number: v.number(),
+    ownVerdict: v.union(
+        v.object({ isForHead: v.boolean(), state: v.union(v.literal("approved"), v.literal("changes_requested"), v.literal("commented")) }),
+        v.null(),
+    ),
+    repository: v.string(),
+});
