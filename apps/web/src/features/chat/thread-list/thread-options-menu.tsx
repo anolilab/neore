@@ -2,7 +2,6 @@ import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
-import { StatusMessage } from "@neore/ui/components/status-message";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import { DotsThreeIcon } from "@phosphor-icons/react";
@@ -200,9 +199,12 @@ const ThreadOptionsMenu = ({
                     )}
                 </DropdownMenuContent>
             </DropdownMenu>
-            <StatusMessage as="span" className="sr-only">
-                {isPending && t`Regenerating the title`}
-            </StatusMessage>
+            {isPending && (
+                // repo-rule-disable-next-line live-region-mounted-with-its-message -- this menu is on every row of a list that can hold hundreds, so a region that stays mounted would be hundreds of them
+                <span className="sr-only" role="status">
+                    {t`Regenerating the title`}
+                </span>
+            )}
         </span>
     );
 };

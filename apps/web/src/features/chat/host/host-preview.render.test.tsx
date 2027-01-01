@@ -4,6 +4,7 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { exactClockUser } from "@/lib/exact-clock-user-test-kit";
+import { said } from "@/lib/status-regions-test-kit";
 
 import HostPreview from "./host-preview";
 
@@ -196,11 +197,11 @@ describe("a shared preview in its chat", () => {
 
         await click("Show here");
         act(() => vi.advanceTimersByTime(3 * MINUTE));
-        expect(screen.getByRole("status").textContent).toContain("has not answered for a while");
+        expect(said().join(" ")).toContain("has not answered for a while");
 
         state.share = { port: 3000, seenAt: Date.now(), until: Date.now() + 60 * MINUTE };
         rerender(<HostPreview threadId="t1" />);
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(said()).toEqual([]);
         expect(frame()).toBeNull();
     });
 

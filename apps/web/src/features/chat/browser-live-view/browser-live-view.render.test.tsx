@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { said } from "@/lib/status-regions-test-kit";
+
 import BrowserLiveView from "./browser-live-view";
 import { requestBrowserControl } from "./control-request";
 
@@ -295,9 +297,9 @@ describe("BrowserLiveView", () => {
         mountCard();
 
         await userEvent.click(await screen.findByRole("button", { name: "Watch live" }));
-        const status = await screen.findByRole("status");
-
-        expect(status.textContent).toBe("The live view is not available right now.");
+        await vi.waitFor(() => {
+            expect(said()).toEqual(["The live view is not available right now."]);
+        });
     });
 
     it("leaves, taking the open view with it, once the browser sits idle past its reap", async () => {
@@ -609,7 +611,7 @@ describe("BrowserLiveView", () => {
         await act(async () => {
             answers[0]?.({ status: "unavailable" });
         });
-        expect(screen.getByRole("status").textContent).toBe("Opening the live view…");
+        expect(said()).toEqual(["Opening the live view…"]);
 
         await act(async () => {
             answers[1]?.({ connectBy: Date.now() + 60_000, status: "ok", url: URL });
@@ -733,7 +735,7 @@ describe("BrowserLiveView", () => {
         await vi.waitFor(() => {
             expect(screen.queryByTitle(LIVE_VIEW)).toBeNull();
         });
-        expect(screen.getByRole("status").textContent).toBe("Someone else has control of this browser.");
+        expect(said()).toEqual(["Someone else has control of this browser."]);
         expect(screen.getByRole("button", { name: "Watch live" })).toHaveProperty("disabled", true);
 
         backend.browser = { browserId: "b-1", idleUntil: Date.now() + 600_000 };
@@ -1184,7 +1186,9 @@ describe("BrowserLiveView", () => {
 
             await userEvent.click(await screen.findByRole("button", { name: "Take control" }));
 
-            expect(await screen.findByRole("status")).toHaveProperty("textContent", message);
+            await vi.waitFor(() => {
+                expect(said()).toEqual([message]);
+            });
         });
 
         it("keeps sending the old claim while a renewal is minted, and the new one once it answers ok", async () => {
@@ -2206,7 +2210,7 @@ describe("BrowserLiveView", () => {
             ["finds the lease another tab's", false, "You no longer have control of the browser."],
         ] as const)(
             "turns the view read-only when a renewal answers null while a hand back is out, and the hand back %s after",
-            async (_landing, answer, said) => {
+            async (_landing, answer, words) => {
                 vi.useFakeTimers({ shouldAdvanceTime: true });
                 controllable();
                 backend.open.mockResolvedValue({ connectBy: Date.now() + 60_000, status: "ok", url: URL });
@@ -2245,7 +2249,7 @@ describe("BrowserLiveView", () => {
 
                 expect(screen.queryByTitle(CONTROL_VIEW)).toBeNull();
                 expect(screen.getByTitle(READ_ONLY_VIEW)).toBeTruthy();
-                expect(screen.getByText(said)).toBeTruthy();
+                expect(screen.getByText(words)).toBeTruthy();
                 expect(
                     screen.queryByText("The browser could not be handed back. The agent gets it back on its own after two minutes without input."),
                 ).toBeNull();
