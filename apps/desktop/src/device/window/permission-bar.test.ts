@@ -33,7 +33,7 @@ describe("the approval bar", () => {
         ]);
     });
 
-    it("offers Approve all for two or more requests, naming exactly those it shows", () => {
+    it("offers Allow all once for two or more requests, naming exactly those it shows", () => {
         const [group] = groupBySession([view(1, "a"), view(2, "a")]);
 
         expect(approveAllIds(group)).toEqual([1, 2]);
@@ -50,7 +50,7 @@ describe("the approval bar", () => {
         expect(before).not.toBe(after);
     });
 
-    it("takes Approve all away when the same requests turn non-batchable, and draws the bar again for it", () => {
+    it("takes Allow all once away when the same requests turn non-batchable, and draws the bar again for it", () => {
         const waiting = [view(1, "a"), view(2, "a")];
         // The core marked the session while both waited: same ids, no longer approvable together.
         const marked = waiting.map((request) => {
