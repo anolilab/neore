@@ -99,7 +99,7 @@ export const KNOWLEDGE_JOBS_FLAG = "knowledgeParserJobs";
  * Whether the document-jobs path is open for `userId`: the `documentJobs` binding (an HTTP action has no `ctx.services`, so the Worker's
  * own env hands it over), its secret, and the person's flag.
  */
-export const knowledgeJobsOpen = async (documentJobs: unknown, userId: string): Promise<boolean> =>
+const knowledgeJobsOpen = async (documentJobs: unknown, userId: string): Promise<boolean> =>
     typeof (documentJobs as { fetch?: unknown } | undefined)?.fetch === "function" &&
     DOCUMENT_JOBS_SECRET !== "" &&
     (await isFeatureFlagEnabled(KNOWLEDGE_JOBS_FLAG, userId));

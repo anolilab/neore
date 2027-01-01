@@ -42,11 +42,12 @@ export const MAX_CHUNKS_PER_JOB_DOCUMENT = 20_000;
 export const PASSAGES_PER_BATCH = 128;
 
 /** Queue deliveries of the start before a Worker that cannot be reached fails the file (`queues.ts`: `maxRetries` 2). */
-export const JOB_SUBMIT_ATTEMPTS = 3;
+const JOB_SUBMIT_ATTEMPTS = 3;
 
 /** The first check of a job, and the gap between checks. */
-export const CHECK_FIRST_MS = 3 * 60 * 1000;
-export const CHECK_INTERVAL_MS = 3 * 60 * 1000;
+const CHECK_FIRST_MS = 3 * 60 * 1000;
+const CHECK_INTERVAL_MS = 3 * 60 * 1000;
+
 /** A job read this long without a message is asked about. */
 export const CHECK_QUIET_MS = 5 * 60 * 1000;
 /** No step committed for this long: its lease has lapsed, and the step at the cursor is queued again. */
@@ -481,11 +482,16 @@ export const claimKnowledgeStep = internalMutation
         const file = await rowOf(ctx, args.fileId);
         const cursor = file?.ingestCursor;
 
-        if (knowledgeJobState(file, args.jobId) !== "indexing" || cursor?.slice !== args.slice || cursor.chunkInSlice !== args.chunkInSlice) {
+        if (
+            !file?.ingestFileRef ||
+            knowledgeJobState(file, args.jobId) !== "indexing" ||
+            cursor?.slice !== args.slice ||
+            cursor.chunkInSlice !== args.chunkInSlice
+        ) {
             return null;
         }
 
-        const key = `${String(file?.ingestFileRef)}:${args.jobId}:${String(args.slice)}:${String(args.chunkInSlice)}`;
+        const key = `${file.ingestFileRef}:${args.jobId}:${String(args.slice)}:${String(args.chunkInSlice)}`;
         const claimedAt = await claimFence(ctx, STEP_SCOPE, key, { ttlMs: STEP_LEASE_MS });
 
         return claimedAt === null ? null : { claimedAt, key };
@@ -792,10 +798,13 @@ export const scheduleKnowledgeCheck = internalMutation
         return null;
     });
 
-type Liveness = NonNullable<Awaited<ReturnType<typeof readLiveness>>>;
-
-const readLiveness = async (ctx: ActionCtx, args: { fileId: Id<"knowledgeFiles">; jobId: string }) =>
-    await ctx.runQuery(internal.knowledge.extraction_jobs.knowledgeJobLiveness, args);
+/** What `knowledgeJobLiveness` answers for a file still waiting. */
+interface Liveness {
+    cursor?: { chunkInSlice: number; slice: number; sliceCount: number };
+    fileRef: string;
+    state: "born" | "clearing" | "indexing" | "reading";
+    userId: string;
+}
 
 /** Where the Worker says a quiet read stands, applied as the message the queue would have carried. */
 const checkReading = async (ctx: ActionCtx, args: { fileId: Id<"knowledgeFiles">; jobId: string }, live: Liveness): Promise<void> => {
@@ -857,7 +866,7 @@ export const checkKnowledgeJob = internalAction
     .input({ fileId: v.id("knowledgeFiles"), jobId: v.string() })
     .output(v.null())
     .action(async ({ args, ctx }) => {
-        const live = await readLiveness(ctx, args);
+        const live = await ctx.runQuery(internal.knowledge.extraction_jobs.knowledgeJobLiveness, args);
 
         if (live === null) {
             return null;

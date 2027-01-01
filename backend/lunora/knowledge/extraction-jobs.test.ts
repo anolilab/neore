@@ -5,7 +5,6 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { deleteBatch } from "../agent/vector";
 import { releaseKey } from "../lib/claim-once";
@@ -782,7 +781,7 @@ describe("clearKnowledgeFile", () => {
 
         await harness.run(async (ctx: any) => {
             for (let index = 0; index < 600; index += 1) {
-                await ctx.db.insert("knowledgeChunks", { chunkIndex: index, content: "x", fileId: fileId as Id<"knowledgeFiles">, userId: USER });
+                await ctx.db.insert("knowledgeChunks", { chunkIndex: index, content: "x", fileId, userId: USER });
             }
         });
         await patchRow({ ingestProgress: { ...file.ingestProgress, phase: "clearing" } });
