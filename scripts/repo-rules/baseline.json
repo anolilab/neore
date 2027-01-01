@@ -537,7 +537,6 @@
         "backend/lunora/notifications/push-text.ts": 1,
         "backend/lunora/sub-agents/functions.ts": 4
     },
-    "small-icon-button-without-coarse-area": {},
     "unmasked-token-argument": {
         "backend/lunora/acp/checkpoints.ts": 1,
         "backend/lunora/acp/move.ts": 1,
