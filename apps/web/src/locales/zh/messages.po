@@ -3646,6 +3646,11 @@ msgstr "编码代理聊天在你的电脑上运行，无法共享。"
 msgid "A collection holds at most 25 chats."
 msgstr "一个集合最多包含 25 个对话。"
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "您电脑上的一个命令已结束"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "你电脑上的一个命令需要你操作"
@@ -44681,6 +44686,10 @@ msgstr "仍在运行"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Still running in the background on {device}"
 msgstr "仍在 {device} 上于后台运行"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "仍在 {device} 上于后台运行。命令结束后，助手会在此回复。"
 
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"

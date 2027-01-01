@@ -3646,6 +3646,11 @@ msgstr "Um chat de agente de programação é executado no seu computador e não
 msgid "A collection holds at most 25 chats."
 msgstr "Uma coleção comporta no máximo 25 chats."
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "Um comando no seu computador terminou"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Um comando no seu computador precisa de você"
@@ -44681,6 +44686,10 @@ msgstr "ainda em execução"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Still running in the background on {device}"
 msgstr "Ainda em execução em segundo plano em {device}"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "Ainda em execução em segundo plano em {device}. O assistente responde aqui quando o comando terminar."
 
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"

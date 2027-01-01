@@ -81,13 +81,19 @@ export interface NativeSharedPreview {
 }
 
 /** The device relay the shell exposes when it advertises `device` (`apps/desktop/src/preload.ts`). Relay only. */
+export interface NativeShellServer {
+    id: string;
+    threadId: string;
+    wake?: boolean;
+}
+
 export interface NativeDeviceRelay {
     execute: (call: { envelope: string; signature: string }) => Promise<NativeSigned>;
     hostConnect: (deviceId: string) => Promise<NativeHostProbe>;
     hostDisconnect: (deviceId: string) => Promise<void>;
     hostPair: (pairing: { deviceId: string; secret: string; spec: NativeHostSpec }) => Promise<boolean>;
     hostProbe: (spec: NativeHostSpec) => Promise<NativeHostProbe>;
-    /** The backend's word that these servers' chats are still there. Absent in an older shell. */
+    /** The backend's word that these commands' chats are still there. Absent in an older shell. */
     keepShellServers?: (ids: ReadonlyArray<string>) => Promise<void>;
     /** This computer's signed load warnings, for the next heartbeat; absent in an older shell. */
     loadReport?: () => Promise<NativeSigned>;
@@ -97,8 +103,12 @@ export interface NativeDeviceRelay {
     onProgress: (handler: (report: NativeDeviceProgress) => void) => UnlistenFunction;
     openSettings: () => Promise<void>;
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => Promise<boolean>;
-    /** The commands started as servers that still run in the background. Absent in an older shell. */
-    shellServers?: () => Promise<{ id: string; threadId: string }[]>;
+    /** The backend took the end of this command: it is not reported again. Absent in an older shell. */
+    settleShellWakeReport?: (jobId: string) => Promise<void>;
+    /** The commands started as servers that still run in the background, and those that wake their chat (`wake`). Absent in an older shell. */
+    shellServers?: () => Promise<NativeShellServer[]>;
+    /** The signed ends of background commands that wake their chat. Absent in a shell that cannot wake one. */
+    shellWakeReports?: () => Promise<(NativeSigned & { jobId: string })[]>;
     status: () => Promise<NativeDeviceStatus | null>;
     /** Stops the shell commands left running in the background. Absent in a shell that runs none. */
     stopShellJobs?: () => Promise<void>;

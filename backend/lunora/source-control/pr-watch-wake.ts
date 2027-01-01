@@ -37,6 +37,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type ActionCtx, internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import { FencedRunError, runHeadlessAgent } from "../chat/lib/headless-run";
+import { modelOfThread } from "../agent/thread-model";
 import { enqueueJob } from "../lib/job-queue";
 import { JOB_LEASE_MS } from "../lib/job-once";
 import { withoutUndefined } from "../lib/patch";
@@ -169,9 +170,6 @@ const markersOf = (watch: Partial<Watch>): Markers => {
 
     return Object.fromEntries(Object.entries(markers).filter(([, marker]) => marker !== undefined));
 };
-
-/** The model a turn in the chat uses now: the active agent's if the chat was switched, else its own, else the default. */
-const modelOfThread = (thread: Doc<"threads"> | null): string => thread?.activeAgent?.model || thread?.model || DEFAULT_CHAT_MODEL;
 
 const currentMarker = (watch: Partial<Watch>, reason: WatchWakeReason): string | undefined => markersOf(watch)[reason];
 
@@ -954,7 +952,7 @@ export const deleteWakeMessages = internalMutation
  * retry does not add the wake to the chat again. Done while the lease is still held, before the failure is recorded; a step that fails
  * is logged and the rows stay (the chat can show the wake twice, never lose its own messages: only rows after the mark are touched).
  */
-const rollBackWakeMessages = async (ctx: Pick<ActionCtx, "runMutation">, threadId: string, markOrder: number): Promise<void> => {
+export const rollBackWakeMessages = async (ctx: Pick<ActionCtx, "runMutation">, threadId: string, markOrder: number): Promise<void> => {
     try {
         for (let page = 0; page < ROLLBACK_PAGES; page += 1) {
             const result = await ctx.runMutation(internal.source_control.pr_watch_wake.deleteWakeMessages, { markOrder, threadId: threadId as Id<"threads"> });

@@ -101,6 +101,7 @@ const CREATE_ERRORS: Record<string, string> = {
     offline: "The user's device is offline.",
     outdated: "The user's Neore app on that computer is out of date and cannot run this action. Ask them to update it.",
     rate_limited: "Too many device actions in a short time. Try again later.",
+    wake_limit: "Two commands of this chat already wake it. Wait for one to end, stop one, or run this command without wake.",
 };
 
 /** What the model gets back for a terminal call. */
@@ -147,6 +148,17 @@ const withScreenshot = (output: DeviceToolOutput): DeviceToolOutput => {
     const { text, ...screenshot } = parseSimulatorOutput(output.output);
 
     return { ...output, ...screenshot, output: text };
+};
+
+/** `shell_run` without the inputs that arrange a woken turn, which a run not known to be the person's own is not offered. */
+const withoutWake = (inputSchema: unknown): unknown => {
+    const { properties, ...schema } = inputSchema as { properties?: Record<string, unknown> };
+
+    if (properties?.wake === undefined) {
+        return inputSchema;
+    }
+
+    return { ...schema, properties: Object.fromEntries(Object.entries(properties).filter(([name]) => name !== "wake" && name !== "wakeMinutes")) };
 };
 
 /** Where a device's tools run and whether anybody is asked, as the model is told. */
@@ -299,7 +311,11 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
 
                     return shown;
                 },
-                inputSchema: jsonSchema(manifestTool.inputSchema as Parameters<typeof jsonSchema>[0]),
+                inputSchema: jsonSchema(
+                    (manifestTool.name === "shell_run" && impersonated !== false
+                        ? withoutWake(manifestTool.inputSchema)
+                        : manifestTool.inputSchema) as Parameters<typeof jsonSchema>[0],
+                ),
                 ...(isSimulator && {
                     toModelOutput: ({ output }: { output: unknown }) => screenshotModelOutput(output as ScreenshotFields) ?? toonEncodeOutput(output),
                 }),

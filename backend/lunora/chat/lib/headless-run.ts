@@ -256,6 +256,8 @@ export interface HeadlessRunOptions {
      * theirs.
      */
     prompt?: string;
+    /** The prompt quotes what a command on a computer of the person's printed: marked so, for the taint of every later call. */
+    promptQuotesCommandOutput?: true;
     /** The prompt is what a person typed into the thread (a message to a worker): saved as typed, not as the app's text. */
     promptTyped?: true;
     /**
@@ -574,7 +576,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 reasoningEffort: options.reasoningEffort ?? skill?.config?.reasoningEffort,
                 shouldAutoContinue,
             }),
-            ...(prompt !== undefined && { prompt: options.promptTyped ? prompt : appWrittenPrompt(prompt) }),
+            ...(prompt !== undefined && {
+                prompt: options.promptTyped ? prompt : appWrittenPrompt(prompt, options.promptQuotesCommandOutput && { commandOutput: true }),
+            }),
             ...(shouldStop && { stopWhen: [stepCountIs(options.maxSteps ?? getMaxSteps(true)), stopWhenRequested(shouldStop)] }),
             ...(system !== undefined && { system }),
         };

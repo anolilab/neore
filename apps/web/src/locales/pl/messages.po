@@ -3646,6 +3646,11 @@ msgstr "Czat agenta kodującego działa na Twoim komputerze i nie można go udos
 msgid "A collection holds at most 25 chats."
 msgstr "Kolekcja może zawierać co najwyżej 25 czatów."
 
+#: ../../packages/chat-ui/src/chat/command-report-row.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer ended"
+msgstr "Polecenie na twoim komputerze zakończyło się"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Polecenie na twoim komputerze czeka na ciebie"
@@ -44681,6 +44686,10 @@ msgstr "nadal trwa"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Still running in the background on {device}"
 msgstr "Nadal działa w tle na {device}"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}. The assistant replies here when it ends."
+msgstr "Nadal działa w tle na {device}. Gdy polecenie się zakończy, asystent odpowie tutaj."
 
 #: src/features/diagnostics/components/stop-button.tsx
 msgid "Still running. Force stop?"

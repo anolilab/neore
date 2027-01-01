@@ -24,6 +24,7 @@ import {
     MAX_DEVICE_INPUT_BYTES,
     MAX_DEVICES_PER_USER,
     MAX_OPEN_CALLS_PER_DEVICE,
+    MAX_WAKES_PER_THREAD,
     PAIRING_REVOCATION_RETENTION_MS,
     PAIRING_REVOKED_CODE,
     SHELL_JOB_STOP_TOOL,
@@ -33,7 +34,8 @@ import { isDeviceInScope, resolveThreadProject } from "./lib/scope";
 import { recordFirstSignedUse } from "./lib/state";
 import { utf8Length } from "./lib/signing";
 import { isOwnBrowser } from "./lib/extension";
-import { insertSignedCall } from "./lib/jobs";
+import { asksWake, insertSignedCall, offersWake, wakingCalls } from "./lib/jobs";
+import { wakePayer } from "./lib/wake-payer";
 import { decryptKey } from "../lib/encryption";
 import { announceNewDevice, assertRoomForDevice, insertDevice, sendDevicePairedAlert } from "./lib/register";
 import { readRemovalNotice } from "./lib/removal-notice";
@@ -151,6 +153,7 @@ const vCreateResult = v.union(
             v.literal("offline"),
             v.literal("outdated"),
             v.literal("rate_limited"),
+            v.literal("wake_limit"),
         ),
     }),
 );
@@ -221,6 +224,20 @@ export const createDeviceCall = internalMutation
             return { error: "busy" as const };
         }
 
+        // A woken turn is one nobody typed: only a run known to be the person's own arranges one.
+        const wake =
+            toolName === "shell_run" &&
+            args.impersonated === false &&
+            offersWake(device) &&
+            asksWake(args.input) &&
+            (await wakePayer(ctx, thread, userId)) !== undefined;
+
+        const owed = wake ? await wakingCalls(ctx, threadId, now) : [];
+
+        if (owed.length >= MAX_WAKES_PER_THREAD) {
+            return { error: "wake_limit" as const };
+        }
+
         const limited = await checkRateLimit(ctx, "devices/call:free", { key: userId });
 
         if (!limited.ok) {
@@ -250,6 +267,7 @@ export const createDeviceCall = internalMutation
             threadId,
             threadTitle: (thread.title ?? "").slice(0, 200),
             toolName,
+            wake,
             ...(args.toolCallId !== undefined && { toolCallId: args.toolCallId }),
         });
 

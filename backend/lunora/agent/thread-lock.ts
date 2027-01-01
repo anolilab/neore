@@ -125,7 +125,7 @@ export const enableThreadLock = authMutation
         // A pull request watch's wake turn is claimed for this chat: the lock waits for it, so no message of a locked chat reaches a
         // model (`source-control/pr-watch-wake-lease.ts`). It is held from the claim until the turn ends, or lapses if the job dies.
         if (await wakeLeaseHeld(context, userId, threadId, now)) {
-            throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
+            throw new LunoraError("CONFLICT", "This chat is being woken. Try again in a moment.");
         }
 
         // A file attach of this user is in flight: a file the attach read from this chat must not be locked out from under it

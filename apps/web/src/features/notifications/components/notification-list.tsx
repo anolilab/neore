@@ -25,6 +25,7 @@ import {
     SkipForwardCircleIcon,
     SparkleIcon,
     StopCircleIcon,
+    TerminalWindowIcon,
     TrayArrowDownIcon,
     WarningCircleIcon,
 } from "@phosphor-icons/react";
@@ -53,6 +54,7 @@ const TYPE_ICONS: Record<NotificationType, ComponentType<{ className?: string }>
     input_needed: HandIcon,
     chat_import: DownloadSimpleIcon,
     coding_agent: RobotIcon,
+    command_ended: TerminalWindowIcon,
     connector_sign_in: PlugIcon,
     daily_brief: SparkleIcon,
     data_export: FileArrowDownIcon,

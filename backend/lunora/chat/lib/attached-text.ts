@@ -415,12 +415,14 @@ type AppWrittenTextPart = { providerOptions: { neore: { appWritten: true } }; te
  * chat's opening message. Stored on the part (`providerOptions.neore.appWritten`), so `typedTextOf` leaves it out: the row
  * has no `typedText`, no prompt search lists it, and no memory quotes it ({@link promptCannotBeQuoted}).
  */
-export const appWrittenTextPart = (text: string): AppWrittenTextPart => {
-    return { providerOptions: { neore: { appWritten: true } }, text, type: "text" };
+export const appWrittenTextPart = (text: string, marks: { commandOutput?: true } = {}): AppWrittenTextPart => {
+    return { providerOptions: { neore: { appWritten: true, ...marks } }, text, type: "text" };
 };
 
 /** A user message holding only {@link appWrittenTextPart}, as a run's `prompt` (it is saved as given). */
-export const appWrittenPrompt = (text: string): [{ content: [AppWrittenTextPart]; role: "user" }] => [{ content: [appWrittenTextPart(text)], role: "user" }];
+export const appWrittenPrompt = (text: string, marks?: { commandOutput?: true }): [{ content: [AppWrittenTextPart]; role: "user" }] => [
+    { content: [appWrittenTextPart(text, marks)], role: "user" },
+];
 
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
 export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {

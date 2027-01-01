@@ -54,8 +54,10 @@ const deviceRelay = {
         listen(DEVICE_CHANNEL.progress, handler),
     openSettings: () => ipcRenderer.invoke(DEVICE_CHANNEL.openSettings),
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.pair, pairing),
+    settleShellWakeReport: (jobId: string) => ipcRenderer.invoke(DEVICE_CHANNEL.settleShellWakeReport, jobId),
     shareMachineFolder: (request: { machineId: string; path: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.shareMachineFolder, request),
     shellServers: () => ipcRenderer.invoke(DEVICE_CHANNEL.shellServers),
+    shellWakeReports: () => ipcRenderer.invoke(DEVICE_CHANNEL.shellWakeReports),
     status: () => ipcRenderer.invoke(DEVICE_CHANNEL.status),
     stopShellJobs: () => ipcRenderer.invoke(DEVICE_CHANNEL.stopShellJobs),
 };

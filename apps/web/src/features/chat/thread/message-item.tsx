@@ -12,6 +12,7 @@ import type { AgentSwitchPart } from "@neore/backend/agent/agent-switch-validato
 import type { ContextResetPart } from "@neore/backend/agent/context-reset-shape";
 import type { OwnTurnPart } from "@neore/backend/agent/own-turn-shape";
 import { editableTextOf } from "@neore/backend/attached-parts";
+import { isCommandReport } from "@neore/chat-ui/utils/command-report";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import { REVIEW_MESSAGE_START } from "@neore/client-runtime";
 import { Message, MessageAction, MessageActions, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
@@ -414,7 +415,8 @@ const MessageItem: FC<MessageItemProps> = memo(({ className, components, index, 
             messageIndex={index}
             onCopy={handleCopy}
             onCopyPlain={handleCopyPlain}
-            onEdit={message.role === "user" || canEditReply(message) ? handleEdit : undefined}
+            // A command's report is no words of the person's: sent again as an edit, its output would count as typed.
+            onEdit={(message.role === "user" && message.parts.every((part) => !isCommandReport(part))) || canEditReply(message) ? handleEdit : undefined}
             onReload={message.role === "assistant" ? handleReload : undefined}
         />
     );

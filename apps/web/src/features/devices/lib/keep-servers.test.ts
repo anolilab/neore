@@ -22,7 +22,7 @@ describe("the servers agents left running on this computer", () => {
         const check = vi.fn(async () => await { kept: ["job-2"] });
 
         native.getNativeShellServers.mockResolvedValue(servers);
-        await keepServers(check);
+        await keepServers(check, true);
         expect(check).toHaveBeenCalledWith(servers);
         expect(native.keepNativeShellServers).toHaveBeenCalledWith(["job-2"]);
     });
@@ -33,10 +33,10 @@ describe("the servers agents left running on this computer", () => {
         });
 
         native.getNativeShellServers.mockResolvedValue([]);
-        await keepServers(check);
+        await keepServers(check, true);
         expect(check).not.toHaveBeenCalled();
         native.getNativeShellServers.mockResolvedValue([{ id: "job-1", threadId: "t1" }]);
-        await expect(keepServers(check)).rejects.toThrow("offline");
+        await expect(keepServers(check, true)).rejects.toThrow("offline");
         expect(native.keepNativeShellServers).not.toHaveBeenCalled();
     });
 });

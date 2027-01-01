@@ -15,10 +15,15 @@
   run (`stopActiveForThread`) signs `shell_job_stop {all}` for each computer with a job or an open `shell_run`; a computer is asked only if its
   manifest advertises that tool. These stops skip the open-call budget (`usesActionBudget`); `all` is refused from a model. A job is forgotten only
   when a stop or read succeeds and says it ended, or answers `NO_SUCH_JOB_ERROR`. Every device envelope says `shellJobs: true`.
+- **A command that wakes its chat** (`shell_run` `wake`; `wake.ts`, `lib/wake.ts`): `shellWake` is signed only for `impersonated === false`, a computer whose `shell_run` takes `wake`
+  and a chat `wakePayer` says a turn could run in (asked again at the end); ≤ 2 a chat (`jobWake`). The computer's signed `job_end` report claims and charges ONE headless reply with
+  `tools: "none"`, so nothing chains. The output waits on the call (`wakeEnd`), never in a job's arguments (request logs keep those). The prompt is marked `commandOutput`: `computeTaint`
+  counts it, and the chat draws it as a row with no edit (`chat-ui` `utils/command-report.ts`). `wakeLeaseUntil` holds the chat (`wakeLeaseHeld` asks it). Whatever stops the command
+  clears `jobWake`; a deleted or trashed chat calls `stopWakeJobs`. Deploy the backend before a desktop that reports.
 - **A background command that waits for the person** (`waitForPerson`, `person-wait.ts`): `threads.inputNeededUntil` holds the time the
   chat's last job ends by, never a flag, so a computer that vanishes leaves no chat asking for good. Set only while a job runs, by the
   owner's own turn; one `input_needed` alert per wait. Every write goes through `setInputNeeded`; `lib/jobs.ts` clears it with the last job
-  an agent reads as ended and on Stop, `addMessagesHandler` with the owner's next message (no computer reports a job's end by itself). Readers compare it with the clock (web: `waitOf`).
+  an agent reads as ended and on Stop, `addMessagesHandler` with the owner's next message (only a waking command's end is reported, and clears it). Readers compare it with the clock (web: `waitOf`).
 - **A machine paired by code** (`registerHeadlessDevice`) is found again by
   `pairedByCode`, because the auth route puts the code back after any answer
   that may be lost. Whether a code may still pair lives on the owner's shard

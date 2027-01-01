@@ -13,7 +13,7 @@ const { bridge, flags, mutations, toastError } = vi.hoisted(() => {
     const clockSkew = Object.assign(new Error("Server English"), { data: { code: "DEVICE_CLOCK_SKEW", direction: "behind", minutes: 10 } });
 
     return {
-        bridge: { keep: vi.fn(), progressListener: undefined as undefined | ((report: Record<string, unknown>) => void) },
+        bridge: { keep: vi.fn(), progressListener: undefined as undefined | ((report: Record<string, unknown>) => void), settle: vi.fn() },
         flags: { isKeeping: false },
         mutations: {
             checkServers: vi.fn(async () => {
@@ -21,6 +21,9 @@ const { bridge, flags, mutations, toastError } = vi.hoisted(() => {
             }),
             heartbeat: vi.fn(async () => {
                 return { paired: true };
+            }),
+            reportJobEnd: vi.fn(async () => {
+                return { settled: true };
             }),
             reportProgress: vi.fn(async (): Promise<never> => {
                 throw clockSkew;
@@ -55,8 +58,13 @@ vi.mock("@/lib/native/device-bridge", () => {
         getNativeDeviceLoad: vi.fn(async () => undefined),
         executeOnNativeDevice: vi.fn(),
         getNativeDeviceManifest: vi.fn(async () => undefined),
-        getNativeShellServers: async () => [{ id: "job-1", threadId: "t1" }],
+        getNativeShellServers: async () => [
+            { id: "job-1", threadId: "t1" },
+            { id: "job-2", threadId: "t2", wake: true },
+        ],
+        getNativeShellWakeReports: async () => [{ jobId: "job-3", payload: "{}", signature: "s" }],
         keepNativeShellServers: bridge.keep,
+        settleNativeShellWakeReport: bridge.settle,
         getNativeDeviceStatus: vi.fn(async () => {
             return { deviceId: "d1", hosts: [] };
         }),
@@ -104,6 +112,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                         },
                         releaseDeviceCall: never,
                         reportDeviceCallProgress: options(mutations.reportProgress),
+                        reportDeviceJobEnd: options(mutations.reportJobEnd),
                         updateDeviceManifest: never,
                     },
                 },
@@ -120,19 +129,42 @@ const show = () =>
     );
 
 describe("<DeviceRelay>", () => {
-    it("asks with a beat whether an agent's servers may go on, only with the flag on", async () => {
+    it("asks with a beat whether a waking command may go on, and about an agent's servers only with the flag on", async () => {
         const { unmount } = show();
 
-        await waitFor(() => expect(mutations.heartbeat).toHaveBeenCalled());
-        await waitFor(() => expect(bridge.progressListener).toBeDefined());
-        expect(mutations.checkServers).not.toHaveBeenCalled();
+        await waitFor(() => expect(mutations.checkServers).toHaveBeenCalled());
+        expect(mutations.checkServers).toHaveBeenCalledWith({ deviceId: "d1", servers: [{ id: "job-2", threadId: "t2" }] }, expect.anything());
         unmount();
 
         flags.isKeeping = true;
         show();
+        await waitFor(() =>
+            expect(mutations.checkServers).toHaveBeenCalledWith(
+                {
+                    deviceId: "d1",
+                    servers: [
+                        { id: "job-1", threadId: "t1" },
+                        { id: "job-2", threadId: "t2" },
+                    ],
+                },
+                expect.anything(),
+            ),
+        );
         await waitFor(() => expect(bridge.keep).toHaveBeenCalledWith(["job-1"]));
-        expect(mutations.checkServers).toHaveBeenCalledWith({ deviceId: "d1", servers: [{ id: "job-1", threadId: "t1" }] }, expect.anything());
         flags.isKeeping = false;
+    });
+
+    it("hands the backend a command's signed end, and settles only one it took", async () => {
+        mutations.reportJobEnd.mockResolvedValueOnce({ settled: false });
+
+        const { unmount } = show();
+
+        await waitFor(() => expect(mutations.reportJobEnd).toHaveBeenCalledWith({ deviceId: "d1", payload: "{}", signature: "s" }, expect.anything()));
+        expect(bridge.settle).not.toHaveBeenCalled();
+        unmount();
+
+        show();
+        await waitFor(() => expect(bridge.settle).toHaveBeenCalledWith("job-3"));
     });
 
     it("shows the clock-skew notice when a progress report is refused for the computer's clock", async () => {

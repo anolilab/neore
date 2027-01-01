@@ -153,8 +153,10 @@ export const standInTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
     mergeTaint(...(messages ?? []).map((message) => messageStandInTaint(message)));
 
 /** The marks the server put on a part: they ride as metadata or, once mapped, as options. */
-const marksOf = (part: { providerMetadata?: unknown; providerOptions?: unknown }): { pageContext?: unknown; runner?: unknown }[] =>
-    [part.providerMetadata, part.providerOptions].flatMap((meta) => (meta as { neore?: { pageContext?: unknown; runner?: unknown } } | undefined)?.neore ?? []);
+const marksOf = (part: { providerMetadata?: unknown; providerOptions?: unknown }): { commandOutput?: unknown; pageContext?: unknown; runner?: unknown }[] =>
+    [part.providerMetadata, part.providerOptions].flatMap(
+        (meta) => (meta as { neore?: { commandOutput?: unknown; pageContext?: unknown; runner?: unknown } } | undefined)?.neore ?? [],
+    );
 
 /** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`). */
 const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean => marksOf(part).some((marks) => marks.runner === "host");
@@ -199,6 +201,11 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
             // A page the browser extension attached, or an issue a chat was started on: text strangers wrote, quoted in the owner's message.
             if (message.role === "user" && isPagePart(part)) {
                 found.add("web");
+            }
+
+            // What a background command printed, quoted in the message that woke the chat (`devices/wake.ts`).
+            if (message.role === "user" && marksOf(part).some((marks) => marks.commandOutput === true)) {
+                found.add("device");
             }
 
             if (message.role === "assistant" && part.type === "text" && isHostText(part)) {
