@@ -13,7 +13,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
 
-import { rowOfMatch, useDiffMarks } from "../lib/use-diff-marks";
+import { rowOfMatch, useDiffMarks } from "./use-diff-marks";
 
 /** More of a line than this is not read out. */
 const MAX_SPOKEN_CHARS = 200;
@@ -21,34 +21,46 @@ const MAX_SPOKEN_CHARS = 200;
 /** What a search cannot see, beside what it found. */
 interface SearchLimits {
     /** Files whose diff the host cut. */
-    cut: number;
+    cut?: number;
     /** Not every file could be loaded. */
-    hasFailed: boolean;
-    isLoading: boolean;
+    hasFailed?: boolean;
+    isLoading?: boolean;
     /** Files without a diff. */
     missing: number;
+    /** Replies of an agent of which no diff was kept. */
+    replies?: number;
 }
 
 /**
  * Searches the diffs that were loaded, in this page alone: nothing of what is typed is sent or kept. Typing moves nothing; the next and the
  * previous match open their file and come into view.
  */
-const DiffSearch = ({
+export const DiffSearch = ({
     container,
     files,
+    hint,
     limits,
     onClose,
     onVisit,
 }: {
     /** The list of files the matches are drawn in. */
     container: HTMLElement | null;
-    files: ReadonlyArray<SearchedFile & { path: string }>;
+    files: ReadonlyArray<
+        SearchedFile & {
+            path: string;
+            /** Which of an agent's replies the diff belongs to, where there are several. */
+            reply?: number;
+        }
+    >;
+    /** What is searched, said before anything is typed. */
+    hint: string;
     limits: SearchLimits;
     /** Closes the search. `hasFocus` is whether the focus went on to a match, or has to go back to what opened it. */
     onClose: (hasFocus: boolean) => void;
     onVisit: (match: DiffMatch) => void;
 }) => {
     const { t } = useLingui();
+    const { hasFailed = false, isLoading = false, replies = 0 } = limits;
     const [query, setQuery] = useState("");
     const [matchCase, setMatchCase] = useState(false);
     // Which match the reader went to, and how often they went to one; none while they type.
@@ -85,7 +97,9 @@ const DiffSearch = ({
     const close = (): void => {
         const row = container === null || current === undefined ? null : rowOfMatch(container, current);
         // The reader goes on from the line they went to, as from one they clicked.
-        const target = row?.querySelector<HTMLElement>("[data-comment-line]") ?? row?.closest<HTMLElement>("[data-review-panel]");
+        const target = row?.matches('[role="option"]')
+            ? row
+            : (row?.querySelector<HTMLElement>("[data-comment-line]") ?? row?.closest<HTMLElement>("[data-review-panel]"));
 
         target?.focus({ preventScroll: true });
         onClose(target != null);
@@ -106,7 +120,7 @@ const DiffSearch = ({
         }
     };
 
-    const path = files.find(({ key }) => key === current?.key)?.path;
+    const { path, reply } = files.find(({ key }) => key === current?.key) ?? {};
     const count = t`${plural(matches.length, { one: "# match", other: "# matches" })} in ${plural(fileCount, { one: "# file", other: "# files" })}`;
     const number = index + 1;
     const isBlank = typed.trim() === "";
@@ -191,28 +205,39 @@ const DiffSearch = ({
                 )}
                 {current !== undefined && path !== undefined && (
                     <p className="text-muted-foreground font-mono break-all">
+                        {reply !== undefined && <>{t`Reply ${reply}:`} </>}
                         {current.side === "old" ? t`${path}, old file, line ${current.line}` : t`${path}, line ${current.line}`}
                         <span className="sr-only">: {cutText(current.text.trim(), MAX_SPOKEN_CHARS)}</span>
                     </p>
                 )}
             </div>
             <p className="text-muted-foreground text-xs empty:hidden">
-                {isBlank && t`Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them.`}
-                {limits.isLoading && <> {t`More files are still loading.`}</>}
-                {limits.hasFailed && <> {t`Some files could not be loaded.`}</>}
+                {isBlank && hint}
+                {isLoading && <> {t`More files are still loading.`}</>}
+                {hasFailed && <> {t`Some files could not be loaded.`}</>}
                 {limits.missing > 0 && (
                     <>
                         {" "}
                         <Plural one="# file has no diff to search." other="# files have no diff to search." value={limits.missing} />
                     </>
                 )}
-                {limits.cut > 0 && (
+                {replies > 0 && (
+                    <>
+                        {" "}
+                        <Plural
+                            one="The diff of # reply is not available, so it is not searched."
+                            other="The diffs of # replies are not available, so they are not searched."
+                            value={replies}
+                        />
+                    </>
+                )}
+                {(limits.cut ?? 0) > 0 && (
                     <>
                         {" "}
                         <Plural
                             one="# diff is cut short: its end is not searched."
                             other="# diffs are cut short: their ends are not searched."
-                            value={limits.cut}
+                            value={limits.cut ?? 0}
                         />
                     </>
                 )}
@@ -220,5 +245,3 @@ const DiffSearch = ({
         </form>
     );
 };
-
-export default DiffSearch;

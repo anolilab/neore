@@ -387,8 +387,8 @@ msgstr "{0, plural, other {# 条评论}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, other {# 天}}"
 
-#. placeholder {0}: limits.cut
-#: src/features/develop/components/diff-search.tsx
+#. placeholder {0}: limits.cut ?? 0
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
 msgstr "{0, plural, other {# 个差异被截断:其末尾未被搜索。}}"
 
@@ -403,7 +403,7 @@ msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, other {# 个文件已更改}}"
 
 #. placeholder {0}: limits.missing
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 msgstr "{0, plural, other {# 个文件没有可搜索的差异。}}"
 
@@ -448,7 +448,7 @@ msgstr "{0, plural, other {# 行}}"
 #~ msgstr "{0, plural, other {# 个匹配}}"
 
 #. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 msgstr "{fileCount, plural, other {# 个文件}}中有 {0, plural, other {# 处匹配}}"
 
@@ -2109,7 +2109,7 @@ msgstr "{months} 个月前"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, other {还有 # 条未解决的评论}}"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
 msgstr "{more, plural, other {还有 # 个文件。请输入更多路径。}}"
 
@@ -2316,7 +2316,7 @@ msgstr "{namesText}，另有 {more} 项"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, other {# 个节点}}"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{number} of {count}"
 msgstr "第 {number} 处，{count}"
 
@@ -2377,12 +2377,12 @@ msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, line {0}"
 msgstr "{path}，第 {0} 行"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, old file, line {0}"
 msgstr "{path}，旧文件，第 {0} 行"
 
@@ -2470,6 +2470,10 @@ msgstr "{refusedLabel} 的格式不符合此请求的要求，因此未保存任
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, other {# 个名称以 id: 开头（id: 按 ID 指代文件），现已改为以 id- 开头}}。"
+
+#: src/components/diff/diff-search.tsx
+msgid "{replies, plural, one {The diff of # reply is not available, so it is not searched.} other {The diffs of # replies are not available, so they are not searched.}}"
+msgstr "{replies, plural, other {# 条回复的差异不可用，因此未被搜索。}}"
 
 #: src/features/develop/components/issue-list.tsx
 msgid "{repo} does not use issues on {hostLabel}."
@@ -10489,7 +10493,7 @@ msgstr "关闭提示词优化"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Close search"
 msgstr "关闭搜索"
 
@@ -19856,6 +19860,10 @@ msgstr "文件上传"
 msgid "File upload rejected."
 msgstr "文件上传被拒绝。"
 
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "File without a name"
+msgstr "未命名的文件"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
 msgstr "文件事件钩子在工作树中保持关闭，直到你在电脑上的桌面应用中批准它们。"
@@ -19868,9 +19876,9 @@ msgstr "未归入任何项目：你已无法向该任务的项目添加对话"
 msgid "Filename cannot be empty"
 msgstr "文件名不能为空"
 
+#: src/components/diff/find-file.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "文件"
@@ -20092,7 +20100,7 @@ msgstr "金融数据与银行连接 API"
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "按标题、项目、文件夹或电脑查找聊天，并将其恢复到聊天列表。"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Find a file"
 msgstr "查找文件"
 
@@ -27226,7 +27234,7 @@ msgstr "蒙版 URL（可选）"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Alibaba 的超大 235B MoE 模型"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Match case"
 msgstr "区分大小写"
 
@@ -28575,7 +28583,7 @@ msgstr "还有更多已归档聊天。"
 msgid "More creative variation"
 msgstr "更多创意变化"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "More files are still loading."
 msgstr "仍在加载更多文件。"
 
@@ -29783,9 +29791,9 @@ msgstr "菜单中的下一项"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "下一个匹配项"
 
@@ -30269,7 +30277,7 @@ msgstr "未找到字段。"
 msgid "No file matches"
 msgstr "没有匹配的文件"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "No file of this change has that in its path."
 msgstr "此更改中没有路径包含该内容的文件。"
 
@@ -35161,9 +35169,9 @@ msgstr "菜单中的上一项"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "上一个匹配项"
 
@@ -37717,6 +37725,10 @@ msgstr "第 {number} 条回复"
 msgid "Reply {number} after the review"
 msgstr "审查后的第 {number} 条回复"
 
+#: src/components/diff/diff-search.tsx
+msgid "Reply {reply}:"
+msgstr "回复 {reply}："
+
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
 msgstr "回复完成"
@@ -39667,7 +39679,8 @@ msgstr "搜索 GitHub 仓库和代码"
 #~ msgid "Search in"
 #~ msgstr "搜索范围"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Search in the diffs"
 msgstr "在差异中搜索"
@@ -39883,9 +39896,17 @@ msgstr "搜索..."
 msgid "Searched the latest messages only"
 msgstr "仅搜索了最新消息"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/files-tab.tsx
 msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 msgstr "搜索差异中的行（包括已折叠和隐藏的文件），以及你在其周围显示的行。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs, in closed replies too."
+msgstr "搜索差异中的行，包括已折叠的回复。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs."
+msgstr "搜索差异中的行。"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -42465,7 +42486,7 @@ msgstr "在大多数任务类型上表现扎实"
 msgid "some comments not read"
 msgstr "部分评论未读取"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Some files could not be loaded."
 msgstr "部分文件无法加载。"
 
@@ -48124,7 +48145,7 @@ msgstr "然后输入你的身份提供商给你的信息："
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "评论数量超出了已读取的范围：其中一些可能尚未解决。"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
 msgstr "还有更多:仅列出前 {MAX_SEARCH_MATCHES} 处。"
 
@@ -53184,7 +53205,7 @@ msgstr "已查看 {viewedCount}/{0} 个文件"
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "已查看 {viewedCount}/{0} 个文件（保存在 Neore 中）"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Viewed, and hidden below"
 msgstr "已查看，在下方隐藏"
 
