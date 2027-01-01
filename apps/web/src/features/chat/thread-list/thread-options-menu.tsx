@@ -12,11 +12,11 @@ import { useRef } from "react";
 
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
-import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import useCopyChatLink from "../copy-chat/use-copy-chat-link";
 import { useThreadFollow } from "../follows/use-thread-follow";
 import { useOpenChatClick } from "../split/use-open-chat";
+import { ROW_TOUCH_TARGET } from "./lib/row-touch-target";
 import useRegenerateTitle from "./use-regenerate-title";
 
 interface ThreadOptionsMenuProps {
@@ -140,7 +140,7 @@ const ThreadOptionsMenu = ({
                                     <Button
                                         aria-busy={isPending}
                                         aria-label={t`Chat options: ${label}`}
-                                        className={cn("hover:text-primary h-6 w-6 shrink-0 p-0", TOUCH_TARGET)}
+                                        className={cn("hover:text-primary h-6 w-6 shrink-0 p-0", ROW_TOUCH_TARGET)}
                                         disabled={isPending}
                                         size="icon-sm"
                                         variant="ghost"

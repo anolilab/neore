@@ -87,7 +87,6 @@ import { LOAD_MARKS, useLoadMarkWhenVisible } from "@/lib/analytics/load-marks";
 import { createLunoraQueryOptions, useCRPC, useLunora } from "@/lib/lunora/crpc";
 import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
-import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import AgentMark from "./agent-mark";
 import ReviewApproval from "./components/review-approval";
@@ -102,6 +101,7 @@ import { useThreadStateActions } from "./hooks/use-thread-state-actions";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { usePendingAnswerOf } from "./lib/pending-answers";
+import { ROW_TOUCH_TARGET } from "./lib/row-touch-target";
 import { hasUnreadReply, hasUnseenReply, waitOf } from "./lib/thread-state-rules";
 import ProjectTile from "./project-tile";
 import { SnoozeLabel, SnoozeWakeMark } from "./snooze-marks";
@@ -795,7 +795,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         render={
                             <Button
                                 aria-label={named(t`Stop generating`)}
-                                className={cn("text-muted-foreground hover:text-foreground size-[22px] p-0", TOUCH_TARGET)}
+                                className={cn("text-muted-foreground hover:text-foreground size-[22px] p-0", ROW_TOUCH_TARGET)}
                                 disabled={isStopping}
                                 onClick={(e) => {
                                     e.preventDefault();
