@@ -21,10 +21,11 @@ import { showError } from "@/lib/toast";
 
 /**
  * No box of its own until the context meter stands in the tray (`data-tray-meter`). Then the model's name gives room first: the
- * row counts the control as 5rem when it breaks lines, and it takes what is left over up to its full width before anything else.
+ * row counts the control as 4.5rem (or its own width, when shorter) when it breaks lines, and it takes what is left over up to
+ * its full width before anything else.
  */
 const MODEL_SLOT =
-    "contents group-has-data-[tray-meter]/strip:flex group-has-data-[tray-meter]/strip:max-w-max group-has-data-[tray-meter]/strip:min-w-20 group-has-data-[tray-meter]/strip:grow-[9999] group-has-data-[tray-meter]/strip:basis-0";
+    "contents group-has-data-[tray-meter]/strip:flex group-has-data-[tray-meter]/strip:max-w-max group-has-data-[tray-meter]/strip:min-w-0 group-has-data-[tray-meter]/strip:grow-[9999] group-has-data-[tray-meter]/strip:basis-18";
 
 interface ComposerModelSelectorProps {
     className?: string;

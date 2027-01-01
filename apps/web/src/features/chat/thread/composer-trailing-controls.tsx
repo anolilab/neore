@@ -26,11 +26,14 @@ const NO_ROWS: ReactNode[] = [];
  * into room the row has left over; the numbers show once it has grown wide enough. `data-tray-meter` also lets the model's name
  * be cut shorter before anything wraps (`ComposerModelSelector`).
  */
-const TRAY_METER_SLOT = "@container/meter flex max-w-32 min-w-8 grow-[99] basis-8 justify-end max-sm:min-w-11 max-sm:basis-11";
+const TRAY_METER_SLOT = "@container/meter flex max-w-32 min-w-8 grow-[99] basis-8 justify-end";
 
-/** The meter in the tray: a control like the ones beside it. A narrow tray also hides its numbers by the meter's own rule. */
+/**
+ * The meter in the tray: a control like the ones beside it. A narrow tray also hides its numbers by the meter's own rule. On a
+ * phone the ring keeps its own 32px width instead of the tray's 44px: it only shows a figure, and the row has little to spare.
+ */
 const TRAY_METER =
-    "hover:bg-surface-row-hover focus-visible:ring-ring h-7 shrink-0 justify-center rounded-full px-2 font-medium focus-visible:ring-2 focus-visible:outline-hidden [&>span]:@max-[7.5rem]/meter:hidden";
+    "hover:bg-surface-row-hover focus-visible:ring-ring h-7 shrink-0 justify-center rounded-full px-2 font-medium focus-visible:ring-2 focus-visible:outline-hidden max-sm:min-w-8! [&>span]:@max-[7.5rem]/meter:hidden";
 
 interface ComposerTrailingControlsProps {
     /** A reply is streaming: the pinned goal cannot change meanwhile. */
