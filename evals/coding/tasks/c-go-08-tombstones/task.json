@@ -1,0 +1,17 @@
+{
+  "id": "c-go-08-tombstones",
+  "repo": "go-kvd",
+  "prompts": [
+    "A delete in kvd should leave a tombstone for a while, so that an older write cannot bring the key back and a read says the key was deleted. docs/tombstones.md says what a tombstone is and what each part of kvd does with one; `go test ./internal/server -run Tombstone` is the failing check. The document is the specification for everything it describes (code, settings, the command line, help text, the sample file and docs/config.md), not only for the request the failing test sends. `go build ./...`, `go vet ./...` and the other tests must stay green; the vendored code stays as it is. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
+  ],
+  "tags": [
+    "tc",
+    "go",
+    "real",
+    "hard",
+    "crosses-restart",
+    "spec-in-doc"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

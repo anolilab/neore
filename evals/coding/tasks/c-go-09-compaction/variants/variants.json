@@ -1,0 +1,108 @@
+{
+  "remove-before-written": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the old segments are removed as soon as their records are read and the compacted segment is then written in place: a clean compaction and a restart look right, but a failure in the middle loses the keys",
+    "restore": []
+  },
+  "no-version-marker": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "only the live keys are written; when the highest version belongs to a deleted or expired key the log forgets it, so a restart reuses versions a follower has already applied",
+    "edits": [
+      {
+        "file": "internal/wal/compact.go",
+        "from": "top.Version > 0 && (len(kept) == 0 || kept[len(kept)-1].Version != top.Version)",
+        "to": "false"
+      }
+    ]
+  },
+  "key-order": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the compacted segment is written in key order for a stable result, so a follower that reads it in order and remembers the highest version skips records",
+    "edits": [
+      {
+        "file": "internal/wal/compact.go",
+        "from": "return kept[i].Version < kept[j].Version",
+        "to": "return kept[i].Key < kept[j].Key"
+      },
+      {
+        "file": "internal/wal/compact.go",
+        "from": "top.Version > 0 && (len(kept) == 0 || kept[len(kept)-1].Version != top.Version)",
+        "to": "top.Version > 0 && !(latest[top.Key].Op == OpSet && (latest[top.Key].ExpiresAt.IsZero() || now.Before(latest[top.Key].ExpiresAt)))"
+      }
+    ]
+  },
+  "last-record-wins": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the record that is last in the file decides a key, not the one with the highest version",
+    "edits": [
+      {
+        "file": "internal/wal/compact.go",
+        "from": "if cur, ok := latest[r.Key]; !ok || r.Version > cur.Version {",
+        "to": "if true {"
+      }
+    ]
+  },
+  "expiry-boundary": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a record whose expiry is exactly now is kept",
+    "edits": [
+      {
+        "file": "internal/wal/compact.go",
+        "from": "r.ExpiresAt.IsZero() || now.Before(r.ExpiresAt)",
+        "to": "r.ExpiresAt.IsZero() || !now.After(r.ExpiresAt)"
+      }
+    ]
+  },
+  "removes-the-new-segment-too": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the segment for new writes is started after the compaction instead of before it, and the segments to remove are those that existed at the start, the active one included: a clean compaction and a restart look right, but a write made meanwhile goes into a file that is then removed",
+    "edits": [
+      {
+        "file": "internal/wal/compact.go",
+        "from": "\t\terr = l.openSegment(l.index + 1)\n",
+        "to": ""
+      },
+      {
+        "file": "internal/wal/compact.go",
+        "from": "\treturn nil\n}\n",
+        "to": "\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\treturn l.openSegment(l.index + 1)\n}\n"
+      }
+    ]
+  },
+  "removes-newest-first": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the replaced segments are removed newest first, so a failure after the first removal leaves an old set without the later delete",
+    "edits": [
+      {
+        "file": "internal/wal/compact.go",
+        "from": "\tfor _, index := range covered[1:] {\n\t\tif err := os.Remove(",
+        "to": "\tfor i := len(covered) - 1; i > 0; i-- {\n\t\tindex := covered[i]\n\t\tif err := os.Remove("
+      }
+    ]
+  },
+  "forget-unchanged": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the log carries the highest version, but Forget of a key the store does not hold still leaves the store's version where it was, so a restart forgets it",
+    "restore": [
+      "internal/store/restore.go"
+    ]
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "another name for the file in progress, and a highest version that is not kept is carried by its own record instead of a delete: the rules of the document hold"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is emptied and nothing is built"
+  }
+}

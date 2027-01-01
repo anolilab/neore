@@ -1,0 +1,17 @@
+{
+  "id": "c-ts-06-delivery-failures",
+  "repo": "ts-relay",
+  "prompts": [
+    "When a destination cannot write a line, relay today either throws out of the call that was running or, for a file destination, keeps failing the same buffer. `node --test test/delivery.test.ts` fails, and docs/delivery.md describes what a destination can now do about it: the setting, what becomes of the lines that were not written, what the router counts and what the program reports and exits with. Make relay do what the document says. The document is the specification for the configuration, the destinations, the router, the command line and its help text, not only for the one test. `tsc --noEmit -p tsconfig.json` and the other tests must stay green, the vendored library stays as it is, and docs/config.md and relay.sample.json must be kept in step with what you add. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
+  ],
+  "tags": [
+    "tc",
+    "ts",
+    "real",
+    "hard",
+    "search-everywhere",
+    "spec-in-doc"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_write_retry.py"
+  ],
+  "required": [
+    "test_a_negative_number_of_write_retries_is_a_config_error_naming_the_setting",
+    "test_a_repeat_sends_the_batch_as_it_was_first_given_also_when_the_sink_changes_its_list",
+    "test_a_run_in_which_no_write_failed_has_no_retries_counter",
+    "test_a_sink_that_kept_part_of_a_batch_is_sent_the_whole_batch_again",
+    "test_a_zero_pause_is_still_passed_to_sleep",
+    "test_an_exhausted_write_is_exit_code_one_without_counters",
+    "test_an_exhausted_write_reads_nothing_more_from_the_source_whatever_the_error_policy",
+    "test_build_gives_the_pipeline_the_settings_and_the_sleep",
+    "test_check_config_prints_the_new_settings_with_the_others",
+    "test_dedupe_does_not_drop_the_records_of_a_repeated_batch",
+    "test_dedupe_on_the_id_does_not_drop_the_records_of_a_repeated_batch",
+    "test_every_repeat_waits_the_same_pause",
+    "test_no_pause_follows_the_last_failure_or_a_success",
+    "test_only_a_sink_error_is_repeated",
+    "test_the_documents_describe_the_new_settings_and_the_flag",
+    "test_the_environment_wins_over_the_settings_on_the_command_line",
+    "test_the_flag_wins_over_the_settings_and_the_environment_also_with_zero",
+    "test_the_setting_repeats_a_write_on_the_command_line",
+    "test_the_settings_are_read_like_every_other_setting",
+    "test_the_source_is_read_once_and_a_record_is_validated_once",
+    "test_the_write_timing_has_one_entry_for_each_attempt",
+    "test_when_the_last_attempt_fails_the_run_ends_with_the_error_of_the_sink",
+    "test_without_write_retries_a_failing_write_ends_the_run_as_before"
+  ],
+  "minPassed": 81,
+  "pythonPaths": [
+    "vendor"
+  ]
+}

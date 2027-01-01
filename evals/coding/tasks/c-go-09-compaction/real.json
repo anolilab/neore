@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "go",
+  "hidden": [
+    "cmd/kvctl/hidden_compact_test.go",
+    "internal/replica/hidden_compact_test.go",
+    "internal/store/hidden_compact_test.go",
+    "internal/wal/hidden_compact_test.go"
+  ],
+  "required": [
+    "TestHiddenAFollowerOfACompactedLogMissesNoKey",
+    "TestHiddenAFollowerThatWasAheadOfACompactionGetsTheNextWrite",
+    "TestHiddenARestartAfterAFailureAtAnyPointSeesTheSameKeys",
+    "TestHiddenAWriteDuringTheCompactionIsKept",
+    "TestHiddenAnInterruptedCompactionCanBeRunAgain",
+    "TestHiddenCompactingACompactedLogChangesNothing",
+    "TestHiddenForgetRaisesTheVersionEvenForAnAbsentKey",
+    "TestHiddenForgetStillKeepsANewerEntry",
+    "TestHiddenKvctlCompactJudgesAtTheInstantGiven",
+    "TestHiddenKvctlCompactRejectsABadNowAndTouchesNothing",
+    "TestHiddenKvctlCompactReportsAndKeepsTheVersion",
+    "TestHiddenKvctlUsageNamesCompact",
+    "TestHiddenTheBoundaryOfExpiryIsExpired",
+    "TestHiddenTheCompactedSegmentIsInVersionOrder",
+    "TestHiddenTheCompactedSegmentTakesTheNameOfTheOldestItReplaces",
+    "TestHiddenTheLatestVersionWinsWhereverItIs",
+    "TestHiddenTheVersionSurvivesADeleteAtTheTop",
+    "TestHiddenTheVersionSurvivesAnExpiredRecordAtTheTop"
+  ],
+  "minPassed": 71
+}
