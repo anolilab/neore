@@ -45,6 +45,13 @@ const KEYS: [string, () => string][] = [
     ["a Sentry key", () => `Sentry sentry_version=7, sentry_client=cli/1, sentry_key=${hex(16)}`],
     ["a key with a word for no password", () => login(alphanumeric(20), "unused")],
     ["a password with a sign in it", () => `Zx!q7=7a-${alphanumeric(8)}=k`],
+    ["a Jellyfin token", () => `MediaBrowser Client="Neore", Device="cli", DeviceId="1", Version="1.0", Token="${hex(16)}"`],
+    ["a key for a project", () => `project=p1;key=${alphanumeric(24)}`],
+    ["a token with a comma in its quotes", () => `Token token="${alphanumeric(10)},${alphanumeric(10)}"`],
+    ["a key and its secret", () => `sso-key ${alphanumeric(16)}:${alphanumeric(20)}`],
+    ["a bot's token", () => `Bearer 7123456789:${base64url(26)}`],
+    ["a login in base64 without its scheme", () => `ApiKey ${btoa([alphanumeric(20), alphanumeric(22)].join(":"))}`],
+    ["a password with signs", () => `aB3$xY7!${alphanumeric(3)}`],
     ["a passphrase", () => "correct horse battery staple"],
 ];
 
@@ -98,6 +105,10 @@ describe("a header's secret", () => {
         ["two characters", "abababababab"],
         ["a short piece over and over", "x7Kp2qx7Kp2qx7Kp2q"],
         ["four different characters", "abcdabcddcba"],
+        ["a short password beside a key", `sso-key ${hex(8)}:4711`],
+        ["a login with a short password that does not say so", btoa(["me", "hunter2"].join(":"))],
+        ["a password filled up with a space", login("me", " k3xq9zv")],
+        ["a short value in quotes", '"k3xq9z"'],
         ["a run", "abcdefghij"],
         ["two runs", "abcd1234"],
     ])("refuses %s", (_name, value) => {

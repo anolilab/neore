@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { blankerOf, TooManyEscapesError } from "./blank-secrets";
 
+const ODD = ["AeZ", "_y$0o046"].join("/");
 const SOME_OF_IT = /planted|back/u;
 const SECRET = ["planted", "%41%", String.raw`"\back`, "end"].join("-");
-const { blank, isSecretNumber } = blankerOf([SECRET, "k3y+/w1th==", "00123456789"]);
+const SECRETS = [SECRET, "k3y+/w1th==", "00123456789"];
+/** Each text as an answer of its own: what may be read is counted for one. */
+const blank = (text: string): string => blankerOf(SECRETS).blank(text);
 
 describe("blanking secrets in a server's words", () => {
     it("keeps everything around a secret as it was, escapes included", () => {
@@ -49,6 +52,8 @@ describe("blanking secrets in a server's words", () => {
     });
 
     it("finds a token without its padding, and a number without its zeros", () => {
+        const { isSecretNumber } = blankerOf(SECRETS);
+
         expect(blank("k3y+/w1th")).toBe("[redacted]");
         expect(blank("account 123456789.")).toBe("account [redacted].");
         expect([123_456_789, -123_456_789, 12].map((value) => isSecretNumber(value))).toEqual([true, true, false]);
@@ -71,17 +76,47 @@ describe("blanking secrets in a server's words", () => {
     });
 
     it("reads a large answer full of escapes of every kind, and finds the one secret in it", () => {
-        const nested = `${String.raw`\\\\\"`}%25252541&amp;amp;amp;quot;İ PLAIN WORDS `.repeat(90_000);
+        const nested = `${String.raw`\\\\\"`}%25252541&amp;amp;amp;quot;İ PLAIN WORDS `.repeat(22_000);
         const began = performance.now();
 
-        expect(nested.length).toBeGreaterThan(3_500_000);
+        expect(nested.length).toBeGreaterThan(900_000);
         expect(blank(`${nested}${JSON.stringify(SECRET)}`).endsWith(' "[redacted]"')).toBe(true);
         expect(performance.now() - began).toBeLessThan(8000);
     });
 
-    it("gives up on an answer that takes too much to read, and passes none of it on", () => {
-        const text = `planted ${String.raw`\\\\\"`}%252541&amp;amp;quot;`.repeat(110_000);
+    it("gives up on a text by its escapes alone, whether or not it holds the secret or a part of it", () => {
+        const text = (word: string): string => `${word} ${String.raw`\\\\\\\\\"`}%252541&amp;amp;quot;`.repeat(260_000);
 
-        expect(() => blank(text)).toThrow(TooManyEscapesError);
+        for (const word of ["nothing", SECRET]) {
+            expect(() => blank(text(word)), word).toThrow(TooManyEscapesError);
+        }
+
+        // Near the limit a guess that is a part of the secret is answered like one that is not.
+        const some = text("").slice(0, 500_000);
+
+        for (const word of ["planted", "nothing"]) {
+            expect(blank(`${`${word} `.repeat(5000)}${some}`).startsWith(`${word} ${word} `)).toBe(true);
+        }
+    });
+
+    it("finds one wherever a long text is divided, whole and escaped", () => {
+        const escaped = JSON.stringify(JSON.stringify(SECRET));
+
+        for (let before = 131_072 - 1100; before < 131_072 + 100; before += 7) {
+            expect(blank(`${" ".repeat(before)}${SECRET}.`).endsWith(" [redacted].")).toBe(true);
+            expect(blank(`${" ".repeat(before)}${escaped}.`)).not.toMatch(SOME_OF_IT);
+        }
+    });
+
+    it("finds an escaped one after a sign that reads as an escape with how it begins", () => {
+        const { blank: blankOdd } = blankerOf([ODD]);
+
+        expect(blankOdd(`100%${encodeURIComponent(ODD)}`)).toBe("100%[redacted]");
+    });
+
+    it("reads a large text beyond ASCII", () => {
+        const text = "日本語のテキスト。".repeat(430_000);
+
+        expect(blank(`${text}${SECRET}`).slice(-20)).toBe(`${text.slice(-10)}[redacted]`);
     });
 });

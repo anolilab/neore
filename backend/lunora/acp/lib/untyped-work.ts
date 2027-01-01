@@ -148,7 +148,8 @@ export const goesOnWithUntypedWork = async (
             from = next;
         }
 
-        return await (from === null ? atTop() : isHandedUntypedWork());
+        // Not read to the end: what it goes on with is not known, which holds it until the person writes something.
+        return from !== null || (await atTop());
     };
     const thread = await ctx.db.get("threads", threadId);
 

@@ -348,6 +348,28 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
         await expect(isHeld(threadId)).resolves.toBe(false);
     });
 
+    it("holds it where what came after the key's prompt is too long to read through, whatever the session says", async () => {
+        const threadId = await moved(await cloudChat("Look around"));
+
+        await say(threadId, KEY_PROMPT);
+
+        for (let sent = 0; sent < 16; sent += 1) {
+            await run(
+                async (ctx) =>
+                    await addMessagesHandler(ctx, {
+                        messages: [{ message: { content: "x".repeat(300_000), role: "assistant" }, status: "success" }],
+                        threadId,
+                        userId: state.ownerId,
+                    } as never),
+            );
+        }
+
+        await expect(newestSession(threadId)).resolves.not.toHaveProperty("originPrompted");
+        await expect(isHeld(threadId)).resolves.toBe(true);
+        await expect(isHeld(threadId, { text: "Now lint it" })).resolves.toBe(false);
+        await expect(isHeld(threadId)).resolves.toBe(false);
+    });
+
     it("holds it where the cloud chat was imported, since an export does not say which prompts a key wrote", async () => {
         await internally(processConversationBatch, {
             conversations: [

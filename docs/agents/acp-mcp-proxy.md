@@ -186,16 +186,17 @@ stand-in for it.** A value in a tool's answer would be in the agent's own transc
   card would outlive that turn. In any other turn that is not the person's own words, a hook's or the agent's own, they are asked as always.
 - The agent may name the header, so the proxy blanks such a value in every answer of the server, whatever the header is called (`isSecret`, `withoutCredentials`).
   Blanking tells a value an agent can guess: it has a tool repeat guesses and sees which one is gone, and a hundred answers hold every number of eight digits. So a
-  header's secret is judged when it is given (`lib/header-secret.ts#isWeakHeaderSecret`), on **the very parts that are blanked** (`partsOfHeader`: whole, without its scheme, a
-  `Basic` password, each named field), each at least eight characters, not only digits, not a few that repeat and no run. Not on the whole value: `Bearer 4711` is eleven characters
+  header's secret is judged when it is given (`lib/header-secret.ts#isWeakHeaderSecret`), on **the very parts that are blanked** (`partsOfHeader`: whole, without its scheme or
+  its quotes, a login's password, each named field), each at least eight characters, not only digits, not a few that repeat and no run. Not on the whole value: `Bearer 4711` is eleven characters
   long. Digits with a short word beside them (`pin:82641937`) count as digits. A user name and settings such as `version=` are no secret; a key given as the user name (`<key>:`, `<key>:x`) is. It knows no dictionary: `password` passes.
   The cloud chat's card and the composer hold a header to the same rule, since a coding agent uses what is saved there too. A new way to save such a secret calls `assertStrongHeaderSecret`.
 - **A weak one saved before the rule stays saved, but no agent on a computer reaches that server** until it is replaced (`mcp-proxy.ts#holdsWeakSecret`): it gets the code
   `signed_out` with a hint, the one code whose words every desktop app passes on. Nothing connects, so there is nothing to guess from. Headers typed in Settings are no such
   secrets and are blanked as before, where their name or look says that they hold one.
 - What is looked for (`lib/blank-secrets.ts`): any letter case; escapes of JSON, a URL and HTML, in any mix up to three deep; base64 and base64url, also within a longer text, and a file
-  that is base64 as a whole stays readable; a number without the zeros before it. Escapes are read only around the plain letters and digits of a secret, and no more than
-  8 million characters for one answer (`MAX_DECODED`): past that it is refused as `too_large`, never passed on half read. **Left:** a value cut in two or spread over items, hex, other encodings, base64 within base64 or with
+  that is base64 as a whole stays readable; a number without the zeros before it. What is read for escapes
+  is bounded for one answer (`MAX_DECODED`): past that it is refused as `too_large`, never passed on half read. **The work and the refusal go by the text alone**, never by where a
+  secret or a piece of one stands: reading only near a match was faster, and let an agent find a short piece in about fifty calls, by the refusal or by the time it took. **Left:** a value cut in two or spread over items, hex, other encodings, base64 within base64 or with
   line breaks inside other text, UTF-16. A server that means to tell can always find one.
 
 ## Threat model

@@ -17,17 +17,21 @@ export interface HeaderPart {
 }
 
 const SPACES = /\s+/u;
-const FIELD_END = /[,;]/u;
 const ONLY_PADDING = /^=*$/u;
 const FIELD_NAME = /^[\w-]+$/u;
 /** Fields that say something about the caller and hold no secret (`Token="…", Client="cli", Version="1"`). */
-const SETTING = /^(?:algorithm|email|lang|realm|region|tenant|timestamp|user(?:name)?)$/iu;
-/** `sentry_version`, `keyId`. */
-const SETTING_ENDING = /(?:^|[_-])(?:client|device|version)$|^(?:client|key|tenant|user)[_-]?id$/iu;
+const SETTING = /^(?:algorithm|email|lang|project|realm|region|tenant|user(?:name)?)$/iu;
+/** `sentry_version`, `DeviceId`. */
+const SETTING_ENDING = /(?:^|[_-])(?:client|device|timestamp|version)$|^(?:client|device|key|project|tenant|user)[_-]?id$/iu;
 /** What services that take the key as the user name have people type as the password. */
 const NO_PASSWORD = /^(?:none|unused|x)?$/iu;
-/** No letter but those of one short word at an end, which an agent can know: `82641937`, `12,345,678`, `pin:82641937`. */
-const NUMBER_WITH_WORD = /^(?:\p{L}{0,7}\P{L}*|\P{L}*\p{L}{0,7})$/u;
+/** One short word at most, at an end: an agent can know it (`pin:82641937`). */
+const WORD_AT_AN_END = /^(?:\p{L}{0,7}\P{L}*|\P{L}*\p{L}{0,7})$/u;
+const LETTERS = /\p{L}/gu;
+const DIGITS = /\p{Nd}/gu;
+/** A value in double quotes is one, with the commas in it. */
+const FIELDS = /(?:"[^"]*"|[^",;])+/gu;
+const NO_PLAIN_TEXT = /[\P{ASCII}\p{Cc}]/u;
 
 /** The bytes of a text in base64, one character each; undefined where it is none. Takes the URL alphabet too. */
 export const bytesOfBase64 = (text: string): string | undefined => {
@@ -64,7 +68,7 @@ const partsOfLogin = (login: string): HeaderPart[] => {
         return [{ isSecret: true, text: login }];
     }
 
-    const password = login.slice(colon + 1);
+    const password = login.slice(colon + 1).trim();
     // `<key>:` and `<key>:x`: the key is the user name.
     const isKeyFirst = NO_PASSWORD.test(password);
 
@@ -93,20 +97,40 @@ const partsOfField = (field: string): HeaderPart[] => {
     return [{ isSecret: FIELD_NAME.test(name) ? !SETTING.test(name) && !SETTING_ENDING.test(name) : text.length >= MIN_SECRET_CHARS, text }];
 };
 
-/** The credentials a header's value carries: whole, without its scheme, a `Basic` login and its parts, and each cookie's or field's value. */
+/** A login in base64. Without the word `Basic` only one that can be nothing else. */
+const loginsOf = (credential: string, isBasic: boolean): string[] => {
+    const login = bytesOfBase64(credential);
+
+    if (login === undefined || (!isBasic && (!login.includes(":") || NO_PLAIN_TEXT.test(login)))) {
+        return [];
+    }
+
+    return [...new Set([login, textOfBytes(login) ?? login])];
+};
+
+/** The credentials a header's value carries: whole, without its scheme, without quotes, a login and its parts, and each cookie's or field's value. */
 export const partsOfHeader = (value: string): HeaderPart[] => {
     const [scheme = "", ...rest] = value.trim().split(SPACES);
     const credential = rest.join(" ");
-    const login = scheme.toLowerCase() === "basic" ? bytesOfBase64(credential) : undefined;
-    const logins = login === undefined ? [] : new Set([login, textOfBytes(login) ?? login]);
+    const whole = credential === "" ? scheme : credential;
 
     return [
-        { isSecret: true, text: value.trim() },
-        { isSecret: true, text: credential },
-        ...[...logins].flatMap((text) => partsOfLogin(text)),
-        ...value.split(FIELD_END).flatMap((field) => partsOfField(field)),
+        ...[value.trim(), credential]
+            .flatMap((text) => [text, text.replaceAll('"', "").trim()])
+            .map((text) => {
+                return { isSecret: true, text };
+            }),
+        ...loginsOf(whole, scheme.toLowerCase() === "basic").flatMap((text) => partsOfLogin(text)),
+        // `sso-key <key>:<secret>`.
+        ...(whole.includes(":") ? partsOfLogin(whole) : []),
+        ...(value.match(FIELDS) ?? []).flatMap((field) => partsOfField(field)),
     ].filter(({ text }) => text !== "");
 };
+
+const countOf = (text: string, form: RegExp): number => text.match(form)?.length ?? 0;
+
+/** Whether a text is a number, whatever stands between its digits, with no more beside it than a word shorter than it. */
+const isNumberWithWord = (text: string): boolean => WORD_AT_AN_END.test(text) && countOf(text, DIGITS) > countOf(text, LETTERS);
 
 /** Whether a text is one short piece over and over. */
 const repeatsItself = (text: string): boolean => {
@@ -131,7 +155,7 @@ const isGuessable = (text: string): boolean => {
         jumps += Math.abs((folded.codePointAt(index) ?? 0) - (folded.codePointAt(index - 1) ?? 0)) > 1 ? 1 : 0;
     }
 
-    return NUMBER_WITH_WORD.test(text) || new Set(folded).size < 5 || jumps < 4 || repeatsItself(folded);
+    return isNumberWithWord(text) || new Set(folded).size < 5 || jumps < 4 || repeatsItself(folded);
 };
 
 /** Whether a header's value has a secret part that could not be kept from a coding agent: too short to blank, or one it could guess. */
