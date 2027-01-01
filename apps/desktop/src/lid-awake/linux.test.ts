@@ -1,0 +1,177 @@
+import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import { EventEmitter, once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { LinuxSystem } from "./linux";
+import { createLinuxLid, linuxIsOnMains } from "./linux";
+
+const holders = (...list: string[][]): string => JSON.stringify({ data: [list], type: "a(ssssuu)" });
+
+// A child process is an emitter, so its stand-in has to be one.
+// eslint-disable-next-line unicorn/prefer-event-target -- stands in for `ChildProcess`
+const emitter = (): EventEmitter => new EventEmitter();
+
+type FakeChild = EventEmitter & { kill: () => void; stdin: EventEmitter & { end: () => void } };
+
+/** Never the real login service: every command is answered here. */
+const fakeSystem = (inhibitors = holders(), refuses = false) => {
+    const children: FakeChild[] = [];
+    const system = {
+        run: vi.fn(async (command: string) => {
+            if (command === "busctl") {
+                return inhibitors;
+            }
+
+            if (refuses) {
+                throw new Error("Access denied");
+            }
+
+            return "";
+        }),
+        spawn: vi.fn(() => {
+            const child: FakeChild = Object.assign(emitter(), { kill: vi.fn(), stdin: Object.assign(emitter(), { end: vi.fn() }) });
+
+            children.push(child);
+
+            return child as unknown as ChildProcess;
+        }),
+    } satisfies LinuxSystem;
+
+    return { children, system };
+};
+
+const soon = (): number => Date.now() + 60_000;
+
+describe(createLinuxLid, () => {
+    it("holds the lid lock through a child that reads our pipe and ends at the limit", async () => {
+        const { children, system } = fakeSystem();
+        const lid = createLinuxLid(system);
+
+        await lid.arm(soon());
+
+        expect(lid.hold(true, soon())).toBeUndefined();
+        expect(system.spawn).toHaveBeenCalledWith("systemd-inhibit", [
+            "--what=handle-lid-switch",
+            "--who=Neore",
+            "--mode=block",
+            "--why=A run is in progress",
+            "--no-ask-password",
+            "timeout",
+            "60",
+            "cat",
+        ]);
+
+        lid.hold(true, soon());
+
+        expect(system.spawn).toHaveBeenCalledTimes(1);
+
+        lid.hold(false, soon());
+
+        expect(children[0]?.stdin.end).toHaveBeenCalled();
+        expect(children[0]?.kill).toHaveBeenCalled();
+    });
+
+    it("says so when the child ends while it is still wanted, and not when we let it go", async () => {
+        const { children, system } = fakeSystem();
+        const lid = createLinuxLid(system);
+
+        lid.hold(true, soon());
+        children[0]?.emit("exit", 1);
+
+        expect(lid.hold(true, soon())).toContain("did not let Neore hold the lid");
+
+        lid.hold(false, soon());
+        children[1]?.emit("exit", 0);
+
+        expect(lid.hold(true, soon())).toBeUndefined();
+    });
+
+    it("does not offer itself where another program decides what the lid does", async () => {
+        const { system } = fakeSystem(holders(["handle-power-key:handle-lid-switch", "PowerDevil", "KDE handles power events", "block"]));
+
+        await expect(createLinuxLid(system).arm(soon())).rejects.toThrow("PowerDevil decides what closing the lid does");
+    });
+
+    it("ignores locks that are not a block on the lid, and its own", async () => {
+        const { system } = fakeSystem(
+            holders(["sleep", "Other", "busy", "block"], ["handle-lid-switch", "Neore", "A run is in progress", "block"]),
+        );
+
+        await expect(createLinuxLid(system).arm(soon())).resolves.toBeUndefined();
+    });
+
+    it("is told at switch-on that the system refuses the lock", async () => {
+        const { system } = fakeSystem(holders(), true);
+
+        await expect(createLinuxLid(system).arm(soon())).rejects.toThrow("did not let Neore hold the lid");
+    });
+
+    // What ends the lock when the app dies: the kernel closes the pipe, and the command under the lock ends by itself.
+    it.runIf(process.platform === "linux")("runs a command under the lock that ends as soon as the pipe closes", async () => {
+        let started: ChildProcess | undefined;
+        const lid = createLinuxLid({
+            run: async () => "",
+            spawn: (_command, args) => {
+                const command = args.slice(args.indexOf("timeout"));
+
+                started = spawn(command[0] as string, command.slice(1), { stdio: ["pipe", "ignore", "ignore"] });
+
+                return started;
+            },
+        });
+
+        lid.hold(true, soon());
+        const exited = once(started as ChildProcess, "exit");
+
+        started?.stdin?.destroy();
+
+        await expect(exited).resolves.toStrictEqual([0, null]);
+    });
+});
+
+describe(linuxIsOnMains, () => {
+    let folder: string | undefined;
+
+    afterEach(() => {
+        if (folder !== undefined) {
+            rmSync(folder, { force: true, recursive: true });
+        }
+    });
+
+    const supplies = (...list: Record<string, string>[]): string => {
+        folder = mkdtempSync(path.join(tmpdir(), "neore-power-"));
+
+        for (const [index, files] of list.entries()) {
+            const supply = path.join(folder, `supply${String(index)}`);
+
+            mkdirSync(supply);
+
+            for (const [name, value] of Object.entries(files)) {
+                writeFileSync(path.join(supply, name), `${value}\n`);
+            }
+        }
+
+        return folder;
+    };
+
+    const charger = { online: "1", type: "Mains" };
+
+    it.each([
+        ["a charger is online and the battery charges", [charger, { status: "Charging", type: "Battery" }], true],
+        ["the charger is off", [{ online: "0", type: "Mains" }, { status: "Discharging", type: "Battery" }], false],
+        ["the battery drains although a port is online", [{ online: "1", type: "USB" }, { status: "Discharging", type: "Battery" }], false],
+        ["only a mouse's battery drains", [charger, { scope: "Device", status: "Discharging", type: "Battery" }], true],
+        ["the kernel lists no charger", [{ status: "Full", type: "Battery" }], false],
+    ])("answers when %s", (_name, list, expected) => {
+        expect(linuxIsOnMains(supplies(...list))).toBe(expected);
+    });
+
+    it("throws where there is no list, which reads as the battery", () => {
+        expect(() => linuxIsOnMains(path.join(tmpdir(), "neore-no-power-list"))).toThrow("ENOENT");
+    });
+});

@@ -98,6 +98,8 @@ const api: DeviceWindowApi = {
     inferenceFind: (id) => ipcRenderer.invoke(INFERENCE_CHANNEL.find, id),
     inferenceRequest: (message) => ipcRenderer.invoke(INFERENCE_CHANNEL.request, message),
     inferenceView: () => ipcRenderer.invoke(INFERENCE_CHANNEL.view),
+    lidAwakeGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.lidAwakeGet),
+    lidAwakeSet: (isOn) => ipcRenderer.invoke(LOCAL_CHANNEL.lidAwakeSet, isOn),
     loadWarnings: () => ipcRenderer.invoke(LOCAL_CHANNEL.loadWarnings),
     mcpCommandsAdd: (reviewId, ids) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpCommandsAdd, reviewId, ids),
     mcpCommandsCancel: (reviewId) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpCommandsCancel, reviewId),
@@ -140,6 +142,13 @@ const api: DeviceWindowApi = {
         ipcRenderer.on(INFERENCE_CHANGED, listener);
 
         return () => ipcRenderer.removeListener(INFERENCE_CHANGED, listener);
+    },
+    onLidAwake: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(LOCAL_EVENT.lidAwake, listener);
+
+        return () => ipcRenderer.removeListener(LOCAL_EVENT.lidAwake, listener);
     },
     onMcpImport: (handler) => {
         const listener = () => handler();
