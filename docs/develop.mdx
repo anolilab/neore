@@ -73,12 +73,13 @@ The others stand below it in order:
 Everything else waits for others. **Show them** lists it, with your drafts.
 
 On GitHub Neore reads when you were asked for a review, how the checks stand
-and who approved. GitLab and Azure DevOps do not say this for a whole list, so
-there a row says how long a pull request has been open, and never more than is
-known.
+and who approved. GitLab and Azure DevOps do not say this for a whole list:
+there a row says how long a pull request has been open, and your own stand
+under "what they wait for is not known".
 
 **Skip until tomorrow** puts a pull request back until the next day starts
-where you are. **Show them** under the list brings it back sooner.
+where you are. To have it back sooner, press **Show them** under the list, then
+**Bring back**.
 
 While you read one, the bar at the bottom leads to the next, without going back
 to the list. The order you started with stays for the whole visit. After the
@@ -97,13 +98,13 @@ is "not known" and never counts as ready.
 | the author | fixing the checks or a conflict with an agent, asking for a review |
 | done, with nothing in the way | merging |
 
-**With an agent** opens a chat for the pull request and puts a prompt into the
-message box. You read it and send it yourself.
+A button that ends in **with an agent** opens a chat for the pull request and
+puts a prompt into the message box. You read it and send it yourself.
 
 The rest opens when you need it: **Merge options**, **Your review**, **Chats
 working on this**, and **Edit, labels, reviewers** at the top. What you typed
 stays when you close one. On the other tabs only the sentence stays, so that
-the code starts high up; **Details** shows the rest.
+the code starts high up. **Details** shows the rest.
 
 **Approve** takes two presses: the first asks, the second posts an approval of
 the version on your screen. A push makes it an approval of an earlier version.
@@ -139,8 +140,8 @@ settled yet. It has three shelves.
   **Minor**. Comments of people and bots have no such word, because they gave
   none.
 - **Fixed or settled**, each with how that is known: Neore read the file again
-  and the problem is gone, the file left the change, or the thread was resolved
-  on your host.
+  and the problem is gone, the file left the change, you posted it with your
+  review, or the thread was resolved on your host.
 - **Dismissed**, with the reason.
 
 **New** marks what came with the last push. **Seen only now** marks what was
@@ -154,6 +155,10 @@ files the agent read.
 The line at the top says how many files were read, up to which commit, and
 which were not: lockfiles and generated files are left out on purpose, and of a
 very large file or change only a part is read.
+
+**Add to my review** puts a finding of Neore into the review you are writing, as a
+comment on its line. Nothing is posted until you submit that review. After that
+the comment on your host stands for it.
 
 **Dismiss** asks why: it is not a problem here, it is known and accepted, or it
 comes later in another change. For a comment on your host, your reason is posted

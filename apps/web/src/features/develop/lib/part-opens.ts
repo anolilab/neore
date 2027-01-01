@@ -1,9 +1,6 @@
 import { createContext } from "react";
 
-/**
- * The hunks the person opened by hand, by file and by the part that opened each. The parts of one file are drawn apart from one another, and
- * this is what tells them that a hunk is open in another one, so what hangs off its lines is drawn there only.
- */
+/** The hunks the person opened by hand, by file and by the part that opened each, so that what hangs off a hunk's lines is drawn in one part only. */
 export const createPartOpens = () => {
     const byFile = new Map<string, ReadonlyMap<number, number>>();
     const listeners = new Set<() => void>();

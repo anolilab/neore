@@ -2,9 +2,8 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 /**
- * The keys of a tab that has bare letters of its own. `handle` gets each press, and `onPanel` says whether focus is on the tab's panel itself
- * (coming from the card, focus is on the panel this tab sits in, which is above the tab: its keys are heard there too). Returns true when it
- * used the press. Spread `onKeyDown` on the tab's own element and put `root` on it.
+ * The bare-letter keys of a tab. `handle` gets each press and returns true when it used it; `onPanel` is true when focus is on the tab's panel
+ * above it (where focus is after coming from the card). Spread `onKeyDown` on the tab's element and put `root` on it.
  */
 export const useTabKeys = (handle: (event: KeyboardEvent, onPanel: boolean) => boolean) => {
     const root = useRef<HTMLDivElement>(null);

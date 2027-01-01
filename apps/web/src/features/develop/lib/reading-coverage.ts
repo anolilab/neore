@@ -2,7 +2,7 @@ import type { Reading } from "./findings";
 import { coverageOf } from "./findings";
 
 /**
- * How much of this commit Neore's last reading covered, for the one line the card says of it (the findings tab has its own, fuller one).
+ * How much of this commit the last reading covered, for the card's one line.
  * - `full`: this commit, and every file that matters was read.
  * - `partial`: this commit, with `read` of `considered` files read; files left out on purpose (mechanical ones) are not counted as missing.
  * - `earlier`: another commit than this one.

@@ -100,7 +100,7 @@ export const useCodeSource = ({
             baseSha,
             capabilities,
             draftCommitId,
-            draftsByKey: draftGroups.byFile as ReadonlyMap<string, DraftCommentEntry[]>,
+            draftsByKey: draftGroups.byFile,
             fileText,
             filesByPath,
             filesState,
@@ -118,7 +118,7 @@ export const useCodeSource = ({
             reviewCommitId,
             showDiff,
             stale: hiddenStale,
-            threadsByKey: threadGroups.byFile as ReadonlyMap<string, ReviewThread[]>,
+            threadsByKey: threadGroups.byFile,
         };
     }, [
         address,

@@ -108,9 +108,8 @@ const proseLines = (text: string): string[] => {
 
 /** The first line of a comment as plain text: markup taken off, cut at about 100 characters; `fallback` when nothing is left. */
 export const plainTitle = (markdown: string, fallback: string): string => {
-    const text = stripHiddenText(markdown)
-        .text.replaceAll(/<!--[^>]*-->/gu, " ")
-        .replaceAll(/<[^<>]+>/gu, " ");
+    const { text: visible } = stripHiddenText(markdown);
+    const text = visible.replaceAll(/<!--[^>]*-->/gu, " ").replaceAll(/<[^<>]+>/gu, " ");
 
     for (const raw of proseLines(text)) {
         let line = raw;
@@ -162,10 +161,7 @@ const findingRow = (finding: StoreFinding, reading: Reading | null): Row => {
     const isCurrent = reading !== null && finding.firstSeenSha === reading.headSha;
     let standing: FindingStanding = { kind: "open" };
 
-    // The generated API names `posted` once the backend is regenerated; the page handles it either way.
-    const { state } = finding;
-
-    switch (state) {
+    switch (finding.state) {
         case "dismissed": {
             standing = { kind: "dismissed", note: finding.dismissal?.note ?? "", reason: finding.dismissal?.reason ?? "not_a_problem" };
 
@@ -268,11 +264,10 @@ export const shelvesOf = ({ discussions, fallbackTitle, store, threads }: Findin
     const open = rows.filter((row) => row.standing.kind === "open" || row.standing.kind === "posted").toSorted(byWorst);
     const settled = rows.filter((row) => ["fixed", "left", "resolved", "sent"].includes(row.standing.kind)).toSorted(byNewest);
     const dismissed = rows.filter((row) => row.standing.kind === "dismissed").toSorted(byNewest);
-    const sinceLastPush =
-        reading !== null && reading.previousHeadSha !== null && reading.previousHeadSha !== reading.headSha
-            ? (store?.findings ?? []).filter((finding) => finding.settledSha === reading.headSha && (finding.state === "fixed" || finding.state === "left"))
-                  .length
-            : 0;
+    const settledOnHead = (store?.findings ?? []).filter(
+        (finding) => finding.settledSha === reading?.headSha && (finding.state === "fixed" || finding.state === "left"),
+    );
+    const sinceLastPush = reading !== null && reading.previousHeadSha !== null && reading.previousHeadSha !== reading.headSha ? settledOnHead.length : 0;
 
     return { dismissed, open, settled, sinceLastPush };
 };
