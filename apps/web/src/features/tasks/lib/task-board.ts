@@ -10,6 +10,7 @@ import type { ApiTypes } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
 import type { ComputerChoice } from "@/features/devices/lib/computer-places";
+import { computerChoiceOf } from "@/features/devices/lib/computer-places";
 import type { PrecheckFormState } from "@/features/settings/components/chat/precheck-form";
 import { precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "@/features/settings/components/chat/precheck-form";
 import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
@@ -193,10 +194,6 @@ export const isRepeating = (task: Pick<BoardTask, "cronExpression" | "waitAfterR
 /** The first line of a text, as the title of the task it describes. */
 export const titleFromText = (text: string): string => cutText(text.trim().split("\n", 1)[0] ?? "", TITLE_MAX);
 
-const choiceOf = ({ agentKey, deviceId, folderId }: ComputerChoice): ComputerChoice => {
-    return { agentKey, deviceId, folderId };
-};
-
 /** A coding agent in the cloud, on a repository. */
 export const isCloudAgent = (assignee: TaskAssignee): assignee is "claude_code" | "codex" => workerOfAssignee(assignee) === "cloud";
 
@@ -212,7 +209,7 @@ export const getTaskFormDefaults = (
     return {
         assignee: task?.computerAgent ? "computer" : (task?.codingAgent?.agent ?? "chat"),
         branch: task?.codingAgent?.branch ?? "",
-        computer: task?.computerAgent ? choiceOf(task.computerAgent) : undefined,
+        computer: task?.computerAgent ? computerChoiceOf(task.computerAgent) : undefined,
         cronExpression: task?.cronExpression ?? "",
         dependsOn: task?.dependsOn ?? [],
         goalId: task?.goalId ?? goalId ?? "",

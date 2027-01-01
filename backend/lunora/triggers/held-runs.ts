@@ -70,6 +70,20 @@ export const holdTriggerRun = internalMutation
             return "suspended" as const;
         }
 
+        // What starts on the person's computer belongs to its moment: it is left out, and the sender can deliver it again.
+        if (trigger.computerAgent) {
+            const [{ PAUSED_DELIVERY }, { recordFiltered }] = await Promise.all([import("./computer"), import("./functions")]);
+
+            await recordFiltered(ctx, triggerId, PAUSED_DELIVERY, firing);
+
+            // One that would lapse by itself too: the sender can deliver it again as soon as the pause is over.
+            if (claim) {
+                await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt);
+            }
+
+            return "dropped" as const;
+        }
+
         // The delivery as it arrived, before any cut; the replay claim tells two bodiless deliveries apart. The rendered prompt
         // carries a random frame tag, so it says nothing about whether two are the same.
         const key = await sha256Hex(JSON.stringify([firing ?? null, payload ?? claim?.key ?? null]));

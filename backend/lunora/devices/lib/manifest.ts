@@ -174,9 +174,10 @@ export const parseUnattended = (value: unknown, offers: ReadonlyArray<AcpOffer>)
     const entries = Array.isArray(value) ? (value as unknown[]).filter((entry) => isRecord(entry)) : [];
 
     return offers.flatMap(({ agentKey, folderId }) => {
-        const switchId = parseSwitchId(entries.find((entry) => entry.agentKey === agentKey && entry.folderId === folderId)?.switchId);
+        const entry = entries.find((reported) => reported.agentKey === agentKey && reported.folderId === folderId);
+        const [switchId, othersSwitchId] = [parseSwitchId(entry?.switchId), parseSwitchId(entry?.othersSwitchId)];
 
-        return switchId === undefined ? [] : [{ agentKey, folderId, switchId }];
+        return switchId === undefined ? [] : [{ agentKey, folderId, switchId, ...(othersSwitchId !== undefined && { othersSwitchId }) }];
     });
 };
 
