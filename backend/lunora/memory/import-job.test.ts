@@ -186,6 +186,25 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+describe("the clock of a transaction", () => {
+    it("stamps a job with the transaction's time, at its start and at each step", async () => {
+        const FIXED = 1_700_000_000_000;
+
+        harness.close();
+        harness = lunoraTest(schema as never, { now: FIXED });
+        await run(async (ctx) => {
+            await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
+        });
+
+        await start(MEMORY_FILE_BATCH_SIZE + 5);
+        await expect(jobRows()).resolves.toMatchObject([{ createdAt: FIXED, status: "queued", updatedAt: FIXED }]);
+
+        // The claim moves it on; a wall-clock stamp would differ from the start's.
+        await runNewest();
+        await expect(jobRows()).resolves.toMatchObject([{ updatedAt: FIXED }]);
+    });
+});
+
 describe("a large file from a sign-in not the owner's own", () => {
     it("records it on the job and marks the memories of every batch; the owner's own file marks none", async () => {
         expect.assertions(4);
