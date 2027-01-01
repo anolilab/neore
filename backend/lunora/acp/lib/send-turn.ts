@@ -1,4 +1,4 @@
-import { beginsWithCommand } from "@neore/ai/utils";
+import { beginsWithCommand, isContinuePrompt } from "@neore/ai/utils";
 import { LunoraError } from "lunorash/server";
 
 import { taintOfSession } from "./session-taint";
@@ -47,6 +47,8 @@ export const queueHostTurn = async (
     args: {
         /** The text is the app's, not typed by the person (a host worker's brief from its lead): saved as `appWrittenTextPart`. */
         appWritten?: boolean;
+        /** The person's client says in this very request that the text is theirs (`own`, `typed`): only then "Continue" leaves the agent as it is. Never set by a job. */
+        claimedNow?: boolean;
         /** The account guidance for the agent, or what to record when there is none to send (`text` is `""`). */
         context?: HostContextForTurn;
         /** What an agent that took the thread over is told first (`pending-handoff.ts`): sent in the call, never saved as the user's message. */
@@ -86,7 +88,12 @@ export const queueHostTurn = async (
     const isOwn = isTyped || (args.own === true && mayBeOwn);
     // Whatever no client vouches for may hold words of others, so the computer has the agent take it as it is written: no name in it calls a command, an agent or a
     // file (`apps/desktop/src/acp/as-written.ts`, `docs/agents/acp-key-chats.md`). Looking for what others wrote would be a list of every way text gets into a box.
-    const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0;
+    // "Continue" goes on with work that may have come from words of others. It names nothing, so an agent that is up is not started again for it, which would end what it
+    // left running: the computer takes it as the prompt before. An agent that is still starting has had none, so there it is taken as written, the narrower of the two.
+    const isContinue = args.claimedNow === true && isContinuePrompt(text);
+    const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0 || (isContinue && session.status === "starting");
+    // Only ever in place of the person's own standing, which is what an app that does not know the key goes by.
+    const keepsStanding = isContinue && !isAsWritten;
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
     const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
@@ -94,6 +101,7 @@ export const queueHostTurn = async (
         // What the agent took over from another thread, or was sent with an earlier turn, is in its context for as long as the session lasts.
         // Guidance with an imported skill in it marks the call too, so the computer asks before every action.
         const sessionTaint = mergeTaint(taintOfSession(session, handoff !== undefined), taintedBy, guidance?.tainted === true ? ["files"] : undefined);
+        const takesAsWritten = isAsWritten || guidance?.tainted === true;
         const result = await createAcpCall(
             ctx,
             {
@@ -103,7 +111,8 @@ export const queueHostTurn = async (
                     text: [handoff, restoreNotice, text].filter((part) => part !== undefined && part !== "").join("\n\n"),
                     turnId,
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
-                    ...(origin === undefined && (isAsWritten || guidance?.tainted === true) && { asWritten: true }),
+                    ...(origin === undefined && takesAsWritten && { asWritten: true }),
+                    ...(keepsStanding && !takesAsWritten && { keepStanding: true }),
                     ...(guidance && { context: guidance.text }),
                 },
                 kind: "acp_send",

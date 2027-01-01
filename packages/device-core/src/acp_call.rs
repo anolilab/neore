@@ -230,6 +230,10 @@ pub enum AcpCommand {
         /// Never part of `text`, so the saved prompt stays what the person typed.
         #[serde(skip_serializing_if = "Option::is_none")]
         context: Option<String>,
+        /// The text is the app's own "Continue" and names nothing: it is taken as the prompt before it was, so the agent is not started again for it.
+        /// Never with `as_written`, which wins.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        keep_standing: bool,
         session_id: String,
         /// The running turn this send adds to (protocol 15): the words are a steer, applied at that turn's next safe point, and
         /// `turn_id` names the send itself, which owns no turn of its own. Absent: an ordinary prompt.
@@ -854,7 +858,7 @@ impl DeviceState {
             return Err(reason.into());
         }
 
-        if ["context", "steer"]
+        if ["context", "keepStanding", "steer"]
             .iter()
             .any(|key| call.input.get(key).is_some())
         {
@@ -927,10 +931,14 @@ impl DeviceState {
                         let (steer_turn_id, steer_report) =
                             Self::send_steer(input, context.is_some())?;
 
+                        let as_written =
+                            input.get("asWritten").and_then(Value::as_bool) == Some(true);
+
                         Ok(AcpCommand::Send {
-                            as_written: input.get("asWritten").and_then(Value::as_bool)
-                                == Some(true),
+                            as_written,
                             context,
+                            keep_standing: !as_written
+                                && input.get("keepStanding").and_then(Value::as_bool) == Some(true),
                             session_id,
                             steer_report,
                             steer_turn_id,
@@ -2625,6 +2633,7 @@ mod tests {
             Some(AcpCommand::Send {
                 as_written: false,
                 context: Some(context),
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: None,
@@ -2645,6 +2654,7 @@ mod tests {
             Some(AcpCommand::Send {
                 as_written: false,
                 context: Some(longest),
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: None,
@@ -2716,6 +2726,7 @@ mod tests {
                     Some(AcpCommand::Send {
                         as_written: false,
                         context: None,
+                        keep_standing: false,
                         session_id: "s1".into(),
                         steer_report: false,
                         steer_turn_id: None,
@@ -2731,6 +2742,7 @@ mod tests {
             serde_json::to_value(AcpCommand::Send {
                 as_written: false,
                 context: None,
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: None,
@@ -2766,6 +2778,57 @@ mod tests {
     }
 
     #[test]
+    fn a_send_says_that_it_is_taken_as_the_one_before_unless_its_text_is_to_be_taken_as_written() {
+        let (state, _dir, _) = state("keep-standing");
+
+        for (keep, as_written, expected) in [
+            (json!(true), json!(null), true),
+            (json!(true), json!(true), false),
+            (json!("true"), json!(null), false),
+            (json!(false), json!(null), false),
+        ] {
+            let input = json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "asWritten": as_written, "keepStanding": keep });
+            let command = state
+                .acp_prepare(&call("acp_send", input))
+                .unwrap()
+                .command
+                .unwrap();
+
+            assert_eq!(
+                serde_json::to_value(command).unwrap().get("keepStanding"),
+                expected.then_some(&json!(true))
+            );
+        }
+    }
+
+    #[test]
+    fn what_a_send_keeps_is_signed_with_its_text_and_its_chat() {
+        let (state, _dir, _) = state("keep-signed");
+        let signed = call(
+            "acp_send",
+            json!({ "sessionId": "s1", "turnId": "u1", "text": "Continue where you left off.", "keepStanding": true }),
+        );
+
+        assert!(state.acp_prepare(&signed).is_ok());
+
+        for (from, to) in [
+            ("Continue where you left off.", "@agent-x"),
+            ("\"s1\"", "\"s2\""),
+            ("keepStanding", "asWritten"),
+        ] {
+            let payload = signed.payload.replace(from, to);
+
+            assert_ne!(payload, signed.payload);
+            assert!(state
+                .acp_prepare(&Signed {
+                    payload,
+                    signature: signed.signature.clone(),
+                })
+                .is_err());
+        }
+    }
+
+    #[test]
     fn a_send_may_name_the_running_turn_it_adds_to_and_nothing_else_is_a_steer() {
         let (state, _dir, _) = state("steer");
         let prepared = state
@@ -2780,6 +2843,7 @@ mod tests {
             Some(AcpCommand::Send {
                 as_written: false,
                 context: None,
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: Some("u1".into()),

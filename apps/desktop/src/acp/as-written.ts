@@ -38,11 +38,28 @@ export class AsWritten {
     /** How the agent takes prompts now. Undefined: a change of it failed, so it may be either. */
     private isOn: boolean | undefined = false;
 
+    /** Whether the last prompt the agent got was one to be taken as written. Undefined: it got none yet. */
+    private last: boolean | undefined;
+
     /** `meta`: what the session was opened with, which every change of it has to say again. */
     public constructor(private readonly meta: Meta | undefined) {}
 
     public identify(agent: Pick<Handshake, "agentId" | "agentVersion">): void {
         this.agent = agent;
+    }
+
+    /**
+     * How "Continue" is to be taken: as the last prompt the agent got, which is the work it goes on with. That starts nothing again, so what runs in the background goes on
+     * too. A session that got none here (one just loaded, say) does not know whose words its work came from, so they count as those of others. {@link changeFor} still
+     * judges what the agent does now: after a change that failed, this prompt needs one like any other.
+     */
+    public get standing(): boolean {
+        return this.last ?? true;
+    }
+
+    /** A prompt goes to the agent. */
+    public leaves(isAsWritten: boolean): void {
+        this.last = isAsWritten;
     }
 
     /** The agent reads names in a prompt and cannot be told not to: a version from before it could. */

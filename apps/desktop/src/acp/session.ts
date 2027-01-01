@@ -219,6 +219,8 @@ interface QueuedPrompt {
     context?: string;
     /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
     handoff?: string;
+    /** It is the app's own "Continue", which names nothing: it is taken as the prompt before it was. What else is said of the prompt wins (`as-written.ts`). */
+    keepStanding?: boolean;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
     onDropped?: (reason: StopReason | "failed") => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
@@ -2133,10 +2135,10 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
-        turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined;
+        turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined || (keepStanding === true && this.asWritten.standing);
 
         turn.origin = origin;
 
@@ -2222,6 +2224,7 @@ export class AgentSession {
         }
 
         turn.leave();
+        this.asWritten.leaves(turn.isAsWritten);
         this.runTurn.begins(turn);
 
         this.noteBegins(turn);

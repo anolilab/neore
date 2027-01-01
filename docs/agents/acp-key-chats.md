@@ -128,6 +128,14 @@ text the person did not write, not a key's alone:
   **The switch starts Claude Code's own program again**, which reads the project's servers and runs its start hooks, as a start does (measured: a `.mcp.json` and a `SessionStart`
   hook that came during the session ran with it). So it is held to what a start is (`checkProject`), in both directions: a project that got such files meanwhile, and that the person
   did not trust, keeps the prompt here until they do. A chat that goes without the project's settings is not asked about.
+- **"Continue where you left off." is taken as the prompt before it** (`keepStanding` in the signed `acp_send`), so it makes no switch and the background work goes on. It
+  continues work that may have come from words of others, so it does not raise that work to the person's own. The backend says it only of exactly that sentence
+  (`packages/ai/src/utils/continue-prompt.ts`, every language of the web and the phone; new words of either belong there), claimed as the person's own in this very request,
+  and only where the prompt would otherwise be their own: never beside `asWritten`, which wins in the core and the desktop too. The backend cannot know the standing (a prompt
+  typed in the device window, a failed switch), so it names none: the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
+  opened here, such as a loaded one, counts as having words of others, and so does one that is still `starting` (the backend signs `asWritten`). After a switch that failed, the
+  sentence needs a switch like any prompt, with the trust check and the mode check. A core from before the key drops it and takes the prompt as the person's own, as it did:
+  the program starts again, behind the same checks. So no protocol number was needed.
 - The adapter runs `/plugin`, `/remote-control` and `/clear` itself, whatever the agent was told, so a leading slash is still refused in a key's prompt, and has a line put in
   front of it in any other.
 - An adapter before 0.120.1 cannot be told: a key's prompt is refused there (`agent_outdated`). Text of others that the person sends themselves goes as before.

@@ -432,6 +432,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         ctx,
         {
             appWritten: args.appWritten,
+            claimedNow: claimsOwn,
             context,
             handoff,
             impersonated: args.impersonated,
