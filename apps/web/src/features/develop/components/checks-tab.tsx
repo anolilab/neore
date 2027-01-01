@@ -185,6 +185,7 @@ const ChecksPanel = ({
                 </Alert>
             )}
             <ConfirmDialog
+                className="ph-no-capture"
                 confirmLabel={t`Re-run`}
                 description={t`Only this check is started again on ${hostLabel}, not the rest of its workflow.`}
                 onConfirm={rerun}

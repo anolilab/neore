@@ -7,6 +7,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { QUOTED_REVIEW_START } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { CopyIcon, PushPinIcon, QuotesIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
@@ -265,6 +266,8 @@ interface TextSelectionMenuProps {
 interface SelectionState {
     /** The message is a prompt that quotes lines of a file (`data-file-quote`): a selection in it is those lines too. */
     fileText: boolean;
+    /** The message is kept out of analytics capture (`data-masked-text`), and so is one that quotes it. */
+    isMasked: boolean;
     messageId: string;
     messageRole: string;
     rect: DOMRect;
@@ -311,7 +314,14 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
         const text = resolveSelectionText(range, plainText);
 
         setActiveIndex(0);
-        setSelection({ fileText: messageElement.dataset.fileQuote !== undefined, messageId, messageRole, rect, text });
+        setSelection({
+            fileText: messageElement.dataset.fileQuote !== undefined,
+            isMasked: messageElement.dataset.maskedText !== undefined,
+            messageId,
+            messageRole,
+            rect,
+            text,
+        });
     }, []);
 
     const handleMouseUp = useCallback(() => {
@@ -425,10 +435,13 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
             return;
         }
 
+        // Lines of a file get a line of their own that says so (`formatFileTextQuote`).
+        const text = selection.isMasked && !selection.fileText ? `${QUOTED_REVIEW_START}\n${selection.text}` : selection.text;
+
         requestComposerRestore({
             append: true,
             files: [],
-            quote: { ...(selection.fileText && { fileText: true }), messageId: selection.messageId, text: selection.text },
+            quote: { ...(selection.fileText && { fileText: true }), messageId: selection.messageId, text },
             text: "",
         });
         setAnnouncement(t`Quoted in composer`);
