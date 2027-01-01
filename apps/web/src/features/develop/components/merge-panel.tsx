@@ -16,7 +16,11 @@ import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
+import { shortSha } from "../lib/format";
+import { useMakeRoomFor } from "../lib/part-room";
+import { TOUCH } from "../lib/touch";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useChecksAndMergeActions, useMergeStatus } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -43,7 +47,7 @@ const NO_EXTRAS: MergeExtras = { body: "", deletesBranch: null, title: "" };
 const GoesByItself = ({ branch }: { branch: string }) => {
     const { t } = useLingui();
 
-    return <p className="text-muted-foreground text-sm">{t`This repository deletes the branch ${branch} by itself once it is merged.`}</p>;
+    return <p className="ph-no-capture text-muted-foreground text-sm">{t`This repository deletes the branch ${branch} by itself once it is merged.`}</p>;
 };
 
 /** What a person can ask of a merge besides its method: that the branch goes with it, and how a squash commit is worded. */
@@ -72,7 +76,8 @@ const MergeOptions = ({
     }
 
     return (
-        <div className="space-y-4 text-sm">
+        // In a dialog, so outside the page that carries the mark: the branch and the commit's words stay out of analytics capture here.
+        <div className="ph-no-capture space-y-4 text-sm">
             {branchDeletion === "always" && <GoesByItself branch={branch} />}
             {(branchDeletion === "offered" || branchDeletion === "chosen") && (
                 <div className="flex items-center gap-2">
@@ -109,7 +114,7 @@ const MergeOptions = ({
 };
 
 /**
- * Merge, and merge-when-ready, for an open change: the foot of the readiness card. Both ask first, name the method and the commit
+ * Merge, and merge-when-ready, for an open change: the foot of the turn card. Both ask first, name the method and the commit
  * being merged, and are shown only where the capability report declares them. The host decides
  * whether its rules allow it; when it refuses, its reason is what is shown here.
  */
@@ -121,9 +126,13 @@ const MergePanel = ({
     headBranch,
     headSha,
     hostLabel,
+    primary = null,
     requestNoun,
     stale: headerStale = false,
+    actionSlot = null,
 }: {
+    /** Where the merge buttons stand when they are not in this panel: the card's action row. The panel keeps its state either way. */
+    actionSlot?: HTMLElement | null;
     address: PullRequestAddress;
     /** The base branch and commit the page names: the merge is held to them, so a retarget with the same head is refused. */
     baseBranch: string;
@@ -132,6 +141,8 @@ const MergePanel = ({
     headBranch: string;
     headSha: string;
     hostLabel: string;
+    /** Which of its buttons is the one filled button of the page, when merging is the next thing to do. */
+    primary?: "merge" | "merge_when_ready" | null;
     requestNoun: string;
     /** The pull request on screen is the last one the host confirmed, and a refresh was refused: it may have been retargeted since, so nothing merges from it. */
     stale?: boolean;
@@ -150,6 +161,8 @@ const MergePanel = ({
     const [feedback, setFeedback] = useState<Feedback | null>(null);
     // What goes with the next merge; `deletesBranch` is null until the person says, and what the host is set to counts until then.
     const [extras, setExtras] = useState<MergeExtras>(NO_EXTRAS);
+
+    useMakeRoomFor(feedback !== null);
 
     const panel = useRef<HTMLElement>(null);
     const hadConfirmation = useRef(false);
@@ -274,7 +287,7 @@ const MergePanel = ({
     const dialogs: Record<Pending, { confirm: string; description: string; title: string }> = {
         auto: {
             confirm: t`Merge when ready`,
-            description: t`${hostLabel} will merge this ${requestNoun} with “${methodLabels[method]}” once its rules are met. It is turned on for the commit ${headSha.slice(0, 7)}: if the branch has changed since you opened this page, ${hostLabel} refuses. You can turn this off until then.`,
+            description: t`${hostLabel} will merge this ${requestNoun} with “${methodLabels[method]}” once its rules are met. It is turned on for the commit ${shortSha(headSha)}: if the branch has changed since you opened this page, ${hostLabel} refuses. You can turn this off until then.`,
             title: t`Merge when ready?`,
         },
         autoOff: {
@@ -284,11 +297,47 @@ const MergePanel = ({
         },
         merge: {
             confirm: t`Merge`,
-            description: t`This merges the commit ${headSha.slice(0, 7)} into the base branch with “${methodLabels[method]}” on ${hostLabel}. If the branch has changed since you opened this page, ${hostLabel} refuses.`,
+            description: t`This merges the commit ${shortSha(headSha)} into the base branch with “${methodLabels[method]}” on ${hostLabel}. If the branch has changed since you opened this page, ${hostLabel} refuses.`,
             title: t`Merge this ${requestNoun}?`,
         },
     };
     const dialog = pending === null ? null : dialogs[pending];
+    // A merge the host would take now is the one next step: waiting for its rules stays with the other ways of merging. It is not dropped,
+    // because a repository with a merge queue takes changes only that way.
+    const autoWaits = state === "clean" && canMerge && actionSlot !== null && primary !== "merge_when_ready";
+    const autoMergeOn = stack === null && canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
+        <Button
+            className={TOUCH}
+            disabled={busy}
+            focusableWhenDisabled
+            onClick={() => setPending("auto")}
+            variant={primary === "merge_when_ready" ? "default" : "outline"}
+        >
+            {t`Merge when ready`}
+        </Button>
+    );
+    const buttons = (
+        <div className="flex flex-wrap items-center gap-2">
+            {stack === null && canMerge && allowedMethod !== null && (
+                // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
+                <Button
+                    className={TOUCH}
+                    disabled={busy}
+                    focusableWhenDisabled
+                    onClick={() => setPending("merge")}
+                    variant={primary === "merge" ? "default" : "outline"}
+                >
+                    {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
+                </Button>
+            )}
+            {!autoWaits && autoMergeOn}
+            {canAutoMerge && autoMergeEnabled && (
+                <Button className={TOUCH} disabled={working} onClick={() => setPending("autoOff")} variant="outline">
+                    {t`Turn off auto-merge`}
+                </Button>
+            )}
+        </div>
+    );
 
     return (
         <section aria-labelledby={titleId} className="space-y-3" ref={panel} tabIndex={-1}>
@@ -335,24 +384,8 @@ const MergePanel = ({
             {stack !== null && canAutoMerge && !autoMergeEnabled && (
                 <p className="text-muted-foreground text-xs">{t`Auto-merge is not available for a ${requestNoun} in a stack.`}</p>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-                {stack === null && canMerge && allowedMethod !== null && (
-                    // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
-                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("merge")}>
-                        {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
-                    </Button>
-                )}
-                {stack === null && canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
-                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("auto")} variant="outline">
-                        {t`Merge when ready`}
-                    </Button>
-                )}
-                {canAutoMerge && autoMergeEnabled && (
-                    <Button disabled={working} onClick={() => setPending("autoOff")} variant="outline">
-                        {t`Turn off auto-merge`}
-                    </Button>
-                )}
-            </div>
+            {autoWaits && autoMergeOn}
+            {actionSlot === null ? buttons : createPortal(buttons, actionSlot)}
             {canAutoMerge && autoMergeEnabled && (
                 <p className="text-muted-foreground text-xs">{t`Auto-merge is on: it merges once ${hostLabel}'s rules are met.`}</p>
             )}
@@ -381,7 +414,7 @@ const MergePanel = ({
             >
                 {pending === "auto" && branchDeletion === "always" && <GoesByItself branch={headBranch} />}
                 {pending === "auto" && branchDeletion === "chosen" && (
-                    <p className="text-muted-foreground text-sm">{t`${hostLabel} is set to delete the branch ${headBranch} with this merge.`}</p>
+                    <p className="ph-no-capture text-muted-foreground text-sm">{t`${hostLabel} is set to delete the branch ${headBranch} with this merge.`}</p>
                 )}
                 {pending === "merge" && (
                     <MergeOptions

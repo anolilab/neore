@@ -78,6 +78,10 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "dispatchDueSnoozes", ref: internal.source_control.pr_snooze_poll.dispatchDueSnoozes },
     // Viewed marks nobody added to for 90 days, or two weeks after the pull request closed (`source-control/viewed-marks-internal.ts`).
     { name: "sweepViewedMarks", ref: internal.source_control.viewed_marks_internal.sweepViewedMarks },
+    // Findings nobody wrote to for 90 days, or two weeks after the pull request closed (`source-control/findings-internal.ts`).
+    { name: "sweepFindings", ref: internal.source_control.findings_internal.sweepFindings },
+    // Pull requests put back in the review queue, once their time has passed (`source-control/queue-internal.ts`).
+    { name: "sweepQueueSkips", ref: internal.source_control.queue_internal.sweepQueueSkips },
     // Checkpoint rows past their 30 days, and any list of paths a dry run left on its call (`acp/checkpoints.ts`).
     { name: "sweepCheckpoints", ref: internal.acp.checkpoints.sweepCheckpoints },
     // A revoked gateway token the gateway has not acknowledged, whose queued job gave up (`acp/gateway-token.ts`); the tick does it sooner.

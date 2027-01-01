@@ -165,7 +165,6 @@
         "apps/web/src/features/develop/components/merge-panel.stack.render.test.tsx": 3,
         "apps/web/src/features/develop/components/pull-request-actions-panel.render.test.tsx": 4,
         "apps/web/src/features/develop/components/pull-request-fixes.render.test.tsx": 9,
-        "apps/web/src/features/develop/components/readiness-card.render.test.tsx": 3,
         "apps/web/src/features/develop/components/review-diff.render.test.tsx": 3,
         "apps/web/src/features/develop/components/review-panel.render.test.tsx": 3,
         "apps/web/src/features/develop/components/thread-pull-request-catch-up.render.test.tsx": 3,

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { PullRequestAddress } from "./use-develop";
 import { DEVELOP_QUERY_ROOT, useDevelopUser } from "./use-develop";
 
-/** Every read the readiness card answers from. */
+/** Every read the turn card answers from. */
 const READS = ["pull", "checks", "compare", "discussions", "merge", "standing", "threads"];
 
 /** Reads the state of a pull request again on demand: nothing here polls, and a check or a colleague can end what held the merge. */

@@ -15,6 +15,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
 import { useHeldState } from "../lib/held-state";
+import { useMakeRoomFor } from "../lib/part-room";
 import { hasQueuedSaves, queueSave, reviewQueueKey, savesOf } from "../lib/review-saves";
 import { isSessionUnder } from "../lib/session-live";
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -72,6 +73,8 @@ const ReviewPanel = ({
     const [typed, setTyped] = useHeldState<string | null>(null, heldSummary);
     const [feedback, setFeedback] = useState<Feedback | null>(null);
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+
+    useMakeRoomFor(feedback !== null);
     // Set before the summary is saved, so a second click cannot start another submit while the first is still saving.
     const [submitting, setSubmitting] = useState(false);
     // What the page says now, for a submit that waited on saves: the `stale` it started with may be behind a refresh that began meanwhile.
@@ -358,8 +361,8 @@ const ReviewPanel = ({
     const commentCount = stored?.comments.length ?? 0;
 
     return (
-        <section aria-labelledby={`${summaryId}-title`} className="surface-raised space-y-3 rounded-xl p-4">
-            <h3 className="text-sm font-semibold" id={`${summaryId}-title`}>
+        <section aria-labelledby={`${summaryId}-title`} className="space-y-3">
+            <h3 className="sr-only" id={`${summaryId}-title`}>
                 {t`Your review`}
             </h3>
             <p className="text-muted-foreground text-xs">

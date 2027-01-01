@@ -48,8 +48,6 @@ vi.mock("../lib/use-develop", () => {
     return { useDevelopGrant: () => 0, useDevelopUser: () => "user" };
 });
 
-const onFinishReview = vi.fn();
-
 const element = (props: Partial<Parameters<typeof ApproveAction>[0]> = {}) => (
     <ApproveAction
         address={{ number: 7, repository: "octo/hello" }}
@@ -60,7 +58,6 @@ const element = (props: Partial<Parameters<typeof ApproveAction>[0]> = {}) => (
         hasTypedSummary={false}
         headSha={HEAD}
         hostLabel="GitHub"
-        onFinishReview={onFinishReview}
         stale={false}
         {...props}
     />
@@ -72,7 +69,6 @@ beforeEach(() => {
     state.draft = null;
     state.viewer = { login: "me", verdict: "none" };
     state.approve.mockClear();
-    onFinishReview.mockClear();
 });
 
 describe("approving from the header", () => {
@@ -140,13 +136,11 @@ describe("approving from the header", () => {
         ["a summary", { body: "Nearly", comments: [], submitting: false, verdict: null }, false],
         ["another verdict", { body: "", comments: [], submitting: false, verdict: "request_changes" }, false],
         ["a summary not saved yet", null, true],
-    ])("leads to the review panel when a review with %s was started", async (_name, draft, hasTypedSummary) => {
+    ])("offers no approval when a review with %s was started", (_name, draft, hasTypedSummary) => {
         state.draft = draft;
         render(element({ hasTypedSummary }));
 
-        expect(button("Approve")).toBeNull();
-        await userEvent.setup().click(screen.getByRole("button", { name: "Finish review" }));
-        expect(onFinishReview).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("button")).toBeNull();
         expect(state.approve).not.toHaveBeenCalled();
     });
 

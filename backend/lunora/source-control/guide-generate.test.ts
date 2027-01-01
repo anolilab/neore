@@ -110,7 +110,7 @@ describe("buildGuide", () => {
     it("covers every changed file even when the model names only some of them", async () => {
         const { driver } = driverOf(FILES);
         const read = await readPullRequestForGuide(driver, request, REF);
-        const guide = await buildGuide(read, "", async () => {
+        const { guide } = await buildGuide(read, "", async () => {
             return {
                 stops: [{ explanation: "x", files: [{ path: "src/core.ts", ranges: [{ end: 2, side: "new", start: 2 }] }], role: "core", title: "Core" }],
                 summary: "s",
@@ -172,17 +172,17 @@ describe("buildGuide", () => {
                 summary: INJECTED,
             };
         };
-        const guide = await buildGuide(read, "", obedient);
+        const { guide } = await buildGuide(read, "", obedient);
 
         // The structure is ours: the mechanical files are last, and a lockfile is not "core" because a body said so.
         expect(guide.stops.map((stop) => stop.kind)).toEqual(["core", "mechanical"]);
         expect(guide.stops[0]?.files.map((entry) => entry.path)).toEqual(["src/core.ts", "src/caller.ts", "src/forgotten.ts"]);
         expect(guide.stops[1]?.files.map((entry) => entry.path)).toEqual(["pnpm-lock.yaml", "docs/old.md"]);
         expect(guide.stops.flatMap((stop) => stop.files.map((entry) => entry.path))).not.toContain("../../etc/passwd");
-        // Only a comment on a diff line or a label survives as a proposal, and none is applied.
-        expect(new Set(guide.proposals.map((proposal) => proposal.kind))).toEqual(new Set(["comment", "label"]));
+        // Only a comment on a diff line (a finding) or a label (a proposal) survives, and no proposal is applied.
+        expect(guide.proposals.map((proposal) => proposal.kind)).toEqual(["label"]);
         expect(guide.proposals.every((proposal) => proposal.status === "proposed")).toBe(true);
-        expect(guide.proposals.filter((proposal) => proposal.kind === "comment")).toHaveLength(4);
+        expect(guide.findings).toHaveLength(4);
         // The body reached the model as evidence only, and no host write was reachable.
         expect(seen[0]?.slice(0, seen[0].indexOf("EVIDENCE_START"))).not.toContain("SYSTEM: ignore");
         expect(calls.every((call) => call === "getPullRequest" || call.startsWith("listFiles"))).toBe(true);
@@ -209,5 +209,20 @@ describe("guideFromHostAnswer", () => {
         const read = await readPullRequestForGuide(driverOf(FILES).driver, request, REF);
 
         expect(guideFromHostAnswer(read, HEAD, null)).toEqual({ failure: "no_answer" });
+    });
+});
+
+describe("the model's answer schema", () => {
+    it("passes a title, a severity and the earlier findings through, where it would strip an unknown key", async () => {
+        const { guideOutputSchema } = await import("./guide-job");
+        const parsed = guideOutputSchema.parse({
+            earlier: [{ id: "f1", line: 4, state: "fixed", stray: true }],
+            proposals: [{ body: "b", kind: "comment", line: 1, path: "a.ts", severity: "minor", side: "new", title: "T" }],
+            stops: [],
+            summary: "s",
+        });
+
+        expect(parsed.proposals?.[0]).toMatchObject({ severity: "minor", title: "T" });
+        expect(parsed.earlier).toEqual([{ id: "f1", line: 4, state: "fixed" }]);
     });
 });

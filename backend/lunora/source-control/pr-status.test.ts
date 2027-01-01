@@ -88,6 +88,8 @@ describe(ownVerdictOf, () => {
         ["an approval the host keeps without a commit", [mine("approved")], true, "approved"],
         ["an approval from before a push", [mine("approved", "before")], true, "earlier_approval"],
         ["a request for changes", [mine("changes_requested"), mine("approved", "head")], true, "changes_requested"],
+        ["a request for changes of this head", [mine("changes_requested", "head")], true, "changes_requested"],
+        ["a request for changes from before a push", [mine("changes_requested", "before")], true, "earlier_changes_requested"],
         ["a dismissed approval", [mine("dismissed"), mine("approved", "head")], true, "none"],
         ["nothing of theirs", [review("ann", "approved")], true, "none"],
         ["nothing of theirs in a list that is cut", [review("ann", "approved")], false, "unknown"],

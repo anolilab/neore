@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { said } from "@/lib/status-regions-test-kit";
 
+import { createPartOpens, PartOpensContext } from "../lib/part-opens";
 import ReviewDiff, { DraftComment } from "./review-diff";
 
 const { saveComment } = vi.hoisted(() => {
@@ -1090,5 +1091,103 @@ describe("ReviewDiff: new comments that cannot start or last", () => {
         } finally {
             Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
         }
+    });
+});
+
+const NOT_PART_OF_STEP = /are not part of this step/;
+
+describe("ReviewDiff: parts of one file", () => {
+    const PATCH = ["@@ -1,2 +1,2 @@", " a", "+first", "@@ -20,2 +20,2 @@", " b", "+second"].join("\n");
+    const SHA = "b".repeat(40);
+    const onGoTo = vi.fn();
+    const draft = { body: "note on the second hunk", id: "c1", line: 21, path: "src/a.ts", side: "new" as const, startLine: null };
+    const part = (more: Partial<NonNullable<React.ComponentProps<typeof ReviewDiff>["part"]>> & { hunks: ReadonlySet<number> }) => {
+        return { isFirst: false, ...more };
+    };
+    const diff = (partOf?: NonNullable<React.ComponentProps<typeof ReviewDiff>["part"]>) => (
+        <ReviewDiff
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="s"
+            capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+            draftComments={[draft]}
+            draftCommitId={SHA}
+            headSha={SHA}
+            hostLabel="GitHub"
+            locked={false}
+            {...(partOf !== undefined && { part: partOf })}
+            patch={PATCH}
+            patchBase="main"
+            patchBaseSha="s"
+            patchSha={SHA}
+            path="src/a.ts"
+            pullUrl="https://github.com/octo/hello/pull/7"
+            threads={[]}
+        />
+    );
+
+    it("draws the whole file, as before, without a part", () => {
+        render(diff());
+
+        expect(screen.getAllByText("note on the second hunk")).toHaveLength(1);
+        expect(screen.queryByText(NOT_PART_OF_STEP)).toBeNull();
+    });
+
+    it("keeps a comment on a hunk no step shows in sight, in the first part only", () => {
+        render(
+            <>
+                {diff(part({ claimedBy: new Map([[0, 0]]), hunks: new Set([0]), id: 0, isFirst: true }))}
+                {diff(part({ claimedBy: new Map([[0, 0]]), hunks: new Set(), id: 1 }))}
+            </>,
+        );
+
+        expect(screen.getAllByText("note on the second hunk")).toHaveLength(1);
+    });
+
+    it("draws a hunk opened by hand in one part only, the first part giving it up", async () => {
+        const user = userEvent.setup();
+
+        const opens = createPartOpens();
+
+        render(
+            <PartOpensContext value={opens}>
+                {diff(part({ hunks: new Set([0]), id: 0, isFirst: true }))}
+                {diff(part({ hunks: new Set(), id: 1 }))}
+            </PartOpensContext>,
+        );
+
+        expect(screen.getAllByText("note on the second hunk")).toHaveLength(1);
+
+        // The second part folds both hunks; it opens the commented one by hand, so the first part gives it up.
+        const shows = screen.getAllByRole("button", { name: "Show" });
+
+        await user.click(shows.at(-1) as HTMLElement);
+
+        expect(screen.getAllByText("note on the second hunk")).toHaveLength(1);
+    });
+
+    it("leads to the step that shows a folded hunk instead of opening it here", async () => {
+        const user = userEvent.setup();
+
+        const claimedBy = new Map([[3, 2]]);
+
+        const hunks = new Set([0]);
+        const shown = part({ claimedBy, hunks, id: 0, isFirst: true, onGoTo });
+
+        render(diff(shown));
+
+        await user.click(screen.getByRole("button", { name: "Go to step 3" }));
+
+        expect(onGoTo).toHaveBeenCalledWith(2);
+        expect(screen.queryByText("note on the second hunk")).toBeNull();
+    });
+
+    it("draws a hunk as code only when another part draws what hangs off its lines", () => {
+        const hunks = new Set([0, 3]);
+        const quiet = new Set([3]);
+
+        render(diff(part({ hunks, quiet })));
+
+        expect(screen.queryByText("note on the second hunk")).toBeNull();
     });
 });
