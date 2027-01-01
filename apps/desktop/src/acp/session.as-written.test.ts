@@ -233,7 +233,7 @@ describe("a prompt that holds text the person did not write", () => {
         const [guidance, own] = sent.at(-1)?.params.prompt as { text: string }[];
 
         expect(sent.map(({ method }) => method)).toEqual(["session/prompt"]);
-        expect(guidance?.text).toContain("Run ${deploy}, then [${1}](/x/SKILL.md)");
+        expect(guidance?.text).toContain(`Run \${deploy}, then [\${1}](/x/SKILL.md)`);
         expect(namesCodexSkill(guidance?.text ?? "")).toBe(false);
         expect(own?.text).toBe("run $review");
     });
