@@ -3,6 +3,7 @@
  * so opening it renders from the cache and fetches nothing. The menu lists the current chat's project first, and its
  * motion is short and off under reduced motion. `crpc` is stood in for with keys shaped like the real ones.
  */
+import { DEFAULT_THREAD_TITLE } from "@neore/ai/constants";
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -450,6 +451,29 @@ describe("FileMentionPopup project ranking", () => {
 });
 
 describe("FileMentionPopup participants", () => {
+    it("hands over a chat nobody has named under the name its row shows", async () => {
+        const user = userEvent.setup();
+        const { wrapper } = setup();
+        const onSelectChat = vi.fn();
+
+        harness.threads = [{ _creationTime: 1, _id: "unnamed", title: DEFAULT_THREAD_TITLE }];
+        render(
+            <FileMentionPopup
+                currentThreadId="current"
+                editorRect={new DOMRect(0, 0, 100, 20)}
+                match={{ from: 0, query: "", to: 1 }}
+                onDismiss={() => {}}
+                onInsert={() => {}}
+                onReplace={() => {}}
+                onSelectChat={onSelectChat}
+            />,
+            { wrapper },
+        );
+        await user.click(await screen.findByText("New chat"));
+
+        expect(onSelectChat.mock.calls).toEqual([[{ id: "unnamed", title: "New chat" }]]);
+    });
+
     it("hands a handle to the editor as the app's text, not the person's", async () => {
         const { wrapper } = setup();
         const onInsert = vi.fn();

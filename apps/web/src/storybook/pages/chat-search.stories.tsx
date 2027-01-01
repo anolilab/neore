@@ -61,7 +61,7 @@ const openSearch = async (canvasElement: HTMLElement): Promise<HTMLElement> => {
     const page = within(canvasElement.ownerDocument.body);
 
     if (isPhone()) {
-        await userEvent.click(await page.findByRole("button", { name: "Toggle left sidebar" }, PAGE_WAIT));
+        await userEvent.click(await page.findByRole("button", { name: "Toggle chat list" }, PAGE_WAIT));
         await userEvent.click(await page.findByRole("button", { name: "Search" }, PAGE_WAIT));
     }
 

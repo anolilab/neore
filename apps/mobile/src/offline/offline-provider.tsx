@@ -1,15 +1,17 @@
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, AppState, Platform } from "react-native";
 
 import { useAuth } from "../auth/auth-state";
 import { sweepChatFiles } from "../chat/files/file-tools";
 import { withChatFiles } from "../chat/files/with-chat-files";
 import { bindLastThreadOwner } from "../chat/last-thread-store";
 import { unsentKeeper } from "../chat/unsent-keeper";
+import { subscribeToAppState } from "../chat/use-app-active";
 import { withCatch } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
+import { wakeConnections } from "../lib/wake-client";
 import { sweepKeptRecordings } from "../voice/kept-recordings";
 import type { ScopedCache } from "./cache";
 import { canWrite, INITIAL_CONNECTIVITY, isOffline as isOfflineState, isReachable, reduceConnectivity } from "./connectivity";
@@ -17,6 +19,9 @@ import { getOfflineCache } from "./database";
 import { OfflineContext } from "./offline-context";
 import { settleQuietly } from "./quietly";
 import { createReconnectRefresher, renewTokenThenRefresh } from "./reconnect";
+import { ResumeContext } from "./resume-tick";
+import type { ReturnSignal } from "./return-signal";
+import { createNetworkChangeFilter, createReturnSignal } from "./return-signal";
 
 /** While offline for a reason the device cannot report (a server that does not answer), read again this often. */
 const RETRY_MS = 15_000;
@@ -32,11 +37,16 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
     const { hasToken, isConfirming, retryToken, status, user } = useAuth();
     const [connectivity, dispatch] = useReducer(reduceConnectivity, INITIAL_CONNECTIVITY);
     const [refreshTick, setRefreshTick] = useState(0);
+    // Moves once per return to the front or network change; the screens on top read it (`useResumeTick`).
+    const [resumeTick, setResumeTick] = useState(0);
     const [bound, setBound] = useState<{ cache: ScopedCache; userId: string } | undefined>();
     const userId = user?.id;
     const isOffline = isOfflineState(connectivity);
     const isChecking = !isOffline && !canWrite(connectivity);
     const wasOffline = useRef(false);
+    const returnSignal = useRef<ReturnSignal | undefined>(undefined);
+    // What the return signal asks when it fires: read in a timer, so it cannot be a closure of one render.
+    const asked = useRef({ isOffline: false, isSignedIn: false });
     // Coming back online reads again, and mints a token first if the one held may have lapsed or was never fetched.
     const refresher = useRef(
         createReconnectRefresher(
@@ -50,13 +60,20 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         // The first read can settle after the listener has reported a newer state; only the listener is current then.
         let isSettled = false;
+        const networkChange = createNetworkChangeFilter();
         const subscription = addNetworkStateListener((state) => {
             isSettled = true;
             dispatch({ network: isReachable(state), type: "network" });
+
+            if (networkChange.changed(state) && isReachable(state)) {
+                returnSignal.current?.networkChanged();
+            }
         });
         const initial = async () => {
             try {
                 const state = await getNetworkStateAsync();
+
+                networkChange.seed(state);
 
                 if (!isSettled) {
                     dispatch({ network: isReachable(state), type: "network" });
@@ -77,6 +94,23 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
         };
     }, []);
 
+    useEffect(() => {
+        const signal = createReturnSignal({
+            appState: { current: () => AppState.currentState, subscribe: subscribeToAppState },
+            isSignedIn: () => asked.current.isSignedIn,
+            raise: () => setResumeTick(nextTick),
+            shouldRead: () => !asked.current.isOffline,
+            wake: () => wakeConnections(getClient()),
+        });
+
+        returnSignal.current = signal;
+
+        return () => {
+            returnSignal.current = undefined;
+            signal.stop();
+        };
+    }, []);
+
     // Signed in with no token: the server could not be reached to mint one, which is offline whatever the device says.
     // A start still confirming the stored user has not failed yet, so it shows no offline banner.
     // It has no token to write with either, so its write controls wait as they do while a connection is checked.
@@ -86,6 +120,10 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         dispatch({ missing: isTokenMissing, pending: isTokenPending, type: "token" });
     }, [isTokenMissing, isTokenPending]);
+
+    useEffect(() => {
+        asked.current = { isOffline, isSignedIn: status === "signed-in" && hasToken };
+    }, [hasToken, isOffline, status]);
 
     useEffect(() => {
         refresher.current.update(isOffline);
@@ -171,5 +209,9 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
         return { cache, isChecking, isOffline, refreshTick, reportRead };
     }, [cache, isChecking, isOffline, refreshTick, reportRead]);
 
-    return <OfflineContext value={value}>{children}</OfflineContext>;
+    return (
+        <OfflineContext value={value}>
+            <ResumeContext value={resumeTick}>{children}</ResumeContext>
+        </OfflineContext>
+    );
 };

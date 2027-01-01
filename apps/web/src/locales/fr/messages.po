@@ -9419,6 +9419,8 @@ msgid "Chat deleted."
 msgstr "Conversation supprimée."
 
 #: src/features/chat/assistant.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat details"
 msgstr "Détails de la conversation"
 
@@ -9451,6 +9453,8 @@ msgid "Chat link copied"
 msgstr "Lien du chat copié"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "Liste des conversations"
 
@@ -22973,13 +22977,14 @@ msgid "image generation"
 msgstr "génération d’images"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
+#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Image generation"
 msgstr "Génération d’images"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Image Generation"
-msgstr "Génération d’images"
+#~ msgid "Image Generation"
+#~ msgstr "Génération d’images"
 
 #: src/features/chat/thread/run-failed-notice.tsx
 msgid "Image generation failed"
@@ -29619,13 +29624,25 @@ msgstr "Nouveau cas"
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/search/recent-chats.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/new-thread-button.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/work-on-issue.tsx
+#: src/features/diagnostics/components/chat-name.tsx
+#: src/features/home/components/home-page.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
+#: src/features/settings/components/chat/thread-select.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "New chat"
@@ -41562,13 +41579,13 @@ msgstr "Barre latérale"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar left"
-msgstr "Barre latérale gauche"
+#~ msgid "Sidebar left"
+#~ msgstr "Barre latérale gauche"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar right"
-msgstr "Barre latérale droite"
+#~ msgid "Sidebar right"
+#~ msgstr "Barre latérale droite"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
@@ -50424,9 +50441,38 @@ msgstr "basculer"
 msgid "Toggle {0}"
 msgstr "Activer/désactiver {0}"
 
+#: src/routes/admin/route.tsx
+msgid "Toggle admin menu"
+msgstr "Afficher ou masquer le menu d’administration"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle cell selection"
 msgstr "Basculer la sélection de la cellule"
+
+#: src/features/chat/header/chat-header.tsx
+#: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat details"
+msgstr "Afficher ou masquer les détails de la conversation"
+
+#. placeholder {0}: defaultShortcut("sidebarRight")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat details ({0})"
+msgstr "Afficher ou masquer les détails de la conversation ({0})"
+
+#: src/features/chat/header/chat-header.tsx
+#: src/features/chat/header/title-row.tsx
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/shell-rail-top.tsx
+msgid "Toggle chat list"
+msgstr "Afficher ou masquer la liste des conversations"
+
+#. placeholder {0}: defaultShortcut("sidebarLeft")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat list ({0})"
+msgstr "Afficher ou masquer la liste des conversations ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -50443,13 +50489,13 @@ msgstr "Activer ou désactiver l’interactivité"
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/shell-rail-top.tsx
-msgid "Toggle left sidebar"
-msgstr "Afficher ou masquer la barre latérale gauche"
+#~ msgid "Toggle left sidebar"
+#~ msgstr "Afficher ou masquer la barre latérale gauche"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle left sidebar ({0})"
-msgstr "Afficher/masquer la barre latérale gauche ({0})"
+#~ msgid "Toggle left sidebar ({0})"
+#~ msgstr "Afficher/masquer la barre latérale gauche ({0})"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Toggle property panel"
@@ -50457,13 +50503,13 @@ msgstr "Afficher/masquer le panneau des propriétés"
 
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Toggle right sidebar"
-msgstr "Afficher ou masquer la barre latérale droite"
+#~ msgid "Toggle right sidebar"
+#~ msgstr "Afficher ou masquer la barre latérale droite"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle right sidebar ({0})"
-msgstr "Afficher/masquer la barre latérale droite ({0})"
+#~ msgid "Toggle right sidebar ({0})"
+#~ msgstr "Afficher/masquer la barre latérale droite ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle the filter menu"
@@ -53112,8 +53158,12 @@ msgid "video generation"
 msgstr "génération vidéo"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Video Generation"
+msgid "Video generation"
 msgstr "Génération de vidéos"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Video Generation"
+#~ msgstr "Génération de vidéos"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Video generation (Runway, Luma, Kling)"
@@ -53641,7 +53691,7 @@ msgstr "En attente de votre connexion"
 msgid "Waiting for your answer"
 msgstr "En attente de votre réponse"
 
-#. placeholder {0}: approval.threadTitle
+#. placeholder {0}: shownChatTitle(approval.threadTitle, t`New chat`)
 #: src/features/home/components/home-page.tsx
 msgid "Waiting for your answer in {0}"
 msgstr "En attente de votre réponse dans {0}"

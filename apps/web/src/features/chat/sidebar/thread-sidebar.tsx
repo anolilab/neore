@@ -262,7 +262,7 @@ export const LockedThreadSidebar: FC = () => {
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"
-            rail={<SidebarRail name="right" side="right" />}
+            rail={<SidebarRail label={t`Toggle chat details`} name="right" side="right" />}
             side="right"
             variant="inset"
         >
@@ -300,7 +300,7 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"
-            rail={<SidebarRail name="right" side="right" />}
+            rail={<SidebarRail label={t`Toggle chat details`} name="right" side="right" />}
             side="right"
             variant="inset"
         >

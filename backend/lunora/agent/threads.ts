@@ -45,6 +45,7 @@ import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
 import { threadUsageOf } from "./message-cost";
+import { BRANCH_CURSOR_PREFIX } from "./branches";
 import { deleteMessage, listMessagesByThreadIdHandler } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
@@ -2216,7 +2217,8 @@ export const getThreadUsage = query
             return throwThreadLocked();
         }
 
-        if (access?.kind !== "full" || access.via === "organization") {
+        // A cursor of the active path (an older client read it from `getThreadWithData`) is none of these rows': it counts nothing.
+        if (access?.kind !== "full" || access.via === "organization" || args.cursor?.startsWith(BRANCH_CURSOR_PREFIX)) {
             return nothing;
         }
 

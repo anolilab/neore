@@ -41,7 +41,10 @@ const useThreadUsage = (threadId: string | undefined): LanguageModelUsage | unde
     const { data: recent } = useQuery({
         ...crpc.chat.composite.getThreadWithData.queryOptions(queryOptions),
         select: (data) => {
-            return { olderCursor: data.messages.isDone ? undefined : (data.messages.continueCursor ?? undefined), usage: data.usage };
+            // A branched chat pages its messages along the active path; its usage continues from the rows' own cursor.
+            const counted = data.usagePage ?? data.messages;
+
+            return { olderCursor: counted.isDone ? undefined : (counted.continueCursor ?? undefined), usage: data.usage };
         },
     });
 

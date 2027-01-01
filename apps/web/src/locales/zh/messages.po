@@ -9419,6 +9419,8 @@ msgid "Chat deleted."
 msgstr "聊天已删除。"
 
 #: src/features/chat/assistant.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat details"
 msgstr "聊天详情"
 
@@ -9451,6 +9453,8 @@ msgid "Chat link copied"
 msgstr "已复制聊天链接"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "聊天列表"
 
@@ -22973,13 +22977,14 @@ msgid "image generation"
 msgstr "图像生成"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
+#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Image generation"
 msgstr "图像生成"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Image Generation"
-msgstr "图像生成"
+#~ msgid "Image Generation"
+#~ msgstr "图像生成"
 
 #: src/features/chat/thread/run-failed-notice.tsx
 msgid "Image generation failed"
@@ -29619,13 +29624,25 @@ msgstr "新建用例"
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/search/recent-chats.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/new-thread-button.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/work-on-issue.tsx
+#: src/features/diagnostics/components/chat-name.tsx
+#: src/features/home/components/home-page.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
+#: src/features/settings/components/chat/thread-select.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "New chat"
@@ -41562,13 +41579,13 @@ msgstr "侧边栏"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar left"
-msgstr "左侧边栏"
+#~ msgid "Sidebar left"
+#~ msgstr "左侧边栏"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar right"
-msgstr "右侧边栏"
+#~ msgid "Sidebar right"
+#~ msgstr "右侧边栏"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
@@ -50424,9 +50441,38 @@ msgstr "切换"
 msgid "Toggle {0}"
 msgstr "切换 {0}"
 
+#: src/routes/admin/route.tsx
+msgid "Toggle admin menu"
+msgstr "切换管理菜单"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle cell selection"
 msgstr "切换单元格选择"
+
+#: src/features/chat/header/chat-header.tsx
+#: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat details"
+msgstr "切换聊天详情"
+
+#. placeholder {0}: defaultShortcut("sidebarRight")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat details ({0})"
+msgstr "切换聊天详情 ({0})"
+
+#: src/features/chat/header/chat-header.tsx
+#: src/features/chat/header/title-row.tsx
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/shell-rail-top.tsx
+msgid "Toggle chat list"
+msgstr "切换聊天列表"
+
+#. placeholder {0}: defaultShortcut("sidebarLeft")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat list ({0})"
+msgstr "切换聊天列表 ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -50443,13 +50489,13 @@ msgstr "切换交互性"
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/shell-rail-top.tsx
-msgid "Toggle left sidebar"
-msgstr "切换左侧边栏"
+#~ msgid "Toggle left sidebar"
+#~ msgstr "切换左侧边栏"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle left sidebar ({0})"
-msgstr "切换左侧边栏（{0}）"
+#~ msgid "Toggle left sidebar ({0})"
+#~ msgstr "切换左侧边栏（{0}）"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Toggle property panel"
@@ -50457,13 +50503,13 @@ msgstr "切换属性面板"
 
 #: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Toggle right sidebar"
-msgstr "切换右侧边栏"
+#~ msgid "Toggle right sidebar"
+#~ msgstr "切换右侧边栏"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle right sidebar ({0})"
-msgstr "切换右侧边栏（{0}）"
+#~ msgid "Toggle right sidebar ({0})"
+#~ msgstr "切换右侧边栏（{0}）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle the filter menu"
@@ -53112,8 +53158,12 @@ msgid "video generation"
 msgstr "视频生成"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Video Generation"
+msgid "Video generation"
 msgstr "视频生成"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Video Generation"
+#~ msgstr "视频生成"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Video generation (Runway, Luma, Kling)"
@@ -53641,7 +53691,7 @@ msgstr "正在等待你登录"
 msgid "Waiting for your answer"
 msgstr "正在等待你的回答"
 
-#. placeholder {0}: approval.threadTitle
+#. placeholder {0}: shownChatTitle(approval.threadTitle, t`New chat`)
 #: src/features/home/components/home-page.tsx
 msgid "Waiting for your answer in {0}"
 msgstr "正在“{0}”中等待你的回答"

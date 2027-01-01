@@ -54,7 +54,7 @@ export const SaveWithEnter: Story = {
 
         await userEvent.clear(input);
         await userEvent.type(input, "Renamed{Enter}");
-        await expect(args.onSave).toHaveBeenCalledWith("Renamed");
+        await expect(args.onSave).toHaveBeenCalledWith("Renamed", "Planning the launch");
         await expect(canvas.getByRole("button", { name: "Renamed" })).toBeVisible();
     },
 };

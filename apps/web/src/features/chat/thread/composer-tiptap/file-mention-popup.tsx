@@ -29,6 +29,7 @@ import { createPortal } from "react-dom";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { SpeakerAvatar } from "@/features/chat/group/speaker-label";
 import { useGroupChat } from "@/features/chat/group/use-group-chat";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -219,8 +220,9 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
         const fileRow = (file: VaultFileRef): MentionRow => {
             return { file, kind: "file" };
         };
+        // The title as it is shown goes with the chat, so the attached file has the name of the row that was picked.
         const chatRow = (chat: ChatReference): MentionRow => {
-            return { chat, kind: "chat" };
+            return { chat: { ...chat, title: shownChatTitle(chat.title, t`New chat`) ?? chat.title }, kind: "chat" };
         };
 
         return [

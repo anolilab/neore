@@ -66,6 +66,7 @@ import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager"
 import { useCurrentThreadId, useThreadMetadata } from "@/features/chat/core/stores/thread-store-hooks";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { errorCode } from "@/features/chat/guest-links/error-code";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
 import { useResumableThreadIds } from "@/features/chat/thread-list/hooks/use-resumable-thread-ids";
 import useThreadHandlers from "@/features/chat/thread-list/hooks/use-thread-handlers";
@@ -483,7 +484,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                         now,
                     ),
                     status: metadata?.status === "archived" || threadStatus === "archived" ? "archived" : "active",
-                    title: metadata?.title || threadTitle || t`Untitled chat`,
+                    title: shownChatTitle(metadata?.title || threadTitle, t`New chat`) || t`Untitled chat`,
                 });
             }
         }
@@ -496,7 +497,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     // Stored metadata carries no run or reply state, so these rows have no state tag.
                     state: "other",
                     status: metadata.status === "archived" ? "archived" : "active",
-                    title: metadata.title || t`Untitled chat`,
+                    title: shownChatTitle(metadata.title, t`New chat`) || t`Untitled chat`,
                 });
             }
         }
@@ -717,7 +718,10 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 isCurrent: currentThreadId === hit.threadId,
                 isLinkedHit: true,
                 // The loaded row's title first, as the other rows show it (a rename still saving), else the lookup's.
-                label: allThreads.find((candidate) => candidate.id === hit.threadId)?.title ?? hit.title ?? t`Untitled chat`,
+                label:
+                    allThreads.find((candidate) => candidate.id === hit.threadId)?.title ??
+                    shownChatTitle(hit.title ?? undefined, t`New chat`) ??
+                    t`Untitled chat`,
                 onClick: () => handleSwitchThread(hit.threadId),
                 status: hit.archived ? ("archived" as const) : ("active" as const),
                 threadId: hit.threadId,
@@ -930,7 +934,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             groups.push({
                 items: messageHits.map((hit) => {
                     return {
-                        detail: hit.threadTitle || t`Untitled chat`,
+                        detail: shownChatTitle(hit.threadTitle, t`New chat`) || t`Untitled chat`,
                         icon: <ArrowElbowDownRightIcon aria-hidden="true" className="size-4" />,
                         isMessageHit: true,
                         // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
@@ -957,7 +961,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     return {
                         icon: <SparkleIcon aria-hidden="true" className="size-4" />,
                         isMeaningHit: true,
-                        label: hit.title ?? t`Untitled chat`,
+                        label: shownChatTitle(hit.title ?? undefined, t`New chat`) ?? t`Untitled chat`,
                         onClick: () => handleSwitchThread(hit.threadId),
                         status: hit.archived ? ("archived" as const) : ("active" as const),
                         threadId: hit.threadId,
