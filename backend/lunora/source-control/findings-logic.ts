@@ -6,6 +6,7 @@
  * only for a file that was read whole in this reading, a dismissal is never undone by a model, and an id that was not sent is ignored.
  */
 import { omit } from "../lib/collections";
+import { cutText } from "../lib/cut-text";
 import type { GuideSide } from "./guide-logic";
 
 export type FindingSeverity = "minor" | "must_fix" | "should_fix" | null;
@@ -107,10 +108,10 @@ export const titleOf = (title: string, body: string): string => {
     const given = title.trim();
 
     if (given !== "") {
-        return given.slice(0, MAX_TITLE);
+        return cutText(given, MAX_TITLE);
     }
 
-    return (body.trim().split("\n", 1)[0] ?? "").trim().slice(0, 80);
+    return cutText((body.trim().split("\n", 1)[0] ?? "").trim(), 80);
 };
 
 /** Whether a reading lists every file it saw: only then is "this file was not there before" known. */
@@ -217,7 +218,7 @@ export const foldFindings = (input: FoldInput): { findings: Finding[]; reading: 
         const sameId = byKey.get(key);
         const same = sameId === undefined ? undefined : findings.find((finding) => finding.id === sameId);
         const fresh = {
-            body: proposal.body.slice(0, MAX_FINDING_BODY),
+            body: cutText(proposal.body, MAX_FINDING_BODY),
             lastReadSha: headSha,
             line: proposal.line,
             severity: proposal.severity,

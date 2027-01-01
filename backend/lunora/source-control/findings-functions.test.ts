@@ -348,7 +348,7 @@ describe("a dismissed thread", () => {
             },
         };
 
-        await expect(dismiss()).rejects.toThrow();
+        await expect(dismiss()).rejects.toThrow("This host does not offer that");
         expect(host.replies).toBe(0);
     });
 });
@@ -421,6 +421,6 @@ describe("the queue's facts", () => {
 
         host.driver = createGitlabDriver({ origin: "https://git.example.com" });
 
-        await expect(as(A).action(getQueueFacts as never, { section: "needsMyReview" } as never)).rejects.toThrow();
+        await expect(as(A).action(getQueueFacts as never, { section: "needsMyReview" } as never)).rejects.toThrow("This host does not offer that");
     });
 });

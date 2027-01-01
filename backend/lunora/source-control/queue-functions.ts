@@ -7,6 +7,7 @@ import { v } from "lunorash/server";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { offered, requireCapability } from "./capability-gate";
+import { storedRepo } from "./findings-internal";
 import { hostOriginOf } from "./host-drivers";
 import { openHost } from "./open-host";
 import { readFromHost } from "./read-host";
@@ -17,9 +18,6 @@ export const MAX_SKIP_MS = 48 * 60 * 60 * 1000;
 export const MAX_SKIPS = 200;
 
 const vRef = { number: v.number(), repository: v.string().max(MAX_LENGTH.short) };
-
-/** The same address as the findings use: the hosts read it in any case. */
-const storedRepo = (repo: string): string => repo.toLowerCase();
 
 /** What a skip may run to: not before now, not after the ceiling. */
 export const clampSkip = (until: number, now: number): number => Math.min(Math.max(Number.isFinite(until) ? until : now, now), now + MAX_SKIP_MS);
