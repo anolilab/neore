@@ -423,6 +423,8 @@ const siteCapabilities = (isMain: boolean): string[] => {
         capabilities.push("system-accent");
     }
 
+    capabilities.push("wake");
+
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
         // `host-files/index.ts`); each is checked again against the sender in the main process.
@@ -502,6 +504,15 @@ const broadcastSystemAccent = (): void => {
     for (const win of siteWindows) {
         if (isShowingSite(win)) {
             win.webContents.send(CHANNEL.systemAccentColor, accent);
+        }
+    }
+};
+
+/** A window that is hidden or minimised gets it too: its page has no other way to learn the connection died in its sleep. */
+const broadcastWake = (): void => {
+    for (const win of siteWindows) {
+        if (isShowingSite(win)) {
+            win.webContents.send(CHANNEL.wake);
         }
     }
 };
@@ -2022,6 +2033,7 @@ const start = (): void => {
     dictation.register();
     // Never holds a shutdown up. Windows does not emit `before-quit` for one at all.
     powerMonitor.on("shutdown", () => quitGuard.systemShutdown());
+    powerMonitor.on("resume", broadcastWake);
     quitOnSignals(quitGuard, process, process.platform);
     void checkForUpdates();
 

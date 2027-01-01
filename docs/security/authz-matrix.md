@@ -791,9 +791,9 @@ for a schema table that is neither policed nor listed:
 | `project_notes_functions.updateProjectNote` | mutation | authMutation + RL | projectNotes, projectNoteState, projects, member | `noteAccessOf` at `edit` or owner in the writing mutation; the owner any note, an `edit` member only their own (`authorId` equals the caller); an active decision is refused (immutable); a `suggested` row is changed by its author alone, at `suggest` or above | ok — new; guarded on the row's `updatedAt`, and on the version the caller wrote from when given (CONFLICT when it changed); same text checks |
 | `projects_functions.createProject` | mutation | authMutation + RL | devices | org membership/role; optional `machineId` must be a device with `device.userId == caller` and no `revokedAt` (otherwise NOT_FOUND), with an absolute `path` | **fixed** (medium) — organizationId must be the active org; the machine and folder are recorded only for the caller's own live device |
 | `projects_functions.deleteProject` | mutation | authMutation + RL | projects | row.userId == caller | **fixed** (low) — move target must be the caller's project |
-| `projects_functions.getProject` | query | authQuery | projects | org membership/role; row.userId == caller | ok — the machine and folder (`machineId`, `path`) are returned to the project's owner only |
-| `projects_functions.listPinnedProjects` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listPinnedProjects`; the machine and folder are owner-only |
-| `projects_functions.listProjects` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listProjects`; the machine and folder are owner-only |
+| `projects_functions.getProject` | query | authQuery | projects | org membership/role; row.userId == caller | ok — the machine and folder (`machineId`, `path`), a workflow's steps (`workflowContent`) and the share token (`publicAccessToken`) are returned to the project's owner only (`forViewer`) |
+| `projects_functions.listPinnedProjects` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listPinnedProjects`; the machine and folder, a workflow's steps and its share token are owner-only |
+| `projects_functions.listProjects` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listProjects`; the machine and folder, a workflow's steps and its share token are owner-only |
 | `projects_functions.listThreadsByProject` | query | authQuery | projects | row.userId == caller | ok |
 | `projects_functions.moveThreadToProject` | mutation | authMutation + RL | projects, threads | row.userId == caller | ok |
 | `projects_functions.pinProject` | mutation | authMutation + RL | projects | row.userId == caller | ok |
@@ -1006,7 +1006,9 @@ for a schema table that is neither policed nor listed:
 | `tasks_functions.deleteTask` | mutation | authMutation + RL | tasks | owner helper; a task for the person's own computer that waited for it starts only for their own sign-in (`releaseTask`), else it waits for them | ok |
 | `tasks_functions.getTaskBoard` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `tasks_functions.getTaskRuns` | query | authQuery | tasks | owner helper | ok |
+| `tasks_functions.getThreadTasks` | query | authQuery | — | only the caller's own tasks are returned, so a chat id of someone else's or a shared chat gives nothing | ok |
 | `tasks_functions.listTaskSkillOptions` | query | authQuery | — | skill access | ok |
+| `tasks_functions.pauseTaskSchedule` | mutation | authMutation + RL | tasks | owner helper; only a repeating task whose schedule is not paused changes (a `blocked` one goes back to `todo`); it starts nothing, so it needs no own sign-in | ok |
 | `tasks_functions.resumeTaskSchedule` | mutation | authMutation + RL | tasks | owner helper; only a paused schedule changes; a task for an agent on the person's own computer (`computerAgent`), as it was or as it becomes, needs the request's own sign-in to be theirs (`requireMayStart`: no admin acting as them, no extension's grant, no key or agent) | ok |
 | `tasks_functions.reviewTask` | mutation | authMutation + RL | tasks | owner helper; for a retry, a task for an agent on the person's own computer (`computerAgent`), as it was or as it becomes, needs the request's own sign-in to be theirs (`requireMayStart`: no admin acting as them, no extension's grant, no key or agent); what waited for it starts as in `deleteTask` | ok |
 | `tasks_functions.runTask` | mutation | authMutation + RL | tasks | owner helper; a task for an agent on the person's own computer (`computerAgent`), as it was or as it becomes, needs the request's own sign-in to be theirs (`requireMayStart`: no admin acting as them, no extension's grant, no key or agent) | ok |
@@ -1059,7 +1061,7 @@ for a schema table that is neither policed nor listed:
 | `workflow_functions.getWorkflow` | query | authQuery | projects | row.userId == caller | ok |
 | `workflow_functions.listExecutions` | query | authQuery | projects | row.userId == caller | ok |
 | `workflow_functions.listNodeExecutions` | query | authQuery | workflowExecutions | row.userId == caller | ok |
-| `workflow_functions.listWorkflows` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listProjects`; the machine and folder are owner-only |
+| `workflow_functions.listWorkflows` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listProjects`; the machine and folder, a workflow's steps and its share token are owner-only |
 | `workflow_functions.listStartableWorkflows` | query | authQuery | projects | caller-scoped (ctx.user) | ok |
 | `workflow_functions.repeatFromStep` | action | authAction + RL | workflowExecutions, nodeExecutions | row.userId == caller | ok — the earlier run is read by its owner and never changed; the new run passes the checks of `startWorkflow` |
 | `workflow_functions.startWorkflow` | action | authAction + RL | projects, workflowExecutions, nodeExecutions | row.userId == caller | ok — guests are refused paid media nodes, and paid-plan video models need a paid plan or an admin of the run's account, before a row is written; membership of the run's organization is checked again at every step |

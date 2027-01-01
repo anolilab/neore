@@ -20,8 +20,11 @@ export const isProjectFolderPath = (path: string): boolean =>
  * The project as `viewerId` may see it. A machine belongs to its owner alone, so the machine and folder (a device id and
  * an absolute path that often carries the OS username) are dropped for anyone else, such as another member of the
  * project's organization. So is the owner's runner (`acp/lib/project-runner.ts`): a project moved into an organization
- * keeps the id and start time of the owner's last host thread, which no member reads; the same for the owner's worktree option (`hostWorktrees`). Every project row a client reads
- * passes through here.
+ * keeps the id and start time of the owner's last host thread, which no member reads; the same for the owner's worktree option (`hostWorktrees`).
+ * A workflow is its owner's alone (`workflow_functions.getWorkflow` answers a member "not found"), so its steps (`workflowContent`: prompts,
+ * code, settings) stay with the owner too, and so does the share token (`publicAccessToken`), which outlives an unpublish; the entry keeps its
+ * name and details. The gallery serves a published workflow with its own projection and does not pass here. Every project row a client reads
+ * passes through here: a new read of `projects` that hands a row to a client ends in this function.
  */
 export const forViewer = <T extends { machineId?: unknown; path?: unknown; userId?: string | null }>(project: T, viewerId: string): T => {
     if (project.userId === viewerId) {
@@ -34,14 +37,22 @@ export const forViewer = <T extends { machineId?: unknown; path?: unknown; userI
         hostWorktrees: _hostWorktrees,
         machineId: _machineId,
         path: _path,
+        publicAccessToken: _publicAccessToken,
         runnerAgentKey: _runnerAgentKey,
         runnerDeviceId: _runnerDeviceId,
         runnerFolderId: _runnerFolderId,
         runnerKind: _runnerKind,
         runnerThreadAt: _runnerThreadAt,
         runnerThreadId: _runnerThreadId,
+        workflowContent: _workflowContent,
         ...rest
-    } = project as Partial<Record<`runner${"AgentKey" | "DeviceId" | "FolderId" | "Kind" | "ThreadAt" | "ThreadId"}` | "hostWorktrees", unknown>> & T;
+    } = project as Partial<
+        Record<
+            `runner${"AgentKey" | "DeviceId" | "FolderId" | "Kind" | "ThreadAt" | "ThreadId"}` | "hostWorktrees" | "publicAccessToken" | "workflowContent",
+            unknown
+        >
+    > &
+        T;
     /* eslint-enable sonarjs/no-unused-vars */
 
     return rest as T;

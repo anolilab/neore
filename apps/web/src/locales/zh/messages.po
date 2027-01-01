@@ -9744,6 +9744,10 @@ msgstr "再次检查"
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "最后一次文件更改后的检查未通过："
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "先查看"
@@ -9759,6 +9763,14 @@ msgstr "检查过时的软件包"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "立即检查"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "最后一次文件更改后的检查已通过："
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "最后一次文件更改后的检查结果未知："
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -18673,6 +18685,10 @@ msgstr "取消任务失败"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Failed to change tag color"
 msgstr "更改标签颜色失败"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Failed to change the schedule"
+msgstr "无法更改计划"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Failed to change what coding agents can use"
@@ -29975,6 +29991,7 @@ msgid "Next run: {moment}"
 msgstr "下次运行：{moment}"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Next run: {next}"
 msgstr "下次运行：{next}"
 
@@ -30242,6 +30259,10 @@ msgstr "还没有对话，在上方开始一个吧。"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "最新提交尚未开始任何检查，因此可能没有需要等待的检查。"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "最后一次文件更改后未发现任何检查。"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
@@ -32521,6 +32542,7 @@ msgstr "不透明度"
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
 msgid "Open"
 msgstr "打开"
@@ -32881,6 +32903,10 @@ msgstr "打开登录页面"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's chat"
 msgstr "打开子代理的聊天"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Open the task {title}"
+msgstr "打开任务 {title}"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
@@ -34181,6 +34207,7 @@ msgstr "路径"
 #: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Pause"
 msgstr "暂停"
 
@@ -34202,10 +34229,19 @@ msgstr "立即暂停"
 msgid "Pause the computer of {0}"
 msgstr "暂停 {0} 的电脑"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Pause the schedule of {title}"
+msgstr "暂停 {title} 的计划"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Paused"
 msgstr "已暂停"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Paused after runs could not start or failed"
+msgstr "因运行无法启动或失败而暂停"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will resume when the limit resets"
@@ -38325,6 +38361,7 @@ msgstr "“{0}”的搜索结果"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Resume"
 msgstr "恢复"
 
@@ -38340,6 +38377,10 @@ msgstr "达到用量上限后继续"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Resume import"
 msgstr "继续导入"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Resume the schedule of {title}"
+msgstr "恢复 {title} 的计划"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume your latest chat"
@@ -43771,6 +43812,7 @@ msgstr "停止“{name}”留下的程序？"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Stopped"
 msgstr "已停止"
 
@@ -45023,6 +45065,10 @@ msgstr "无法在该项目中创建任务，因此任务将不带项目打开。
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Tasks for {0}"
 msgstr "{0} 的任务"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Tasks of this chat"
+msgstr "此聊天的任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
@@ -46574,18 +46620,6 @@ msgstr "连接未完成：{reason}"
 msgid "The connection was not completed."
 msgstr "连接未完成。"
 
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is filling up"
-msgstr "上下文正在占满"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is full"
-msgstr "上下文已满"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is nearly full"
-msgstr "上下文快满了"
-
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "正在压缩对话，请稍后再试。"
@@ -47459,6 +47493,10 @@ msgstr "新查询已建立索引，无需额外往返。"
 #: src/features/usage/components/agent-resets.tsx
 msgid "The next one expires on {day}"
 msgstr "下一次将于 {day} 到期"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "The next run follows this one"
+msgstr "下一次运行将在本次之后"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
@@ -55635,6 +55673,11 @@ msgstr "你需要登录才能访问此页面。"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "You no longer have control of the browser."
 msgstr "你已不再控制此浏览器。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "You paused this schedule."
+msgstr "你已暂停此计划。"
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"

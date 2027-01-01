@@ -2,19 +2,13 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
-import cn from "@neore/ui/utils/cn";
 import { SlidersHorizontalIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useMemo, useRef } from "react";
 
 import { ComposerMenuContext } from "./composer-menu-context";
 
-/** How full the context window is, from the meter's own thresholds: amber from 70%, red from 90%. */
-export type ContextLevel = "critical" | "full" | "high" | "none";
-
 interface ComposerOptionsOverflowProps {
-    /** How full the context is: the meter sits inside the menu, so the button carries its warning. */
-    contextLevel?: ContextLevel;
     /** The controls the menu holds, each with a key. One that does not apply is `false` or `undefined`, and with none left there is no button: the menu never opens empty. */
     items: ReadonlyArray<ReactNode>;
     /** The response language when this chat answers in another one than the person's default: the menu hides it, so the button says so. */
@@ -31,17 +25,10 @@ interface ComposerOptionsOverflowProps {
  * The composer's rarely used controls (Auto, the pinned goal, a side question, the response language, the context meter, where a
  * new chat runs, the finer media settings) behind one button, one under the other. They are components with their own popovers, so the popup stays mounted while closed, as the header's
  * overflow does (`MobileHeaderActions`): the pinned goal's control keeps the goal chip's data cached while it is closed.
- * A state a person needs to see is marked on the button (a dot) and named in its accessible name.
+ * A state a person needs to see is marked on the button (a dot) and named in its accessible name. A context that is filling up
+ * is not one of them: its meter then stands beside the button (`ComposerTrailingControls`) and says it there.
  */
-const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({
-    contextLevel = "none",
-    items,
-    languageName,
-    note,
-    onOpenChange,
-    open,
-    pinnedGoal = false,
-}) => {
+const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({ items, languageName, note, onOpenChange, open, pinnedGoal = false }) => {
     const { t } = useLingui();
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menu = useMemo(() => {
@@ -56,24 +43,6 @@ const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({
     const title = t`More options`;
     const notes: string[] = [];
 
-    switch (contextLevel) {
-        case "critical": {
-            notes.push(t`the context is nearly full`);
-            break;
-        }
-        case "full": {
-            notes.push(t`the context is full`);
-            break;
-        }
-        case "high": {
-            notes.push(t`the context is filling up`);
-            break;
-        }
-        default: {
-            break;
-        }
-    }
-
     if (pinnedGoal) {
         notes.push(t`a goal is pinned`);
     }
@@ -86,15 +55,6 @@ const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({
         notes.push(t`response language: ${languageName}`);
     }
 
-    const isCritical = contextLevel === "critical" || contextLevel === "full";
-    let dotColour = "bg-primary-text";
-
-    if (isCritical) {
-        dotColour = "bg-destructive";
-    } else if (contextLevel === "high") {
-        dotColour = "bg-warning-foreground";
-    }
-
     return (
         <Popover onOpenChange={onOpenChange} open={open}>
             <PopoverTrigger
@@ -103,16 +63,13 @@ const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({
                 ref={triggerRef}
                 type="button"
             >
-                <SlidersHorizontalIcon aria-hidden="true" className={cn("size-3.5 max-sm:size-4", isCritical && "text-destructive")} />
+                <SlidersHorizontalIcon aria-hidden="true" className="size-3.5 max-sm:size-4" />
                 <span className="@max-[40rem]/strip:sr-only">{title}</span>
-                {/* In forced-colors mode the dot is drawn in the system text colour, so the mark stays visible when the amber and red are replaced. */}
+                {/* In forced-colors mode the dot is drawn in the system text colour, so the mark stays visible when its own colour is replaced. */}
                 {notes.length > 0 && (
                     <span
                         aria-hidden="true"
-                        className={cn(
-                            "absolute top-1 right-1 size-1.5 rounded-full forced-colors:bg-[CanvasText] max-sm:top-2 max-sm:right-2 max-sm:size-2",
-                            dotColour,
-                        )}
+                        className="bg-primary-text absolute top-1 right-1 size-1.5 rounded-full max-sm:top-2 max-sm:right-2 max-sm:size-2 forced-colors:bg-[CanvasText]"
                     />
                 )}
             </PopoverTrigger>

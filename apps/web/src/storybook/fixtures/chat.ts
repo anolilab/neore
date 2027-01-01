@@ -176,6 +176,8 @@ interface ChatFixtureOptions {
     collections?: ThreadList["threadCollections"];
     thread?: Thread;
     threads?: Thread[];
+    /** The tokens the chat's replies have used so far, which the composer's context meter shows. None by default. */
+    usedTokens?: number;
 }
 
 /**
@@ -202,6 +204,16 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
                 permission: options.permission ?? "admin",
                 suggestions: { suggestions: options.suggestions ?? [] },
                 thread: ownedBy(current),
+                usage:
+                    options.usedTokens === undefined
+                        ? undefined
+                        : {
+                              cachedInputTokens: 0,
+                              inputTokens: options.usedTokens,
+                              outputTokens: 0,
+                              reasoningTokens: 0,
+                              totalTokens: options.usedTokens,
+                          },
             } as unknown as ReturnOf<typeof api.chat.composite.getThreadWithData>;
         }),
         lunora(api.chat.functions.getThreadUIMessages, () => pageOf(messages.map(ownedBy)) as ReturnOf<typeof api.chat.functions.getThreadUIMessages>),
@@ -224,6 +236,8 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
         lunora(api.chat.goals.functions.getThreadGoal, null),
         lunora(api.chat.group.functions.getGroupChat, null),
         lunora(api.chat.pause_scope.getPauseState, {}),
+        // No task writes into the chat; a story of one that does replaces this.
+        lunora(api.tasks.functions.getThreadTasks, []),
         lunora(api.chat.sharing.getThreadAccess, { isOwner: true, isPublic: false, permission: options.permission ?? "admin", users: [] }),
         lunora(api.chat.sharing.getThreadInvites, []),
         lunora(api.chat.streaming.getActiveStreamForThread, options.activeStream ? { streamId: STREAM_ID, ...options.activeStream } : null),
