@@ -218,6 +218,7 @@ const OWNER_TABLES = [
     "goals",
     "knowledgeChunks",
     "knowledgeCollectionLinks",
+    "knowledgeUploadReservations",
     "learnedSkills",
     "mcpOAuthClients",
     "mcpServerGrants",

@@ -175,3 +175,9 @@ export const chatAttachmentLimit = (mimeType: string): ChatAttachmentLimit => {
 
     return { isDocument: true, maxBytes: MAX_EXTRACTION_DOCUMENT_BYTES };
 };
+
+/**
+ * The ceiling of a `knowledge` upload whose create found the document-jobs path open for the uploader (`lib/upload-route.ts`): such a
+ * file is read on a container, in slices (`knowledge/extraction-jobs.ts`), whose own object limit is the same 2 GiB.
+ */
+export const MAX_KNOWLEDGE_JOB_UPLOAD_BYTES = 2 * 1024 * MEGABYTE;

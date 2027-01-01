@@ -9,28 +9,45 @@
  * ({@link discardUnclaimedUpload}): a repeated finalize must not take the
  * bytes from under the row the first one made.
  *
+ * Every upload has a reservation (`knowledgeUploadReservations`), written by
+ * the route when the upload is created: its declared bytes count against the
+ * quota until the finalize turns it into the file's row or a discard removes
+ * it. The row is inserted only while the reservation is there, and a discard
+ * deletes the reservation in the transaction that schedules the object's
+ * delete, so no row can be inserted for a deleted object.
+ *
  * No hash is taken: knowledge rows are not deduplicated.
  */
 import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import type { ActionCtx, QueryCtx } from "../_generated/server";
-import { internalMutation, internalQuery } from "../_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { normalizeContentType } from "../lib/chat-upload";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "../lib/chat-upload-codes";
-import { isUploadId, KNOWLEDGE_UPLOAD_GUEST_MESSAGE, stagedPurposeIs, stagingKeyFor, uploadStatePrefixFor } from "../lib/chat-upload-staging";
+import {
+    isUploadId,
+    KNOWLEDGE_UPLOAD_GUEST_MESSAGE,
+    KNOWLEDGE_UPLOAD_IDLE_MS,
+    STALE_KNOWLEDGE_RESERVATION_MS,
+    stagedPurposeIs,
+    stagingKeyFor,
+    UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS,
+    uploadStateKeyFor,
+} from "../lib/chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "../lib/content-sniff";
 import { authAction, rateLimit } from "../lib/crpc";
 import { storageLogger } from "../lib/logger";
 import { expired, readRange, tooLarge } from "../lib/staged-copy";
+import { runAfterOnShard } from "../lib/shard-scheduler";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { MAX_LENGTH } from "../lib/validators";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
 import { addedByOthers, insertStoredDocument } from "./documents";
 import { normalizeRelativePath, requireDocumentName, requireOwnCollectionId } from "./documents-shared";
 import type { KnowledgeTier } from "./quota";
-import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
+import { assertKnowledgeQuota, KNOWLEDGE_QUOTA, knowledgeQuotaProblem, knowledgeTierOf, knowledgeUsage } from "./quota";
 
 const KNOWLEDGE_TYPES: ReadonlySet<string> = new Set(KNOWLEDGE_DOCUMENT_MIME_TYPES);
 
@@ -41,20 +58,84 @@ const rowNaming = async (ctx: Pick<QueryCtx, "db">, userId: string, storageKey: 
         .withIndex("by_userId_storageKey", (q) => q.eq("userId", userId).eq("storageKey", storageKey))
         .first();
 
-/** The id of the file an upload was already finalized into, or `null`. */
-export const findUploadedDocument = internalQuery
-    .input({ storageKey: v.string(), userId: v.string() })
-    .output(v.union(v.id("knowledgeFiles"), v.null()))
-    .query(async ({ args, ctx }) => {
-        const row = await rowNaming(ctx, args.userId, args.storageKey);
+const reservationOf = async (ctx: Pick<QueryCtx, "db">, userId: string, uploadId: string) =>
+    await ctx.db
+        .query("knowledgeUploadReservations")
+        .withIndex("by_userId_uploadId", (q) => q.eq("userId", userId).eq("uploadId", uploadId))
+        .first();
 
-        return row?._id ?? null;
+/**
+ * Drops an upload's reservation and, when no row names it, schedules the delete of its object and of its upload state, so an upload still
+ * unfinished cannot complete afterwards into an object nothing would ever delete. One transaction: a finalize inserts its row only while
+ * the reservation is there.
+ */
+const dropUpload = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId: string, uploadId: string): Promise<void> => {
+    const storageKey = stagingKeyFor(userId, uploadId, "knowledge");
+    const reservation = await reservationOf(ctx, userId, uploadId);
+
+    if (reservation) {
+        await ctx.db.delete("knowledgeUploadReservations", reservation._id);
+    }
+
+    if (!(await rowNaming(ctx, userId, storageKey))) {
+        await scheduleObjectDeletion(ctx, [storageKey, uploadStateKeyFor(userId, uploadId)]);
+    }
+};
+
+/** How much of `userId`'s quota is left for a new upload: what the route caps a `knowledge` create at. */
+export const knowledgeUploadAllowance = internalQuery
+    .input({ tier: v.union(v.literal("free"), v.literal("premium")), userId: v.string() })
+    .output(v.object({ bytes: v.number(), files: v.number() }))
+    .query(async ({ args, ctx }) => {
+        const used = await knowledgeUsage(ctx, args.userId, args.tier);
+        const quota = KNOWLEDGE_QUOTA[args.tier];
+
+        return { bytes: Math.max(0, quota.maxBytes - used.bytes), files: Math.max(0, quota.maxFiles - used.files) };
     });
 
 /**
- * Inserts the row of a checked upload. An upload already finalized answers its
+ * Reserves a created upload's declared bytes. `false` when they no longer fit (another create took the room since the route's check): the
+ * upload is then dropped, and the route answers 413.
+ */
+export const reserveKnowledgeUpload = internalMutation
+    .input({
+        bytes: v.number(),
+        jobs: v.optional(v.boolean()),
+        tier: v.union(v.literal("free"), v.literal("premium")),
+        uploadId: v.string(),
+        userId: v.string(),
+    })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const { bytes, jobs, tier, uploadId, userId } = args;
+
+        if (knowledgeQuotaProblem(await knowledgeUsage(ctx, userId, tier), { bytes, files: 1 }, KNOWLEDGE_QUOTA[tier])) {
+            await dropUpload(ctx, userId, uploadId);
+
+            return false;
+        }
+
+        await ctx.db.insert("knowledgeUploadReservations", { bytes, createdAt: ctx.now, ...(jobs === true && { jobs }), uploadId, userId });
+
+        return true;
+    });
+
+/** What an upload is now: the file it was finalized into, or else its reservation, read in one transaction. */
+export const findUploadedDocument = internalQuery
+    .input({ storageKey: v.string(), uploadId: v.string(), userId: v.string() })
+    .output(v.object({ fileId: v.union(v.id("knowledgeFiles"), v.null()), reserved: v.union(v.object({ jobs: v.boolean() }), v.null()) }))
+    .query(async ({ args, ctx }) => {
+        const row = await rowNaming(ctx, args.userId, args.storageKey);
+        const reservation = row ? null : await reservationOf(ctx, args.userId, args.uploadId);
+
+        return { fileId: row?._id ?? null, reserved: reservation ? { jobs: reservation.jobs === true } : null };
+    });
+
+/**
+ * Turns a checked upload's reservation into its file's row. An upload already finalized answers its
  * row's id before anything else is checked, so a retry is not refused by the
- * quota its own file now counts against.
+ * quota its own file now counts against; one with no reservation was discarded
+ * and is refused as expired.
  */
 export const insertUploadedDocument = internalMutation
     .input({
@@ -67,17 +148,26 @@ export const insertUploadedDocument = internalMutation
         size: v.number(),
         storageKey: v.string(),
         tier: v.union(v.literal("free"), v.literal("premium")),
+        uploadId: v.string(),
         userId: v.string(),
     })
     .output(v.id("knowledgeFiles"))
     .mutation(async ({ args, ctx }) => {
-        const { collectionId, othersAdded, tier, userId, ...document } = args;
+        const { collectionId, othersAdded, tier, uploadId, userId, ...document } = args;
         const existing = await rowNaming(ctx, userId, document.storageKey);
 
         if (existing) {
             return existing._id;
         }
 
+        const reservation = await reservationOf(ctx, userId, uploadId);
+
+        if (!reservation) {
+            throw expired();
+        }
+
+        // Deleted first, so the file is not counted twice against the quota. A refusal below rolls this back.
+        await ctx.db.delete("knowledgeUploadReservations", reservation._id);
         await requireOwnCollectionId(ctx.db, collectionId, userId);
         await assertKnowledgeQuota(ctx, userId, tier, { bytes: document.size, files: 1 });
 
@@ -85,10 +175,7 @@ export const insertUploadedDocument = internalMutation
     });
 
 /**
- * Deletes an upload no row names: a refused finalize, and the job the upload
- * route schedules a day after each create. Its upload state goes too, so an
- * upload still unfinished cannot complete afterwards into an object nothing
- * would ever delete. A claimed upload is left alone.
+ * Discards an upload no row names: a refused finalize, and the reap below. A claimed upload is left alone.
  *
  * It looks for the row on this shard only, which relies on no `knowledge`
  * upload ever coming from a guest: a guest merge moves a row to the new
@@ -98,14 +185,54 @@ export const discardUnclaimedUpload = internalMutation
     .input({ uploadId: v.string(), userId: v.string() })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const storageKey = stagingKeyFor(args.userId, args.uploadId, "knowledge");
-
-        if (!(await rowNaming(ctx, args.userId, storageKey))) {
-            // `@lunora/storage` keeps an upload's state at `<statePrefix><id>.json` (`upload-route.test.ts` pins it).
-            await scheduleObjectDeletion(ctx, [storageKey, `${uploadStatePrefixFor(args.userId)}${args.uploadId}.json`]);
-        }
+        await dropUpload(ctx, args.userId, args.uploadId);
 
         return null;
+    });
+
+/**
+ * The job each create schedules on the uploader's shard: while the upload state was written within the last hour and the upload is younger
+ * than a day, it looks again in an hour; otherwise it discards the upload. A state that is gone counts as idle.
+ */
+export const reapKnowledgeUpload = internalAction
+    .input({ createdAt: v.number(), uploadId: v.string(), userId: v.string() })
+    .output(v.null())
+    .action(async ({ args, ctx }) => {
+        const now = Date.now();
+
+        if (now - args.createdAt < UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS) {
+            const state = await ctx.storage.head(uploadStateKeyFor(args.userId, args.uploadId));
+
+            if (state?.uploaded !== undefined && now - state.uploaded.getTime() < KNOWLEDGE_UPLOAD_IDLE_MS) {
+                await runAfterOnShard(ctx.scheduler, KNOWLEDGE_UPLOAD_IDLE_MS, internal.knowledge.uploads.reapKnowledgeUpload, args, args.userId);
+
+                return null;
+            }
+        }
+
+        await ctx.runMutation(internal.knowledge.uploads.discardUnclaimedUpload, { uploadId: args.uploadId, userId: args.userId });
+
+        return null;
+    });
+
+/** Reservations one backstop pass discards. */
+const STALE_RESERVATION_BATCH = 100;
+
+/** Housekeeping backstop: discards the uploads whose reap was lost, so their reservations stop counting and their bytes go. */
+export const sweepKnowledgeUploadReservations = internalMutation
+    .input({})
+    .output(v.object({ discarded: v.number() }))
+    .mutation(async ({ ctx }) => {
+        const stale = await ctx.db
+            .query("knowledgeUploadReservations")
+            .withIndex("by_createdAt", (q) => q.lt("createdAt", ctx.now - STALE_KNOWLEDGE_RESERVATION_MS))
+            .take(STALE_RESERVATION_BATCH);
+
+        for (const reservation of stale) {
+            await dropUpload(ctx, reservation.userId, reservation.uploadId);
+        }
+
+        return { discarded: stale.length };
     });
 
 /**
@@ -178,10 +305,14 @@ export const finalizeUploadedDocument = async (
 
     const name = requireDocumentName(filename);
     const storageKey = stagingKeyFor(userId, uploadId, "knowledge");
-    const finalized = await ctx.runQuery(internal.knowledge.uploads.findUploadedDocument, { storageKey, userId });
+    const { fileId, reserved } = await ctx.runQuery(internal.knowledge.uploads.findUploadedDocument, { storageKey, uploadId, userId });
 
-    if (finalized) {
-        return finalized;
+    if (fileId) {
+        return fileId;
+    }
+
+    if (!reserved) {
+        throw expired();
     }
 
     const metadata = await ctx.storage.head(storageKey);
@@ -211,6 +342,7 @@ export const finalizeUploadedDocument = async (
             size: metadata.size,
             storageKey,
             tier,
+            uploadId,
             userId,
         });
     } catch (error) {

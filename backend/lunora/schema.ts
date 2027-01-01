@@ -2521,6 +2521,19 @@ export const schema = defineSchema({
         .index("by_userId_storageKey", ["userId", "storageKey"])
         .index("by_vaultFileId", ["vaultFileId"]),
 
+    knowledgeUploadReservations: defineTable({
+        // The size the TUS create declared: counted against the quota until a finalize or the reap removes the row.
+        bytes: v.number(),
+        createdAt: v.number(),
+        // The create found the document-jobs path open (`KNOWLEDGE_JOBS_FLAG`, binding, secret). The finalize reads it here, never the flag again.
+        jobs: v.optional(v.boolean()),
+        uploadId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_uploadId", ["userId", "uploadId"])
+        .index("by_createdAt", ["createdAt"]),
+
     // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.
     // They are notes, not instructions: scrubbed when written, framed as data when shown to a model.
     learnedSkills: defineTable({
