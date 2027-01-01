@@ -13,7 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@ui/components/textarea";
 import { memo, useCallback, useId, useState } from "react";
 
+import CopyButton from "@/components/copy-button";
 import isImeKey from "@/lib/is-ime-key";
+import { showError } from "@/lib/toast";
 
 import type { GalleryCategory } from "../../hooks/use-gallery";
 import { usePublishWorkflow, useUnpublishWorkflow, useUpdateGalleryMeta } from "../../hooks/use-gallery";
@@ -52,6 +54,8 @@ const PublishDialogComponent = ({
     const [tags, setTags] = useState<string[]>(currentTags);
     const [tagInput, setTagInput] = useState("");
     const [description, setDescription] = useState(currentDescription);
+    // The live `isPublished` catches up a moment after a publish: until it does, the dialog already shows the published state.
+    const [justPublished, setJustPublished] = useState(false);
 
     const publishWorkflow = usePublishWorkflow();
     const unpublishWorkflow = useUnpublishWorkflow();
@@ -75,6 +79,7 @@ const PublishDialogComponent = ({
             setTags(currentTags);
             setDescription(currentDescription);
             setTagInput("");
+            setJustPublished(false);
         }
     }
 
@@ -113,19 +118,20 @@ const PublishDialogComponent = ({
             projectId: brandedProjectId,
             tags,
         });
+        // The dialog stays open on its published state, which shows the link.
+        setJustPublished(true);
 
         if (description) {
-            await updateMeta.mutateAsync({
-                description,
-                projectId: brandedProjectId,
-            });
+            // The workflow is published either way: a failed save is shown, and the link stays on screen.
+            await updateMeta
+                .mutateAsync({ description, projectId: brandedProjectId })
+                .catch((error: unknown) => showError(error instanceof Error ? error : t`Something went wrong`));
         }
-
-        setOpen(false);
-    }, [brandedProjectId, category, tags, description, publishWorkflow, updateMeta]);
+    }, [brandedProjectId, category, tags, description, publishWorkflow, t, updateMeta]);
 
     const handleUnpublish = useCallback(async () => {
         await unpublishWorkflow.mutateAsync({ projectId: brandedProjectId });
+        setJustPublished(false);
         setOpen(false);
     }, [brandedProjectId, unpublishWorkflow]);
 
@@ -140,14 +146,17 @@ const PublishDialogComponent = ({
     }, [brandedProjectId, category, tags, description, updateMeta]);
 
     const isPending = publishWorkflow.isPending || unpublishWorkflow.isPending || updateMeta.isPending;
+    const published = isPublished || justPublished;
+    const linkId = useId();
+    const link = typeof window === "undefined" ? "" : `${globalThis.location.origin}/workflow/published/${projectId}`;
 
     return (
         <Dialog onOpenChange={setOpen} open={open}>
             <DialogTrigger
                 render={
                     trigger ?? (
-                        <Button className="max-md:pointer-coarse:min-h-11" size="sm" variant={isPublished ? "outline" : "default"}>
-                            {isPublished ? (
+                        <Button className="max-md:pointer-coarse:min-h-11" size="sm" variant={published ? "outline" : "default"}>
+                            {published ? (
                                 <>
                                     <GlobeIcon className="mr-1.5 size-4" />
                                     <Trans>Published</Trans>
@@ -165,17 +174,32 @@ const PublishDialogComponent = ({
 
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{isPublished ? <Trans>Manage Publication</Trans> : <Trans>Publish to Gallery</Trans>}</DialogTitle>
+                    <DialogTitle>{published ? <Trans>Manage Publication</Trans> : <Trans>Publish to Gallery</Trans>}</DialogTitle>
                     <DialogDescription>
-                        {isPublished ? (
+                        {published ? (
                             <Trans>Update your workflow&apos;s gallery settings or unpublish it.</Trans>
                         ) : (
-                            <Trans>Share your workflow with the community. Others can browse, view, and fork it.</Trans>
+                            <Trans>Share your workflow with the community. Anyone can browse and view it; people who are signed in can fork it.</Trans>
                         )}
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="border-border/50 divide-border/50 divide-y rounded-xl border max-md:mx-4 max-md:min-h-0 max-md:overflow-y-auto">
+                    {published && (
+                        <div className="space-y-2 p-3">
+                            <Label htmlFor={linkId}>
+                                <Trans>Link to this workflow</Trans>
+                            </Label>
+                            <div className="flex items-center gap-1 max-md:pointer-coarse:[&_button]:min-h-11 max-md:pointer-coarse:[&_button]:min-w-11">
+                                <Input id={linkId} readOnly value={link} />
+                                <CopyButton textToCopy={link} />
+                            </div>
+                            <p className="text-muted-foreground text-xs">
+                                <Trans>Anyone with the link can view it. Unpublishing closes the link; publishing again opens the same one.</Trans>
+                            </p>
+                        </div>
+                    )}
+
                     <div className="space-y-2 p-3">
                         <Label>
                             <Trans>Description</Trans>
@@ -259,7 +283,7 @@ const PublishDialogComponent = ({
                 </div>
 
                 <DialogFooter className="flex gap-2 max-md:pointer-coarse:[&_button]:min-h-11">
-                    {isPublished ? (
+                    {published ? (
                         <>
                             <DialogAction disabled={isPending} onClick={handleUnpublish} shortcut="none" size="sm" variant="destructive">
                                 <LockIcon className="mr-1.5 size-4" />

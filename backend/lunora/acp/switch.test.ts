@@ -53,7 +53,7 @@ const { threadHandoffTaint } = await import("../agent/thread-summary-taint");
 const { checkRateLimit } = await import("../lib/rate-limiter");
 const { hashPasscode, mintUnlockProof, newPasscodeEpoch } = await import("../lib/thread-lock");
 const { readPasscodeRow } = await import("../agent/thread-passcode");
-const { listMessagesByThreadId } = await import("../agent/messages");
+const { getThreadUIMessages } = await import("../chat/functions");
 const { agentKeyOf, sameAgent } = await import("../agent/agent-switch-logic");
 const { reattachFailureOf } = await import("./lib/reattach");
 const { endHostTurn, stopHostTurn } = await import("./lib/finish");
@@ -1916,7 +1916,7 @@ describe("what a continuation keeps of its source", () => {
 });
 
 describe("what a reader who is not the owner is sent of a divider's rows", () => {
-    it("leaves the computer's ids and the handoff off a raw read, and keeps them for the owner", async () => {
+    it("leaves the computer's ids and the handoff off the message page, though the stored row keeps them", async () => {
         const device = await pairedDevice(ownerId);
         const source = await hostThread(device);
         const { forkedThreadId } = await switchTo(source, { kind: "model", model: MODEL });
@@ -1929,20 +1929,21 @@ describe("what a reader who is not the owner is sent of a divider's rows", () =>
         );
 
         const read = async (userId: string) =>
-            JSON.stringify(await as(userId).query(listMessagesByThreadId as never, { order: "asc", threadId: fork } as never));
+            JSON.stringify(await as(userId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId: fork } as never));
 
         const theirs = await read(collaborator);
 
-        expect(theirs).toContain("neoreAgentSwitch");
+        expect(theirs).toContain("data-agentSwitch");
 
         for (const secret of [device.deviceId, '"agentKey"', '"folderId"', '"hostId"', "question 0"]) {
             expect(theirs).not.toContain(secret);
         }
 
-        const mine = await read(ownerId);
+        // The control: the ids are in the stored rows, so the refusals above are the page leaving them off and not rows that never held them.
+        const stored = JSON.stringify(await run(async (ctx) => await ctx.db.query("messages").collect()));
 
-        expect(mine).toContain(device.deviceId);
-        expect(mine).toContain("question 0");
+        expect(stored).toContain(device.deviceId);
+        expect(stored).toContain("question 0");
     });
 });
 

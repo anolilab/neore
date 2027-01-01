@@ -48,7 +48,7 @@ interface StoredRequest {
 }
 
 /** One secret the request asks for, read back from the call's saved input. */
-interface AskedField {
+export interface AskedField {
     format?: SecretFormat;
     label: string;
     name?: string;
@@ -85,7 +85,7 @@ const asFormat = (value: unknown): SecretFormat | undefined => {
 };
 
 /** The secrets the saved call asked for: its `fields`, or the one `use`. `undefined` when the input names no valid destination. */
-const askedFields = (input: StoredRequest): AskedField[] | undefined => {
+export const askedFields = (input: StoredRequest): AskedField[] | undefined => {
     if (input.fields === undefined) {
         const use = asUse(input.use);
 
@@ -161,6 +161,54 @@ export const withServerUrl = async (ctx: Pick<MutationCtx, "db">, ownerId: strin
     return { ...use, url };
 };
 
+/**
+ * The values the person gave, each held against its own field of the request and bound to the address of the server it names: every one is checked before any
+ * is kept. Shared with a coding agent's request on a computer (`acp/secret-requests.ts`), which keeps none of them but saves each where it goes.
+ */
+export const prepareSecretAnswers = async (
+    ctx: Pick<MutationCtx, "db">,
+    ownerId: string,
+    asked: ReadonlyArray<AskedField>,
+    answers: ReadonlyArray<{ expectedUrl: string | undefined; value: string }>,
+): Promise<{ field: AskedField; use: SecretUse; value: string }[]> => {
+    if (answers.length !== asked.length) {
+        throw new LunoraError("BAD_REQUEST", "Provide a value for every field of the request");
+    }
+
+    // Every value is checked before the first is stored, so a refusal leaves nothing behind (a throw also rolls the claim back).
+    const prepared: { field: AskedField; use: SecretUse; value: string }[] = [];
+
+    for (const [index, field] of asked.entries()) {
+        const { expectedUrl: fieldUrl, value: raw } = answers[index]!;
+        const value = asTypedSecret(raw);
+
+        if (value.length === 0 || value.length > secretValueMax(field.use)) {
+            throw new LunoraError("BAD_REQUEST", "Provide a value that fits where it is going");
+        }
+
+        const problem = secretFormatProblem(value, field.format);
+
+        if (problem !== undefined) {
+            // Names the rule, never the value.
+            throw new LunoraError(
+                "BAD_REQUEST",
+                problem === "prefix"
+                    ? `The value does not start with "${field.format?.prefix ?? ""}", as the request requires. Check it and try again`
+                    : `The value is shorter than the ${field.format?.minLength ?? 0} characters the request requires. Check it and try again`,
+                { data: { code: SECRET_FORMAT_INVALID, field: index } },
+            );
+        }
+
+        if (field.use.kind === "mcp_header" && SECRET_HEADER_VALUE_FORBIDDEN_RE.test(value)) {
+            throw new LunoraError("BAD_REQUEST", "A header value cannot contain a line break, a control character or a character above U+00FF");
+        }
+
+        prepared.push({ field, use: await withServerUrl(ctx, ownerId, field.use, fieldUrl), value });
+    }
+
+    return prepared;
+};
+
 export const claimSecretAnswer = async (
     ctx: Pick<MutationCtx, "db">,
     args: {
@@ -215,43 +263,7 @@ export const claimSecretAnswer = async (
         );
     }
 
-    const answers = [{ expectedUrl, value: reply.value }, ...(reply.more ?? [])];
-
-    if (answers.length !== asked.length) {
-        throw new LunoraError("BAD_REQUEST", "Provide a value for every field of the request");
-    }
-
-    // Every value is checked before the first is stored, so a refusal leaves nothing behind (a throw also rolls the claim back).
-    const prepared: { field: AskedField; use: SecretUse; value: string }[] = [];
-
-    for (const [index, field] of asked.entries()) {
-        const { expectedUrl: fieldUrl, value: raw } = answers[index]!;
-        const value = asTypedSecret(raw);
-
-        if (value.length === 0 || value.length > secretValueMax(field.use)) {
-            throw new LunoraError("BAD_REQUEST", "Provide a value that fits where it is going");
-        }
-
-        const problem = secretFormatProblem(value, field.format);
-
-        if (problem !== undefined) {
-            // Names the rule, never the value.
-            throw new LunoraError(
-                "BAD_REQUEST",
-                problem === "prefix"
-                    ? `The value does not start with "${field.format?.prefix ?? ""}", as the request requires. Check it and try again`
-                    : `The value is shorter than the ${field.format?.minLength ?? 0} characters the request requires. Check it and try again`,
-                { data: { code: SECRET_FORMAT_INVALID, field: index } },
-            );
-        }
-
-        if (field.use.kind === "mcp_header" && SECRET_HEADER_VALUE_FORBIDDEN_RE.test(value)) {
-            throw new LunoraError("BAD_REQUEST", "A header value cannot contain a line break, a control character or a character above U+00FF");
-        }
-
-        prepared.push({ field, use: await withServerUrl(ctx, claim.ownerId, field.use, fieldUrl), value });
-    }
-
+    const prepared = await prepareSecretAnswers(ctx, claim.ownerId, asked, [{ expectedUrl, value: reply.value }, ...(reply.more ?? [])]);
     const refs: string[] = [];
 
     for (const { field, use, value } of prepared) {

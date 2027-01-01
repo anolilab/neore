@@ -7,9 +7,11 @@ import { LunoraError } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
+import type { QueryCtx } from "../_generated/server";
 import { callOnShard } from "../lib/cross-shard";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { authMutation, publicAction, publicQuery, rateLimit } from "../lib/crpc";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
 import { throwForbidden, throwNotFound } from "../lib/error-helpers";
@@ -18,6 +20,65 @@ import { MAX_LENGTH } from "../lib/validators";
 const generateToken = (): string => crypto.randomUUID();
 
 // ── Public Gallery Queries ───────────────────────────────────────────────────
+
+/** Starts a cursor that is past every workflow with a count above zero (the database's own cursors start with `~`). */
+const REST_OF_GALLERY = "0:";
+
+type Order = Record<string, "asc" | "desc">[];
+type Category = "audio" | "automation" | "image" | "text" | "video";
+type Projects = QueryCtx["db"]["projects"];
+type Where = NonNullable<NonNullable<Parameters<Projects["findMany"]>[0]>["where"]>;
+
+interface GalleryRead {
+    category?: Category;
+    cursor: string | null;
+    pageSize: number;
+    sort: "most-forked" | "popular" | "recent";
+}
+
+/** Newest first, ties newest first too: the indexes `by_public` and `by_public_category` then serve it read backwards, with no sort. */
+const RECENT_FIRST: Order = [{ galleryPublishedAt: "desc" }, { _creationTime: "desc" }, { _id: "desc" }];
+
+/**
+ * One page of the published workflows, sorted by the database. Rows that tie on a count keep the order the old index walks gave them
+ * (by `_creationTime` within a category, by `galleryPublishedAt` then `_creationTime` in the whole gallery); `_id` makes it total.
+ * A count that is not set counts as zero: the rows above zero come first by their count and the rest follow in tie order, where the
+ * database alone would put the unset ones after every row whose count is zero.
+ */
+const readGalleryPage = async (projects: Projects, { category, cursor, pageSize, sort }: GalleryRead) => {
+    const where = category === undefined ? { isPublic: true, projectType: "workflow" } : { galleryCategory: category, isPublic: true, projectType: "workflow" };
+    const read = async (clause: Where, orderBy: Order, after: string | null, size: number) =>
+        await projects.findMany({ cursor: after, limit: size, orderBy: orderBy as never, where: { ...where, ...clause } as never });
+
+    if (sort === "recent") {
+        const result = await read({}, RECENT_FIRST, cursor, pageSize);
+
+        return { nextCursor: result.continueCursor, rows: result.page };
+    }
+
+    const ties: Order =
+        category === undefined ? [{ galleryPublishedAt: "asc" }, { _creationTime: "asc" }, { _id: "asc" }] : [{ _creationTime: "asc" }, { _id: "asc" }];
+    const field = sort === "popular" ? "galleryViewCount" : "galleryForkCount";
+    const inRest = cursor?.startsWith(REST_OF_GALLERY) === true;
+    const after = (inRest ? cursor.slice(REST_OF_GALLERY.length) : cursor) || null;
+    const counted = inRest ? undefined : await read({ [field]: { gt: 0 } }, [{ [field]: "desc" }, ...ties], after, pageSize);
+
+    if (counted && !counted.isDone) {
+        return { nextCursor: counted.continueCursor, rows: counted.page };
+    }
+
+    const rest = await read(
+        { OR: [{ [field]: { isNull: true } }, { [field]: { lte: 0 } }] },
+        ties,
+        inRest ? after : null,
+        pageSize - (counted?.page.length ?? 0),
+    );
+
+    return {
+        nextCursor: rest.isDone ? null : `${REST_OF_GALLERY}${rest.continueCursor ?? ""}`,
+        rows: [...(counted?.page ?? []), ...rest.page],
+    };
+};
 
 /**
  * Browse the community gallery - publicly accessible, no auth required.
@@ -37,57 +98,26 @@ export const browseGallery = publicQuery
     })
     .output(v.from(vBrowseGalleryOutput))
     .query(async ({ args: { category, cursor, limit = 20, sort = "recent" }, ctx: context }): Promise<Infer<typeof vBrowseGalleryOutput>> => {
-        // `projects` is `.global()` (D1): ORM facade, no legacy reader. The base
-        // order mirrors the old index walks (`by_public_category` ties on
-        // `_creationTime`, `by_public` on `galleryPublishedAt`), which the stable
-        // sorts below keep for equal keys. Only workflow projects are listed.
-        const { page: workflows } = category
-            ? await context.db.projects.findMany({
-                  orderBy: [{ _creationTime: "asc" }],
-                  where: { galleryCategory: category, isPublic: true, projectType: "workflow" },
-              })
-            : await context.db.projects.findMany({
-                  orderBy: [{ galleryPublishedAt: "asc" }, { _creationTime: "asc" }],
-                  where: { isPublic: true, projectType: "workflow" },
-              });
-
-        // Sort based on preference
-        const sorted = [...workflows];
-
-        switch (sort) {
-            case "most-forked": {
-                sorted.sort((a, b) => (b.galleryForkCount ?? 0) - (a.galleryForkCount ?? 0));
-                break;
-            }
-            case "popular": {
-                sorted.sort((a, b) => (b.galleryViewCount ?? 0) - (a.galleryViewCount ?? 0));
-                break;
-            }
-            default: {
-                sorted.sort((a, b) => (b.galleryPublishedAt ?? 0) - (a.galleryPublishedAt ?? 0));
-                break;
-            }
-        }
-
-        // Apply cursor-based pagination
-        let startIndex = 0;
-
-        if (cursor) {
-            const cursorIndex = sorted.findIndex((p) => p._id === cursor);
-
-            if (cursorIndex !== -1) {
-                startIndex = cursorIndex + 1;
-            }
-        }
-
         // Public and unauthenticated: the page size is the caller's, so clamp it.
         const pageSize = Math.min(50, Math.max(1, Math.trunc(limit) || 20));
-        const page = sorted.slice(startIndex, startIndex + pageSize);
-        const nextCursor = page.length === pageSize ? (page[page.length - 1]?._id ?? null) : null;
+        let result: Awaited<ReturnType<typeof readGalleryPage>>;
+
+        try {
+            result = await readGalleryPage(context.db.projects, { category, cursor: cursor ?? null, pageSize, sort });
+        } catch (error) {
+            // A cursor this query did not hand out (an old one was a row id): the end of the list, never an error.
+            if ((error as { code?: string }).code === "INVALID_CURSOR") {
+                return { nextCursor: null, page: [] };
+            }
+
+            throw error;
+        }
+
+        const { nextCursor, rows } = result;
 
         return {
             nextCursor,
-            page: page.map((p) => {
+            page: rows.map((p) => {
                 return {
                     _id: p._id,
                     color: p.color,
@@ -106,6 +136,44 @@ export const browseGallery = publicQuery
             }),
         };
     });
+
+type ProjectRow = Doc<"projects">;
+
+const isPublished = (project: ProjectRow | null): project is ProjectRow => project?.isPublic === true && project.projectType === "workflow";
+
+/** Whose shard a published workflow is read on; `null` for anything that is not a published workflow. The one gate of every public read. */
+const publishedOwnerOf = (project: ProjectRow | null): string | null => (isPublished(project) ? (project.userId ?? null) : null);
+
+/** What a public read of a published workflow shows: presentation fields and the graph, with no owner id and no fork lineage. */
+const publishedWorkflowView = async (context: QueryCtx, project: ProjectRow | null) => {
+    // The workflow of a suspended or closed account is not shown, by id or by token (the gallery list cannot ask each author's shard, so
+    // its card still opens to "not found").
+    if (!isPublished(project) || (project.userId !== undefined && (await isAccountClosed(context, project.userId)))) {
+        return null;
+    }
+
+    return {
+        _id: project._id,
+        color: project.color,
+        description: project.description,
+        galleryCategory: project.galleryCategory,
+        galleryFeatured: project.galleryFeatured ?? false,
+        galleryForkCount: project.galleryForkCount ?? 0,
+        galleryPublishedAt: project.galleryPublishedAt,
+        galleryTags: project.galleryTags ?? [],
+        galleryViewCount: project.galleryViewCount ?? 0,
+        icon: project.icon,
+        title: project.title,
+        // The shared view: storage references in node data get fresh signed
+        // URLs — only for storage the AUTHOR owns. The viewer is anonymous,
+        // and the graph is the author's to fill with any string.
+        workflowContent: await signWorkflowImages(
+            context,
+            project.userId,
+            await signOwnedUrlFieldsForDisplay(context, project.userId, project.workflowContent && withoutRevs(project.workflowContent)),
+        ),
+    };
+};
 
 /**
  * Get a public workflow by its share token - no auth required.
@@ -148,7 +216,7 @@ export const getPublicWorkflowOwner = internalQuery
     .query(async ({ args: { publicAccessToken }, ctx }) => {
         const project = await ctx.db.projects.findFirst({ orderBy: [{ _creationTime: "asc" }], where: { publicAccessToken } });
 
-        return project?.isPublic && project.projectType === "workflow" ? (project.userId ?? null) : null;
+        return publishedOwnerOf(project);
     });
 
 /** `getPublicWorkflow`'s read, on the author's shard. */
@@ -159,32 +227,50 @@ export const readPublicWorkflow = internalQuery
     .query(async ({ args: { publicAccessToken }, ctx: context }) => {
         const project = await context.db.projects.findFirst({ orderBy: [{ _creationTime: "asc" }], where: { publicAccessToken } });
 
-        if (!project || !project.isPublic || project.projectType !== "workflow") {
+        return await publishedWorkflowView(context, project);
+    });
+
+/**
+ * Get a published workflow by its id - no auth required. The gallery names a card by its id, which it already shows, so no share
+ * token is handed out in a list and the address survives an unpublish and a new publish. Shows exactly what `getPublicWorkflow` shows.
+ */
+export const getPublishedWorkflow = publicAction
+    .input({
+        workflowId: v.string().max(MAX_LENGTH.id),
+    })
+    .use(rateLimit("share/view"))
+    .action(async ({ args: { workflowId }, ctx: context }) => {
+        const ownerId = await context.runQuery(internal.workflow.gallery.getPublishedWorkflowOwner, { workflowId });
+
+        if (!ownerId) {
             return null;
         }
 
-        return {
-            _id: project._id,
-            color: project.color,
-            description: project.description,
-            galleryCategory: project.galleryCategory,
-            galleryFeatured: project.galleryFeatured ?? false,
-            galleryForkCount: project.galleryForkCount ?? 0,
-            galleryPublishedAt: project.galleryPublishedAt,
-            galleryTags: project.galleryTags ?? [],
-            galleryViewCount: project.galleryViewCount ?? 0,
-            icon: project.icon,
-            title: project.title,
-            // The shared view: storage references in node data get fresh signed
-            // URLs — only for storage the AUTHOR owns. The viewer is anonymous,
-            // and the graph is the author's to fill with any string.
-            workflowContent: await signWorkflowImages(
-                context,
-                project.userId,
-                await signOwnedUrlFieldsForDisplay(context, project.userId, project.workflowContent && withoutRevs(project.workflowContent)),
-            ),
-        };
+        await rateLimitGuard({
+            ...context,
+            identifier: await shareLinkBucket(workflowId),
+            rateLimitKey: "share/view",
+            user: null,
+        } as never);
+
+        const workflow = await callOnShard(internal.workflow.gallery.readPublishedWorkflow, { workflowId }, { shardKey: ownerId });
+
+        context.log.event("workflow.get_published_workflow", { found: workflow !== null });
+
+        return workflow;
     });
+
+export const getPublishedWorkflowOwner = internalQuery
+    .input({ workflowId: v.string() })
+    .output(v.union(v.string(), v.null()))
+    .query(async ({ args: { workflowId }, ctx }) => publishedOwnerOf(await ctx.db.projects.findFirst({ where: { _id: workflowId as Id<"projects"> } })));
+
+/** `getPublishedWorkflow`'s read, on the author's shard. */
+export const readPublishedWorkflow = internalQuery.input({ workflowId: v.string() }).query(async ({ args: { workflowId }, ctx: context }) => {
+    const project = await context.db.projects.findFirst({ where: { _id: workflowId as Id<"projects"> } });
+
+    return await publishedWorkflowView(context, project);
+});
 
 /**
  * Get featured workflows for the gallery homepage.
@@ -320,8 +406,9 @@ export const unpublishWorkflow = authMutation
             throw new LunoraError("BAD_REQUEST", "Workflow is not published");
         }
 
-        // `isPublic: false` is what hides the workflow; the timestamp and the share token
-        // are kept, so a re-publish keeps its link. An absent patch key means "unchanged".
+        // `isPublic: false` is what hides the workflow and stops its share token working (the read checks it); the token stays on
+        // the row, and a new publish replaces it. The gallery address is the id, which is the same again. An absent patch key
+        // means "unchanged".
         await context.runMutation(internal.agent.projects.updateProject, {
             patch: {
                 isPublic: false,
