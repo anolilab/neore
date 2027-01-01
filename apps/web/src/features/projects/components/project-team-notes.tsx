@@ -14,6 +14,7 @@ import {
     AlertDialogTitle,
 } from "@neore/ui/components/alert-dialog";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { PlusIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -29,7 +30,6 @@ import type { TeamNoteAction, TeamNoteActionButton } from "./team-note-entry";
 import TeamNoteEntry from "./team-note-entry";
 import TeamNoteForm from "./team-note-form";
 import TeamNoteSharing from "./team-note-sharing";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** How often an open panel reads again: other members' writes reach no subscription (`NEVER_LIVE`). */
 const REFRESH_MS = 60_000;

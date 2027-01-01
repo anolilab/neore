@@ -4,12 +4,12 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import type { FC, KeyboardEvent } from "react";
 import { useEffect } from "react";
 
 import type { TeamNoteDraft } from "../lib/team-notes";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 const NONE = "__none__";
 

@@ -9,6 +9,7 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Switch } from "@neore/ui/components/switch";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,7 +37,6 @@ import {
     SETTING_CHOICES,
 } from "../../lib/organization-policy-form";
 import OrganizationPolicyDocumentDialog from "./organization-policy-document-dialog";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** The policy is a `.global()` row written from other shards: read again each minute and on focus, as `useEffectiveSetting` reads it. */
 const POLICY_REFRESH_MS = 60_000;

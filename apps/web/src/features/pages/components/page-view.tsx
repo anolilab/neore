@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@neore/ui/components/breadcrumb";
 import { Button } from "@neore/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import type { TiptapCanvasEditorRef } from "@neore/ui/components/tiptap-canvas-editor";
 import cn from "@neore/ui/utils/cn";
 import {
@@ -42,7 +43,6 @@ import PageShareDialog from "./page-share-dialog";
 import PageVersionPanel from "./page-version-panel";
 import PageWindowButton from "./page-window-button";
 import { PagesSidebarToggle } from "./pages-layout";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 type Permission = "admin" | "comment" | "read" | "write";
 

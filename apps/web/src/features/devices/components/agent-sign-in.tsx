@@ -4,6 +4,7 @@ import type { SignInUnavailableReason } from "@neore/client-runtime";
 import { signInAgentRow, signInAvailability, signInRunningElsewhere } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { toast } from "sonner";
@@ -14,7 +15,6 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { copySignInText, signInEndText, signInHintText, signInRefusalText } from "../lib/agent-sign-in-text";
 import OpenDeviceSettings from "./open-device-settings";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 interface DeviceRef {
     _id: string;
