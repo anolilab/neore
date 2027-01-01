@@ -2251,8 +2251,12 @@ export class AgentSession {
 
         try {
             this.hasActedSincePrompt = false;
+            turn.startClock();
 
             const response = await this.askAgent(given, context);
+
+            // The agent is done: what is looked after below is not part of its turn's length.
+            turn.clock?.stop();
 
             this.answered = turn;
             this.settleNotes(notes);
@@ -2306,6 +2310,7 @@ export class AgentSession {
 
         this.guard.beginOwnTurn(turn);
         this.runTurn.begins(turn);
+        turn.startClock();
 
         this.spokeLast = false;
         this.ownTurnAt = Date.now();
@@ -2333,7 +2338,13 @@ export class AgentSession {
 
         clearTimeout(this.ownTurnTimer);
 
-        if (turn?.own !== true || this.cancelRequested || this.isWaiting()) {
+        if (turn?.own !== true) {
+            return;
+        }
+
+        turn.clock?.heard();
+
+        if (this.cancelRequested || this.isWaiting()) {
             return;
         }
 
@@ -2362,6 +2373,7 @@ export class AgentSession {
             turn.handOver();
         }
 
+        turn.clock?.stopAtLastHeard();
         this.finishTurn(turn, failure === undefined ? "end_turn" : "failed", failure);
 
         // Set last: the end above frees the session, which forgets a turn that nothing came to take over.
@@ -3056,6 +3068,7 @@ export class AgentSession {
 
         // A turn the agent began itself has no answer to miss: one that was only waiting out the quiet is whole.
         if (wasRunning?.own === true && !this.cancelRequested && !this.worksOn(wasRunning) && !this.isWaiting()) {
+            wasRunning.clock?.stopAtLastHeard();
             wasRunning.end("end_turn");
         }
 
@@ -3380,11 +3393,12 @@ export class AgentSession {
         const { askingMode, originRefusal, resetAt } = turn;
         const neverSent = !turn.own && !turn.hasLeft;
         const run = turn.origin?.rules?.counts();
+        const durationMs = turn.clock?.lengthMs();
 
-        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined) {
+        if (originRefusal === undefined && !neverSent && resetAt === undefined && run === undefined && summary === undefined && durationMs === undefined) {
             observer.turnEnded(this.id, turn.id, reason, error);
         } else {
-            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
+            observer.turnEnded(this.id, turn.id, reason, error, { askingMode, ...(durationMs !== undefined && { durationMs }), originRefusal, ...(neverSent && { neverSent }), resetAt, run, summary });
         }
     }
 

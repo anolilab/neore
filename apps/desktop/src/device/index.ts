@@ -72,6 +72,7 @@ import { AgentSignIn } from "../acp/sign-in";
 import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
+import { noteSleep } from "../acp/turn-clock";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, ProjectLook, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
 import type { ProjectStanding, TrustQuestion, UnacceptedStanding } from "../acp/untrusted-project";
 import { changesQuestion, isRefusedHere, NOTHING_NEW, projectStanding, refusedFiles, trustQuestion } from "../acp/untrusted-project";
@@ -328,8 +329,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     options.power?.on("lock-screen", () => usage.setLocked(true));
     options.power?.on("unlock-screen", () => usage.setLocked(false));
-    options.power?.on("suspend", () => usage.slept());
-    options.power?.on("resume", () => usage.slept());
+    // A turn that spans a sleep has no length to tell (`turn-clock.ts`).
+    options.power?.on("suspend", () => {
+        usage.slept();
+        noteSleep();
+    });
+    options.power?.on("resume", () => {
+        usage.slept();
+        noteSleep();
+    });
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();

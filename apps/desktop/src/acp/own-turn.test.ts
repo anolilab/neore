@@ -52,6 +52,7 @@ const tick = async (ms = 0): Promise<void> => {
 const setup = async (options: Partial<SessionOptions> = {}) => {
     const agent = memoryAgent();
     const told: string[] = [];
+    const lengths: (number | undefined)[] = [];
     const say = (event: string) => {
         told.push(event);
     };
@@ -68,7 +69,10 @@ const setup = async (options: Partial<SessionOptions> = {}) => {
         text: (_session, _turn, delta) => say(`text ${delta}`),
         thought: () => {},
         tool: (_session, _turn, tool) => say(`tool ${tool.id} ${tool.status}`),
-        turnEnded: (_session, _turn, reason) => say(`end ${reason}`),
+        turnEnded: (_session, _turn, reason, _error, details) => {
+            lengths.push(details?.durationMs);
+            say(`end ${reason}`);
+        },
         turnStarted: (_session, _turn, user) => say(`turn ${user}`),
     };
     const session = new AgentSession({
@@ -139,7 +143,7 @@ const setup = async (options: Partial<SessionOptions> = {}) => {
         told.length = 0;
     };
 
-    return { agent, answerOf, cancelled, endPrompt, firstTurn, request, session, speak, told, update, waiting };
+    return { agent, answerOf, cancelled, endPrompt, firstTurn, lengths, request, session, speak, told, update, waiting };
 };
 
 const statusOf = (session: AgentSession) => session.snapshot().status;
@@ -167,6 +171,25 @@ describe("isAct", () => {
         expect(isAct({ sessionUpdate: "tool_call_update", toolCallId: "a" }, true)).toBe(false);
         expect(isAct({ entries: [], sessionUpdate: "plan" }, false)).toBe(false);
         expect(isAct({ sessionUpdate: "usage_update" }, false)).toBe(false);
+    });
+});
+
+describe("how long a turn of the agent's own took", () => {
+    it("is from its first act to the last, not through the quiet waited out after it", async () => {
+        vi.useFakeTimers({ toFake: ["clearTimeout", "Date", "performance", "setTimeout"] });
+
+        const { firstTurn, lengths, speak, told } = await setup();
+
+        await firstTurn();
+        lengths.length = 0;
+
+        await speak("tests finished");
+        await tick(500);
+        await speak("and they passed");
+        await tick(TIMES.afterText);
+
+        expect(told.at(-1)).toBe("end end_turn");
+        expect(lengths).toEqual([500]);
     });
 });
 
