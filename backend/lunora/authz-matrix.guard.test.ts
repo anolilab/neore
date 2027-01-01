@@ -88,7 +88,7 @@ const NO_AUTH_MIDDLEWARE: Record<string, string[]> = {
     "chat/snapshots.ts": ["getSnapshot"],
     "chat/streaming/index.ts": ["getActiveStreamForThread", "getStreamBody"],
     "pages/sharing.ts": ["getPublicPage"],
-    "workflow/gallery.ts": ["browseGallery", "getFeaturedWorkflows", "getPublicWorkflow"],
+    "workflow/gallery.ts": ["browseGallery", "getFeaturedWorkflows", "getPublicWorkflow", "getPublishedWorkflow"],
 };
 
 const NO_AUTH_BUILDERS = /^export const (\w+) = (query|mutation|action|publicQuery|publicMutation|publicAction|optionalAuthQuery|optionalAuthMutation)\b/gmu;

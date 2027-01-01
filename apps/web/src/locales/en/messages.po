@@ -6363,6 +6363,10 @@ msgstr "Anyone with the link"
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+msgid "Anyone with the link can view it. Unpublishing closes the link; publishing again opens the same one."
+msgstr "Anyone with the link can view it. Unpublishing closes the link; publishing again opens the same one."
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Anyone with the link can view this chat"
 msgstr "Anyone with the link can view this chat"
@@ -7665,7 +7669,7 @@ msgstr "Back to Develop"
 msgid "Back to editor"
 msgstr "Back to editor"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Back to Gallery"
 msgstr "Back to Gallery"
 
@@ -10185,8 +10189,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -20673,7 +20677,7 @@ msgstr "Fork this chat?"
 msgid "Fork to edit"
 msgstr "Fork to edit"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Fork Workflow"
 msgstr "Fork Workflow"
 
@@ -20686,7 +20690,7 @@ msgstr "Forked — the copy is in My skills, ready to edit."
 msgid "Forked \"{0}\" — opening your copy."
 msgstr "Forked \"{0}\" — opening your copy."
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Forking..."
 msgstr "Forking..."
 
@@ -25635,8 +25639,8 @@ msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Let Codex find out why the login test fails once in a while."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Let coding agents read my chats and {requestNouns}"
-msgstr "Let coding agents read my chats and {requestNouns}"
+msgid "Let coding agents read my chats and work on {requestNouns}"
+msgstr "Let coding agents read my chats and work on {requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"
@@ -25899,6 +25903,10 @@ msgstr "Link preview"
 #: src/features/chat/link-preview/link-previews.tsx
 msgid "Link previews"
 msgstr "Link previews"
+
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+msgid "Link to this workflow"
+msgstr "Link to this workflow"
 
 #: src/features/chat/files/files-tree.tsx
 msgid "Link, not opened"
@@ -26457,8 +26465,8 @@ msgstr "Loading what it will do…"
 msgid "Loading what you share"
 msgstr "Loading what you share"
 
+#: src/features/workflow/components/shared-workflow-view.tsx
 #: src/routes/(chat)/workflow/$workflowId.tsx
-#: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
 msgstr "Loading workflow..."
 
@@ -36674,7 +36682,7 @@ msgstr "Read web pages"
 msgid "read-only"
 msgstr "read-only"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Read-only preview - Fork to edit"
 msgstr "Read-only preview - Fork to edit"
 
@@ -41175,8 +41183,8 @@ msgid "Share with your organization"
 msgstr "Share with your organization"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Share your workflow with the community. Others can browse, view, and fork it."
-msgstr "Share your workflow with the community. Others can browse, view, and fork it."
+msgid "Share your workflow with the community. Anyone can browse and view it; people who are signed in can fork it."
+msgstr "Share your workflow with the community. Anyone can browse and view it; people who are signed in can fork it."
 
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "shared"
@@ -41766,7 +41774,7 @@ msgstr "Sign in to an account to use an agent on your computer."
 msgid "Sign in to an account to write a guide."
 msgstr "Sign in to an account to write a guide."
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Sign in to fork this workflow"
 msgstr "Sign in to fork this workflow"
 
@@ -50320,7 +50328,7 @@ msgstr "This worker is archived. Restore it to message it again."
 msgid "This workflow file uses a version this app cannot read."
 msgstr "This workflow file uses a version this app cannot read."
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "This workflow may have been unpublished or deleted."
 msgstr "This workflow may have been unpublished or deleted."
 
@@ -54882,8 +54890,8 @@ msgstr "Workflow automation across thousands of apps"
 msgid "Workflow canvas"
 msgstr "Workflow canvas"
 
+#: src/features/workflow/components/shared-workflow-view.tsx
 #: src/routes/(chat)/workflow/$workflowId.tsx
-#: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Workflow not found"
 msgstr "Workflow not found"
 
@@ -56797,3 +56805,8 @@ msgstr "Zurich"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ points"
+
+
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+#~ msgid "Share your workflow with the community. Others can browse, view, and fork it."
+#~ msgstr "Share your workflow with the community. Others can browse, view, and fork it."

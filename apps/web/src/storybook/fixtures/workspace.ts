@@ -201,7 +201,6 @@ const galleryWorkflow = (
         galleryTags: [category, "starter"],
         galleryViewCount: views,
         nodeCount: 4 + index,
-        publicAccessToken: `token_${String(index)}`,
         title,
     };
 };

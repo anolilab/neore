@@ -59,6 +59,12 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - Answered by the run's owner alone, never through an impersonated session, first answer wins (`answerStep`). The notice names neither the
   question nor the workflow.
 
+## PUBLISHED WORKFLOWS
+
+- A gallery card and the publish dialog name a published workflow by its id (`getPublishedWorkflow`, page `/workflow/published/<id>`), so no share
+  token is in a public list and the address survives an unpublish. `getPublicWorkflow` and `/workflow/shared/<token>` stay for old links: a new
+  publish makes a new token, and the old one reads nothing. Both reads share `publishedOwnerOf` and `publishedWorkflowView`, the one gate and projection.
+
 ## STARTING A RUN
 
 - Every way in goes through `launchRun` (or `repeatRun`): the web, the API and the CLI with a session's account, a trigger with
