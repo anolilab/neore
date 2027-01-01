@@ -1127,7 +1127,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     // Taken out before anything runs: a commit of a plan that does not succeed ends the series.
     const plan = request.planToken === undefined ? undefined : takePlan(request.planToken, now());
 
-    if (request.planToken !== undefined && plan === undefined) {
+    if (plan === undefined && request.planToken !== undefined) {
         throw new Error(TREE_CHANGED);
     }
 

@@ -145,7 +145,11 @@ export const commitsFromAnswer = (answer: string, files: ReadonlyArray<PlannedFi
     const taken = new Set<string>();
     const read = commits.map((commit) => commitOf(commit, files, taken));
 
-    return read.every((commit) => commit !== undefined) ? read.map((commit, index) => ({ ...commit, id: index + 1 })) : undefined;
+    return read.every((commit) => commit !== undefined)
+        ? read.map((commit, index) => {
+              return { ...commit, id: index + 1 };
+          })
+        : undefined;
 };
 
 /** What became of a commit that did not succeed: certainly not made, made on the computer but not pushed, or not known. */

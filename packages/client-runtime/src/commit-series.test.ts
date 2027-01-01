@@ -90,7 +90,14 @@ describe(commitsFromAnswer, () => {
         ["an empty commit", answer([{ files: [], message: "x" }])],
         ["a blank message", answer([{ files: [0], message: " \n" }])],
         ["a control character", answer([{ files: [0], message: "x\u{1B}[2J" }])],
-        ["too many commits", answer(Array.from({ length: SERIES_COMMITS_MAX + 1 }, () => ({ files: [0], message: "x" })))],
+        [
+            "too many commits",
+            answer(
+                Array.from({ length: SERIES_COMMITS_MAX + 1 }, () => {
+                    return { files: [0], message: "x" };
+                }),
+            ),
+        ],
     ])("uses none of an answer with %s", (_name, text) => {
         expect(commitsFromAnswer(text, files)).toBeUndefined();
     });

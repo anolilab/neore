@@ -854,7 +854,7 @@ describe("several commits from one set of changes", () => {
         await user.click(screen.getByRole("button", { name: "Drop commit 1" }));
 
         expect(screen.getByText("Not committed", { selector: "p" })).toBeTruthy();
-        expect(screen.getByLabelText<HTMLSelectElement>("Commit of src/a.ts").value).toBe("");
+        expect(screen.getByLabelText("Commit of src/a.ts")).toHaveProperty("value", "");
         expect(inOrder(1).disabled).toBe(false);
 
         await user.click(screen.getByRole("button", { name: "Back to one commit" }));
@@ -869,10 +869,10 @@ describe("several commits from one set of changes", () => {
         await openDialog();
         await user.click(screen.getByRole("button", { name: "Split into several commits" }));
 
-        await screen.findByText("Neore on your computer is out of date.");
+        expect(await screen.findByText("Neore on your computer is out of date.")).toBeTruthy();
         await user.click(screen.getByRole("button", { name: "Read the changes again" }));
 
-        await screen.findByLabelText("Message of commit 1");
+        expect(await screen.findByLabelText("Message of commit 1")).toBeTruthy();
     });
 
     it("takes the grouping of the agent's reply only when asked, and asks for one through the composer", async () => {
@@ -886,7 +886,7 @@ describe("several commits from one set of changes", () => {
         await user.click(screen.getByRole("button", { name: "Use the agent's grouping" }));
 
         expect(messageOf(1).value).toBe("docs: readme");
-        expect(screen.getByLabelText<HTMLSelectElement>("Commit of src/a.ts").value).toBe("");
+        expect(screen.getByLabelText("Commit of src/a.ts")).toHaveProperty("value", "");
 
         await user.click(screen.getByRole("button", { name: "Ask the agent to group them" }));
 

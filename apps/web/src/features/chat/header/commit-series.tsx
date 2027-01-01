@@ -28,8 +28,8 @@ import { GROUP_SYSTEM_PROMPT, groupPromptOf } from "@/features/local-models/lib/
 import { describeLocalError } from "@/features/local-models/lib/local-errors";
 
 import { buildSeriesPrompt, lastSeriesOf } from "./commit-draft";
-import type { HostCommitState } from "./use-host-commit";
 import type { SeriesRun } from "./use-commit-series";
+import type { HostCommitState } from "./use-host-commit";
 
 const SELECT_CLASS = "border-input bg-background focus-visible:ring-ring h-8 shrink-0 rounded-md border px-2 text-xs outline-none focus-visible:ring-2";
 

@@ -406,9 +406,9 @@ describe("planCommit", () => {
         await run(async (ctx) => await ctx.db.patch("deviceCalls", planned?._id as never, { status: "completed" }));
         await expect(start(threadId, { planToken: TOKEN })).resolves.toMatchObject({ sent: true });
 
-        const calls = await commitCalls();
+        const queued = await commitCalls();
 
-        expect(calls.map((call) => JSON.parse((call.input as string) || "{}") as Row).find((input) => input.planToken !== undefined)).toStrictEqual({
+        expect(queued.map((call) => JSON.parse((call.input as string) || "{}") as Row).find((input) => input.planToken !== undefined)).toStrictEqual({
             folderId: "f1",
             message: MESSAGE,
             paths: PATHS,

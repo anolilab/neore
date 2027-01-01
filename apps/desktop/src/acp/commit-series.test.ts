@@ -43,7 +43,8 @@ const write = async (folder: string, name: string, text: string | Uint8Array): P
 
 /** A repository on branch `feature`, its one commit on the remote, holding `a.txt`, `b.txt`, `old.txt` and `image.bin`. */
 const makeRepo = async (): Promise<string> => {
-    const folder = await realpath(await mkdtemp(path.join(tmpdir(), "series-")));
+    const made = await mkdtemp(path.join(tmpdir(), "series-"));
+    const folder = await realpath(made);
 
     folders.push(folder);
     git(folder, "init", "-q", "-b", "main");

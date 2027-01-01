@@ -26,8 +26,8 @@ import type { CommitDraft } from "./commit-draft";
 import { buildDraftPrompt, lastDraftOf } from "./commit-draft";
 import { commitReasonText, pullRequestMessageText } from "./commit-reasons";
 import { CommitSeriesEditor, CommitSeriesRun } from "./commit-series";
-import type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "./use-host-commit";
 import useCommitSeries from "./use-commit-series";
+import type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "./use-host-commit";
 import useHostCommit from "./use-host-commit";
 
 /** The states in which the person can start again. */

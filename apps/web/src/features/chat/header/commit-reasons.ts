@@ -29,10 +29,6 @@ const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
     ["Not approved on this computer.", msg`Not approved on this computer.`],
     ["Other files are already staged in this repository.", msg`Other files are already staged in this repository.`],
     ["That commit message is too long.", msg`That commit message is too long.`],
-    [
-        "The files changed since this was proposed, so nothing more was committed.",
-        msg`The files changed since this was proposed, so nothing more was committed.`,
-    ],
     ["That folder is not the top of a git repository.", msg`That folder is not the top of a git repository.`],
     ["The app on that computer is out of date; update it, then try again.", msg`The app on that computer is out of date; update it, then try again.`],
     [
@@ -47,6 +43,10 @@ const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
     ],
     ["The computer could not commit and push.", msg`The computer could not commit and push.`],
     ["The computer did not answer.", msg`The computer did not answer.`],
+    [
+        "The files changed since this was proposed, so nothing more was committed.",
+        msg`The files changed since this was proposed, so nothing more was committed.`,
+    ],
     ["The pairing changed before the commit started, so it was not made.", msg`The pairing changed before the commit started, so it was not made.`],
     ["The repository's origin is not an https address this app will push to.", msg`The repository's origin is not an https address this app will push to.`],
     [

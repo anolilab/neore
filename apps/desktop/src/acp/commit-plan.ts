@@ -113,10 +113,10 @@ export interface HeldPlan {
     folder: string;
     /** The tip the next commit goes on. */
     head: string;
-    /** Each of {@link HeldPlan.paths}: its bytes ({@link printOf}) and its index entry. */
-    prints: Map<string, string>;
     /** The changed files of the plan that no commit has taken yet. */
     paths: string[];
+    /** Each of {@link HeldPlan.paths}: its bytes ({@link printOf}) and its index entry. */
+    prints: Map<string, string>;
     /** Set once a commit of this plan was pushed: `head` is then on the remote, even where no tracking ref says so. */
     pushed: boolean;
     tree: Map<string, string>;
@@ -132,9 +132,12 @@ const held = new Map<string, { plan: HeldPlan; until: number }>();
 export const holdPlan = (plan: HeldPlan, now: number, token: string = randomBytes(16).toString("hex")): string => {
     held.set(token, { plan, until: now + PLAN_TTL_MS });
 
-    const oldest = [...held.keys()].slice(0, Math.max(0, held.size - PLANS_MAX));
+    // A map keeps the order its keys were put in, so the first are the oldest.
+    for (const key of held.keys()) {
+        if (held.size <= PLANS_MAX) {
+            break;
+        }
 
-    for (const key of oldest) {
         held.delete(key);
     }
 
