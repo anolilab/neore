@@ -1,6 +1,9 @@
 /** Statuses that mean work is in flight. A cached one is a last-known state, so it is never shown as live. */
 const IN_FLIGHT = new Set(["busy", "pending", "queued", "running", "starting", "streaming"]);
 
+/** Whether a reply is still being made: what it says so far is not the chat's text yet. */
+export const isInFlight = (status: string): boolean => IN_FLIGHT.has(status);
+
 const SETTLED: Record<string, string> = {
     abort: "Stopped",
     active: "Active",

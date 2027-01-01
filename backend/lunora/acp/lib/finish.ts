@@ -25,6 +25,7 @@ import { HOST_STOP_TEXT, type HostStop, turnFailureOf } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
+import { noteCheckCall } from "./reply-check";
 import { runEndOf } from "./run-end";
 import { settleRun } from "./run-origin";
 import {
@@ -79,6 +80,9 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
             appendChildEvent(transcript, chunk.event);
         }
 
+        transcript.calls ??= new Map();
+        noteCheckCall(transcript.calls, chunk.seq, chunk.event);
+
         if (chunk.event?.kind === "steer") {
             addSteerToTranscript(transcript, chunk.event.text);
         }
@@ -124,7 +128,14 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
         cursor = exhausted || pages >= MAX_TRANSCRIPT_PAGES ? undefined : (page.continueCursor ?? undefined);
     } while (cursor);
 
-    if (exhausted || isTranscriptFull(transcript)) {
+    if (exhausted) {
+        return transcript;
+    }
+
+    // With events left unread, the turn's calls are not known whole: no check is told of it (`reply-check.ts`).
+    if (isTranscriptFull(transcript)) {
+        delete transcript.calls;
+
         return transcript;
     }
 
@@ -152,6 +163,10 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
         appendChunks(transcript, tail);
     }
 
+    if (!reachedFront) {
+        delete transcript.calls;
+    }
+
     return transcript;
 };
 
@@ -161,6 +176,8 @@ interface HostTurnEnd {
     askingMode?: string;
     changes?: HostChanges;
     error?: string;
+    /** The computer dropped events of the turn (`turn_end.dropped`). */
+    missedEvents?: boolean;
     /**
      * It is known that the agent never got the prompt: its computer says so, or nobody ever claimed the call that carried it. Never a guess: a claimed call whose
      * answer is missing may have been carried out.
@@ -183,7 +200,7 @@ interface HostTurnEnd {
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    { changes, error, reason, stop, usageLimit }: HostTurnEnd,
+    { changes, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
 ): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -221,6 +238,7 @@ const saveHostReply = async (
         changes,
         error,
         hostStop,
+        missedEvents,
         questions,
         quietIfEmpty: isOwnTurn,
         reason,

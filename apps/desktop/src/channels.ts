@@ -49,6 +49,8 @@ export const CHANNEL = {
     takePendingSignIn: "neore:take-pending-sign-in",
     /** Uses one reset of an agent's plan, after a question of the shell; the site passes the agent's id from `agentResets`. */
     useAgentReset: "neore:use-agent-reset",
+    /** The computer woke from sleep: sent with no payload to every site window, which then checks its live connection. */
+    wake: "neore:wake",
 } as const;
 
 /** Passed to the site preload as `--neore-site-origin=` plus the site origin, so it exposes the bridge only on the site. */

@@ -7,7 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signDocsForDisplay } from "./display-media";
-import { anonymousSkillId, orgReaderStreamBody } from "./org-reader-projection";
+import { anonymousSkillId, orgReaderMessageRow, orgReaderStreamBody, orgReaderUiMessage } from "./org-reader-projection";
 import { getAttachment, findAttachmentByKey, getAttachmentsForChat } from "../vault/functions";
 import { getGroupChat } from "../chat/group/functions";
 import { getThreadWithData } from "../chat/composite";
@@ -698,6 +698,15 @@ describe("what an organization reader is sent", () => {
         expect(JSON.stringify(page)).toContain(anonymousSkillId(privateSkillId));
         expect(JSON.stringify(page)).not.toContain(privateSkillId);
         expect(orgReaderStreamBody({ speaker: { name: "n", skillId: privateSkillId } }).speaker?.skillId).toBe(anonymousSkillId(privateSkillId));
+    });
+});
+
+describe("the check line of a coding agent's reply", () => {
+    it("is not sent, on a stored row or on a message: its commands are the owner's", () => {
+        const hostCheck = { labels: ["pnpm test"], result: "failed" };
+
+        expect(orgReaderMessageRow({ providerMetadata: { neore: { billed: false, hostCheck } } })).toEqual({ providerMetadata: { neore: { billed: false } } });
+        expect(orgReaderUiMessage({ hostCheck, id: "m1" })).toEqual({ id: "m1" });
     });
 });
 

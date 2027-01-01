@@ -43,6 +43,7 @@ import WorkerList from "@/features/sub-agents/components/worker-list";
 import WorkerRunLog from "@/features/sub-agents/components/worker-run-log";
 import WorkerStopBar from "@/features/sub-agents/components/worker-stop-bar";
 import useWorker from "@/features/sub-agents/hooks/use-worker";
+import ThreadTasks from "@/features/tasks/components/thread-tasks";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -486,6 +487,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 {!worker && !isWorkerLoading && sessionData && (
                                     <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
                                 )}
+                                {isOwner && !isNewThread && threadId && <ThreadTasks className="mb-2 w-full" key={threadId} threadId={threadId} />}
                                 {isOwner && !isNewThread && threadId && !isThreadLocked(thread.lockedAt) && <LocalTitleWriter threadId={threadId} />}
                                 {!worker &&
                                     !isWorkerLoading &&

@@ -411,7 +411,7 @@ describe("output dropped while the backend is out of reach", () => {
             await settle(POST_INTERVAL_MS);
         }
 
-        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", reason: "finished", ...told });
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ dropped: true, kind: "turn_end", reason: "finished", ...told });
         expect(backend.texts("t1")).toBe("");
     });
 });
@@ -1012,7 +1012,8 @@ describe("a turn", () => {
 
         const printed = events.find((event) => event.kind === "tool_output");
 
-        expect(printed).toMatchObject({ exit: { code: 2, signal: "S".repeat(32) }, id: "c1" });
+        // A report that does not say the terminal ran the title says it did not.
+        expect(printed).toMatchObject({ exit: { code: 2, signal: "S".repeat(32) }, exitOfTitle: false, id: "c1" });
         expect(printed && "output" in printed ? printed.output : "").toHaveLength(2000);
         expect(printed && "output" in printed ? printed.output.endsWith("END") : false).toBe(true);
     });

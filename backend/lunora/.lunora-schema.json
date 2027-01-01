@@ -16,6 +16,7 @@
     "add-approval-run-turn",
     "add-approval-teammate-steered",
     "add-approval-tool-origins",
+    "add-check-marks-persistent-chunks",
     "add-connector-delivery-marks",
     "add-connector-event-cursor",
     "add-device-agents-cleared-up-to",
@@ -27885,6 +27886,12 @@
                   "unique": false,
                   "refined": true
                 },
+                "dropped": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
                 "error": {
                   "kind": "string",
                   "nullable": false,
@@ -28847,6 +28854,12 @@
                       "refined": true
                     }
                   }
+                },
+                "exitOfTitle": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
                 },
                 "id": {
                   "kind": "string",
@@ -39936,6 +39949,13 @@
         "by_user": {
           "fields": [
             "userId"
+          ],
+          "unique": false
+        },
+        "by_user_and_thread": {
+          "fields": [
+            "userId",
+            "threadId"
           ],
           "unique": false
         }
