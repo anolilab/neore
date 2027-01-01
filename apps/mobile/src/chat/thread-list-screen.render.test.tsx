@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { threadChanges } from "@/chat/thread-menu/thread-changes";
+import { ResumeContext } from "@/offline/resume-tick";
 
 import ThreadListScreen from "../../app/index";
 
@@ -25,6 +26,8 @@ const harness = vi.hoisted(() => {
         gate: undefined as (() => Promise<void>) | undefined,
         /** Whether the first page is the whole list. */
         isDone: true,
+        /** How many reads of the list were asked for. */
+        listReads: 0,
         /** Whether a read of the list waits, and what lets it go. */
         readGate: undefined as (() => Promise<void>) | undefined, refuse: false, threads: [] as unknown[] };
 });
@@ -47,14 +50,20 @@ const stable = vi.hoisted(() => {
 
                 return args.threadIds ? { deletedCount: args.threadIds.length, success: true } : { applied: true };
             },
-            query: async () => {
+            query: async (_reference: unknown, args?: { paginationOpts?: unknown }) => {
                 const { isDone, threads: page } = harness;
+
+                if (args?.paginationOpts !== undefined) {
+                    harness.listReads += 1;
+                }
 
                 await harness.readGate?.();
 
                 return { collectedThreads: [], threadCollections: [], threads: { continueCursor: isDone ? null : "more", isDone, page } };
             },
         },
+        /** Whether the list is the screen on top. */
+        isFocused: true,
         offline: { cache: undefined, isOffline: false, refreshTick: 0, reportRead: () => {} },
         router: { push: () => {} },
         session: { hasToken: true, status: "signed-in", user: { id: "u1" } },
@@ -116,6 +125,7 @@ vi.mock(import("react-native-gesture-handler/ReanimatedSwipeable"), () => ({
 vi.mock(import("expo-router"), () => ({
     Link: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     useFocusEffect: () => {},
+    useIsFocused: () => stable.isFocused,
     useRouter: () => stable.router,
 } as never));
 
@@ -179,8 +189,10 @@ describe("the chat list's swipes", () => {
         harness.calls = [];
         harness.gate = undefined;
         harness.isDone = true;
+        harness.listReads = 0;
         harness.readGate = undefined;
         harness.refuse = false;
+        stable.isFocused = true;
         mounted.container = document.createElement("div");
         mounted.root = createRoot(mounted.container);
     });
@@ -317,5 +329,58 @@ describe("the chat list's swipes", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    describe("when the app comes back to the front", () => {
+        const show = (resume: number) => {
+            act(() => {
+                mounted.root.render(createElement(ResumeContext, { value: resume }, createElement(ThreadListScreen)));
+            });
+        };
+
+        it("reads the list once more, and keeps the rows on screen meanwhile", async () => {
+            harness.threads = [chat("a")];
+            show(0);
+            await until(() => expect(content()).toContain("Chat a"));
+
+            expect(harness.listReads).toBe(1);
+
+            const read = Promise.withResolvers<void>();
+
+            harness.readGate = async () => await read.promise;
+            harness.threads = [chat("a"), chat("b", { title: "Chat new" })];
+            show(1);
+            await until(() => expect(harness.listReads).toBe(2));
+
+            // The saved rows stay until the new ones arrive.
+            expect(content()).toContain("Chat a");
+            expect(content()).not.toContain("Chat new");
+
+            read.resolve();
+            await until(() => expect(content()).toContain("Chat new"));
+
+            show(1);
+
+            expect(harness.listReads).toBe(2);
+        });
+
+        it("reads nothing while another screen is on top, and once when the list is shown again", async () => {
+            harness.threads = [chat("a")];
+            show(0);
+            await until(() => expect(content()).toContain("Chat a"));
+
+            stable.isFocused = false;
+            show(1);
+            show(2);
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(harness.listReads).toBe(1);
+
+            stable.isFocused = true;
+            show(2);
+            await until(() => expect(harness.listReads).toBe(2));
+        });
     });
 });
