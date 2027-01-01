@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toPublicThreadMessages } from "../chat/lib/public-thread";
 import { buildSnapshotMessages } from "../chat/lib/snapshot";
 import { CONNECTOR_STATE_KEY, rowsForViewer } from "./connector-state-shape";
-import { orgReaderMessageRow, orgReaderUiMessage } from "./org-reader-projection";
+import { orgReaderUiMessage } from "./org-reader-projection";
 import { OWNER_NOTES, withoutNeoreKeys } from "./owner-notes";
 import { toUIMessages } from "./ui-messages";
 
@@ -24,7 +24,6 @@ describe("the notes of a reply that are its owner's", () => {
         expect(rowsForViewer([row], "owner")).toEqual([row]);
         expect(rowsForViewer([row], "reader")).toEqual([without]);
         expect(rowsForViewer([row], null)).toEqual([without]);
-        expect(orgReaderMessageRow(row)).toEqual({ providerMetadata: { neore: { billed: false } } });
         expect(orgReaderUiMessage({ [field]: SECRET, id: "m1" })).toEqual({ id: "m1" });
 
         const stored = {

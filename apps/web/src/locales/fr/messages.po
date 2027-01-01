@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/chat/thread/ask-about-lines.tsx
-msgid "Ask about lines {lines}"
-msgstr "Poser une question sur les lignes {lines}"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modèle : {modelFilter}"
@@ -1206,6 +1202,10 @@ msgstr "{address} : {reason}"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "{address}/group/name"
 msgstr "{address}/groupe/nom"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "{agent} asks for this. What you type is saved in your account, in place of what is there, and never sent to your computer."
+msgstr "{agent} demande ceci. Ce que tu saisis est enregistré dans ton compte, remplace ce qui s’y trouve et n’est jamais envoyé à ton ordinateur."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -2542,7 +2542,7 @@ msgstr "{providerName} ne propose plus {modelId}. Choisissez un modèle disponib
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, one {# lien n’a pas pu être suivi jusqu’à un fichier listé par le dépôt.} other {# liens n’ont pas pu être suivis jusqu’à un fichier listé par le dépôt.}} Non lus : {refusedNames}."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "{refusedLabel} does not have the format this request asks for, so nothing was saved. Enter it again."
 msgstr "{refusedLabel} n'a pas le format demandé par cette requête, rien n'a donc été enregistré. Saisissez-le à nouveau."
 
@@ -4129,7 +4129,7 @@ msgstr "Une URL de webhook et un secret uniques seront générés à la créatio
 msgid "A usage alert was triggered"
 msgstr "Une alerte d’utilisation s’est déclenchée"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "A value does not have the format this request asks for, so nothing was saved. Check it and enter it again."
 msgstr "Une valeur n'a pas le format demandé par cette requête, donc rien n'a été enregistré. Vérifiez-la et saisissez-la à nouveau."
 
@@ -6443,6 +6443,10 @@ msgstr "Toute personne disposant du lien"
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "Toute personne disposant du lien peut lire cette page. Les commentaires ne sont jamais affichés. La désactivation révoque le lien."
 
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+msgid "Anyone with the link can view it. Unpublishing closes the link; publishing again opens the same one."
+msgstr "Toute personne disposant du lien peut le consulter. Annuler la publication ferme le lien ; republier rouvre le même lien."
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Anyone with the link can view this chat"
 msgstr "Toute personne disposant du lien peut voir cette conversation"
@@ -7100,6 +7104,10 @@ msgstr "Poser une question annexe"
 #~ msgid "Ask a side question without interrupting the reply"
 #~ msgstr "Poser une question annexe sans interrompre la réponse"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Poser une question sur les lignes {lines}"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Ask all models anything..."
 msgstr "Demandez n’importe quoi à tous les modèles..."
@@ -7291,7 +7299,7 @@ msgstr "Au moins {EVENT_MIN_INTERVAL_MINUTES} minutes entre deux vérifications.
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "At least {minLength} characters"
 msgstr "Au moins {minLength} caractères"
 
@@ -7749,7 +7757,7 @@ msgstr "Retour à Develop"
 msgid "Back to editor"
 msgstr "Retour à l’éditeur"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Back to Gallery"
 msgstr "Retour à la galerie"
 
@@ -10694,6 +10702,10 @@ msgstr "Fermée comme non planifiée"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "L’onglet « {title} » a été fermé pour faire de la place."
 
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Closed, and nothing was saved. Have the agent ask again."
+msgstr "Fermé, rien n’a été enregistré. Fais redemander l’agent."
+
 #: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
@@ -12797,7 +12809,7 @@ msgstr "Impossible d’ajouter ceci à la conversation. Réessayez."
 msgid "Could not answer the question. Try again."
 msgstr "Impossible de répondre à la question. Réessayez."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Could not answer. Please try again."
 msgstr "Impossible de répondre. Veuillez réessayer."
 
@@ -13196,6 +13208,10 @@ msgstr "Impossible de charger ce réglage. Rechargez la page pour réessayer."
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "Impossible de charger les outils : {error}"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Could not load what the agent asks you for."
+msgstr "Impossible de charger ce que l’agent te demande."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
@@ -14560,10 +14576,11 @@ msgstr "Décision"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Decline"
 msgstr "Refuser"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Declined"
@@ -20780,7 +20797,7 @@ msgstr "Dupliquer ce chat ?"
 msgid "Fork to edit"
 msgstr "Dupliquer pour modifier"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Fork Workflow"
 msgstr "Dupliquer le workflow"
 
@@ -20793,7 +20810,7 @@ msgstr "Dupliquée — la copie se trouve dans Mes compétences, prête à être
 msgid "Forked \"{0}\" — opening your copy."
 msgstr "« {0} » dupliquée — ouverture de votre copie."
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Forking..."
 msgstr "Duplication..."
 
@@ -22394,7 +22411,7 @@ msgstr "Masqué : {label}. Afficher"
 msgid "Hide"
 msgstr "Masquer"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Hide {fieldLabel}"
 msgstr "Masquer {fieldLabel}"
 
@@ -24590,7 +24607,7 @@ msgstr "Cela a pris trop de temps. Ce chat reste où il est. Réessayez."
 msgid "It was merged."
 msgstr "Elle a été fusionnée."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "Il n’a pas été enregistré. Collez-le à nouveau et enregistrez."
 
@@ -26033,6 +26050,10 @@ msgstr "Aperçu de lien"
 msgid "Link previews"
 msgstr "Aperçus de liens"
 
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+msgid "Link to this workflow"
+msgstr "Lien vers ce workflow"
+
 #: src/features/chat/files/files-tree.tsx
 msgid "Link, not opened"
 msgstr "Lien, non ouvert"
@@ -26590,8 +26611,8 @@ msgstr "Chargement de ce qu'il va faire…"
 msgid "Loading what you share"
 msgstr "Chargement de ce que vous partagez"
 
+#: src/features/workflow/components/shared-workflow-view.tsx
 #: src/routes/(chat)/workflow/$workflowId.tsx
-#: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
 msgstr "Chargement du workflow..."
 
@@ -26658,7 +26679,7 @@ msgstr "Chargement..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-popover.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
@@ -28906,7 +28927,7 @@ msgstr "Plus d’étapes = meilleure qualité, génération plus longue"
 msgid "More than 5 minutes left to answer."
 msgstr "Il reste plus de 5 minutes pour répondre."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "Plusieurs de vos serveurs MCP s’appellent {serverName}. Renommez-en un dans les paramètres d’abord, ou refusez."
 
@@ -34332,7 +34353,7 @@ msgstr "Coller l’URL de l’image"
 msgid "Paste image URL..."
 msgstr "Collez l’URL de l’image..."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Paste it here — it is not shown in the chat"
 msgstr "Collez-le ici — il n’est pas affiché dans le chat"
 
@@ -36825,7 +36846,7 @@ msgstr "Lire des pages web"
 msgid "read-only"
 msgstr "lecture seule"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Read-only preview - Fork to edit"
 msgstr "Aperçu en lecture seule - Dupliquez pour modifier"
 
@@ -37862,6 +37883,7 @@ msgid "Remove: {address}"
 msgstr "Supprimer : {address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
+#: src/features/chat/thread/ask-about-lines.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
@@ -38611,8 +38633,8 @@ msgstr "réessayer"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/run-failed-notice.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -39415,7 +39437,7 @@ msgstr "Arabie saoudite"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -39597,6 +39619,7 @@ msgstr "Enregistrer la version comme nouvelle"
 msgid "Save workflow"
 msgstr "Enregistrer le workflow"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -39715,6 +39738,7 @@ msgid "Saving..."
 msgstr "Enregistrement..."
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
@@ -40290,8 +40314,8 @@ msgid "secret"
 msgstr "secret"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
-#: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -41099,11 +41123,11 @@ msgstr "Définissez une tâche une fois avec une fréquence de répétition, et 
 msgid "Set a tool to Ask, and the agent stops there. You see exactly what it will send, then you decide. Try it."
 msgstr "Réglez un outil sur Demander, et l’agent s’arrête là. Vous voyez exactement ce qu’il va envoyer, puis vous décidez. Essayez."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server"
 msgstr "À définir comme en-tête {header} sur votre serveur MCP {serverName}"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Set as the {header} header on your {serverName} MCP server ({address})"
 msgstr "À définir comme en-tête {header} sur votre serveur MCP {serverName} ({address})"
 
@@ -41331,8 +41355,8 @@ msgid "Share with your organization"
 msgstr "Partager avec votre organisation"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Share your workflow with the community. Others can browse, view, and fork it."
-msgstr "Partagez votre workflow avec la communauté. Les autres pourront le parcourir, le consulter et le dupliquer."
+msgid "Share your workflow with the community. Anyone can browse and view it; people who are signed in can fork it."
+msgstr "Partagez votre workflow avec la communauté. Tout le monde peut le parcourir et le consulter ; les personnes connectées peuvent le dupliquer."
 
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "shared"
@@ -41492,7 +41516,7 @@ msgstr "Faut-il envoyer ceci ?"
 msgid "Show"
 msgstr "Afficher"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Show {fieldLabel}"
 msgstr "Afficher {fieldLabel}"
 
@@ -41930,7 +41954,7 @@ msgstr "Connectez-vous à un compte pour utiliser un agent sur votre ordinateur.
 msgid "Sign in to an account to write a guide."
 msgstr "Connectez-vous à un compte pour rédiger un guide."
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Sign in to fork this workflow"
 msgstr "Connectez-vous pour dupliquer ce workflow"
 
@@ -43717,11 +43741,11 @@ msgstr "Démarre dans {onlyProject}, le seul projet dans lequel cet ordinateur p
 msgid "starts with"
 msgstr "commence par"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}"
 msgstr "Commence par {prefix}"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Starts with {prefix}, at least {minLength} characters"
 msgstr "Commence par {prefix}, au moins {minLength} caractères"
 
@@ -46381,7 +46405,7 @@ msgstr "L'assistant a une question"
 msgid "The assistant is asking for a secret"
 msgstr "L’assistant demande un secret"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "The assistant needs a secret"
 msgstr "L’assistant a besoin d’un secret"
 
@@ -48708,6 +48732,10 @@ msgid "They are attached; nothing is sent until you send it."
 msgstr "Ils sont joints ; rien n’est envoyé tant que vous ne l’envoyez pas."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also ask you for an API key or a token. You are asked first, then type it on a card in Neore. It is saved in your account, where the card says, and the agent never gets it."
+msgstr "Ils peuvent aussi te demander une clé API ou un jeton. On te demande d’abord ton accord, puis tu le saisis sur une carte dans Neore. Il est enregistré dans ton compte, à l’endroit indiqué sur la carte, et l’agent ne le reçoit jamais."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
 msgstr "Ils peuvent aussi lancer des workers, d’autres agents qui font une seule tâche dans leur propre chat : dans le cloud, où un worker peut seulement chercher et lire le web public, ou sur cet ordinateur, dans le même dossier. Si les suivis de l’assistant sont activés dans tes paramètres, ils peuvent aussi proposer des rappels et des tâches récurrentes. On te demande ton accord avant chaque suivi et chaque worker sur un ordinateur, et avant un worker dans le cloud, sauf si tu as mis Delegate To Sub Agent sur Auto et que le message sur lequel ils travaillent est le tien."
 
@@ -49560,7 +49588,7 @@ msgstr "Ce document comporte trop de pages pour être lu. Divisez-le en fichiers
 msgid "This document is too large to be read."
 msgstr "Ce document est trop volumineux pour être lu."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "Cela ne semble pas correct : la valeur doit commencer par {prefix}."
 
@@ -49812,11 +49840,11 @@ msgstr "C'est la branche par défaut ; commence par créer une branche pour ce t
 msgid "This is the newer version, without your changes. Saving now leaves them out."
 msgstr "Voici la version plus récente, sans vos modifications. Enregistrer maintenant les laisse de côté."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "C’est trop long : {valueMax} caractères au maximum."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This is too short: at least {minLength} characters."
 msgstr "C'est trop court : au moins {minLength} caractères."
 
@@ -50267,7 +50295,7 @@ msgstr "Ce serveur a déjà son maximum de dossiers partagés. Partagez un dossi
 msgid "This server requires sign-in. Save it, then choose Sign in."
 msgstr "Ce serveur nécessite une connexion. Enregistrez-le, puis choisissez Se connecter."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "L’adresse de ce serveur a changé. Vérifiez l’adresse ci-dessous et enregistrez à nouveau."
 
@@ -50506,7 +50534,7 @@ msgstr "Ce worker est archivé. Restaurez-le pour lui écrire à nouveau."
 msgid "This workflow file uses a version this app cannot read."
 msgstr "Ce fichier de workflow utilise une version que cette application ne peut pas lire."
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "This workflow may have been unpublished or deleted."
 msgstr "Ce workflow a peut-être été dépublié ou supprimé."
 
@@ -51462,6 +51490,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
@@ -54960,7 +54989,7 @@ msgstr "Sera ajouté désactivé"
 msgid "Will be deleted"
 msgstr "Seront supprimées"
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Will be saved as your {provider} API key"
 msgstr "Sera enregistré comme votre clé API {provider}"
 
@@ -55085,8 +55114,8 @@ msgstr "Automatisation de workflows sur des milliers d’applications"
 msgid "Workflow canvas"
 msgstr "Canevas de workflow"
 
+#: src/features/workflow/components/shared-workflow-view.tsx
 #: src/routes/(chat)/workflow/$workflowId.tsx
-#: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Workflow not found"
 msgstr "Workflow introuvable"
 
@@ -55787,7 +55816,7 @@ msgstr "Vous n’avez pas encore de compte Neore, et il faut une invitation pour
 msgid "You have no projects yet."
 msgstr "Vous n’avez pas encore de projet."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "You have no saved MCP server named {serverName}. Add it in Settings first, or decline."
 msgstr "Vous n’avez aucun serveur MCP enregistré nommé {serverName}. Ajoutez-le d’abord dans les paramètres, ou refusez."
 
@@ -56678,7 +56707,7 @@ msgstr "Vos fichiers de règles sont encore en cours d’enregistrement."
 msgid "Your saved logins could not be loaded."
 msgstr "Impossible de charger vos identifiants enregistrés."
 
-#: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-request-card.tsx
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "Vos serveurs MCP enregistrés n’ont pas pu être chargés, ceci ne peut donc pas encore être enregistré."
 
@@ -57000,3 +57029,8 @@ msgstr "Zurich"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ points"
+
+
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+#~ msgid "Share your workflow with the community. Others can browse, view, and fork it."
+#~ msgstr "Partagez votre workflow avec la communauté. Les autres pourront le parcourir, le consulter et le dupliquer."

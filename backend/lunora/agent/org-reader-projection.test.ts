@@ -7,19 +7,18 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signDocsForDisplay } from "./display-media";
-import { anonymousSkillId, orgReaderMessageRow, orgReaderStreamBody, orgReaderUiMessage } from "./org-reader-projection";
+import { anonymousSkillId, orgReaderStreamBody, orgReaderUiMessage } from "./org-reader-projection";
 import { getAttachment, findAttachmentByKey, getAttachmentsForChat } from "../vault/functions";
 import { getGroupChat } from "../chat/group/functions";
 import { getThreadWithData } from "../chat/composite";
 import { getActiveStreamForThread, getStreamBody, persistentTextStreaming, streamRunThreadHandler } from "../chat/streaming";
 import { toStorageRef } from "../lib/storage-ref";
-import { getThread as getChatThread, getThreadMessages, getThreadUIMessages, getToolOutput } from "../chat/functions";
+import { getThread as getChatThread, getThreadUIMessages, getToolOutput } from "../chat/functions";
 import { getThreadAccess, listOrganizationSharedThreads, setThreadOrgShare } from "../chat/sharing";
 import { threadGateOutcome } from "../chat/lib/thread-gate";
 import schema from "../schema";
 import { getDocument, getDocumentsByThread } from "./documents";
 import { getVersion, listVersions } from "./document-history";
-import { listMessagesByThreadId } from "./messages";
 import { list as listStreams } from "./streams";
 import { insertThread } from "./table-writes";
 import { checkThreadAccessBatch, getThread } from "./threads";
@@ -47,26 +46,6 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUser: sessionFrom,
         getSessionUserForQuery: sessionFrom,
         getSessionUserForQueryLite: sessionFrom,
-    };
-});
-
-// The agent is a model client; `getThreadMessages` only asks it to list the thread's messages.
-vi.mock("../chat/lib/thread-helpers", async (importOriginal) => {
-    const { listMessagesByThreadIdHandler } = await import("./messages");
-
-    return {
-        ...(await importOriginal<typeof import("../chat/lib/thread-helpers")>()),
-        getAgentForUser: async () => {
-            return {
-                listMessages: async (ctx: never, args: { paginationOpts: never; threadId: never; unlockProof?: string }) =>
-                    await listMessagesByThreadIdHandler(ctx, {
-                        order: "desc",
-                        paginationOpts: args.paginationOpts,
-                        threadId: args.threadId,
-                        unlockProof: args.unlockProof,
-                    } as never),
-            };
-        },
     };
 });
 
@@ -434,20 +413,6 @@ const buildCases = (): Case[] => [
     },
     { call: (u) => query(getThreadAccess, u, { threadId: ids.threadId }), name: "getThreadAccess", ownerKeeps: ["publicAccessToken"] },
     {
-        call: (u) => query(getThreadMessages, u, { model: "m", paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
-        granteeKeeps: true,
-        name: "getThreadMessages",
-        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId", "mcpServerName"],
-        text: "hello",
-    },
-    {
-        call: (u) => query(listMessagesByThreadId, u, { order: "asc", threadId: ids.threadId }),
-        granteeKeeps: true,
-        name: "listMessagesByThreadId",
-        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId", "mcpServerName"],
-        text: "hello",
-    },
-    {
         call: (u) => query(getThreadUIMessages, u, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
         granteeKeeps: true,
         name: "getThreadUIMessages",
@@ -604,21 +569,19 @@ describe("what an organization reader is sent", () => {
     });
 
     it("leaves no provider options on any content part, and no connector stamp in a call's metadata", async () => {
-        const page: any = await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId });
-
-        expect(JSON.stringify(page)).not.toContain("Owner Connector");
-        expect(JSON.stringify(page)).not.toContain("providerOptions");
-
         const ui: any = await query(getThreadUIMessages, MEMBER, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId });
 
         expect(JSON.stringify(ui)).not.toContain("Owner Connector");
+        expect(JSON.stringify(ui)).not.toContain("providerOptions");
     });
 
     it("keeps the rest of a message's provider metadata", async () => {
-        const [, row]: any[] = pageRows(await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId }));
+        const ui = JSON.stringify(await query(getThreadUIMessages, MEMBER, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }));
 
-        expect(row.providerMetadata).toEqual({ fal: { sampleRate: 1 }, other: { kept: true } });
-        expect(row.text).toBe("hi");
+        expect(ui).toContain('"sampleRate":1');
+        expect(ui).toContain('"kept":true');
+        expect(ui).not.toContain("fal-ai/owner-endpoint");
+        expect(ui).toContain('"hi"');
     });
 
     it("returns zero usage and no suggestions with the chat", async () => {
@@ -682,7 +645,7 @@ describe("what an organization reader is sent", () => {
 
         await run(async (ctx) => {
             await ctx.db.insert("messages", {
-                message: { content: "x", role: "user" },
+                message: { content: "x", role: "assistant" },
                 order: 5,
                 speakerSkillId: privateSkillId,
                 status: "success",
@@ -693,7 +656,7 @@ describe("what an organization reader is sent", () => {
             });
         });
 
-        const page: any = await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId });
+        const page: any = await query(getThreadUIMessages, MEMBER, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId });
 
         expect(JSON.stringify(page)).toContain(anonymousSkillId(privateSkillId));
         expect(JSON.stringify(page)).not.toContain(privateSkillId);
@@ -702,27 +665,23 @@ describe("what an organization reader is sent", () => {
 });
 
 describe("the check line of a coding agent's reply", () => {
-    it("is not sent, on a stored row or on a message: its commands are the owner's", () => {
+    it("is not sent: its commands are the owner's", () => {
         const hostCheck = { labels: ["pnpm test"], result: "failed" };
 
-        expect(orgReaderMessageRow({ providerMetadata: { neore: { billed: false, hostCheck } } })).toEqual({ providerMetadata: { neore: { billed: false } } });
         expect(orgReaderUiMessage({ hostCheck, id: "m1" })).toEqual({ id: "m1" });
     });
 });
 
 describe("the step counts of a coding agent's reply", () => {
-    it("are not sent, on a stored row or on a message: they are the chat owner's", () => {
-        const hostSteps = { durationMs: 73_000, failed: 1, kinds: { execute: 4 } };
+    it("are not sent on a message: they are the chat owner's", () => {
+        const hostSteps = { declined: 0, durationMs: 73_000, failed: 1, kinds: { execute: 3 }, unfinished: 0 };
 
-        expect(orgReaderMessageRow({ providerMetadata: { neore: { billed: false, hostSteps } } })).toEqual({ providerMetadata: { neore: { billed: false } } });
         expect(orgReaderUiMessage({ hostSteps, id: "m1" })).toEqual({ id: "m1" });
     });
 });
 
 describe("a private-chat-only tool's stored result", () => {
     const reads: [string, (userId: string) => Promise<unknown>][] = [
-        ["listMessagesByThreadId", (u) => query(listMessagesByThreadId, u, { order: "asc", threadId: ids.threadId })],
-        ["getThreadMessages", (u) => query(getThreadMessages, u, { model: "m", paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId })],
         [
             "getThreadUIMessages",
             (u) => query(getThreadUIMessages, u, { fullToolOutputs: true, paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
@@ -752,14 +711,14 @@ describe("a private-chat-only tool's stored result", () => {
     });
 
     it("never shows an error text a private tool stored, and keeps the reason of a refusal that was already safe", async () => {
-        for (const [, read] of reads.slice(0, 4)) {
+        for (const [, read] of reads.slice(0, 2)) {
             const text = JSON.stringify(await read(MEMBER));
 
             expect(text).not.toContain("owner secret error text");
             expect(text).toContain("memory_off");
         }
 
-        expect(JSON.stringify(await reads[2]![1](OWNER))).toContain("owner secret error text");
+        expect(JSON.stringify(await reads[0]![1](OWNER))).toContain("owner secret error text");
     });
 
     it("answers the refusal the tool itself stores, in the tool output", async () => {
@@ -898,5 +857,3 @@ describe("a gate that does not project refuses an organization reader", () => {
         expect(await gate(GRANTEE)).toBe("ok");
     });
 });
-
-const pageRows = (result: any): any[] => result.page;

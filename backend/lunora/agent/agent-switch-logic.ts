@@ -70,21 +70,3 @@ export const agentSwitchForWire = (
 
     return { ...rest, from: labelsOf(from), to: labelsOf(to) };
 };
-
-/**
- * A stored row as a reader who is not the thread's owner is sent it: a divider's payload is replaced by the display form
- * (`agentSwitchForWire`), or dropped when it does not parse, so a raw read carries no computer id, agent key, folder id or
- * handoff. The stored row is untouched.
- */
-export const withoutSwitchIds = <T extends { providerMetadata?: unknown }>(row: T): T => {
-    const metadata = row.providerMetadata as Record<string, unknown> | undefined;
-
-    if (!metadata || !(AGENT_SWITCH_KEY in metadata)) {
-        return row;
-    }
-
-    const others = Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== AGENT_SWITCH_KEY));
-    const part = agentSwitchOf(row);
-
-    return { ...row, providerMetadata: part ? { ...others, [AGENT_SWITCH_KEY]: agentSwitchForWire(part) } : others };
-};

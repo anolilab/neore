@@ -27,7 +27,6 @@ export interface GalleryWorkflow {
     galleryViewCount: number;
     icon?: string;
     nodeCount: number;
-    publicAccessToken?: string;
     title: string;
 }
 
@@ -72,6 +71,21 @@ export const usePublicWorkflow = (token: string | undefined) => {
     const { data, isLoading } = useQuery({
         ...createLunoraActionQueryOptions(client, api.workflow.gallery.getPublicWorkflow, { publicAccessToken: token ?? "" }),
         enabled: token !== undefined,
+    });
+
+    return { isLoading, workflow: data ?? null };
+};
+
+/**
+ * Hook to get a published workflow by its id: how the gallery names a card.
+ */
+export const usePublishedWorkflow = (workflowId: string | undefined) => {
+    const client = useLunora();
+
+    // An action for the same reason: the workflow's media is signed on its author's shard.
+    const { data, isLoading } = useQuery({
+        ...createLunoraActionQueryOptions(client, api.workflow.gallery.getPublishedWorkflow, { workflowId: workflowId ?? "" }),
+        enabled: workflowId !== undefined,
     });
 
     return { isLoading, workflow: data ?? null };

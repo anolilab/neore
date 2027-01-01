@@ -1443,7 +1443,6 @@ describe("a host turn", () => {
 
     it("keeps the counts of a turn's tool calls on its reply, and nothing else of them, for the chat's owner alone", async () => {
         const { getThreadUIMessages } = await import("../chat/functions");
-        const { listMessagesByThreadId } = await import("../agent/messages");
         const device = await pair(ownerId);
         const threadId = await openSession(device);
         const reader = await insertUser();
@@ -1504,12 +1503,12 @@ describe("a host turn", () => {
         expect(JSON.stringify(owned)).not.toContain("SECRET");
         expect(JSON.stringify(owned.flatMap((message) => message.parts))).not.toContain("hostSteps");
 
-        const rows = async (userId: string) =>
-            await as(userId).query(listMessagesByThreadId as never, { order: "asc", paginationOpts: paginationOptions, threadId } as never);
+        // The first load of a chat is its own reader.
+        const firstLoad = async (userId: string) => await as(userId).query(composite.getThreadWithData as never, { threadId } as never);
 
-        expect(JSON.stringify(await rows(ownerId))).toContain("hostSteps");
+        expect(JSON.stringify(await firstLoad(ownerId))).toContain("hostSteps");
 
-        for (const read of [await repliesOf(reader), await rows(reader)]) {
+        for (const read of [await repliesOf(reader), await firstLoad(reader)]) {
             expect(JSON.stringify(read)).not.toContain("hostSteps");
             expect(JSON.stringify(read)).not.toContain("unfinished");
         }

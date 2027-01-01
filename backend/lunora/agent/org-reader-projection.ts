@@ -14,7 +14,7 @@ import { withoutRunPrivate } from "../chat/lib/media-run-stamp";
 import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
 import { anonymousSkillId } from "./org-reader-thread";
-import { OWNER_NOTE_FIELDS, OWNER_NOTE_KEYS, withoutNeoreKeys } from "./owner-notes";
+import { OWNER_NOTE_FIELDS } from "./owner-notes";
 
 /** Metadata without the gateway's cost entry, without the account id of whoever started a media run (`neoreMedia.runBy`) and without the references it used (`neoreMedia.referenceIds`); the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
@@ -46,40 +46,6 @@ const withoutOwnerEntries = (metadata: unknown): unknown => {
     const kept = omit(rest as Record<string, unknown>, ["neore"]);
 
     return Object.keys(kept).length > 0 ? kept : undefined;
-};
-
-/** Message content with the provider options of every part left off: they are the owner's provider settings and connector labels. */
-const contentWithoutProviderOptions = (content: unknown): unknown =>
-    Array.isArray(content)
-        ? content.map((part: unknown) => {
-              const shown =
-                  part !== null && typeof part === "object" && "providerOptions" in part ? omit(part as Record<string, unknown>, ["providerOptions"]) : part;
-
-              // A private-chat-only tool's call and result (memory, past chats) are the owner's, not the chat's: redacted as a save would.
-              return withholdPrivateToolPartFromReader(shown);
-          })
-        : content;
-
-/** A stored message row: no author id, provider configuration, token usage or injected memories, and no gateway cost entry. */
-export const orgReaderMessageRow = <T extends { providerMetadata?: unknown }>(row: T): T => {
-    const stripped: Record<string, unknown> = omit(row as Record<string, unknown>, ["providerOptions", "retrievedMemories", "usage", "userId"]);
-
-    if (typeof stripped["speakerSkillId"] === "string") {
-        stripped["speakerSkillId"] = anonymousSkillId(stripped["speakerSkillId"]);
-    }
-
-    const message = stripped["message"] as { content?: unknown } | null | undefined;
-
-    if (message && typeof message === "object" && Array.isArray(message.content)) {
-        stripped["message"] = { ...omit(message as Record<string, unknown>, ["providerOptions"]), content: contentWithoutProviderOptions(message.content) };
-    }
-
-    if (stripped["providerMetadata"] !== undefined) {
-        // Some notes are the owner's own (`owner-notes.ts`): a reader of the shared chat gets neither the note nor its card.
-        stripped["providerMetadata"] = withoutNeoreKeys(withoutGatewayCost(stripped["providerMetadata"]), OWNER_NOTE_KEYS);
-    }
-
-    return stripped as T;
 };
 
 /**

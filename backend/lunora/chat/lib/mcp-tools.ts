@@ -32,7 +32,8 @@ export interface MCPServerConfig {
     /** Set when the server is a connected connector (`connectors/lib/grant-runtime.ts`); its tools are keyed `connector:<slug>:<tool>`. */
     connectorSlug?: string;
     enabled: boolean;
-    headers?: { key: string; value: string }[];
+    /** `isSecret`: joined from the person's saved secrets (`auth/lib/mcp-secret-headers.ts`). */
+    headers?: { isSecret?: true; key: string; value: string }[];
     icon?: string;
     name: string;
     /**
