@@ -41,6 +41,9 @@ organization says so. The device's own copy is always the truth of that device.
 - The space of the box for a new chat comes from `callerPlace`, never from `ctx.user.activeOrganization`: that one is empty for the desktop app and the
   phone. The box shows drafts of every space, so each row is judged by the organization it was typed in,
   and keeps it when it is typed on elsewhere (`begunIn`, which the device remembers too: the switch deletes the row that knew).
+- **Open, before the first client ships:** `begunIn` names where a draft was begun, not every space it was typed in. Text typed on in an organization that
+  has it off is refused there, and would still be saved from the next space. The device must remember each organization its text was typed in, a refused
+  save included, and send them all; the server then judges each, and keeps a draft of two on the device.
 - Saving such a policy removes what members have in its space (`policy.ts#fanOutDraftRemoval`; a refused save removes the rest), and each is told once
   (`userSettings.draftsRemovedByOrganizationAt`).
 
