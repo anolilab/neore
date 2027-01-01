@@ -24,6 +24,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { extractVariables } from "../lib/prompt-variables";
 
@@ -165,7 +166,7 @@ const PromptItem = ({
                         {onEdit && (
                             <Button
                                 aria-label={t`Edit Prompt`}
-                                className="opacity-0 transition-opacity group-hover:opacity-100"
+                                className={cn("opacity-0 transition-opacity group-hover:opacity-100", TOUCH_TARGET)}
                                 onClick={handleEdit}
                                 size="icon-sm"
                                 title={t`Edit Prompt`}
@@ -179,7 +180,7 @@ const PromptItem = ({
                                 render={
                                     <Button
                                         aria-label={t`Actions for prompt ${prompt.name}`}
-                                        className="opacity-0 transition-opacity group-hover:opacity-100"
+                                        className={cn("opacity-0 transition-opacity group-hover:opacity-100", TOUCH_TARGET)}
                                         size="icon-sm"
                                         variant="ghost"
                                     >

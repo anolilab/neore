@@ -38,6 +38,7 @@ import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { markComposerDraft, noteSavedPrompt } from "@/features/chat/core/utils/draft-origin";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import promptSettingsMessage from "../lib/prompt-settings-message";
 import validatePromptSettings, { mergePromptSettings, promptFeaturesToApply } from "../lib/prompt-validation";
@@ -574,6 +575,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                     </div>
                     <Button
                         aria-label={t`Add prompt`}
+                        className={TOUCH_TARGET}
                         disabled={!isLoggedIn || (promptCount ? !promptCount.canCreate : false)}
                         onClick={() => {
                             if (!isLoggedIn) {
@@ -736,6 +738,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     render={
                                                                         <Button
                                                                             aria-label={t`Copy ${prompt.name} to clipboard`}
+                                                                            className={TOUCH_TARGET}
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
                                                                                 void handleCopy(prompt);
@@ -758,6 +761,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     render={
                                                                         <Button
                                                                             aria-label={t`More actions for ${prompt.name}`}
+                                                                            className={TOUCH_TARGET}
                                                                             onClick={(e) => e.stopPropagation()}
                                                                             size="icon-xs"
                                                                             variant="ghost"
@@ -875,6 +879,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     render={
                                                                         <Button
                                                                             aria-label={t`Copy ${prompt.name} to clipboard`}
+                                                                            className={TOUCH_TARGET}
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
                                                                                 void handleCopy(prompt);
@@ -897,6 +902,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                     render={
                                                                         <Button
                                                                             aria-label={t`More actions for ${prompt.name}`}
+                                                                            className={TOUCH_TARGET}
                                                                             onClick={(e) => e.stopPropagation()}
                                                                             size="icon-xs"
                                                                             variant="ghost"
@@ -961,6 +967,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                     <div className="flex items-center gap-1">
                                         <Button
                                             aria-label={t`Previous page`}
+                                            className={TOUCH_TARGET}
                                             disabled={currentPage === 1}
                                             onClick={() => setCurrentPage((previous) => Math.max(1, previous - 1))}
                                             size="icon-xs"
@@ -970,6 +977,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                         </Button>
                                         <Button
                                             aria-label={t`Next page`}
+                                            className={TOUCH_TARGET}
                                             disabled={!paginatedGroups.hasMoreAll}
                                             onClick={() => setCurrentPage((previous) => previous + 1)}
                                             size="icon-xs"
