@@ -68,6 +68,13 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
   `isLimitFull` holds an agent step or one with a full shared limit (`workflowPools`), before it is charged.
 - A repeated run is a NEW run seeded with kept steps; a finished run is never changed.
 
+## GALLERY
+
+- `browseGallery` reads one page through the database's own order and cursor, never the whole gallery. An unset count sorts as zero:
+  the rows above zero come first, the rest follow in tie order (cursor prefix `0:`); a cursor it did not hand out gives an empty page.
+  `gallery.test.ts` compares every sort and category with sorting everything in memory and fails on a plan that sorts the whole
+  gallery; `by_public*` on `projects` exist for that. The counted sorts still sort one run of equal counts at a time.
+
 ## DATA
 
 - Erased and exported by `gdpr.ts` and `export.ts`. `nodeExecutions` has no client policy: a procedure checks the run's owner, then reads

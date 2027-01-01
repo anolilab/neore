@@ -4033,11 +4033,15 @@ export const schema = defineSchema({
         .index("by_user_and_pinned", ["userId", "pinnedAt"])
         .index("by_user_and_type", ["userId", "projectType"])
         .index("by_organization", ["organizationId"])
-        .index("by_public", ["isPublic", "galleryPublishedAt"])
-        .index("by_public_category", ["isPublic", "galleryCategory"])
+        .index("by_public", ["isPublic", "projectType", "galleryPublishedAt"])
+        .index("by_public_category", ["isPublic", "projectType", "galleryCategory", "galleryPublishedAt"])
+        .index("by_public_category_created", ["isPublic", "projectType", "galleryCategory"])
+        .index("by_public_category_fork_count", ["isPublic", "projectType", "galleryCategory", "galleryForkCount"])
+        .index("by_public_category_view_count", ["isPublic", "projectType", "galleryCategory", "galleryViewCount"])
         .index("by_public_featured", ["isPublic", "galleryFeatured"])
         .index("by_public_access_token", ["publicAccessToken"])
-        .index("by_public_fork_count", ["isPublic", "galleryForkCount"])
+        .index("by_public_fork_count", ["isPublic", "projectType", "galleryForkCount"])
+        .index("by_public_view_count", ["isPublic", "projectType", "galleryViewCount"])
         .index("by_forkedFromId", ["forkedFromId"])
         .relations((r) => {
             return {
