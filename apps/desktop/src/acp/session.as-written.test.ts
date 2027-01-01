@@ -172,6 +172,19 @@ describe("a prompt that holds text the person did not write", () => {
         expect(sent[1]?.params).toMatchObject({ _meta: VERBATIM });
     });
 
+    it.each([
+        ["an API key's", { origin: key }],
+        ["one that brought an earlier conversation along", { handoff: "Earlier: @agent-fixer", origin: undefined }],
+    ])("is gone on from by Continue as words of others also when nothing but its way here says so: %s", async (_name, said) => {
+        const { ended, sent, session } = await open();
+
+        session.send("look at it", said);
+        session.send(CONTINUE, { keepStanding: true, origin: undefined });
+        await untilEnded(ended, 2);
+
+        expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/prompt", "session/prompt"]);
+    });
+
     it("is gone on from as written when the change back failed: what the agent works on is still words of others", async () => {
         const answers: Frame[] = [{ result: options("sonnet") }, { error: { code: -32_603, message: "no" } }, { result: options("sonnet") }];
         const { ended, sent, session } = await open({ resume: (id, write) => write({ id, ...answers.shift() }) });

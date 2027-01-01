@@ -129,7 +129,7 @@ text the person did not write, not a key's alone:
   hook that came during the session ran with it). So it is held to what a start is (`checkProject`), in both directions: a project that got such files meanwhile, and that the person
   did not trust, keeps the prompt here until they do. A chat that goes without the project's settings is not asked about.
 - **"Continue where you left off." is taken as the prompt before it** (`keepStanding` in the signed `acp_send`), so it makes no switch and the background work goes on. It
-  continues work that may have come from words of others, so it does not raise that work to the person's own. The backend says it only of exactly that sentence
+  continues work that may have come from words of others, so it does not raise that work to the person's own. The backend says it only of exactly that sentence (the fixed notice of restored files may stand in front of it in the call)
   (`packages/ai/src/utils/continue-prompt.ts`, every language of the web and the phone; new words of either belong there), claimed as the person's own by their client (now, or when a prompt that is run again was first sent: `ownHere`),
   and only where the prompt would otherwise be their own: never beside `asWritten`, which wins in the core and the desktop too. The backend cannot know the standing (a prompt
   typed in the device window, a failed switch), so it names none: the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
@@ -157,7 +157,7 @@ box, neither is said until a send empties it (`typedBox`). Marks, taint, an admi
 both. An edit, and a prompt run again word for word, go by what the row says of the first one (`typedHere`, `ownHere`). An app from before the key drops it.
 
 - **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it. The backend then signs `keepStanding` (above), so the agent is not started
-  again for it after any prompt.
+  again for it, whoever wrote the prompt before.
 - **The phone's box** is not told of an undo, only of the new text (`draft-store.ts`). What brings several words back at once counts as one. So does a whole text the box held with
   the app's words in it, and a name of the app's (a word with `@`, `/` or `$`) that comes back whole or in part. Other single words do not, and neither does a name the person began to
   type: the keyboard puts those in at once too, and a draft of the person's own that was put back would end the claim for each one it shares with the next message.
