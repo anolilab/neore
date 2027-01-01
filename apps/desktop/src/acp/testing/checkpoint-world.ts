@@ -182,7 +182,11 @@ export const makeWorld = (options: WorldOptions = {}): World => {
                 throw new WriteRefused("changed");
             }
 
-            renameSync(path.join(directory, aside.name), abs(relativePath));
+            try {
+                renameSync(path.join(directory, aside.name), abs(relativePath));
+            } catch {
+                throw new WriteRefused("aside_denied");
+            }
 
             if (isChanged) {
                 throw new WriteRefused("changed");

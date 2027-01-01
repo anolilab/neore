@@ -24,10 +24,10 @@ const ROW = "sub/row.txt";
 const OTHER = "z.txt";
 const TREE = "a".repeat(40);
 /** Not an answer about the path. The last is what a core without this method says. */
-const CAN_PASS = new Set(["core.checkpointPutBack is not a function", "io", "not_enabled", "unsupported_platform"]);
+const CAN_PASS = new Set(["aside_denied", "core.checkpointPutBack is not a function", "io", "not_enabled", "unsupported_platform"]);
 const PHRASES = ["changed", "denied", "outside_folder", "path", "secret", "too_large", ...CAN_PASS];
 /** What the run says it stopped for; `fault` for every other word. */
-const REASONS: Record<string, string> = { denied: "denied", not_enabled: "not_enabled", outside_folder: "in_the_way" };
+const REASONS: Record<string, string> = { aside_denied: "denied", denied: "denied", not_enabled: "not_enabled", outside_folder: "in_the_way" };
 const STEPS: Step[] = ["putBack", "stat", "write"];
 const LEFT = /^\.neore-restore-/u;
 
@@ -46,7 +46,7 @@ const CASES = Object.keys(ROWS).flatMap((row) =>
 const makeCase = trackedWorlds();
 
 /** A restore of two files that the app stopped in, with the row under test in this state, and a git store that is only what it reads. */
-const stopped = (row: string, state: State) => {
+const stopped = (row: string, state: State, running = state === "done" || state === "not begun" ? OTHER : ROW) => {
     const world = makeCase();
     const { after, before } = ROWS[row] ?? {};
     const at = (file: string): string => path.join(world.folder, file);
@@ -113,7 +113,7 @@ const stopped = (row: string, state: State) => {
         id: "r",
         ops,
         preRestore: TREE,
-        running: state === "done" || state === "not begun" ? OTHER : ROW,
+        running,
         startedAt: 1,
         state: "applying",
     };
@@ -222,6 +222,28 @@ describe("a restore that is ended while the writer refuses", () => {
         set.strandedAt = 1;
         expect(await made.click("finish")).toEqual({ stopped: "fault" });
         expect(made.read(ROW)).toBeUndefined();
+        expect(made.asideIsLeft()).toBe(true);
+
+        expect(await made.click(action)).toMatchObject({ phrase: "restored", skipped: 0 });
+        expect({ other: made.read(OTHER), row: made.read(ROW) }).toEqual(made.want[action]);
+    });
+
+    // After a power cut the journal can name another row than the one the app was in.
+    it.runIf(process.getuid?.() !== 0).each([
+        ["finish", "replace"],
+        ["undo", "replace"],
+        ["finish", "delete"],
+        ["undo", "delete"],
+    ] as const)("%s: stops for a file to %s that is aside in a folder that may not be written, though the journal names another row", async (action, row) => {
+        const made = stopped(row, "cut off", OTHER);
+        const sub = path.join(made.world.folder, "sub");
+
+        chmodSync(sub, 0o555);
+
+        const result = await made.click(action);
+
+        chmodSync(sub, 0o755);
+        expect(result).toEqual({ stopped: "denied" });
         expect(made.asideIsLeft()).toBe(true);
 
         expect(await made.click(action)).toMatchObject({ phrase: "restored", skipped: 0 });
