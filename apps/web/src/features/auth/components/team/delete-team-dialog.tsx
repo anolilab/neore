@@ -62,7 +62,7 @@ const DeleteTeamDialog = ({ className: _className, classNames, onOpenChange, ref
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete Team`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete team`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         <Trans>
@@ -85,7 +85,7 @@ const DeleteTeamDialog = ({ className: _className, classNames, onOpenChange, ref
                         variant="destructive"
                     >
                         {isSubmitting && <CircleNotchIcon className="animate-spin" />}
-                        {t`Delete Team`}
+                        {t`Delete team`}
                     </DialogAction>
                 </DialogFooter>
             </DialogContent>

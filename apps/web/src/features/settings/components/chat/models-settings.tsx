@@ -31,8 +31,8 @@ const FILTER_CAPABILITIES: { key: ModelFilterCapability; label: MessageDescripto
     { key: "fast", label: msg`Fast` },
     { key: "vision", label: msg`Vision` },
     { key: "reasoning", label: msg`Reasoning` },
-    { key: "tool_calling", label: msg`Tool Calling` },
-    { key: "image_generation", label: msg`Image Gen` },
+    { key: "tool_calling", label: msg`Tool calling` },
+    { key: "image_generation", label: msg`Image gen` },
     { key: "pdf_comprehension", label: msg`PDF` },
 ];
 

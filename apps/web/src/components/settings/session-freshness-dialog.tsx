@@ -79,7 +79,7 @@ const SessionFreshnessDialog = ({ classNames, onOpenChange, onVerified, ...prope
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Verify Your Identity`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Verify your identity`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`For security reasons, please confirm your password to continue with this action.`}
@@ -88,7 +88,7 @@ const SessionFreshnessDialog = ({ classNames, onOpenChange, onVerified, ...prope
 
                 <form className="space-y-4" onSubmit={handleSubmit}>
                     <Field.Root className="space-y-2">
-                        <Label htmlFor="verification-password">{t`Current Password`}</Label>
+                        <Label htmlFor="verification-password">{t`Current password`}</Label>
                         <Input
                             autoFocus
                             id="verification-password"

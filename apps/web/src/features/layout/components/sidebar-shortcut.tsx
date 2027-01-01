@@ -201,7 +201,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top }) => {
                     )}
                     {!isAnonymous && <NotificationBell className={RAIL_CONTROL} />}
                     <button
-                        aria-label={t`Open Settings`}
+                        aria-label={t`Open settings`}
                         className={cn(RAIL_ITEM, RAIL_CONTROL, isSettingsOpen ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                         onClick={(e) => {
                             e.currentTarget.blur();

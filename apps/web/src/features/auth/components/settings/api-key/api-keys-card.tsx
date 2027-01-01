@@ -72,12 +72,12 @@ const APIKeysCard = ({ ...properties }: APIKeysCardProperties) => {
                 actionLabel={
                     <>
                         <PlusIcon />
-                        {t`Create API Key`}
+                        {t`Create API key`}
                     </>
                 }
                 description={t`Create and manage API keys for programmatic access to your account.`}
                 disabled={isImpersonating}
-                header={t`API Keys`}
+                header={t`API keys`}
                 instructions={impersonation === "impersonating" ? t`API keys can't be created while impersonating.` : undefined}
             >
                 {listBody}

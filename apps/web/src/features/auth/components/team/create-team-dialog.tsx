@@ -71,7 +71,7 @@ const CreateTeamDialog = ({ className: _className, classNames, onOpenChange, ref
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Create Team`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Create team`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Create a new team to organize members within your organization`}
@@ -90,7 +90,7 @@ const CreateTeamDialog = ({ className: _className, classNames, onOpenChange, ref
                         <form.AppField name="name">
                             {(field) => (
                                 <field.FormItem>
-                                    <field.FormLabel>{t`Team Name`}</field.FormLabel>
+                                    <field.FormLabel>{t`Team name`}</field.FormLabel>
 
                                     <field.FormControl>
                                         <Input
@@ -123,7 +123,7 @@ const CreateTeamDialog = ({ className: _className, classNames, onOpenChange, ref
                                     <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canSubmit} type="submit">
                                         {isSubmitting && <CircleNotchIcon className="animate-spin" />}
 
-                                        {t`Create Team`}
+                                        {t`Create team`}
                                     </DialogAction>
                                 )}
                             </form.Subscribe>

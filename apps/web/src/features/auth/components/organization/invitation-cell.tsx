@@ -104,7 +104,7 @@ const InvitationCell = ({ className, classNames, invitation }: InvitationCellPro
                 <DropdownMenuContent>
                     <DropdownMenuItem disabled={isLoading} onClick={handleCancelInvitation} variant="destructive">
                         <XIcon className={classNames?.icon} />
-                        {t`Cancel Invitation`}
+                        {t`Cancel invitation`}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>

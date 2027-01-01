@@ -92,7 +92,7 @@ const RecoverAccountForm = ({ className, classNames, isSubmitting, redirectTo, s
                 <form.AppField name="code">
                     {(field) => (
                         <field.FormItem>
-                            <field.FormLabel className={classNames?.label}>{t`Backup Code`}</field.FormLabel>
+                            <field.FormLabel className={classNames?.label}>{t`Backup code`}</field.FormLabel>
 
                             <field.FormControl>
                                 {/* Not boxes of a fixed length: a code is longer than the authenticator's, with a hyphen and both cases. */}

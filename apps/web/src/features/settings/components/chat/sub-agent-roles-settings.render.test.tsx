@@ -288,7 +288,7 @@ describe("SubAgentRolesSettings", () => {
         state.roles = { review: { model: "model-a" } };
         const view = renderSettings();
 
-        fireEvent.change(await screen.findByLabelText("Reasoning Effort"), { target: { value: "75" } });
+        fireEvent.change(await screen.findByLabelText("Reasoning effort"), { target: { value: "75" } });
         expect(state.setSubAgentRole).not.toHaveBeenCalled();
         view.unmount();
 

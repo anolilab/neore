@@ -157,7 +157,7 @@ describe(OnboardingDialog, () => {
         await vi.waitFor(() => expect(readSettings).toHaveBeenCalledTimes(2));
         await act(async () => await vi.dynamicImportSettled());
 
-        // What "Replay Onboarding" saves.
+        // What "Replay onboarding" saves.
         act(() => client.setQueryData(["settings"], { onboardingCompleted: false }));
 
         expect(await tour()).toBeInstanceOf(HTMLElement);

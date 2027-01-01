@@ -427,12 +427,12 @@ const CustomProvidersSettings: FC = () => {
                     form ? undefined : (
                         <>
                             <PlusIcon aria-hidden="true" className="mr-1 size-4" />
-                            {t`Add Endpoint`}
+                            {t`Add endpoint`}
                         </>
                     )
                 }
                 description={t`Connect any OpenAI- or Anthropic-compatible server — Ollama, LM Studio, vLLM or a hosted proxy. Its models appear in the chat model picker.`}
-                title={t`Custom Endpoints`}
+                title={t`Custom endpoints`}
             >
                 <div className="space-y-1 py-3">
                     <p className="text-sm font-medium">{t`Two ways to connect`}</p>
@@ -532,7 +532,7 @@ const CustomProvidersSettings: FC = () => {
                     >
                         <div className="flex items-center justify-between">
                             <Heading className="text-sm font-medium" fallbackLevel={4} id={fieldId("title")}>
-                                {form.id ? t`Edit Endpoint` : t`Add Endpoint`}
+                                {form.id ? t`Edit endpoint` : t`Add endpoint`}
                             </Heading>
                             <Button aria-label={t`Close`} onClick={closeForm} size="sm" type="button" variant="ghost">
                                 <XIcon aria-hidden="true" className="size-4" />

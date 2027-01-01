@@ -45,6 +45,7 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ textMode }) => {
         <div aria-label={t`Composer status`} className="flex flex-wrap items-center gap-1.5" role="group">
             {localWait && (
                 // Announced: nothing else on screen says why no answer comes.
+                // repo-rule-disable-next-line live-region-mounted-with-its-message -- the whole line is returned only while it has a chip, so the region cannot be mounted before its text
                 <span role="status">
                     <ComposerChip>
                         <HourglassIcon aria-hidden="true" className="size-3 shrink-0" />

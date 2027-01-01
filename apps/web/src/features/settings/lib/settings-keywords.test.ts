@@ -13,6 +13,9 @@ vi.mock("@lingui/core/macro", () => {
     };
 });
 
+const TITLE_CASE = /\s\(?[A-Z][a-z]/u;
+const NAMES = /\bTab\b/gu;
+
 /** The tabs without a keyword list (an empty list counts; a missing one does not). */
 const tabsWithoutKeywordList = (tabs: ReadonlyArray<SettingsTab>, keywords: Partial<Record<SettingsTab, unknown>>) =>
     tabs.filter((tab) => !Array.isArray(keywords[tab]));
@@ -34,6 +37,16 @@ describe("settings keyword lists", () => {
         delete withoutPrivacy.privacy;
 
         expect(tabsWithoutKeywordList(SETTINGS_TABS, withoutPrivacy)).toEqual(["privacy"]);
+    });
+
+    it("names every page and setting in sentence case (DESIGN.md)", () => {
+        const texts = [
+            ...SETTINGS_NAVIGATION.flatMap((group) => [group.label, ...group.items.map((item) => item.label)]),
+            ...Object.values(SETTINGS_KEYWORDS).flatMap((entries) => entries.flatMap((entry) => [entry.label, ...(entry.section ? [entry.section] : [])])),
+        ].map((descriptor) => descriptor.id);
+
+        // Capitals inside a text are for a name, such as the Tab key; one in capitals throughout is an abbreviation.
+        expect(texts.filter((text) => TITLE_CASE.test(text.replaceAll(NAMES, "")))).toEqual([]);
     });
 
     it("lists a tab's settings under labels of their own, each once", () => {

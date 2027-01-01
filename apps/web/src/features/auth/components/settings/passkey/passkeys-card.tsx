@@ -90,7 +90,7 @@ const PasskeysCard = ({ className, classNames }: PasskeysCardProperties) => {
                     }}
                 >
                     <SettingsCard
-                        actionLabel={t`Add Passkey`}
+                        actionLabel={t`Add passkey`}
                         className={className}
                         classNames={classNames}
                         description={t`Passkeys allow you to sign in securely using your device's biometric authentication or security key.`}

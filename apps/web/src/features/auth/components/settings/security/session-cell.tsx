@@ -77,7 +77,7 @@ const SessionCell = ({ classNames, onRevokeSession, session }: SessionCellProper
 
                 <div className="flex flex-col">
                     <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">{session.deviceName || session.browser || t`Unknown Device`}</span>
+                        <span className="text-sm font-medium">{session.deviceName || session.browser || t`Unknown device`}</span>
                         {session.isCurrent && <Badge variant="secondary">{t`Current`}</Badge>}
                     </div>
                     <div className="text-muted-foreground text-xs">
@@ -101,7 +101,7 @@ const SessionCell = ({ classNames, onRevokeSession, session }: SessionCellProper
 
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem className="text-destructive" disabled={isRevoking} onClick={handleRevoke}>
-                            {isRevoking ? t`Revoking...` : t`Revoke Session`}
+                            {isRevoking ? t`Revoking...` : t`Revoke session`}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
