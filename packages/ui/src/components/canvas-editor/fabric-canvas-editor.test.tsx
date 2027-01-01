@@ -143,6 +143,16 @@ const settle = async (finishLoad: boolean) => {
 
 beforeEach(() => {
     vi.useFakeTimers();
+    // Neither is in jsdom, which has no layout to watch or to scroll.
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            public disconnect = vi.fn();
+
+            public observe = vi.fn();
+        },
+    );
+    Element.prototype.scrollTo = vi.fn();
     fake.exportedAt = undefined;
     fake.failExport = false;
     fake.remove.mockClear();

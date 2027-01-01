@@ -5,7 +5,7 @@ import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
-import { pressable } from "@/storybook/play";
+import { PHONE, pressable } from "@/storybook/play";
 
 import MoveDialog from "./move-dialog";
 
@@ -131,6 +131,9 @@ export const ManyChanges: Story = {
         await expect(screen.getByText("module-13.ts")).toBeVisible();
     },
 };
+
+/** On a phone the list is longer than the sheet, and the keys reach it. */
+export const ManyChangesPhone: Story = { ...ManyChanges, ...PHONE };
 
 /** Nothing to copy. */
 export const NoChanges: Story = {

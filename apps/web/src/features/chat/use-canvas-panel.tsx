@@ -139,7 +139,7 @@ const useCanvasPanel = (threadId: string | undefined, { resolveOpenThreadId }: C
     const isParked = isCanvasOpen && openedPreview === null && !isDocumentHere;
     const hostFile = previewFile !== null && isHostPreviewFile(previewFile) ? previewFile : null;
     const pdfFile = previewFile !== null && !isHostPreviewFile(previewFile) ? previewFile : null;
-    let content = <CanvasPanel />;
+    let content = <CanvasPanel isParked={isParked} />;
     let label = t`Canvas`;
 
     if (hostFile) {

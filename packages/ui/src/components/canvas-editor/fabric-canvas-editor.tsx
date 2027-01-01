@@ -234,6 +234,8 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const [phonePanel, setPhonePanel] = useState<"palette" | "properties" | undefined>(undefined);
         const [areMoreShown, setAreMoreShown] = useState(false);
         const containerRef = useRef<HTMLDivElement>(null);
+        // The point of the design in the middle of the view, as a part of its size. Kept while the zoom or the room changes.
+        const centreRef = useRef({ x: 0.5, y: 0.5 });
         // A phone shows the whole design, whatever room there is, until the person zooms.
         const fitRef = useRef<"fitted" | "off" | "on">("on");
         // Force re-render of panels when canvas initializes
@@ -628,6 +630,15 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         }, []);
 
         // ---- Zoom ----
+        const showCentre = useCallback(() => {
+            const container = containerRef.current;
+
+            container?.scrollTo(
+                centreRef.current.x * container.scrollWidth - container.clientWidth / 2,
+                centreRef.current.y * container.scrollHeight - container.clientHeight / 2,
+            );
+        }, []);
+
         // Fabric draws at the zoom and the canvas takes its size, so the handles of a selection keep theirs on the screen.
         const applyZoom = useCallback(
             (canvas: Canvas, newZoom: number) => {
@@ -635,8 +646,9 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 canvas.setDimensions({ height: height * newZoom, width: width * newZoom });
                 canvas.setZoom(newZoom);
                 canvas.renderAll();
+                showCentre();
             },
-            [height, width],
+            [height, showCentre, width],
         );
 
         useEffect(() => {
@@ -646,17 +658,19 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 return undefined;
             }
 
-            if (!isPhone) {
-                // Turned or widened from a phone: back to the size a computer starts with.
-                if (fitRef.current === "fitted") {
-                    fitRef.current = "on";
-                    applyZoom(panelCanvas, 1);
-                }
-
-                return undefined;
+            // Turned or widened from a phone: back to the size a computer starts with.
+            if (!isPhone && fitRef.current === "fitted") {
+                fitRef.current = "on";
+                applyZoom(panelCanvas, 1);
             }
 
             const observer = new ResizeObserver(() => {
+                if (!isPhone) {
+                    showCentre();
+
+                    return;
+                }
+
                 const room = Math.min((container.clientWidth - FIT_GAP) / width, (container.clientHeight - FIT_GAP) / height);
 
                 if (fitRef.current !== "off" && room > 0) {
@@ -668,7 +682,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             observer.observe(container);
 
             return () => observer.disconnect();
-        }, [applyZoom, height, isPhone, panelCanvas, width]);
+        }, [applyZoom, height, isPhone, panelCanvas, showCentre, width]);
 
         const handleZoom = useCallback(
             (delta: number) => {
@@ -852,9 +866,15 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     <div
                         aria-label={t`Design`}
                         className={cn(
-                            "focus-visible:ring-ring bg-muted flex flex-1 items-center justify-center overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset max-md:items-center-safe max-md:justify-center-safe",
+                            "focus-visible:ring-ring bg-muted flex flex-1 items-center-safe justify-center-safe overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset",
                             darkMode && "dark",
                         )}
+                        onScroll={({ currentTarget: view }) => {
+                            centreRef.current = {
+                                x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
+                                y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight,
+                            };
+                        }}
                         ref={containerRef}
                         role="region"
                         style={{ minHeight: 0 }}

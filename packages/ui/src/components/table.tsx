@@ -1,11 +1,18 @@
+import useScrollTabStop from "@ui/hooks/use-scroll-tab-stop";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 
-const Table = ({ className, ...props }: React.ComponentProps<"table">) => (
-    <div className="relative w-full overflow-x-auto" data-slot="table-container">
-        <table className={cn("w-full caption-bottom text-xs", className)} data-slot="table" {...props} />
-    </div>
-);
+const Table = ({ className, ...props }: React.ComponentProps<"table">) => {
+    const container = React.useRef<HTMLDivElement>(null);
+
+    useScrollTabStop(container);
+
+    return (
+        <div className="relative w-full overflow-x-auto" data-slot="table-container" ref={container}>
+            <table className={cn("w-full caption-bottom text-xs", className)} data-slot="table" {...props} />
+        </div>
+    );
+};
 
 const TableHeader = ({ className, ...props }: React.ComponentProps<"thead">) => (
     <thead className={cn("[&_tr]:border-b", className)} data-slot="table-header" {...props} />

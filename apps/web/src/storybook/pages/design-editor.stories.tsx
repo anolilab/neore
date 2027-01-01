@@ -127,12 +127,23 @@ export const Card: Story = {
 /** The editor beside its chat: a key typed in the message box stays there, whatever is selected in the design. */
 export const Editor: Story = {
     play: async () => {
-        const { panel } = await openPoster();
+        const { element, panel } = await openPoster();
 
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
             // No message box beside the document there: `PhoneEditor` has the phone's.
             return;
         }
+
+        // It opens on the middle of a design larger than the editor, and scrolls to each edge.
+        const view = panel.getByRole("region", { name: "Design" });
+        const design = element.querySelector<HTMLElement>(":scope canvas.upper-canvas") as HTMLElement;
+        const isInside = (edge: "bottom" | "left" | "right" | "top") => Math.abs(design.getBoundingClientRect()[edge] - view.getBoundingClientRect()[edge]) < 2;
+
+        await waitFor(() => expect(view.scrollLeft).toBeCloseTo((view.scrollWidth - view.clientWidth) / 2, -1));
+        view.scrollTo(0, 0);
+        await waitFor(() => expect([isInside("left"), isInside("top")]).toEqual([true, true]));
+        view.scrollTo(view.scrollWidth, view.scrollHeight);
+        await waitFor(() => expect([isInside("right"), isInside("bottom")]).toEqual([true, true]));
 
         await userEvent.click(panel.getByRole("button", { name: "Add Text" }));
         await expect(await panel.findByRole("spinbutton", { name: "X position" })).toBeVisible();

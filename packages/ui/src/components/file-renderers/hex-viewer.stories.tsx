@@ -34,6 +34,12 @@ export const Default: Story = {
     },
 };
 
+/** Wider than a phone: the keys scroll it. */
+export const Phone: Story = {
+    ...Default,
+    globals: { viewport: { isRotated: false, value: "mobile" } },
+};
+
 /** The first bytes name a known file type. */
 export const DetectedFileType: Story = {
     args: { data: PNG_HEAD },
