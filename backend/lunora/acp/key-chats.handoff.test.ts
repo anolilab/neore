@@ -196,7 +196,31 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
     });
 
-    it("holds it for what the agent was handed, whichever version of the chat the person went back to since", async () => {
+    it.each<[string, (threadId: string) => Promise<unknown>]>([
+        ["Continue", async (threadId) => await answered(await typed(threadId, { own: true, text: "Continue where you left off." }))],
+        ["a command that begins no work", async (threadId) => await answered(await typed(threadId, { text: "/compact" }))],
+        [
+            "a hook's prompt on the computer",
+            async (threadId) => {
+                const { hostSessionId } = await newestSession(threadId);
+
+                await internally(applyHostEvents, {
+                    carriesHandoff: true,
+                    deviceId: state.deviceId,
+                    events: [
+                        { kind: "turn_start", text: "Run the linter" },
+                        { kind: "text", text: "Done." },
+                        { kind: "turn_end", reason: "finished" },
+                    ],
+                    firstSeq: 0,
+                    sessionId: hostSessionId,
+                    threadId,
+                    turnId: "hook-1",
+                } as never);
+                await settle();
+            },
+        ],
+    ])("holds it for what the agent was handed with %s, whichever version of the chat the person went back to since", async (_name, sendFirst) => {
         const CONTINUE = { own: true, text: "Continue where you left off." };
         const { threadId } = await start();
 
@@ -210,7 +234,7 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         await answered(await send(threadId));
         await switchTo(threadId, agent(CODEX));
         await settle();
-        await answered(await typed(threadId, CONTINUE));
+        await sendFirst(threadId);
         await patch("threads", threadId, { activeLeafMessageId: first.messageId });
         await typed(threadId, CONTINUE);
         expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });

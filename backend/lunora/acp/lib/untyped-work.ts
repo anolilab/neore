@@ -8,7 +8,7 @@ import { isContextResetRow } from "../../agent/context-reset-shape";
 import { getMaxMessage } from "../../agent/messages";
 import { extractText } from "../../agent/shared";
 import { promptOriginOf } from "../../chat/lib/attached-text";
-import { isUnclaimedByComputer, notTypedMarksOfMessage } from "../../lib/not-typed-text";
+import { isUnclaimedByComputer, type NotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { isNeverSent, isUnreceivedOriginPrompt, isUnreceivedPrompt } from "./unreceived-prompt";
 
 type Row = Doc<"messages">;
@@ -24,10 +24,16 @@ const MAX_PAGES = 10;
 /** Of each of the walks below. Rows weigh up to 2 MB, and the same mutation reads more than these. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
-/** What is saved on a "Continue" that was held: whatever the chat looks like later, an agent that got it goes on with work nobody typed. */
-export const HELD_TO_ASKING = { neore: { heldToAsking: true } } as const;
+/** What is saved on a prompt that left the agent with work nobody typed ({@link beginsNoWork}): whatever the chat looks like later, an agent that got it has that work. */
+export const UNTYPED_WORK = { neore: { untypedWork: true } } as const;
 
-const wasHeld = (row: Row): boolean => (row.providerMetadata as { neore?: { heldToAsking?: unknown } } | undefined)?.neore?.heldToAsking === true;
+const leftUntypedWork = (row: Row): boolean => (row.providerMetadata as { neore?: { untypedWork?: unknown } } | undefined)?.neore?.untypedWork === true;
+
+/**
+ * Whether a prompt leaves the agent with the work it had: "Continue", a command that begins none, or a file-event hook's, which nobody typed either. That one is no
+ * stranger's, so it holds nothing, and it ends no hold.
+ */
+export const beginsNoWork = (text: string, marks: NotTypedMarks): boolean => isContinuePrompt(text) || NO_WORK.test(text) || isUnclaimedByComputer(marks);
 
 /** Whether the last thing the agent worked on, by this row, is what nobody typed. Undefined for a row that does not say. */
 const judge = (row: Row): boolean | undefined => {
@@ -47,16 +53,11 @@ const judge = (row: Row): boolean | undefined => {
         return undefined;
     }
 
-    if (wasHeld(row)) {
+    if (leftUntypedWork(row)) {
         return true;
     }
 
-    const text = extractText(message) ?? "";
-
-    // Nobody typed a file-event hook's prompt either. It is no stranger's, so it holds nothing, and it ends no hold.
-    const isHook = isUnclaimedByComputer(notTypedMarksOfMessage(message));
-
-    return isContinuePrompt(text) || NO_WORK.test(text) || isHook || isUnreceivedPrompt(row) ? undefined : false;
+    return beginsNoWork(extractText(message) ?? "", notTypedMarksOfMessage(message)) || isUnreceivedPrompt(row) ? undefined : false;
 };
 
 /**
@@ -93,8 +94,8 @@ const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row:
  *
  * Three orders count, and any is enough: the chat's path, which an agent that takes the chat over is handed; what the agent's own session holds, in the order it was sent,
  * which is what it remembers when the person went back to an earlier prompt or to it from another agent; and the path the prompt joins, which is the chat they see, when it
- * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does. An agent is handed work with the first prompt after a switch: a
- * "Continue" is judged by the path then, and says so itself from there on ({@link HELD_TO_ASKING}).
+ * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does. An agent is handed work with the first prompt after a switch:
+ * one that begins none is judged by the path then, and says so itself from there on ({@link UNTYPED_WORK}).
  */
 export const goesOnWithUntypedWork = async (
     ctx: QueryCtx,
