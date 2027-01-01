@@ -14,20 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/develop/components/diff-search.tsx
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Search in the diffs"
-msgstr "Szukaj w diffach"
-
-#: src/features/develop/components/diff-search.tsx
-msgid "Match case"
-msgstr "Uwzględniaj wielkość liter"
-
-#. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
-msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
-msgstr "{0, plural, one {# wynik} few {# wyniki} many {# wyników} other {# wyniku}} w {fileCount, plural, one {# pliku} few {# plikach} many {# plikach} other {# pliku}}"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · model: {modelFilter}"
@@ -460,6 +446,11 @@ msgstr "{0, plural, one {# wiersz} few {# wiersze} many {# wierszy} other {# wie
 #: src/features/chat/thread-list/thread-node.tsx
 #~ msgid "{0, plural, one {# match} other {# matches}}"
 #~ msgstr "{0, plural, one {# dopasowanie} few {# dopasowania} many {# dopasowań} other {# dopasowania}}"
+
+#. placeholder {0}: matches.length
+#: src/features/develop/components/diff-search.tsx
+msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
+msgstr "{0, plural, one {# wynik} few {# wyniki} many {# wyników} other {# wyniku}} w {fileCount, plural, one {# pliku} few {# plikach} many {# plikach} other {# pliku}}"
 
 #. placeholder {0}: team.memberCount
 #: src/features/auth/components/team/team-cell.tsx
@@ -10523,6 +10514,7 @@ msgstr "Zamknij ulepszanie promptu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Close search"
 msgstr "Zamknij wyszukiwanie"
 
@@ -15587,6 +15579,7 @@ msgstr "Czy chodziło ci o: {suggestion}?"
 msgid "Diff review (focus in the files)"
 msgstr "Przegląd różnic (fokus w plikach)"
 
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Diff view"
 msgstr "Widok różnic"
@@ -19935,6 +19928,7 @@ msgstr "Nazwa pliku nie może być pusta"
 
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "Pliki"
@@ -27309,6 +27303,10 @@ msgstr "URL maski (opcjonalnie)"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Ogromny model MoE 235B od Alibaba"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "Match case"
+msgstr "Uwzględniaj wielkość liter"
+
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
@@ -29874,6 +29872,7 @@ msgstr "Następny element w menu"
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "Następne dopasowanie"
 
@@ -35257,6 +35256,7 @@ msgstr "Poprzedni element w menu"
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "Poprzednie dopasowanie"
 
@@ -39768,6 +39768,11 @@ msgstr "Szukaj w repozytoriach i kodzie GitHub"
 #~ msgid "Search in"
 #~ msgstr "Szukaj w"
 
+#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Search in the diffs"
+msgstr "Szukaj w diffach"
+
 #: src/features/develop/components/issue-filters.tsx
 msgid "Search issues"
 msgstr "Szukaj zgłoszeń"
@@ -41207,7 +41212,9 @@ msgid "Should this be sent?"
 msgstr "Czy to wysłać?"
 
 #: src/features/chat/search/search-results.tsx
+#: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/develop/components/whitespace-notes.tsx
 msgid "Show"
 msgstr "Pokaż"
 
@@ -41512,7 +41519,7 @@ msgstr "zmniejsz"
 msgid "side by side"
 msgstr "obok siebie"
 
-#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Side by side, where there is room"
 msgstr "Obok siebie, gdy jest miejsce"
@@ -42572,6 +42579,10 @@ msgstr "Solidna wydajność w większości typów zadań"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "część komentarzy nieodczytana"
+
+#: src/features/develop/components/diff-search.tsx
+msgid "Some files could not be loaded."
+msgstr "Nie udało się wczytać niektórych plików."
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."

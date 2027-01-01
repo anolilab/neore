@@ -22,6 +22,8 @@ const MAX_SPOKEN_CHARS = 200;
 export interface SearchLimits {
     /** Files whose diff the host cut. */
     cut: number;
+    /** Not every file could be loaded. */
+    hasFailed: boolean;
     isLoading: boolean;
     /** Files without a diff. */
     missing: number;
@@ -197,6 +199,7 @@ const DiffSearch = ({
             <p className="text-muted-foreground text-xs">
                 {t`Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them.`}
                 {limits.isLoading && <> {t`More files are still loading.`}</>}
+                {limits.hasFailed && <> {t`Some files could not be loaded.`}</>}
                 {limits.missing > 0 && (
                     <>
                         {" "}

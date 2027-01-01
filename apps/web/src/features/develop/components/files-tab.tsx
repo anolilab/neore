@@ -240,8 +240,6 @@ interface FoundLine {
     at: number | null;
     key: string;
     patch: string | null;
-    /** Changes with each visit. */
-    token: number;
 }
 
 interface FileRowProps extends FileReview {
@@ -957,7 +955,8 @@ const FilesTabContent = ({
                     files={searched}
                     limits={{
                         cut: listed.filter((file) => file.patchState === "truncated").length,
-                        isLoading: loading || failure !== undefined,
+                        hasFailed: failure !== undefined,
+                        isLoading: loading,
                         missing: listed.filter((file) => file.patch === null).length,
                     }}
                     onClose={(hasFocus) => {
@@ -967,11 +966,7 @@ const FilesTabContent = ({
                             searchButton.current?.focus();
                         }
                     }}
-                    onVisit={({ at, key }) =>
-                        setFound((last) => {
-                            return { at, key, patch: listed.find((file) => fileKeyOf(file) === key)?.patch ?? null, token: (last?.token ?? 0) + 1 };
-                        })
-                    }
+                    onVisit={({ at, key }) => setFound({ at, key, patch: listed.find((file) => fileKeyOf(file) === key)?.patch ?? null })}
                 />
             )}
             {/* A push moved the head: the list kept on screen is the earlier revision's, until the new one has loaded. */}
