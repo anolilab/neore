@@ -686,6 +686,19 @@ export const listPendingDeviceCalls = authQuery
     .output(v.array(v.object({ callId: v.string(), deviceId: v.string(), envelope: v.string(), signature: v.string() })))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+
+        // Ask `deviceCalls` before `devices` is read, never after: a live query depends on every table it reads, and the heartbeat writes
+        // `devices.lastSeenAt` every 30 s, so reading `devices` first re-runs an idle desktop's query on each beat to answer `[]`.
+        // Any pending row counts, also one this sign-in is not handed: with a call waiting the query must keep reading `devices`, or a
+        // change there would no longer wake it. At most 11 ids, on a shard-local table: no batching of the `in`.
+        const waiting = await ctx.db.deviceCalls.findFirst({
+            where: { deviceId: { in: [args.deviceId, ...(args.hostDeviceIds ?? [])] }, status: "pending", userId },
+        });
+
+        if (!waiting) {
+            return [];
+        }
+
         const primary = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
 
         // The desktop is the primary device: a server's id is reached only through the desktop that holds it.
