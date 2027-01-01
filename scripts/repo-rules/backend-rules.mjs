@@ -132,15 +132,31 @@ export const castToId = {
     needs: " as Id<",
 };
 
+/**
+ * A `runMutation` inside a mutation rides the caller's transaction (`runMutationTransaction` in the generated shard): SQLite in a
+ * Durable Object has no savepoints. The call is atomic with its caller while the caller lets a failure through. When the caller catches
+ * it, the nested mutation's shard writes stay while the shard drops its deferred deletes and scheduled jobs: a half-applied call that reads as done.
+ */
 export const nestedRun = {
     enter: (node, parents, file) => {
-        if (isCall(node) && /(?:^|\.)run(?:Mutation|Query)$/u.test(chain(node.callee) ?? "") && /^(?:mutation|query)$/u.test(transactionKind(parents) ?? "")) {
+        if (!isCall(node) || !/(?:^|\.)runMutation$/u.test(chain(node.callee) ?? "") || transactionKind(parents) !== "mutation") {
+            return;
+        }
+
+        const inside = parents.slice(parents.findLastIndex((parent) => isFunction(parent)) + 1);
+        const isTried = inside.some((parent, index) => parent.type === "TryStatement" && parent.handler && parent.block === (inside[index + 1] ?? node));
+        const isCaught = inside.some(
+            (parent) => isCall(parent) && memberName(unwrap(parent.callee)) === "catch" && contains(unwrap(parent.callee).object, (child) => child === node),
+        );
+
+        if (isTried || isCaught) {
             file.report(node);
         }
     },
     files: isBackend,
     id: "run-inside-transaction",
-    message: "A query or mutation that calls runQuery or runMutation opens another transaction level. Call the other module's plain helper with ctx.db.",
+    message:
+        "A mutation that calls runMutation inside a try/catch (or with .catch) keeps the nested writes when the nested call fails and is caught, while its scheduled jobs and deferred deletes are dropped: no savepoint. Let the failure through, or make the half-applied state safe and say so.",
 };
 
 const isEndless = (node) =>

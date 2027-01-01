@@ -178,8 +178,17 @@ Procedures are referenced through the generated maps:
   over `ctx.db` (the helpers in `agent/table-writes.ts`, `auth/lib/preference-writes.ts`,
   `browser/session-writes.ts`, `vault/lib/file-writes.ts`, `skills/template-skills.ts`).
   The write stays in the caller's transaction and shard.
-- `ctx.runMutation(internal.*)` from a mutation is a separate transaction. Use it
-  from an action, where that is the intent.
+- `ctx.runMutation(internal.*)` from a mutation is NOT a separate transaction: it rides the
+  caller's (`runMutationTransaction` in the generated shard; SQLite in a Durable Object has no
+  savepoints). It is atomic with its caller, and if the caller fails, the nested writes go too.
+  If the nested mutation fails and the caller catches it, its shard writes stay
+  (`lib/nested-mutations.test.ts`), and the shard drops its deferred deletes and scheduled jobs
+  (read in the shard, not proved by a test: the harness keeps them). A `.global()` write (D1) is
+  outside that transaction and stays even when the call rolls back, as the notes at
+  `chat/functions.ts#deleteThreadInBatch` says; the harness rolls it back too, so it cannot show
+  it, and it is not checked against a real D1. So do not catch a
+  nested mutation's failure unless the half-done state is safe (the rule `run-inside-transaction`
+  reports it); use a nested mutation from an action, where a separate transaction is the intent.
 - Actions reach the database only through `ctx.runQuery` / `ctx.runMutation`; no
   action may touch `ctx.db` (`rls.guard.test.ts` pins it).
 - Queued work goes through `enqueueJob(ref, args)` (`lib/job-queue.ts`); a paid

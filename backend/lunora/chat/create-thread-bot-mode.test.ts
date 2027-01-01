@@ -19,7 +19,23 @@ vi.mock("../_generated/api", async (importOriginal) => registeredApi(await impor
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 const state = vi.hoisted(() => {
-    return { by: undefined as string | undefined };
+    return { by: undefined as string | undefined, failModeCopy: false };
+});
+
+// Fails only the mode copy (`copyThreadPermissionMode` writes `permissionMode`), after the new thread exists.
+vi.mock("../agent/table-writes", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/table-writes")>();
+
+    return {
+        ...original,
+        patchThread: (...args: Parameters<typeof original.patchThread>) => {
+            if (state.failModeCopy && "permissionMode" in args[2]) {
+                throw new Error("mode copy failed");
+            }
+
+            return original.patchThread(...args);
+        },
+    };
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
@@ -83,6 +99,7 @@ beforeEach(() => {
 
 afterEach(() => {
     state.by = undefined;
+    state.failModeCopy = false;
     harness.close();
 });
 
@@ -147,5 +164,17 @@ describe("a chat started with a bot takes the bot's mode, or the owner's default
         state.by = "admin-1";
 
         expect(await start(botId)).not.toHaveProperty("permissionMode");
+    });
+
+    it("leaves no chat behind when the mode copy fails", async () => {
+        await setDefault("supervised");
+
+        state.failModeCopy = true;
+
+        await expect(owner().mutation(createThread as never, { model: DEFAULT_CHAT_MODEL } as never)).rejects.toThrow("mode copy failed");
+
+        const { page } = await harness.run(async (ctx: any) => await ctx.db.threads.findMany({}));
+
+        expect(page).toStrictEqual([]);
     });
 });
