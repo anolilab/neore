@@ -10,13 +10,11 @@
  */
 import { omit } from "../lib/collections";
 
-import { withoutHostCheck } from "../acp/lib/reply-check-read";
-import { withoutHostSteps } from "../acp/lib/reply-steps";
 import { withoutRunPrivate } from "../chat/lib/media-run-stamp";
 import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
-import { withoutConnectorStates } from "./connector-state-shape";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
 import { anonymousSkillId } from "./org-reader-thread";
+import { OWNER_NOTE_FIELDS, OWNER_NOTE_KEYS, withoutNeoreKeys } from "./owner-notes";
 
 /** Metadata without the gateway's cost entry, without the account id of whoever started a media run (`neoreMedia.runBy`) and without the references it used (`neoreMedia.referenceIds`); the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
@@ -77,9 +75,8 @@ export const orgReaderMessageRow = <T extends { providerMetadata?: unknown }>(ro
     }
 
     if (stripped["providerMetadata"] !== undefined) {
-        // The owner's sign-in state is theirs: a reader of the shared chat gets neither the note nor its card.
-        // So are the commands their coding agent ran as checks, and how many steps its turns took.
-        stripped["providerMetadata"] = withoutHostSteps(withoutHostCheck(withoutConnectorStates(withoutGatewayCost(stripped["providerMetadata"]))));
+        // Some notes are the owner's own (`owner-notes.ts`): a reader of the shared chat gets neither the note nor its card.
+        stripped["providerMetadata"] = withoutNeoreKeys(withoutGatewayCost(stripped["providerMetadata"]), OWNER_NOTE_KEYS);
     }
 
     return stripped as T;
@@ -104,16 +101,7 @@ export const orgReaderStreamRow = <T extends object>(row: T): T => omit(row as R
 
 /** A message as the chat view renders it: no author id, usage, cost or memory count, and no gateway cost entry on its parts. */
 export const orgReaderUiMessage = <T extends object>(message: T): T => {
-    const stripped = omit(message as Record<string, unknown>, [
-        "connectorStates",
-        "cost",
-        "hostCheck",
-        "hostSteps",
-        "mediaRun",
-        "memoryUsage",
-        "usage",
-        "userId",
-    ]);
+    const stripped = omit(message as Record<string, unknown>, [...OWNER_NOTE_FIELDS, "cost", "mediaRun", "memoryUsage", "usage", "userId"]);
     const { parts } = stripped;
 
     if (typeof stripped["speakerSkillId"] === "string") {

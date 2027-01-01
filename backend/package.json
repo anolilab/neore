@@ -13,6 +13,7 @@
         "#lunora/*": "./lunora/*"
     },
     "exports": {
+        "./acp/activity": "./lunora/acp/lib/activity.ts",
         "./acp/clone-repo": "./lunora/acp/lib/clone-repo.ts",
         "./acp/host-steers": "./lunora/acp/lib/host-steers.ts",
         "./acp/host-stop": "./lunora/acp/lib/host-stop.ts",

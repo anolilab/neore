@@ -1638,6 +1638,10 @@ msgstr "{days}日"
 msgid "{days}d ago"
 msgstr "{days} 日前"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{declined, plural, one {# declined} other {# declined}}"
+msgstr "{declined, plural, other {拒否 # 件}}"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached now. The command ends soon after it is back."
 msgstr "{device} に現在接続できません。接続が戻ると、コマンドはまもなく終了します。"
@@ -2833,6 +2837,10 @@ msgstr "{total, plural, other {#件の結果}}"
 msgid "{total, plural, one {# step · {duration}} other {# steps · {duration}}}"
 msgstr "{total, plural, other {# ステップ · {duration}}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step} other {# steps}}"
+msgstr "{total, plural, other {# ステップ}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, other {# 個のツールを使用 · {tail}}}"
@@ -2852,6 +2860,10 @@ msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {承認 # 件（どのコミットに対するものかは不明）。}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
+msgstr "{unfinished, plural, other {未完了 # 件}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{unlisted, plural, one {# not listed} other {# not listed}}"

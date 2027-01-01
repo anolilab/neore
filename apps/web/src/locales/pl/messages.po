@@ -1638,6 +1638,10 @@ msgstr "{days} d"
 msgid "{days}d ago"
 msgstr "{days} d temu"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{declined, plural, one {# declined} other {# declined}}"
+msgstr "{declined, plural, one {# odrzucony} few {# odrzucone} many {# odrzuconych} other {# odrzuconego}}"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached now. The command ends soon after it is back."
 msgstr "{device} jest teraz nieosiągalny. Polecenie zakończy się wkrótce po jego powrocie."
@@ -2833,6 +2837,10 @@ msgstr "{total, plural, one {# wynik} few {# wyniki} many {# wyników} other {# 
 msgid "{total, plural, one {# step · {duration}} other {# steps · {duration}}}"
 msgstr "{total, plural, one {# krok · {duration}} few {# kroki · {duration}} many {# kroków · {duration}} other {# kroku · {duration}}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step} other {# steps}}"
+msgstr "{total, plural, one {# krok} few {# kroki} many {# kroków} other {# kroku}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, one {Użyto # narzędzia · {tail}} few {Użyto # narzędzi · {tail}} many {Użyto # narzędzi · {tail}} other {Użyto # narzędzia · {tail}}}"
@@ -2852,6 +2860,10 @@ msgstr "{totalReplies} w ostatnim roku ({activeDays}), wydano {totalCost}."
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# zatwierdzenie, ale nie wiadomo, dla którego commita.} few {# zatwierdzenia, ale nie wiadomo, dla którego commita.} many {# zatwierdzeń, ale nie wiadomo, dla którego commita.} other {# zatwierdzenia, ale nie wiadomo, dla którego commita.}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
+msgstr "{unfinished, plural, one {# niedokończony} few {# niedokończone} many {# niedokończonych} other {# niedokończonego}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{unlisted, plural, one {# not listed} other {# not listed}}"

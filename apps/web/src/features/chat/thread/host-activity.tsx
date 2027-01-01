@@ -8,6 +8,8 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { MAX_ACTIVITY_TOOLS } from "@neore/backend/acp/activity";
+import { FOLD_TRIGGER_CLASS, FoldLabel } from "@neore/chat-ui/chat/fold-row";
 import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
@@ -16,8 +18,6 @@ import type { FC } from "react";
 import { memo, useId, useLayoutEffect, useRef, useState } from "react";
 
 import QuotePlanButton from "@/features/chat/host/quote-plan-button";
-
-import { FOLD_TRIGGER_CLASS, FoldLabel } from "./host-fold";
 
 export type HostPlanStatus = "completed" | "in_progress" | "pending";
 
@@ -289,8 +289,6 @@ HostToolCall.displayName = "HostToolCall";
 const SHOWN_NEWEST = 2;
 /** A call that ended this way may fold. One that waits, runs, failed or was declined never folds by itself. */
 const FOLDABLE: ReadonlySet<HostToolStatus> = new Set(["cancelled", "completed"]);
-/** The most calls the live view is sent (`acp/lib/activity.ts#MAX_ACTIVITY_TOOLS`): with that many, earlier ones may be missing, so the fold gives no number. */
-const MAX_SENT_TOOLS = 50;
 
 /**
  * The turn's tool calls, oldest first, each at its latest report; finished ones before the newest fold into one row. A row
@@ -343,7 +341,7 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
                         <button
                             aria-controls={listId}
                             aria-expanded={isOpen}
-                            className={cn(FOLD_TRIGGER_CLASS, "mb-1 cursor-pointer")}
+                            className={cn(FOLD_TRIGGER_CLASS, "mb-1 cursor-pointer text-start")}
                             onClick={() => {
                                 setOpen(!isOpen);
 
@@ -356,11 +354,13 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
                         >
                             <FoldLabel
                                 isOpen={isOpen}
+                                // With as many calls as the live view is sent, earlier ones may be missing: no number then.
                                 label={
-                                    tools.length < MAX_SENT_TOOLS
+                                    tools.length < MAX_ACTIVITY_TOOLS
                                         ? t({ message: plural(foldedCount, { one: "# earlier step", other: "# earlier steps" }) })
                                         : t`Earlier steps`
                                 }
+                                mirrorsInRtl
                             />
                         </button>
                     )}

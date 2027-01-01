@@ -256,6 +256,13 @@ const TEXT = (text: string) => {
     return { kind: "text", text };
 };
 
+/** The saved replies of a thread, oldest turn first. */
+const repliesOfThread = async (threadId: string): Promise<Record<string, any>[]> => {
+    const { page } = (await harness.run(async (ctx: any) => await ctx.db.messages.findMany({ where: { threadId } }))) as { page: Record<string, any>[] };
+
+    return page.filter((row) => row.message.role === "assistant").toSorted((a, b) => a.order - b.order);
+};
+
 /** Spends a device's whole ingest budget, so the next post is over it. */
 const spendBudget = async (deviceId: string) =>
     await harness.run(async (ctx: any) => {
@@ -1480,18 +1487,18 @@ describe("a host turn", () => {
             return page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
         };
         const owned = await repliesOf(ownerId);
-        const counted = (failed: number, kinds: Record<string, number>) => {
-            return { durationMs: expect.any(Number), failed, kinds };
+        const counted = (kinds: Record<string, number>, failed = 0, declined = 0) => {
+            return { declined, failed, kinds, unfinished: 0 };
         };
 
-        expect(owned.map((message) => message.hostSteps)).toEqual([
-            counted(2, { execute: 2, other: 1, read: 1 }),
+        expect(owned.map((message) => message.hostSteps)).toStrictEqual([
+            counted({ other: 1, read: 1 }, 1, 1),
             undefined,
             undefined,
             undefined,
             undefined,
-            counted(0, { edit: 1 }),
-            counted(0, { search: 60 }),
+            counted({ edit: 1 }),
+            counted({ search: 60 }),
         ]);
         // Counts only, and on the message alone: no title, path, output or word of the agent's for a kind, and no part carries it.
         expect(JSON.stringify(owned)).not.toContain("SECRET");
@@ -1504,39 +1511,70 @@ describe("a host turn", () => {
 
         for (const read of [await repliesOf(reader), await rows(reader)]) {
             expect(JSON.stringify(read)).not.toContain("hostSteps");
-            expect(JSON.stringify(read)).not.toContain("durationMs");
+            expect(JSON.stringify(read)).not.toContain("unfinished");
         }
     });
 
-    it("counts a turn the web stopped only while its computer can be reached", async () => {
+    it("keeps no counts on a turn the web stopped: what the computer had not posted yet is refused", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
-        const steps = async () => {
-            const { page } = (await harness.run(async (ctx: any) => await ctx.db.messages.findMany({ where: { threadId } }))) as {
-                page: Record<string, any>[];
-            };
 
-            return page
-                .filter((saved) => saved.message.role === "assistant")
-                .toSorted((a, b) => a.order - b.order)
-                .map((saved) => saved.providerMetadata.neore.hostSteps);
+        await turn(device, threadId, "t1", 0, [START("one"), { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" }, TEXT("Hm")]);
+        await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+        const [reply] = await repliesOfThread(threadId);
+
+        expect(reply?.providerMetadata.neore).not.toHaveProperty("hostSteps");
+    });
+
+    it("says how long a turn was only where it saw the turn begin and end when they did", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const read = (id: string) => {
+            return { id, kind: "tool", status: "completed", title: "t", toolKind: "read" };
         };
-        const stopped = async (turnId: string, waitMs: number) => {
-            await turn(device, threadId, turnId, 0, [START(turnId), { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" }, TEXT("Hm")]);
-            vi.setSystemTime(Date.now() + waitMs);
-            await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
-        };
+        const ended = { kind: "turn_end", reason: "finished" };
+        const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
+        const post = async (turnId: string, firstSeq: number, events: unknown[], said: { ownTurn?: true } = {}) =>
+            await ingest(device, { events, firstSeq, threadId, turnId, ...said });
 
         vi.useFakeTimers({ toFake: ["Date"] });
 
         try {
-            await stopped("t1", 8000);
-            await stopped("t2", 10 * 60_000);
-
-            expect(await steps()).toEqual([{ durationMs: 8000, failed: 0, kinds: { read: 1 } }, undefined]);
+            // Posted as it happens.
+            await post("t1", 0, [START("one"), read("a")]);
+            wait(50_000);
+            await post("t1", 2, [TEXT("Done."), ended]);
+            // A turn the agent began itself: its computer may have been out of reach when it did.
+            await post("t2", 0, [START(""), read("a")], { ownTurn: true });
+            wait(50_000);
+            await post("t2", 2, [TEXT("Done."), ended], { ownTurn: true });
+            // Nothing was heard of the computer for longer than a posting computer is ever quiet: the end may have waited there.
+            await post("t3", 0, [START("three"), read("a")]);
+            wait(150_000);
+            await post("t3", 2, [TEXT("Done."), ended]);
+            // Out of reach past the reaper's window, and the turn taken up again.
+            await post("t4", 0, [START("four"), read("a")]);
+            wait(HOST_STREAM_IDLE_MS + 1000);
+            await reap();
+            await post("t4", 2, [TEXT("Done."), ended]);
+            // One post begins and ends a turn this server did not queue: it saw nothing of how long it took.
+            await post("t5", 0, [START("five"), read("a"), TEXT("Done."), ended]);
         } finally {
             vi.useRealTimers();
         }
+
+        const counted = { declined: 0, failed: 0, kinds: { read: 1 }, unfinished: 0 };
+
+        const replies = await repliesOfThread(threadId);
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostSteps)).toStrictEqual([
+            { ...counted, durationMs: 50_000 },
+            counted,
+            counted,
+            counted,
+            counted,
+        ]);
     });
 
     it("adds nothing after a slash command of the agent's own that ended without a word, but tells any other prompt", async () => {

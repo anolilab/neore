@@ -1638,6 +1638,10 @@ msgstr "{days} g"
 msgid "{days}d ago"
 msgstr "{days} g fa"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{declined, plural, one {# declined} other {# declined}}"
+msgstr "{declined, plural, one {# rifiutato} other {# rifiutati}}"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached now. The command ends soon after it is back."
 msgstr "{device} non è raggiungibile al momento. Il comando terminerà poco dopo il suo ritorno."
@@ -2833,6 +2837,10 @@ msgstr "{total, plural, one {# risultato} other {# risultati}}"
 msgid "{total, plural, one {# step · {duration}} other {# steps · {duration}}}"
 msgstr "{total, plural, one {# passaggio · {duration}} other {# passaggi · {duration}}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step} other {# steps}}"
+msgstr "{total, plural, one {# passaggio} other {# passaggi}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, one {Usato # strumento · {tail}} other {Usati # strumenti · {tail}}}"
@@ -2852,6 +2860,10 @@ msgstr "{totalReplies} in {activeDays} nell’ultimo anno, {totalCost} spesi."
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# approvazione, ma non si sa per quale commit.} other {# approvazioni, ma non si sa per quale commit.}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
+msgstr "{unfinished, plural, one {# non completato} other {# non completati}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{unlisted, plural, one {# not listed} other {# not listed}}"

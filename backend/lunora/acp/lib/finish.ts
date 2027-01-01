@@ -19,6 +19,7 @@ import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { RunCounts } from "../validators";
+import { HOST_END_LATE_MS } from "./constants";
 import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
 import { scheduleChangedFiles } from "./file-overlap";
@@ -175,9 +176,9 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
 interface HostTurnEnd {
     /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
     askingMode?: string;
+    /** The post that began the turn here also ended it: this server saw nothing of how long it took. */
+    atOnce?: boolean;
     changes?: HostChanges;
-    /** The stored events may not be the whole turn though nothing says one was dropped. */
-    countUnknown?: boolean;
     error?: string;
     /** The computer dropped events of the turn (`turn_end.dropped`). */
     missedEvents?: boolean;
@@ -196,6 +197,16 @@ interface HostTurnEnd {
 }
 
 /**
+ * How long the turn was, or undefined where its end may have reached this server late: the turn was taken up again after its computer was out of reach
+ * (`revive.ts`), or nothing was heard of the computer for longer than a posting one is ever quiet (`HOST_END_LATE_MS`).
+ */
+const durationOf = (stream: Stream, heardAt: number | undefined, now: number): number | undefined => {
+    const isLate = stream.hostRevivedAt !== undefined || now - Math.max(stream._creationTime, heardAt ?? 0) >= HOST_END_LATE_MS;
+
+    return isLate ? undefined : now - stream._creationTime;
+};
+
+/**
  * Saves the reply through the agent write surface, so branches apply: a regenerate points the thread at the
  * prompt first and fails the earlier pending step, which makes the new reply the prompt's SIBLING
  * (the rule `saveLocalTurnHandler` follows). Returns what the agent said, whether or not there was a row to save, and the row if one was.
@@ -203,7 +214,7 @@ interface HostTurnEnd {
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    { changes, countUnknown, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
+    { atOnce, changes, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
     now: number,
 ): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
@@ -240,8 +251,8 @@ const saveHostReply = async (
     const reply = buildHostReply({
         agentKey: session?.agentKey ?? "host",
         changes,
-        countUnknown,
-        durationMs: now - stream._creationTime,
+        // A turn the agent began itself is heard of when its computer can post, which may be long after it began.
+        durationMs: isOwnTurn || atOnce === true ? undefined : durationOf(stream, session?.lastEventAt, now),
         error,
         hostStop,
         missedEvents,
@@ -582,14 +593,6 @@ const recordStoppedWork = async (ctx: MutationCtx, stream: Stream, now: number):
     }
 };
 
-/** Whether the turn's computer may hold events it could not post: its session or device is gone, or it has not been heard of lately. */
-const isOutOfReach = async (ctx: MutationCtx, stream: Stream, now: number): Promise<boolean> => {
-    const session = await sessionOfThread(ctx, stream.threadId as Id<"threads">);
-    const device = session ? await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }) : null;
-
-    return !device || !isDeviceOnline(device, now);
-};
-
 /** The sidebar's Stop for a host stream: keep what was written, end the stream, tell the host to cancel. */
 export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number, keepQueue = false): Promise<boolean> => {
     if (!isLiveStream(stream)) {
@@ -606,7 +609,7 @@ export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number
     // follow the cancel, not reach the computer while it is still running the turn that was stopped.
     const delivered = await sendHostCancel(ctx, stream, now, keepQueue);
 
-    await finishHostTurn(ctx, stream, { countUnknown: await isOutOfReach(ctx, stream, now), neverSent, reason: "stopped" }, now);
+    await finishHostTurn(ctx, stream, { neverSent, reason: "stopped" }, now);
 
     // A cancel the computer was not told of leaves its agent running.
     if (delivered) {

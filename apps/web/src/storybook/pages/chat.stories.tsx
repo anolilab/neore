@@ -36,9 +36,9 @@ import {
     REVIEWED_WORK,
     ROUNDS_ONCE,
     SEVERAL_FILES,
+    STEPS_DECLINED,
     STEPS_DONE,
     STEPS_ONE_FAILED,
-    STEPS_STOPPED,
 } from "@/storybook/fixtures/agent-review";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
@@ -1077,26 +1077,27 @@ export const HostThreadSteps: Story = {
             userMessage("Cover the refund lines.", 2),
             STEPS_ONE_FAILED,
             userMessage("Tidy the helper.", 3),
-            STEPS_STOPPED,
+            STEPS_DECLINED,
         ]),
     },
     play: async ({ canvas }) => {
         const line = await canvas.findByRole("button", { name: "12 steps · 1 min 13 sec" }, STATE_WAIT);
 
         await expect(line).toHaveAttribute("aria-expanded", "false");
-        await expect(canvas.getByRole("button", { name: "1 step · 8 sec" })).toBeInTheDocument();
+        await expect(canvas.getByRole("button", { name: "2 steps" })).toBeInTheDocument();
     },
 };
 
 export const HostThreadStepsOpen: Story = {
     parameters: HostThreadSteps.parameters,
     play: async ({ canvas }) => {
-        for (const name of ["12 steps · 1 min 13 sec", "6 steps · 41 sec"]) {
+        for (const name of ["12 steps · 1 min 13 sec", "6 steps · 41 sec", "2 steps"]) {
             await userEvent.click(await canvas.findByRole("button", { name }, STATE_WAIT));
         }
 
         await expect(await canvas.findByText("6 files read, 4 commands run, 2 edits")).toBeInTheDocument();
-        await expect(await canvas.findByText("3 files read, 2 commands run, 1 other step, 1 failed")).toBeInTheDocument();
+        await expect(await canvas.findByText("3 files read, 1 command run, 1 other step, 1 failed")).toBeInTheDocument();
+        await expect(await canvas.findByText("1 file read, 1 declined")).toBeInTheDocument();
     },
 };
 
@@ -1104,36 +1105,6 @@ export const HostThreadStepsPhone: Story = {
     ...PHONE,
     parameters: HostThreadSteps.parameters,
     play: HostThreadStepsOpen.play,
-};
-
-/** Somebody the chat is shared with: the backend sends them no counts, so there is no line. */
-export const HostThreadStepsSharedReader: Story = {
-    parameters: {
-        a11y: { context: { include: [".message-list"] } },
-        msw: {
-            handlers: {
-                gateway: gatewayModelsHandler(),
-                lunora: lunoraHandlers(
-                    ...userFixtures(),
-                    ...shellFixtures(),
-                    ...chatFixtures({
-                        messages: [userMessage("Round invoices once, at the end.", 1), { ...STEPS_DONE, hostSteps: undefined }],
-                        permission: "read",
-                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
-                    }),
-                    lunora(api.acp.functions.getHostSession, null),
-                    lunora(api.acp.functions.getThreadCapabilities, null),
-                    lunora(api.acp.handoff.getHandoffWork, null),
-                    lunora(api.chat.composite.getResumableThreadIds, { complete: true, threadIds: [] }),
-                    lunora(api.chat.sharing.listThreadsSharedWithMe, { continueCursor: null, isDone: true, page: [] }),
-                ),
-            },
-        },
-    },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/Totals are rounded once/u, {}, STATE_WAIT)).toBeInTheDocument();
-        await expect(canvas.queryByRole("button", { name: /steps? ·/u })).not.toBeInTheDocument();
-    },
 };
 
 /**

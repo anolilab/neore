@@ -2,14 +2,14 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { FOLD_TRIGGER_CLASS, FoldLabel } from "@neore/chat-ui/chat/fold-row";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import type { FC } from "react";
 import { useState } from "react";
 
 import type { UIMessage } from "@/lib/agent";
-
-import { FOLD_TRIGGER_CLASS, FoldLabel } from "./host-fold";
 
 type Steps = NonNullable<UIMessage["hostSteps"]>;
 
@@ -34,9 +34,9 @@ const formatDuration = (ms: number, locale: string): string => {
 };
 
 /**
- * Above a coding agent's reply: how many steps its turn took and how long the turn was, closed, and under it what kinds they were. Counts only, which is
- * all the backend keeps (`acp/lib/reply-steps.ts`), and it sends them to the chat's owner alone. The length runs from the prompt to the turn's end, so
- * the words never say the agent worked all that time.
+ * Above a coding agent's reply: how many steps its turn took, and how long the turn was where that is known, closed; under it what kinds completed and
+ * how many did not. Counts only, which is all the backend keeps (`acp/lib/reply-steps.ts`), and it sends them to the chat's owner alone. The length runs
+ * from the prompt to the turn's end, so the words never say the agent worked all that time.
  */
 const HostStepsLine: FC<{ steps: Steps }> = ({ steps }) => {
     const { i18n, t } = useLingui();
@@ -59,21 +59,34 @@ const HostStepsLine: FC<{ steps: Steps }> = ({ steps }) => {
 
         return count === undefined ? [] : [{ count, text: words[kind](count) }];
     });
-    const total = kinds.reduce((sum, { count }) => sum + count, 0);
+    const { declined, failed, unfinished } = steps;
+    const total = kinds.reduce((sum, { count }) => sum + count, declined + failed + unfinished);
 
     if (total === 0) {
         return null;
     }
 
-    const { failed } = steps;
-    const duration = formatDuration(steps.durationMs, i18n.locale);
-    const summary = t({ message: plural(total, { one: `# step · ${duration}`, other: `# steps · ${duration}` }) });
-    const listed = [...kinds.map(({ text }) => text), ...(failed > 0 ? [t({ message: plural(failed, { one: "# failed", other: "# failed" }) })] : [])];
+    const { durationMs } = steps;
+    const summaryOf = (): string => {
+        if (durationMs === undefined) {
+            return t({ message: plural(total, { one: "# step", other: "# steps" }) });
+        }
+
+        const duration = formatDuration(durationMs, i18n.locale);
+
+        return t({ message: plural(total, { one: `# step · ${duration}`, other: `# steps · ${duration}` }) });
+    };
+    const listed = [
+        ...kinds.map(({ text }) => text),
+        ...(failed > 0 ? [t({ message: plural(failed, { one: "# failed", other: "# failed" }) })] : []),
+        ...(declined > 0 ? [t({ message: plural(declined, { one: "# declined", other: "# declined" }) })] : []),
+        ...(unfinished > 0 ? [t({ message: plural(unfinished, { one: "# not finished", other: "# not finished" }) })] : []),
+    ];
 
     return (
         <Collapsible className="mb-3" onOpenChange={setOpen} open={isOpen}>
-            <CollapsibleTrigger className={FOLD_TRIGGER_CLASS}>
-                <FoldLabel isOpen={isOpen} label={summary} />
+            <CollapsibleTrigger className={cn(FOLD_TRIGGER_CLASS, "text-start")}>
+                <FoldLabel isOpen={isOpen} label={summaryOf()} mirrorsInRtl />
             </CollapsibleTrigger>
             <CollapsibleContent>
                 <p className="text-muted-foreground ps-6 pt-1 text-xs">

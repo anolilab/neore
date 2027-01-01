@@ -3,6 +3,7 @@
  * newest lines and keeps the reader's place once they scroll up.
  */
 
+import { MAX_ACTIVITY_TOOLS } from "@neore/backend/acp/activity";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -381,7 +382,7 @@ describe("the fold of a running turn's finished calls", () => {
     });
 
     it("gives no number once earlier calls may have been left out of what was sent", () => {
-        render(<HostToolCalls tools={Array.from({ length: 50 }, (_, index) => call(String(index)))} />);
+        render(<HostToolCalls tools={Array.from({ length: MAX_ACTIVITY_TOOLS }, (_, index) => call(String(index)))} />);
 
         expect(screen.getByRole("button", { name: "Earlier steps" })).toBeDefined();
     });

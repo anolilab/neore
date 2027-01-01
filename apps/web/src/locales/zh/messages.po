@@ -1638,6 +1638,10 @@ msgstr "{days}天"
 msgid "{days}d ago"
 msgstr "{days} 天前"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{declined, plural, one {# declined} other {# declined}}"
+msgstr "{declined, plural, other {# 个已拒绝}}"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached now. The command ends soon after it is back."
 msgstr "目前无法连接 {device}。它恢复连接后，该命令很快就会结束。"
@@ -2833,6 +2837,10 @@ msgstr "{total, plural, other {# 条结果}}"
 msgid "{total, plural, one {# step · {duration}} other {# steps · {duration}}}"
 msgstr "{total, plural, other {# 个步骤 · {duration}}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step} other {# steps}}"
+msgstr "{total, plural, other {# 个步骤}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, other {已使用 # 个工具 · {tail}}}"
@@ -2852,6 +2860,10 @@ msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}�
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {# 个批准，但不知道针对哪个提交。}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
+msgstr "{unfinished, plural, other {# 个未完成}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{unlisted, plural, one {# not listed} other {# not listed}}"

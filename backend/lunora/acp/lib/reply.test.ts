@@ -38,15 +38,32 @@ describe("buildHostReply with changes", () => {
         expect(built({ missedEvents: true, reason: "finished" })).not.toHaveProperty("hostCheck");
     });
 
-    it("keeps no step counts on a turn whose computer went silent or was removed", () => {
-        const calls = new Map([["r", { first: 0, last: 0, status: "completed", title: "Read a.ts", toolKind: "read" }]]);
-        const built = (reason: "finished" | "revoked" | "stopped" | "timeout") =>
-            buildHostReply({ agentKey: "claude", durationMs: 8000, reason, transcript: { ...transcript("Done."), calls } })?.providerMetadata.neore;
+    it("says nothing of what a turn did, no check and no steps, unless the stored events are the whole turn", () => {
+        const calls = new Map([["e", { first: 0, last: 0, status: "completed", title: "Edit a.ts", toolKind: "edit" }]]);
+        const built = (input: {
+            error?: string;
+            missedEvents?: boolean;
+            reason: "cancelled" | "failed" | "finished" | "interrupted" | "revoked" | "stopped" | "timeout";
+        }) =>
+            buildHostReply({ agentKey: "claude", changes, durationMs: 8000, ...input, transcript: { ...transcript("Done."), calls } })?.providerMetadata.neore;
 
-        expect(built("finished")).toHaveProperty("hostSteps", { durationMs: 8000, failed: 0, kinds: { read: 1 } });
-        expect(built("stopped")).toHaveProperty("hostSteps");
-        expect(built("timeout")).not.toHaveProperty("hostSteps");
-        expect(built("revoked")).not.toHaveProperty("hostSteps");
+        // How the computer itself ended a turn leaves its events whole.
+        for (const reason of ["cancelled", "failed", "finished"] as const) {
+            expect(built({ reason })).toHaveProperty("hostCheck", { labels: [], result: "none" });
+            expect(built({ reason })).toHaveProperty("hostSteps", { declined: 0, durationMs: 8000, failed: 0, kinds: { edit: 1 }, unfinished: 0 });
+        }
+
+        for (const cut of [
+            { missedEvents: true, reason: "finished" },
+            { error: "Some output did not arrive.", reason: "finished" },
+            { reason: "interrupted" },
+            { reason: "revoked" },
+            { reason: "stopped" },
+            { reason: "timeout" },
+        ] as const) {
+            expect(built(cut)).not.toHaveProperty("hostCheck");
+            expect(built(cut)).not.toHaveProperty("hostSteps");
+        }
     });
 
     it("saves the reply without a check line when working it out fails", () => {
