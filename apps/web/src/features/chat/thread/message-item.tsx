@@ -36,6 +36,7 @@ import AgentSwitchDivider from "./agent-switch-divider";
 import ConnectorStateCard from "./connector-state-card";
 import ContextResetDivider from "./context-reset-divider";
 import HostChangesOfThread from "./host-changes-of-thread";
+import HostCheckLine from "./host-check-line";
 import HostQuestionsRecord from "./host-questions-record";
 import HostStopNote from "./host-stop-note";
 import { MessageRunByLine, UserMessageLead } from "./message-author";
@@ -385,6 +386,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                         {message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
                         {message.usageLimit && isLast && <UsageLimitOffer />}
                         {message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
+                        {message.hostCheck && <HostCheckLine check={message.hostCheck} />}
                         {message.hostQuestions && <HostQuestionsRecord questions={message.hostQuestions} />}
                         {message.connectorStates && <ConnectorStateCard parts={message.connectorStates} replyUserId={message.userId} />}
                     </div>

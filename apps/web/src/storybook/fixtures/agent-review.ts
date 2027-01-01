@@ -267,3 +267,14 @@ export const SEVERAL_FILES = agentReply(
         filePatch("src/billing/saved-cursor.ts", [hunk(1, ["+export const savedCursor = async (id: string) => await store.get(`cursor:${id}`);"])], "created") +
         filePatch(DOCS, [hunk(20, [" ## Reconciliation", " ", "+A retry goes on from the last saved page."])]),
 );
+
+const checked = (text: string, order: number, hostCheck: ChatMessage["hostCheck"]): ChatMessage =>
+    assistantMessage(text, order, {
+        hostChanges: { files: [{ added: 12, path: "src/billing/invoice.ts", removed: 3 }], patch: { tooLarge: true } },
+        hostCheck,
+    });
+
+/** Replies that changed a file, each with what the turn showed of a check after the change. */
+export const CHECK_PASSED = checked("Rounded the total at the end.", 1, { labels: ["pnpm lint", "pnpm test"], result: "passed" });
+export const CHECK_FAILED = checked("Added a test for the refund lines.", 2, { labels: ["pnpm test"], result: "failed" });
+export const CHECK_NOT_RUN = checked("Renamed the helper.", 3, { labels: [], result: "none" });

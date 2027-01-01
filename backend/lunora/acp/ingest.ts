@@ -885,6 +885,7 @@ const applyTurnPost = async (
                     askingMode: end.askingMode,
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
+                    missedEvents: end.dropped,
                     neverSent: saysUnreached(end.stop),
                     reason: end.reason,
                     refusal: originRefusalOf(end.stop),

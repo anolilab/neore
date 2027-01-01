@@ -140,6 +140,8 @@ export type ReportedStop = Extract<StopReason, "max_tokens" | "max_turn_requests
 export interface TurnEndEvent {
     /** Beside the stop `agent_mode`: the name of the mode the person is to choose. */
     askingMode?: string;
+    /** Events of the turn were dropped while the backend was out of reach: nothing is to be concluded from what is missing. */
+    dropped?: boolean;
     error?: string;
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
@@ -169,6 +171,8 @@ export interface TerminalExit {
 /** A tool call as the session reports it. */
 export interface ToolReport {
     exit?: TerminalExit;
+    /** Beside `exit`: the terminal ran what `title` says. */
+    exitOfTitle?: boolean;
     id: string;
     kind: string;
     output?: string;
@@ -265,7 +269,7 @@ export type HostEvent =
     | { kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
     | { id: string; kind: "child_tool"; spawnId: string; status: string; title: string; toolKind: string }
     | { field: "reasoning" | "text"; kind: "child_text"; spawnId: string; text: string }
-    | { exit?: TerminalExit; id: string; kind: "tool_output"; output: string }
+    | { exit?: TerminalExit; exitOfTitle?: boolean; id: string; kind: "tool_output"; output: string }
     | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
     | { byRule?: true; kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
     | (TurnMarks & { kind: "turn_start"; own?: boolean; text: string })
@@ -655,13 +659,14 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
 export const turnEndEvent = (
     reason: TurnEndEvent["reason"],
     error?: string,
-    { askingMode, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "stop" | "summary" | "usageLimit"> = {},
+    { askingMode, dropped, stop, summary, usageLimit }: Pick<TurnEndEvent, "askingMode" | "dropped" | "stop" | "summary" | "usageLimit"> = {},
 ): TurnEndEvent => {
     const base: TurnEndEvent = {
         kind: "turn_end",
         reason,
         ...(error !== undefined && { error: error.slice(0, 1000) }),
         ...(askingMode !== undefined && { askingMode }),
+        ...(dropped === true && { dropped }),
         ...(stop !== undefined && { stop }),
         ...(usageLimit !== undefined && { usageLimit }),
     };
