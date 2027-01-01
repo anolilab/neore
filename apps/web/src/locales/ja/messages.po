@@ -1536,9 +1536,29 @@ msgstr "{count, plural, other {#件の変更をワークツリーに引き継ぎ
 msgid "{count, plural, one {# chat deleted.} other {# chats deleted.}}"
 msgstr "{count, plural, other {# 件のチャットを削除しました。}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# command run} other {# commands run}}"
+msgstr "{count, plural, other {コマンド実行 # 件}}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, other {# 件のコメントをエージェントに送信できます}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# edit} other {# edits}}"
+msgstr "{count, plural, other {編集 # 件}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file deleted} other {# files deleted}}"
+msgstr "{count, plural, other {ファイル削除 # 件}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file moved} other {# files moved}}"
+msgstr "{count, plural, other {ファイル移動 # 件}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file read} other {# files read}}"
+msgstr "{count, plural, other {ファイル読み取り # 件}}"
 
 #: src/features/develop/components/review-queue.tsx
 msgid "{count, plural, one {# day} other {# days}}"
@@ -1593,6 +1613,14 @@ msgstr "{count, plural, other {ほか#件の項目も残りますが、名前は
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {参照画像 # / {maxReferenceImages} 枚を添付済み}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# other step} other {# other steps}}"
+msgstr "{count, plural, other {その他のステップ # 件}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# page fetched} other {# pages fetched}}"
+msgstr "{count, plural, other {ページ取得 # 件}}"
+
 #: src/features/develop/components/guide-reader.tsx
 msgid "{count, plural, one {# open finding} other {# open findings}}"
 msgstr "{count, plural, other {未対応の指摘 # 件}}"
@@ -1600,6 +1628,10 @@ msgstr "{count, plural, other {未対応の指摘 # 件}}"
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
 msgstr "{count, plural, other {実行中の#件のコマンドが停止します。}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# search} other {# searches}}"
+msgstr "{count, plural, other {検索 # 件}}"
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "{count, plural, one {# slow time} other {# slow times}}"
@@ -1612,6 +1644,10 @@ msgstr "{count, plural, other {# 件のステアリング: 返信は次のステ
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "{count, plural, one {# thing shared} other {# things shared}}"
 msgstr "{count, plural, other {共有中: #件}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# thinking step} other {# thinking steps}}"
+msgstr "{count, plural, other {思考ステップ # 件}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
@@ -1706,6 +1742,10 @@ msgstr "{days}日"
 msgid "{days}d ago"
 msgstr "{days} 日前"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{declined, plural, one {# declined} other {# declined}}"
+msgstr "{declined, plural, other {拒否 # 件}}"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached now. The command ends soon after it is back."
 msgstr "{device} に現在接続できません。接続が戻ると、コマンドはまもなく終了します。"
@@ -1766,6 +1806,10 @@ msgstr "{editorNames} がこのページを編集中です。同じバージョ�
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, other {+ さらに # 行}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{failed, plural, one {# failed} other {# failed}}"
+msgstr "{failed, plural, other {失敗 # 件}}"
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "{failed} document(s) could not be added."
 msgstr "{failed} 件のドキュメントを追加できませんでした。"
@@ -1812,6 +1856,10 @@ msgstr "{firstLabel} ×{firstCount}"
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstName}, {secondName}"
 msgstr "{firstName}、{secondName}"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "{foldedCount, plural, one {# earlier step} other {# earlier steps}}"
+msgstr "{foldedCount, plural, other {以前のステップ # 件}}"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "{formats} — max 5MB"
@@ -2946,6 +2994,14 @@ msgstr "{total, plural, other {# 件の Issue}}"
 msgid "{total, plural, one {# result} other {# results}}"
 msgstr "{total, plural, other {#件の結果}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step · {duration}} other {# steps · {duration}}}"
+msgstr "{total, plural, other {# ステップ · {duration}}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step} other {# steps}}"
+msgstr "{total, plural, other {# ステップ}}"
+
 #: src/features/develop/components/finding-coverage.tsx
 msgid "{total, plural, one {The # file was read} other {All # files were read}}, up to commit {sha7}."
 msgstr "{total, plural, other {# 個すべてのファイル}}を、コミット {sha7} の時点で読み取りました。"
@@ -2969,6 +3025,10 @@ msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
 #: src/features/develop/lib/use-turn-words.ts
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {承認 # 件（どのコミットに対するものかは不明）。}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
+msgstr "{unfinished, plural, other {未完了 # 件}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
@@ -16849,6 +16909,10 @@ msgstr "トリガーごとに新しいチャットが作成され、エージェ
 #: src/features/develop/lib/use-turn-words.ts
 msgid "Earlier reviews could not all be read."
 msgstr "以前のレビューの一部を読み込めませんでした。"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "Earlier steps"
+msgstr "以前のステップ"
 
 #: src/features/marketing/data/models-data.ts
 #~ msgid "Early access to Alibaba's upcoming model capabilities"

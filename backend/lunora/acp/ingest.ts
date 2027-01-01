@@ -704,6 +704,9 @@ const applyTurnPost = async (
         return REFUSED;
     }
 
+    // The server did not queue this turn and hears of it in this post first.
+    const isBegunHere = !stream;
+
     if (!stream) {
         const [first] = events;
 
@@ -899,6 +902,7 @@ const applyTurnPost = async (
                 live,
                 {
                     askingMode: end.askingMode,
+                    atOnce: isBegunHere,
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
                     missedEvents: end.dropped,

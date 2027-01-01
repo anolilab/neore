@@ -278,3 +278,19 @@ const checked = (text: string, order: number, hostCheck: ChatMessage["hostCheck"
 export const CHECK_PASSED = checked("Rounded the total at the end.", 1, { labels: ["pnpm lint", "pnpm test"], result: "passed" });
 export const CHECK_FAILED = checked("Added a test for the refund lines.", 2, { labels: ["pnpm test"], result: "failed" });
 export const CHECK_NOT_RUN = checked("Renamed the helper.", 3, { labels: [], result: "none" });
+
+const stepped = (text: string, order: number, hostSteps: ChatMessage["hostSteps"]): ChatMessage => assistantMessage(text, order, { hostSteps });
+
+const TOTALS = "Totals are rounded once, at the end. All 9 currencies give the same sum as the payment provider.";
+
+const COMPLETED = { declined: 0, failed: 0, unfinished: 0 };
+
+/** Finished replies of turns that ran tools: one whose calls all completed, one with a failed call, and one with a declined call and no known length. */
+export const STEPS_DONE = stepped(TOTALS, 1, { ...COMPLETED, durationMs: 73_000, kinds: { edit: 2, execute: 4, read: 6 } });
+export const STEPS_ONE_FAILED = stepped("The refund test still fails on yen.", 2, {
+    ...COMPLETED,
+    durationMs: 41_000,
+    failed: 1,
+    kinds: { execute: 1, other: 1, read: 3 },
+});
+export const STEPS_DECLINED = stepped("I left the helper as it is, as you declined the cleanup.", 3, { ...COMPLETED, declined: 1, kinds: { read: 1 } });

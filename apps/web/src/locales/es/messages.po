@@ -1536,9 +1536,29 @@ msgstr "{count, plural, one {# cambio pasa al worktree} other {# cambios pasan a
 msgid "{count, plural, one {# chat deleted.} other {# chats deleted.}}"
 msgstr "{count, plural, one {# chat eliminado.} other {# chats eliminados.}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# command run} other {# commands run}}"
+msgstr "{count, plural, one {# comando ejecutado} other {# comandos ejecutados}}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# comentario listo para enviar al agente} other {# comentarios listos para enviar al agente}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# edit} other {# edits}}"
+msgstr "{count, plural, one {# edición} other {# ediciones}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file deleted} other {# files deleted}}"
+msgstr "{count, plural, one {# archivo eliminado} other {# archivos eliminados}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file moved} other {# files moved}}"
+msgstr "{count, plural, one {# archivo movido} other {# archivos movidos}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# file read} other {# files read}}"
+msgstr "{count, plural, one {# archivo leído} other {# archivos leídos}}"
 
 #: src/features/develop/components/review-queue.tsx
 msgid "{count, plural, one {# day} other {# days}}"
@@ -1593,6 +1613,14 @@ msgstr "{count, plural, one {Se queda # elemento más: no se puede mostrar su no
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, one {# de {maxReferenceImages} referencia adjunta} other {# de {maxReferenceImages} referencias adjuntas}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# other step} other {# other steps}}"
+msgstr "{count, plural, one {# otro paso} other {# otros pasos}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# page fetched} other {# pages fetched}}"
+msgstr "{count, plural, one {# página obtenida} other {# páginas obtenidas}}"
+
 #: src/features/develop/components/guide-reader.tsx
 msgid "{count, plural, one {# open finding} other {# open findings}}"
 msgstr "{count, plural, one {# hallazgo abierto} other {# hallazgos abiertos}}"
@@ -1600,6 +1628,10 @@ msgstr "{count, plural, one {# hallazgo abierto} other {# hallazgos abiertos}}"
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
 msgstr "{count, plural, one {# comando en ejecución se detendrá.} other {# comandos en ejecución se detendrán.}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# search} other {# searches}}"
+msgstr "{count, plural, one {# búsqueda} other {# búsquedas}}"
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "{count, plural, one {# slow time} other {# slow times}}"
@@ -1612,6 +1644,10 @@ msgstr "{count, plural, one {# indicación: la respuesta la lee en su siguiente 
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "{count, plural, one {# thing shared} other {# things shared}}"
 msgstr "{count, plural, one {# elemento compartido} other {# elementos compartidos}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{count, plural, one {# thinking step} other {# thinking steps}}"
+msgstr "{count, plural, one {# paso de razonamiento} other {# pasos de razonamiento}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
@@ -1706,6 +1742,10 @@ msgstr "{days} d"
 msgid "{days}d ago"
 msgstr "hace {days} d"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{declined, plural, one {# declined} other {# declined}}"
+msgstr "{declined, plural, one {# rechazado} other {# rechazados}}"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached now. The command ends soon after it is back."
 msgstr "No se puede contactar con {device} ahora. El comando terminará poco después de que vuelva."
@@ -1766,6 +1806,10 @@ msgstr "{editorNames} está editando esta página. Si los dos cambian la misma v
 msgid "{extraRowCount, plural, one {+# more row} other {+# more rows}}"
 msgstr "{extraRowCount, plural, one {+# fila más} other {+# filas más}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{failed, plural, one {# failed} other {# failed}}"
+msgstr "{failed, plural, one {# fallido} other {# fallidos}}"
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "{failed} document(s) could not be added."
 msgstr "No se pudieron añadir {failed} documento(s)."
@@ -1812,6 +1856,10 @@ msgstr "{firstLabel} ×{firstCount}"
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstName}, {secondName}"
 msgstr "{firstName}, {secondName}"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "{foldedCount, plural, one {# earlier step} other {# earlier steps}}"
+msgstr "{foldedCount, plural, one {# paso anterior} other {# pasos anteriores}}"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "{formats} — max 5MB"
@@ -2946,6 +2994,14 @@ msgstr "{total, plural, one {# issue} other {# issues}}"
 msgid "{total, plural, one {# result} other {# results}}"
 msgstr "{total, plural, one {# resultado} other {# resultados}}"
 
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step · {duration}} other {# steps · {duration}}}"
+msgstr "{total, plural, one {# paso · {duration}} other {# pasos · {duration}}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{total, plural, one {# step} other {# steps}}"
+msgstr "{total, plural, one {# paso} other {# pasos}}"
+
 #: src/features/develop/components/finding-coverage.tsx
 msgid "{total, plural, one {The # file was read} other {All # files were read}}, up to commit {sha7}."
 msgstr "{total, plural, one {Se leyó el # archivo} other {Se leyeron los # archivos}}, hasta el commit {sha7}."
@@ -2969,6 +3025,10 @@ msgstr "{totalReplies} en {activeDays} durante el último año, {totalCost} gast
 #: src/features/develop/lib/use-turn-words.ts
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# aprobación, pero no se sabe para qué commit.} other {# aprobaciones, pero no se sabe para qué commit.}}"
+
+#: src/features/chat/thread/host-steps-line.tsx
+msgid "{unfinished, plural, one {# not finished} other {# not finished}}"
+msgstr "{unfinished, plural, one {# sin terminar} other {# sin terminar}}"
 
 #: src/features/develop/lib/fix-prompts.ts
 msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
@@ -16849,6 +16909,10 @@ msgstr "Cada disparador crea un chat nuevo, en el que tu agente puede dar hasta 
 #: src/features/develop/lib/use-turn-words.ts
 msgid "Earlier reviews could not all be read."
 msgstr "No se pudieron leer todas las revisiones anteriores."
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "Earlier steps"
+msgstr "Pasos anteriores"
 
 #: src/features/marketing/data/models-data.ts
 #~ msgid "Early access to Alibaba's upcoming model capabilities"
