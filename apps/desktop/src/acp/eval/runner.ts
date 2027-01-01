@@ -26,7 +26,7 @@ import { AgentSession, turnFailureCode } from "../session";
 import type { SpawnPlan } from "../types";
 import type { RunSample } from "./stats";
 import type { EvalTask } from "./tasks";
-import { prepareWorkdir, removeQuietly, runCheck } from "./workspace";
+import { CHECK_OUTPUT_KEPT, prepareWorkdir, removeQuietly, runCheck } from "./workspace";
 
 export interface AgentSpawn {
     /** Called once the run is over, whatever its outcome (removes what the plan made). */
@@ -556,7 +556,7 @@ const judged = (task: EvalTask, workdir: string): Pick<RunRecord, "checkError" |
     const check = runCheck(task, workdir);
 
     if (check.infrastructure !== undefined) {
-        return { checkError: check.infrastructure, detail: check.output.slice(-400), success: false };
+        return { checkError: check.infrastructure, detail: check.output.slice(-CHECK_OUTPUT_KEPT), success: false };
     }
 
     if (check.ok) {
@@ -566,7 +566,7 @@ const judged = (task: EvalTask, workdir: string): Pick<RunRecord, "checkError" |
         return rests === undefined ? { success: true } : { detail: rests, success: true };
     }
 
-    return { detail: check.timedOut ? "the check timed out" : check.output.slice(-400), success: false };
+    return { detail: check.timedOut ? "the check timed out" : check.output.slice(-CHECK_OUTPUT_KEPT), success: false };
 };
 
 /** The agent's side of a run: one session, every prompt in order. It records a failure and never throws. */
