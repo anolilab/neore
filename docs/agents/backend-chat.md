@@ -495,3 +495,37 @@ merge still does: a claim is not moved with a guest's rows, so the copy reader a
 each chat on the page; a scan of the scope would stop at one batch and miss a lease behind other chats' claims. Drop the
 row read and the column once no older version runs (one lease lifetime after the release with the claim has reached
 every instance) and the merge no longer carries it.
+
+## Waiting-chat details
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- A question whose text holds a sensitive-term placeholder has none.
+
+- Account erasure covers the table (`chat/gdpr.ts`); the data export does not read it.
+
+- `commandWaits` counts the chats that wait only for a background command (`threads.inputNeededUntil`): they have no request, so they are counted for the dock badge and not listed.
+
+## Copy of a shared chat
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- No credits. The harness is one database, so the two-shard hop is not covered by tests.
+
+- `readCopySource` runs on the OWNER's shard behind `resolveThreadReadAccess` (a route says where a chat lives, never who may read it; read `primary`, since the answer authorises a write) and reads the active path once, the displayed leaf too under the same byte meter (`resolveLeafRowBounded`, never `resolveLeafRow`): a frozen snapshot, refused past `COPY_MAX_ROWS` rows or `COPY_MAX_BYTES` UTF-8 bytes, never cut.
+
+## Servers turned off for one chat
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- The web writes only `connector:` entries (the card's button and the composer's connected-apps rows); the MCP-app proxy reads it with the thread on the owner's shard (`threadModeForApp`, `disabledServers`: the chat's list and its lead's, a collaborator held to it too) and ANDs it into the project's keep test BEFORE the sign-in is read, so a server left out gets a 403 and no token renewed; a failed read refuses (503 for the saved servers, 403 when the chat's own read fails), and a call naming no chat, and `/mcp/resource`, are not narrowed.
+
+## Ask-user
+
+From `backend/lunora/chat/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- The prompt says the child may ask only when the tool survived its allowlist (`systemWhenAsking`).
+
+- A child of a task, a trigger, an eval, a messenger reply or an outside agent still pauses on its `ask` tools but never gets `askUser` (nobody reads it, and a week-long question would hold its task's later rounds, `chainWaitProblem`); workers drop it too.
+
+- keep `needsApproval: true` hard-coded; answer only via `chat_ask_user.answerAskUser` (`respondToToolApproval` must refuse it); a headless run drops it (`BUILTIN_TOOLS_NEEDING_A_PERSON`) EXCEPT a one-shot sub-agent child of a chain the owner's OWN CHAT TURN started (`headlessCanAsk` AND `headlessMayQuestion`, from `chainMayAskQuestions`: no task/trigger/eval `chainSource` and a `lead` dispatch origin, at any depth, read from the claim at a start and from the snapshot's `chainSource` and `dispatchOrigin` at a resume): there `askUser` ALONE resolves to `ask` (never `auto`; `off`, the cap and the allowlist still win; merge, secret and saved-login stay off), a question-only pause records `awaitingInput: "question"`, and the owner answers on the CHILD's thread, from the parent's card too (`answeredQuestion` in `resumeClaimedRun` ends the child's own question; no files from the parent's card).

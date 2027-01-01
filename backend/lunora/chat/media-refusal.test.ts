@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * A media run refused after its prompt was saved leaves the prompt's failed reply (`chat/media-refusal.ts`): once per prompt, never over
  * a reply a run or an earlier refusal already gave it, never for a message that is not a prompt of that chat, and nothing is charged.

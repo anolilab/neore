@@ -48,7 +48,7 @@ describe("GenAI span for a model call", () => {
     let fetchSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the fetch spy does not fit `ReturnType<typeof vi.spyOn>`; the test reads only `mock.calls`
         fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 })) as any;
     });
 

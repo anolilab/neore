@@ -473,7 +473,7 @@ describe("a form that is not asked", () => {
             // eslint-disable-next-line no-await-in-loop -- one agent at a time
             const id = await run(`questionodd ${kind}`);
 
-            // eslint-disable-next-line no-await-in-loop
+            // eslint-disable-next-line no-await-in-loop -- each kind runs its agent to idle before the next one starts
             await idle(id);
             expect(answerSeenBy(id), kind).toEqual({ action: "decline" });
         }

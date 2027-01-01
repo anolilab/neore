@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * `stopMediaGeneration`: a person stops the media runs they started in a chat. It needs write access to the chat (a denied caller gets
  * not found), ends only the caller's own pending placeholders as a finished "Stopped" reply (no failure, so no failure toast), and records

@@ -37,7 +37,7 @@
  * Run: node scripts/check-generated.mjs
  *      (or `pnpm codegen`, which chains it)
  */
-/* eslint-disable no-console */
+/* eslint-disable no-console -- a command-line script: the console is where it reports */
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 

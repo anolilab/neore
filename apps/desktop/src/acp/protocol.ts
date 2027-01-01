@@ -503,9 +503,7 @@ export const listSessions = async (connection: JsonRpcConnection, cwd: string, t
 
     const time = (session: NativeSession): number => Date.parse(session.updatedAt) || 0;
 
-    // `sort` on the list this call built: the desktop's tsconfig `lib` predates `toSorted`.
-    // eslint-disable-next-line unicorn/no-array-sort
-    return found.sort((a, b) => time(b) - time(a)).slice(0, MAX_LISTED_SESSIONS);
+    return found.toSorted((a, b) => time(b) - time(a)).slice(0, MAX_LISTED_SESSIONS);
 };
 
 /**

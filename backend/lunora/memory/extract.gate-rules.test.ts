@@ -3,7 +3,7 @@
  * read must not crash the extraction (no gate log, exchange never marked processed), it extracts anyway and the
  * extraction itself then skips for lack of an allowed model.
  */
-/* eslint-disable max-classes-per-file */
+/* eslint-disable max-classes-per-file -- `Refusal` and `RulesUnreadable` are small stand-ins for the errors the module under test raises */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
