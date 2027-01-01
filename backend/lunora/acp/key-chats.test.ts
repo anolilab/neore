@@ -722,6 +722,17 @@ describe("going on with what nobody typed", () => {
         await goOn(threadId);
         expect(await signed()).toMatchObject({ holdToAsking: true });
 
+        // A note of the app's went into the turn first, which reads as a word of the agent's.
+        await settle();
+        await post(await typed(threadId), [
+            { kind: "turn_start", text: "Now lint it" },
+            { kind: "text", text: "This session uses your own keys." },
+            { error: "The project changed.", kind: "turn_end", reason: "failed", stop: "not_sent" },
+        ]);
+        await settle();
+        await goOn(threadId);
+        expect(await signed()).toMatchObject({ holdToAsking: true });
+
         await settle();
         await answered(await typed(threadId));
         await goOn(threadId);
@@ -791,6 +802,43 @@ describe("going on with what nobody typed", () => {
         await goOn(threadId, { fromMessageId: own.messageId, own: true });
 
         expect(await signed()).toMatchObject({ holdToAsking: true });
+    });
+
+    it("is held when it is sent in the place of a prompt that came after the key's, whatever the agent did since", async () => {
+        const { threadId } = await stopped();
+        const refused = await goOn(threadId);
+
+        await post(refused, REFUSED);
+        await settle();
+
+        const own = await typed(threadId);
+
+        await answered(own);
+
+        for (const fromMessageId of [refused.messageId, own.messageId]) {
+            await goOn(threadId, { fromMessageId, own: true });
+            expect(await signed()).toMatchObject({ holdToAsking: true });
+            await settle();
+            await answered(await typed(threadId));
+        }
+    });
+
+    it("is not held for the size of the person's own work in a chat a key once wrote to", async () => {
+        const { threadId } = await stopped();
+
+        for (let turn = 0; turn < 4; turn += 1) {
+            await answered(await typed(threadId));
+        }
+
+        const messages = await rows("messages", { threadId });
+        const replies = messages.filter((row) => row.message?.role === "assistant");
+
+        for (const { _id, message } of replies) {
+            await patch("messages", _id as string, { message: { ...message, content: "x".repeat(1_500_000) } });
+        }
+
+        await goOn(threadId);
+        expect(await signed()).not.toHaveProperty("holdToAsking");
     });
 
     it("holds the prompt itself when the person runs it again after a usage limit, sends it again or edits it", async () => {

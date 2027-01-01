@@ -89,9 +89,10 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
   Two know it, and either is enough, since both only narrow:
   - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
     (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent, for a worker and for the job that continues at a reset. "Continue" looks through other ones and
-    through prompts that never reached the agent (`providerMetadata.neore.neverSent`). Both the chat's path and the order of sending are read: an agent that stayed remembers what came after the prompt
+    through prompts that never reached the agent (`providerMetadata.neore.neverSent`). The chat's path, the order of sending and the path the prompt joins are read: an agent that stayed remembers what came after the prompt
     the person went back to. Where neither says, the session's mark does.
-  - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this.
+  - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
+    sentence typed by hand in the window after the app was started again. No button there sends it, and the mode stands beside the box.
   - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.
   - An app from before the key drops it and behaves as it did, so no protocol number was needed and nothing is refused that was not. Its own open session is not held either. A new app with a
     backend from before it holds only in the session that is open.

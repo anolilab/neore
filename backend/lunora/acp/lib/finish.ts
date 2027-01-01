@@ -8,6 +8,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addMessagesHandler } from "../../agent/messages";
 import { isOwnTurnRow } from "../../agent/own-turn-shape";
 import { patchThread } from "../../agent/table-writes";
+import { promptOriginOf } from "../../chat/lib/attached-text";
 import { endHostStream, isLiveStream } from "../../chat/streaming/persistent/host";
 import { createAcpCancelCall } from "../../devices/lib/acp-call";
 import { isDeviceOnline } from "../../devices/lib/state";
@@ -378,8 +379,12 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
 
     if (opener) {
         // A prompt the person typed that waited in vain (for their own model server, for the folder to be recorded) says nothing of the agent's saved session.
+        // The app's own notes can have gone into the turn before its prompt was kept back. The computer's word then still says that a prompt of the person's is no work of the
+        // agent's (`untyped-work.ts`); one nobody typed counts as such unless it is certain.
+        const isSaid = told.neverSent === true && promptOriginOf(opener.message as Parameters<typeof promptOriginOf>[0]) === undefined;
+
         await recordReceipt(ctx, opener, {
-            neverSent,
+            neverSent: neverSent || isSaid,
             unreceived: (neverSent && stream.hostOrigin !== undefined) || isUnreceived(stream.hostState, end.reason),
         });
     }
