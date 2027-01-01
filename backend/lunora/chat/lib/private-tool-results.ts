@@ -255,6 +255,9 @@ const modelContentOf = (message: unknown): unknown[] => {
 /** Whether a stored part is a call or result only the owner may read ({@link OWNER_ONLY_TOOLS}). */
 export const isOwnerOnlyPart = (part: unknown): boolean => ruleOf(part) !== undefined && OWNER_ONLY_TOOLS.has((part as SavedPart).toolName);
 
+/** Whether a stored row carries a call or result only the owner may read ({@link isOwnerOnlyPart}). */
+export const carriesOwnerOnlyPart = (row: { message?: unknown }): boolean => modelContentOf(row.message).some((part) => isOwnerOnlyPart(part));
+
 /**
  * Stored rows as `readerId` may read them: what `isOwnerOnlyPart` names is the owner's alone, so anyone else (a grantee of a chat shared
  * after the call was saved) gets the call cut as a save in a shared chat would cut it. `readerId` is `null` for a reader with no

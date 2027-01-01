@@ -62,7 +62,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 // see the note in `chat/composite.ts` (since fixed; kept because it decouples
 // generated output from the barrel's re-exports).
 import type { MessageDoc, ThreadDoc } from "../agent/validators";
-import { restoreOwnTexts, viewRowsFor } from "./sensitive-terms-store";
+import { restoreOwnTexts, signInIsTheirs, viewRowsForCaller } from "./sensitive-terms-store";
 import type { UIMessage } from "../agent/ui-messages";
 import { docsToModelMessages, listMessagesByThreadIdHandler, storeFile, toUIMessages } from "../agent/client";
 import { publicMessage } from "../agent/messages";
@@ -1177,7 +1177,7 @@ export const getThreadUIMessages = liteAuthQuery
         // with `restoreOwnText`, since their terms are on their own shard.
         const rawMessages = {
             ...listedMessages,
-            page: rowsForViewer(await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page), userId),
+            page: rowsForViewer(await viewRowsForCaller(context, thread, userId, listedMessages.page), userId),
         };
 
         // Transform to UIMessages (same as listUIMessages but without runQuery overhead)
@@ -1257,7 +1257,9 @@ export const getToolOutput = liteAuthQuery
         );
         // A private-chat-only tool's result (memory, past chats) is the owner's: an organization reader is sent the tool's refusal in its place.
         // A proposed agent's text is its owner's alone, so a grantee gets the refusal for that tool too.
-        const isWithheld = access.via === "organization" || (access.thread.userId !== userId && isOwnerOnlyPart(found));
+        // The owner's own session reads it; an admin acting as the owner does not (`signInIsTheirs`).
+        const isWithheld =
+            access.via === "organization" || (isOwnerOnlyPart(found) && (access.thread.userId !== userId || !(await signInIsTheirs(context, userId))));
         const result = isWithheld ? withholdPrivateToolPartFromReader(found) : found;
 
         if (!result) {
