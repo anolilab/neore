@@ -524,8 +524,8 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
     /**
      * The two records the model that answered leaves, the fallback included: its usage row and its report to the backend, which
-     * deducts credits once per request id. They go together, so no call recorded with a cost goes uncharged. A first model that failed over to a
-     * fallback leaves neither, so a request is one charge.
+     * deducts credits once per request id. They go together, so no call recorded with a cost goes uncharged. A first model
+     * that failed over to a fallback leaves neither, so a request is one charge.
      */
     const recordUsage = ({ answeredBy, costMicrodollars, tokens, ...entry }: AnsweredCall): Promise<unknown>[] => [
         usageTracker.recordAndEvaluate(

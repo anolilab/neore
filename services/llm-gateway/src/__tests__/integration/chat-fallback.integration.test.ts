@@ -230,7 +230,7 @@ describe("chat fallback: cost", () => {
     });
 });
 
-describe("a stream stopped before the provider answered", () => {
+describe("a stream stopped before its first word", () => {
     it("is not charged: the refused call was still waiting to be asked again", async () => {
         const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
         const fixture = await env();
