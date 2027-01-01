@@ -1,5 +1,6 @@
 import type { OlderPageResult } from "../offline/message-read";
 import type { MessageRow } from "../offline/types";
+import { ownMessagesText } from "./own-messages/text";
 
 /**
  * What a chat screen knows of its history, and how each read changes it. One model for the newest-page read, the fill
@@ -318,12 +319,14 @@ interface FillInput<R extends HistoryRow> {
     fetchOlder: (cursor: string) => Promise<HistoryPage<R> | undefined>;
     /** Whether the fill may go on: false once the screen left this chat. A fill that is not current reads and applies nothing more. */
     isCurrent?: () => boolean;
+    /** What else the fill reads on for, besides a hole and a fill target: it goes on until this is true, too. */
+    isDone?: (history: ChatHistory<R>) => boolean;
     read: () => ChatHistory<R>;
     update: (apply: (history: ChatHistory<R>) => ChatHistory<R>) => void;
 }
 
 /** The page reads of {@link fillHistory}. */
-const readFill = async <R extends HistoryRow>({ fetchOlder, isCurrent = () => true, read, update }: FillInput<R>): Promise<"filled" | "stopped"> => {
+const readFill = async <R extends HistoryRow>({ fetchOlder, isCurrent = () => true, isDone = () => true, read, update }: FillInput<R>): Promise<"filled" | "stopped"> => {
     for (let pages = 0; pages < MAX_FILL_PAGES; pages += 1) {
         if (!isCurrent()) {
             return "stopped";
@@ -332,7 +335,7 @@ const readFill = async <R extends HistoryRow>({ fetchOlder, isCurrent = () => tr
         const history = read();
         const cursor = nextOlderCursor(history);
 
-        if (cursor === null || !requiresFill(history)) {
+        if (cursor === null || (!requiresFill(history) && isDone(history))) {
             break;
         }
 
@@ -365,9 +368,11 @@ export const fillHistory = async <R extends HistoryRow>({ save, ...input }: Fill
 };
 
 /** One fill a {@link createFillRunner} runs: the chat it fills, whether it may go on, and the fill itself. */
-interface FillRequest<K> {
-    fill: (key: K, isCurrent: () => boolean) => Promise<unknown>;
+interface FillRequest<K, D> {
+    fill: (key: K, isCurrent: () => boolean, isDone: D | undefined) => Promise<unknown>;
     isCurrent: () => boolean;
+    /** What the fill is to read on for (`fillHistory`). A later request of the same chat that names nothing keeps it. */
+    isDone?: D;
     key: K;
 }
 
@@ -376,38 +381,46 @@ interface FillRequest<K> {
  * start another (both would read the same cursors): the running fill reads the history afresh before each page, so it
  * goes on from what that read left, and once it ends it runs again, in case it stopped before that read landed. A
  * request for another chat, or one no longer current, stops the running fill at its next check, and it stays stopped
- * when the screen comes back to its chat (the fill that comes back with it starts afresh).
+ * when the screen comes back to its chat (the fill that comes back with it starts afresh). A request answers how the
+ * last fill it waited for ended.
  */
-export const createFillRunner = <K>() => {
-    let latest: FillRequest<K> | undefined;
+export const createFillRunner = <K, D = undefined>() => {
+    let latest: FillRequest<K, D> | undefined;
     let isRequested = false;
-    let running: Promise<void> | undefined;
+    let running: Promise<unknown> | undefined;
 
-    const drain = async (): Promise<void> => {
+    const drain = async (): Promise<unknown> => {
+        let outcome: unknown;
+
         try {
             while (isRequested && latest !== undefined) {
                 isRequested = false;
 
                 const request = latest;
-                const { fill, key } = request;
+                const { fill, isDone, key } = request;
 
                 // Its own request must stay current too: a screen that left this chat and came back asks with a check
                 // of its own, which would otherwise let this fill write into the chat opened anew.
                 // eslint-disable-next-line no-await-in-loop -- one fill at a time is the point
-                await fill(key, () => request.isCurrent() && latest?.key === key && latest.isCurrent());
+                outcome = await fill(key, () => request.isCurrent() && latest?.key === key && latest.isCurrent(), isDone);
             }
         } finally {
             running = undefined;
         }
+
+        return outcome;
     };
 
     return {
-        request: async (request: FillRequest<K>): Promise<void> => {
-            latest = request;
+        request: async (request: FillRequest<K, D>): Promise<unknown> => {
+            // A refresh that asks for its fill must not drop what a request before it waits for.
+            const asked = request.isDone ?? (latest?.key === request.key && latest.isCurrent() ? latest.isDone : undefined);
+
+            latest = { ...request, isDone: asked };
             isRequested = true;
             running ??= drain();
 
-            await running;
+            return await running;
         },
     };
 };
@@ -436,7 +449,7 @@ export const olderPageOf = (
             return undefined;
         }
         case "unreachable": {
-            onFailure("Could not load older messages. You appear to be offline.");
+            onFailure(ownMessagesText().olderFailed);
 
             return undefined;
         }

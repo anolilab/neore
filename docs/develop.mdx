@@ -77,6 +77,23 @@ its files you have viewed. Neore tells the kind from the path, so an unusual
 name can end up under **Code**. Turn off **Group files by kind** under
 **View options** to see the files in your host's order.
 
+## Find a file, and search in the diffs
+
+**Find a file** over the list takes a part of a path, or several parts with a
+space between them. Choosing a file opens it and goes there, also when it is
+hidden as viewed.
+
+The magnifying glass opens **Search in the diffs**. It finds plain text in the
+changed lines of every file that has loaded, closed and hidden ones too, and in
+the lines you have shown around a change. `Enter` and `Shift+Enter` go to the
+next and the previous match: its file opens, and a hidden whitespace change is
+shown. `Escape` closes the search and leaves you at the line you went to. Turn
+on **Match case** to tell upper from lower case.
+
+The search runs in your browser. Nothing you type is sent or stored. It says
+what it could not search: files that are still loading, files your host sent no
+diff for, and diffs that were cut short. At most 2,000 matches are listed.
+
 ## The words that changed
 
 In a line that was changed, a stronger colour marks the words that differ from
@@ -90,6 +107,28 @@ high contrast the words are underlined too.
 beside the new one. Long lines wrap, so both sides stay in line. In a narrow
 window Neore shows one column and keeps your choice. Selecting text takes the
 side you start on. A comment stands under its line and says which side it is on.
+
+## Hide whitespace changes
+
+**Hide whitespace changes** under **View options** draws a line that was only
+moved in or out as one that did not change. It is off until you turn it on, and
+it changes only what you see: your host, an agent and your comments get the
+whole change. The same choice stands over an agent's diff in a chat.
+
+What is hidden: indentation, tabs for spaces in front of a line, blanks at its
+end, line ends, and blank lines that came or went. A blank between two
+characters always shows, since it can be part of a string.
+
+| Files | What is hidden |
+|---|---|
+| TypeScript, JavaScript, Go, Java, Kotlin, Rust, C, C++, C#, Swift, Dart, Groovy, Lua, CSS, HTML, XML, JSON, SQL, GraphQL and Protocol Buffers | all of it |
+| Any other file, such as Python, YAML, a Makefile or a shell script | everything but indentation |
+| Markdown, CSV, patches and snapshots | line ends only |
+
+Neore goes by the name of the file, and cannot tell a string of several lines
+from code: what changed only in blanks inside one is hidden too. Each file says
+how many changes are hidden, with a button to show them. A line with a comment,
+or one you have selected, is always shown.
 
 ## More lines around a change
 

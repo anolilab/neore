@@ -8,12 +8,12 @@
 
 import { isGuestTextPart } from "@neore/backend/guest-text";
 import { draftFromOfMarks } from "@neore/backend/not-typed-text";
+import { isViewersOwnMessage } from "@neore/chat-ui/utils/message-author";
 import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { extractComposerRestorePayload, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { notTypedMarksOf } from "@/features/chat/core/utils/draft-origin";
-import { isViewersOwnMessage } from "@/features/chat/core/utils/message-author";
 import type { UIMessage } from "@/lib/agent";
 
 import { MessageEntry } from "./message-entry";

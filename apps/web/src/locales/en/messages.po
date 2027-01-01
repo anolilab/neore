@@ -386,6 +386,11 @@ msgstr "{0, plural, one {# comment} other {# comments}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# day} other {# days}}"
 
+#. placeholder {0}: limits.cut
+#: src/features/develop/components/diff-search.tsx
+msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
+msgstr "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
+
 #. placeholder {0}: suggestions.length
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "{0, plural, one {# emoji} other {# emoji}} found"
@@ -395,6 +400,11 @@ msgstr "{0, plural, one {# emoji} other {# emoji}} found"
 #: src/features/chat/thread/host-changes.tsx
 msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, one {# file changed} other {# files changed}}"
+
+#. placeholder {0}: limits.missing
+#: src/features/develop/components/diff-search.tsx
+msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
+msgstr "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 
 #. placeholder {0}: read.notRead
 #: src/features/projects/components/project-rule-files.tsx
@@ -435,6 +445,11 @@ msgstr "{0, plural, one {# line} other {# lines}}"
 #: src/features/chat/thread-list/thread-node.tsx
 #~ msgid "{0, plural, one {# match} other {# matches}}"
 #~ msgstr "{0, plural, one {# match} other {# matches}}"
+
+#. placeholder {0}: matches.length
+#: src/features/develop/components/diff-search.tsx
+msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
+msgstr "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 
 #. placeholder {0}: team.memberCount
 #: src/features/auth/components/team/team-cell.tsx
@@ -1700,6 +1715,10 @@ msgstr "{gap} after the previous prompt"
 msgid "{handoff} credits"
 msgstr "{handoff} credits"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "{hidden, plural, one {# whitespace change is hidden.} other {# whitespace changes are hidden.}}"
+msgstr "{hidden, plural, one {# whitespace change is hidden.} other {# whitespace changes are hidden.}}"
+
 #: src/features/develop/components/more-context.tsx
 msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
 msgstr "{hidden, plural, one {Show # more line} other {Show # more lines}}"
@@ -2089,6 +2108,10 @@ msgstr "{months}mo ago"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 
+#: src/features/develop/components/find-file.tsx
+msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
+msgstr "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
@@ -2292,6 +2315,10 @@ msgstr "{namesText}, +{more} more"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, one {# node} other {# nodes}}"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "{number} of {count}"
+msgstr "{number} of {count}"
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{onlineCount} online"
 msgstr "{onlineCount} online"
@@ -2347,6 +2374,16 @@ msgstr "{overflowCount, plural, one {# more user} other {# more users}}"
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# page} other {# pages}}"
+
+#. placeholder {0}: current.line
+#: src/features/develop/components/diff-search.tsx
+msgid "{path}, line {0}"
+msgstr "{path}, line {0}"
+
+#. placeholder {0}: current.line
+#: src/features/develop/components/diff-search.tsx
+msgid "{path}, old file, line {0}"
+msgstr "{path}, old file, line {0}"
 
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
@@ -2640,6 +2677,10 @@ msgstr "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} 
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text} (gave up after {attempts} attempts)"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "{text} Press Enter to show them."
+msgstr "{text} Press Enter to show them."
 
 #: src/features/settings/components/chat/usage-tokens.tsx
 msgid "{thinking} thinking"
@@ -10447,6 +10488,7 @@ msgstr "Close prompt improvement"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Close search"
 msgstr "Close search"
 
@@ -15489,6 +15531,7 @@ msgstr "Did you mean: {suggestion}?"
 msgid "Diff review (focus in the files)"
 msgstr "Diff review (focus in the files)"
 
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Diff view"
 msgstr "Diff view"
@@ -19826,6 +19869,7 @@ msgstr "Filename cannot be empty"
 
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "Files"
@@ -20046,6 +20090,10 @@ msgstr "Financial data and bank connection APIs"
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
+
+#: src/features/develop/components/find-file.tsx
+msgid "Find a file"
+msgstr "Find a file"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "find chat"
@@ -22178,6 +22226,12 @@ msgstr "Hide translation"
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Hide viewed files"
 msgstr "Hide viewed files"
+
+#: src/features/chat/thread/diff-view-toggles.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Hide whitespace changes"
+msgstr "Hide whitespace changes"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
@@ -27171,6 +27225,10 @@ msgstr "Mask URL (optional)"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Massive 235B MoE model from Alibaba"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "Match case"
+msgstr "Match case"
+
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
@@ -28516,6 +28574,10 @@ msgstr "More archived chats are available."
 msgid "More creative variation"
 msgstr "More creative variation"
 
+#: src/features/develop/components/diff-search.tsx
+msgid "More files are still loading."
+msgstr "More files are still loading."
+
 #: src/features/chat/files/files-tab.tsx
 msgid "More files match. Type more of the name to narrow the list."
 msgstr "More files match. Type more of the name to narrow the list."
@@ -29722,6 +29784,7 @@ msgstr "Next item in menus"
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "Next match"
 
@@ -30204,6 +30267,10 @@ msgstr "No fields found."
 #: src/features/chat/files/files-tab.tsx
 msgid "No file matches"
 msgstr "No file matches"
+
+#: src/features/develop/components/find-file.tsx
+msgid "No file of this change has that in its path."
+msgstr "No file of this change has that in its path."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "No file was changed in this chat."
@@ -32233,6 +32300,14 @@ msgstr "Only when it contains (optional)"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "Only when:"
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in lines {from} to {to}."
+msgstr "Only whitespace has changed in lines {from} to {to}."
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in this file."
+msgstr "Only whitespace has changed in this file."
 
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
@@ -35087,6 +35162,7 @@ msgstr "Previous item in menus"
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "Previous match"
 
@@ -39590,6 +39666,11 @@ msgstr "Search GitHub repositories and code"
 #~ msgid "Search in"
 #~ msgstr "Search in"
 
+#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Search in the diffs"
+msgstr "Search in the diffs"
+
 #: src/features/develop/components/issue-filters.tsx
 msgid "Search issues"
 msgstr "Search issues"
@@ -39800,6 +39881,10 @@ msgstr "Search..."
 #: src/features/chat/thread/find/thread-find-bar.tsx
 msgid "Searched the latest messages only"
 msgstr "Searched the latest messages only"
+
+#: src/features/develop/components/diff-search.tsx
+msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
+msgstr "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -41014,7 +41099,9 @@ msgid "Should this be sent?"
 msgstr "Should this be sent?"
 
 #: src/features/chat/search/search-results.tsx
+#: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/develop/components/whitespace-notes.tsx
 msgid "Show"
 msgstr "Show"
 
@@ -41260,6 +41347,10 @@ msgstr "Show up to {rowLimit} rows ({byteCount} bytes)"
 msgid "Show what it will send"
 msgstr "Show what it will send"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Show whitespace changes"
+msgstr "Show whitespace changes"
+
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Show/Hide Columns"
@@ -41315,7 +41406,7 @@ msgstr "shrink"
 msgid "side by side"
 msgstr "side by side"
 
-#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Side by side, where there is room"
 msgstr "Side by side, where there is room"
@@ -42372,6 +42463,10 @@ msgstr "Solid performance across most task types"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "some comments not read"
+
+#: src/features/develop/components/diff-search.tsx
+msgid "Some files could not be loaded."
+msgstr "Some files could not be loaded."
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
@@ -48028,6 +48123,10 @@ msgstr "Then enter what your identity provider gives you:"
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "There are more comments than were read: some may be unresolved."
 
+#: src/features/develop/components/diff-search.tsx
+msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
+msgstr "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "There are no credits left to answer this. Add credits and try again."
 msgstr "There are no credits left to answer this. Add credits and try again."
@@ -53083,6 +53182,10 @@ msgstr "Viewed {viewedCount} of {0} files"
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "Viewed {viewedCount} of {0} files, kept in Neore"
+
+#: src/features/develop/components/find-file.tsx
+msgid "Viewed, and hidden below"
+msgstr "Viewed, and hidden below"
 
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "Viewing: {selectedNodeId}"

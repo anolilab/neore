@@ -30,7 +30,33 @@ const marksOf = (part: Part): { providerOptions?: unknown; type?: unknown } => {
     return { providerOptions: part.providerOptions ?? part.providerMetadata, type: part.type };
 };
 
-const isPagePart = (part: Part): boolean => Boolean((marksOf(part).providerOptions as { neore?: { pageContext?: unknown } } | undefined)?.neore?.pageContext);
+interface NeoreMarks {
+    appWritten?: unknown;
+    fileOnlyPrompt?: unknown;
+    outsideAgent?: unknown;
+    pageContext?: unknown;
+    placeholder?: unknown;
+}
+
+const neoreMarksOf = (part: Part): NeoreMarks => (marksOf(part).providerOptions as { neore?: NeoreMarks } | undefined)?.neore ?? {};
+
+const isPagePart = (part: Part): boolean => Boolean(neoreMarksOf(part).pageContext);
+
+/**
+ * A text part the app wrote for the person: the file-only question (`fileOnlyPromptPart`) or the image request
+ * (`imagePromptPart`), known by their tags, not their wording.
+ */
+export const isPlaceholderPart = (part: Part): boolean => {
+    const { fileOnlyPrompt, placeholder } = neoreMarksOf(part);
+
+    return fileOnlyPrompt === true || placeholder === true;
+};
+
+/** Whether one part is an outside agent's text (`outsideAgentTextPart`). */
+export const isOutsideAgentPart = (part: Part): boolean => neoreMarksOf(part).outsideAgent === true;
+
+/** Whether one part is text the app wrote (`appWrittenTextPart`). */
+export const isAppWrittenPart = (part: Part): boolean => neoreMarksOf(part).appWritten === true;
 
 /**
  * The parts of a user message that were attached (files, images, a document's text, a captured page, a recording's transcript) and the text

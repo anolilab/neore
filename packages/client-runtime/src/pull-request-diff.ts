@@ -116,7 +116,10 @@ export const diffLineTarget = ({ kind, newLine, oldLine, place }: NumberedDiffLi
 };
 
 /** A row of a diff read side by side, by position in the patch: one line across both sides, or one on each. An unchanged line is on both. */
-export type DiffPair = { full: number } | { new: number | null; old: number | null };
+export type DiffPair =
+    | { full: number }
+    /** `same`: the two lines say the same apart from whitespace, and are to be drawn as the new one, unchanged (`quietDiff`). */
+    | { new: number | null; old: number | null; same?: true };
 
 /**
  * Lines as rows side by side. In a block of removed and added lines the first of one stands beside the first of the

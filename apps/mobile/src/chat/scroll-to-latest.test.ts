@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "./scroll-to-latest";
+import { isScrolledToEnd, shouldShowScrollToLatest } from "./scroll-to-latest";
 
 describe("isScrolledToEnd", () => {
     it("is at the end when the viewport reaches the content's end", () => {
@@ -31,17 +31,5 @@ describe("shouldShowScrollToLatest", () => {
 
     it("hides at the end when no reply streams", () => {
         expect(shouldShowScrollToLatest({ isScrolledToEnd: true, isStreaming: false })).toBe(false);
-    });
-});
-
-describe("scroll-to-latest text", () => {
-    it("says working while a reply streams, and where the button leads otherwise", () => {
-        expect(scrollToLatestText(true)).toBe("Working…");
-        expect(scrollToLatestText(false)).toBe("Jump to latest");
-    });
-
-    it("names the state and the tap in the accessible label", () => {
-        expect(scrollToLatestLabel(true)).toBe("Working. Jump to the latest message");
-        expect(scrollToLatestLabel(false)).toBe("Jump to the latest message");
     });
 });

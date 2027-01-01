@@ -207,7 +207,7 @@ export const changedWordsOfLines = (lines: ReadonlyArray<{ text: string }>, pair
             break;
         }
 
-        if ("full" in pair || pair.old === null || pair.new === null || pair.old === pair.new) {
+        if ("full" in pair || pair.old === null || pair.new === null || pair.old === pair.new || pair.same === true) {
             continue;
         }
 
