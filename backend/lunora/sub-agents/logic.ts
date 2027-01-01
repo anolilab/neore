@@ -56,7 +56,7 @@ export const SUB_AGENT_MAX_PER_RUN = 5;
 
 /**
  * What a cloud run gets that a coding agent on the person's computer asked for: a worker, or the runs of a task it set up. They read the public web and
- * nothing of the person's: such an agent reads files anyone may have written, and it has none of their cloud chat's tools itself. A list only narrows, so a
+ * nothing of the person's (who the person is stays out of their prompts too: `leadOnComputer`, `tasks.fromComputer`): such an agent reads files anyone may have written, and it has none of their cloud chat's tools itself. A list only narrows, so a
  * tool the person set to Off or Ask stays out of a run nobody is at.
  */
 export const PUBLIC_LOOKUP_TOOLS = ["academicSearch", "codeSearch", "dateTime", "retrieve", "webSearch"] as const;

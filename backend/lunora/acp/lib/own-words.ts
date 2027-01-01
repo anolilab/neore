@@ -4,6 +4,9 @@ import { isLiveStream } from "../../chat/streaming/persistent/host";
 import { taintOfSession } from "./session-taint";
 import { sessionOfThread } from "./sessions";
 
+/** What the agent is told when it asks for something only the person's own words may begin. */
+export const NOT_OWN_WORDS = "A follow-up can be set only in a turn that the person's own message began. Ask them to ask for it themselves.";
+
 /** The chat's newest turn on a computer, ended or not: a Stop ends it here before the computer has heard of it. */
 export const newestHostTurn = async (ctx: Pick<QueryCtx, "db">, threadId: string): Promise<Doc<"persistentStreams"> | null> =>
     await ctx.db.persistentStreams.findFirst({ orderBy: [{ _creationTime: "desc" }], where: { producer: "host", threadId } });

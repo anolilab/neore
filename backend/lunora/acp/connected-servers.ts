@@ -8,6 +8,7 @@ import { internalMutation } from "../_generated/server";
 import { refuseNotOwnSession } from "../auth/lib/caller-session";
 import { saveUserSettings } from "../auth/lib/preference-writes";
 import { isServerChoiceKey, serverKeyOf } from "../bots/tool-selectors";
+import { isLiveStream } from "../chat/streaming/persistent/host";
 import { DEVICE_SIGNATURE_WINDOW_MS } from "../devices/lib/constants";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimOnce } from "../lib/claim-once";
@@ -189,8 +190,8 @@ export const admitHostMcpRequest = internalMutation
                 return { outcome: "refused" as const, reason: "not_allowed" as const };
             }
 
-            // A turn nobody typed says so itself, whatever its session holds.
-            asksAlways ||= turn?.hostOrigin !== undefined;
+            // A turn nobody typed says so itself, whatever its session holds. One that is over says nothing of a session that began clean after it.
+            asksAlways ||= turn !== null && isLiveStream(turn) && turn.hostOrigin !== undefined;
             isOwnWords = args.ownWordsTurnId !== undefined && turn?.hostTurnId === args.ownWordsTurnId && isInOwnWords(turn, judged);
         } else if (!device?.encryptedSecret || device.viaDeviceId !== undefined || device.transport !== undefined) {
             return { outcome: "refused" as const, reason: "unknown_session" as const };

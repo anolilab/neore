@@ -417,6 +417,14 @@ describe("a quiet routine's run", () => {
         expect(state.runs[0]).toMatchObject({ learn: false, memory: true });
     });
 
+    it("tells a reminder that a coding agent on a computer set up nothing of the person's: no memory and no profile", async () => {
+        state.trigger = { ...state.trigger, botId: undefined, fromComputer: true };
+
+        await run();
+
+        expect(state.runs[0]).toMatchObject({ memory: false, personalization: "none", tools: "none" });
+    });
+
     it("passes the routine's organization so its tools are capped by the space it was created in", async () => {
         state.trigger = { ...state.trigger, organizationId: "org-a" };
 

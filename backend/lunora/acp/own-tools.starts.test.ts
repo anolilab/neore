@@ -26,6 +26,8 @@ vi.mock("../lib/cross-shard", async () => {
 
 const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
 const { call, output, post, ready, reset, turn, turnOn } = await ownToolsFixtures();
+const { createFollowUpFromComputer } = await import("../chat/follow-ups");
+const { createRun, finishRun, postRunResult } = await import("../sub-agents/functions");
 const { updateDeviceManifest } = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { listBuiltInTools } = await import("../chat/lib/tool-builder");
@@ -94,6 +96,23 @@ const online = async (device: Paired) => {
             { deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "manifest", payload) } as never,
         );
 };
+
+/** The write behind `start_worker`, as it runs after the admission and the gate. */
+const startNow = async (threadId: string, over: Row = {}): Promise<Row> =>
+    (await run(
+        async (ctx) =>
+            await ctx.runMutation(createRun, {
+                dispatchedBy: "lead",
+                leadTools: [...PUBLIC_LOOKUP_TOOLS],
+                parentThreadId: threadId,
+                persistent: true,
+                task: WORKER.task,
+                toolCallId: `host-mcp:${String(Math.random())}`,
+                unasked: false,
+                userId: state.owner,
+                ...over,
+            }),
+    )) as Row;
 
 /** A chat with both tools there, in a turn the person's own words began. */
 const begun = async (): Promise<{ device: Paired; threadId: string }> => {
@@ -374,12 +393,56 @@ describe("a worker", () => {
         await nothingStarted();
     });
 
+    it("is decided again by the write: by the turn that runs then, whoever began it, and by the chat it is", async () => {
+        const { threadId } = await begun();
+
+        // One the person was asked about needs a turn; one on their Auto needs their own words.
+        await turn(threadId, "t2", { ownWords: false });
+        await expect(startNow(threadId, { unasked: true })).resolves.toMatchObject({ error: expect.stringContaining("turn is over") });
+        await turn(threadId, "t3", { impersonated: true });
+        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("turn is over") });
+        await turn(threadId, "t4", { origin: { marksSession: false, of: { id: "k1", kind: "api_key", name: "CI" } } });
+        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("turn is over") });
+
+        const last = await turn(threadId, "t5");
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { tags: ["sub-agent", "worker"] }));
+        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("cannot start workers") });
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { tags: ["chat", "host"] });
+            await ctx.db.patch("persistentStreams", last, { status: "done" });
+        });
+        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("No turn is running") });
+        await nothingStarted();
+    });
+
+    it("stays out of the shared folder when its chat works in a worktree: it gets one of its own, or does not start", async () => {
+        const { device } = await begun();
+
+        await online(device);
+        await patchSession({ worktreeId: "0a1b2c3d" });
+
+        // This computer's app is too old to make one.
+        await expect(approve(device, "start_worker", HERE)).resolves.toMatchObject({
+            json: { result: { isError: true, structuredContent: { status: "refused" } } },
+        });
+        await nothingStarted();
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: 100 }));
+        await expect(approve(device, "start_worker", HERE)).resolves.toMatchObject({ json: { result: { structuredContent: { status: "started" } } } });
+
+        const worker = await onlyRow("subAgentRuns");
+        const session = await rowOfChat("acpSessions", worker.childThreadId);
+
+        expect(session?.worktreeId).toEqual(expect.any(String));
+        expect(session?.worktreeId).not.toBe("0a1b2c3d");
+    });
+
     it("posts its result in the chat for the person, once the agent's turn there is over", async () => {
         const { device, threadId } = await begun();
 
         await approve(device, "start_worker", WORKER);
 
-        const { finishRun, postRunResult } = await import("../sub-agents/functions");
         const { _id: runId } = await onlyRow("subAgentRuns");
         const posted = async (): Promise<string[]> => {
             const messages = await rows("messages");
@@ -390,7 +453,8 @@ describe("a worker", () => {
         await run(async (ctx) => {
             await ctx.db.patch("subAgentRuns", runId, { startedAt: 2, status: "running" });
             await finishRun(ctx, runId as Id<"subAgentRuns">, { kind: "succeeded", result: "The second one." });
-            await postRunResult(ctx, runId as Id<"subAgentRuns">, 0);
+            // However often it was looked at: a turn on a computer goes on for hours.
+            await postRunResult(ctx, runId as Id<"subAgentRuns">, 1000);
         });
         expect(await posted()).toEqual([]);
 
@@ -403,6 +467,10 @@ describe("a worker", () => {
         expect(await posted()).toEqual([expect.stringContaining("The second one.")]);
     });
 });
+
+const NOT_THEIR_WORDS = {
+    json: { outcome: "ran", result: { isError: true, structuredContent: { message: expect.stringContaining("person's own message"), status: "refused" } } },
+};
 
 describe("a follow-up", () => {
     it("is there only with the person's own setting for follow-ups on, also for a session not saved yet", async () => {
@@ -435,6 +503,7 @@ describe("a follow-up", () => {
         expect(trigger).toMatchObject({
             createdBy: "agent",
             enabled: true,
+            fromComputer: true,
             inputTemplate: REMINDER.instructions,
             model: DEFAULT_CHAT_MODEL,
             name: REMINDER.title,
@@ -465,18 +534,26 @@ describe("a follow-up", () => {
         ["nobody vouched for", { ownWords: false }, {}],
         ["in a session another chat's text reached", {}, { taintedBy: ["web"] }],
         ["in a forked or loaded session", {}, { restored: true }],
-    ])("is not set up in a turn %s, though the person said yes", async (_name, over, session) => {
+    ])("is refused in a turn %s, and nobody is asked", async (_name, over, session) => {
         const { device, threadId } = await ready();
 
         await followUps(true);
         await turn(threadId, "t1", over);
         await patchSession(session);
 
-        const refused = await approve(device, "schedule_follow_up", REMINDER);
+        await expect(call(device, "schedule_follow_up", REMINDER, VOUCHED)).resolves.toMatchObject(NOT_THEIR_WORDS);
+        // Nor by the write itself.
+        await expect(
+            run(async (ctx) => await ctx.runMutation(createFollowUpFromComputer, { ...REMINDER, threadId, toolCallId: "c1", userId: state.owner })),
+        ).resolves.toMatchObject({ status: "refused" });
+        await nothingStarted();
+    });
 
-        expect(refused.json).toMatchObject({
-            result: { isError: true, structuredContent: { reason: expect.stringContaining("person's own message"), status: "refused" } },
-        });
+    it("is refused when the computer does not vouch for the turn, as after a quote that only it knows of", async () => {
+        const { device } = await begun();
+
+        await expect(call(device, "schedule_follow_up", REMINDER)).resolves.toMatchObject(NOT_THEIR_WORDS);
+        await expect(call(device, "schedule_follow_up", REMINDER, { ownWordsTurnId: "t0" })).resolves.toMatchObject(NOT_THEIR_WORDS);
         await nothingStarted();
     });
 

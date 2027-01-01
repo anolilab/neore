@@ -18,7 +18,7 @@ import { v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { runsOnOwnWords } from "../acp/lib/own-words";
+import { NOT_OWN_WORDS, runsOnOwnWords } from "../acp/lib/own-words";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { claimOnce, hasClaim } from "../lib/claim-once";
@@ -197,9 +197,12 @@ const createApproved = async (
         return refused(chatProblem ?? CHAT_REFUSAL);
     }
 
+    // A chat on a computer can be held by an organization that it is not filed in, as the admission of its agent's calls reads it (`organization-cap.ts`).
+    const organizationId = place === "computer" ? thread.organizationId || thread.capOrganizationId : thread.organizationId;
+
     // The automation is created in the chat's organization, whose policy caps its tools: an owner who has left it since the card was
     // shown cannot create one there (a run would refuse it later), the same check a run makes (`LEFT_ORGANIZATION_MESSAGE`).
-    if (thread.organizationId && !(await getMemberByOrganizationAndUser(ctx, thread.organizationId, userId, "primary"))) {
+    if (organizationId && !(await getMemberByOrganizationAndUser(ctx, organizationId, userId, "primary"))) {
         return refused(LEFT_ORGANIZATION_MESSAGE);
     }
 
@@ -229,9 +232,13 @@ const createApproved = async (
 
     // The chat's stored organization caps the automation's tools as it capped this run's.
     const identity = {
-        agentOrigin: { sourceThreadId: args.threadId as string, sourceToolCallId: args.toolCallId },
+        agentOrigin: {
+            ...(place === "computer" && { fromComputer: true as const }),
+            sourceThreadId: args.threadId as string,
+            sourceToolCallId: args.toolCallId,
+        },
         now,
-        organizationId: thread.organizationId,
+        organizationId,
         userId,
     };
 
@@ -283,12 +290,10 @@ export const createFollowUp = internalMutation
             }),
     );
 
-const NOT_OWN_WORDS = "A follow-up can be set only in a turn that the person's own message began. Ask them to ask for it themselves.";
-
 /**
  * Creates the automation of a `schedule_follow_up` call the person approved on their computer. What a coding agent read there is not in the chat, so the
  * history cannot be judged: the turn has to be one their own words alone began. What it read in that turn can still have shaped the text, which the person
- * read whole, so a task's runs reach nothing of theirs: the public lookups alone (a reminder's run has no tools, `triggers/execute.ts`).
+ * read whole, so its runs reach nothing of theirs: no profile and no memory (`fromComputer`), a task's the public lookups alone, a reminder's no tools.
  */
 export const createFollowUpFromComputer = internalMutation
     .input(vApprovedCall)

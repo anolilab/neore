@@ -155,6 +155,22 @@ describe("a worker's runs", () => {
         expect(contexts[1]).toContain("reply 1");
     });
 
+    it("are told who the person is, but not in a worker that a coding agent on a computer started, whoever messages it", async () => {
+        const first = await dispatch({ toolCallId: "call-1" });
+
+        await execute(first._id);
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", leadId, { runner: "host" }));
+
+        const second = await dispatch({ childThreadId: first.childThreadId, clientId: "client-1", task: "And the second part?" });
+
+        await execute(second._id);
+
+        expect(runs.map(({ memory, personalization }) => [memory, personalization])).toEqual([
+            [false, "full"],
+            [false, "none"],
+        ]);
+    });
+
     it("runs on the worker thread's model, not the lead's", async () => {
         const first = await dispatch({ model: "anthropic/claude-sonnet-4", parentModel: "anthropic/claude-sonnet-4.5", toolCallId: "call-1" });
 

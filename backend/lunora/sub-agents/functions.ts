@@ -93,7 +93,7 @@ import { RUN_STALE_MS, RUN_WATCH_RETRY } from "../chat/lib/interrupted-run";
 import { isAlwaysAllowRefused } from "../chat/lib/tool-permissions";
 import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, hostStartRetryDelayMs, sendHostRunTurn } from "./host-runs";
 
-import { newestHostTurn } from "../acp/lib/own-words";
+import { newestHostTurn, runsOnOwnWords } from "../acp/lib/own-words";
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
 import { admitOwnedThread, requireOwnedThread } from "../agent/thread-read-access";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
@@ -441,6 +441,8 @@ export interface WorkerRunArgs extends CreateSubAgentRunArgs {
      * A worker keeps the runner its first run had; asking an existing worker for another is refused.
      */
     runner?: HostRunnerRequest;
+    /** A coding agent on a computer starts it on the person's Auto: nobody was asked, so the turn has to be one their own words began. */
+    unasked?: boolean;
 }
 
 export interface HostRunnerRequest {
@@ -758,7 +760,11 @@ export const dispatchesInLastHour = async (ctx: Pick<QueryCtx, "db">, userId: st
  * hours and the person's Auto can let it start workers unasked, so each turn has a number of its own, and a worker's agent starts none: agents never
  * start agents without end. A worker the person starts from that chat is theirs, and is not counted.
  */
-const computerLeadProblem = async (ctx: Pick<QueryCtx, "db">, parent: Doc<"threads">, userId: string): Promise<string | undefined> => {
+const computerLeadProblem = async (
+    ctx: Pick<QueryCtx, "db">,
+    parent: Doc<"threads">,
+    { unasked, userId }: Pick<WorkerRunArgs, "unasked" | "userId">,
+): Promise<string | undefined> => {
     if (isChildRunThread(parent) || (await threadDepth(ctx, parent._id)) > 0) {
         return "A worker cannot start workers from a computer. Do this part of the work yourself.";
     }
@@ -767,6 +773,11 @@ const computerLeadProblem = async (ctx: Pick<QueryCtx, "db">, parent: Doc<"threa
 
     if (turn === null || !isLiveStream(turn)) {
         return "No turn is running, so nothing was started.";
+    }
+
+    // Read again here: the turn that was admitted can have ended, and another begun, since.
+    if (turn.hostImpersonated === true || turn.hostOrigin !== undefined || (unasked === true && !(await runsOnOwnWords(ctx, parent._id, userId)))) {
+        return "The person's turn is over, so nothing was started.";
     }
 
     const since = await ctx.db
@@ -855,7 +866,8 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
     }
 
     // Only a tool call of the agent on the computer has a call's id there: no cloud agent runs in such a chat.
-    const computerProblem = parent.runner === "host" && args.toolCallId !== undefined ? await computerLeadProblem(ctx, parent, args.userId) : undefined;
+    const computerStart = parent.runner === "host" && args.toolCallId !== undefined;
+    const computerProblem = computerStart ? await computerLeadProblem(ctx, parent, args) : undefined;
 
     if (computerProblem !== undefined) {
         return await refuse({ error: computerProblem, kind: "limit" });
@@ -876,7 +888,8 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
     // The owner must still be a member, before anything is created or charged; a worker on a computer also needs the
     // organization's cap at `auto` (`hostOrganizationRefusal`), before any thread, session or start call exists. A new worker
     // takes the organization its thread is stamped with; an existing one keeps its own.
-    const newWorkerOrganizationId = parent.organizationId ?? parent.capOrganizationId ?? args.organizationId;
+    // `||`, not `??`: a chat moved out of an organization keeps `organizationId: ""`.
+    const newWorkerOrganizationId = parent.organizationId || parent.capOrganizationId || args.organizationId;
     const workerOrganizationId = child?.organizationId ?? newWorkerOrganizationId;
     const organizationRefusal =
         runnerKind === "host"
@@ -1023,12 +1036,16 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         });
 
         if (host) {
+            // A chat that works in a worktree of its own keeps its agents out of the shared folder: the worker gets one as well, or does not start.
+            const lead = computerStart ? await sessionOfThread(ctx, parent._id) : null;
+            const inWorktree = lead?.worktreeId !== undefined || lead?.fanOutId !== undefined;
             const opened = await openHostSession(
                 ctx,
                 {
                     device: host.device,
                     hostSessionId: `sub-${await sha256Hex(`${args.userId}:${childThreadId}`)}`,
                     offer: host.offer,
+                    ...(inWorktree && { onlyInWorktree: true, worktree: {} }),
                     origin: undefined,
                     originPrompted: false,
                     threadId: childThreadId,
@@ -1163,9 +1180,15 @@ export const createRun = internalMutation
         task: v.string(),
         toolAllowlist: v.optional(v.array(v.string())),
         toolCallId: v.optional(v.string()),
+        unasked: v.optional(v.boolean()),
         userId: v.string(),
     })
-    .output(v.union(v.object({ runId: v.id("subAgentRuns"), workerId: v.optional(v.string()) }), v.object({ error: v.string() })))
+    .output(
+        v.union(
+            v.object({ runId: v.id("subAgentRuns"), state: v.optional(vSubAgentRunStatus), workerId: v.optional(v.string()) }),
+            v.object({ error: v.string() }),
+        ),
+    )
     .mutation(async ({ args: { chainSource, host, persistent, role: roleName, ...rest }, ctx }) => {
         // Resolved before anything is charged: a role without a usable model is the lead's to read, and costs nothing.
         let args: typeof rest & { role?: SubAgentRunRole } = rest;
@@ -1189,7 +1212,7 @@ export const createRun = internalMutation
                 ...(host && { runner: { ...host, kind: "host" as const } }),
             });
 
-            return "error" in dispatched ? { error: dispatched.error } : { runId: dispatched.runId, workerId: dispatched.workerId };
+            return "error" in dispatched ? { error: dispatched.error } : { runId: dispatched.runId, state: dispatched.state, workerId: dispatched.workerId };
         }
 
         const admitted = await admitSubAgentRun(ctx, { ...args, ...(chainSource !== undefined && { chainSource }) });
@@ -1438,6 +1461,8 @@ export const claimRun = internalMutation
                 clientId: v.optional(v.string()),
                 depth: v.number(),
                 dispatchedBy: v.optional(vDispatchSource),
+                // A coding agent's chat on a computer started it, so the run is told nothing of the person's.
+                leadOnComputer: v.boolean(),
                 mode: v.optional(vSubAgentRunMode),
                 // The worker's own model, read from its thread: the picker there changes only that worker.
                 model: v.optional(v.string()),
@@ -1470,6 +1495,7 @@ export const claimRun = internalMutation
         }
 
         const worker = run.mode === "worker" && run.childThreadId ? await ctx.db.get("threads", run.childThreadId as Id<"threads">) : null;
+        const lead = await ctx.db.get("threads", run.parentThreadId as Id<"threads">);
 
         return {
             ...(run.chainSource !== undefined && { chainSource: run.chainSource }),
@@ -1478,6 +1504,8 @@ export const claimRun = internalMutation
             ...(run.clientId !== undefined && { clientId: run.clientId }),
             depth: run.depth,
             ...(run.dispatchedBy !== undefined && { dispatchedBy: run.dispatchedBy }),
+            // A lead that is gone says nothing: it counts as one.
+            leadOnComputer: lead === null || lead.runner === "host",
             ...(run.mode !== undefined && { mode: run.mode }),
             ...(worker?.model !== undefined && { model: worker.model }),
             ...(run.organizationId !== undefined && { organizationId: run.organizationId }),
@@ -1850,6 +1878,15 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
 
             return false;
         }
+    }
+
+    // An agent's turn on a computer goes on for hours, far past what the attempts below are counted for: it spends none of them.
+    const hostTurn = parent?.runner === "host" ? await newestHostTurn(ctx, parent._id) : null;
+
+    if (hostTurn !== null && isLiveStream(hostTurn)) {
+        await schedulePostCheck(ctx, run, postRetryDelayMs(waits), { attempt, failures, waits: waits + 1 });
+
+        return false;
     }
 
     if (attempt < SUB_AGENT_POST_MAX_ATTEMPTS && (await isThreadStreaming(ctx, run.parentThreadId))) {

@@ -5267,6 +5267,8 @@ export const schema = defineSchema({
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
         deliverTo: v.optional(v.id("messengerConnections")),
         dependsOn: v.array(v.id("tasks")),
+        // A coding agent on the person's computer proposed it (`chat/follow-ups.ts#createFollowUpFromComputer`): its runs are told nothing of the person's.
+        fromComputer: v.optional(v.literal(true)),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
         // How the last run ended and who worked it, until the next one is asked for. Unset too where a person decided on the result, or no run came to an end.
@@ -6340,6 +6342,8 @@ export const schema = defineSchema({
                 }),
             ),
         ),
+        // A coding agent on the person's computer proposed it; see `tasks.fromComputer`.
+        fromComputer: v.optional(v.literal(true)),
         inputTemplate: v.optional(v.string()),
         lastError: v.optional(v.string()),
         // Start time of the latest run that succeeded; a run that began earlier no longer counts toward the failure streak.

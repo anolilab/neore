@@ -29,11 +29,11 @@
  * Every tool is a `call`, so `admitHostMcpRequest` has claimed the nonce and refused a turn an admin acting as the person began. The person's
  * own Off and Ask for the matching cloud tool hold, and so does the organization's cap.
  */
-import { LunoraError } from "lunorash/server";
 import z from "zod/v4";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import { errorCodeOf } from "../chat/lib/run-epoch";
 import { readPermissionCap } from "../chat/lib/run-permission-cap";
 import type { SensitiveTermMask } from "../chat/lib/sensitive-terms";
 import { readSensitiveTermMask } from "../chat/lib/sensitive-terms-read";
@@ -58,6 +58,7 @@ import { PUBLIC_LOOKUP_TOOLS, SUB_AGENT_MAX_PER_RUN } from "../sub-agents/logic"
 import type { ChangeAsks } from "./lib/own-tool-gate";
 import { changeFingerprint, changeMode, fitsQuestion } from "./lib/own-tool-gate";
 import { NEORE_TOOLS_SERVER_ID, NEORE_TOOLS_SERVER_NAME } from "./lib/own-tools-key";
+import { NOT_OWN_WORDS } from "./lib/own-words";
 import { CHAT_TITLE_MAX_CHARS, finishCut, MAX_LISTED_CHATS, MAX_READ_MESSAGES, MESSAGE_MAX_CHARS } from "./own-tools-reads";
 
 const log = logger.scope("acp-own-tools");
@@ -93,7 +94,7 @@ interface OwnTool {
     inputSchema: Record<string, unknown>;
     /** Whether it is there for this chat at all, beside its mode. Absent: always. A session not saved yet (`null`) sees the list only. */
     isOffered?: (ctx: ShardContext, who: { threadId: string | null; userId: string }) => Promise<boolean>;
-    /** As in a cloud chat, a session that an API key, a webhook or a schedule wrote to does not have it. */
+    /** As in a cloud chat, a session that an API key, a webhook or a schedule wrote to does not have it. And nobody is asked about it outside a turn of their own words. */
     isOnlyForPerson?: true;
     name: string;
     title: string;
@@ -143,7 +144,7 @@ const pullRequestInput = (builtin: keyof typeof pullRequestChanges): Pick<OwnToo
 const startWorkerInputSchema = delegateToSubAgentInputSchema.pick({ name: true, task: true }).extend({
     where: z.enum(["cloud", "this_computer"]).meta({
         description:
-            "cloud: an assistant that can search and read the public web, and sees no file of this computer. this_computer: another session of your own kind, in the folder this chat works in",
+            "cloud: an assistant that can search and read the public web, and sees no file of this computer. this_computer: another session of your own kind, in the folder this chat works in, or in a new git worktree of its own where this chat has one",
     }),
 });
 
@@ -516,12 +517,15 @@ const watchPullRequest = async (ctx: ShardContext, scope: CallScope, input: Reco
     return ran(explainPullRequestOutcome(outcome) as Record<string, unknown>, outcome.status !== "ok");
 };
 
+/** The codes of a refusal in words for the person. Read by code: an error that crossed to another shard has lost its class. */
+const TOLD_CODES: ReadonlySet<string | undefined> = new Set(["BAD_REQUEST", "CONFLICT", "FORBIDDEN", "NOT_FOUND"]);
+
 /** What the cloud's code refuses in words for the person is told; anything else that fails is not shown, and stays an error. */
 const refusalOr = async (work: () => Promise<OwnAnswer>): Promise<OwnAnswer> => {
     try {
         return await work();
     } catch (error) {
-        if (error instanceof LunoraError) {
+        if (error instanceof Error && TOLD_CODES.has(errorCodeOf(error))) {
             return ran({ message: error.message, status: "refused" }, true);
         }
 
@@ -547,11 +551,16 @@ const startWorker = async (ctx: ShardContext, scope: CallScope, input: z.infer<t
         persistent: true,
         task: input.task,
         toolCallId: scope.callId,
+        unasked: !scope.wasAsked,
         userId: scope.userId,
     });
 
-    return "error" in created
-        ? ran({ message: created.error, status: "refused" }, true)
+    if ("error" in created) {
+        return ran({ message: created.error, status: "refused" }, true);
+    }
+
+    return created.state === "failed"
+        ? ran({ message: "The worker could not start. The reason is posted in this chat for the person.", status: "failed" }, true)
         : ran({ message: "The worker started. Its result is posted in this chat for the person when it ends; you are not told it.", status: "started" });
 };
 
@@ -578,6 +587,8 @@ interface CallScope {
     mask: () => Promise<SensitiveTermMask | undefined>;
     threadId: string;
     userId: string;
+    /** The person said yes to this call. Else it runs on their Auto. */
+    wasAsked: boolean;
 }
 
 /**
@@ -652,6 +663,11 @@ export const answerOwnTools = async (
         return badInput(problem);
     }
 
+    // Refused before anybody is asked: a yes would not make it.
+    if (tool.isOnlyForPerson === true && !who.isOwnWords) {
+        return ran({ message: NOT_OWN_WORDS, status: "refused" }, true);
+    }
+
     const asks = typeof tool.asks === "function" ? tool.asks(input) : tool.asks;
     const mode = asks === undefined ? modeOf(tool) : changeMode(modeOf(tool), { asks, input, isOwnWords: who.isOwnWords, name: tool.name });
 
@@ -673,6 +689,7 @@ export const answerOwnTools = async (
         mask: async () => await readSensitiveTermMask(ctx, who.userId),
         threadId: who.threadId,
         userId: who.userId,
+        wasAsked: mode === "ask",
     };
 
     if (isPullRequestChange(tool.builtin)) {

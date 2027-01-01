@@ -141,20 +141,27 @@ agent's, never the person's.
 limits, the daily limit) and the person's Off hold. On top of them:
 
 - **In the cloud** it gets `PUBLIC_LOOKUP_TOOLS`, as its lead's tools: search and read the public web. None of the person's servers, connections, memories, files
-  or chats, and no tool that starts an agent. What the person set to Ask or Off is not there either, since nobody is at the run.
+  or chats, and no tool that starts an agent. What the person set to Ask or Off is not there either, since nobody is at the run. Nor is it told who the person is
+  (`claimRun`'s `leadOnComputer`: no profile, no custom instructions, no location): it can open any address, so what its prompt holds could leave with one. That
+  holds for every later message to it too.
 - **On this computer** it gets a session with the asking session's own agent and folder (`own-tools-workers.ts#workerPlace`): the agent names no computer, agent or
-  folder. It asks every time, on Auto too, as in a cloud chat. Its prompt is signed as untrusted on every count (`LEAD_TASK_TAINT`), so the computer offers no
+  folder. A chat that works in a git worktree keeps its worker out of the shared folder: it gets a worktree of its own, or does not start. It asks every time, on
+  Auto too, as in a cloud chat. Its prompt is signed as untrusted on every count (`LEAD_TASK_TAINT`), so the computer offers no
   "Always allow" there, and its turns are never noted as the person's own words.
 - **A turn starts at most `SUB_AGENT_MAX_PER_RUN`** (`computerLeadProblem`, in the admission), ended ones included, and a worker's own chat starts none. So on
   Auto one message of the person leads to a bounded number of runs, one level deep.
-- **The result is posted in the chat for the person**, after the agent's turn. The agent is not told it.
+- **The write decides again** (`computerLeadProblem`): the turn that runs by then must not be an admin's or one nobody typed, and for a start on Auto it has to be
+  one of the person's own words.
+- **The result is posted in the chat for the person**, after the agent's turn, however long that goes on. The agent is not told it.
 
 **A follow-up** (`schedule_follow_up`, the cloud's `scheduleFollowUp`) is made by the cloud's one write (`chat/follow-ups.ts`): the person's setting for
 follow-ups, their own private chat, text stored as it was shown, no secret, at most ten. Two rules differ:
 
 - A cloud chat's history says whether somebody else's words could have written the request. What an agent read on a computer is not in the chat, so the **turn** is
-  judged: outside one the person's own words began, the follow-up is refused even after a yes. The write reads the turn again (`runsOnOwnWords`).
-- A task's runs get `PUBLIC_LOOKUP_TOOLS` alone (`tasks.scope`, which the person can see and change). A reminder's run has no tools, as always.
+  judged: outside one that both the computer and the backend call the person's own words, it is refused and nobody is asked. The write reads the turn again
+  (`runsOnOwnWords`).
+- Its runs are told nothing of the person's, no profile and no memory (`fromComputer` on the task or trigger, which nothing takes back). A task's get
+  `PUBLIC_LOOKUP_TOOLS` alone (`tasks.scope`, which the person can see and change); a reminder's have no tools, as always.
 
 Neither is there in a session or a turn that an API key, a webhook or a schedule began.
 
@@ -181,7 +188,7 @@ Neither is there in a session or a turn that an API key, a webhook or a schedule
 | The agent | Have one approval run another call | The fingerprint holds every argument, and the nonce runs it once |
 | An admin acting as the person | Change a pull request through an agent | Every call of a turn they began is refused, and they can answer no question |
 | The agent, steered by text in a repository | Start watches the person did not want, or silence one they did | `watch_pull_request` answers Ask on every call (a stored Always, the chat's mode and `full` never skip it; only Off removes it), is for the verified owner's own chat and a pull request linked to it by that owner, and has no stop: the person stops a watch in the web. The notice it leads to holds only the repository, the number and fixed reason words |
-| The agent, steered by text in a repository | Use a worker or a follow-up to reach the person's accounts, memories or files | It gets the public lookups alone, or this computer's own approvals, asked about as untrusted |
+| The agent, steered by text in a repository | Use a worker or a follow-up to reach the person's accounts, memories or files | In the cloud it gets the public lookups alone and is told nothing of the person's; on this computer its own approvals, asked about as untrusted |
 | The agent, steered by text in a repository | Leave behind a prompt that runs later with nobody there | Asked about every time with the whole text shown; only in a turn of the person's own words; its runs reach nothing of theirs |
 | The agent, or a worker of it | Start agents without end | A number a turn, three at once, the hourly and daily limits; a worker starts none |
 | Somebody with a key, a webhook's sender | Start a worker or leave a follow-up | Neither tool is there in such a session or turn |

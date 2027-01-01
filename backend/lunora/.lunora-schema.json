@@ -40358,6 +40358,13 @@
             "ref": "tasks"
           }
         },
+        "fromComputer": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "goalId": {
           "kind": "id",
           "nullable": false,
@@ -47110,6 +47117,13 @@
               }
             }
           }
+        },
+        "fromComputer": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "inputTemplate": {
           "kind": "string",
