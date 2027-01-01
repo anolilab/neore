@@ -181,6 +181,13 @@ export const collectSettings = internalQuery
         };
     });
 
+/** `user` | `assistant` | `system` | `tool`, from the stored UI message; the row itself has no role column. */
+const roleOf = (message: unknown): string | undefined => {
+    const role = (message as { role?: unknown } | null | undefined)?.role;
+
+    return typeof role === "string" ? role : undefined;
+};
+
 /**
  * The message fields the GDPR export publishes. `createdAt` renames
  * `_creationTime`.
@@ -191,13 +198,6 @@ export const collectSettings = internalQuery
  * only what the projection reads keeps the field TYPES tied to the schema
  * without inheriting the brands the wire has already erased.
  */
-/** `user` | `assistant` | `system` | `tool`, from the stored UI message; the row itself has no role column. */
-const roleOf = (message: unknown): string | undefined => {
-    const role = (message as { role?: unknown } | null | undefined)?.role;
-
-    return typeof role === "string" ? role : undefined;
-};
-
 const projectMessage = (
     message: Pick<
         Doc<"messages">,

@@ -697,10 +697,6 @@ export const mergeToOps = (merge: MergeCandidate, memories: ReadonlyMap<string, 
     ];
 };
 
-/**
- * How many merges the written ops still carry out: one whose wording was dropped as only a secret supersedes nothing
- * (`redactReflectionOps`), so the digest does not count it.
- */
 /** The ops the write carried out: a supersede it skipped (a row changed since the plan) merged or resolved nothing. */
 export const committedReflectionOps = (ops: ReadonlyArray<ReflectionOp>, supersededIds: ReadonlyArray<string>): ReflectionOp[] => {
     const superseded = new Set(supersededIds);
@@ -708,6 +704,10 @@ export const committedReflectionOps = (ops: ReadonlyArray<ReflectionOp>, superse
     return ops.filter((op) => op.kind !== "supersede" || superseded.has(op.memoryId));
 };
 
+/**
+ * How many merges the written ops still carry out: one whose wording was dropped as only a secret supersedes nothing
+ * (`redactReflectionOps`), so the digest does not count it.
+ */
 export const countAppliedMerges = (merges: ReadonlyArray<MergeCandidate>, ops: ReadonlyArray<ReflectionOp>): number => {
     const absorbed = new Set(ops.flatMap((op) => (op.kind === "supersede" ? [`${op.byMemoryId}\u{0}${op.memoryId}`] : [])));
 

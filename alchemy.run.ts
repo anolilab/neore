@@ -606,6 +606,15 @@ const BackendSubAgents = Cloudflare.Queues.Queue("neore-backend-sub-agents", { n
 const DocumentExtractionsDlq = Cloudflare.Queues.Queue("document-extractions-dlq", { name: named("document-extractions-dlq") });
 const DocumentExtractions = Cloudflare.Queues.Queue("document-extractions", { name: named("document-extractions") });
 
+/** The manifest's binding entries are a loose union; this is the half we read. */
+interface EmittedBinding {
+    binding: string;
+    className?: string;
+    resource?: string;
+    sqlite?: boolean;
+    type: string;
+}
+
 /**
  * Durable Objects, Workflows and cron triggers the backend needs, taken from the
  * manifest `lunora build --emit-bindings` writes out of the source.
@@ -632,15 +641,6 @@ const DocumentExtractions = Cloudflare.Queues.Queue("document-extractions", { na
  * `--emit-bindings`. If a table gains a shard, a workflow is added or a cron
  * changes, the manifest moves and this follows without an edit.
  */
-/** The manifest's binding entries are a loose union; this is the half we read. */
-interface EmittedBinding {
-    binding: string;
-    className?: string;
-    resource?: string;
-    sqlite?: boolean;
-    type: string;
-}
-
 const emitted = backendBindings.bindings as EmittedBinding[];
 
 // Alchemy 2 creates new Durable Object classes SQLite-backed, which is what every

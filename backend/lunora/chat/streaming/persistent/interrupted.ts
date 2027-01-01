@@ -242,8 +242,8 @@ const savedRowsOf = async (
 const vVerdict = v.union(
     v.object({ kind: v.literal("gone") }),
     v.object({ kind: v.literal("fresh") }),
+    /** What the run's own end would have done with the reply (`recoverFinishedReply`). */
     v.object({
-        /** What the run's own end would have done with the reply (`recoverFinishedReply`). */
         /** A goal holds the thread (its review follows), so the reply's end leaves the thread and its follow-ups to it. */
         goal: v.boolean(),
         kind: v.literal("finished"),

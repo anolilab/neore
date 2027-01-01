@@ -193,11 +193,6 @@ const VISIBLE_LETTER = /\p{L}/u;
 const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
 
 /**
- * `text` with each hidden character written as an escape, so a reader sees that it is there. A backslash is doubled, so an
- * escape already written in the source reads differently from the character it spells. Line breaks and tabs stay as they
- * are, so a patch keeps its shape. A patch's text is evidence for the model: it is shown, not removed.
- */
-/**
  * One character as a patch shows it. A backslash is doubled only where it could read as an escape: before another backslash,
  * before a `u`, or before a character that is itself written as one. Other backslashes (a regex's `\d`, a string's `\n`) read as written. `next` is
  * the character after it.
@@ -214,7 +209,12 @@ export const showHiddenChar = (char: string, next: string | undefined): string =
     return UNSHOWN_IN_PATH.test(char) || removedByCleaner(char) ? escapeChar(char) : char;
 };
 
-/** `value` with each character shown as `showHiddenChar` shows it. */
+/**
+ * `text` with each hidden character written as an escape, so a reader sees that it is there. A backslash is doubled, so an
+ * escape already written in the source reads differently from the character it spells. Line breaks and tabs stay as they
+ * are, so a patch keeps its shape. A patch's text is evidence for the model: it is shown, not removed. Each character is shown as
+ * `showHiddenChar` shows it.
+ */
 export const showHiddenText = (value: string): string => {
     const chars = [...value];
 

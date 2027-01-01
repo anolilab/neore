@@ -610,8 +610,7 @@ const threadsDataSchema = z.object({
         .nullable(),
 });
 
-/** A thread's comments past the first page, a page at a time up to {@link MAX_THREAD_COMMENT_PAGES}; a longer thread ends there. */
-/** The thread's comments past the first page, up to the page bound, and whether they were read to the end. */
+/** A thread's comments past the first page, a page at a time up to {@link MAX_THREAD_COMMENT_PAGES}; a longer thread ends there. The thread's comments past the first page, up to the page bound, and whether they were read to the end. */
 const laterComments = async (
     request: HostRequest,
     threadId: string,
