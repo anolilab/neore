@@ -1196,3 +1196,11 @@ export const addCheckMarksToHostEventChunks = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/** A session gained the optional `changedAt`, `changedFiles` and `fileOverlaps` (`acp/lib/file-overlap.ts`). Every stored row still fits. A no-op, as above. */
+export const addSessionFileOverlap = defineMigration({
+    id: "add-acp-session-file-overlap",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
