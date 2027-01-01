@@ -40,6 +40,7 @@ import { sharedServerKeys } from "../projects/tool-choice-rules";
 import { json, verifyDevicePost } from "./http";
 import { hostServerId, uniquelyNamed } from "./lib/connected-servers";
 import { NEORE_TOOLS_KEY, NEORE_TOOLS_SERVER_ID } from "./lib/own-tools-key";
+import { MIN_SECRET_CHARS } from "./lib/secret-length";
 import { answerOwnTools, OWN_SERVER } from "./own-tools";
 
 const log = logger.scope("acp-mcp");
@@ -55,9 +56,6 @@ const LIST_DEADLINE_MS = 25_000;
 
 /** A tool may search or build something; the computer waits a little longer than this. */
 const CALL_DEADLINE_MS = 90_000;
-
-/** A header value shorter than this is no credential, and blanking it could garble a result. */
-const MIN_SECRET_CHARS = 8;
 
 type ShardContext = Pick<HttpActionCtx, "runMutation" | "runQuery">;
 type ThreadAccess = Awaited<ReturnType<typeof readThreadAccess>>;
@@ -305,17 +303,17 @@ const keysInAddress = (address: string): string[] => {
  * always tell what it was sent, which is why it is the person who allows it.
  */
 export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers"> & { url?: string }): Answer => {
-    const headers = used.headers ?? [];
     const secrets = [
         ...new Set(
             [
-                // What the person gave as a secret is one, however short it is and whatever its header is called: an agent may have chosen the name.
-                ...headers.flatMap(({ isSecret, value }) => (isSecret === true && value.trim() !== "" ? [value.trim()] : [])),
-                ...[
-                    ...headers.flatMap(({ isSecret, key, value }) => (isSecret === true || isCredentialHeader(key, value) ? credentialsOf(value) : [])),
-                    ...keysInAddress(used.url ?? ""),
-                ].filter((secret) => secret.length >= MIN_SECRET_CHARS),
-            ].flatMap((secret) => [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))]),
+                // What the person gave as a secret is one whatever its header is called: an agent may have chosen the name.
+                ...(used.headers ?? []).flatMap(({ isSecret, key, value }) =>
+                    isSecret === true || isCredentialHeader(key, value) ? credentialsOf(value) : [],
+                ),
+                ...keysInAddress(used.url ?? ""),
+            ].flatMap((secret) =>
+                secret.length >= MIN_SECRET_CHARS ? [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))] : [],
+            ),
         ),
     ].toSorted((left, right) => right.length - left.length);
 

@@ -28,6 +28,7 @@ vi.mock("../lib/cross-shard", async () => {
     return fixtures.crossShardMock();
 });
 
+const LOCKED = /locked/iu;
 const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
 const { call, output, post, ready, reset, turn, turnOn } = await ownToolsFixtures();
 const { answerHostSecretRequest, getHostSecretRequest, openSecretRequest } = await import("./secret-requests");
@@ -254,6 +255,9 @@ describe("answering", () => {
         const { device, threadId } = await begun();
 
         await asks(device, HEADER);
+        // One so short could not be blanked where the server repeats it to the agent. The card says so.
+        await expect(waiting(threadId)).resolves.toMatchObject({ asked: { format: { minLength: 8 } } });
+        await expect(answer(threadId, [{ expectedUrl: URL_OF, value: "4711" }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
         await expect(answer(threadId, [{ expectedUrl: "https://elsewhere.example", value: SECRET }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
         await expect(answer(threadId, [{ expectedUrl: URL_OF, value: SECRET }])).resolves.toEqual({ outcome: "saved" });
 
@@ -278,7 +282,7 @@ describe("answering", () => {
         await expect(answer(threadId, TYPED)).rejects.toMatchObject({ code: "BAD_REQUEST" });
         await expect(answer(threadId, [...TYPED, { expectedUrl: URL_OF, value: "no prefix" }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
         await expect(savedKeys()).resolves.toBeUndefined();
-        await expect(answer(threadId, [...TYPED, { expectedUrl: URL_OF, value: "Bearer abc" }])).resolves.toEqual({ outcome: "saved" });
+        await expect(answer(threadId, [...TYPED, { expectedUrl: URL_OF, value: "Bearer typed-by-hand" }])).resolves.toEqual({ outcome: "saved" });
 
         const saved = await preferences();
 
@@ -326,7 +330,7 @@ describe("answering", () => {
 
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
         await expect(waiting(threadId)).resolves.toBeNull();
-        await expect(signedIn(state.harness, state.owner).mutation(answerHostSecretRequest as never, args as never)).rejects.toThrow(/locked/iu);
+        await expect(signedIn(state.harness, state.owner).mutation(answerHostSecretRequest as never, args as never)).rejects.toThrow(LOCKED);
         await expect(savedKeys()).resolves.toBeUndefined();
     });
 

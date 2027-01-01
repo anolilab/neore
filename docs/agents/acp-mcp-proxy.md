@@ -178,13 +178,14 @@ stand-in for it.** A value in a tool's answer would be in the agent's own transc
 
 - The person is asked at the computer like for any such tool, whatever they set. A yes opens a card in the chat (`acp/secret-requests.ts`), on which they type it.
 - The open request is kept on the agent's session (`acpSessions.secretRequest`): labels and destinations, never a value. So it is that session's alone, one at a
-  time, and gone with it, or after an hour. It does not end with the turn: the agent is told not to wait.
+  time, and no longer there once it ended, or after an hour. It does not end with the turn: the agent is told not to wait.
 - What may be asked for, and the checks of a value, are the cloud's (`chat/lib/request-secret-claim.ts#askedFields`, `prepareSecretAnswers`). The value is saved at
   once where the card says, as from the composer (`chat/composer-secret.ts`), so no encrypted copy waits for an agent to use it.
 - Only the owner answers, in their own sign-in; the argument is `v.sensitive` and the result says only saved, declined or closed.
 - It is not there in a session or turn that an API key, a webhook or a schedule began, nor in a worker's chat. A cloud chat an API key writes to may ask; here the
   card would outlive that turn. In any other turn that is not the person's own words, a hook's or the agent's own, they are asked as always.
 - The agent may name the header, so the proxy blanks such a value in every answer of the server, whatever the header is called (`isSecret`, `withoutCredentials`).
+  One under eight characters is not blanked, since that would tell it to an agent that tries every value, so the card takes none.
 
 ## Threat model
 

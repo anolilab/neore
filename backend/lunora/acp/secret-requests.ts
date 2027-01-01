@@ -12,7 +12,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isUnlockProofValid } from "../agent/thread-passcode";
-import { callerSignInStanding, refuseNotOwnSession } from "../auth/lib/caller-session";
+import { callerSignInStandingOrThrow, refuseNotOwnSession } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { askedFields, prepareSecretAnswers } from "../chat/lib/request-secret-claim";
@@ -25,6 +25,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { ownHostThread } from "./lib/host-thread";
 import { newestHostTurn } from "./lib/own-words";
+import { MIN_SECRET_CHARS } from "./lib/secret-length";
 import { sessionOfThread } from "./lib/sessions";
 import { vSecretAsked } from "./validators";
 
@@ -101,10 +102,26 @@ export const openSecretRequest = internalMutation
             return refused(problem);
         }
 
-        await ctx.db.patch("acpSessions", session._id, { secretRequest: { asked, askedAt: ctx.now, id } });
+        await ctx.db.patch("acpSessions", session._id, { secretRequest: { asked: withHeaderMinimum(asked), askedAt: ctx.now, id } });
 
         return { status: "waiting" as const };
     });
+
+/**
+ * What is asked for, with the least a header's value may hold: a shorter one could not be blanked in the server's answers to the agent (`mcp-proxy.ts`). The card
+ * shows it as the request's own rule.
+ */
+const withHeaderMinimum = (asked: OpenRequest["asked"]): OpenRequest["asked"] => {
+    const hold = <Field extends { format?: OpenRequest["asked"]["format"]; use?: OpenRequest["asked"]["use"] }>(field: Field): Field =>
+        field.use?.kind === "mcp_header"
+            ? {
+                  ...field,
+                  format: { ...field.format, minLength: Math.max(field.format?.minLength ?? 0, (field.format?.prefix?.length ?? 0) + MIN_SECRET_CHARS) },
+              }
+            : field;
+
+    return { ...hold(asked), ...(asked.fields && { fields: asked.fields.map((field) => hold(field)) }) };
+};
 
 const readOpen = async (ctx: Pick<QueryCtx, "db" | "now">, threadId: Doc<"threads">["_id"], userId: string) => {
     const session = await sessionOfThread(ctx, threadId);
@@ -119,7 +136,7 @@ export const getHostSecretRequest = authQuery
     .output(v.union(v.object({ asked: vSecretAsked, id: v.string(), leftMs: v.number() }), v.null()))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const thread = (await callerSignInStanding(ctx)) === "own" ? await ownHostThread(ctx, args.threadId, userId) : null;
+        const thread = await ownHostThread(ctx, args.threadId, userId);
 
         if (!thread || (isThreadLocked(thread) && !(await isUnlockProofValid(ctx.db, thread, userId, args.unlockProof, ctx.now)))) {
             return null;
@@ -127,7 +144,15 @@ export const getHostSecretRequest = authQuery
 
         const open = await readOpen(ctx, args.threadId, userId);
 
-        return open?.request === undefined ? null : { asked: open.request.asked, id: open.request.id, leftMs: open.request.askedAt + OPEN_MS - ctx.now };
+        // Read last, and only when something waits: it is a read of its own from the primary, and a turn writes the session row often. One that fails throws, so the
+        // card says that it could not be loaded.
+        if (open?.request === undefined || (await callerSignInStandingOrThrow(ctx)) !== "own") {
+            return null;
+        }
+
+        const { asked, askedAt, id } = open.request;
+
+        return { asked, id, leftMs: askedAt + OPEN_MS - ctx.now };
     });
 
 /**

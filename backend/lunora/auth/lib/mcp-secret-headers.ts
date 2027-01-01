@@ -17,7 +17,7 @@ export interface McpSecretHeader {
     url: string;
 }
 
-/** `isSecret`: the value is one the person gave as a secret, so it is blanked wherever a server's words are passed on, whatever the header is called. */
+/** `isSecret`: the value is one the person gave as a secret, so the proxy of a coding agent blanks it in the server's answers whatever the header is called (`acp/mcp-proxy.ts`). */
 export interface McpHeader {
     isSecret?: true;
     key: string;
