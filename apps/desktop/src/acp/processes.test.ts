@@ -49,8 +49,11 @@ describe("a process row", () => {
         const scrubbed = readProcessRow(row({ command: "echo sk-planted\nsecond line" }), scrub);
         const cut = readProcessRow(row({ command: "x".repeat(1000) }), keep);
 
+        const emoji = readProcessRow(row({ command: `${"x".repeat(MAX_COMMAND_CHARS - 1)}😀` }), keep);
+
         expect(scrubbed?.command).toBe("echo [secret removed]");
         expect(cut?.command).toHaveLength(MAX_COMMAND_CHARS);
+        expect(emoji?.command).toBe("x".repeat(MAX_COMMAND_CHARS - 1));
     });
 });
 

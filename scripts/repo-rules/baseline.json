@@ -279,13 +279,6 @@
         "services/llm-gateway/src/__tests__/stream-error-usage.test.ts": 1,
         "services/preview-relay/src/relay.test.ts": 1
     },
-    "slice-splits-surrogate-pair": {
-        "apps/desktop/src/acp/host-events.ts": 3,
-        "apps/desktop/src/acp/ingest.ts": 1,
-        "apps/desktop/src/acp/processes.ts": 1,
-        "backend/lunora/chat/prompt-outline.ts": 1,
-        "backend/lunora/notifications/push-text.ts": 1,
-        "backend/lunora/sub-agents/functions.ts": 4
-    },
+    "slice-splits-surrogate-pair": {},
     "unmasked-token-argument": {}
 }
