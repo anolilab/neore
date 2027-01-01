@@ -19,6 +19,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { callerPlace } from "../auth/session-organization";
 import { CONTEXT_TOOL_NAMES } from "../bots/tool-selectors";
+import type { AgentOrigin } from "../chat/lib/follow-up-input";
 import { assertNotPaused } from "../chat/lib/pause-scope";
 import { listBuiltInTools } from "../chat/lib/tool-builder";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -609,7 +610,7 @@ export const insertTask = async (
         ownSignIn,
         userId,
     }: {
-        agentOrigin?: { sourceThreadId: string; sourceToolCallId: string };
+        agentOrigin?: AgentOrigin;
         now: number;
         organizationId?: string;
         /** The caller has checked that the person's own sign-in asks (`worker.ts#requireMayStart`): without it no task for an agent on their computer is made, whoever asks. */
@@ -638,6 +639,7 @@ export const insertTask = async (
         checksFirst: definition.precheck === undefined ? undefined : true,
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
+        ...(agentOrigin?.fromComputer && { fromComputer: true as const }),
         createdAt: now,
         nextRunAt,
         status: "todo",

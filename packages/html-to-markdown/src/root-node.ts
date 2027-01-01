@@ -101,8 +101,7 @@ function isPreOrCode(node: Node): boolean {
 function randomToken(): string {
     const bytes = new Uint8Array(12);
 
-    // The global Web Crypto exists from Node 19; the plugin's data says 23.
-    // eslint-disable-next-line n/no-unsupported-features/node-builtins
+    // eslint-disable-next-line n/no-unsupported-features/node-builtins -- The global Web Crypto exists from Node 19; the plugin's data says 23
     crypto.getRandomValues(bytes);
 
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");

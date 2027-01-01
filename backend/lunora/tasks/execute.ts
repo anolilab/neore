@@ -89,6 +89,8 @@ const runAgent = async (
         contextDivider?: boolean;
         continueThreadId?: string;
         freshContext?: boolean;
+        /** A coding agent on a computer set the task up. */
+        fromComputer?: boolean;
         /** What the check of this work's slot saw, told to every round of it (`tasks/precheck.ts`). */
         given?: Pick<TaskGiven, "parts" | "unreadable">;
         goal?: { description?: string; successCriteria?: string; title: string };
@@ -217,7 +219,8 @@ const runAgent = async (
         onToolsUnavailable,
         organizationId: claim.organizationId ?? null,
         origin: "trigger",
-        personalization: "full",
+        // What a coding agent on a computer set up is told nothing of the person's: its text can be shaped by files anyone wrote.
+        personalization: claim.fromComputer ? "none" : "full",
         // What changed goes ahead of the task, as data (`buildEventPayload`), never into its instructions.
         prompt: given === undefined ? taskPrompt : `${given}\n\n${taskPrompt}`,
         ...(claim.reasoningEffort !== undefined && { reasoningEffort: claim.reasoningEffort }),

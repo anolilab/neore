@@ -1303,8 +1303,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, { asWritten, context, keepStanding, origin, turnId }) => {
-                requireAcp().send(sessionId, text, { asWritten, context, keepStanding, origin: origin && originPromptOf(sessionId, origin), turnId });
+            send: (sessionId, text, { asWritten, context, holdToAsking, keepStanding, origin, turnId }) => {
+                requireAcp().send(sessionId, text, { asWritten, context, holdToAsking, keepStanding, origin: origin && originPromptOf(sessionId, origin), turnId });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -1480,6 +1480,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         }
 
                         return await startFolderOf(start, requireCore(), {
+                            bringsOthersText: call.origin !== undefined && bringsOthersText(call.origin),
                             isUnattended,
                             onNewCheckout,
                             // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.

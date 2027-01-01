@@ -29,7 +29,7 @@ import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from 
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import { useRetireWords } from "@/features/chat/fan-out/use-retire-words";
-import { carriesFileQuote } from "@/features/chat/files/file-quote";
+import { isMaskedMessage } from "@/features/chat/files/file-quote";
 import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import useMoveCopy from "@/features/chat/move/move-copy";
@@ -1748,11 +1748,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         <section aria-label={queuedLabel} className="flex flex-col gap-2 px-1.5 pt-1 pb-2.5">
                             <ol className="flex flex-col gap-1">
                                 {queue.items.map((item, index) => (
-                                    // A queued prompt that quotes lines of a file is kept out of analytics capture, its edit box included.
+                                    // A queued prompt that holds lines of a file or a diff is kept out of analytics capture, its edit box included.
                                     <li
                                         className={cn(
                                             "surface-flat flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm",
-                                            carriesFileQuote(item.text) && "ph-no-capture",
+                                            isMaskedMessage(item.text) && "ph-no-capture",
                                         )}
                                         key={item.id}
                                     >

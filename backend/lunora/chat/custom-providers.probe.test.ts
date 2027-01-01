@@ -34,9 +34,9 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 
 // eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import schema from "../schema";
-// eslint-disable-next-line import/first
+// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import { probeCustomProvider } from "./custom-providers";
-// eslint-disable-next-line import/first
+// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
 import { PROBE_MAX_BYTES, PROBE_TIMEOUT_MS } from "./lib/custom-providers";
 
 const USER = "user-a";

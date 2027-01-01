@@ -83,7 +83,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
         // A group, not a landmark: every reply can have one.
         <div
             aria-label={t`Files changed by this turn`}
-            className="not-prose surface-raised my-2 overflow-hidden rounded-xl text-sm"
+            className="ph-no-capture not-prose surface-raised my-2 overflow-hidden rounded-xl text-sm"
             data-testid="host-changes"
             role="group"
         >
@@ -177,7 +177,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
             )}
             {typeof patch === "string" && (
                 <Dialog onOpenChangeComplete={onOpenChangeComplete} onOpenChangeWithDetails={onOpenChange} open={open}>
-                    <DialogContent className="max-w-3xl" finalFocus={() => !isAsking()}>
+                    <DialogContent className="ph-no-capture max-w-3xl" finalFocus={() => !isAsking()}>
                         <DialogHeader>
                             <DialogTitle>
                                 <Trans>Changes in this turn</Trans>

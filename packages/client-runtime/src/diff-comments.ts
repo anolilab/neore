@@ -8,6 +8,7 @@
 
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { ASKED_LINES_START, REVIEW_MESSAGE_START } from "./diff-message-marks";
 import type { PatchLineKind } from "./patch-lines";
 import { classifyPatch, isGitLine } from "./patch-lines";
 import type { DiffSide } from "./pull-request-diff";
@@ -195,7 +196,7 @@ export const describeRange = (range: Pick<DiffLineRange, "from" | "side" | "to">
     return range.side === "old" ? `${numbers} (${removed})` : numbers;
 };
 
-/** The longest message `/hosts/send` takes, in characters (`MAX_SEND_CHARS` in `backend/lunora/acp/send.ts`). */
+/** The longest message `/hosts/send` takes, in characters (`MAX_SEND_CHARS` in `backend/lunora/acp/lib/constants.ts`). */
 export const MAX_COMMENT_MESSAGE_CHARS = 30_000;
 
 /**
@@ -269,11 +270,8 @@ export const quoteDiffLines = (path: string, range: DiffLineRange): string => {
     const quote = quotedLinesOf(range);
     const fence = fenceFor(quote);
 
-    return `From the diff of your changes, ${path}, lines ${describeRange(range, "removed")}:\n${fence}diff\n${quote.join("\n")}\n${fence}`;
+    return `${ASKED_LINES_START}${path}, lines ${describeRange(range, "removed")}:\n${fence}diff\n${quote.join("\n")}\n${fence}`;
 };
-
-/** Starts every review message: whether a message can be one is told by this before any parse. */
-export const REVIEW_MESSAGE_START = "I reviewed the changes you made and have ";
 
 const intro = (count: number): string =>
     `${REVIEW_MESSAGE_START}${String(count)} ${count === 1 ? "comment" : "comments"} on the diff. Please address ${count === 1 ? "it" : "each one"}.`;

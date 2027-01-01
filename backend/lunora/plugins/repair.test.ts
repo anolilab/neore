@@ -625,6 +625,13 @@ describe("repair", () => {
                     await context.runMutation(recordCreated, { generation: first.generation, installId: first.installId, intentId, itemId: triggerId }),
             );
             await run(async (context) => await context.runMutation(markNeedsRepair, { generation: first.generation, installId: first.installId }));
+            // The owner gave it an agent on their computer since.
+            await run(async (context) => {
+                const deviceId = await context.db.insert("devices", { createdAt: 1, name: "Laptop", userId: OWNER });
+                const computerAgent = { agentKey: "claude", agentLabel: "Claude Code", deviceId, deviceName: "Laptop", folderId: "f1", folderLabel: "neore" };
+
+                await context.db.patch("triggers", triggerId, { computerAgent });
+            });
 
             await expect(
                 run(async (context) => {
@@ -641,7 +648,8 @@ describe("repair", () => {
             const one = await run(async (context) => await repairRows(context, OWNER, SLUG, new Set<string>()));
 
             expect(one).toMatchObject({ kept: [key], moreDropped: true });
-            expect(await trigger()).toMatchObject({ enabled: false, pluginMarker: "" });
+            // What came before starts nothing on the computer any more.
+            expect(await trigger()).toMatchObject({ computerFrom: expect.any(Number), enabled: false, pluginMarker: "" });
 
             const two = await run(async (context) => await repairRows(context, OWNER, SLUG, new Set<string>()));
             const three = await run(async (context) => await repairRows(context, OWNER, SLUG, new Set<string>()));

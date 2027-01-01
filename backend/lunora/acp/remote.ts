@@ -760,6 +760,8 @@ export const openHostFork = internalMutation
         const call = await openHostSession(
             ctx,
             {
+                // The fork goes on in what an agent asked for, and holds what it read.
+                asks: current.asks === true,
                 device,
                 forkOfThreadId: args.forkOfThreadId,
                 forkSessionId: args.forkSessionId,

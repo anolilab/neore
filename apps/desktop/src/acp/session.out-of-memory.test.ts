@@ -1,4 +1,6 @@
 /** An agent the kernel killed for lack of memory: its session and its running turn say so, not "the agent exited on SIGKILL". */
+import { once } from "node:events";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentExit, AgentProcess } from "./process";
@@ -58,11 +60,11 @@ describe("an agent that ran out of memory", () => {
         const { agent, die, session, sessionEnded, turnEnded } = await setup(() => true);
 
         // The order the app sees a killed agent in: the pipes close, then the exit.
+        const outputClosed = once(agent.process.stdout, "close");
+
         agent.process.stdout.destroy();
         agent.end();
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
+        await outputClosed;
         die({ code: null, outOfMemory: true, signal: "SIGKILL" });
 
         await expect.poll(() => session.snapshot().status).toBe("ended");

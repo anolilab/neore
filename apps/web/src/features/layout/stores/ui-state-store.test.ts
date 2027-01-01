@@ -18,6 +18,13 @@ describe("thread action defaults against saved bindings", () => {
         expect(merged.newChat).toBe(defaultKeyboardShortcuts.archiveThread);
     });
 
+    it("binds the jump to a waiting chat for a set saved without it, unless the person has its chord on a command", () => {
+        expect(mergeKeyboardShortcuts({ newChat: "ctrl+n" }).nextWaitingChat).toBe("ctrl+j");
+        expect(mergeKeyboardShortcuts({ increaseEffort: "ctrl+j" }).nextWaitingChat).toBe("");
+        // A key for moving through menus runs only inside one, so the two share the chord.
+        expect(mergeKeyboardShortcuts({ listNext: "ctrl+j" }).nextWaitingChat).toBe("ctrl+j");
+    });
+
     it("leaves delete unbound on the same collision", () => {
         expect(mergeKeyboardShortcuts({ newChat: defaultKeyboardShortcuts.deleteThread }).deleteThread).toBe("");
     });

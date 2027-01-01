@@ -80,11 +80,6 @@ const parseBool = (value: string | undefined): boolean | undefined => {
     return undefined;
 };
 
-/**
- * Build a stable, sorted cache-key suffix from validated filters only.
- * Only known fields with normalized values are included — arbitrary
- * attacker-controlled query params cannot poison the KV cache namespace.
- */
 /** Deterministic, locale-independent string comparator (matches the default `Array#sort` ordering). */
 const byCodeUnit = (a: string, b: string): number => {
     if (a < b) return -1;
@@ -92,6 +87,11 @@ const byCodeUnit = (a: string, b: string): number => {
     return a > b ? 1 : 0;
 };
 
+/**
+ * Build a stable, sorted cache-key suffix from validated filters only.
+ * Only known fields with normalized values are included — arbitrary
+ * attacker-controlled query params cannot poison the KV cache namespace.
+ */
 const buildFilterKey = (filters: ModelFilters): string => {
     const projection: Record<string, string> = {};
 

@@ -331,12 +331,14 @@ type ProjectFields = Pick<SessionOptions, "withoutProject">;
 
 /** The agent session a backend start opens from: one to load again (`nativeSessionId`) or one to fork (`forkSessionId`). */
 const savedSessionFields = (remote: {
+    asks?: boolean;
     forkSessionId?: string;
     guidanceMayBeHeld?: boolean;
     model?: StartModel;
     nativeSessionId?: string;
-}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string; startModel?: StartModel } => {
+}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; hasToAsk?: true; resumeSessionId?: string; startModel?: StartModel } => {
     return {
+        ...(remote.asks === true && { hasToAsk: true as const }),
         ...(remote.forkSessionId !== undefined && { forkSessionId: remote.forkSessionId }),
         ...(remote.guidanceMayBeHeld !== undefined && { guidanceMayBeHeld: remote.guidanceMayBeHeld }),
         ...(remote.model !== undefined && { startModel: remote.model }),
@@ -344,7 +346,7 @@ const savedSessionFields = (remote: {
     };
 };
 
-/** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
+// What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked).
 export { FORK_HELD_MESSAGE } from "./fork-held";
 
 /** What a session of `root` records its turns with: the one `Checkpoints` of the computer, bound to the root. */
@@ -576,6 +578,8 @@ export class AcpManager {
         agentLabel: string,
         folder: string,
         remote?: {
+            /** An agent asked for it: the session opens in the mode in which its agent asks, or not at all. */
+            asks?: boolean;
             folderId: string;
             forkSessionId?: string;
             guidanceMayBeHeld?: boolean;
@@ -877,7 +881,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; keepStanding?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; holdToAsking?: boolean; keepStanding?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);

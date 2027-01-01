@@ -34,7 +34,7 @@ const CONCURRENT_ERROR_RE = /concurrent/i;
 const NativeResponse = Response;
 
 class WebSocketUpgradeResponse extends NativeResponse {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- `init` goes straight to the native `Response` constructor; the test double does not restate its type
     constructor(body: BodyInit | null, init?: any) {
         if (init?.status === 101) {
             // Node.js native constructor rejects status 101 — create with 200,
