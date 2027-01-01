@@ -26,7 +26,7 @@ const STATES: Record<string, PlannedState> = { A: "added", D: "deleted", M: "cha
 /** The index a rename's state names its old path by: `R<index>`. */
 const renamedFrom = (state: string): number | undefined => (state.startsWith("R") ? Number(state.slice(1)) : undefined);
 
-/** A row for every path renamed or copied from `source`, which travel with it and with each other. */
+/** The one row for the paths renamed or copied from `source`, which travel with it and with each other. */
 const movedFileOf = (paths: ReadonlyArray<string>, states: ReadonlyArray<string>, source: number, targets: ReadonlyArray<string>): PlannedFile => {
     const from = paths[source];
     const fromState = STATES[states[source] ?? ""];

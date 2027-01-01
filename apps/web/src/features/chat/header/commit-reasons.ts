@@ -6,7 +6,6 @@ import { msg } from "@lingui/core/macro";
  * capitalised, with a full stop), each with its translation. A phrase this list does not know is shown as it came.
  */
 const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
-    ["A merge or cherry-pick is in progress; finish or abort it first.", msg`A merge or cherry-pick is in progress; finish or abort it first.`],
     ["A commit has a message.", msg`A commit has a message.`],
     ["A commit message is plain text.", msg`A commit message is plain text.`],
     ["A commit names a folder.", msg`A commit names a folder.`],
@@ -22,6 +21,7 @@ const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
         "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.",
         msg`A hook changed what the commit holds, so it was not pushed; the commit stays on this computer.`,
     ],
+    ["A merge or cherry-pick is in progress; finish or abort it first.", msg`A merge or cherry-pick is in progress; finish or abort it first.`],
     ["Git could not make the commit (a hook or signing may have refused it).", msg`Git could not make the commit (a hook or signing may have refused it).`],
     ["Git could not stage this chat's files.", msg`Git could not stage this chat's files.`],
     ["Git did not finish in time.", msg`Git did not finish in time.`],
