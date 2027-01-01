@@ -76,7 +76,7 @@ const hasBroughtBack = (before: string, after: string, filled: Filled): boolean 
     const isSigned = NAME_SIGN.test(added);
 
     // One character at a time is how a person types. A sign that makes one of the app's names whole again is the exception.
-    if (added.length < 2 && !isSigned) {
+    if (!isSigned && added.length < 2) {
         return false;
     }
 
