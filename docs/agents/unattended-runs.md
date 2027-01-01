@@ -126,7 +126,8 @@ A webhook's delivery holds words anybody who can send to it wrote (`RunSource::b
 
 **On the backend** (`triggers/computer-target.ts`, `computer-start.ts`, `computer.ts`; the owner of the source `webhook`). `triggers.computerAgent` names the pair, `triggerExecutions.computer` where a delivery went or how it waits.
 
-- **The text.** The person's words go in as written. The body follows as one JSON string in which `/` and `$` are escaped, so nothing in it is the name of a command or a skill, and it cannot end its own quote. A chat and a
+- **The text.** The person's words go in as written. The body follows as one JSON string in which `/`, `$` and `@` are escaped, so nothing in it is the name of a command, a skill, a plugin, an agent or a file, and it cannot end its own quote.
+  The computer has the agent take the whole prompt as it is written besides, by its origin alone (`as-written.ts`). A chat and a
   notice are named after the trigger, never after the body.
 - **One transaction** judges, charges and sends (`startDelivery`), as a task's round. A wait or a skip costs nothing, and a skip gives the replay claim back, so the sender can deliver again.
 - **What ends what waits:** the trigger switched off, its secret replaced without the day's overlap, other filters, another pair (`endUnsent`). A delivery that is still in a queue has no row to end, so the trigger keeps

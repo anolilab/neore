@@ -119,11 +119,15 @@ export const checkedComputerAgent = async (
     return { agentKey, agentLabel: offer.agentLabel, deviceId: device._id, deviceName: device.name, folderId, folderLabel: offer.folderLabel };
 };
 
-/** As JSON in which nothing reads as the name of a command or a skill (`/deploy`, `$deploy`): the same text to whoever parses it, and no word of the sender's in the agent's own syntax. */
+/**
+ * As JSON in which nothing reads as the name of a command, a skill, a plugin, an agent or a file (`/deploy`, `$deploy`, `[@x](plugin:y)`, `@.env`): the same text to whoever parses
+ * it, and no word of the sender's in the agent's own syntax. The computer refuses a prompt that names one, so one left in would let a sender have the trigger paused.
+ */
 const quoted = (text: string): string =>
     JSON.stringify(text)
         .replaceAll("/", String.raw`\u002f`)
-        .replaceAll("$", String.raw`\u0024`);
+        .replaceAll("$", String.raw`\u0024`)
+        .replaceAll("@", String.raw`\u0040`);
 
 /**
  * What the agent gets: the person's words as they are, and apart from them what the sender sent. No placeholder of the sender's values goes into the person's words, so
