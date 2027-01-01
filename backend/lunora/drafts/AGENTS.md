@@ -39,7 +39,8 @@ organization says so. The device's own copy is always the truth of that device.
 - `unsentText: "off"` in the policy, not a managed setting: those can be locked ON, and nobody may turn this on for a person. A policy that cannot be read
   stops saves and reads, and deletes nothing.
 - The space of the box for a new chat comes from `callerPlace`, never from `ctx.user.activeOrganization`: that one is empty for the desktop app and the
-  phone. The box shows drafts of every space, so each row is judged by the organization it was typed in.
+  phone. The box shows drafts of every space, so each row is judged by the organization it was typed in,
+  and keeps it when it is typed on elsewhere.
 - Saving such a policy removes what members have in its space (`policy.ts#fanOutDraftRemoval`; a refused save removes the rest), and each is told once
   (`userSettings.draftsRemovedByOrganizationAt`).
 

@@ -129,7 +129,7 @@ export const endSentDraft = async (ctx: Pick<MutationCtx, "db" | "now">, userId:
 
     if (row === null) {
         await noteEndedDraft(ctx, { draftId: sent.id, endedAs: "sent", slot, userId });
-    } else if (row.state === "open" && isBaseOf(row, sent)) {
+    } else if (row.state === "open" && (row.expiresOn <= ctx.now || isBaseOf(row, sent))) {
         await endDraftRow(ctx, row, "sent");
     }
 };

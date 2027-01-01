@@ -205,10 +205,14 @@ describe("a draft of a chat", () => {
         });
     });
 
-    it("takes the same save twice: the second is its own base", async () => {
-        const first = await save({ saveId: "sent-twice", text: "one" });
+    it.each([
+        ["with a text", { text: "one" }],
+        ["held back for a secret", { held: true }],
+    ])("answers the same save twice alike when it came %s, and leaves the revision other devices stand on", async (_name, fields) => {
+        const first = await save({ saveId: "sent-twice", ...fields });
 
-        await expect(save({ saveId: "sent-twice", text: "one, and more" })).resolves.toStrictEqual({ revision: first.revision + 1, status: "saved" });
+        await expect(save({ saveId: "sent-twice", ...fields })).resolves.toStrictEqual(first);
+        expect(await rows()).toMatchObject([{ revision: first.revision }]);
     });
 
     it("past its day is no conflict, and takes no room, before the sweep has come", async () => {
@@ -272,6 +276,17 @@ describe("a draft that is over", () => {
         await send({ id: "draft-one", unanswered: "in-flight" });
 
         expect((await read()).drafts).toStrictEqual([]);
+    });
+
+    it.each([
+        ["sent", async () => await send({ id: "draft-one" })],
+        ["emptied", async () => await end({})],
+    ])("is over when it was %s past its day, whoever wrote it last: a late save does not bring it back", async (_name, finish) => {
+        await save({ device: PHONE, text: "long ago" });
+        vi.setSystemTime(NOW + 30 * DAY_MS);
+        await finish();
+
+        await expect(save({ text: "long ago, late" })).resolves.toStrictEqual({ status: "ended" });
     });
 
     it("stays when another device wrote on after what was sent", async () => {
@@ -489,6 +504,22 @@ describe("an organization", () => {
         await setPolicy(OFF_POLICY);
         await expect(desktop.mutation(saveDraft as never, newChatDraft)).resolves.toStrictEqual({ reason: "organization", status: "off" });
         expect(await rows()).toStrictEqual([]);
+    });
+
+    it.each([
+        ["turned it off", OFF_POLICY, 0],
+        ["has a policy nobody can read", '{"schemaVersion":1,"nonsense":1}', 1],
+    ])("that %s keeps its rule over a draft typed on in another space", async (_name, document, left) => {
+        const desktop = await onDesktop();
+        const first = (await desktop.mutation(saveDraft as never, newChatDraft)) as Row;
+        const typedOn = { draftId: "on-desktop", slot: NEW_CHAT_SLOT };
+        const second = await save({ ...typedOn, revision: first.revision, text: "typed at work, and at home" });
+
+        expect(await rows()).toMatchObject([{ organizationId: ORG, revision: second.revision }]);
+        await setPolicy(document);
+
+        await expect(save({ ...typedOn, revision: second.revision, text: "one word more" })).resolves.toStrictEqual({ reason: "organization", status: "off" });
+        expect(await rows()).toHaveLength(left);
     });
 
     it("whose policy nobody can read has what was typed in its space offered in no other", async () => {

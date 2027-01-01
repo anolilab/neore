@@ -28,8 +28,8 @@ export const deleteUserDrafts = internalMutation
 
 /**
  * The person switched it off, which is a promise that what is there goes. Only rows from before that moment: switched on again while
- * batches are still to come, what was typed since stays. Ended rows stay until their day: they hold no text, and keep a save that comes late
- * from another device from bringing back what was sent.
+ * batches are still to come, what was typed since stays. Ended rows stay until their day: they hold no text, only which draft
+ * ended when and on which device, and keep a save that comes late from another device from bringing back what was sent.
  */
 export const eraseDraftsBefore = internalMutation
     .input({ before: v.number(), userId: v.string().max(MAX_LENGTH.id) })
@@ -72,7 +72,7 @@ export const sweepExpiredDrafts = internalMutation
         return null;
     });
 
-/** The person's open drafts for their own export (`gdpr/records-section.ts`). An ended one holds nothing of theirs. */
+/** The person's open drafts for their own export (`gdpr/records-section.ts`). An ended one holds no text, only that a draft ended. */
 export const collectDraftsForExport = internalQuery
     .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))

@@ -326,12 +326,24 @@ export const saveDraft = authMutation
             await ctx.db.delete("composerDrafts", found._id);
         }
 
-        // The same save once more is its own base.
-        if (stored && stored.saveId !== saveId && !isBaseOf(stored, { revision, unanswered })) {
-            // The same words typed or taken on both sides are no conflict.
-            return !isHeld && (await readDraftBody(stored)) === text
-                ? { revision: stored.revision, status: "saved" as const }
-                : { status: "conflict" as const };
+        // A draft stays in the space it was first typed in: typed on in another one, it is still under the rules of the first.
+        if (stored?.organizationId !== undefined && stored.organizationId !== organizationId) {
+            const rule = await unsentTextPolicy(ctx, userId, stored.organizationId);
+
+            if (rule === "off") {
+                await removeDraftsOfOrganization(ctx, userId, stored.organizationId);
+            }
+
+            if (rule !== "allowed") {
+                return { reason: "organization" as const, status: "off" as const };
+            }
+        }
+
+        if (stored && !isBaseOf(stored, { revision, unanswered })) {
+            // The same words typed or taken on both sides are no conflict, nor is the same save once more, which for a secret has no words.
+            const isSame = isHeld ? stored.held === true && stored.saveId === saveId : (await readDraftBody(stored)) === text;
+
+            return isSame ? { revision: stored.revision, status: "saved" as const } : { status: "conflict" as const };
         }
 
         const open = await openDrafts(ctx, userId, slot);
@@ -351,7 +363,7 @@ export const saveDraft = authMutation
             expiresOn: draftExpiry("open", ctx.now),
             held: isHeld ? (true as const) : undefined,
             left,
-            organizationId,
+            organizationId: stored?.organizationId ?? organizationId,
             // A draft whose row is gone starts from the clock, past every revision a device may remember of it.
             revision: stored ? stored.revision + 1 : ctx.now,
             saveId,
@@ -405,7 +417,8 @@ export const endDraft = authMutation
             return { status: "ended" as const };
         }
 
-        if (!isBaseOf(row, { revision, unanswered })) {
+        // One past its day is shown to nobody, so nobody could choose it.
+        if (row.expiresOn > ctx.now && !isBaseOf(row, { revision, unanswered })) {
             return { status: "conflict" as const };
         }
 
