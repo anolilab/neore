@@ -639,8 +639,12 @@ const KeyboardShortcutsSettings: FC = () => {
                             autoComplete="off"
                             id={filterId}
                             onChange={(event) => setQuery(event.target.value)}
-                            // Enter filters nothing more; it must not submit the form.
+                            // Enter filters nothing more; it must not submit the form. The Enter that picks an input method's word is left alone.
                             onKeyDown={(event) => {
+                                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                                    return;
+                                }
+
                                 if (event.key === "Enter") {
                                     event.preventDefault();
                                 }
