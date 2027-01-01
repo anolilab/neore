@@ -305,6 +305,28 @@ describe("token budget", () => {
     });
 });
 
+describe("the clock of a transaction", () => {
+    // Years before the wall clock: a transaction that reads `Date.now()` stamps its rows with a time that is not the one it runs at.
+    const FIXED = 1_700_000_000_000;
+
+    it("stamps a run and its results with the transaction's time", async () => {
+        harness.close();
+        harness = lunoraTest(schema as never, { now: FIXED });
+
+        const { runId } = await seedRun();
+        const first = await claim(runId, 0);
+
+        await complete(first.resultId, scored());
+        expect(await getDoc(first.resultId)).toMatchObject({ completedAt: FIXED });
+        expect(await getDoc(runId)).toMatchObject({ updatedAt: FIXED });
+
+        const second = await claim(runId, 1);
+
+        await complete(second.resultId, scored());
+        expect(await getDoc(runId)).toMatchObject({ completedAt: FIXED, status: "completed" });
+    });
+});
+
 describe("completeCase", () => {
     it("advances to the next case, then finishes the run with its aggregate", async () => {
         const { runId } = await seedRun();

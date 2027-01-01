@@ -90,7 +90,7 @@ export const readRunProcedure = internalQuery
     )
     .query(async ({ args, ctx }) => {
         // The chat first: in one that is not the owner's alone nothing is read, whatever the row.
-        if ((await pastChatsRefusal(ctx, await ctx.db.get("threads", args.threadId), args.userId, Date.now())) !== undefined) {
+        if ((await pastChatsRefusal(ctx, await ctx.db.get("threads", args.threadId), args.userId, ctx.now)) !== undefined) {
             return { ok: false as const, reason: "not_private" as const };
         }
 
@@ -127,7 +127,7 @@ export const noteRunProcedureUse = internalMutation
         const row = await ctx.db.get("learnedSkills", args.procedureId);
 
         if (row && row.userId === args.userId && row.status === "active") {
-            await patchRow(ctx.db, "learnedSkills", row, { lastUsedAt: Date.now(), useCount: row.useCount + 1 });
+            await patchRow(ctx.db, "learnedSkills", row, { lastUsedAt: ctx.now, useCount: row.useCount + 1 });
         }
 
         return null;

@@ -170,7 +170,7 @@ export const refundRoundKeys = async (
     userId: string,
     keys: ReadonlyArray<string>,
     windowEnds?: ReadonlyArray<number>,
-    now: number = Date.now(),
+    now: number = ctx.now,
 ): Promise<void> => {
     for (const [index, key] of keys.entries()) {
         const end = windowEnds?.[index];

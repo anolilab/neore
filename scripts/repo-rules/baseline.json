@@ -47,18 +47,13 @@
         "backend/lunora/chat/open-approvals.ts": 1,
         "backend/lunora/chat/streaming/index.ts": 1,
         "backend/lunora/connectors/store.ts": 1,
-        "backend/lunora/evals/functions.ts": 1,
-        "backend/lunora/evals/internal.ts": 3,
         "backend/lunora/file.ts": 1,
-        "backend/lunora/memory/import-job.ts": 5,
         "backend/lunora/notifications/daily-brief.ts": 2,
         "backend/lunora/notifications/native-push.ts": 2,
         "backend/lunora/notifications/notify.ts": 2,
         "backend/lunora/notifications/phone-delivery.ts": 1,
         "backend/lunora/pages/functions.ts": 1,
-        "backend/lunora/skills/learned-run.ts": 2,
-        "backend/lunora/sub-agents/functions.ts": 19,
-        "backend/lunora/tasks/account.ts": 1
+        "backend/lunora/sub-agents/functions.ts": 19
     },
     "detached-jsdoc": {
         "alchemy.run.ts": 1,
