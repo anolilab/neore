@@ -37,6 +37,7 @@ import {
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { isNativeShell } from "@/lib/native/bridge";
 
@@ -641,7 +642,7 @@ const KeyboardShortcutsSettings: FC = () => {
                             onChange={(event) => setQuery(event.target.value)}
                             // Enter filters nothing more; it must not submit the form. The Enter that picks an input method's word is left alone.
                             onKeyDown={(event) => {
-                                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                                if (isImeKey(event.nativeEvent)) {
                                     return;
                                 }
 
