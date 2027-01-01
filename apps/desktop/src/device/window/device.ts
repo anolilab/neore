@@ -174,7 +174,7 @@ const renderPrompt = (prompt: Prompt | null): void => {
     ($("prompt-save") as HTMLInputElement).checked = false;
     setHidden("always", true);
     setHidden("once", false);
-    setText("deny", "Deny");
+    setText("deny", "Decline");
     ($("prompt-secret") as HTMLInputElement).value = "";
 
     const identityLine = (identityFile: string | null): string =>

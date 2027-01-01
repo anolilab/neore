@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useCRPC } from "@/lib/lunora/crpc";
-import { agentLimitKey, readAgentQuotas } from "@/lib/native/agent-quotas";
+import { agentLimitKey, leftOfMeter, readAgentQuotas } from "@/lib/native/agent-quotas";
 import { useNativeCapability } from "@/lib/native/use-native-capability";
 import { referenceNow } from "@/lib/reference-time";
 
@@ -109,9 +109,7 @@ export const useUsageLimits = ({ enabled = true }: { enabled?: boolean } = {}) =
             note: t`As the agent said on ${at}`,
             rows: quota.pools.flatMap((pool, poolIndex) =>
                 pool.meters.map((meter, meterIndex): LimitRow => {
-                    // The agent knows best when its limit is reached, whatever the share it rounds to.
-                    const usedPercent = meter.status === "exceeded" ? 100 : meter.usedPercent;
-                    const left = usedPercent === undefined ? undefined : 1 - usedPercent / 100;
+                    const left = leftOfMeter(meter);
 
                     return {
                         key: agentLimitKey(pool.id ?? String(poolIndex), meter.id ?? String(meterIndex)),

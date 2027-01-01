@@ -30071,6 +30071,13 @@
           "unique": false,
           "literal": "true"
         },
+        "hostOwnWords": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "hostPendingPermissions": {
           "kind": "array",
           "nullable": false,
