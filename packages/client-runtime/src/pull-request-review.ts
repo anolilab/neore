@@ -154,6 +154,17 @@ export const rangePositions = (
     return positions;
 };
 
+/** The positions in the patch of every line that one of `comments` is on, on whichever side. */
+export const commentedPositions = (
+    lines: ReadonlyArray<NumberedDiffLine>,
+    comments: ReadonlyArray<{ line: number | null; side: DiffSide; startLine: number | null }>,
+): ReadonlySet<number> =>
+    new Set(
+        lines.flatMap((line, position) =>
+            comments.some(({ line: end, side, startLine }) => end !== null && isInCommentRange(line, { line: end, side, startLine })) ? [position] : [],
+        ),
+    );
+
 /**
  * An approval given on an earlier commit does not follow a push: a draft with no comments would otherwise be posted with it on the new
  * head. It reads as not chosen until the reviewer approves again. A draft with comments stays on the commit they were written against.

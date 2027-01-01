@@ -111,3 +111,29 @@ describe("DiffBlocks with rows put in between", () => {
         expect(diff.querySelectorAll(":scope > p")).toHaveLength(300);
     });
 });
+
+describe("DiffBlocks with lines that are not drawn", () => {
+    it("cuts by where the lines stand in the whole diff, so one that is hidden moves none to another block", () => {
+        const blocksOf = (places: ReadonlyArray<number>): string[][] => {
+            const diff = document.createElement("div");
+
+            diff.innerHTML = renderToStaticMarkup(
+                <DiffBlocks className="block" gutter={1.5} lines={[]} rowPlaces={places} total={600}>
+                    {places.map((place) => (
+                        <p key={place}>{String(place)}</p>
+                    ))}
+                </DiffBlocks>,
+            );
+
+            return [...diff.children].map((block) => [...block.children].map((row) => row.textContent ?? ""));
+        };
+        const all = Array.from({ length: 600 }, (_, index) => index);
+        const isDrawn = (place: number): boolean => place % 3 !== 0 && (place < 200 || place > 320);
+
+        expect(blocksOf(all.filter((place) => isDrawn(place)))).toEqual(
+            blocksOf(all)
+                .map((block) => block.filter((place) => isDrawn(Number(place))))
+                .filter((block) => block.length > 0),
+        );
+    });
+});

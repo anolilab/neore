@@ -7,7 +7,7 @@ import { areViewedMarksKeptHere, isHostCapabilityAvailable } from "@neore/backen
 import type { FileKind } from "@neore/backend/source-control/file-kinds";
 import { FILE_KINDS, fileKindOf } from "@neore/backend/source-control/file-kinds";
 import type { ReviewThread, ViewedState } from "@neore/backend/source-control/types";
-import { countViewed, parseDiffLines } from "@neore/client-runtime";
+import { commentedPositions, countViewed, numberDiffLines, pairDiffLines, parseDiffLines, quietDiff, quietRuleOf } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -16,7 +16,7 @@ import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
+import { drawnHunksOf, handleReviewKey, isReviewFileOpen } from "@/features/keyboard/lib/review-keys";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
 import { viewedStatesOf } from "../lib/review";
@@ -109,6 +109,14 @@ const withBase = (comment: DraftCommentEntry, saved: { base: string; baseSha: st
 
 /** A row's identity in the list: a rename is its own row. */
 const fileKeyOf = (file: FileEntry): string => `${file.previousPath ?? ""}→${file.path}`;
+
+/** How many changes a closed file's diff will draw while those that are only whitespace are hidden: one with a comment on it is not. */
+const quietHunksOf = (file: FileEntry | undefined, comments: Parameters<typeof commentedPositions>[1]): number => {
+    const lines = numberDiffLines(file?.patch ?? "");
+    const { pairs } = quietDiff(lines, pairDiffLines(lines), { kept: commentedPositions(lines, comments), rule: quietRuleOf(file?.path), shown: new Set() });
+
+    return pairs.filter((pair) => "full" in pair && lines[pair.full]?.kind === "hunk").length;
+};
 
 /** How many changes a file's diff draws. */
 const hunksOf = (file: FileEntry | undefined): number => parseDiffLines(file?.patch ?? "").filter((line) => line.kind === "hunk").length;
@@ -560,6 +568,7 @@ const FilesTabContent = ({
     const viewed = useViewedFiles(address, viewedEnabled);
     const groupByKind = useDiffViewStore((state) => state.groupByKind);
     const hideViewed = useDiffViewStore((state) => state.hideViewed);
+    const hideWhitespace = useDiffViewStore((state) => state.hideWhitespace);
     const actions = useReviewActions(address);
     const [viewedError, setViewedError] = useState<string | null>(null);
     // Several files can be toggled at once: each keeps its checkbox disabled until its own call ends.
@@ -908,15 +917,33 @@ const FilesTabContent = ({
                 </p>
             )}
             <div
-                onKeyDown={(event) =>
+                onKeyDown={(event) => {
+                    const list = event.currentTarget;
+
                     handleReviewKey(event, {
                         count: shown.length,
                         hidesViewed: hideViewed,
-                        hunksOf: (index) => (showDiff ? hunksOf(shown[index]) : 0),
+                        hunksOf: (index) => {
+                            const file = shown[index];
+
+                            if (!showDiff || file === undefined) {
+                                return 0;
+                            }
+
+                            if (!hideWhitespace) {
+                                return hunksOf(file);
+                            }
+
+                            const key = fileKeyOf(file);
+
+                            return isReviewFileOpen(list, index)
+                                ? drawnHunksOf(list)(index)
+                                : quietHunksOf(file, [...(threadGroups.byFile.get(key) ?? NONE), ...(draftGroups.byFile.get(key) ?? NONE)]);
+                        },
                         pressed: pressed.current,
                         ...(viewedEnabled && { isViewed: (index) => viewedStates.get(shown[index]?.path ?? "") === "viewed" }),
-                    })
-                }
+                    });
+                }}
                 onMouseDown={(event) => {
                     pressed.current = event.target as Element;
                 }}

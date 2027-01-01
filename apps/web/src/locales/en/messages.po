@@ -1700,6 +1700,10 @@ msgstr "{gap} after the previous prompt"
 msgid "{handoff} credits"
 msgstr "{handoff} credits"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "{hidden, plural, one {# whitespace change is hidden.} other {# whitespace changes are hidden.}}"
+msgstr "{hidden, plural, one {# whitespace change is hidden.} other {# whitespace changes are hidden.}}"
+
 #: src/features/develop/components/more-context.tsx
 msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
 msgstr "{hidden, plural, one {Show # more line} other {Show # more lines}}"
@@ -2640,6 +2644,10 @@ msgstr "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} 
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text} (gave up after {attempts} attempts)"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "{text} Press Enter to show them."
+msgstr "{text} Press Enter to show them."
 
 #: src/features/settings/components/chat/usage-tokens.tsx
 msgid "{thinking} thinking"
@@ -22246,6 +22254,12 @@ msgstr "Hide translation"
 msgid "Hide viewed files"
 msgstr "Hide viewed files"
 
+#: src/features/chat/thread/diff-view-toggles.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Hide whitespace changes"
+msgstr "Hide whitespace changes"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "Hides your name and email from the UI."
@@ -32321,6 +32335,14 @@ msgstr "Only when it contains (optional)"
 msgid "Only when:"
 msgstr "Only when:"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in lines {from} to {to}."
+msgstr "Only whitespace has changed in lines {from} to {to}."
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in this file."
+msgstr "Only whitespace has changed in this file."
+
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
 msgstr "Only you can find and use this skill from now on. Copies others already made stay theirs."
@@ -41371,6 +41393,10 @@ msgstr "Show up to {rowLimit} rows ({byteCount} bytes)"
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Show what it will send"
 msgstr "Show what it will send"
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Show whitespace changes"
+msgstr "Show whitespace changes"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx

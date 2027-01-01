@@ -1701,6 +1701,10 @@ msgstr "距上一条提示 {gap}"
 msgid "{handoff} credits"
 msgstr "{handoff} 积分"
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "{hidden, plural, one {# whitespace change is hidden.} other {# whitespace changes are hidden.}}"
+msgstr "{hidden, plural, other {已隐藏 # 处空白更改。}}"
+
 #: src/features/develop/components/more-context.tsx
 msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
 msgstr "{hidden, plural, other {再显示 # 行}}"
@@ -2641,6 +2645,10 @@ msgstr "{success, plural, one {已关联 # 个{requestNoun}。} other {已关联
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text}（尝试 {attempts} 次后放弃）"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+msgid "{text} Press Enter to show them."
+msgstr "{text} 按 Enter 键显示。"
 
 #: src/features/settings/components/chat/usage-tokens.tsx
 msgid "{thinking} thinking"
@@ -22247,6 +22255,12 @@ msgstr "隐藏翻译"
 msgid "Hide viewed files"
 msgstr "隐藏已查看的文件"
 
+#: src/features/chat/thread/diff-view-toggles.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Hide whitespace changes"
+msgstr "隐藏空白更改"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "在界面中隐藏你的姓名和邮箱。"
@@ -32322,6 +32336,14 @@ msgstr "仅当包含时（可选）"
 msgid "Only when:"
 msgstr "仅当："
 
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in lines {from} to {to}."
+msgstr "第 {from} 行到第 {to} 行只有空白更改。"
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Only whitespace has changed in this file."
+msgstr "此文件只有空白更改。"
+
 #: src/features/shared-items/lib/shared-item.ts
 msgid "Only you can find and use this skill from now on. Copies others already made stay theirs."
 msgstr "从现在起，只有你能找到并使用此技能。其他人已创建的副本仍归他们所有。"
@@ -41372,6 +41394,10 @@ msgstr "最多显示 {rowLimit} 行（{byteCount} 字节）"
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Show what it will send"
 msgstr "显示将要发送的内容"
+
+#: src/features/develop/components/whitespace-notes.tsx
+msgid "Show whitespace changes"
+msgstr "显示空白更改"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
