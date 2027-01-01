@@ -16,7 +16,7 @@ export const COMPOSER_CARD = cn(
 );
 
 /** The tray's bottom edge. */
-export const COMPOSER_STRIP = "@container/strip flex flex-row flex-wrap items-center gap-0.5 px-1 pt-1.5 pb-0.5 [&_button]:rounded-full";
+export const COMPOSER_STRIP = "group/strip @container/strip flex flex-row flex-wrap items-center gap-0.5 px-1 pt-1.5 pb-0.5 [&_button]:rounded-full";
 
 /** The round controls in the card's own row. */
 export const COMPOSER_ROUND_CONTROL = "size-9 rounded-full max-sm:size-11";

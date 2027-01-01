@@ -23,6 +23,7 @@ import {
     vThreadDoc as vThreadDocument,
 } from "./validators";
 import { admitOrganization } from "../lib/rls/scope";
+import { withNormalizedGroups } from "../workflow/group-shape";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount } from "./files";
 import { listThreadItem } from "./threads";
@@ -223,6 +224,7 @@ export const createProject = internalMutation
         const insertedId = await ctx.db.insert("projects", {
             ...args,
             createdAt: ctx.now,
+            ...(args.workflowContent && { workflowContent: withNormalizedGroups(args.workflowContent) }),
         });
         const projectId = insertedId as Id<"projects">;
 
@@ -286,6 +288,7 @@ export const updateProject = internalMutation
         // way of saying "remove it", which `patchRow` does for an `undefined`.
         const changes: Record<string, unknown> = {
             ...withoutUndefined(args.patch),
+            ...(args.patch.workflowContent && { workflowContent: withNormalizedGroups(args.patch.workflowContent) }),
             updatedAt: ctx.now,
             ...(args.contextByOthers === true &&
                 args.patch.context !== undefined &&

@@ -24,7 +24,18 @@ import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
-import { ADDS_TESTS, HANDLES_REFUNDS, NO_DIFF_KEPT, REVIEW, REVIEWED_WORK, ROUNDS_ONCE, SEVERAL_FILES } from "@/storybook/fixtures/agent-review";
+import {
+    ADDS_TESTS,
+    CHECK_FAILED,
+    CHECK_NOT_RUN,
+    CHECK_PASSED,
+    HANDLES_REFUNDS,
+    NO_DIFF_KEPT,
+    REVIEW,
+    REVIEWED_WORK,
+    ROUNDS_ONCE,
+    SEVERAL_FILES,
+} from "@/storybook/fixtures/agent-review";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewaySendHandlers } from "@/storybook/fixtures/gateway";
@@ -36,7 +47,7 @@ import { uploadHandlers } from "@/storybook/fixtures/uploads";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { animationsEnded, pressable } from "@/storybook/play";
+import { animationsEnded, expectInPage, PHONE, pressable } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 5000 } as const;
@@ -378,6 +389,59 @@ export const StatusLineSearchFullAccess: Story = {
     },
 };
 
+/** 82% of the fixture model's 200k window: the level from which the meter stands in the tray. */
+const FILLING_TOKENS = 164_000;
+
+/** Every control of the tray stands on one line: none was pushed under the others. */
+const expectOneRow = async (meter: HTMLElement) => {
+    // The meter stands in a slot of its own in the tray.
+    const strip = meter.closest("[data-tray-meter]")?.parentElement;
+    const middles = [...(strip?.children ?? [])]
+        .map((child) => child.getBoundingClientRect())
+        .filter((box) => box.width > 0 && box.height > 0)
+        .map((box) => Math.round(box.top + box.height / 2));
+
+    await expect(middles.length).toBeGreaterThan(2);
+    await expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(2);
+};
+
+/** The context is filling up: its meter stands in the tray beside More options, which no longer says it. */
+export const ContextFilling: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ usedTokens: FILLING_TOKENS })),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const meter = await canvas.findByRole("button", { name: /tokens used \(82\.0%\)$/u }, STATE_WAIT);
+
+        await expect(meter).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "More options" })).toBeVisible();
+        await expectOneRow(meter);
+    },
+};
+
+/** The same on a phone: the ring alone, the model's name cut a little shorter, and the tray still on one row. */
+export const ContextFillingPhone: Story = {
+    ...PHONE,
+    parameters: ContextFilling.parameters,
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const meter = await canvas.findByRole("button", { name: /tokens used \(82\.0%\)$/u }, STATE_WAIT);
+
+        await expectInPage(meter);
+        // The ring alone: the numbers are in the accessible name, not drawn.
+        await expect(within(meter).getByText(/^164K\/200K$/u)).not.toBeVisible();
+        await expectOneRow(meter);
+    },
+};
+
 /** A bot's thread: the bot sets the model, said once in the status line, and the picker is locked. */
 export const BotThread: Story = {
     parameters: {
@@ -507,6 +571,53 @@ export const ReadOnlyShare: Story = {
     },
     parameters: {
         msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ permission: "read" })) } },
+    },
+};
+
+// Stateful, as the backend is: the pause shows up on the next read.
+const weeklySchedule = { isPaused: false };
+
+/** A chat a scheduled task writes into names it, with its next run and the way to pause and resume the schedule. */
+export const ScheduledTask: Story = {
+    beforeEach: () => {
+        weeklySchedule.isPaused = false;
+    },
+    play: async ({ canvas }) => {
+        const pause = await canvas.findByRole("button", { name: "Pause the schedule of Weekly numbers" }, STATE_WAIT);
+
+        await expect(canvas.getByRole("link", { name: "Open the task Weekly numbers" })).toHaveAttribute("href", "/tasks?task=task_weekly");
+        await userEvent.click(pause);
+        await expect(await canvas.findByRole("button", { name: "Resume the schedule of Weekly numbers" }, STATE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByText("Paused")).toBeInTheDocument();
+        await settle(canvas);
+    },
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    lunora(api.tasks.functions.getThreadTasks, () => [
+                        {
+                            _id: "task_weekly" as Id<"tasks">,
+                            canPause: !weeklySchedule.isPaused,
+                            lastEnd: null,
+                            nextRunAt: weeklySchedule.isPaused ? null : ago(-2 * DAY),
+                            paused: weeklySchedule.isPaused ? { byPerson: true, reason: "You paused this schedule." } : null,
+                            repeats: true,
+                            status: "done" as const,
+                            title: "Weekly numbers",
+                        },
+                    ]),
+                    lunora(api.tasks.functions.pauseTaskSchedule, () => {
+                        weeklySchedule.isPaused = true;
+
+                        return null;
+                    }),
+                ),
+            },
+        },
     },
 };
 
@@ -817,6 +928,27 @@ export const HostThreadReview: Story = {
         await expect(list?.getBoundingClientRect().width).toBeLessThanOrEqual(column?.getBoundingClientRect().width ?? 0);
         await lunoraIdle();
         followUp.scrollIntoView({ block: "center" });
+    },
+};
+
+/** Under each reply that changed a file: whether a check ran after the change, and how it ended. */
+export const HostThreadChecks: Story = {
+    parameters: {
+        // As in `HostThreadReview`: axe checks what this story is about.
+        a11y: { context: { include: [".message-list"] } },
+        ...hostChat([
+            userMessage("Round the total once.", 1),
+            CHECK_PASSED,
+            userMessage("Cover the refund lines.", 2),
+            CHECK_FAILED,
+            userMessage("Name the helper better.", 3),
+            CHECK_NOT_RUN,
+        ]),
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Check failed after the last file change:", { exact: false }, STATE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByText("pnpm lint, pnpm test")).toBeInTheDocument();
+        await expect(canvas.getByText("No check seen after the last file change.")).toBeInTheDocument();
     },
 };
 

@@ -134,20 +134,37 @@ describe("ComposerTrailingControls", () => {
         }
     });
 
-    it("carries the context warning on the button, since the meter is in the menu", () => {
-        state.usedTokens = 950;
+    it.each([
+        ["filling up", 700],
+        ["nearly full", 950],
+        ["full", 1100],
+    ])("shows the meter beside the button once the context is %s, and leaves the button's name alone", (_label, usedTokens) => {
+        state.usedTokens = usedTokens;
 
         renderControls();
 
-        expect(screen.getByRole("button", { name: "More options, the context is nearly full" })).toBeTruthy();
+        // In the row, and still in the menu.
+        expect(screen.getByRole("button", { name: "Context meter" })).toBeTruthy();
+        expect(menu().getByRole("button", { hidden: true, name: "Context meter" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: OPTIONS_NAME })).toBeTruthy();
     });
 
-    it("says on the button that settings it holds are changed, and warns of no context a media mode has no meter for", () => {
+    it("keeps the meter in the menu alone while the context has room", () => {
+        state.usedTokens = 699;
+
+        renderControls();
+
+        expect(screen.queryByRole("button", { name: "Context meter" })).toBeNull();
+        expect(menu().getByRole("button", { hidden: true, name: "Context meter" })).toBeTruthy();
+    });
+
+    it("says on the button that settings it holds are changed, and shows no meter in a media mode", () => {
         state.usedTokens = 950;
 
         renderControls({ note: "some settings are changed", textMode: false });
 
         expect(screen.getByRole("button", { name: "More options, some settings are changed" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Context meter" })).toBeNull();
     });
 
     it.each([
