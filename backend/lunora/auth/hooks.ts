@@ -140,7 +140,7 @@ const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> 
     // them (it threw at runtime until the generated `ctx.db.query()` guard made it
     // a compile error), and the facade is typed per table. Paged to exhaustion —
     // a session or account left behind is a credential that still works.
-    const userId = args.userId as Id<"user">;
+    const { userId } = args;
     const sessions = await ctx.db.session.findMany({ where: { userId } }).then((result) => result.page);
     const accounts = await ctx.db.account.findMany({ where: { userId } }).then((result) => result.page);
     const memberships = await ctx.db.member.findMany({ where: { userId } }).then((result) => result.page);
@@ -165,7 +165,7 @@ const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> 
         await scheduleNotePrune(ctx, organizationId);
     }
 
-    const twoFactorDocument = await ctx.db.twoFactor.findFirst({ where: { userId: args.userId as Id<"user"> } });
+    const twoFactorDocument = await ctx.db.twoFactor.findFirst({ where: { userId: args.userId } });
 
     if (twoFactorDocument) {
         await ctx.db.delete("twoFactor", twoFactorDocument._id);

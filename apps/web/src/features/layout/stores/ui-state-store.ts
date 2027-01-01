@@ -8,7 +8,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
 import type { ChatWidthId, ContrastId, DarkStyleId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
 import type { AccentChoice, ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
-import { isListCommand } from "@/features/keyboard/lib/recorded-shortcut-converter";
+import { isListCommand } from "@/features/keyboard/lib/list-commands";
 
 const platformModifier = "ctrl";
 

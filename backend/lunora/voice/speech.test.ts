@@ -98,6 +98,7 @@ const MEMBER = "member-1";
 const GUEST = "guest-1";
 const ADMIN = "admin-1";
 const GATEWAY = "https://llm-gateway.internal";
+const ID_TOO_LONG = /length <= 128/u;
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -191,6 +192,13 @@ describe("synthesizeSpeech", () => {
 
     it("refuses a guest before charging or calling the gateway", async () => {
         await expect(speak(GUEST, "Hello")).rejects.toThrow(SPEECH_GUEST_MESSAGE);
+        expect(gatewayCalls).toHaveLength(0);
+    });
+
+    it("refuses a chat id longer than an id can be, before any read or charge", async () => {
+        await expect(
+            harness.withIdentity({ userId: MEMBER } as never).action(synthesizeSpeech as never, { text: "Hello", threadId: "x".repeat(129) } as never),
+        ).rejects.toThrow(ID_TOO_LONG);
         expect(gatewayCalls).toHaveLength(0);
     });
 
