@@ -241,11 +241,7 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget; onSavingC
                         </div>
                     </RadioGroup>
                 </div>
-                {isPending && (
-                    <p className="text-muted-foreground text-sm" role="status">
-                        {t`Loading your skills…`}
-                    </p>
-                )}
+                {isPending && <p className="text-muted-foreground text-sm">{t`Loading your skills…`}</p>}
                 {isError && (
                     <p className="text-destructive text-sm" role="alert">
                         {t`Your skills could not be loaded.`}

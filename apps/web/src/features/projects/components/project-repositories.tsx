@@ -295,7 +295,6 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
                 </p>
             )}
 
-            {/* Always mounted, so its text changing is announced. */}
             <StatusMessage className="text-muted-foreground text-xs">{loading ? t`Loading repositories…` : ""}</StatusMessage>
 
             {/* A failed refresh keeps the list it had: only a list that never loaded is an error. */}

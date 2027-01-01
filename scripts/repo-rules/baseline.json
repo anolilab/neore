@@ -450,24 +450,8 @@
     "live-region-mounted-with-its-message": {
         "apps/web/src/features/develop/components/review-panel.tsx": 1,
         "apps/web/src/features/develop/components/watched-repositories.tsx": 3,
-        "apps/web/src/features/devices/components/devices-settings.tsx": 1,
-        "apps/web/src/features/evals/components/import-cases-dialog.tsx": 1,
-        "apps/web/src/features/settings/components/chat/bot-skills-dialog.tsx": 1,
-        "apps/web/src/features/settings/components/chat/bot-tool-selection.tsx": 1,
-        "apps/web/src/features/settings/components/chat/bots-settings.tsx": 1,
-        "apps/web/src/features/settings/components/chat/default-models-settings.tsx": 1,
-        "apps/web/src/features/settings/components/chat/deliver-to-select.tsx": 1,
-        "apps/web/src/features/settings/components/chat/mcp/server-catalog.tsx": 1,
-        "apps/web/src/features/settings/components/chat/sub-agent-roles-settings.tsx": 2,
-        "apps/web/src/features/settings/components/chat/tool-permissions-settings.tsx": 1,
-        "apps/web/src/features/settings/components/chat/usage-project-breakdown.tsx": 2,
-        "apps/web/src/features/settings/components/personalization/learned-procedures-settings.tsx": 3,
-        "apps/web/src/features/settings/components/privacy/chat-import/data-import.tsx": 1,
-        "apps/web/src/features/settings/components/privacy/data-export.tsx": 2,
-        "apps/web/src/features/settings/connectors/connectors-page.tsx": 1,
         "apps/web/src/features/settings/connectors/messenger/messenger-platform-card.tsx": 1,
-        "apps/web/src/features/skills/components/bundle-import-dialog.tsx": 1,
-        "apps/web/src/features/tasks/components/task-form-dialog.tsx": 4
+        "apps/web/src/features/skills/components/bundle-import-dialog.tsx": 1
     },
     "long-agents-md-item": {
         "apps/desktop/AGENTS.md": 4,

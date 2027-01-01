@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { HeadingSection } from "@neore/ui/components/heading";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { useCallbackRef } from "@neore/ui/hooks/use-callback-ref";
@@ -467,18 +468,12 @@ const SubAgentRolesSettings: FC = () => {
                     </div>
                 )}
 
-                {project && !project.editable && (
-                    <p className="text-muted-foreground border-border/50 py-3 text-sm not-first:border-t" role="status">
-                        {t`Only the project's owner can change its roles.`}
-                    </p>
-                )}
+                <StatusMessage className="text-muted-foreground border-border/50 py-3 text-sm not-first:border-t">
+                    {project && !project.editable && t`Only the project's owner can change its roles.`}
+                </StatusMessage>
             </SettingsCard>
 
-            {rolesQuery.isPending && (
-                <p className="text-muted-foreground px-1 text-sm" role="status">
-                    {t`Loading roles…`}
-                </p>
-            )}
+            {rolesQuery.isPending && <p className="text-muted-foreground px-1 text-sm">{t`Loading roles…`}</p>}
 
             {/* Without a read there is nothing to edit from: a card built on empty roles would save over the real ones. */}
             {rolesQuery.isError && (

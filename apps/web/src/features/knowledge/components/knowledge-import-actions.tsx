@@ -105,7 +105,6 @@ const KnowledgeImportActions: FC<KnowledgeImportActionsProps> = ({ collectionId,
                 </Button>
             </form>
 
-            {/* Always mounted, so a screen reader hears the text change rather than a region appearing. */}
             <StatusMessage className="text-muted-foreground flex items-center gap-2 text-xs">
                 {busy && <CircleNotchIcon aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />}
                 {progress && t`Adding documents… ${progress.done} of ${progress.total}`}
