@@ -16,6 +16,7 @@ import { cacheTokensOf, evalGate, EvalStopError, isContextOverflow, plannedRuns,
 import type { EvalTask } from "./tasks";
 import { loadTasks } from "./tasks";
 import { failureOf, required } from "./test-support";
+import { CHECK_OUTPUT_KEPT } from "./workspace";
 
 const tasks = loadTasks();
 const byId = (id: string) =>
@@ -316,6 +317,26 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
 
         expect(records[0].success).toBe(true);
         expect(records[0].detail).toBe("real check: 57 tests passed, 57 named by the task, all of them among them");
+    });
+
+    it("keeps the names of the failing tests when a long output follows them", async () => {
+        const task = taskWithCheck(
+            "check.mjs",
+            ['console.log("FAIL TestHiddenEveryRefusalIsCounted");', 'console.log("x".repeat(5000));', "process.exit(1);"].join("\n"),
+        );
+        const records = await runEval({ arms: quiet, budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] });
+
+        expect(records[0].success).toBe(false);
+        expect(records[0].detail).toContain("FAIL TestHiddenEveryRefusalIsCounted");
+    });
+
+    it("keeps only the end of an output longer than the limit", async () => {
+        const task = taskWithCheck("check.mjs", ['console.log("first");', `console.log("y".repeat(${String(CHECK_OUTPUT_KEPT + 5000)}));`, 'console.log("last");', "process.exit(1);"].join("\n"));
+        const records = await runEval({ arms: quiet, budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] });
+
+        expect(records[0].detail).toHaveLength(CHECK_OUTPUT_KEPT);
+        expect(records[0].detail).toMatch(/last\n$/u);
+        expect(records[0].detail).not.toContain("first");
     });
 
     it("records a check that cannot even be started the same way, and does not lose the run that finished", async () => {
