@@ -11,6 +11,7 @@ import { arrangeProblem } from "@neore/backend/chat/arrange-chats-input";
 import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
 
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
 import { RequestBox } from "../requests/request-box";
@@ -117,7 +118,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
             return t`A chat that is no longer available`;
         }
 
-        return chat.isLocked ? t`Locked chat` : spelled(chat.title, "prose") || t`Untitled chat`;
+        return chat.isLocked ? t`Locked chat` : spelled(shownChatTitle(chat.title, t`New chat`) ?? "", "prose") || t`Untitled chat`;
     };
 
     return (

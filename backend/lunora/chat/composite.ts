@@ -28,6 +28,7 @@ import type { Id } from "../_generated/dataModel";
 import { vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
 import type { ThreadDoc } from "../agent/validators";
 import type { UIMessage } from "../agent/ui-messages";
+import { listActivePathPage, withBranchInfo } from "../agent/branches";
 import { listMessagesByThreadIdHandler, toUIMessages } from "../agent/client";
 import { FOLLOWUP_CACHE_ROWS, newerFirst } from "../agent/followup-suggestions";
 import { type ThreadUsage, threadUsageOf } from "../agent/message-cost";
@@ -71,6 +72,8 @@ type ThreadWithDataResult =
           suggestions: FollowupSuggestions;
           thread: ThreadDoc;
           usage: ThreadUsage;
+          /** Where the older rows `usage` leaves out continue, when `messages` pages the active path instead of the rows (a branched thread). */
+          usagePage?: Pick<PaginationResult<never>, "continueCursor" | "isDone">;
       }
     | {
           messages: PaginationResult<RedactedUIMessage>;
@@ -78,6 +81,7 @@ type ThreadWithDataResult =
           suggestions: FollowupSuggestions;
           thread: RedactedThread<ThreadDoc>;
           usage: ThreadUsage;
+          usagePage?: undefined;
       };
 
 /**
@@ -114,25 +118,34 @@ export const getThreadWithData = liteAuthQuery
         const organization = access.kind === "full" && access.via === "organization";
         const none = { page: [] };
 
-        // All data fetches in parallel — zero runQuery overhead
-        const [listedMessages, cachedRows] = await Promise.all([
-            listMessagesByThreadIdHandler(
+        const cursor = messageOpts?.cursor ?? null;
+        const pageSize = Math.max(1, Math.min(messageOpts?.numItems ?? 10, 10));
+        const linearPage = async (from: string | null) =>
+            await listMessagesByThreadIdHandler(
                 context,
                 {
                     order: "desc" as const,
-                    paginationOpts: {
-                        cursor: messageOpts?.cursor ?? null,
-                        numItems: Math.max(1, Math.min(messageOpts?.numItems ?? 10, 10)),
-                    },
+                    paginationOpts: { cursor: from, numItems: pageSize },
                     statuses: ["success", "pending", "failed"],
                     threadId: threadId as Id<"threads">,
                     unlockProof,
                 },
                 // `resolveThreadReadAccess` above already verified this thread's lock state and proof in this transaction.
                 { lockVerified: true },
-            ),
+            );
+        // A branched thread lists only its active path, as `getThreadUIMessages` does: sibling replies share an `order`, and
+        // `toUIMessages` would merge them. `null` keeps every other thread on the linear read.
+        const pathPage = await listActivePathPage(context, thread, { cursor, numItems: pageSize }, unlockProof);
+        // The usage meter counts every row, a replaced reply's too (it was paid for), and `getThreadUsage` continues it linearly:
+        // so on a branched thread the total and its cursor come from the linear first page, not from the path.
+        const countsUsage = pathPage !== null && access.kind === "full" && !organization;
+
+        // All data fetches in parallel — zero runQuery overhead
+        const [listedMessages, cachedRows, usagePage] = await Promise.all([
+            pathPage ? { continueCursor: pathPage.continueCursor, isDone: pathPage.isDone, page: pathPage.page } : linearPage(cursor),
             // Inline getCachedFollowupSuggestions: the thread's stored replies, newest picked below (one row per reply).
             organization ? none : context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
+            countsUsage ? linearPage(null) : undefined,
         ]);
 
         // A row masked in a shared thread is restored for its own author, and read as the label by anyone else (`viewRowsFor`); a
@@ -153,8 +166,9 @@ export const getThreadWithData = liteAuthQuery
         const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
         // One read of the page's chat files, for the signing and for the redacted view's screening verdicts both.
         const chatFiles = await loadChatFiles(context, referenceFileIds(sourceRows as unknown as ReferenceRow[]));
-        const uiPage = toUIMessages(
-            (await signDocsForDisplay(context, sourceRows as never, { chatFiles, ...(organization && { chatOnly: threadId }) })) as never,
+        const uiPage = withBranchInfo(
+            toUIMessages((await signDocsForDisplay(context, sourceRows as never, { chatFiles, ...(organization && { chatOnly: threadId }) })) as never),
+            pathPage?.branches,
         );
         const messages: PaginationResult<UIMessage> = {
             ...rawMessages,
@@ -174,7 +188,7 @@ export const getThreadWithData = liteAuthQuery
         }
 
         // The page's own rows only: the client adds the older ones a page at a time (`agent.threads.getThreadUsage`).
-        const usage = threadUsageOf(listedMessages.page);
+        const usage = threadUsageOf((usagePage ?? listedMessages).page);
 
         // The newest reply's suggestions seed the composer; another reply's are read by its id when it is on screen. Only charged rows
         // are shown, and only while the owner's setting is on (a shared thread follows its owner's setting).
@@ -183,8 +197,12 @@ export const getThreadWithData = liteAuthQuery
             .query("userSettings")
             .withIndex("by_userId", (q) => q.eq("userId", thread.userId))
             .unique();
+        // A reply on a branch the owner left is no reply of this thread: only one keyed by a row of the path is a candidate.
+        const onPath = pathPage && new Set(pathPage.page.map((row) => row._id as string));
         const cachedSuggestions =
-            ownerSettings?.enableFollowupSuggestions === false ? undefined : cachedRows.page.filter((row) => row.charged !== false).toSorted(newerFirst)[0];
+            ownerSettings?.enableFollowupSuggestions === false
+                ? undefined
+                : cachedRows.page.filter((row) => row.charged !== false && (!onPath || onPath.has(row.lastMessageId))).toSorted(newerFirst)[0];
         const suggestions: FollowupSuggestions = cachedSuggestions
             ? { lastMessageId: cachedSuggestions.lastMessageId, suggestions: cachedSuggestions.suggestions }
             : { suggestions: [] };
@@ -206,13 +224,9 @@ export const getThreadWithData = liteAuthQuery
             };
         }
 
-        return {
-            messages,
-            permission: access.permission,
-            suggestions,
-            thread: threadDocument,
-            usage,
-        };
+        const result = { messages, permission: access.permission, suggestions, thread: threadDocument, usage };
+
+        return usagePage ? { ...result, usagePage: { continueCursor: usagePage.continueCursor, isDone: usagePage.isDone } } : result;
     });
 
 /**

@@ -10,6 +10,7 @@ import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { getAuthUserIdentity } from "../auth/session";
 import schema from "../schema";
 import { authMutation, authQuery, liteAuthQuery } from "./crpc";
+import { getSessionUserForQuery } from "./crpc-auth-helpers";
 
 const callerOf = (user: {
     activeOrganization: unknown;
@@ -119,7 +120,7 @@ describe("full auth reads the caller once", () => {
         expect(mutation.cost.global).toBe(2);
     });
 
-    it("a missing user reads no session and returns null", async () => {
+    it("a missing user is UNAUTHORIZED; the session is read alongside it", async () => {
         const sessionId = (await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("session", {
@@ -139,8 +140,8 @@ describe("full auth reads the caller once", () => {
             });
         });
 
-        expect(cost.byTable).toStrictEqual({ user: 1 });
-        expect(cost.global).toBe(1);
+        expect(cost.byTable).toStrictEqual({ session: 1, user: 1 });
+        expect(cost.global).toBe(2);
     });
 
     it("a banned user is refused after one user and one session read", async () => {
@@ -232,6 +233,183 @@ describe("full auth reads the caller once", () => {
         expect(result).toMatchObject({ email: "ada@example.com", userId });
         expect(cost.byTable).toStrictEqual({ user: 1 });
         expect(cost.global).toBe(1);
+    });
+});
+
+/**
+ * A context whose `user` and `session` reads can be held open or made to fail, and whose `getIdentity` calls are
+ * counted. `started` names the tables whose read has begun, in order.
+ */
+const instrument = (ctx: any, hooks: { gateUser?: Promise<void>; sessionError?: Error } = {}) => {
+    const started: string[] = [];
+    let identityCalls = 0;
+
+    const db = new Proxy(ctx.db, {
+        get(target, key, receiver) {
+            const value = Reflect.get(target, key, receiver);
+
+            if (key !== "user" && key !== "session") {
+                return value;
+            }
+
+            return new Proxy(value, {
+                get(table, method, tableReceiver) {
+                    const original = Reflect.get(table, method, tableReceiver);
+
+                    if (method !== "findFirst") {
+                        return original;
+                    }
+
+                    return async (...parameters: unknown[]) => {
+                        started.push(key);
+
+                        if (key === "user") {
+                            await hooks.gateUser;
+                        }
+
+                        if (key === "session" && hooks.sessionError) {
+                            throw hooks.sessionError;
+                        }
+
+                        return await original.apply(table, parameters);
+                    };
+                },
+            });
+        },
+    });
+
+    const auth = new Proxy(ctx.auth, {
+        get(target, key, receiver) {
+            const value = Reflect.get(target, key, receiver);
+
+            if (key !== "getIdentity") {
+                return value;
+            }
+
+            return async (...parameters: unknown[]) => {
+                identityCalls += 1;
+
+                return await value.apply(target, parameters);
+            };
+        },
+    });
+
+    return { context: { ...ctx, auth, db }, identityCalls: () => identityCalls, started };
+};
+
+describe("getSessionUserForQuery reads the user and session rows together", () => {
+    it("starts the session read while the user read is still open", async () => {
+        const { sessionId, userId } = await seedUser();
+
+        const { promise: gateUser, resolve: release } = Promise.withResolvers<void>();
+
+        const pending = harness.withIdentity({ sessionId, userId }).run(async (ctx: any) => {
+            const probe = instrument(ctx, { gateUser });
+            const call = getSessionUserForQuery(probe.context);
+
+            await Promise.resolve();
+            await new Promise((resolve) => {
+                setImmediate(resolve);
+            });
+
+            const startedWhileOpen = [...probe.started];
+
+            release();
+
+            return { result: await call, startedWhileOpen };
+        });
+
+        const { result, startedWhileOpen } = (await pending) as { result: { userId: string } | null; startedWhileOpen: string[] };
+
+        expect(startedWhileOpen).toStrictEqual(["user", "session"]);
+        expect(result).toMatchObject({ email: "ada@example.com", userId });
+    });
+
+    it("reads nothing, and asks for no identity, for an anonymous caller", async () => {
+        await warmGlobalDb(harness);
+
+        const { cost, result } = await measureDb(async () => {
+            let calls = -1;
+            const value = await harness.run(async (ctx: any) => {
+                const probe = instrument(ctx);
+                const user = await getSessionUserForQuery(probe.context);
+
+                calls = probe.identityCalls();
+
+                return user;
+            });
+
+            return { calls, value };
+        });
+
+        expect(result).toStrictEqual({ calls: 0, value: null });
+        expect(cost.statements).toBe(0);
+    });
+
+    it("refuses the call when the session read fails, and never returns a caller", async () => {
+        const { sessionId, userId } = await seedUser();
+        const failure = new Error("session read failed");
+
+        await expect(
+            harness
+                .withIdentity({ sessionId, userId })
+                .run(async (ctx: any) => await getSessionUserForQuery(instrument(ctx, { sessionError: failure }).context)),
+        ).rejects.toBe(failure);
+    });
+
+    it("a failing session read wins over a missing user row, and is still a refusal", async () => {
+        const failure = new Error("session read failed");
+
+        await expect(
+            harness
+                .withIdentity({ sessionId: "missing-session", userId: "missing-user" })
+                .run(async (ctx: any) => await getSessionUserForQuery(instrument(ctx, { sessionError: failure }).context)),
+        ).rejects.toBe(failure);
+    });
+
+    it("gives an expired session no organization, though its member row exists", async () => {
+        const { sessionId, userId } = await harness.run(async (ctx: any) => {
+            const ownerId = (await ctx.db.insert("user", { createdAt: 0, email: "ada@example.com", emailVerified: true, name: "Ada", updatedAt: 0 })) as string;
+            const orgId = (await ctx.db.insert("organization", { baseTier: "pro", createdAt: 0, name: "Acme", slug: "acme" })) as string;
+
+            await ctx.db.insert("member", { createdAt: 0, organizationId: orgId, role: "owner", userId: ownerId });
+
+            const expiredId = (await ctx.db.insert("session", {
+                activeOrganizationId: orgId,
+                createdAt: 0,
+                expiresAt: Date.now() - 1000,
+                token: "token-expired",
+                updatedAt: 0,
+                userId: ownerId,
+            })) as string;
+
+            return { sessionId: expiredId, userId: ownerId };
+        });
+
+        const result = await harness.withIdentity({ sessionId, userId }).query(readCaller as never, {} as never);
+
+        expect(result).toMatchObject({ activeOrganization: null, userId });
+    });
+
+    it("gives a removed member no organization, though the session still names it", async () => {
+        const { sessionId, userId } = await harness.run(async (ctx: any) => {
+            const ownerId = (await ctx.db.insert("user", { createdAt: 0, email: "ada@example.com", emailVerified: true, name: "Ada", updatedAt: 0 })) as string;
+            const orgId = (await ctx.db.insert("organization", { baseTier: "pro", createdAt: 0, name: "Acme", slug: "acme" })) as string;
+            const orgSessionId = (await ctx.db.insert("session", {
+                activeOrganizationId: orgId,
+                createdAt: 0,
+                expiresAt: Date.now() + 60_000,
+                token: "token-removed",
+                updatedAt: 0,
+                userId: ownerId,
+            })) as string;
+
+            return { sessionId: orgSessionId, userId: ownerId };
+        });
+
+        const result = await harness.withIdentity({ sessionId, userId }).query(readCaller as never, {} as never);
+
+        expect(result).toMatchObject({ activeOrganization: null, userId });
     });
 });
 

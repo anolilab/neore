@@ -28,7 +28,7 @@ interface PublishDialogProps {
 }
 
 const CATEGORIES: { label: MessageDescriptor; value: GalleryCategory }[] = [
-    { label: msg`Image Generation`, value: "image" },
+    { label: msg`Image generation`, value: "image" },
     { label: msg`Text & AI`, value: "text" },
     { label: msg`Video`, value: "video" },
     { label: msg`Audio`, value: "audio" },

@@ -2229,7 +2229,7 @@ export class AgentSession {
         try {
             this.hasActedSincePrompt = false;
 
-            const response = await this.askAgent(turn, given, context);
+            const response = await this.askAgent(given, context);
 
             this.answered = turn;
             this.settleNotes(notes);
@@ -2258,9 +2258,11 @@ export class AgentSession {
     }
 
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
-    private async askAgent(turn: Turn, given: string, context: string | undefined): Promise<unknown> {
+    private async askAgent(given: string, context: string | undefined): Promise<unknown> {
+        const guidance = context === undefined ? undefined : this.asWritten.guidanceOf(context);
+
         try {
-            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context === undefined ? undefined : this.textFor(turn, context)));
+            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, guidance));
         } finally {
             this.runTurn.end();
         }

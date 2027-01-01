@@ -60,6 +60,12 @@ them. A vector written with `ctx.vectors.upsert` still gets one attempt.
 keeps its direct read (`useProjectConfirm`, `apps/mobile/src/projects/use-projects.ts`): the write controls also wait
 after a network change that never dropped the socket, where no answer comes, and that read is what turns them back on.
 
+**Not public: the client's wake-up.** `LunoraClient` cuts short a socket's reconnect delay on a browser's `online` and
+`visibilitychange` only, through `globalThis.document`, so it does nothing in React Native. The method behind it,
+`wakeConnections`, is private, and the mobile app calls it by name on a return to the front and on a network change
+(`apps/mobile/src/lib/wake-client.ts`; its test fails if an update drops the method). A public `wake()` on the client, or an
+injectable wake source, would replace that call.
+
 **Fixed ([#2145](https://github.com/anolilab/lunora/issues/2145)): the identity store can be seeded from SSR** with
 `<LunoraProvider initialAuth>`. `apps/web/src/features/auth/components/optimistic-auth-gate.tsx` stays: a seed needs the
 user, which our SSR does not load, and it makes `useAuth` read as signed in before the server has confirmed it, which

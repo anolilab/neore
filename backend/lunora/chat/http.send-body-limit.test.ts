@@ -78,7 +78,7 @@ describe("the body limit of a chat send", () => {
         const route = withBodyLimit(MAX_CHAT_SEND_BODY_BYTES, mediaGenerationHttpAction);
 
         // Past the wrapper's sign-in check, with no profile behind the id: the handler's own sign-in refuses it.
-        const unknownUser = { auth: { userId: "user-1" }, runQuery: async () => null } as unknown as HttpActionCtx;
+        const unknownUser = { auth: { getIdentity: async () => null, userId: "user-1" }, runQuery: async () => null } as unknown as HttpActionCtx;
         const response = await route(unknownUser, new Request("https://backend.test/chat/media", { body, method: "POST" }));
 
         expect(response.status).toBe(401);

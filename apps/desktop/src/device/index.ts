@@ -3515,7 +3515,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // A prompt typed in this window waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`); the page sees the refusal's own words.
-    local(LOCAL_CHANNEL.acpSend, async (id, prompt, typed) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt), { typed: typed === true }));
+    // One that holds words from elsewhere (given back from the web, say) is no more the person's than the same words sent from there: the agent takes it as written.
+    local(LOCAL_CHANNEL.acpSend, async (id, prompt, typed) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt), { asWritten: typed !== true, typed: typed === true }));
 
     local(LOCAL_CHANNEL.acpCancel, (id) => {
         const sessionId = readSessionId(id);

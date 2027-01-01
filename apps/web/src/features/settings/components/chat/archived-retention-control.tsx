@@ -20,6 +20,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import type { RetentionPreview } from "@/features/settings/lib/archived-retention-preview";
 
 /** "Never", then the times there are. */
@@ -67,7 +68,7 @@ const RetentionPreviewText: FC<RetentionPreviewTextProps> = ({ preview }) => {
                 >
                     {titles.map((chat) => (
                         <li className="break-words" dir="auto" key={chat.threadId}>
-                            {chat.title ?? t`Untitled chat`}
+                            {shownChatTitle(chat.title, t`New chat`) ?? t`Untitled chat`}
                         </li>
                     ))}
                 </ul>

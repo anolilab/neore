@@ -27,7 +27,7 @@ import {
 } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
-import { Fragment, lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 
 import UserView from "@/features/auth/components/user-view";
 import { useListDeviceSessions } from "@/features/auth/hooks/device-session-management";
@@ -42,6 +42,7 @@ import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-sess
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
+import useFeedbackStore from "@/features/feedback/stores/feedback-store";
 import { useSetAppLanguage } from "@/features/layout/hooks/use-set-app-language";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useReleasePushOnSignOut } from "@/features/notifications/hooks/use-release-push-on-sign-out";
@@ -51,9 +52,6 @@ import { resetAnalyticsIdentity } from "@/lib/analytics";
 import type { AuthClient } from "@/lib/auth/client";
 import { DEFAULT_LOCALE, deLocalizeUrl, dynamicActivate, locales as appLocales, shouldIgnorePath } from "@/lib/intl/client";
 import { setNativeBadge } from "@/lib/native/bridge";
-
-// Loaded on first open: the dialog pulls in the uploader and the image downscaler.
-const SendFeedbackDialog = lazy(() => import("@/features/feedback/components/send-feedback-dialog"));
 
 const LOCALE_DISPLAY_NAMES: Record<string, string> = {
     de: "Deutsch",
@@ -154,16 +152,9 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
     const releasePush = useReleasePushOnSignOut();
     const { isPending: checkoutPending, startCheckout } = useCheckout();
     const [activeSessionPending, setActiveSessionPending] = useState(false);
-    const [feedbackOpen, setFeedbackOpen] = useState(false);
-    // Mounted from the first open on, so a close keeps the draft (text, kind, images) for the next open.
-    const [feedbackMounted, setFeedbackMounted] = useState(false);
+    const openFeedback = useFeedbackStore((state) => state.open);
 
     const isPending = sessionPending || activeSessionPending;
-
-    const openFeedback = () => {
-        setFeedbackMounted(true);
-        setFeedbackOpen(true);
-    };
 
     const switchAccount = useCallback(
         async (sessionToken: string) => {
@@ -362,17 +353,10 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
     // When a custom trigger is provided, render without SidebarMenu context
     if (trigger) {
         return (
-            <>
-                <DropdownMenu>
-                    <DropdownMenuTrigger render={trigger} />
-                    {menuContent}
-                </DropdownMenu>
-                {feedbackMounted ? (
-                    <Suspense fallback={null}>
-                        <SendFeedbackDialog key={user?.id} onOpenChange={setFeedbackOpen} open={feedbackOpen} />
-                    </Suspense>
-                ) : null}
-            </>
+            <DropdownMenu>
+                <DropdownMenuTrigger render={trigger} />
+                {menuContent}
+            </DropdownMenu>
         );
     }
 
@@ -406,11 +390,6 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                     />
                     {menuContent}
                 </DropdownMenu>
-                {feedbackMounted ? (
-                    <Suspense fallback={null}>
-                        <SendFeedbackDialog key={user?.id} onOpenChange={setFeedbackOpen} open={feedbackOpen} />
-                    </Suspense>
-                ) : null}
             </SidebarMenuItem>
         </SidebarMenu>
     );
