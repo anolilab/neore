@@ -5,6 +5,7 @@
  * usage is whatever the test says: reported, missing, an error, or a reply the structured-output check rejects (422).
  * `streamText` is mocked too, for streams that are cancelled or fail with no usage.
  */
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppEnv } from "../env.js";
@@ -259,8 +260,11 @@ const streamUntilCancelled = (text: string) => (options: { abortSignal: AbortSig
     };
 };
 
-/** As `streamText` behaves when a stream is stopped: it opens a step, ends the parts as usual and rejects the usage. */
-const sdkStreamUntilCancelled = (text: string) => (options: { abortSignal: AbortSignal }) => {
+/** Asks the model for its stream, as `streamText` does: the provider has accepted the call once this resolves. */
+const askProvider = (model: unknown): PromiseLike<unknown> => (model as LanguageModelV4).doStream({ prompt: [] });
+
+/** As `streamText` behaves when a stream is stopped: it ends the parts as usual and rejects the usage. */
+const sdkStreamUntilCancelled = (text: string) => (options: { abortSignal: AbortSignal; model: unknown }) => {
     const stopped = new Promise<never>((_resolve, reject) => {
         options.abortSignal.addEventListener("abort", () => {
             reject(new Error("aborted"));
@@ -272,7 +276,7 @@ const sdkStreamUntilCancelled = (text: string) => (options: { abortSignal: Abort
     return {
         finishReason: stopped,
         fullStream: (async function* sendThenWait() {
-            yield { type: "start-step" };
+            await askProvider(options.model);
             yield { text, type: "text-delta" };
             await stopped.catch(() => undefined);
         })(),
@@ -413,10 +417,11 @@ describe("a stopped stream of a key without a budget", () => {
     });
 
     it("is not charged when the provider had already failed it", async () => {
-        stream.fn.mockImplementation((options: { abortSignal: AbortSignal }) => {
+        stream.fn.mockImplementation((options: { abortSignal: AbortSignal; model: unknown }) => {
             return {
                 finishReason: Promise.resolve("error"),
                 fullStream: (async function* failThenWait() {
+                    await askProvider(options.model);
                     yield { error: new Error("provider failed"), type: "error" };
                     await new Promise((_resolve, reject) => {
                         options.abortSignal.addEventListener("abort", () => {

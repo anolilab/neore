@@ -24,6 +24,7 @@ const state = vi.hoisted(() => {
         failNextModel: false,
         hangNextStream: false,
         refuseNextStream: false,
+        silentNextStream: false,
         streamErrorNext: false,
         topPs: [] as unknown[],
     };
@@ -59,6 +60,22 @@ vi.mock("../../providers/factory.js", async (importOriginal) => {
 
                         // A busy provider: the SDK waits before it asks again.
                         throw new APICallError({ isRetryable: true, message: "busy", requestBodyValues: {}, statusCode: 429, url: "mock" });
+                    }
+
+                    if (state.silentNextStream) {
+                        state.silentNextStream = false;
+                        state.abortSignal = options.abortSignal;
+
+                        // Accepted, and thinking: nothing arrives until the caller gives up.
+                        return {
+                            stream: new ReadableStream({
+                                start(controller) {
+                                    options.abortSignal?.addEventListener("abort", () => {
+                                        controller.error(options.abortSignal?.reason);
+                                    });
+                                },
+                            }),
+                        };
                     }
 
                     if (state.hangNextStream) {
@@ -232,6 +249,29 @@ describe("a stream stopped before the provider answered", () => {
         const next = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }] }), fixture);
 
         expect(report.mock.calls.map(([sent]) => sent.requestId)).toEqual([next.headers.get("X-Request-Id")]);
+        report.mockRestore();
+    });
+
+    it("is charged for the prompt once the provider has accepted it, before its first word", async () => {
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const fixture = await env();
+
+        state.abortSignal = undefined;
+        state.silentNextStream = true;
+
+        const res = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }], stream: true }), fixture);
+
+        await vi.waitFor(() => {
+            expect(state.abortSignal).toBeDefined();
+        });
+        await res.body?.cancel();
+
+        await vi.waitFor(() => {
+            expect(report).toHaveBeenCalled();
+        });
+        expect(report.mock.calls.map(([sent]) => sent)).toEqual([
+            expect.objectContaining({ completionTokens: 0, promptTokens: 1, requestId: res.headers.get("X-Request-Id") }),
+        ]);
         report.mockRestore();
     });
 });

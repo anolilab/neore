@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import type { HonoEnv } from "../../env.js";
 import type { StreamMeter } from "../../lib/cancelled-usage.js";
-import { createStreamMeter } from "../../lib/cancelled-usage.js";
+import { createStreamMeter, watchAcceptance } from "../../lib/cancelled-usage.js";
 import { contextPreflight } from "../../lib/context-preflight.js";
 import { deferWaitUntil } from "../../lib/deferred-wait-until.js";
 import { GatewayError, toSafeErrorPayload, toSafeValidationPayload } from "../../lib/errors.js";
@@ -524,7 +524,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
     /**
      * The two records the model that answered leaves, the fallback included: its usage row and its report to the backend, which
-     * deducts credits once per request id. They go together, so no recorded call is free. A first model that failed over to a
+     * deducts credits once per request id. They go together, so no call recorded with a cost goes uncharged. A first model that failed over to a
      * fallback leaves neither, so a request is one charge.
      */
     const recordUsage = ({ answeredBy, costMicrodollars, tokens, ...entry }: AnsweredCall): Promise<unknown>[] => [
@@ -786,11 +786,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
         if (body.stream) {
             // ── Streaming mode ──
             const abortController = new AbortController();
+            const call = watchAcceptance(model);
             const result = streamText({
                 abortSignal: abortController.signal,
                 maxOutputTokens,
                 messages: effectiveMessages as Parameters<typeof streamText>[0]["messages"],
-                model,
+                model: call.model,
                 temperature: body.temperature,
                 topP: body.top_p,
                 ...toolOptions,
@@ -861,9 +862,9 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             }
                         }
 
-                        // A stream stopped before the provider answered was not a call: its usage rejects into the catch below.
+                        // A stream stopped before the provider accepted it was not a call: its usage rejects into the catch below.
                         const stopped =
-                            meter && isCancelled && !hasFailed && meter.hasProviderAnswered()
+                            meter && isCancelled && !hasFailed && call.isAccepted()
                                 ? await priceStoppedStream(result.usage, meter, pricingRead, provider)
                                 : undefined;
                         // Final chunk with finish_reason
@@ -1203,11 +1204,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
 
                 if (body.stream) {
                     const abortController = new AbortController();
+                    const fbCall = watchAcceptance(fallbackModel);
                     const fbResult = streamText({
                         abortSignal: abortController.signal,
                         maxOutputTokens: body.max_tokens,
                         messages: fallbackMessages as Parameters<typeof streamText>[0]["messages"],
-                        model: fallbackModel,
+                        model: fbCall.model,
                         temperature: body.temperature,
                         topP: body.top_p,
                         ...toolOptions,
@@ -1271,7 +1273,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                 }
 
                                 const stopped =
-                                    isCancelled && !hasFailed && meter.hasProviderAnswered()
+                                    isCancelled && !hasFailed && fbCall.isAccepted()
                                         ? await priceStoppedStream(fbResult.usage, meter, fallbackPricingRead, fallbackCandidate.provider)
                                         : undefined;
                                 const finishReason = stopped ? "cancelled" : await fbResult.finishReason;

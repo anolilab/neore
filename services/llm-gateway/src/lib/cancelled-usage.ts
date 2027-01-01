@@ -13,6 +13,8 @@
  * therefore billed above what the provider charged, by the gap between the input and
  * cache-read prices. That overcharge is accepted: the alternative is a stopped reply that is free.
  */
+import type { LanguageModel } from "ai";
+import { wrapLanguageModel } from "ai";
 
 const toTokens = (chars: number): number => Math.ceil(chars / 4);
 
@@ -73,8 +75,6 @@ export interface StreamedPart {
 export interface StreamMeter {
     /** The estimate for the prompt and everything noted so far. */
     estimate: () => ReturnType<typeof estimateCancelledUsage>;
-    /** The provider took the call and began to answer. Not so while a refused call waits to be retried. */
-    hasProviderAnswered: () => boolean;
     /** Counts what a stream has sent. Call it on every part. */
     note: (part: StreamedPart) => void;
 }
@@ -84,20 +84,13 @@ export const createStreamMeter = (messages: unknown, tools?: unknown): StreamMet
     const promptChars = countPromptTextChars(messages, tools === undefined ? undefined : JSON.stringify(tools));
     let emittedChars = 0;
     let reasoningChars = 0;
-    let isAnswered = false;
 
     return {
         estimate: () => estimateCancelledUsage({ emittedChars, promptChars, reasoningChars }),
-        hasProviderAnswered: () => isAnswered,
         note: (part) => {
             switch (part.type) {
                 case "reasoning-delta": {
                     reasoningChars += part.text?.length ?? 0;
-                    break;
-                }
-
-                case "start-step": {
-                    isAnswered = true;
                     break;
                 }
 
@@ -116,5 +109,29 @@ export const createStreamMeter = (messages: unknown, tools?: unknown): StreamMet
                 }
             }
         },
+    };
+};
+
+/**
+ * Tells whether the provider accepted a streamed call: `doStream` resolves on its response, and throws when the call is
+ * refused (the SDK then waits and asks again). The stream's parts cannot say it: none arrives before the first output.
+ */
+export const watchAcceptance = (model: LanguageModel): { isAccepted: () => boolean; model: LanguageModel } => {
+    let isAccepted = false;
+
+    return {
+        isAccepted: () => isAccepted,
+        model: wrapLanguageModel({
+            middleware: {
+                wrapStream: async ({ doStream }) => {
+                    const streamed = await doStream();
+
+                    isAccepted = true;
+
+                    return streamed;
+                },
+            },
+            model: model as Exclude<LanguageModel, string>,
+        }),
     };
 };

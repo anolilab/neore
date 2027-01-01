@@ -155,7 +155,7 @@ After each request, the gateway writes a row to `usage_log` (D1) and fires a usa
 
 When the first model of a `/v1/chat/completions` call fails and another one answers, the call is charged once, at the price of the model that answered.
 
-A stream you stop after the model has started to answer, before the provider has reported its usage, is charged an estimate of the prompt and of the output already sent.
+A stream you stop after the provider has accepted it, before it has reported its usage, is charged an estimate of the prompt and of the output already sent.
 
 A reply that still does not match `response_format` after repair is answered with a 422. It costs no credits, but counts towards your daily limit. For a key with a spend limit it counts against the limit, and its credits are taken with it.
 
