@@ -679,6 +679,7 @@ export class HostPoster implements SessionObserver {
 
             // Past the cap nothing more is kept, so a long turn costs nothing more per delta.
             if (kept.length < MAX_TURN_TEXT_CHARS) {
+                // repo-rule-disable-next-line slice-splits-surrogate-pair -- kept only to read image references from at the turn's end; it is never shown
                 this.texts.set(turnId, (kept + delta).slice(0, MAX_TURN_TEXT_CHARS));
             }
         }

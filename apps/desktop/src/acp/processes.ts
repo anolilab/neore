@@ -3,6 +3,7 @@
  * `neore/processes` and `neore/stopProcess`. The agent is not trusted with what the window draws, so a row is rebuilt field by field
  * (a closed set of states, bounded numbers, a command cut and scrubbed again) and a row that does not fit is dropped.
  */
+import { cutText } from "@neore/ai/utils";
 
 /** The most rows one list shows; the agent keeps 8 per session and 16 in all. */
 export const MAX_PROCESS_ROWS = 16;
@@ -58,7 +59,7 @@ export const readProcessRow = (value: unknown, scrub: (text: string) => string):
     }
 
     return {
-        command: scrub(command).split("\n", 1)[0]?.slice(0, MAX_COMMAND_CHARS) ?? "",
+        command: cutText(scrub(command).split("\n", 1)[0] ?? "", MAX_COMMAND_CHARS),
         id,
         outputBytes: output,
         runtimeMs: runtime,

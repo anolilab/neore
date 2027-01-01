@@ -4,6 +4,7 @@
  * English here, and the in-app inbox words the same types in the viewer's
  * language (`features/notifications/lib/notification-labels.ts`).
  */
+import { cutText } from "../lib/cut-text";
 import { REASON_TEXT, watchReasonsOf } from "../source-control/pr-watch-logic";
 import type { NotificationOutcome } from "./validators";
 
@@ -64,7 +65,7 @@ export const pushHeadline = (notification: { body?: string; outcome?: Notificati
     const subject = notification.type === "archived_chats" ? `Chats: ${notification.title}. Open to see them or keep one.` : notification.title;
 
     return {
-        body: (text ? `${subject}\n${text}` : subject).slice(0, PUSH_BODY_MAX),
+        body: cutText(text ? `${subject}\n${text}` : subject, PUSH_BODY_MAX),
         title: pushTitle(notification.type, notification.outcome),
     };
 };

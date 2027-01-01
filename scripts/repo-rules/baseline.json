@@ -521,15 +521,7 @@
         "backend/lunora/workflow/functions.ts": 6,
         "backend/lunora/workflow/gallery.ts": 3
     },
-    "slice-splits-surrogate-pair": {
-        "apps/desktop/src/acp/host-events.ts": 3,
-        "apps/desktop/src/acp/ingest.ts": 1,
-        "apps/desktop/src/acp/processes.ts": 1,
-        "apps/desktop/src/acp/turn.ts": 1,
-        "backend/lunora/chat/prompt-outline.ts": 1,
-        "backend/lunora/notifications/push-text.ts": 1,
-        "backend/lunora/sub-agents/functions.ts": 4
-    },
+    "slice-splits-surrogate-pair": {},
     "unmasked-token-argument": {},
     "unpinned-base-image": {}
 }
