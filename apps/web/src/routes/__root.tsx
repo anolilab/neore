@@ -12,7 +12,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useAuth } from "@lunora/react";
 import type { SessionAuthStatus } from "@neore/client-runtime";
 import { installBearer, seedHydratedAuthToken } from "@neore/client-runtime";
-import { IconSpriteSheet } from "@neore/ui/components/ai-elements/provider-icon";
 import { CSPProvider } from "@neore/ui/components/csp-provider";
 import { DirectionProvider } from "@neore/ui/components/direction";
 import IconDefaults from "@neore/ui/components/icon-defaults";
@@ -541,7 +540,6 @@ const RootComponent = () => {
                                                         <ConsentBanner />
                                                         <ConsentDialog />
                                                         <Scripts />
-                                                        <IconSpriteSheet />
                                                     </ConsentProvider>
                                                 </ThemeProvider>
                                             </AuthUIProviderTanstack>
