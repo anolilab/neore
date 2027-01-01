@@ -271,6 +271,45 @@ describe("admitSubAgentRun", () => {
     });
 });
 
+describe("the clock of a transaction", () => {
+    // Years before the wall clock: a transaction that reads `Date.now()` stamps its rows with a time that is not the one it runs at.
+    const FIXED = 1_700_000_000_000;
+
+    beforeEach(async () => {
+        harness.close();
+        harness = lunoraTest(schema as never, { now: FIXED });
+        userId = (await insertUser()) as string;
+        threadId = await insertThread(userId);
+    });
+
+    it("stamps an admitted run, its claim and its end with the transaction's time", async () => {
+        await admit();
+        expect(await firstRun()).toMatchObject({ createdAt: FIXED });
+
+        const [run] = await runs();
+
+        await harness.run(async (ctx: any) => await claimQueuedRun(ctx, run._id));
+        expect(await firstRun()).toMatchObject({ startedAt: FIXED, updatedAt: FIXED });
+
+        await harness.run(async (ctx: any) => await finishRun(ctx, run._id, { kind: "succeeded", result: "done" }));
+        expect(await firstRun()).toMatchObject({ completedAt: FIXED, updatedAt: FIXED });
+    });
+
+    it("stamps the link of a child thread and the post of a result with the transaction's time", async () => {
+        await admit();
+
+        const [run] = await runs();
+        const child = await insertThread(userId);
+
+        await harness.run(async (ctx: any) => await linkChildThread(ctx, run._id, child));
+        expect(await firstRun()).toMatchObject({ childThreadId: child, updatedAt: FIXED });
+
+        await harness.run(async (ctx: any) => await finishRun(ctx, run._id, { kind: "succeeded", result: "Held." }));
+        await harness.run(async (ctx: any) => await postRunResult(ctx, run._id, 0, 1));
+        expect(await firstRun()).toMatchObject({ resultPostedAt: FIXED });
+    });
+});
+
 describe("claimQueuedRun", () => {
     it("claims a queued run once; a redelivered job gets nothing", async () => {
         await admit();

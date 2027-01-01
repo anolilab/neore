@@ -384,7 +384,7 @@ export const admitSubAgentRun = async (
         return { error: DAILY_LIMIT_MESSAGE };
     }
 
-    const now = Date.now();
+    const { now } = ctx;
 
     return {
         row: {
@@ -586,7 +586,7 @@ const startHostRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">): Promis
         return;
     }
 
-    const sent = await sendHostRunTurn(ctx, claimed, Date.now());
+    const sent = await sendHostRunTurn(ctx, claimed, ctx.now);
 
     if (!("error" in sent)) {
         return;
@@ -610,7 +610,7 @@ const startHostRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">): Promis
  * the run started, cancelled or ended is a no-op: the claim decides, so a duplicate retry is harmless.
  */
 const putHostRunBack = async (ctx: MutationCtx, run: RunDoc, attempts: number, delayMs: number): Promise<void> => {
-    const now = Date.now();
+    const { now } = ctx;
 
     await patchById(ctx.db, "subAgentRuns", run._id, { hostStartAttempts: attempts, startedAt: undefined, status: "queued", updatedAt: now });
 
@@ -716,7 +716,7 @@ const resolveHostRunner = async (
         return { error: HOST_NOT_APPROVED };
     }
 
-    if (!isDeviceOnline(device, Date.now())) {
+    if (!isDeviceOnline(device, ctx.now)) {
         return { error: "That computer is not online." };
     }
 
@@ -869,7 +869,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
 
     const hourlyCap = parent.workerPolicy?.maxDispatchesPerHour;
 
-    if (hourlyCap !== undefined && (await dispatchesInLastHour(ctx, args.userId, parent._id, Date.now())) >= hourlyCap) {
+    if (hourlyCap !== undefined && (await dispatchesInLastHour(ctx, args.userId, parent._id, ctx.now)) >= hourlyCap) {
         return await refuse({ error: "This conversation has reached its hourly limit for worker messages.", kind: "limit" });
     }
 
@@ -941,7 +941,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         return await refuse({ error: TOO_MANY_HOST_STARTS, kind: "limit" });
     }
 
-    const now = Date.now();
+    const { now } = ctx;
     let childThreadId = child?._id;
 
     if (!childThreadId) {
@@ -1275,7 +1275,7 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
         }
     }
 
-    const now = Date.now();
+    const { now } = ctx;
 
     await patchById(ctx.db, "subAgentRuns", run._id, { startedAt: now, status: "running", updatedAt: now });
 
@@ -1337,7 +1337,7 @@ export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Pro
     for (const run of held) {
         // The wait was not the run's: the reaper scheduled before the pause finds it not yet due.
         if (run.mode !== "worker") {
-            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: ctx.now });
         }
 
         await startQueuedRun(ctx, run);
@@ -1356,7 +1356,7 @@ export const releaseQueuedRun = async (ctx: MutationCtx, run: RunDoc): Promise<v
     }
 
     if (run.mode !== "worker") {
-        await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+        await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: ctx.now });
     }
 
     await startQueuedRun(ctx, run);
@@ -1449,7 +1449,7 @@ export const linkChildThread = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
         return false;
     }
 
-    const now = Date.now();
+    const { now } = ctx;
 
     await patchById(ctx.db, "subAgentRuns", run._id, { childThreadId, updatedAt: now });
 
@@ -1515,7 +1515,7 @@ const isGoneParent = (thread: Doc<"threads"> | null, run: RunDoc, now: number): 
 const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promise<{ reason: string; retry: boolean } | undefined> => {
     const thread = await ctx.db.get("threads", run.parentThreadId as Id<"threads">);
 
-    if (!thread || isGoneParent(thread, run, Date.now())) {
+    if (!thread || isGoneParent(thread, run, ctx.now)) {
         return { reason: GONE_PARENT_REASON, retry: false };
     }
 
@@ -1548,7 +1548,7 @@ const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promis
         userId: run.userId,
     });
 
-    await patchById(ctx.db, "threads", thread._id, { updatedAt: Date.now() });
+    await patchById(ctx.db, "threads", thread._id, { updatedAt: ctx.now });
 
     return undefined;
 };
@@ -1588,7 +1588,7 @@ const resumeLineAfterStoppedRun = async (ctx: MutationCtx, runId: Id<"subAgentRu
     const run = await ctx.db.get("subAgentRuns", runId);
 
     if (run?.mode === "worker" && isWorkerLoopLive(run) && run.status === "cancelled" && run.childThreadId !== undefined) {
-        const now = Date.now();
+        const { now } = ctx;
 
         await patchById(ctx.db, "subAgentRuns", run._id, { loopExitedAt: now, updatedAt: now });
         await startNextWorkerRun(ctx, run.childThreadId);
@@ -1791,7 +1791,7 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
         }
 
         if (reply === "kept") {
-            await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: Date.now() });
+            await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: ctx.now });
 
             return false;
         }
@@ -1820,7 +1820,7 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
     );
 
     if (refusal === undefined) {
-        await patchById(ctx.db, "subAgentRuns", run._id, { resultPostedAt: Date.now() });
+        await patchById(ctx.db, "subAgentRuns", run._id, { resultPostedAt: ctx.now });
 
         return true;
     }
@@ -1887,7 +1887,7 @@ export const finishRun = async (
         run.mode === "worker" &&
         run.childThreadId !== undefined &&
         (wasRunning || nextQueuedWorkerRun(await latestWorkerRuns(ctx, run.childThreadId))?._id === run._id);
-    const now = Date.now();
+    const { now } = ctx;
     const result = outcome.kind === "cancelled" || outcome.result === undefined ? undefined : truncateResult(outcome.result);
     const error = outcome.kind === "failed" ? outcome.error.slice(0, 1000) : undefined;
 
@@ -2186,7 +2186,7 @@ export const markRunAwaiting = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
     // Ended while its step was recording the requests (a stop, a reap): the end closed what was open then, not what the step
     // recorded after it. Those requests are closed here, so none stays answerable and the child does not show as waiting.
     if (!isActiveSubAgentStatus(run.status)) {
-        await closeChildApprovals(ctx, run.childThreadId, run._id, Date.now());
+        await closeChildApprovals(ctx, run.childThreadId, run._id, ctx.now);
 
         return false;
     }
@@ -2234,7 +2234,7 @@ export const markRunAwaiting = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
         return false;
     }
 
-    const now = Date.now();
+    const { now } = ctx;
     // The wait ends when the first open request expires: a request created before admission must not hold a slot longer.
     const earliest = Math.min(...pending.map((row) => row.createdAt));
     const reapAt = earliest + PENDING_APPROVAL_TTL_MS;
@@ -2257,7 +2257,7 @@ export const resumeRunForAnswer = async (ctx: MutationCtx, runId: Id<"subAgentRu
         return false;
     }
 
-    const now = Date.now();
+    const { now } = ctx;
     const reapAt = now + SUB_AGENT_STALE_MS;
 
     // `resumedBy` names the continuation's stream, so an end from outside can stop it (`liveContinuationOf`).
@@ -3220,7 +3220,7 @@ export const dispatchToWorker = authMutation
         // The worker's report reaches every chat above it: a message from an admin acting as the owner or an extension's grant, or one quoting
         // someone else (`>` lines, which arrive unmarked), is not the owner's words there.
         if (carriesQuotedLines(args.message) || (await callerSessionNotOwn(ctx))) {
-            await markLeadChain(ctx, args.workerId, Date.now());
+            await markLeadChain(ctx, args.workerId, ctx.now);
         }
 
         ctx.log.event("sub_agents.dispatch_to_worker", { runner: origin.runner?.kind ?? "cloud", state: receipt.state });

@@ -57,7 +57,6 @@
         "backend/lunora/notifications/phone-delivery.ts": 1,
         "backend/lunora/pages/functions.ts": 1,
         "backend/lunora/skills/learned-run.ts": 2,
-        "backend/lunora/sub-agents/functions.ts": 19,
         "backend/lunora/tasks/account.ts": 1
     },
     "detached-jsdoc": {
