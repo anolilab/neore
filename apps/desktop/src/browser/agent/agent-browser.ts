@@ -431,7 +431,9 @@ export class AgentBrowser {
         this.prunePlans();
         this.plans.set(token, { ...plan.plan, at: this.options.now(), label, profile, thread: threadId });
 
-        return { detail: `${plan.words}\n\nIn the browser of ${label}, which is signed in only where you signed it in.`, token };
+        const where = `In the browser of ${label}, which is signed in only where you signed it in.`;
+
+        return { detail: `${plan.words}\n\n${where} The page's console errors and failed requests are read too.`, token };
     }
 
     private async planPage(
@@ -574,7 +576,8 @@ export class AgentBrowser {
 
         this.sessions.set(plan.thread, { profile: plan.profile, seen: { document: driver.document, snapshot }, tab: tab.id });
 
-        return [...notes, snapshot.text].join("\n\n");
+        // The errors first: what is over the limit of an answer is cut off its end.
+        return [...notes, driver.errors(), snapshot.text].filter(Boolean).join("\n\n");
     }
 
     /** Tells the recording. Nothing of a page the person has or is asked something by, and nothing that goes wrong here keeps the agent from its work. */
