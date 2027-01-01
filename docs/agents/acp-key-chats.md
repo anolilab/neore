@@ -128,6 +128,14 @@ text the person did not write, not a key's alone:
   **The switch starts Claude Code's own program again**, which reads the project's servers and runs its start hooks, as a start does (measured: a `.mcp.json` and a `SessionStart`
   hook that came during the session ran with it). So it is held to what a start is (`checkProject`), in both directions: a project that got such files meanwhile, and that the person
   did not trust, keeps the prompt here until they do. A chat that goes without the project's settings is not asked about.
+- **"Continue where you left off." is taken as the prompt before it** (`keepStanding` in the signed `acp_send`), so it makes no switch and the background work goes on. It
+  continues work that may have come from words of others, so it does not raise that work to the person's own. The backend says it only of exactly that sentence (the fixed notice of restored files may stand in front of it in the call)
+  (`packages/ai/src/utils/continue-prompt.ts`, every language of the web and the phone; new words of either belong there), claimed as the person's own by their client (now, or when a prompt that is run again was first sent: `ownHere`),
+  and only where the prompt would otherwise be their own: never beside `asWritten`, which wins in the core and the desktop too. The backend cannot know the standing (a prompt
+  typed in the device window, a failed switch), so it names none: the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
+  opened here, such as a loaded one, counts as having words of others, and so does one that is still `starting` (the backend signs `asWritten`). After a switch that failed, the
+  sentence needs a switch like any prompt, with the trust check and the mode check. A core from before the key drops it and takes the prompt as the person's own, as it did:
+  the program starts again, behind the same checks. So no protocol number was needed.
 - The adapter runs `/plugin`, `/remote-control` and `/clear` itself, whatever the agent was told, so a leading slash is still refused in a key's prompt, and has a line put in
   front of it in any other.
 - An adapter before 0.120.1 cannot be told: a key's prompt is refused there (`agent_outdated`). Text of others that the person sends themselves goes as before.
@@ -148,9 +156,8 @@ besides: the agent names those, so the text is not typed for the person's other 
 box, neither is said until a send empties it (`typedBox`). Marks, taint, an admin's writing, a conversation handed over, and team notes or imported skills beside the prompt win over
 both. An edit, and a prompt run again word for word, go by what the row says of the first one (`typedHere`, `ownHere`). An app from before the key drops it.
 
-- **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it: after a prompt of the person's the agent is not started again for it. Right after
-  one that was taken as written it is, since `own` has the session switched back, and what runs in the background ends then. Leaving the session as it is would take a third thing
-  for the call to say.
+- **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it. The backend then signs `keepStanding` (above), so the agent is not started
+  again for it, whoever wrote the prompt before.
 - **The phone's box** is not told of an undo, only of the new text (`draft-store.ts`). What brings several words back at once counts as one. So does a whole text the box held with
   the app's words in it, and a name of the app's (a word with `@`, `/` or `$`) that comes back whole or in part. Other single words do not, and neither does a name the person began to
   type: the keyboard puts those in at once too, and a draft of the person's own that was put back would end the claim for each one it shares with the next message.

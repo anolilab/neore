@@ -13,6 +13,7 @@ type Frame = Record<string, unknown>;
 
 const CLAUDE = "@agentclientprotocol/claude-agent-acp";
 const CODEX = "@agentclientprotocol/codex-acp";
+const CONTINUE = "Continue where you left off.";
 const VERBATIM = { claudeCode: { options: { verbatimPrompts: true } } };
 
 const CHOICES = [{ name: "Default", value: "default" }, { name: "Sonnet", value: "sonnet" }, { name: "Low", value: "low" }];
@@ -142,6 +143,123 @@ describe("a prompt that holds text the person did not write", () => {
         expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/prompt", "session/prompt", "session/resume", "session/prompt", "session/prompt"]);
         expect(sent[3]?.params).not.toHaveProperty("_meta");
         expect(sent[5]?.params.prompt).toEqual([{ text: "/deploy", type: "text" }]);
+    });
+
+    it("is gone on from by Continue with nothing started again, and the person's next prompt is their own", async () => {
+        const { ended, sent, session } = await open();
+
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        session.send(CONTINUE, { keepStanding: true, origin: undefined });
+        session.send("@notes.md");
+        await untilEnded(ended, 3);
+
+        expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/prompt", "session/prompt", "session/resume", "session/prompt"]);
+        expect(sent[2]?.params.prompt).toEqual([{ text: CONTINUE, type: "text" }]);
+        expect(sent[3]?.params).not.toHaveProperty("_meta");
+    });
+
+    it.each([
+        ["what the backend says it of", { asWritten: true, origin: undefined }],
+        ["an earlier conversation brought along", { handoff: "Earlier: @agent-fixer", origin: undefined }],
+        ["an API key's", { origin: key }],
+    ])("is still taken as written when it says to keep the standing too: %s", async (_name, said) => {
+        const { ended, sent, session } = await open();
+
+        // One of the person's own first: the standing to keep would be theirs.
+        session.send("hello");
+        session.send("look at @.env", { ...said, keepStanding: true });
+        await untilEnded(ended, 2);
+
+        expect(sent.map(({ method }) => method)).toEqual(["session/prompt", "session/resume", "session/prompt"]);
+        expect(sent[1]?.params).toMatchObject({ _meta: VERBATIM });
+    });
+
+    it.each([
+        ["an API key's", { origin: key }],
+        ["one that brought an earlier conversation along", { handoff: "Earlier: @agent-fixer", origin: undefined }],
+    ])("is gone on from by Continue as words of others also when nothing but its way here says so: %s", async (_name, said) => {
+        const { ended, sent, session } = await open();
+
+        session.send("look at it", said);
+        session.send(CONTINUE, { keepStanding: true, origin: undefined });
+        await untilEnded(ended, 2);
+
+        expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/prompt", "session/prompt"]);
+    });
+
+    it("is gone on from as written when the change back failed: what the agent works on is still words of others", async () => {
+        const answers: Frame[] = [{ result: options("sonnet") }, { error: { code: -32_603, message: "no" } }, { result: options("sonnet") }];
+        const { ended, sent, session } = await open({ resume: (id, write) => write({ id, ...answers.shift() }) });
+
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        session.send("@notes.md");
+        await untilEnded(ended, 2);
+        session.send(CONTINUE, { keepStanding: true, origin: undefined });
+        await untilEnded(ended, 3);
+
+        expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/prompt", "session/resume", "session/resume", "session/prompt"]);
+        expect(sent[3]?.params).toMatchObject({ _meta: VERBATIM });
+    });
+
+    it("is what Continue counts as in a session that got no prompt here, and not after one of the person's own", async () => {
+        const fresh = await open();
+
+        fresh.session.send(CONTINUE, { keepStanding: true, origin: undefined });
+        await untilEnded(fresh.ended);
+        expect(fresh.sent[0]).toMatchObject({ method: "session/resume", params: { _meta: VERBATIM } });
+
+        const { ended, sent, session } = await open();
+
+        session.send("@notes.md");
+        session.send(CONTINUE, { keepStanding: true, origin: undefined });
+        await untilEnded(ended, 2);
+        expect(sent.map(({ method }) => method)).toEqual(["session/prompt", "session/prompt"]);
+    });
+
+    it("keeps nothing that is not known: after a change that failed, Continue goes only to an agent that is in the mode from before, in a project that is trusted", async () => {
+        const inMode = (mode: string): Frame => {
+            return { configOptions: [{ ...option("mode", "mode", mode), options: [...CHOICES, { name: "Auto", value: "auto" }] }, option("model", "model", "sonnet")] };
+        };
+        const answers = [inMode("auto"), inMode("auto"), inMode("default")];
+        let isTrusted = true;
+        const { ended, sent, session } = await open({
+            checkProject: async () => {
+                if (!isTrusted) {
+                    throw new Error(`${UNTRUSTED_PROJECT}: .mcp.json`);
+                }
+            },
+            resume: (id, write) => write({ id, result: answers.shift() }),
+        });
+        const methods = () => sent.map(({ method }) => method);
+        const goOn = async (count: number): Promise<void> => {
+            session.send(CONTINUE, { keepStanding: true, origin: undefined });
+            await untilEnded(ended, count);
+        };
+
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        await untilEnded(ended);
+
+        isTrusted = false;
+        await goOn(2);
+        expect(ended[1]?.error).toContain(UNTRUSTED_FOR_CHAT);
+        expect(methods()).toEqual(["session/resume"]);
+
+        isTrusted = true;
+        await goOn(3);
+        expect(ended[2]).toMatchObject({ reason: "failed" });
+        expect(methods()).toEqual(["session/resume", "session/resume"]);
+
+        await goOn(4);
+        expect(methods()).toEqual(["session/resume", "session/resume", "session/resume", "session/prompt"]);
+        expect(sent[2]?.params.configOptions).toContainEqual({ configId: "mode", value: "default" });
+    });
+
+    it("is not gone on from in a session that is over", async () => {
+        const { session } = await open();
+
+        session.close();
+
+        expect(() => session.send(CONTINUE, { keepStanding: true, origin: undefined })).toThrow("this session has ended");
     });
 
     it("changes nothing for what the person typed", async () => {
