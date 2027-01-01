@@ -10,7 +10,9 @@ import { isUnreceivedOriginPrompt } from "./unreceived-prompt";
 /** Chats looked through, one made from the other. */
 const MAX_SOURCES = 5;
 const PAGE_ROWS = 100;
-/** Over all of them. Rows weigh up to 2 MB, and the same mutation reads more than these. */
+/** Over all of them, as the bytes are. */
+const MAX_PAGES = 20;
+/** Rows weigh up to 2 MB, and the same mutation reads more than these. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
 /** A prompt nobody typed: a stranger's, or one the app wrote, such as a task's or a webhook's, which an API key can have made. */
@@ -25,6 +27,7 @@ const isUntyped = (message: Parameters<typeof isStrangersPrompt>[0]): boolean =>
 export const comesFromUntypedChat = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<boolean> => {
     const meter: ByteMeter = { limit: MAX_BYTES, used: 0 };
     let current = threadId;
+    let pages = 0;
 
     for (let step = 0; step < MAX_SOURCES; step += 1) {
         const link = await ctx.db.threadRelationships.findFirst({ where: { threadId: current } });
@@ -52,9 +55,11 @@ export const comesFromUntypedChat = async (ctx: QueryCtx, threadId: Id<"threads"
         let from = await getMaxMessage(ctx, source._id);
 
         while (from) {
-            if (meter.used >= meter.limit) {
+            if (pages >= MAX_PAGES || meter.used >= meter.limit) {
                 return true;
             }
+
+            pages += 1;
 
             const { next, rows } = await pathPageBefore(ctx, source._id, from, { limit: PAGE_ROWS, meter });
 

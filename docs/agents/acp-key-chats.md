@@ -97,9 +97,9 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
     purpose: it is what a resend, a start and the note under the prompt go by. `isStrangersPrompt` says it, and marks the session with what is handed over (`collectHandoffSource`). A copy of a shared
     chat does not say which prompts a key wrote, so each of its prompts counts. Above the first row, "Continue" goes by the chat this one was moved or branched from, too (`source-chat.ts`): every
     version of its prompts from before then, so it also holds in a chat moved before this was so, and after an edit in the cloud, which keeps no mark of a key's. A prompt the app wrote there
-    (a task's, a webhook's) holds it too, though it marks no session: a key can make a task. So does a source that was deleted for good, which a key can do, one too long to read through, and a key's prompt above a `/clear`. A
+    (a task's, a webhook's, a pull request's) holds it too, though it marks no session: a key can make a task. So does a source that was deleted for good, which a key can do, one too long to read through, and a key's prompt above a `/clear`. A
     fork whose agent did not fork loses its link (`dropBranchLinks`): its rows still say that they were copied, and that holds it.
-    **Not held:** a chat that was exported and imported, and a cloud chat whose link to the one it was made from is missing though its rows do not say they were copied.
+    **Not held:** a chat that was exported and imported, and a chat whose link to the one it was made from is missing though its rows do not say they were copied (nothing takes such a link back).
   - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
     sentence typed by hand in the window where the session was just opened (the app was started again, the agent switched), or behind a command or a hook's prompt. No button there sends it, and the mode stands beside the box.
   - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.
