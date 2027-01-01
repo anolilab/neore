@@ -47,7 +47,7 @@ const NO_EXTRAS: MergeExtras = { body: "", deletesBranch: null, title: "" };
 const GoesByItself = ({ branch }: { branch: string }) => {
     const { t } = useLingui();
 
-    return <p className="text-muted-foreground text-sm">{t`This repository deletes the branch ${branch} by itself once it is merged.`}</p>;
+    return <p className="ph-no-capture text-muted-foreground text-sm">{t`This repository deletes the branch ${branch} by itself once it is merged.`}</p>;
 };
 
 /** What a person can ask of a merge besides its method: that the branch goes with it, and how a squash commit is worded. */
@@ -76,7 +76,8 @@ const MergeOptions = ({
     }
 
     return (
-        <div className="space-y-4 text-sm">
+        // In a dialog, so outside the page that carries the mark: the branch and the commit's words stay out of analytics capture here.
+        <div className="ph-no-capture space-y-4 text-sm">
             {branchDeletion === "always" && <GoesByItself branch={branch} />}
             {(branchDeletion === "offered" || branchDeletion === "chosen") && (
                 <div className="flex items-center gap-2">
@@ -413,7 +414,7 @@ const MergePanel = ({
             >
                 {pending === "auto" && branchDeletion === "always" && <GoesByItself branch={headBranch} />}
                 {pending === "auto" && branchDeletion === "chosen" && (
-                    <p className="text-muted-foreground text-sm">{t`${hostLabel} is set to delete the branch ${headBranch} with this merge.`}</p>
+                    <p className="ph-no-capture text-muted-foreground text-sm">{t`${hostLabel} is set to delete the branch ${headBranch} with this merge.`}</p>
                 )}
                 {pending === "merge" && (
                     <MergeOptions

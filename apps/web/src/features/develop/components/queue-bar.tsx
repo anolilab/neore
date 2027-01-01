@@ -44,7 +44,7 @@ export const QueueBar = ({
                 <span className="max-md:sr-only">{t`Skip until tomorrow`}</span>
             </Button>
             {(next !== undefined || position !== null) && (
-                <Button aria-keyshortcuts="N" className="min-w-0 max-md:h-11" onClick={onNext} type="button" variant="outline">
+                <Button aria-keyshortcuts="N" className="ph-no-capture min-w-0 max-md:h-11" onClick={onNext} type="button" variant="outline">
                     {next === undefined ? (
                         t`Finish`
                     ) : (

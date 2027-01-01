@@ -308,7 +308,8 @@ const PullRequestView = ({
 
     return (
         <FindingsProvider address={address} capabilities={host.capabilities}>
-            <article aria-labelledby="develop-pr-title" className="space-y-4">
+            {/* The whole page is a repository's text (titles, branches, paths, code, comments): analytics capture leaves it out. */}
+            <article aria-labelledby="develop-pr-title" className="ph-no-capture space-y-4">
                 <header className="focus-visible:ring-ring space-y-2 rounded-sm outline-none focus-visible:ring-2" ref={header} tabIndex={-1}>
                     {/* As high as its buttons from the start: they come later, and would push the page down. */}
                     <div className="flex min-h-6 flex-wrap items-center gap-2">

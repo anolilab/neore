@@ -224,6 +224,19 @@ const renderOnTab = (view: ReturnType<typeof renderView> | undefined, tab: "comm
 
 const lastStores = () => filesStores.seen.at(-1);
 
+describe("PullRequestView: analytics capture", () => {
+    it("leaves out the whole page, whose titles, branches, paths and code are a repository's", () => {
+        stubResizeObserver();
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+        renderView();
+
+        const page = screen.getByRole("article", { name: "Saved title" });
+
+        expect(page.className).toContain("ph-no-capture");
+        expect(page.textContent).toContain("feature");
+    });
+});
+
 describe("PullRequestView: the text in progress in the Files tab", () => {
     beforeEach(() => {
         denials.clear();

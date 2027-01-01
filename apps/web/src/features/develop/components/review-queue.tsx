@@ -220,7 +220,7 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
     const waitCount = queue.wait.length;
 
     return (
-        <section aria-labelledby={QUEUE_TITLE_ID} className="space-y-4">
+        <section aria-labelledby={QUEUE_TITLE_ID} className="ph-no-capture space-y-4">
             <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold outline-none" id={QUEUE_TITLE_ID} ref={heading} tabIndex={-1}>
                     {requestTitles}

@@ -198,7 +198,7 @@ const ReviewWorkspace = ({
 
     return (
         <div className="flex flex-1 flex-col gap-6 outline-none" onKeyDown={onKeyDown} role="presentation" tabIndex={-1}>
-            <p aria-live="polite" className={cn("text-destructive text-sm", failureText === "" && "sr-only")} role="status">
+            <p aria-live="polite" className={cn("ph-no-capture text-destructive text-sm", failureText === "" && "sr-only")} role="status">
                 {failureText}
             </p>
             {selected === undefined ? (
