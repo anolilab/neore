@@ -30,6 +30,9 @@ describe("the steps line", () => {
         const button = screen.getByRole("button", { name: "12 steps · 1 min 13 sec" });
 
         expect(button.getAttribute("aria-expanded")).toBe("false");
+        // The shared row aligns left for a cloud reply; here it follows the reading direction.
+        expect(button.className).toContain("text-start");
+        expect(button.className).not.toContain("text-left");
         expect(screen.queryByText(FILES_READ)).toBeNull();
 
         await user.click(button);
