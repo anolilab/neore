@@ -240,7 +240,10 @@ const fenceFor = (lines: ReadonlyArray<string>): string => {
 /** What text takes on the wire, in UTF-8 bytes of its JSON form (newlines and quotes count double), without the outer quotes. */
 const weigh = (text: string): number => encoder.encode(JSON.stringify(text)).length - 2;
 
-const quoteOf = (comment: DiffComment): string[] => (comment.range ? [comment.range.hunk, ...comment.range.quoted].filter((line) => line !== "") : []);
+/** The lines of a range under their hunk header. */
+const quotedLinesOf = ({ hunk, quoted }: DiffLineRange): string[] => [hunk, ...quoted].filter((line) => line !== "");
+
+const quoteOf = (comment: DiffComment): string[] => (comment.range ? quotedLinesOf(comment.range) : []);
 
 const place = (comment: DiffComment): string => {
     const { range } = comment;
@@ -259,6 +262,14 @@ const block = (comment: DiffComment, index: number, body: string[] | undefined, 
     const fence = fenceFor(quote);
 
     return `${heading}\n${fence}diff\n${body.join("\n")}\n${fence}\n${comment.text}`;
+};
+
+/** Lines of a diff as a message to the agent quotes them, for a question the person writes under them. */
+export const quoteDiffLines = (path: string, range: DiffLineRange): string => {
+    const quote = quotedLinesOf(range);
+    const fence = fenceFor(quote);
+
+    return `From the diff of your changes, ${path}, lines ${describeRange(range, "removed")}:\n${fence}diff\n${quote.join("\n")}\n${fence}`;
 };
 
 /** Starts every review message: whether a message can be one is told by this before any parse. */

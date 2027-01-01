@@ -16,6 +16,7 @@ import type { UIMessage } from "@/lib/agent";
 import { revealHidden } from "@/lib/reveal-hidden";
 
 import { useDialogSearch } from "./agent-diff-search";
+import { AskAboutLinesContext, useAskAboutLines } from "./ask-about-lines";
 import HostDiffViewer from "./host-diff-viewer";
 import ReviewPath from "./review-path";
 import { turnDiffChannel } from "./turn-diff-request";
@@ -41,7 +42,8 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
     const { t } = useLingui();
     const [open, setOpen] = useState(false);
     const [focusPath, setFocusPath] = useState<string | undefined>();
-    const { onOpenChange, search } = useDialogSearch(setOpen);
+    const { closeDialog, onOpenChange, search } = useDialogSearch(setOpen);
+    const { ask, isAsking, onOpenChangeComplete } = useAskAboutLines(threadId, closeDialog);
     const { files, patch } = changes;
     const hasPatch = typeof patch === "string";
 
@@ -172,8 +174,8 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                 </p>
             )}
             {typeof patch === "string" && (
-                <Dialog onOpenChangeWithDetails={onOpenChange} open={open}>
-                    <DialogContent className="max-w-3xl">
+                <Dialog onOpenChangeComplete={onOpenChangeComplete} onOpenChangeWithDetails={onOpenChange} open={open}>
+                    <DialogContent className="max-w-3xl" finalFocus={() => !isAsking()}>
                         <DialogHeader>
                             <DialogTitle>
                                 <Trans>Changes in this turn</Trans>
@@ -183,7 +185,14 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                             </DialogDescription>
                         </DialogHeader>
                         <DialogPanel>
-                            <HostDiffViewer comment={commentable ? { messageId, threadId } : undefined} focusPath={focusPath} patch={patch} search={search} />
+                            <AskAboutLinesContext value={ask}>
+                                <HostDiffViewer
+                                    comment={commentable ? { messageId, threadId } : undefined}
+                                    focusPath={focusPath}
+                                    patch={patch}
+                                    search={search}
+                                />
+                            </AskAboutLinesContext>
                             {commentable && <DiffCommentsDraft threadId={threadId} />}
                         </DialogPanel>
                     </DialogContent>
