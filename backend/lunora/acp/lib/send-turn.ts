@@ -15,7 +15,7 @@ import type { HostContextForTurn } from "./host-context-send";
 import type { PromptOrigin } from "../validators";
 import type { TurnOrigin } from "./origin";
 import { touchSession } from "./sessions";
-import { goesOnWithUntypedWork } from "./untyped-work";
+import { goesOnWithUntypedWork, HELD_TO_ASKING } from "./untyped-work";
 
 /** The saved prompt, marked by who wrote it. */
 const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotTypedMarks; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin }) => {
@@ -162,6 +162,7 @@ export const queueHostTurn = async (
         messages: [
             {
                 message: { content: promptContent(text, { appWritten, marks: args.marks, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
+                ...(isHeldToAsking && { providerMetadata: HELD_TO_ASKING }),
                 status: "success",
             },
         ],

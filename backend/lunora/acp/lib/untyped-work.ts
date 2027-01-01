@@ -3,14 +3,13 @@ import { isContinuePrompt } from "@neore/ai/utils";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
-import { agentSwitchOf } from "../../agent/agent-switch-logic";
 import { type ByteMeter, getThreadRow, pathPageBefore, walkPath } from "../../agent/branch-rows";
 import { isContextResetRow } from "../../agent/context-reset-shape";
 import { getMaxMessage } from "../../agent/messages";
 import { extractText } from "../../agent/shared";
 import { promptOriginOf } from "../../chat/lib/attached-text";
 import { isUnclaimedByComputer, notTypedMarksOfMessage } from "../../lib/not-typed-text";
-import { isNeverSent, isUnreceivedPrompt } from "./unreceived-prompt";
+import { isNeverSent, isUnreceivedOriginPrompt, isUnreceivedPrompt } from "./unreceived-prompt";
 
 type Row = Doc<"messages">;
 type Session = Doc<"acpSessions">;
@@ -25,16 +24,30 @@ const MAX_PAGES = 10;
 /** Of each of the walks below. Rows weigh up to 2 MB, and the same mutation reads more than these. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
+/** What is saved on a "Continue" that was held: whatever the chat looks like later, an agent that got it goes on with work nobody typed. */
+export const HELD_TO_ASKING = { neore: { heldToAsking: true } } as const;
+
+const wasHeld = (row: Row): boolean => (row.providerMetadata as { neore?: { heldToAsking?: unknown } } | undefined)?.neore?.heldToAsking === true;
+
 /** Whether the last thing the agent worked on, by this row, is what nobody typed. Undefined for a row that does not say. */
 const judge = (row: Row): boolean | undefined => {
     const message = row.message as (Message & { role?: string }) | undefined;
 
-    // What is known never to have reached an agent is no work of its. "Unreceived" is less sure, so it lets only a prompt of the person's be passed over.
-    if (message?.role !== "user" || isNeverSent(row)) {
+    if (message?.role !== "user") {
         return undefined;
     }
 
+    // One that no agent got is no work of any. One the person sent again counts all the same: a handoff takes it along (`isUnreceivedOriginPrompt`), and it is what they
+    // asked for last. So does one that an agent may have got.
     if (promptOriginOf(message) !== undefined) {
+        return isNeverSent(row) && isUnreceivedOriginPrompt(row) ? undefined : true;
+    }
+
+    if (isNeverSent(row)) {
+        return undefined;
+    }
+
+    if (wasHeld(row)) {
         return true;
     }
 
@@ -74,20 +87,14 @@ const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row:
     };
 };
 
-/** Whether the row is the divider of a switch that handed the agent part of the conversation: all of it, or what it missed while it was away. */
-const isHandoff = (row: Row): boolean => {
-    const part = agentSwitchOf(row);
-
-    return (part?.mode === "native" ? part.catchUp : part?.handoff) !== undefined;
-};
-
 /**
  * Whether "Continue" in this chat goes on with work nobody typed (an API key's, a run's), or with the person's own going on with it: the computer then holds the agent to
  * the mode in which it asks (`holdToAsking`, `docs/agents/acp-key-chats.md`). Read off the saved prompts, so it outlives a restart, another session and another agent.
  *
  * Three orders count, and any is enough: the chat's path, which an agent that takes the chat over is handed; what the agent's own session holds, in the order it was sent,
- * which is what it remembers when the person went back to an earlier prompt or to it from another agent, with what it was handed on the way; and the path the prompt joins, which is the chat they see, when it
- * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does.
+ * which is what it remembers when the person went back to an earlier prompt or to it from another agent; and the path the prompt joins, which is the chat they see, when it
+ * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does. An agent is handed work with the first prompt after a switch: a
+ * "Continue" is judged by the path then, and says so itself from there on ({@link HELD_TO_ASKING}).
  */
 export const goesOnWithUntypedWork = async (
     ctx: QueryCtx,
@@ -101,7 +108,7 @@ export const goesOnWithUntypedWork = async (
             answerOf = (row) => (isContextResetRow(row) ? false : judge(row)),
             atTop = isMarked,
         }: {
-            answerOf?: (row: Row) => Promise<boolean | undefined> | boolean | undefined;
+            answerOf?: typeof judge;
             atTop?: boolean;
         } = {},
     ): Promise<boolean> => {
@@ -110,13 +117,10 @@ export const goesOnWithUntypedWork = async (
 
         for (let page = 0; from && page < MAX_PAGES && meter.used < meter.limit; page += 1) {
             const { next, rows } = await read(ctx, threadId, from, { limit: PAGE_ROWS, meter });
+            const found = rows.map((row) => answerOf(row)).find((answer) => answer !== undefined);
 
-            for (const row of rows) {
-                const answer = await answerOf(row);
-
-                if (answer !== undefined) {
-                    return answer;
-                }
+            if (found !== undefined) {
+                return found;
             }
 
             from = next;
@@ -139,19 +143,13 @@ export const goesOnWithUntypedWork = async (
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
     return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {
-        answerOf: async (row) => {
+        answerOf: (row) => {
             // Nothing older than its first session here is in it, so a long chat is not read to its top for it.
             if (row._creationTime < since) {
                 return isBefore;
             }
 
-            if (!holds(row)) {
-                return undefined;
-            }
-
-            // A session is written right before its divider, so the divider is in the session it opened. What was handed over is the path it stands on, whichever version
-            // of the chat the person looks at since.
-            return isHandoff(row) && (await judgeFrom(row, walkPath)) ? true : judge(row);
+            return holds(row) ? judge(row) : undefined;
         },
         atTop: isBefore,
     });
