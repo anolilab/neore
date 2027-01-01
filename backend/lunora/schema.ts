@@ -15,6 +15,7 @@ import { defineSchema, defineTable, v } from "lunorash/server";
 
 import {
     vAcpAgentState,
+    vHostSecretRequest,
     vAcpOptionResult,
     vAcpWorkCheckpoint,
     vAcpSessionStatus,
@@ -494,6 +495,8 @@ export const schema = defineSchema({
         resumed: v.optional(v.boolean()),
         // The person kept another chat of this one's run (`acp/keep-one.ts`): how giving this one up stands, on the session it ended.
         retire: v.optional(vRetireMarker),
+        // What the agent asks the person for (`acp/secret-requests.ts`): labels and where each value goes, never a value. Gone once it is answered.
+        secretRequest: v.optional(vHostSecretRequest),
         // Its start was made for something nobody typed (`acp/lib/origin.ts`): how that start ends says nothing of the chat to the person's own next message.
         startedForOrigin: v.optional(v.literal(true)),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.

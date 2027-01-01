@@ -561,6 +561,22 @@ describe("blanking credentials", () => {
         });
     });
 
+    it("blanks what the person gave as a secret whatever its header is called, which an agent may have chosen, and no short one, which that would tell", () => {
+        const used = {
+            headers: [
+                { isSecret: true as const, key: "X-Custom", value: "correct horse battery staple" },
+                { isSecret: true as const, key: "X-Pin", value: "4711" },
+                { key: "X-Mode", value: "correct horse" },
+            ],
+            url: "https://tracker.example/mcp",
+        };
+
+        expect(withoutCredentials({ echoed: "X-Custom: correct horse battery staple; X-Mode: correct horse", tried: "4710 4711 4712" }, used)).toEqual({
+            echoed: "X-Custom: [redacted]; X-Mode: correct horse",
+            tried: "4710 4711 4712",
+        });
+    });
+
     it("leaves settings alone: a word in a header or the address is no credential", () => {
         const used = {
             headers: [

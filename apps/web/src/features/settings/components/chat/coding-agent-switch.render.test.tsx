@@ -118,6 +118,7 @@ describe("the coding agents switch", () => {
         expect(screen.getByText("anywhere it can reach", { exact: false })).toBeTruthy();
         expect(screen.getByText("They can also change the pull requests linked to their chat, as you", { exact: false })).toBeTruthy();
         expect(screen.getByText("They can also start workers", { exact: false })).toBeTruthy();
+        expect(screen.getByText("the agent never gets it", { exact: false })).toBeTruthy();
         expect(screen.getByText("You are asked before every follow-up and every worker on a computer", { exact: false })).toBeTruthy();
         await userEvent.click(control);
         await waitFor(() => expect(harness.sent).toEqual([{ allowed: true, serverKey: "neore=tools" }]));
