@@ -19,7 +19,7 @@ const state: {
 const NOW = Date.now();
 const composite = {
     collectedThreads: [] as Record<string, unknown>[],
-    pinnedThreads: [],
+    pinnedThreads: [] as Record<string, unknown>[],
     relationships: [],
     tags: [],
     temporaryThreads: { page: [] as Record<string, unknown>[] },
@@ -1111,7 +1111,7 @@ describe("the waiting chats as the shortcut reads them", () => {
             waiting("pinned", 300),
             waiting("idle", 200, { awaitingInput: undefined }),
         ];
-        composite.pinnedThreads = [{ _id: "pinned" }] as never;
+        composite.pinnedThreads = [{ _id: "pinned" }];
     });
 
     afterEach(() => {

@@ -268,9 +268,10 @@ export const mergeKeyboardShortcuts = (saved: Partial<KeyboardShortcuts> | undef
     // A binding on F6 or Shift+F6 is cleared: those keys move focus, and a saved action on them would run as well.
     const merged = withoutFocusAreaKeys({ ...defaultKeyboardShortcuts, ...saved });
 
-    // The thread actions and the jump to a waiting chat are newer than many saved sets. A saved binding already on one of their default chords would make both fire, so the
-    // new action stays unbound there; a binding the user saved for it is theirs and stays. Send and Next Thread has no default chord, so
-    // a saved set without it keeps what its owner has: Cmd/Ctrl+Enter still sends and stays in the thread.
+    // The thread actions and the jump to a waiting chat are newer than many saved sets. A saved binding already on one of their default
+    // chords would make both fire, so the new action stays unbound there; a binding the user saved for it is theirs and stays. Send and
+    // Next Thread has no default chord, so a saved set without it keeps what its owner has: Cmd/Ctrl+Enter still sends and stays in the
+    // thread.
     for (const key of ["archiveThread", "deleteThread", "nextWaitingChat"] as const) {
         const defaultChord = defaultKeyboardShortcuts[key];
         // For the jump, a list key on the chord takes nothing: it runs only inside an open menu, ahead of every other command.
