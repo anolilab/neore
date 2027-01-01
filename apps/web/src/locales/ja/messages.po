@@ -420,9 +420,11 @@ msgstr "{0, plural, other {# 個のファイルには検索できる差分があ
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, other {今回は # 件のファイルを読み込めませんでした}}。残りを追加するには、もう一度インポートしてください。"
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}"
@@ -2406,6 +2408,7 @@ msgstr "{path}、{0} 行目"
 msgid "{path}, old file, line {0}"
 msgstr "{path}、変更前のファイル、{0} 行目"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -8249,6 +8252,7 @@ msgstr "ブレインストーミング"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -24564,6 +24568,10 @@ msgstr "フィールドを使用できません: {problem}"
 msgid "Its folder was not removed."
 msgstr "フォルダーは削除されていません。"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "専用のフォルダーのコピー"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "この手順は所有者が編集したため、所有者として操作している間は編集も削除もできません。"
@@ -25268,6 +25276,10 @@ msgstr "最新"
 msgid "Latest and most capable from Kling"
 msgstr "Kling の最新かつ最も高性能なモデル"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "最新の変更"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "機能が向上した最新の Codex 世代"
@@ -25543,6 +25555,10 @@ msgstr "左"
 #: src/features/projects/components/team-note-form.tsx
 msgid "Left empty, it is today."
 msgstr "空欄の場合は今日になります。"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "エージェントのプランの残り"
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
@@ -32642,6 +32658,7 @@ msgstr "現在の URL を開く"
 msgid "Open device settings"
 msgstr "デバイス設定を開く"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "差分を開く"
@@ -40904,6 +40921,10 @@ msgstr "SSH 経由のサーバー"
 msgid "Service"
 msgstr "サービス"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "セッション"
+
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
 msgstr "セッションとアドレスの制限"
@@ -41380,6 +41401,10 @@ msgstr "選択したテキストの操作を表示"
 msgid "Show all"
 msgstr "すべて表示"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "すべて表示（{count}）"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "{changes}件すべてを表示"
@@ -41667,6 +41692,10 @@ msgstr "サイドパネル"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side question"
+msgstr "サイドクエスチョン"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
 msgstr "サイドクエスチョン"
 
 #: src/features/chat/aside/aside-panel.tsx
@@ -54035,6 +54064,10 @@ msgstr "WeChat Token"
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Wed"
 msgstr "水"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "週"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"

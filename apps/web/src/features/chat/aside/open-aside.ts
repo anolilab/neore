@@ -28,3 +28,19 @@ const useOpenAside = (): (() => void) => {
 };
 
 export default useOpenAside;
+
+/** Opens the side-question panel on one question that was already asked, and moves focus onto it. */
+export const useShowAsideEntry = (): ((entryId: string) => void) => {
+    const setTab = useChatUIStore((state) => state.setActiveRightSidebarTab);
+    const { setState } = useSidebar("right");
+
+    return useCallback(
+        (entryId: string) => {
+            setTab(ASIDE_TAB);
+            setState({ isMobileOpen: true, isOpen: true });
+            // As above: the tab is hidden until this render lands, and hidden content takes no focus.
+            globalThis.setTimeout(() => document.querySelector<HTMLElement>(`[data-aside-entry-id="${CSS.escape(entryId)}"]`)?.focus(), 50);
+        },
+        [setState, setTab],
+    );
+};

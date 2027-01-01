@@ -51,6 +51,10 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
+// The rows of a coding agent's chat have their own test (`host-context-rows.render.test.tsx`).
+vi.mock("@/features/chat/sidebar/host-context-rows", () => {
+    return { HostBranchRow: () => null, LatestChangesRow: () => null, PlanLeftRow: () => null, SideQuestionsRow: () => null };
+});
 vi.mock("@/components/model-picker/utilities", () => {
     return { formatTokenCount: String };
 });
