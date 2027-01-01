@@ -11,7 +11,7 @@ import AppearanceSync from "./appearance-sync";
 
 /** The signed-in user, and the `userSettings` row the mocked query returns. */
 /** A `userSettings` row, as far as these tests fill it in. */
-type SettingsRow = Partial<Record<"accentColor" | "density" | "mainFont" | "userId", string>>;
+type SettingsRow = Partial<Record<"accentColor" | "chatWidth" | "density" | "mainFont" | "userId", string>>;
 
 const server = vi.hoisted(() => {
     return {
@@ -155,10 +155,11 @@ describe("AppearanceSync adopting the account's settings", () => {
         server.userId = undefined;
         useUIStateStore.getState().resetAppearance();
         delete document.documentElement.dataset.accent;
+        delete document.documentElement.dataset.chatWidth;
         delete document.documentElement.dataset.font;
     });
 
-    const signIn = (userId: string, settings?: Partial<Record<"accentColor" | "density" | "mainFont", string>>): void => {
+    const signIn = (userId: string, settings?: Partial<Record<"accentColor" | "chatWidth" | "density" | "mainFont", string>>): void => {
         server.userId = userId;
         server.settings = settings && { ...settings, userId };
     };
@@ -178,6 +179,20 @@ describe("AppearanceSync adopting the account's settings", () => {
             mainFont: "serif",
             syncedUserId: "user-a",
         });
+    });
+
+    it("adopts the account's chat width and puts it on <html>, and takes it off again for standard", () => {
+        signIn("user-a", { chatWidth: "wide" });
+        render(<AppearanceSync />);
+
+        expect(useUIStateStore.getState().appearance.chatWidth).toBe("wide");
+        expect(document.documentElement.dataset.chatWidth).toBe("wide");
+
+        act(() => {
+            useUIStateStore.getState().setAppearance({ chatWidth: "standard" });
+        });
+
+        expect(document.documentElement.dataset.chatWidth).toBeUndefined();
     });
 
     it("keeps this device's `system` accent over a synced preset", () => {
