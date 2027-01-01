@@ -474,3 +474,24 @@ to keep the chat removes its row, so it needs a new notice and a new week. An er
 
 A shard with no activity for 30 days gets no housekeeping (`HOUSEKEEPING_HORIZON_MS`), so the chats of a person who stays away are not deleted
 until they are back; by then the notice is void and a new one comes first.
+
+## Follow-up suggestion request lease
+
+The rules are in `backend/lunora/chat/AGENTS.md`; the code is `backend/lunora/agent/followup-suggestions.ts`.
+
+**A claim, not a field of the chat's row.** A write to that row re-runs every live query that read it; a write to
+`idempotencyClaims` re-runs none. Check and take are one mutation, and every guard reads the claim in its own mutation
+on the same shard, so a guard either sees the claim or lands first and the dispatch is refused.
+
+**Release and expiry.** The claim's `result` is the request id. `endFollowupDispatch` releases it once the request has
+settled, and only when both `claimedAt` and that id still match, so a late release never frees a later request's claim.
+A job that dies releases nothing: the claim lapses after `FOLLOWUP_DISPATCH_TTL_MS`, and the model call is cut off at
+half of that, so no call outlives the guard. The grant-removal hold (`followupRevoke`) is the other way round: a lease
+on the chat's row, which the dispatch reads in the transaction that takes its claim.
+
+**The row field still read (`followupDispatch`).** A version from before the claim wrote the lease there, and an account
+merge still does: a claim is not moved with a guest's rows, so the copy reader and the clear reader
+(`lib/account-merge.ts`, `withLiveRequestLeases`) put a live claim onto the chat they send. They look up the claim of
+each chat on the page; a scan of the scope would stop at one batch and miss a lease behind other chats' claims. Drop the
+row read and the column once no older version runs (one lease lifetime after the release with the claim has reached
+every instance) and the merge no longer carries it.

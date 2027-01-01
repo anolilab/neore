@@ -211,6 +211,7 @@ vi.mock("@neore/ui/components/media-preview-dialog", () => {
                 </>
             ) : null,
         MediaPreviewDialogContent: Pass,
+        MediaPreviewDialogMoreActions: Pass,
         // As the real footer: the submit button is there only when the dialog has an action to run.
         MediaPreviewDialogFooter: ({ children, onSubmit, submitLabel }: { children: ReactNode; onSubmit?: () => void; submitLabel: string }) => (
             <>

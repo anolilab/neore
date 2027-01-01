@@ -21,6 +21,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { RunCounts } from "../validators";
 import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
+import { scheduleChangedFiles } from "./file-overlap";
 import { HOST_STOP_TEXT, type HostStop, turnFailureOf } from "./host-stop";
 import { newestHostStream } from "./host-streams";
 import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
@@ -385,6 +386,8 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
     if (!(await endHostStream(ctx, stream, { reason: end.reason, ...(kept !== undefined && { replyId: kept }), status: STATUS_OF[end.reason] }, now))) {
         return false;
     }
+
+    await scheduleChangedFiles(ctx, stream, end.changes?.files, now);
 
     const failure = await noteOriginEnd(ctx, stream, end, hostStop);
 
