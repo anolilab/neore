@@ -6,7 +6,6 @@ import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { signInMarks } from "./lib/sign-in-marks";
 import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
-import { withoutSwitchIds } from "../agent/agent-switch-logic";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, suggestionTexts, withDeadline } from "../agent/followup-suggestions";
@@ -17,8 +16,8 @@ import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
 import { rowsForViewer } from "../agent/connector-state-shape";
-import { orgReaderMessageRow, orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
-import { isOwnerOnlyPart, withholdOwnerOnlyParts, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
+import { orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
+import { isOwnerOnlyPart, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
     DEFAULT_PROMPT_IMPROVEMENT_MODEL,
@@ -1044,60 +1043,6 @@ export const makeThreadTemporary = authMutation
         context.log.event("chat.make_thread_temporary", { created: true, retentionHours: retentionHoursToUse! });
 
         return { expiresAt, retentionHours: retentionHoursToUse!, updated: false };
-    });
-
-export const getThreadMessages = authQuery
-    .input({
-        model: v.string().max(MAX_LENGTH.short),
-        paginationOpts: v.object({
-            cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()),
-            endCursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())),
-            id: v.optional(v.number()),
-            numItems: v.number(),
-        }),
-        threadId: v.id("threads"),
-        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
-    })
-    .output(paginatedOf(vMessageDoc))
-    .query(async ({ args: { model, paginationOpts, threadId, unlockProof }, ctx: context }): Promise<PaginationResult<MessageDoc>> => {
-        const { userId } = context.user;
-
-        // Gate first: nothing below may read the thread's messages before it passes. ONE access decision admits the read and decides
-        // what the caller is sent of it, so a grant ending in between cannot admit a read and project it as another kind of reader.
-        const access = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
-
-        throwUnlessGranted(gateOutcomeOf(access, "read", true), "Access denied to this thread");
-
-        const thread = access?.kind === "full" ? access.thread : null;
-        const threadLanguage = thread?.language;
-        // Only lists: an image or video chat's own model is no reason to refuse its messages.
-        const agent = await getAgentForUser(context, userId, model, threadLanguage, undefined, undefined, { media: true });
-
-        // Fetch messages directly from the thread (branch messages are copied on branch creation)
-        const messages = await agent.listMessages(context, {
-            paginationOpts,
-            threadId,
-            // The gate above admitted this proof.
-            unlockProof,
-        });
-
-        // The note about a connector to sign in to again is for the person the reply was written for (`rowsForViewer`).
-        const own = { ...messages, page: rowsForViewer(messages.page, userId) };
-
-        // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`). An organization reader is also sent no author
-        // id, provider configuration, usage or cost (`org-reader-projection.ts`).
-        if (thread?.userId === userId) {
-            return own;
-        }
-
-        const organization = access?.kind === "full" && access.via === "organization";
-
-        const readable = await withholdOwnerOnlyParts(context, userId, own.page);
-
-        return {
-            ...own,
-            page: readable.map((message) => (organization ? orgReaderMessageRow(withoutSwitchIds(message)) : withoutSwitchIds(message))),
-        };
     });
 
 /**

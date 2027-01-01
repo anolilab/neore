@@ -62,7 +62,6 @@ const matrixRows = (): string[] => {
 const NO_AUTH_MIDDLEWARE: Record<string, string[]> = {
     "agent/document-history.ts": ["getVersion", "listVersions"],
     "agent/documents.ts": ["getDocument", "getDocumentByMessage", "getDocumentsByThread"],
-    "agent/messages.ts": ["listMessagesByThreadId"],
     "agent/projects.ts": ["getProject", "listPinnedProjects", "listProjects", "listThreadsByProject"],
     "agent/streams.ts": ["list", "listDeltas"],
     "agent/threads.ts": [
