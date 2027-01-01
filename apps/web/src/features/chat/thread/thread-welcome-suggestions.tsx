@@ -113,7 +113,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
     const categories = {
         "fact-check": {
             icon: CheckCircleIcon,
-            label: t`Fact Check`,
+            label: t`Fact check`,
             suggestions: [
                 t`Is it true that drinking 8 glasses of water daily is necessary?`,
                 t`Verify the claim: "The Great Wall of China is visible from space"`,

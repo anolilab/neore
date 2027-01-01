@@ -1,0 +1,38 @@
+[package]
+name = "dictation-tinyasr"
+version = "0.1.0"
+description = "Speech to text for the desktop app's on-device dictation, by tinyasr: one recording in on stdin, its text out on stdout. No network, no files."
+authors = ["Daniel Bannert"]
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+name = "dictation_tinyasr"
+path = "src/lib.rs"
+
+[[bin]]
+name = "neore-tinyasr"
+path = "src/main.rs"
+
+[[test]]
+name = "program"
+harness = false
+
+[dependencies]
+sha2 = "0.11"
+# Not in the repository: `node fetch.mjs source` puts the files `upstream.json` pins here, each checked against its SHA-256. Not from
+# crates.io, where the published version is an older one under another licence.
+tinyasr = { path = "vendor/tinyasr" }
+
+[build-dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -36,6 +36,12 @@ export const AGENT_SENDS_SECRETS = read("AGENT_SENDS_SECRETS") === "true" || rea
  */
 export const HEADLESS_HOST_SERVICE = read("HEADLESS_HOST_SERVICE") === "true" || read("HEADLESS_HOST_SERVICE") === "1";
 
+/**
+ * `"true"` or `"1"` lets people keep text they typed and did not send on their other devices (`drafts/`), if they turn it on.
+ * Anything else, including unset, is off for everybody: nothing is stored, and what a client asks is answered as switched off.
+ */
+export const DRAFT_SYNC = read("DRAFT_SYNC") === "true" || read("DRAFT_SYNC") === "1";
+
 export const SITE_URL = read("SITE_URL");
 
 /** Creem subscriptions (`billing/`). Checkout is off while the API key is unset. */

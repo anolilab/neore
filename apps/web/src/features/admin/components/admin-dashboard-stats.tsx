@@ -221,7 +221,7 @@ const AdminDashboardStats = () => {
                                         )}
                                     </div>
                                     <p className="text-muted-foreground truncate text-xs">
-                                        <Private label={t`Email Address`}>{user.email}</Private>
+                                        <Private label={t`Email address`}>{user.email}</Private>
                                     </p>
                                 </div>
                                 <span className="text-muted-foreground text-xs whitespace-nowrap">{joinedDate}</span>

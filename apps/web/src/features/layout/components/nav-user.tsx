@@ -303,7 +303,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                     <Link from="/dashboard" to={`${basePath}/${viewPaths.SIGN_IN}`}>
                         <DropdownMenuItem>
                             <PlusCircleIcon />
-                            {t`Add Account`}
+                            {t`Add account`}
                         </DropdownMenuItem>
                     </Link>
                     <DropdownMenuSeparator />

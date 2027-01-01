@@ -91,7 +91,7 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Invite Member`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Invite member`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Invite a new member to join your organization`}
@@ -164,7 +164,7 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
                                 {({ canSubmit, isSubmitting }) => (
                                     <DialogAction className={classNames?.button} disabled={!canSubmit} type="submit">
                                         {isSubmitting && <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" />}
-                                        {t`Send Invitation`}
+                                        {t`Send invitation`}
                                     </DialogAction>
                                 )}
                             </form.Subscribe>

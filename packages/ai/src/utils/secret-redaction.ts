@@ -879,3 +879,33 @@ const KNOWN_SECRETS = [PRIVATE_KEY_BLOCK, ...PROVIDER_TOKENS].map((pattern) => n
  * blob), which {@link containsSecret} always takes for one.
  */
 export const containsKnownSecret = (text: string): boolean => KNOWN_SECRETS.some((pattern) => pattern.test(text));
+
+/** How the credentials of `PROVIDER_TOKENS` begin: a word that starts so may grow into one, however little of it is there yet. */
+const KEY_STARTS = [
+    /(?<![\w-])(?:sk-|eyJ)\S*$/u,
+    /\b(?:[prs]k_(?:live|test)|gh[oprsu]|github_pat|hf|npm)_\S*$/u,
+    /\b(?:glpat-|xox[abeposr]-|AKIA|ASIA|AIza)\S*$/u,
+    /(?<![\w.])AQ\.\S*$/u,
+    /\bhttps:\/\/(?:hooks\.slack\.com|(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks)\/\S*$/u,
+];
+/** A label whose value is just being given: `password: hun`, `API_KEY=`, `my password is co`, `Bearer ab`. */
+const LABEL_START = new RegExp(String.raw`\b(?:${SECRET_NAME}["']?(?:\s*[:=]\s*|\s+(?:is|was)\s+)|bearer\s+)\S*$`, "iu");
+/** The first line of a key block on its way: `-----BEG`. */
+const BLOCK_START = /-----[A-Z ]*-{0,5}$/u;
+const WORD_REST = /^\S*/u;
+/** How much of the text before the caret is read: a label and the start of a value are never longer. */
+const START_REACH = 400;
+
+/**
+ * Whether what stands at `caret` (the end of the text by default) may still become a secret: a known key or the value after a label, just
+ * begun. The detector says nothing of it yet, and a text saved now would hand on the first part of a key typed or pasted in two. Only the
+ * word at the caret counts, so `sk-8` in a finished sentence never holds a text up.
+ *
+ * It knows the shapes the detector knows by how they begin. The first half of a random string with no prefix and no label reads as a word.
+ */
+export const mayBecomeSecret = (text: string, caret = text.length): boolean => {
+    const end = caret + (WORD_REST.exec(text.slice(caret))?.[0].length ?? 0);
+    const read = text.slice(Math.max(0, end - START_REACH), end);
+
+    return KEY_STARTS.some((start) => start.test(read)) || LABEL_START.test(read) || BLOCK_START.test(read);
+};

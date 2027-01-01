@@ -50,7 +50,7 @@ interface SplitHeaderSlots {
  */
 export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }) => {
     const { t } = useLingui();
-    const menu = <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" />;
+    const menu = <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" side="right" />;
     const themeToggle = <ModeToggle className="text-muted-foreground hover:text-foreground" />;
 
     if (split) {
@@ -69,7 +69,7 @@ export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }
     }
 
     return (
-        <SiteHeader menu={menu} panelRow themeToggle={themeToggle} trigger={<SidebarTrigger className="ml-2" name="left" />} workspaceSwitch>
+        <SiteHeader menu={menu} panelRow themeToggle={themeToggle} trigger={<SidebarTrigger className="ml-2" name="left" side="left" />} workspaceSwitch>
             <h1 className="text-sm font-medium">{t`Locked chat`}</h1>
         </SiteHeader>
     );
@@ -80,7 +80,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
     const { actualThreadId, isValid, threadData, validThreadId } = useValidatedThread(threadId);
 
     // Use database query as source of truth
-    const title = threadData?.title ?? t`New Chat`;
+    const title = threadData?.title ?? t`New chat`;
     const statelessMode = (threadData as { statelessMode?: boolean } | undefined)?.statelessMode;
 
     // For thread title editing
@@ -173,7 +173,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             <TemporaryChatDropdown threadId={actualThreadId} />
             <CopySharedChatButton ownerId={threadData?.userId} threadId={actualThreadId} />
             <ThreadShareButton threadId={actualThreadId} />
-            <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" />
+            <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" side="right" />
         </>
     );
     const overflow = (
@@ -245,7 +245,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             menu={menu}
             overflow={overflow}
             panelRow
-            trigger={<SidebarTrigger className="ml-2" name="left" />}
+            trigger={<SidebarTrigger className="ml-2" name="left" side="left" />}
             workspaceSwitch
         >
             {titleContent}

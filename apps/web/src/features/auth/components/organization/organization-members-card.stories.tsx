@@ -39,7 +39,7 @@ export const FreeOwner: Story = {
 
         await canvas.findByText("Work with others", {}, WAIT);
         await expect(canvas.getByRole("button", { name: "Get Team" })).toBeVisible();
-        await expect(canvas.queryByRole("button", { name: "Send Invitation" })).toBeNull();
+        await expect(canvas.queryByRole("button", { name: "Send invitation" })).toBeNull();
         await expect(await canvas.findByText("Katherine Johnson", {}, WAIT)).toBeVisible();
     },
 };
@@ -84,7 +84,7 @@ export const OnTeam: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
 
-        await canvas.findByRole("button", { name: "Send Invitation" }, WAIT);
+        await canvas.findByRole("button", { name: "Send invitation" }, WAIT);
         await expect(canvas.queryByText("Work with others")).toBeNull();
     },
 };

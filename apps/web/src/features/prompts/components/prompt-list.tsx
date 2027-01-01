@@ -502,20 +502,20 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
     return (
         <>
             <div className="space-y-8">
-                {/* Sticky Toolbar */}
-                <div className="bg-surface-main/95 supports-[backdrop-filter]:bg-surface-main/80 sticky top-0 z-10 -mx-4 -mt-4 px-4 py-4 backdrop-blur-md md:-mx-6 md:-mt-6 md:px-6 md:py-5">
+                {/* Sticky toolbar. On a low phone it scrolls away: its rows would leave too little of the list. */}
+                <div className="bg-surface-main/95 supports-[backdrop-filter]:bg-surface-main/80 sticky top-0 z-10 -mt-4 py-4 backdrop-blur-md md:-mx-6 md:-mt-6 md:px-6 md:py-5 max-md:[@media(max-height:40rem)]:static">
                     <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                         <div className="relative flex-1 md:max-w-md">
                             <MagnifyingGlassIcon className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                             <Input
-                                className="pl-9"
+                                className="pl-9 pointer-coarse:[&_input]:h-11"
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder={t`Search prompts...`}
                                 type="search"
                                 value={searchQuery}
                             />
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 max-md:flex-wrap pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
                             <Select
                                 items={{ alphabetical: t`A-Z`, mostUsed: t`Most Used`, recent: t`Recent`, recentlyUsed: t`Recently Used` }}
                                 onValueChange={(v) => setSortBy(v as SortOption)}
@@ -551,7 +551,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
-                            <div className="bg-border/50 mx-1 h-6 w-px" />
+                            <div className="bg-border/50 mx-1 h-6 w-px max-md:hidden" />
                             <div className="surface-well flex rounded-lg p-0.5" role="group">
                                 <Button
                                     aria-label={t`Board view`}
@@ -574,7 +574,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                                     <ListIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             </div>
-                            <div className="bg-border/50 mx-1 h-6 w-px" />
+                            <div className="bg-border/50 mx-1 h-6 w-px max-md:hidden" />
                             {isLoggedIn && (
                                 <Button
                                     onClick={() => {
@@ -591,7 +591,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
                                     {selectionMode ? t`Cancel Selection` : t`Select`}
                                 </Button>
                             )}
-                            <div className="bg-border/50 mx-1 h-6 w-px" />
+                            <div className="bg-border/50 mx-1 h-6 w-px max-md:hidden" />
                             <Button disabled={promptCount ? !promptCount.canCreate : false} onClick={handleCreatePrompt}>
                                 <PlusIcon className="mr-2 size-4" />
                                 {t`New Prompt`}
@@ -628,13 +628,13 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
 
                 {/* Selection Toolbar */}
                 {selectionMode && selectedPromptIds.size > 0 && (
-                    <div className="bg-primary/10 border-primary/20 flex items-center justify-between rounded-xl border p-3">
+                    <div className="bg-primary/10 border-primary/20 flex items-center justify-between rounded-xl border p-3 max-md:flex-wrap max-md:gap-2">
                         <div className="flex items-center gap-2">
                             <span className="text-sm font-medium">
                                 <Plural one="# prompt selected" other="# prompts selected" value={selectedPromptIds.size} />
                             </span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 max-md:flex-wrap pointer-coarse:[&_button]:min-h-11">
                             <Button onClick={handleDeleteSelected} size="sm" variant="destructive">
                                 <TrashIcon className="mr-2 size-4" />
                                 {t`Delete Selected`}

@@ -123,7 +123,7 @@ export const SecurityLoading: Story = {
     play: async () => {
         const dialog = await settingsDialog();
 
-        await expect(await within(dialog).findByRole("heading", { name: "Change Password" }, PAGE_WAIT)).toBeVisible();
+        await expect(await within(dialog).findByRole("heading", { name: "Change password" }, PAGE_WAIT)).toBeVisible();
         expect(dialog.querySelector('input[type="password"]')).toBeNull();
     },
 };
@@ -151,7 +151,7 @@ export const SecurityGuest: Story = {
         await expect(await within(dialog).findByRole("heading", { name: "Sessions" }, PAGE_WAIT)).toBeVisible();
         await expect(within(dialog).queryByText(/requires an account/u)).toBeNull();
         // A guest's address is made up, so no password is offered.
-        await expect(within(dialog).queryByRole("heading", { name: "Change Password" })).toBeNull();
+        await expect(within(dialog).queryByRole("heading", { name: "Change password" })).toBeNull();
     },
 };
 
@@ -191,7 +191,7 @@ export const Customization: Story = {
         const modes = await screen.findByRole("radiogroup", { name: "Color mode" }, PAGE_WAIT);
 
         await expect(screen.getAllByRole("radio", { name: /^(System|Light|Dark)$/ })).toHaveLength(3);
-        const privacy = screen.getByRole("switch", { name: "Hide Personal Information" });
+        const privacy = screen.getByRole("switch", { name: "Hide personal information" });
 
         await expect(modes.compareDocumentPosition(privacy)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     },

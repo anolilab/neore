@@ -330,7 +330,7 @@ const DataImport: FC = () => {
     return (
         <SettingsCard
             description={t`Import conversations from ChatGPT, Google Gemini, Claude, a Neore data export, or local Claude Code and Codex CLI sessions. Upload your exported JSON or ZIP file, or session .jsonl files.`}
-            title={t`Import Conversations`}
+            title={t`Import conversations`}
         >
             <CardContent className="space-y-4">
                 {/* Hidden file input */}
@@ -343,7 +343,7 @@ const DataImport: FC = () => {
                             {t`Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl).`}
                         </p>
                         <Button onClick={() => fileInputRef.current?.click()} variant="default">
-                            {t`Select File`}
+                            {t`Select file`}
                         </Button>
                     </div>
                 )}
@@ -376,7 +376,7 @@ const DataImport: FC = () => {
                             )}
                         </div>
                         <div className="flex gap-2">
-                            <Button onClick={handleStartImport}>{t`Import All`}</Button>
+                            <Button onClick={handleStartImport}>{t`Import all`}</Button>
                             <Button onClick={handleReset} variant="outline">
                                 {t`Cancel`}
                             </Button>
@@ -406,7 +406,7 @@ const DataImport: FC = () => {
                             {importStatus && (importStatus.failedConversations ?? 0) > 0 && <> {t`(${jobFailed} failed)`}</>}
                         </p>
                         <Button onClick={handleCancel} size="sm" variant="outline">
-                            {t`Cancel Import`}
+                            {t`Cancel import`}
                         </Button>
                     </div>
                 )}
@@ -420,7 +420,7 @@ const DataImport: FC = () => {
                             {state.failed > 0 && <p className="text-destructive mt-1">{t`${state.failed} conversations failed to import`}</p>}
                         </div>
                         <Button onClick={handleReset} variant="outline">
-                            {t`Import More`}
+                            {t`Import more`}
                         </Button>
                     </div>
                 )}
@@ -439,7 +439,7 @@ const DataImport: FC = () => {
                                 </Button>
                             )}
                             <Button onClick={handleReset} variant="outline">
-                                {t`Try Again`}
+                                {t`Try again`}
                             </Button>
                         </div>
                     </div>

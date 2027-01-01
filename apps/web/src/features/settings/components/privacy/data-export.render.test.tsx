@@ -144,9 +144,9 @@ describe("DataExport removed hosts download", () => {
     it("offers the removed hosts file next to the main download when the export has one", async () => {
         renderCard({ ...completed, hasRevocationsFile: true });
 
-        expect(screen.getByRole("button", { name: "Download Export" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Download export" })).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Download Removed Hosts" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download removed hosts" }));
 
         await waitFor(() => {
             expect(harness.calls).toEqual(["getExportRevocationsDownloadUrl"]);
@@ -161,8 +161,8 @@ describe("DataExport removed hosts download", () => {
     it("shows no removed hosts link for an export without that file", () => {
         renderCard(completed);
 
-        expect(screen.getByRole("button", { name: "Download Export" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Download Removed Hosts" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Download export" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Download removed hosts" })).toBeNull();
     });
 
     it("refuses a download while offline instead of queuing it", async () => {
@@ -170,7 +170,7 @@ describe("DataExport removed hosts download", () => {
 
         try {
             renderCard(completed);
-            fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+            fireEvent.click(screen.getByRole("button", { name: "Download export" }));
 
             await waitFor(() => {
                 expect(harness.errors).toEqual(["You are offline. Try again when the connection returns."]);
@@ -185,7 +185,7 @@ describe("DataExport removed hosts download", () => {
         harness.hold = true;
         renderCard(completed);
 
-        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download export" }));
         await waitFor(() => {
             expect(harness.calls).toHaveLength(1);
         });
@@ -206,7 +206,7 @@ describe("DataExport removed hosts download", () => {
         harness.sessionUser = "user-b";
         renderCard(completed);
 
-        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download export" }));
 
         await waitFor(() => {
             expect(harness.errors).toEqual(["Failed to download export"]);
@@ -218,7 +218,7 @@ describe("DataExport removed hosts download", () => {
         harness.hold = true;
         renderCard(completed);
 
-        const button = screen.getByRole("button", { name: "Download Export" });
+        const button = screen.getByRole("button", { name: "Download export" });
 
         button.focus();
         fireEvent.click(button);
@@ -230,7 +230,7 @@ describe("DataExport removed hosts download", () => {
 
         harness.release?.();
         await waitFor(() => {
-            expect(document.activeElement).toBe(screen.getByRole("button", { name: "Download Export" }));
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: "Download export" }));
         });
     });
 
@@ -245,7 +245,7 @@ describe("DataExport removed hosts download", () => {
                 <DataExport exportStatus={{ ...completed, hasRevocationsFile: true }} isLoading={false} />
             </QueryClientProvider>,
         );
-        fireEvent.click(screen.getByRole("button", { name: "Download Removed Hosts" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download removed hosts" }));
 
         await waitFor(() => {
             expect(harness.errors).toEqual(["This download is no longer available."]);
@@ -257,7 +257,7 @@ describe("DataExport removed hosts download", () => {
     it("keeps the signed URL out of the page, and opens it only if a fresh read still names the account that asked", async () => {
         const view = renderCard(completed);
 
-        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download export" }));
 
         const open = await screen.findByRole("button", { name: "Open the download" });
 
@@ -289,7 +289,7 @@ describe("DataExport removed hosts download", () => {
 
     it("opens a blank tab inside the press and gives it the URL once the fresh session check passes", async () => {
         renderCard(completed);
-        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download export" }));
 
         const press = await screen.findByRole("button", { name: "Open the download" });
         const tab = { close: vi.fn(), location: { href: "" }, opener: {} as unknown };
@@ -313,7 +313,7 @@ describe("DataExport removed hosts download", () => {
         harness.impersonatedBy = "admin-1";
         renderCard(completed);
 
-        fireEvent.click(screen.getByRole("button", { name: "Download Export" }));
+        fireEvent.click(screen.getByRole("button", { name: "Download export" }));
 
         await waitFor(() => {
             expect(harness.errors).toEqual(["Failed to download export"]);

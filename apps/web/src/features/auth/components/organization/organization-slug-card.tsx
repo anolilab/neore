@@ -102,7 +102,7 @@ const OrganizationSlugForm = ({ className, classNames, ...properties }: Settings
                     {...properties}
                 >
                     <CardContent className={classNames?.content}>
-                        <SettingsFieldRow description={t`Change your organization's unique identifier`} title={t`Organization Slug`}>
+                        <SettingsFieldRow description={t`Change your organization's unique identifier`} title={t`Organization slug`}>
                             {isPending ? (
                                 <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                             ) : (
@@ -111,7 +111,7 @@ const OrganizationSlugForm = ({ className, classNames, ...properties }: Settings
                                         <field.FormItem>
                                             <field.FormControl>
                                                 <Input
-                                                    aria-label={t`Organization Slug`}
+                                                    aria-label={t`Organization slug`}
                                                     className={classNames?.input}
                                                     disabled={isSubmitting || !hasPermission?.success}
                                                     onBlur={field.handleBlur}
@@ -147,7 +147,7 @@ const OrganizationSlugCard = ({ className, classNames, ...properties }: Settings
         return (
             <SettingsCard actionLabel={t`Save`} className={className} classNames={hideCardHeader(classNames)} isPending {...properties}>
                 <CardContent className={classNames?.content}>
-                    <SettingsFieldRow description={t`Change your organization's unique identifier`} title={t`Organization Slug`}>
+                    <SettingsFieldRow description={t`Change your organization's unique identifier`} title={t`Organization slug`}>
                         <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                     </SettingsFieldRow>
                 </CardContent>

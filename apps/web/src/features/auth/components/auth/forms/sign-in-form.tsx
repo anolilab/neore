@@ -87,7 +87,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
         }
 
         if (usernameEnabled) {
-            return t`Email or Username`;
+            return t`Email or username`;
         }
 
         return t`Email`;

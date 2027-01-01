@@ -103,7 +103,7 @@ const UserCell = ({ classNames, hideActions, onUserUpdated, user }: UserCellProp
                             )}
                         </div>
                         <span className="text-muted-foreground truncate text-xs">
-                            <Private label={t`Email Address`}>{user.email}</Private>
+                            <Private label={t`Email address`}>{user.email}</Private>
                         </span>
                         <span className="text-muted-foreground font-mono text-xs">{t`Joined ${createdDate}`}</span>
                     </div>

@@ -39,8 +39,8 @@ export const Account: Story = {
     ...AccountPage,
     args: { ...AccountPage.args, overlay: SettingsWithSign },
     play: async () => {
-        await expect(await screen.findByRole("button", { name: "Email Address, hidden. Show it to read or edit it" }, PAGE_WAIT)).toBeInTheDocument();
-        await expect(screen.queryByRole("textbox", { name: "Email Address" })).not.toBeInTheDocument();
+        await expect(await screen.findByRole("button", { name: "Email address, hidden. Show it to read or edit it" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(screen.queryByRole("textbox", { name: "Email address" })).not.toBeInTheDocument();
     },
 };
 
@@ -48,7 +48,7 @@ export const Billing: Story = {
     ...BillingPage,
     args: { ...BillingPage.args, overlay: SettingsWithSign },
     play: async () => {
-        await expect(await screen.findByRole("button", { name: "Billing Email, hidden. Show it to read or edit it" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await screen.findByRole("button", { name: "Billing email, hidden. Show it to read or edit it" }, PAGE_WAIT)).toBeInTheDocument();
     },
 };
 

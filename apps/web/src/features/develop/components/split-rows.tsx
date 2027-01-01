@@ -9,10 +9,12 @@ export type SplitSide = "new" | "old";
 
 interface DrawRowsOptions {
     as: "div" | "span";
-    /** Draws an unchanged line's text a second time, on the old side (`SplitCopy`). */
-    copy: (at: number) => ReactNode;
+    /** Draws an unchanged line's text a second time, on the old side (`SplitCopy`). `old`: the line it was, when only whitespace has changed in it. */
+    copy: (at: number, old?: number) => ReactNode;
     /** Draws a line of the file the patch leaves out; on a side, or across the whole width. */
     fileLine?: (line: FileLine, side?: SplitSide) => ReactNode;
+    /** Draws the row for a hunk of which nothing is left, by the position of its header. */
+    folded?: (at: number) => ReactNode;
     /** Draws the row for what is left out. */
     gap?: (row: Extract<DiffRow, { kind: "gap" }>) => ReactNode;
     isSideBySide?: boolean;
@@ -26,7 +28,7 @@ interface DrawRowsOptions {
  * unchanged line is drawn a second time on the old side, for the eye and for copying only: the line itself, with its controls, is the one on
  * the new side. What hangs off a line (`data-diff-cards`) stands under its row, across both.
  */
-export const drawRows = ({ as: Cell, copy, fileLine, gap, isSideBySide = false, line, rows }: DrawRowsOptions): ReactNode[] =>
+export const drawRows = ({ as: Cell, copy, fileLine, folded, gap, isSideBySide = false, line, rows }: DrawRowsOptions): ReactNode[] =>
     rows.map((row) => {
         if (row.kind === "gap") {
             return gap?.(row);
@@ -34,6 +36,14 @@ export const drawRows = ({ as: Cell, copy, fileLine, gap, isSideBySide = false, 
 
         if (row.kind === "file" && !isSideBySide) {
             return fileLine?.(row.line);
+        }
+
+        if (row.kind === "folded") {
+            return folded?.(row.at);
+        }
+
+        if (row.kind === "same" && !isSideBySide) {
+            return line(row.new);
         }
 
         if ("at" in row) {
@@ -44,6 +54,10 @@ export const drawRows = ({ as: Cell, copy, fileLine, gap, isSideBySide = false, 
         const sides = (): [ReactNode, ReactNode] => {
             if (row.kind === "file") {
                 return [fileLine?.(row.line, "old"), fileLine?.(row.line, "new")];
+            }
+
+            if (row.kind === "same") {
+                return [row.old === null ? empty("old") : copy(row.new, row.old), line(row.new, "new")];
             }
 
             const old = row.old === row.new && row.old !== null ? copy(row.old) : row.old !== null && line(row.old, "old");

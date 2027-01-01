@@ -139,7 +139,7 @@ export const SignedOut: Story = {
 export const ForgotPassword: Story = {
     args: at({ path: "forgot-password", route: ForgotPasswordRoute }, "/auth/forgot-password"),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "Forgot Password" }, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Forgot password" }, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -178,7 +178,7 @@ export const TwoFactor: Story = {
 export const RecoverAccount: Story = {
     args: at({ path: "recover-account", route: RecoverAccountRoute }, "/auth/recover-account"),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Backup Code", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByText("Backup code", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -241,7 +241,7 @@ export const ConvertAccount: Story = {
     },
     parameters: { persona: "guest" },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "Convert Account" }, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Convert account" }, PAGE_WAIT)).toBeVisible();
     },
 };
 

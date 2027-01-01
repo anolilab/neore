@@ -162,7 +162,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Create Organization`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Create organization`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Create a new organization to collaborate with your team`}
@@ -234,13 +234,13 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                                 <DropdownMenuContent align="start">
                                                     <DropdownMenuItem disabled={uploadingLogo} onClick={openFileDialog}>
                                                         <CloudArrowUpIcon />
-                                                        {t`Upload Logo`}
+                                                        {t`Upload logo`}
                                                     </DropdownMenuItem>
 
                                                     {logo && (
                                                         <DropdownMenuItem disabled={uploadingLogo} onClick={deleteLogo} variant="destructive">
                                                             <TrashIcon />
-                                                            {t`Delete Logo`}
+                                                            {t`Delete logo`}
                                                         </DropdownMenuItem>
                                                     )}
                                                 </DropdownMenuContent>
@@ -260,7 +260,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                         <form.AppField name="name">
                             {(field) => (
                                 <field.FormItem>
-                                    <field.FormLabel>{t`Organization Name`}</field.FormLabel>
+                                    <field.FormLabel>{t`Organization name`}</field.FormLabel>
 
                                     <field.FormControl>
                                         <Input
@@ -284,7 +284,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
 
                                 return (
                                     <field.FormItem>
-                                        <field.FormLabel>{t`Organization Slug`}</field.FormLabel>
+                                        <field.FormLabel>{t`Organization slug`}</field.FormLabel>
 
                                         <div className="relative">
                                             <field.FormControl {...(isSlugTaken && { "aria-describedby": slugTakenId, "aria-invalid": true })}>
@@ -350,7 +350,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                         <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canCreate} type="submit">
                                             {isSubmitting && <CircleNotchIcon className="animate-spin" />}
 
-                                            {t`Create Organization`}
+                                            {t`Create organization`}
                                         </DialogAction>
                                     );
                                 }}

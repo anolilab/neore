@@ -172,7 +172,7 @@ const PageShareDialogBody: FC<{ pageId: string }> = ({ pageId }) => {
                                         <span className="block truncate text-sm font-medium">{name}</span>
                                         {grant.email && grant.name && (
                                             <span className="text-muted-foreground block truncate text-xs">
-                                                <Private label={t`Email Address`}>{grant.email}</Private>
+                                                <Private label={t`Email address`}>{grant.email}</Private>
                                             </span>
                                         )}
                                     </span>

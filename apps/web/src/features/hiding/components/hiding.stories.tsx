@@ -122,9 +122,9 @@ export const EmailForm: Story = {
     play: async ({ canvas, canvasElement }) => {
         const address = sessionFor("pro")?.user.email ?? "";
 
-        await userEvent.click(await canvas.findByRole("button", { name: "Email Address, hidden. Show it to read or edit it" }));
+        await userEvent.click(await canvas.findByRole("button", { name: "Email address, hidden. Show it to read or edit it" }));
 
-        const field = await canvas.findByRole("textbox", { name: "Email Address" });
+        const field = await canvas.findByRole("textbox", { name: "Email address" });
 
         await expect(field).toHaveValue(address);
         await userEvent.type(field, ".example");

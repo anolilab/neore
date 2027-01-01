@@ -62,7 +62,7 @@ const LeaveTeamDialog = ({ className: _className, classNames, onOpenChange, refe
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Leave Team`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Leave team`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         <Trans>
@@ -85,7 +85,7 @@ const LeaveTeamDialog = ({ className: _className, classNames, onOpenChange, refe
                         variant="destructive"
                     >
                         {isSubmitting && <CircleNotchIcon className="animate-spin" />}
-                        {t`Leave Team`}
+                        {t`Leave team`}
                     </DialogAction>
                 </DialogFooter>
             </DialogContent>

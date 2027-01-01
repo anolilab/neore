@@ -188,7 +188,7 @@ const KBAttachmentButton: FC<KBAttachmentButtonProps> = ({ label, threadId }) =>
                 />
                 <PopoverContent align="end" className="w-72 p-0" side="bottom" sideOffset={8}>
                     <div className="border-b p-3">
-                        <h3 className="text-sm font-medium">{t`Knowledge Base`}</h3>
+                        <h3 className="text-sm font-medium">{t`Knowledge base`}</h3>
                         <p className="text-muted-foreground mt-0.5 text-xs">{t`Attach files or whole collections for the AI to reference and cite in this conversation.`}</p>
                     </div>
 

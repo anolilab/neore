@@ -91,12 +91,12 @@ const getCostMultiplier = (costPer1M: number | null | undefined): string | null 
 
 /** Display labels keyed by the stable capability label from `getModelCapabilities`. */
 const CAPABILITY_DISPLAY: Record<string, MessageDescriptor> = {
-    "Effort Control": msg`Effort Control`,
+    "Effort Control": msg`Effort control`,
     Fast: msg`Fast`,
-    "Image Generation": msg`Image Gen`,
+    "Image Generation": msg`Image gen`,
     "PDF Comprehension": msg`PDF`,
-    Reasoning: msg`Extended Thinking`,
-    "Tool Calling": msg`Tool Calling`,
+    Reasoning: msg`Extended thinking`,
+    "Tool Calling": msg`Tool calling`,
     Vision: msg`Vision`,
 };
 

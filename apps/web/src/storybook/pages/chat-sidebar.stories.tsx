@@ -251,9 +251,7 @@ export const RecentSearches: Story = {
 
         // A phone's search is a screen of its own, which lists them.
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
-            const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
-
-            await userEvent.click(toggles[0] as HTMLElement);
+            await userEvent.click(await root.findByRole("button", { name: "Toggle left sidebar" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "Search" }, PAGE_WAIT));
             await userEvent.click(await root.findByRole("button", { name: "refund policy" }, PAGE_WAIT));
             await expect(root.getByRole("combobox")).toHaveValue("refund policy");
@@ -297,9 +295,36 @@ export const SearchAboveTheChat: Story = {
         }
 
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
-        await userEvent.click(root.getAllByRole("button", { name: "Toggle Sidebar" }).at(-1) as HTMLElement);
+        await userEvent.click(root.getByRole("button", { name: "Toggle right sidebar" }));
         await root.findByRole("complementary", { name: "Chat details" }, PAGE_WAIT);
         await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
+    },
+};
+
+/** The account's picture at the foot of the rail opens its menu while the chat list, which carries the account too, is folded away. */
+export const AccountFromTheRail: Story = {
+    play: async ({ canvasElement }) => {
+        // A phone has no rail: its menu carries the account.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            return;
+        }
+
+        // Not on the signed-out page that stands in while the chat loads: it has a button of the same name.
+        const root = await sidebar(canvasElement);
+        const page = within(canvasElement.ownerDocument.body);
+        const [toggle] = root.getAllByRole("button", { name: /^Toggle (left )?sidebar$/iu });
+
+        await userEvent.click(toggle as HTMLElement);
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await userEvent.click(root.getByRole("button", { name: "Open user menu" }));
+        // The menu fades in.
+        await waitFor(() => expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible(), PAGE_WAIT);
+
+        // The app keeps the list folded for the next visit, and so for the next story.
+        await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(page.queryByRole("menu")).not.toBeInTheDocument());
+        await userEvent.click(toggle as HTMLElement);
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
     },
 };
 
@@ -969,9 +994,8 @@ export const EmptySection: Story = {
 export const DetailsPanel: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
-        const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
 
-        await userEvent.click(toggles.at(-1) as HTMLElement);
+        await userEvent.click(await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT));
         await expect(await root.findByRole("tab", { name: "Chat" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
         await expect(root.getByText("Chat summary")).toBeVisible();
     },
@@ -1059,12 +1083,12 @@ const contextFixtures = (options: { host?: boolean; summary?: string } = {}) => 
  */
 const setDetailsPanel = async (canvasElement: HTMLElement, open: boolean) => {
     const root = await sidebar(canvasElement);
-    const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
+    const toggle = await root.findByRole("button", { name: "Toggle right sidebar" }, PAGE_WAIT);
     // The sidebar marks its state on its root; no role carries it.
     const isOpen = () => canvasElement.querySelector<HTMLElement>(":scope [data-sidebar-right-wrapper] [data-state]")?.dataset["state"] === "expanded";
 
     if (isOpen() !== open) {
-        await userEvent.click(toggles.at(-1) as HTMLElement);
+        await userEvent.click(toggle);
     }
 
     await waitFor(() => expect(isOpen()).toBe(open));

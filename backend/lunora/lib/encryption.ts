@@ -62,6 +62,7 @@ export type KeyPurpose =
     | "connector-tokens"
     | "custom-providers"
     | "device-secrets"
+    | "drafts"
     | "excluded-addresses"
     | "mcp-headers"
     | "messenger-keys"

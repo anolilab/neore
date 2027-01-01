@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { said, spokenRegions } from "@/lib/status-regions-test-kit";
 
 import QueueChipOptions from "./queue-chip-options";
 
@@ -222,51 +223,51 @@ describe("a queued message's model and search mode controls", () => {
     it("disables only what the message's skill sets, and says so: its model, its search mode, or both", () => {
         const { rerender } = render(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(said()).toEqual([]);
         expect(screen.getByTestId("model-disabled").textContent).toBe("false");
         expect(screen.getByTestId("mode-disabled").textContent).toBe("false");
 
         state.skill = { ...NO_SKILL, modelId: "skill/model", state: "ready" };
         rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.getByRole("status").textContent).toBe("This skill sets the model.");
+        expect(said()).toEqual(["This skill sets the model."]);
         expect(screen.getByTestId("model-disabled").textContent).toBe("true");
         expect(screen.getByTestId("mode-disabled").textContent).toBe("false");
 
         state.skill = { ...NO_SKILL, searchMode: true, state: "ready" };
         rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.getByRole("status").textContent).toBe("This skill sets the search mode.");
+        expect(said()).toEqual(["This skill sets the search mode."]);
         expect(screen.getByTestId("model-disabled").textContent).toBe("false");
         expect(screen.getByTestId("mode-disabled").textContent).toBe("true");
 
         state.skill = { ...NO_SKILL, modelId: "skill/model", searchMode: true, state: "ready" };
         rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.getByRole("status").textContent).toBe("This skill sets the model and search mode.");
+        expect(said()).toEqual(["This skill sets the model and search mode."]);
     });
 
     it("announces a lock change as it happens, and ties each locked control to the note that says why", () => {
         const { rerender } = render(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
         // Nothing is locked: no note, and nothing for a control to point at.
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(said()).toEqual([]);
         expect(screen.getByTestId("model-described").textContent).toBe("");
 
         state.skill = { ...NO_SKILL, modelId: "skill/model", state: "ready" };
         rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
         // The note is a live region, so the lock is announced when it appears; the locked control is described by it.
-        const note = screen.getByRole("status");
+        const [note] = spokenRegions();
 
-        expect(note.getAttribute("id")).toBeTruthy();
-        expect(screen.getByTestId("model-described").textContent).toBe(note.getAttribute("id"));
+        expect(note?.getAttribute("id")).toBeTruthy();
+        expect(screen.getByTestId("model-described").textContent).toBe(note?.getAttribute("id"));
         expect(screen.getByTestId("mode-described").textContent).toBe("");
 
         state.skill = { ...NO_SKILL, searchMode: true, state: "ready" };
         rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.getByTestId("mode-described").textContent).toBe(screen.getByRole("status").getAttribute("id"));
+        expect(screen.getByTestId("mode-described").textContent).toBe(spokenRegions()[0]?.getAttribute("id"));
         expect(screen.getByTestId("model-described").textContent).toBe("");
     });
 
@@ -275,14 +276,14 @@ describe("a queued message's model and search mode controls", () => {
 
         const { rerender } = render(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.getByRole("status").textContent).toBe("Checking which settings this skill sets.");
+        expect(said()).toEqual(["Checking which settings this skill sets."]);
         expect(screen.getByTestId("model-disabled").textContent).toBe("true");
         expect(screen.getByTestId("mode-disabled").textContent).toBe("true");
 
         state.skill = { ...NO_SKILL, retry: vi.fn(), searchMode: true, state: "failed" };
         rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.getByRole("status").textContent).toBe("Could not read this skill's settings.");
+        expect(said()).toEqual(["Could not read this skill's settings."]);
         expect(screen.getByTestId("model-disabled").textContent).toBe("true");
 
         fireEvent.click(screen.getByRole("button", { name: "Try again" }));

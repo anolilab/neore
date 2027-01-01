@@ -60,11 +60,7 @@ const ThreadStatsDialog: FC<ThreadStatsDialogProps> = ({ onOpenChange, open, ret
                     <DialogTitle>{t`Chat statistics`}</DialogTitle>
                     <DialogDescription>{t`Totals across every reply in this chat, including regenerated alternatives.`}</DialogDescription>
                 </DialogHeader>
-                {isPending && !isError && (
-                    <p aria-live="polite" className="text-muted-foreground text-sm" role="status">
-                        {t`Loading statistics…`}
-                    </p>
-                )}
+                {isPending && !isError && <p className="text-muted-foreground text-sm">{t`Loading statistics…`}</p>}
                 {isError && (
                     <p className="text-destructive text-sm" role="alert">
                         {t`Could not load statistics for this chat.`}

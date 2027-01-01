@@ -20,10 +20,10 @@ vi.mock("@/lib/errors", () => {
 const { default: SettingsTabError } = await import("./settings-tab-error");
 
 describe("SettingsTabError", () => {
-    it("offers a page reload next to Try Again when a chunk failed to load", () => {
+    it("offers a page reload next to Try again when a chunk failed to load", () => {
         render(<SettingsTabError error={new Error("Failed to fetch dynamically imported module: /assets/card.js")} onRetry={() => {}} />);
 
-        expect(screen.getByRole("button", { name: "Try Again" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Reload the page" })).toBeTruthy();
     });
 

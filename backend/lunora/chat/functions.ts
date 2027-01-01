@@ -80,6 +80,9 @@ import {
 } from "../agent/thread-read-access";
 import { insertTemporaryThread, publicThread, threadForViewer } from "../agent/threads";
 import { insertThread, patchThread } from "../agent/table-writes";
+import { NEW_CHAT_SLOT } from "../drafts/rules";
+import { endSentDraft } from "../drafts/store";
+import { vSentDraft } from "../drafts/validators";
 import { withoutUndefined } from "../lib/patch";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { viaAdminOf } from "../sharing-history/record";
@@ -762,6 +765,8 @@ export const createThreadWithInitialMessage = internalMutation
         reasoningEffort: v.optional(v.number()),
         /** Hours until expiry when `temporary`; the client sends a preset from the temporary-chat control. */
         retentionHours: v.optional(v.number().check((value) => value >= 1 && value <= 168, { message: "Invalid retention" })),
+        /** The draft the message was written from (`drafts/store.ts#endSentDraft`): ended with the save, or not at all. */
+        sentDraft: v.optional(vSentDraft),
         /** A send with a `clientMessageId` (`chat/start-claim.ts`): checked before anything is written, its ids recorded with the save. */
         startClaim: v.optional(vStartClaim),
         statelessMode: v.optional(v.boolean()),
@@ -788,6 +793,7 @@ export const createThreadWithInitialMessage = internalMutation
                 projectId,
                 reasoningEffort,
                 retentionHours,
+                sentDraft,
                 startClaim,
                 statelessMode,
                 temporary,
@@ -869,6 +875,10 @@ export const createThreadWithInitialMessage = internalMutation
 
             if (startClaim) {
                 await recordStartSaved(context, startClaim, { messageId, model, newThread: true, threadId });
+            }
+
+            if (sentDraft) {
+                await endSentDraft(context, userId, NEW_CHAT_SLOT, sentDraft);
             }
 
             return { messageId, threadId };

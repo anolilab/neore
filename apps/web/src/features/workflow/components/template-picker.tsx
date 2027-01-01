@@ -114,7 +114,7 @@ const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
                     </Button>
                 }
             />
-            <DialogContent className="max-h-[80vh] max-w-3xl">
+            <DialogContent className="max-h-[80vh] max-w-3xl max-md:pointer-coarse:[&_button]:min-h-11">
                 <DialogHeader>
                     <DialogTitle>
                         <Trans>Workflow Templates</Trans>
@@ -124,8 +124,12 @@ const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
                     </DialogDescription>
                 </DialogHeader>
 
-                <Tabs onValueChange={(v) => setActiveCategory(v as WorkflowTemplate["category"])} value={activeCategory}>
-                    <TabsList className="grid w-full grid-cols-5">
+                <Tabs
+                    className="max-md:min-h-0 max-md:overflow-y-auto max-md:px-4 max-md:pb-4"
+                    onValueChange={(v) => setActiveCategory(v as WorkflowTemplate["category"])}
+                    value={activeCategory}
+                >
+                    <TabsList className="grid w-full shrink-0 grid-cols-5 max-md:pointer-coarse:h-auto">
                         {categories.map((category) => {
                             const { icon, label } = CATEGORY_LABELS[category];
                             const count = getTemplatesByCategory(category).length;
@@ -133,7 +137,7 @@ const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
                             return (
                                 <TabsTrigger className="gap-2" disabled={count === 0} key={category} value={category}>
                                     {icon}
-                                    <span className="hidden sm:inline">{i18n._(label)}</span>
+                                    <span className="max-sm:sr-only">{i18n._(label)}</span>
                                     {count > 0 && (
                                         <Badge className="ml-1 size-5 justify-center p-0" variant="secondary">
                                             {count}
@@ -146,7 +150,7 @@ const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
 
                     {categories.map((category) => (
                         <TabsContent className="mt-4" key={category} value={category}>
-                            <ScrollArea className="h-[400px] pr-4">
+                            <ScrollArea className="h-[400px] pr-4 max-md:h-auto max-md:pr-0">
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                     {getTemplatesByCategory(category).map((template) => (
                                         <TemplateCard key={template.id} onSelect={handleSelect} template={template} />

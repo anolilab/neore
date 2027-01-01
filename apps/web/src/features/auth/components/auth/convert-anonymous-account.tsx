@@ -219,7 +219,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                         <form.AppField name="confirmPassword">
                             {(field) => (
                                 <field.FormItem>
-                                    <field.FormLabel className={cn(AUTH_FORM.label, classNames?.label)}>{t`Confirm Password`}</field.FormLabel>
+                                    <field.FormLabel className={cn(AUTH_FORM.label, classNames?.label)}>{t`Confirm password`}</field.FormLabel>
                                     <field.FormControl>
                                         <PasswordInput
                                             autoComplete="new-password"
@@ -242,7 +242,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
 
                         <Button className={cn("w-full", AUTH_FORM.button, classNames?.button)} disabled={isSubmitting} type="submit">
                             {isSubmitting ? <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" /> : null}
-                            {t`Convert Account`}
+                            {t`Convert account`}
                         </Button>
                     </form>
                 </form.AppForm>

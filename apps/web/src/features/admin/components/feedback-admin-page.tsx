@@ -50,7 +50,7 @@ const FeedbackRow = ({ item }: { item: AdminFeedbackItem }) => {
                     {/* No email means no user row: the account is gone, and only its id is left to show. */}
                     <span className="truncate text-sm font-medium">{sender.email === null ? t`Deleted user` : sender.name || t`No name`}</span>
                     <span className="text-muted-foreground truncate text-xs">
-                        {sender.email ? <Private label={t`Email Address`}>{sender.email}</Private> : sender.userId}
+                        {sender.email ? <Private label={t`Email address`}>{sender.email}</Private> : sender.userId}
                     </span>
                 </div>
                 <Badge variant={KIND_VARIANTS[item.kind]}>{i18n._(KIND_LABELS[item.kind])}</Badge>

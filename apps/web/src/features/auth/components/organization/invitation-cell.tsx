@@ -79,7 +79,7 @@ const InvitationCell = ({ className, classNames, invitation }: InvitationCellPro
 
                 <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">
-                        <Private label={t`Email Address`}>{invitation.email}</Private>
+                        <Private label={t`Email address`}>{invitation.email}</Private>
                     </span>
 
                     <span className="text-muted-foreground truncate text-xs">
@@ -109,7 +109,7 @@ const InvitationCell = ({ className, classNames, invitation }: InvitationCellPro
                 <DropdownMenuContent>
                     <DropdownMenuItem disabled={isLoading} onClick={handleCancelInvitation} variant="destructive">
                         <XIcon className={classNames?.icon} />
-                        {t`Cancel Invitation`}
+                        {t`Cancel invitation`}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>

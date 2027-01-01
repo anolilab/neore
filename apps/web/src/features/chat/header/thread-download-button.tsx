@@ -116,7 +116,7 @@ const ThreadDownloadButton: FC<Props> = ({ label, threadId }) => {
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleDownloadFormat("txt")}>
                         <FileTextIcon className="size-4" />
-                        {t`Download Text`}
+                        {t`Download text`}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleDownloadFormat("json")}>
                         <BracketsCurlyIcon className="size-4" />

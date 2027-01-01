@@ -64,7 +64,7 @@ const PersonalAccountView = ({ className, classNames, isPending, size, user }: P
 
                         {size !== "sm" && (
                             <span className={cn("truncate opacity-70", size === "lg" ? "text-sm" : "text-xs", classNames?.subtitle)}>
-                                {t`Personal Account`}
+                                {t`Personal account`}
                             </span>
                         )}
                     </>

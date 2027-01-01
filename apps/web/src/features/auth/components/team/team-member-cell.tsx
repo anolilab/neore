@@ -135,7 +135,7 @@ const TeamMemberCell = ({ canManageRoles, className, classNames, isOwner, member
             <div className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm font-medium">{member.user.name || t`Unknown`}</span>
                 <span className="text-muted-foreground text-xs">
-                    <Private label={t`Email Address`}>{member.user.email}</Private>
+                    <Private label={t`Email address`}>{member.user.email}</Private>
                 </span>
             </div>
 

@@ -6,6 +6,7 @@ import type { NumberedDiffLine, RangeRefusal } from "@neore/client-runtime";
 import { commentRange, stepCommentRange } from "@neore/client-runtime";
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 /** The lines a comment on several covers, said over its text; nothing for a comment on one line, which stands under it. */
 export const CommentLines = ({ line, side, startLine }: { line: number | null; side: DiffSide; startLine: number | null }) => {
@@ -181,10 +182,13 @@ export const useCommentRange = ({
             return;
         }
 
-        event.currentTarget.querySelector<HTMLElement>(`[data-comment-line="${CSS.escape(String(next))}"]`)?.focus();
+        const diff = event.currentTarget;
+
         setRefusal(null);
-        // After the focus has moved: focus on any button but the end of the choice drops it.
-        setChoice({ anchor: from.anchor, by: "keys", head: next, lines });
+        // Before the focus moves: the line can be one that is only drawn because it is chosen, and focus on any button but the end of the choice
+        // drops it.
+        flushSync(() => setChoice({ anchor: from.anchor, by: "keys", head: next, lines }));
+        diff.querySelector<HTMLElement>(`[data-comment-line="${CSS.escape(String(next))}"]`)?.focus();
     };
 
     const reasons: Record<RangeRefusal, string> = {

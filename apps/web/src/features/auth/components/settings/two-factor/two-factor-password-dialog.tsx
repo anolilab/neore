@@ -142,7 +142,7 @@ const TwoFactorPasswordDialog = ({ classNames, hasPassword = true, isTwoFactorEn
             <Dialog onOpenChange={onOpenChange} {...properties}>
                 <DialogContent className={cn("sm:max-w-md", classNames?.dialog)}>
                     <DialogHeader className={classNames?.dialog?.header}>
-                        <DialogTitle className={classNames?.title}>{t`Two-Factor Authentication`}</DialogTitle>
+                        <DialogTitle className={classNames?.title}>{t`Two-factor authentication`}</DialogTitle>
 
                         <DialogDescription className={classNames?.description}>{describeStep()}</DialogDescription>
                     </DialogHeader>
@@ -216,7 +216,7 @@ const TwoFactorPasswordDialog = ({ classNames, hasPassword = true, isTwoFactorEn
                                             type="submit"
                                         >
                                             {isSubmitting && <CircleNotchIcon className="animate-spin" />}
-                                            {isTwoFactorEnabled ? t`Disable Two-Factor` : t`Enable Two-Factor`}
+                                            {isTwoFactorEnabled ? t`Disable two-factor` : t`Enable two-factor`}
                                         </DialogAction>
                                     )}
                                 </form.Subscribe>

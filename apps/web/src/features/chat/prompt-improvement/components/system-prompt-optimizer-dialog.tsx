@@ -7,6 +7,7 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import {
     ArrowCounterClockwiseIcon,
@@ -224,15 +225,17 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                     </div>
                 )}
 
-                {seedState === "stale-edits" && (
-                    <div className="surface-well flex items-center gap-2 rounded-lg px-3 py-2 text-sm" role="status">
-                        <WarningCircleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        <span className="flex-1">{t`This chat's system prompt changed while you were editing.`}</span>
-                        <Button disabled={isOptimizing} onClick={loadNewPrompt} size="sm" type="button" variant="outline">
-                            {t`Load new prompt`}
-                        </Button>
-                    </div>
-                )}
+                <StatusMessage as="div" className="surface-well flex items-center gap-2 rounded-lg px-3 py-2 text-sm">
+                    {seedState === "stale-edits" && (
+                        <>
+                            <WarningCircleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            <span className="flex-1">{t`This chat's system prompt changed while you were editing.`}</span>
+                            <Button disabled={isOptimizing} onClick={loadNewPrompt} size="sm" type="button" variant="outline">
+                                {t`Load new prompt`}
+                            </Button>
+                        </>
+                    )}
+                </StatusMessage>
 
                 {isCurrentOptimizedStale && (
                     <div

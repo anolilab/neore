@@ -254,10 +254,7 @@ const SkillBuilderReview = ({
                         {t`Checked integrations are offered for setup after you save. Nothing connects until you confirm it there.`}
                     </p>
                     {!recommendations.mcpRegistryAvailable && (
-                        <p
-                            className="text-muted-foreground text-xs"
-                            role="status"
-                        >{t`The MCP registry could not be reached, so server suggestions may be missing.`}</p>
+                        <p className="text-muted-foreground text-xs">{t`The MCP registry could not be reached, so server suggestions may be missing.`}</p>
                     )}
                     <div className="space-y-3">
                         {recommendations.mcpServers.map(({ reason, server }) => (

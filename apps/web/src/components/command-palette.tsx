@@ -739,25 +739,25 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         const navigationItems: Item[] = [
             {
                 icon: <ChatCircleIcon className="size-4" />,
-                label: t`Go to Chat`,
+                label: t`Go to chat`,
                 onClick: handleNavigateToChat,
                 value: "nav-chat",
             },
             {
                 icon: <FileTextIcon className="size-4" />,
-                label: t`Go to Prompts`,
+                label: t`Go to prompts`,
                 onClick: handleNavigateToPrompts,
                 value: "nav-prompts",
             },
             {
                 icon: <FileIcon className="size-4" />,
-                label: t`Go to Vault`,
+                label: t`Go to vault`,
                 onClick: handleNavigateToVault,
                 value: "nav-vault",
             },
             {
                 icon: <GearSixIcon className="size-4" />,
-                label: t`Go to Settings`,
+                label: t`Go to settings`,
                 onClick: handleNavigateToSettings,
                 value: "nav-settings",
             },
@@ -854,7 +854,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         }
 
         if (unscopedRows) {
-            groups.push({ items: threadActions, value: t`Chat Actions` });
+            groups.push({ items: threadActions, value: t`Chat actions` });
         }
 
         // The thread rows the filters and the project let through; a row is listed only when its title matches the typed text.
@@ -902,7 +902,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             value: `thread-active-${thread.id}`,
                         };
                     }),
-                    value: t`Active Chats`,
+                    value: t`Active chats`,
                 });
             }
 
@@ -919,7 +919,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             value: `thread-archived-${thread.id}`,
                         };
                     }),
-                    value: t`Archived Chats`,
+                    value: t`Archived chats`,
                 });
             }
         }
@@ -1073,7 +1073,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 }}
                 open={isOpen}
             >
-                <CommandDialogPopup aria-label={t`Command Palette`}>
+                <CommandDialogPopup aria-label={t`Command palette`}>
                     <Command filter={filterItem} items={groupedItems} onValueChange={setSearchInput} value={searchInput}>
                         <CommandInput placeholder={t`Search chats, navigate, or perform actions...`} />
                         <div aria-label={t`Filter results`} className="flex flex-wrap items-center gap-1.5 px-3 pt-2" role="group">

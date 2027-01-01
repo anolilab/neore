@@ -54,7 +54,7 @@ const UserView = ({ className, isPending, size, user }: UserViewProperties) => {
                     <>
                         <span className={cn("truncate font-semibold", size === "lg" ? "text-base" : "text-sm")}>{getUserDisplayName()}</span>
                         {!hidesPersonalInfo && !user?.isAnonymous && size !== "sm" && (user?.name || user?.username) && (
-                            <span className={cn("truncate opacity-70", size === "lg" ? "text-sm" : "text-xs")}>{user?.email}</span>
+                            <span className={cn("text-muted-foreground truncate", size === "lg" ? "text-sm" : "text-xs")}>{user?.email}</span>
                         )}
                         {user?.isAnonymous && size !== "sm" && <AnonymousUserIndicator size="sm" />}
                     </>

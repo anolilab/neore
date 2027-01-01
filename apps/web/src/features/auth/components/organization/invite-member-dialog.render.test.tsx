@@ -51,7 +51,7 @@ const invite = async (email: string) => {
 
     render(<InviteMemberDialog onOpenChange={harness.onOpenChange} open />);
     await user.type(screen.getByLabelText("Email"), email);
-    await user.click(screen.getByRole("button", { name: "Send Invitation" }));
+    await user.click(screen.getByRole("button", { name: "Send invitation" }));
 };
 
 afterEach(() => {

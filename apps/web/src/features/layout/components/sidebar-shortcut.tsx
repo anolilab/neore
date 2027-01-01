@@ -110,19 +110,9 @@ interface SidebarShortcutProps {
      * launcher of the pages that have no bar, with the logo first.
      */
     top?: ReactNode;
-
-    /**
-     * When true, clicking the user avatar opens the full user dropdown menu
-     * (same as NavUser in the full sidebar footer). Use this when there is no
-     * collapsible sidebar panel — e.g. vault, workflow, prompts, skills pages.
-     *
-     * When false (default), the avatar is rendered as a static display; the
-     * full sidebar panel is expected to contain a NavUser footer instead.
-     */
-    userDropdown?: boolean;
 }
 
-const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }) => {
+const SidebarShortcut: FC<SidebarShortcutProps> = ({ top }) => {
     const helpTriggerRef = useRef<HTMLButtonElement>(null);
     const location = useLocation();
     const isAdminActive = location.pathname.startsWith("/admin");
@@ -142,25 +132,6 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
     const openChangelogPanel = useChangelogStore((s) => s.open);
 
     const places = useNavPlaces();
-
-    const avatarElement = (
-        <Avatar className="size-7">
-            {!hidesPersonalInfo && user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
-            <AvatarFallback name={hidesPersonalInfo ? undefined : user?.name || user?.email || undefined} />
-        </Avatar>
-    );
-
-    const userTrigger = userDropdown ? (
-        <NavUser
-            trigger={
-                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
-                    {avatarElement}
-                </button>
-            }
-        />
-    ) : (
-        <div className="flex size-8 items-center justify-center">{avatarElement}</div>
-    );
 
     return (
         <div className={cn("z-20 hidden w-(--rail-width) shrink-0 md:block", top ? "h-full pb-(--shell-gap)" : "h-dvh")} id="sidebar-shortcut">
@@ -231,7 +202,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                     )}
                     {!isAnonymous && <NotificationBell className={RAIL_CONTROL} />}
                     <button
-                        aria-label={t`Open Settings`}
+                        aria-label={t`Open settings`}
                         className={cn(RAIL_ITEM, RAIL_CONTROL, isSettingsOpen ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                         onClick={(e) => {
                             e.currentTarget.blur();
@@ -282,17 +253,20 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                         </HoverCardContent>
                     </HoverCard>
 
-                    {isAnonymous ? (
-                        <NavUser
-                            trigger={
-                                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
+                    <NavUser
+                        trigger={
+                            <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
+                                {isAnonymous ? (
                                     <UserIcon className={RAIL_ICON} />
-                                </button>
-                            }
-                        />
-                    ) : (
-                        userTrigger
-                    )}
+                                ) : (
+                                    <Avatar className="size-7">
+                                        {!hidesPersonalInfo && user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
+                                        <AvatarFallback name={hidesPersonalInfo ? undefined : user?.name || user?.email || undefined} />
+                                    </Avatar>
+                                )}
+                            </button>
+                        }
+                    />
                 </div>
             </div>
         </div>

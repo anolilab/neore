@@ -136,6 +136,42 @@ export const TITLES_TEXT = [
     "",
 ].join("\n");
 
+/** A file that was mostly moved in by a new condition: two hunks, the second with nothing else. */
+const SPACED_PATCH = [
+    "@@ -1,8 +1,10 @@",
+    " export const rename = (thread: Thread, title: string) => {",
+    "-    const clean = title.trim();",
+    "-",
+    "-    thread.title = clean;",
+    "-    save(thread);",
+    "+    if (title !== thread.title) {",
+    "+        const clean = title.trim();",
+    "+",
+    "+        thread.title = clean;",
+    "+        save(thread, { silent: true });",
+    "+    }",
+    " };",
+    " ",
+    "@@ -40,3 +42,3 @@ export const clear = () => {",
+    "-  cache.clear();",
+    "+    cache.clear();",
+    " };",
+].join("\n");
+
+/** Files with changes that are only whitespace, in one of them nothing else. */
+export const SPACED_FILES: Files = [
+    { additions: 7, deletions: 5, patch: SPACED_PATCH, patchState: "full", path: "src/lib/rename-thread.ts", previousPath: null, status: "modified" },
+    {
+        additions: 1,
+        deletions: 1,
+        patch: "@@ -3,2 +3,2 @@\n-  color: red;\n+    color: red;\n }",
+        patchState: "full",
+        path: "src/styles/thread.css",
+        previousPath: null,
+        status: "modified",
+    },
+];
+
 const LIST_PATCH = [
     "@@ -3,7 +3,7 @@ export const useThreadList = (owner: string) => {",
     "     const threads = useThreads(owner);",

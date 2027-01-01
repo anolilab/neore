@@ -98,13 +98,13 @@ const AuditLogCard = () => {
 
                                 <div className="mt-1 text-sm">
                                     <span className="font-medium">
-                                        <Private label={t`Email Address`}>{log.adminEmail}</Private>
+                                        <Private label={t`Email address`}>{log.adminEmail}</Private>
                                     </span>
                                     {log.targetUserEmail && (
                                         <>
                                             <span className="text-muted-foreground"> → </span>
                                             <span className="font-medium">
-                                                <Private label={t`Email Address`}>{log.targetUserEmail}</Private>
+                                                <Private label={t`Email address`}>{log.targetUserEmail}</Private>
                                             </span>
                                         </>
                                     )}

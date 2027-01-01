@@ -6,8 +6,11 @@ interface DiffViewState {
     groupByKind: boolean;
     /** Leaves out the files the reviewer has marked viewed. */
     hideViewed: boolean;
+    /** Changes that are only whitespace are drawn as lines that did not change (`quietDiff`). */
+    hideWhitespace: boolean;
     setGroupByKind: (group: boolean) => void;
     setHideViewed: (hide: boolean) => void;
+    setHideWhitespace: (hide: boolean) => void;
     setSideBySide: (sideBySide: boolean) => void;
     setWrapLines: (wrap: boolean) => void;
     /** The old file beside the new one. Only a choice: a narrow list still shows one column (`useIsSideBySide`). */
@@ -23,8 +26,10 @@ export const useDiffViewStore = create<DiffViewState>()(
             return {
                 groupByKind: true,
                 hideViewed: false,
+                hideWhitespace: false,
                 setGroupByKind: (groupByKind) => set({ groupByKind }),
                 setHideViewed: (hideViewed) => set({ hideViewed }),
+                setHideWhitespace: (hideWhitespace) => set({ hideWhitespace }),
                 setSideBySide: (sideBySide) => set({ sideBySide }),
                 setWrapLines: (wrapLines) => set({ wrapLines }),
                 sideBySide: false,

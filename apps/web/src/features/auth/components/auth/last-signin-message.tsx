@@ -60,7 +60,7 @@ const LastSignInMessage: FC<LastSignInMessageProperties> = ({ className, classNa
                 <Badge className={cn("mx-2", classNames?.badge)} variant="secondary">
                     {lastSignIn.email ? (
                         <span className="ml-1 font-medium">
-                            <Private label={t`Email Address`}>{lastSignIn.email}</Private>
+                            <Private label={t`Email address`}>{lastSignIn.email}</Private>
                         </span>
                     ) : (
                         <>

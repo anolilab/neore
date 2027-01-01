@@ -260,7 +260,7 @@ const SharedItemsSettings: FC = () => {
                                 size="sm"
                                 variant="outline"
                             >
-                                {t`Try Again`}
+                                {t`Try again`}
                             </Button>
                         </AlertDescription>
                     </Alert>
