@@ -1075,7 +1075,7 @@ export const retryKnowledgeFile = authMutation
             ingestCursor: undefined,
             ingestJobId: jobId,
             ingestPinned: { ...chunkingFor(file.name, file.mimeType), parserVersion: INGEST_PARSER_VERSION },
-            ingestProgress: { chunksDone: 0, pagesDone: 0, pagesTotal: 0, phase: "clearing" as const },
+            ingestProgress: { chunksDone: 0, pagesDone: 0, pagesTotal: 0, phase: "clearing" },
             status: "processing",
             // A failed row may be hours old: the reaper and the clearing check count from now.
             updatedAt: ctx.now,
