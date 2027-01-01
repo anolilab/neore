@@ -64,7 +64,7 @@ export interface ProposedCommit {
     message: string;
 }
 
-/** The starting point, and what a proposal that cannot be used falls back to: every file in one commit. */
+/** The starting point: every file a commit can take, in one commit. A proposal that cannot be used leaves the commits as they are. */
 export const oneCommitOf = (files: ReadonlyArray<PlannedFile>, message: string): ProposedCommit[] => [
     { files: files.filter((file) => isCommittable(file)).map((file) => file.path), id: 1, message },
 ];
