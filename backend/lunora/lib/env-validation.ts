@@ -1,4 +1,4 @@
-// eslint-disable-next-line import/no-namespace
+// eslint-disable-next-line import/no-namespace -- zod is imported as a namespace, as its documentation does
 import * as z from "zod/v4";
 
 /**
@@ -23,7 +23,7 @@ export const encryptionKeyProblem = (value: string): string | undefined => {
     return bytes < 32 ? `ENCRYPTION_KEY must decode to at least 32 bytes (got ${bytes}). Generate one with: openssl rand -base64 32` : undefined;
 };
 
-/* eslint-disable perfectionist/sort-objects */
+/* eslint-disable perfectionist/sort-objects -- the variables are grouped by what they configure, not alphabetically */
 const coreEnvSchema = z.object({
     BETTER_AUTH_SECRET: z.string().trim().min(1, "BETTER_AUTH_SECRET is required"),
     // "true"/"1" lets people keep unsent text on their other devices (`env.ts`).

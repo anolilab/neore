@@ -124,8 +124,7 @@ export interface HostDriver {
      * person started from: the driver reads the comment again and refuses (409, `COMMENT_CHANGED_REASON`) when it is no longer that.
      */
     editComment?: (request: HostRequest, ref: PullRequestRef, commentId: string, edit: { body: string; bodyAtRead: string }) => Promise<void>;
-    /** Changes the title and/or description; a field left out stays as it is. */
-    /** `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
+    /** Changes the title and/or description; a field left out stays as it is. `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
     editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>) => Promise<void>;
     /** Reads the repository's files at a commit. Optional, with `repository.readFiles`. */
     readonly files?: RepoFileReader;

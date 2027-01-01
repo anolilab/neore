@@ -69,9 +69,7 @@ export const resetEnsureGlobalTablesForTests = (): void => {
     ensured = undefined;
 };
 
-// `no-secrets` scores the doc block below on entropy and trips on the helper's
-// own name; the same suppression pattern as `crons.ts:303`.
-// eslint-disable-next-line no-secrets/no-secrets
+// eslint-disable-next-line no-secrets/no-secrets -- `no-secrets` scores the doc block below on entropy and trips on the helper's own name; the same suppression pattern as `crons.ts:303`
 /**
  * Create the schema's `.global()` D1 tables before better-auth touches them.
  *

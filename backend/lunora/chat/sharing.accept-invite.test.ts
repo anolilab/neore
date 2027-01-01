@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * Redeeming a thread invite only ever raises access: a grantee who redeems a
  * weaker link keeps what they have, and one who redeems a stronger link gets it.

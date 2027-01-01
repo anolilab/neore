@@ -143,12 +143,6 @@ const CRON_RANGES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /**
- * The schedule format {@link getNextCronTime} reads: five fields, each `*`,
- * a value, a range or a step, comma-separated. Stricter than the parser, which
- * quietly treats garbage as a wildcard — so an expression that fails here would
- * fire every minute. Triggers and recurring tasks both refuse one at save time.
- */
-/**
  * A trigger may fire at most once an hour: the minute field must be one literal
  * minute. A per-minute trigger runs a full agent 1,440 times a day, and nothing
  * else bounds that. The check is on the field's shape rather than on the gap
@@ -164,6 +158,12 @@ export const isHourlyOrSlowerCronExpression = (expression: string): boolean => {
     return minute !== undefined && DIGITS_RE.test(minute);
 };
 
+/**
+ * The schedule format {@link getNextCronTime} reads: five fields, each `*`,
+ * a value, a range or a step, comma-separated. Stricter than the parser, which
+ * quietly treats garbage as a wildcard — so an expression that fails here would
+ * fire every minute. Triggers and recurring tasks both refuse one at save time.
+ */
 export const isValidCronExpression = (expression: string): boolean => {
     const fields = expression.trim().split(WHITESPACE_RE);
 

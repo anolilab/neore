@@ -765,10 +765,9 @@ export const getStreamText = internalQuery
                         v.object({
                             exit: v.optional(
                                 v.object({
-                                    // Spelled out inline, however deep: codegen reads only an inline validator.
-                                    // eslint-disable-next-line unicorn/max-nested-calls
+                                    // eslint-disable-next-line unicorn/max-nested-calls -- Spelled out inline, however deep: codegen reads only an inline validator
                                     code: v.optional(v.number()),
-                                    // eslint-disable-next-line unicorn/max-nested-calls
+                                    // eslint-disable-next-line unicorn/max-nested-calls -- codegen reads only an inline validator, so it is spelled out however deep
                                     signal: v.optional(v.string().max(32)),
                                 }),
                             ),
