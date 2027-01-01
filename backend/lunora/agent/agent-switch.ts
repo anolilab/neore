@@ -120,8 +120,7 @@ const MAX_HANDOFF_DEPTH = 4;
  * What stands in for the thread through `from` (inclusive) once the rows themselves have left the context
  * window: the stored handoff of the newest divider that carries one. A `portable` handoff covers everything
  * before it; a `delta` handoff covers what its agent missed, so it comes after what that agent saw.
- */
-/**
+ *
  * The handoff blocks of the nearest handoff above `from`. `afterOrder` is the newest context reset (`/clear`) on the path:
  * a handoff at or before it describes turns the context no longer holds, so it is not returned.
  */

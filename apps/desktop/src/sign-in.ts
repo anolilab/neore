@@ -84,11 +84,6 @@ export const parseSignInCallback = (link: URL): { code: string; state: string } 
     return { code, state };
 };
 
-/**
- * Matches a callback against the pending flow. Consumes the flow either way,
- * so a wrong or replayed `state` cannot be retried against it. Throws with the
- * reason; the caller logs it without the code.
- */
 /** Whether a callback's `state` is the one the flow in progress issued. Constant-time, like the check in `completeSignIn`. */
 export const isFlowState = (pending: PendingSignIn, state: string): boolean => {
     const expected = Buffer.from(pending.state);
@@ -97,6 +92,11 @@ export const isFlowState = (pending: PendingSignIn, state: string): boolean => {
     return expected.length === received.length && timingSafeEqual(expected, received);
 };
 
+/**
+ * Matches a callback against the pending flow. Consumes the flow either way,
+ * so a wrong or replayed `state` cannot be retried against it. Throws with the
+ * reason; the caller logs it without the code.
+ */
 export const completeSignIn = (pending: PendingSignIn | undefined, code: string, state: string, now: number = Date.now()): SignInHandoff => {
     if (pending === undefined) {
         throw new Error("no sign-in in progress");

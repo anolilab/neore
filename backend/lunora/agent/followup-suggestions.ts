@@ -193,10 +193,6 @@ export const admitFollowupSuggestions = internalMutation
     });
 
 /**
- * Gives a reply's claim back, when its charge was refused or its run failed before the cache: a later run may ask again. Only the claim
- * this run took (`claimedAt`) is freed: a run whose claim lapsed must not free the claim a later run has taken on the same key.
- */
-/**
  * Renews a reply's claim for another hour from now, while its cache write is still being retried: a later run for the same reply
  * then finds the claim held and does not call the model again. Only the claim that took the reply renews it.
  */
@@ -216,6 +212,10 @@ export const holdFollowupClaim = internalMutation
         return await holdClaim(context, FOLLOWUP_CLAIM_SCOPE, key, claimedAt, holdTtlFrom(claimedAt, FOLLOWUP_CLAIM_TTL_MS, context.now), userId);
     });
 
+/**
+ * Gives a reply's claim back, when its charge was refused or its run failed before the cache: a later run may ask again. Only the claim
+ * this run took (`claimedAt`) is freed: a run whose claim lapsed must not free the claim a later run has taken on the same key.
+ */
 export const releaseFollowupSuggestions = internalMutation
     .input({ claimedAt: v.number(), lastMessageId: v.string(), threadId: v.string(), userId: v.string() })
     .output(v.null())
@@ -399,7 +399,6 @@ export const stampRunLocality = internalMutation
 /** How many replies' suggestions a thread keeps: the newest, so a branch the person can switch back to keeps its own row. */
 export const FOLLOWUP_CACHE_ROWS = 20;
 
-/** Newer replies first: the later turn, then the later sibling of the same turn, then the row written later. */
 /** How a reply ranks: its turn, its sibling time, and when it was written. A stored row and an incoming reply both rank this way. */
 export interface ReplyRank {
     createdAt: number;
@@ -407,6 +406,7 @@ export interface ReplyRank {
     replyAt?: number;
 }
 
+/** Newer replies first: the later turn, then the later sibling of the same turn, then the row written later. */
 export const newerFirst = (a: ReplyRank, b: ReplyRank): number =>
     (b.order ?? -1) - (a.order ?? -1) || (b.replyAt ?? -1) - (a.replyAt ?? -1) || b.createdAt - a.createdAt;
 
