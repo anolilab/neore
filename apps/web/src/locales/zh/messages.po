@@ -9470,10 +9470,13 @@ msgid "Chat link copied"
 msgstr "已复制聊天链接"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "聊天列表"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "聊天列表或管理菜单"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -50559,17 +50562,20 @@ msgid "Toggle chat details ({0})"
 msgstr "切换聊天详情 ({0})"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "切换聊天列表"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "切换聊天列表或管理菜单"
+
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle chat list ({0})"
-msgstr "切换聊天列表 ({0})"
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "切换聊天列表或管理菜单 ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
