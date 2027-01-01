@@ -54,9 +54,7 @@ import { rateLimitGuard } from "./rate-limiter";
 import { rowLevelSecurity } from "./rls/policies";
 import { withRlsScope } from "./rls/scope";
 
-// Const aliases, not `export { … } from`: the lazy function registry resolves a builder chain through
-// const initialisers back to the generated factory, and cannot follow a re-export specifier.
-/* eslint-disable unicorn/prefer-export-from */
+/* eslint-disable unicorn/prefer-export-from -- Const aliases, not `export { … } from`: the lazy function registry resolves a builder chain through const initialisers back to the generated factory, and cannot follow a re-export specifier */
 export const internalAction = generatedInternalAction;
 export const internalMutation = generatedInternalMutation;
 export const internalQuery = generatedInternalQuery;
@@ -98,14 +96,14 @@ export const requireDevelopment =
         return next();
     };
 
-/**
- * Replaces `.meta({ rateLimit: "<name>" })`. Counts the call against the caller: the user
- * when signed in, otherwise the client IP (see `rateLimitGuard`). Must sit after `.input(...)`.
- */
 /** `rateLimit` for a bare builder (`mutation`, `publicAction`) with no `ctx.user`; the second overload is picked only when the first does not fit. */
 export function rateLimit<C>(name: RateLimitName): Middleware<C, C>;
 /** `rateLimit` for an authenticated builder: the context type is the builder's own. */
 export function rateLimit<C extends WithUser>(name: RateLimitName): Middleware<C, C>;
+/**
+ * Replaces `.meta({ rateLimit: "<name>" })`. Counts the call against the caller: the user
+ * when signed in, otherwise the client IP (see `rateLimitGuard`). Must sit after `.input(...)`.
+ */
 export function rateLimit<C>(name: RateLimitName): Middleware<C, C> {
     return async ({ ctx, next }) => {
         // Not every builder carries `user` (bare `mutation`, `publicAction`): then it is

@@ -26,7 +26,7 @@ import { toast } from "sonner";
 import { useChatActions, useChatThreadIdentity } from "@/features/chat/core/context/chat-context";
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useChatUIStore, useMessageInteractionState } from "@/features/chat/core/stores/chat-ui-store";
-import { carriesFileQuote } from "@/features/chat/files/file-quote";
+import { carriesFileQuote, isMaskedMessage } from "@/features/chat/files/file-quote";
 import MessageSelectCheckbox from "@/features/chat/forward/message-select-checkbox";
 import { MessageSpeakerLabel } from "@/features/chat/group/speaker-label";
 import MessageTranslation from "@/features/chat/translation/message-translation";
@@ -419,13 +419,14 @@ const MessageItem: FC<MessageItemProps> = memo(({ className, components, index, 
         />
     );
 
-    // A prompt that quotes lines of a file is kept out of analytics capture whole: its bubble, its edit box, its translation and its
+    // A prompt that holds lines of a file or a diff is kept out of analytics capture whole: its bubble, its edit box, its translation and its
     // select box are all inside this element. `data-file-quote` lets a selection in it be told apart (`text-selection-menu.tsx`).
-    const carriesQuote = message.role === "user" && carriesFileQuote(getVisibleUserText(message));
+    const promptText = message.role === "user" ? getVisibleUserText(message) : "";
+    const carriesQuote = carriesFileQuote(promptText);
 
     // Container props
     const containerProps = {
-        className: cn("message-item", carriesQuote && "ph-no-capture", className),
+        className: cn("message-item", isMaskedMessage(promptText) && "ph-no-capture", className),
         "data-file-quote": carriesQuote ? "" : undefined,
         "data-message-id": message.id,
         "data-message-index": index,

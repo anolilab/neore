@@ -35,7 +35,7 @@ export interface ConnectorStatePart {
 /** One name for a part among others: a server and a connector may share a word. */
 export const connectorStateKey = ({ slug, source }: { slug: string; source?: "connector" | "server" }): string => `${source ?? "connector"}:${slug}`;
 
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- the pattern is the control characters, on purpose
 const CONTROL_CHARACTERS = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}]/gu;
 const MAX_NAME_LENGTH = 80;
 /** The longest name an MCP server is saved under (`connectors/mcp-servers.ts`). */

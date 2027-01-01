@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * The media jobs (`generateImage`, and `generateVideo` for the video case) driven end to end against the in-memory shard. Real: the agent
  * `getAgent` builds for a fal media model, the rows it saves, the reference recheck (`referencesStillHeld`, `holdReferenceChatOnShard`,

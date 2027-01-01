@@ -219,7 +219,6 @@ const publisherOf = (entry: Record<string, unknown>, repo: string): string => {
     return GITHUB_OWNER.exec(repo)?.[1] ?? "unknown publisher";
 };
 
-/** The agents of a registry file. An entry that does not match the schema is left out, not fatal for the rest. */
 /** The `binary` distribution's targets by platform; a target that does not parse is left out. */
 const parseBinaries = (value: unknown): Record<string, BinaryTarget> => {
     const binary: Record<string, BinaryTarget> = {};
@@ -237,6 +236,7 @@ const parseBinaries = (value: unknown): Record<string, BinaryTarget> => {
     return binary;
 };
 
+/** The agents of a registry file. An entry that does not match the schema is left out, not fatal for the rest. */
 export const parseRegistry = (json: unknown): RegistryAgent[] => {
     if (!isRecord(json) || !Array.isArray(json.agents)) {
         throw new Error("The registry answered in a format Neore does not know.");

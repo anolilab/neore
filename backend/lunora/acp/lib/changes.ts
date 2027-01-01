@@ -12,8 +12,7 @@ export interface HostChanges {
 }
 
 const DRIVE_PATH = /^[A-Za-z]:/u;
-// A control character in a path could forge a line of the patch.
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- A control character in a path could forge a line of the patch
 const CONTROL_CHARACTER = /[\u{0}-\u{1F}]/u;
 const SEPARATOR = /[/\\]/u;
 

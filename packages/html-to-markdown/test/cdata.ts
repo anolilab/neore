@@ -27,8 +27,7 @@ export function appendCdataSection(parent: Element, data: string): void {
 
     const text = htmlDocument.createTextNode(data);
 
-    // Domino has no ParentNode.append().
-    // eslint-disable-next-line unicorn/prefer-dom-node-append
+    // eslint-disable-next-line unicorn/prefer-dom-node-append -- Domino has no ParentNode.append()
     parent.appendChild(text);
     retype(text);
 }

@@ -84,12 +84,6 @@ export const getCurrentUserWithOrganization = async (context: QueryContext): Pro
  */
 
 /**
- * `HttpActionCtx` is in the union because HTTP actions call this directly (5 sites
- * in `chat/http.ts` alone). The body already branches on `isQueryContext` and
- * falls back to `runQuery`, which is exactly the surface an HTTP action has — so
- * this widens the accepted argument without widening what the function uses.
- */
-/**
  * `getAuthUserIdentity` for a context without `db` (HTTP actions, actions): the
  * user id and session id come from `context.auth`, the profile and the flags from
  * one query. Only the sign-in's own `sessionId` is sent, never an app grant's
@@ -123,6 +117,12 @@ const getIdentityWithoutDb = async (context: HttpActionCtx | ActionContext): Pro
     };
 };
 
+/**
+ * `HttpActionCtx` is in the union because HTTP actions call this directly (5 sites
+ * in `chat/http.ts` alone). The body already branches on `isQueryContext` and
+ * falls back to `runQuery`, which is exactly the surface an HTTP action has — so
+ * this widens the accepted argument without widening what the function uses.
+ */
 export const getCurrentUserInternal = async (context: HttpActionCtx | QueryContext | ActionContext): Promise<BetterAuthUser | undefined> => {
     const withoutDb = isQueryContext(context) ? null : await getIdentityWithoutDb(context);
     const identity = isQueryContext(context) ? await getAuthUserIdentity(context) : (withoutDb?.identity ?? null);

@@ -473,10 +473,6 @@ const startRefusalOf = (error: unknown): Response | undefined => {
 /** The answer to an attach whose safe window closed before its save: a conflict the client can retry, not a server error. */
 const attachWindowExpiredResponse = (): Response => Response.json({ error: ATTACH_WINDOW_EXPIRED_MESSAGE }, { status: 409 });
 
-/**
- * What an attach's gate decided: a refusal to answer with, or nothing. `assertWindow` throws before a save that the claim can no
- * longer cover (`attachWindowOpen`). `release` ends the claim once the attach is done.
- */
 /** A document whose text waits for the run's final model (`attachDocuments`). */
 interface PendingDocument {
     columns: ExtractedDocument;
@@ -517,6 +513,10 @@ const documentBudgetOptions = async (
     }
 };
 
+/**
+ * What an attach's gate decided: a refusal to answer with, or nothing. `assertWindow` throws before a save that the claim can no
+ * longer cover (`attachWindowOpen`). `release` ends the claim once the attach is done.
+ */
 interface FileAttach {
     assertWindow: () => void;
     refusal?: Response;
@@ -2826,13 +2826,6 @@ const referenceRefusedResponse = (): Response =>
         { headers: { "Content-Type": "application/json" }, status: 404 },
     );
 
-/**
- * Media Generation HTTP Action
- *
- * Handles media generation (image, audio, video) with streamingConfig passed from client.
- * The setup (auth, thread, message, rate limit) is already done by /chat/stream.
- * Client receives streamingConfig from /chat/stream response and passes it here.
- */
 /** Upper bound on images per `/chat/media` call — each one is a parallel paid generation. */
 const MAX_IMAGES_PER_REQUEST = MEDIA_RUN_STAMP_MAX_IMAGES;
 
@@ -2937,6 +2930,13 @@ export const resolveMediaReferences = async (
     );
 };
 
+/**
+ * Media Generation HTTP Action
+ *
+ * Handles media generation (image, audio, video) with streamingConfig passed from client.
+ * The setup (auth, thread, message, rate limit) is already done by /chat/stream.
+ * Client receives streamingConfig from /chat/stream response and passes it here.
+ */
 export const mediaGenerationHttpAction = async (context: HttpActionCtx, request: Request) => {
     const traceId = request.headers.get("x-request-id") || crypto.randomUUID();
 
