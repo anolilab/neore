@@ -2354,6 +2354,26 @@ mod tests {
             .is_err());
     }
 
+    #[test]
+    fn a_plan_of_the_most_files_is_signed_whole_as_the_call_s_one_line() {
+        let (state, _dir, _) = state("commit-plan-sign");
+        let paths: Vec<String> = (0..crate::acp_commit::PATHS_MAX)
+            .map(|index| format!("f{index}"))
+            .collect();
+        let plan = call(
+            "acp_commit",
+            json!({ "folderId": "f1", "paths": paths, "plan": true }),
+        );
+        // The longest answer: every file renamed from one far down the list.
+        let states = vec!["R199"; crate::acp_commit::PATHS_MAX].join(",");
+        let line = format!("plan\t{}\t{states}", "0a".repeat(16));
+
+        let signed = result_of(&state.acp_sign_detail(&plan, &line).unwrap());
+
+        assert_eq!(signed["status"], "completed");
+        assert_eq!(signed["output"], line.as_str());
+    }
+
     fn restore_input(dry_run: bool) -> Value {
         let id = format!("ckpt_{}", "0a".repeat(20));
 

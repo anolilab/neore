@@ -433,6 +433,21 @@ describe("planCommit", () => {
         expect(await commitCalls()).toHaveLength(0);
     });
 
+    it("reads the longest answer as the computer signs it and the backend takes it in", async () => {
+        const { device, threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
+        const paths = Array.from({ length: 200 }, (_, index) => `f${String(index)}`);
+        const { callId } = (await planOf(threadId, paths)) as { callId: string };
+        const states = paths.map((_, index) => (index === 199 ? "M" : "R199"));
+
+        await answer(device, callId, { output: `plan\t${TOKEN}\t${states.join(",")}`, status: "completed" });
+
+        await expect(as(ownerId).query(commit.getCommitPlan as never, { callId, threadId } as never)).resolves.toStrictEqual({
+            state: "done",
+            states,
+            token: TOKEN,
+        });
+    });
+
     it("reads the token and a state for each path, and nothing of another's call or of an answer in another form", async () => {
         const { threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
         const { callId } = (await planOf(threadId)) as { callId: string };
