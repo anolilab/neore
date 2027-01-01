@@ -15,7 +15,7 @@ const THREAD_HIGHLIGHTS: HighlightNames = { current: "find-current", match: "fin
 /** The side-question find bar (`chat/aside/find`). */
 export const ASIDE_HIGHLIGHTS: HighlightNames = { current: "aside-find-current", match: "aside-find-match" };
 
-/** The search in the diffs of a pull request (`develop/components/diff-search.tsx`). */
+/** The search in the diffs of a pull request or of an agent's replies (`components/diff/diff-search.tsx`). */
 export const DIFF_HIGHLIGHTS: HighlightNames = { current: "diff-find-current", match: "diff-find-match" };
 
 const SKIPPED_PARENTS = "script, style, textarea, input";

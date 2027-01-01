@@ -387,8 +387,8 @@ msgstr "{0, plural, one {# komentarz} few {# komentarze} many {# komentarzy} oth
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}"
 
-#. placeholder {0}: limits.cut
-#: src/features/develop/components/diff-search.tsx
+#. placeholder {0}: limits.cut ?? 0
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
 msgstr "{0, plural, one {# diff jest skrócony: jego koniec nie jest przeszukiwany.} few {# diffy są skrócone: ich końce nie są przeszukiwane.} many {# diffów jest skróconych: ich końce nie są przeszukiwane.} other {# diffu jest skrócone: ich końce nie są przeszukiwane.}}"
 
@@ -403,7 +403,7 @@ msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, one {# zmieniony plik} few {# zmienione pliki} many {# zmienionych plików} other {# zmienionego pliku}}"
 
 #. placeholder {0}: limits.missing
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 msgstr "{0, plural, one {# plik nie ma diffu do przeszukania.} few {# pliki nie mają diffu do przeszukania.} many {# plików nie ma diffu do przeszukania.} other {# pliku nie ma diffu do przeszukania.}}"
 
@@ -448,7 +448,7 @@ msgstr "{0, plural, one {# wiersz} few {# wiersze} many {# wierszy} other {# wie
 #~ msgstr "{0, plural, one {# dopasowanie} few {# dopasowania} many {# dopasowań} other {# dopasowania}}"
 
 #. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# wynik} few {# wyniki} many {# wyników} other {# wyniku}} w {fileCount, plural, one {# pliku} few {# plikach} many {# plikach} other {# pliku}}"
 
@@ -2121,7 +2121,7 @@ msgstr "{months} mies. temu"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, one {Jeszcze # nierozwiązany komentarz} few {Jeszcze # nierozwiązane komentarze} many {Jeszcze # nierozwiązanych komentarzy} other {Jeszcze # nierozwiązanego komentarza}}"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
 msgstr "{more, plural, one {Jeszcze # plik. Wpisz więcej jego ścieżki.} few {Jeszcze # pliki. Wpisz więcej ścieżki.} many {Jeszcze # plików. Wpisz więcej ścieżki.} other {Jeszcze # pliku. Wpisz więcej ścieżki.}}"
 
@@ -2328,7 +2328,7 @@ msgstr "{namesText}, +{more} więcej"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, one {# węzeł} few {# węzły} many {# węzłów} other {# węzła}}"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{number} of {count}"
 msgstr "{number} z {count}"
 
@@ -2389,12 +2389,12 @@ msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# strona} few {# strony} many {# stron} other {# strony}}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, line {0}"
 msgstr "{path}, wiersz {0}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, old file, line {0}"
 msgstr "{path}, stary plik, wiersz {0}"
 
@@ -2482,6 +2482,10 @@ msgstr "{refusedLabel} nie ma formatu wymaganego w tej prośbie, więc nic nie z
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, one {# nazwa zaczynała się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczyna się od id-} few {# nazwy zaczynały się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczynają się od id-} many {# nazw zaczynało się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczynają się od id-} other {# nazwy zaczynało się od id:, które wskazuje plik po jego identyfikatorze, więc teraz zaczynają się od id-}}."
+
+#: src/components/diff/diff-search.tsx
+msgid "{replies, plural, one {The diff of # reply is not available, so it is not searched.} other {The diffs of # replies are not available, so they are not searched.}}"
+msgstr "{replies, plural, one {Diff # odpowiedzi jest niedostępny, więc nie jest przeszukiwany.} few {Diffy # odpowiedzi są niedostępne, więc nie są przeszukiwane.} many {Diffy # odpowiedzi są niedostępne, więc nie są przeszukiwane.} other {Diffy # odpowiedzi są niedostępne, więc nie są przeszukiwane.}}"
 
 #: src/features/develop/components/issue-list.tsx
 msgid "{repo} does not use issues on {hostLabel}."
@@ -10510,7 +10514,7 @@ msgstr "Zamknij ulepszanie promptu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Close search"
 msgstr "Zamknij wyszukiwanie"
 
@@ -19906,6 +19910,10 @@ msgstr "Przesyłanie pliku"
 msgid "File upload rejected."
 msgstr "Odrzucono przesłanie pliku."
 
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "File without a name"
+msgstr "Plik bez nazwy"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
 msgstr "Hooki zdarzeń plików pozostają wyłączone w worktree, dopóki ich nie zatwierdzisz w aplikacji desktopowej na swoim komputerze."
@@ -19918,9 +19926,9 @@ msgstr "zapisane bez projektu: nie możesz już dodawać czatów do projektu zad
 msgid "Filename cannot be empty"
 msgstr "Nazwa pliku nie może być pusta"
 
+#: src/components/diff/find-file.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "Pliki"
@@ -20142,7 +20150,7 @@ msgstr "Dane finansowe i API połączeń bankowych"
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "Znajdź czat po tytule, projekcie, folderze lub komputerze i przywróć go na listę czatów."
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Find a file"
 msgstr "Znajdź plik"
 
@@ -27336,7 +27344,7 @@ msgstr "URL maski (opcjonalnie)"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Ogromny model MoE 235B od Alibaba"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Match case"
 msgstr "Uwzględniaj wielkość liter"
 
@@ -28686,7 +28694,7 @@ msgstr "Dostępne są kolejne zarchiwizowane czaty."
 msgid "More creative variation"
 msgstr "Większa kreatywna różnorodność"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "More files are still loading."
 msgstr "Kolejne pliki są jeszcze wczytywane."
 
@@ -29907,9 +29915,9 @@ msgstr "Następny element w menu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "Następne dopasowanie"
 
@@ -30393,7 +30401,7 @@ msgstr "Nie znaleziono pól."
 msgid "No file matches"
 msgstr "Brak pasujących plików"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "No file of this change has that in its path."
 msgstr "Żaden plik tej zmiany nie ma tego w ścieżce."
 
@@ -35285,9 +35293,9 @@ msgstr "Poprzedni element w menu"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "Poprzednie dopasowanie"
 
@@ -37846,6 +37854,10 @@ msgstr "Odpowiedź {number}"
 msgid "Reply {number} after the review"
 msgstr "Odpowiedź {number} po recenzji"
 
+#: src/components/diff/diff-search.tsx
+msgid "Reply {reply}:"
+msgstr "Odpowiedź {reply}:"
+
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
 msgstr "Odpowiedź gotowa"
@@ -39796,7 +39808,8 @@ msgstr "Szukaj w repozytoriach i kodzie GitHub"
 #~ msgid "Search in"
 #~ msgstr "Szukaj w"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Search in the diffs"
 msgstr "Szukaj w diffach"
@@ -40012,9 +40025,17 @@ msgstr "Szukaj..."
 msgid "Searched the latest messages only"
 msgstr "Przeszukano tylko najnowsze wiadomości"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/files-tab.tsx
 msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 msgstr "Przeszukuje wiersze diffów, także w zamkniętych i ukrytych plikach, oraz te, które pokazano wokół nich."
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs, in closed replies too."
+msgstr "Przeszukuje wiersze diffów, także w zamkniętych odpowiedziach."
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs."
+msgstr "Przeszukuje wiersze diffów."
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -42596,7 +42617,7 @@ msgstr "Solidna wydajność w większości typów zadań"
 msgid "some comments not read"
 msgstr "część komentarzy nieodczytana"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Some files could not be loaded."
 msgstr "Nie udało się wczytać niektórych plików."
 
@@ -48259,7 +48280,7 @@ msgstr "Następnie wpisz dane otrzymane od dostawcy tożsamości:"
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "Komentarzy jest więcej, niż odczytano: niektóre mogą być nierozwiązane."
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
 msgstr "Jest ich więcej: na liście jest tylko pierwszych {MAX_SEARCH_MATCHES}."
 
@@ -53354,7 +53375,7 @@ msgstr "Obejrzano {viewedCount} z {0} plików"
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "Obejrzano {viewedCount} z {0} plików, zapisane w Neore"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Viewed, and hidden below"
 msgstr "Obejrzany i ukryty poniżej"
 
