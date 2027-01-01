@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
+import { DEFAULT_THREAD_TITLE } from "@neore/ai/constants";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { beginTitleSave, settleTitleSave } from "@/features/chat/core/lib/thread-title-saves";
@@ -241,5 +243,39 @@ describe("ChatSiteHeader after a rename from the list", () => {
         });
 
         expect(await screen.findByText("New")).toBeTruthy();
+    });
+});
+
+describe("ChatSiteHeader on a chat nobody has named", () => {
+    it("shows the app's words for a new chat and saves nothing when they are left as they are", async () => {
+        const user = userEvent.setup();
+
+        server.id = "t3";
+        server.title = DEFAULT_THREAD_TITLE;
+        updateThread.mockClear();
+        render(<ChatSiteHeader threadId="t3" />);
+
+        await user.click(screen.getByText("New chat"));
+        await user.click(screen.getByRole("button", { name: "Save" }));
+
+        expect(updateThread).not.toHaveBeenCalled();
+    });
+
+    it("keeps an automatic title that arrived while the editor was open and unchanged", async () => {
+        const user = userEvent.setup();
+
+        server.id = "t4";
+        server.title = DEFAULT_THREAD_TITLE;
+        updateThread.mockClear();
+
+        const { rerender } = render(<ChatSiteHeader threadId="t4" />);
+
+        await user.click(screen.getByText("New chat"));
+        server.title = "Trip to Rome";
+        rerender(<ChatSiteHeader threadId="t4" />);
+        await user.click(screen.getByRole("button", { name: "Save" }));
+
+        expect(updateThread).not.toHaveBeenCalled();
+        expect(screen.getByText("Trip to Rome")).toBeTruthy();
     });
 });

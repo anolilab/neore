@@ -369,26 +369,19 @@ const Sidebar = <T extends string>({
     );
 };
 
-/** The window can have a panel on each side: the name of a control says which one it opens. */
-const useToggleLabel = (side: "left" | "right"): string => {
-    const { t } = useLingui();
-
-    return side === "left" ? t`Toggle left sidebar` : t`Toggle right sidebar`;
-};
-
 const SidebarTrigger = <T extends string>({
     className,
     icon,
+    label,
     name,
     onClick,
-    side,
     ...properties
 }: ComponentProps<typeof Button> & {
     icon?: ReactNode;
+    /** What the panel holds, such as "Toggle chat list": its side changes with the reading direction. */
+    label: string;
     name: T;
-    side: "left" | "right";
 }) => {
-    const label = useToggleLabel(side);
     const { toggle } = useSidebar(name);
 
     return (
@@ -412,15 +405,17 @@ const SidebarTrigger = <T extends string>({
 
 const SidebarRail = <T extends string>({
     className,
+    label,
     name,
-    side = "left",
+    side,
     ...properties
 }: ComponentProps<"button"> & {
+    /** As the trigger's. */
+    label: string;
     name: T;
     side: "left" | "right";
 }) => {
     const { t } = useLingui();
-    const label = useToggleLabel(side);
     const { isOpen, toggle } = useSidebar(name);
 
     return (

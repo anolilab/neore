@@ -61,8 +61,8 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [msg`hotkey`, msg`shortcut`, msg`clipboard`], label: msg`Copy last code block`, section: msg`Keyboard shortcuts` },
         { keywords: [msg`hotkey`, msg`shortcut`, msg`thinking`], label: msg`Increase reasoning effort`, section: msg`Keyboard shortcuts` },
         { keywords: [msg`hotkey`, msg`shortcut`, msg`thinking`], label: msg`Decrease reasoning effort`, section: msg`Keyboard shortcuts` },
-        { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Sidebar left`, section: msg`Keyboard shortcuts` },
-        { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Sidebar right`, section: msg`Keyboard shortcuts` },
+        { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Chat list`, section: msg`Keyboard shortcuts` },
+        { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Chat details`, section: msg`Keyboard shortcuts` },
     ],
     "auth-account": [],
     "auth-api-keys": [

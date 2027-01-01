@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -37,7 +38,7 @@ const ThreadSelect: FC<ThreadSelectProps> = ({ id, onChange, value }) => {
     const items = [
         ...(missing ? [{ label: t`Selected chat`, value }] : []),
         ...choices.map((thread) => {
-            return { label: thread.title || t`Untitled`, value: thread._id };
+            return { label: shownChatTitle(thread.title, t`New chat`) || t`Untitled`, value: thread._id };
         }),
     ];
 

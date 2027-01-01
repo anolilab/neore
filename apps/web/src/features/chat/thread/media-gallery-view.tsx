@@ -483,7 +483,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
     const pendingCells = Array.from({ length: isImage ? (pendingRequested ?? countAtRunStart.count) : 1 }, (_, index) => index);
     const Icon = isImage ? ImageIcon : VideoCameraIcon;
-    const title = isImage ? t`Image Generation` : t`Video Generation`;
+    const title = isImage ? t`Image generation` : t`Video generation`;
     const emptyTitle = isImage ? t`No images yet` : t`No videos yet`;
     const emptyDescription = isImage
         ? t`Generated images will appear here. Start by describing what you want to create in the composer below.`

@@ -287,8 +287,8 @@ const KeyboardShortcutsSettings: FC = () => {
         previousTurn: t`Previous prompt`,
         readAloud: t`Read latest reply aloud`,
         sendAndNextThread: t`Send and open next chat`,
-        sidebarLeft: t`Sidebar left`,
-        sidebarRight: t`Sidebar right`,
+        sidebarLeft: t`Chat list`,
+        sidebarRight: t`Chat details`,
         toggleThreadRead: t`Mark open chat as unread or read`,
     };
 
@@ -313,8 +313,8 @@ const KeyboardShortcutsSettings: FC = () => {
         previousTurn: t`Scroll the open chat to your previous prompt. Not bound by default.`,
         readAloud: t`Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default.`,
         sendAndNextThread: t`Send the message, then open the next chat in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the chat. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends.`,
-        sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
-        sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
+        sidebarLeft: t`Toggle chat list (${defaultShortcut("sidebarLeft")})`,
+        sidebarRight: t`Toggle chat details (${defaultShortcut("sidebarRight")})`,
         toggleThreadRead: t`Mark the open chat as unread, or as read when it is unread. Not bound by default.`,
     };
     const reservedChordNotes: Record<ReservedChordReason, string> = {
