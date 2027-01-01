@@ -143,6 +143,16 @@ describe(LidAwake, () => {
         expect(fake.disarm).toHaveBeenCalledTimes(1);
     });
 
+    it("turns itself off at the limit although the clock was set back", async () => {
+        const { lid } = setup();
+
+        await lid.set(true);
+        vi.setSystemTime(Date.now() - 24 * 60 * 60 * 1000);
+        await vi.advanceTimersByTimeAsync(LID_LIMIT_MS);
+
+        expect(lid.view().isOn).toBe(false);
+    });
+
     it("stays off when the system refuses", async () => {
         const { lid } = setup({
             arm: async () => {

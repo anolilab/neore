@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LinuxSystem } from "./linux";
 import { createLinuxLid, linuxIsOnMains } from "./linux";
@@ -47,7 +47,7 @@ const fakeSystem = (inhibitors = holders(), refuses = false) => {
 const soon = (): number => Date.now() + 60_000;
 
 describe(createLinuxLid, () => {
-    it("holds the lid lock through a child that reads our pipe and ends at the limit", async () => {
+    it("holds the lid lock through a child that reads our pipe, watches the power and ends at the limit", async () => {
         const { children, system } = fakeSystem();
         const lid = createLinuxLid(system);
 
@@ -62,7 +62,12 @@ describe(createLinuxLid, () => {
             "--no-ask-password",
             "timeout",
             "60",
-            "cat",
+            "sh",
+            "-c",
+            expect.stringContaining("on_mains"),
+            "neore-lid",
+            "/sys/class/power_supply",
+            "5",
         ]);
 
         lid.hold(true, soon());
@@ -110,26 +115,81 @@ describe(createLinuxLid, () => {
         await expect(createLinuxLid(system).arm(soon())).rejects.toThrow("did not let Neore hold the lid");
     });
 
-    // What ends the lock when the app dies: the kernel closes the pipe, and the command under the lock ends by itself.
-    it.runIf(process.platform === "linux")("runs a command under the lock that ends as soon as the pipe closes", async () => {
+    /** The real command under the lock, without the lock, over a list of power supplies of our own. */
+    describe.runIf(process.platform === "linux")("the command under the lock", () => {
+        let folder: string;
         let started: ChildProcess | undefined;
-        const lid = createLinuxLid({
-            run: async () => "",
-            spawn: (_command, args) => {
-                const command = args.slice(args.indexOf("timeout"));
 
-                started = spawn(command[0] as string, command.slice(1), { stdio: ["pipe", "ignore", "ignore"] });
+        const put = (supply: string, name: string, value: string): void => {
+            mkdirSync(path.join(folder, supply), { recursive: true });
+            writeFileSync(path.join(folder, supply, name), `${value}\n`);
+        };
 
-                return started;
-            },
+        const start = (): Promise<unknown[]> => {
+            const lid = createLinuxLid(
+                {
+                    run: async () => "",
+                    spawn: (_command, args) => {
+                        const command = args.slice(args.indexOf("timeout"));
+
+                        started = spawn(command[0] as string, command.slice(1), { stdio: ["pipe", "ignore", "ignore"] });
+
+                        return started;
+                    },
+                },
+                folder,
+                "0.05",
+            );
+
+            lid.hold(true, soon());
+
+            return once(started as ChildProcess, "exit");
+        };
+
+        const isRunning = async (): Promise<boolean> => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, 300);
+            });
+
+            return started?.exitCode === null && started.signalCode === null;
+        };
+
+        beforeEach(() => {
+            folder = mkdtempSync(path.join(tmpdir(), "neore-supplies-"));
+            put("ac", "type", "Mains");
+            put("ac", "online", "1");
+            put("battery", "type", "Battery");
+            put("battery", "status", "Charging");
         });
 
-        lid.hold(true, soon());
-        const exited = once(started as ChildProcess, "exit");
+        afterEach(() => {
+            started?.kill("SIGKILL");
+            rmSync(folder, { force: true, recursive: true });
+        });
 
-        started?.stdin?.destroy();
+        // What ends the lock when the app dies: the kernel closes the pipe, and the command under the lock ends by itself.
+        it("runs on mains and ends as soon as the pipe closes", async () => {
+            const exited = start();
 
-        await expect(exited).resolves.toStrictEqual([0, null]);
+            await expect(isRunning()).resolves.toBe(true);
+
+            started?.stdin?.destroy();
+
+            await exited;
+        });
+
+        it.each([
+            ["the charger is unplugged", "ac", "online", "0"],
+            ["the battery drains", "battery", "status", "Discharging"],
+        ])("ends by itself when %s, whatever the app does", async (_name, supply, file, value) => {
+            const exited = start();
+
+            await expect(isRunning()).resolves.toBe(true);
+
+            put(supply, file, value);
+
+            await exited;
+        });
     });
 });
 

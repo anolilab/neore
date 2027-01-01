@@ -1,4 +1,7 @@
-/** The lid switch for the system the app runs on. Windows is not offered (`docs/agents/desktop-keep-awake.md`). */
+/**
+ * The lid switch for the system the app runs on. Linux only for now: macOS is there to be tried with `NEORE_LID_AWAKE_MAC=1`
+ * and Windows is not offered (`docs/agents/desktop-keep-awake.md`).
+ */
 import path from "node:path";
 
 import type { PowerMonitor } from "electron";
@@ -10,24 +13,28 @@ import { createMacLid } from "./mac";
 
 interface LidAwakeOptions {
     dataDirectory: string;
+    env?: NodeJS.ProcessEnv;
     log: (message: string) => void;
     onChange: () => void;
+    platform?: NodeJS.Platform;
     /** Electron's `powerMonitor`; unused on Linux, where the kernel's list is read. */
     power: Pick<PowerMonitor, "isOnBatteryPower"> | undefined;
 }
 
-export const createLidAwake = ({ dataDirectory, log, onChange, power }: LidAwakeOptions): LidAwake => {
+export const createLidAwake = ({ dataDirectory, env = process.env, log, onChange, platform = process.platform, power }: LidAwakeOptions): LidAwake => {
+    const mac = platform === "darwin" ? createMacLid(path.join(dataDirectory, "lid-awake")) : undefined;
     let system: LidPlatform | undefined;
 
-    if (process.platform === "linux") {
+    if (platform === "linux") {
         system = createLinuxLid();
-    } else if (process.platform === "darwin") {
-        system = createMacLid(path.join(dataDirectory, "lid-awake"));
+    } else if (env.NEORE_LID_AWAKE_MAC === "1") {
+        system = mac;
     }
 
+    // A Mac that was tried with the switch is repaired also when it is not offered now.
     const restore = async (): Promise<void> => {
         try {
-            await system?.restoreLeftover?.();
+            await mac?.restoreLeftover?.();
         } catch (error) {
             log(`[lid-awake] system sleep could not be turned back on: ${error instanceof Error ? error.message : "unknown"}`);
         }
@@ -35,7 +42,7 @@ export const createLidAwake = ({ dataDirectory, log, onChange, power }: LidAwake
 
     restore();
 
-    const isOnMains = process.platform === "linux" ? (): boolean => linuxIsOnMains() : (): boolean => power?.isOnBatteryPower() === false;
+    const isOnMains = platform === "linux" ? (): boolean => linuxIsOnMains() : (): boolean => power?.isOnBatteryPower() === false;
 
     return new LidAwake(system, isOnMains, log, onChange);
 };

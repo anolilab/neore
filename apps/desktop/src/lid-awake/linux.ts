@@ -3,7 +3,8 @@
  * session and changes no setting.
  *
  * The child reads a pipe from this process and ends when the pipe closes, so the system lets the lock go by itself however the
- * app dies. `timeout` ends it at the limit even if the app hangs.
+ * app dies. It looks at the power source itself and `timeout` ends it at the limit, so a hung app cannot keep the lock on
+ * battery or past the limit.
  */
 import type { ChildProcess } from "node:child_process";
 import { execFile, spawn } from "node:child_process";
@@ -18,6 +19,36 @@ const runFile = promisify(execFile);
 const LOCK = ["--what=handle-lid-switch", "--who=Neore", "--mode=block", "--why=A run is in progress", "--no-ask-password"];
 
 const REFUSED = "The system did not let Neore hold the lid. It allows this only to a session at this computer.";
+
+const SUPPLIES = "/sys/class/power_supply";
+
+/** How often the command under the lock looks at the power source, in seconds. */
+const LOOK_SECONDS = "5";
+
+/**
+ * Runs under the lock. `$1` is the kernel's list of power supplies, `$2` the seconds between looks. It ends when the app's pipe
+ * closes or the laptop is off mains, by the rule of {@link linuxIsOnMains}.
+ */
+const HOLDER = `
+supplies=$1 pause=$2
+exec 3<&0
+( cat <&3 >/dev/null; kill $$ ) &
+watcher=$!
+value() { cat "$1" 2>/dev/null; }
+on_mains() {
+    charger=
+    for supply in "$supplies"/*; do
+        if [ "$(value "$supply/type")" = Battery ]; then
+            [ "$(value "$supply/scope")" = Device ] || [ "$(value "$supply/status")" != Discharging ] || return 1
+        elif [ "$(value "$supply/online")" = 1 ]; then
+            charger=1
+        fi
+    done
+    [ -n "$charger" ]
+}
+while on_mains; do sleep "$pause"; done
+kill "$watcher" 2>/dev/null
+`;
 
 export interface LinuxSystem {
     /** Runs a short command and answers what it printed; rejects when it fails. */
@@ -52,7 +83,7 @@ const otherLidHolder = async (system: LinuxSystem): Promise<string | undefined> 
     return other?.[1];
 };
 
-export const createLinuxLid = (system: LinuxSystem = realSystem): LidPlatform => {
+export const createLinuxLid = (system: LinuxSystem = realSystem, supplies = SUPPLIES, lookSeconds = LOOK_SECONDS): LidPlatform => {
     let child: ChildProcess | undefined;
     let failure: string | undefined;
 
@@ -103,7 +134,8 @@ export const createLinuxLid = (system: LinuxSystem = realSystem): LidPlatform =>
             }
 
             const seconds = Math.ceil((until - Date.now()) / 1000);
-            const started = system.spawn("systemd-inhibit", [...LOCK, "timeout", String(Math.max(1, seconds)), "cat"]);
+            const limit = String(Math.max(1, seconds));
+            const started = system.spawn("systemd-inhibit", [...LOCK, "timeout", limit, "sh", "-c", HOLDER, "neore-lid", supplies, lookSeconds]);
             // A child that ends while it is still wanted did not hold the lid; the next tick tries again.
             const lost = (): void => {
                 if (child !== started) {
@@ -138,7 +170,7 @@ const read = (folder: string, name: string): string => {
  * Whether the laptop is on mains, from the kernel's own list: a charger is online and no battery of the computer is draining.
  * Electron does not report the power source's changes on Linux. Throws, and so reads as the battery, when there is no list.
  */
-export const linuxIsOnMains = (folder = "/sys/class/power_supply"): boolean => {
+export const linuxIsOnMains = (folder = SUPPLIES): boolean => {
     const supplies = readdirSync(folder).map((name) => path.join(folder, name));
     const hasCharger = supplies.some((supply) => read(supply, "type") !== "Battery" && read(supply, "online") === "1");
     // A mouse or a headset has a battery too; its scope is `Device`.

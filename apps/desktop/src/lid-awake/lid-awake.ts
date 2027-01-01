@@ -5,7 +5,7 @@
  * {@link LID_LIMIT_MS}. The switch is never stored: it is off after a restart, and after the limit.
  */
 
-/** The longest the switch stays on. Counted from the moment it was switched on, so no run can stretch it. */
+/** The longest the switch stays on. Counted from the moment it was switched on, so no run can stretch it, nor a clock set back. */
 export const LID_LIMIT_MS = 4 * 60 * 60 * 1000;
 
 /**
@@ -47,6 +47,9 @@ export class LidAwake {
     private lingerUntil = 0;
 
     private until: number | undefined;
+
+    /** The same limit on the clock nobody can set. It stands still during a suspend, which the wall clock counts. */
+    private deadline = 0;
 
     private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -94,6 +97,7 @@ export class LidAwake {
         }
 
         const until = Date.now() + LID_LIMIT_MS;
+        const deadline = performance.now() + LID_LIMIT_MS;
         const arming = platform.arm(until);
 
         this.arming = arming;
@@ -116,6 +120,7 @@ export class LidAwake {
 
         this.arming = undefined;
         this.until = until;
+        this.deadline = deadline;
         this.timer = setInterval(() => {
             this.update();
         }, TICK_MS);
@@ -172,7 +177,7 @@ export class LidAwake {
             return;
         }
 
-        if (Date.now() >= until) {
+        if (Date.now() >= until || performance.now() >= this.deadline) {
             this.off();
 
             return;
