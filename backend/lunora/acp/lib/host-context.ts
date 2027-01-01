@@ -144,14 +144,6 @@ interface Candidate {
 }
 
 /**
- * Control characters out, then the secret scan. Two things stand in the detector's way and are read around, so the entry is read
- * four ways: with each control character taken out and read as a space (taking one out can join two words the detector tells
- * apart), and with each `{{NAME}}` placeholder taken out and read as a space (a placeholder is no value, `token={{API_TOKEN}}` must
- * stay, and the scan cannot read through one). No secret in any reading: the text stays, placeholders and all. A reading that
- * finds one: its redaction is the text (its placeholders go with it). Readings that find one and disagree about what to replace:
- * the whole entry is held back. A secret that spans lines is found as it is in any scan.
- */
-/**
  * Whether a placeholder's name is a secret written in the placeholder's shape (`{{ghp_...}}`). The detector wants a word boundary
  * before a provider prefix, and an underscore is a word character, so each tail of the name that starts after an underscore is
  * read too (`{{deploy_ghp_...}}`). The name itself is never rewritten into prose: `{{PASSWORD_IS_CORRECT}}` is a variable, not a
@@ -179,6 +171,14 @@ const nameIsSecret = (name: string): boolean => {
     return false;
 };
 
+/**
+ * Control characters out, then the secret scan. Two things stand in the detector's way and are read around, so the entry is read
+ * four ways: with each control character taken out and read as a space (taking one out can join two words the detector tells
+ * apart), and with each `{{NAME}}` placeholder taken out and read as a space (a placeholder is no value, `token={{API_TOKEN}}` must
+ * stay, and the scan cannot read through one). No secret in any reading: the text stays, placeholders and all. A reading that
+ * finds one: its redaction is the text (its placeholders go with it). Readings that find one and disagree about what to replace:
+ * the whole entry is held back. A secret that spans lines is found as it is in any scan.
+ */
 const clean = (rawText: string): { redacted: boolean; text: string } => {
     // An unpaired surrogate (a cut emoji in a saved text) becomes U+FFFD: the JSON the computer reads cannot carry one, and it would refuse the block.
     const raw = rawText.replaceAll(UNPAIRED_SURROGATE, "\u{FFFD}");

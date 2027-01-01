@@ -476,6 +476,17 @@ export const listUserMemories = authQuery
         return filtered.toSorted((a, b) => b._creationTime - a._creationTime).map((m) => toMemoryView(m, botNames, owners, userId));
     });
 
+/** Whether `userId` holds an unexpired grant to another person's thread (`threadAccess`, global, so readable from any shard). */
+const holdsThreadGrant = async (context: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<boolean> => {
+    // Primary: a replica that lags a revocation would still show the grant.
+    const grant = await findLiveGrant(context, threadId as Id<"threads">, userId, { primary: true });
+
+    return grant !== null && (grant.expiresAt === undefined || grant.expiresAt >= Date.now());
+};
+
+/** Rows `getMemorySource` walks back from the chat's newest message to find out whether a quote's message is on display. */
+const SOURCE_PATH_WALK_LIMIT = 2000;
+
 /**
  * Why a memory is there, read when its row is expanded: the user's own words
  * and where to open the chat they were in.
@@ -488,17 +499,6 @@ export const listUserMemories = authQuery
  *
  * `null` for a memory that is not the caller's.
  */
-/** Whether `userId` holds an unexpired grant to another person's thread (`threadAccess`, global, so readable from any shard). */
-const holdsThreadGrant = async (context: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<boolean> => {
-    // Primary: a replica that lags a revocation would still show the grant.
-    const grant = await findLiveGrant(context, threadId as Id<"threads">, userId, { primary: true });
-
-    return grant !== null && (grant.expiresAt === undefined || grant.expiresAt >= Date.now());
-};
-
-/** Rows `getMemorySource` walks back from the chat's newest message to find out whether a quote's message is on display. */
-const SOURCE_PATH_WALK_LIMIT = 2000;
-
 export const getMemorySource = authQuery
     .input({ memoryId: v.string().max(MAX_LENGTH.id) })
     .output(

@@ -1604,10 +1604,6 @@ export const regenerateMemoryEmbedding = internalAction
     });
 
 /**
- * Run belief revision LLM call to decide how to handle a conflicting memory.
- * Nightly reflection (`reflection.ts`) reuses it for the contradictions it finds.
- */
-/**
  * When the new fact's dates replace the memory's, an UPDATE is written for them: the merged statement keeps the
  * memory's other details and names only the new dates, each in its own role.
  */
@@ -1616,6 +1612,10 @@ const datedMergeRule = (dates: FactDates): string =>
 
 The new fact's dates replace the existing memory's: ${describeFactDates(dates).trim() || "(no dates: the merged statement names no day)"}. For UPDATE, keep every detail of the existing memory the new fact does not contradict, and name only these dates, each with the same meaning (the day something happens, or the last day a fact holds). Drop every other date of the existing memory.`;
 
+/**
+ * Run belief revision LLM call to decide how to handle a conflicting memory.
+ * Nightly reflection (`reflection.ts`) reuses it for the contradictions it finds.
+ */
 export const runBeliefRevision = async (
     model: LanguageModelV3,
     existingMemory: string,
