@@ -10,11 +10,12 @@ import { githubDriver } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
 import { createGitlabDriver } from "./drivers/gitlab";
 import { addFindingToReview, dismissFinding, dismissThread, getFindings, reopenFinding, undoThreadDismissal } from "./findings-functions";
-import { endFindings, sweepFindings } from "./findings-internal";
+import { endFindings, readOpenFindings, sweepFindings } from "./findings-internal";
 import { getPullRequest } from "./functions";
 import { markGuideStep } from "./guide-functions";
 import { beginGuide, saveGuide } from "./guide-internal";
-import { getReviewDraft } from "./review-drafts";
+import { deleteDraftComment, getReviewDraft } from "./review-drafts";
+import { claimDraftForSubmit, finishDraftSubmit, releaseDraftSubmit } from "./review-internal";
 import { clampSkip, getQueueFacts, getSkips, MAX_SKIP_MS, MAX_SKIPS, skipPullRequest, unskipPullRequest } from "./queue-functions";
 import { sweepQueueSkips } from "./queue-internal";
 
@@ -211,7 +212,7 @@ describe("findings of a pull request", () => {
         await run(
             async (ctx) =>
                 await ctx.runMutation(saveGuide, {
-                    fold: { ...FOLD, earlier: [{ id, line: null, state: "fixed" }] },
+                    fold: { ...FOLD, earlier: [{ id, line: null, shown: true, state: "fixed" }] },
                     guideId: begun.guideId,
                     headSha: NEXT,
                     leftOut: 0,
@@ -250,13 +251,86 @@ describe("findings of a pull request", () => {
         expect(await as(B).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never)).toEqual({ status: "not_found" });
         expect(await as(A).mutation(addFindingToReview as never, { ...args, headSha: NEXT } as never)).toEqual({ status: "head_moved" });
 
-        expect(await as(A).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never)).toMatchObject({ status: "applied" });
+        const applied = (await as(A).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never)) as { commentId: string; status: string };
+
+        expect(applied).toMatchObject({ status: "applied" });
         expect((await findingsOf()).findings[0].inReview).toBe(true);
         expect(await as(A).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never)).toEqual({ status: "not_ready" });
 
         const draft = (await as(A).query(getReviewDraft as never, PULL as never)) as { comments: { body: string; line: number }[] } | null;
 
         expect(draft?.comments).toEqual([expect.objectContaining({ body: "Check the null case", line: 2 })]);
+        expect(await findingsOf(B)).toBeNull();
+    });
+
+    it("are in the review only while the draft holds their comment, and can be added again after", async () => {
+        await guide();
+
+        const args = { ...PULL, findingId: await idOf() };
+        const first = (await as(A).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never)) as { commentId: string };
+
+        await as(A).mutation(deleteDraftComment as never, { ...PULL, commentId: first.commentId } as never);
+
+        expect((await findingsOf()).findings[0].inReview).toBe(false);
+        expect(await as(A).mutation(addFindingToReview as never, { ...args, headSha: HEAD } as never)).toMatchObject({ status: "applied" });
+        expect((await findingsOf()).findings[0].inReview).toBe(true);
+    });
+
+    describe("once the host took the review", () => {
+        const submit = async (): Promise<{ body: string; id: string }[]> => {
+            const claimed = (await run(async (ctx) => await ctx.runMutation(claimDraftForSubmit, { ...PULL, userId: A }))) as {
+                draft: { comments: { body: string; id: string }[]; revision: number };
+                lease: number;
+            };
+
+            return claimed.draft.comments.map(({ body, id }) => {
+                return { body, id };
+            });
+        };
+
+        it("are posted, are not open, are not sent to the model again and stay posted when proposed again", async () => {
+            await guide();
+            await as(A).mutation(addFindingToReview as never, { ...PULL, findingId: await idOf(), headSha: HEAD } as never);
+
+            const comments = await submit();
+            const claimed = (await as(A).query(getReviewDraft as never, PULL as never)) as { revision: number };
+
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(finishDraftSubmit, {
+                        ...PULL,
+                        lease: Date.now(),
+                        revision: claimed.revision,
+                        sent: { body: "", comments, verdict: "comment" },
+                        userId: A,
+                    }),
+            );
+
+            expect((await findingsOf()).findings[0]).toMatchObject({ inReview: false, settledSha: HEAD, state: "posted" });
+            expect(await run(async (ctx) => await ctx.runQuery(readOpenFindings, { ...PULL, userId: A }))).toEqual([]);
+
+            await guide();
+
+            expect((await findingsOf()).findings).toEqual([expect.objectContaining({ state: "posted" })]);
+            expect(await as(A).mutation(addFindingToReview as never, { ...PULL, findingId: await idOf(), headSha: HEAD } as never)).toEqual({
+                status: "not_ready",
+            });
+        });
+
+        it("are posted for the comments a stopped review did post, and only for those", async () => {
+            await guide();
+            await as(A).mutation(addFindingToReview as never, { ...PULL, findingId: await idOf(), headSha: HEAD } as never);
+
+            const comments = await submit();
+
+            await run(async (ctx) => await ctx.runMutation(releaseDraftSubmit, { ...PULL, lease: Date.now(), posted: [], userId: A }));
+
+            expect((await findingsOf()).findings[0]).toMatchObject({ state: "open" });
+
+            await run(async (ctx) => await ctx.runMutation(releaseDraftSubmit, { ...PULL, lease: Date.now(), posted: comments, userId: A }));
+
+            expect((await findingsOf()).findings[0]).toMatchObject({ state: "posted" });
+        });
     });
 
     it("go a fortnight after the pull request was seen merged, for any host, and three months otherwise", async () => {

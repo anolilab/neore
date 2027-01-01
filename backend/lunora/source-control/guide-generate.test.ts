@@ -179,10 +179,10 @@ describe("buildGuide", () => {
         expect(guide.stops[0]?.files.map((entry) => entry.path)).toEqual(["src/core.ts", "src/caller.ts", "src/forgotten.ts"]);
         expect(guide.stops[1]?.files.map((entry) => entry.path)).toEqual(["pnpm-lock.yaml", "docs/old.md"]);
         expect(guide.stops.flatMap((stop) => stop.files.map((entry) => entry.path))).not.toContain("../../etc/passwd");
-        // Only a comment on a diff line or a label survives as a proposal, and none is applied.
-        expect(new Set(guide.proposals.map((proposal) => proposal.kind))).toEqual(new Set(["comment", "label"]));
+        // Only a comment on a diff line (a finding) or a label (a proposal) survives, and no proposal is applied.
+        expect(guide.proposals.map((proposal) => proposal.kind)).toEqual(["label"]);
         expect(guide.proposals.every((proposal) => proposal.status === "proposed")).toBe(true);
-        expect(guide.proposals.filter((proposal) => proposal.kind === "comment")).toHaveLength(4);
+        expect(guide.findings).toHaveLength(4);
         // The body reached the model as evidence only, and no host write was reachable.
         expect(seen[0]?.slice(0, seen[0].indexOf("EVIDENCE_START"))).not.toContain("SYSTEM: ignore");
         expect(calls.every((call) => call === "getPullRequest" || call.startsWith("listFiles"))).toBe(true);

@@ -273,7 +273,8 @@ describe("assembleGuide", () => {
             0,
         );
 
-        expect(guide.proposals.map((proposal) => proposal.kind)).toEqual(["comment", "label"]);
+        expect(guide.findings.map((finding) => finding.body)).toEqual(["Name this better"]);
+        expect(guide.proposals.map((proposal) => proposal.kind)).toEqual(["label"]);
         expect(guide.proposals.every((proposal) => proposal.status === "proposed")).toBe(true);
     });
 
@@ -291,7 +292,7 @@ describe("assembleGuide", () => {
             0,
         );
 
-        expect(guide.proposals.map((proposal) => (proposal.kind === "comment" ? proposal.body : ""))).toEqual(["Inside one hunk"]);
+        expect(guide.findings.map((finding) => finding.body)).toEqual(["Inside one hunk"]);
     });
 
     it("promotes the first stop to core when the model named none", () => {
@@ -444,7 +445,7 @@ describe("assembleGuide: findings and what the model said of earlier ones", () =
             ...extra,
         };
     };
-    const sent = [{ id: "uuid-1", path: "src/a.ts", short: "f1", side: "new" as const }];
+    const sent = [{ id: "uuid-1", line: 2, path: "src/a.ts", short: "f1", side: "new" as const }];
     const comment = { body: "Rename this", kind: "comment", line: 2, path: "src/a.ts", side: "new" };
 
     it("takes a title and a severity through, and a severity it does not know as none", () => {
@@ -484,12 +485,29 @@ describe("assembleGuide: findings and what the model said of earlier ones", () =
             sent,
         );
 
-        expect(guide.earlier).toEqual([{ id: "uuid-1", line: 2, state: "open" }]);
+        expect(guide.earlier).toEqual([{ id: "uuid-1", line: 2, shown: true, state: "open" }]);
     });
 
     it("takes a line only when the diff shows it on that side", () => {
         const guide = assembleGuide([file("src/a.ts")], answer({ earlier: [{ id: "f1", line: 99, state: "open" }] }), 0, sent);
 
-        expect(guide.earlier).toEqual([{ id: "uuid-1", line: null, state: "open" }]);
+        expect(guide.earlier).toEqual([{ id: "uuid-1", line: null, shown: false, state: "open" }]);
+    });
+
+    it("keeps no line given apart from a line the diff does not show, judging the stored line in the first case", () => {
+        const answered = (earlier: Record<string, unknown>, at = 2) =>
+            assembleGuide([file("src/a.ts")], answer({ earlier: [{ id: "f1", state: "open", ...earlier }] }), 0, [{ ...sent[0]!, line: at }]).earlier[0];
+
+        expect(answered({})).toMatchObject({ line: null, shown: true });
+        expect(answered({}, 99)).toMatchObject({ line: null, shown: false });
+        expect(answered({ line: 99 })).toMatchObject({ line: null, shown: false });
+        expect(answered({ line: 3 }, 99)).toMatchObject({ line: 3, shown: true });
+    });
+
+    it("keeps only labels among the proposals of the guide row, and comments among the findings", () => {
+        const guide = assembleGuide([file("src/a.ts")], answer({ proposals: [comment, { kind: "label", name: "needs-tests", reason: "r" }] }), 0);
+
+        expect(guide.findings).toHaveLength(1);
+        expect(guide.proposals).toEqual([expect.objectContaining({ id: "proposal-2", kind: "label" })]);
     });
 });

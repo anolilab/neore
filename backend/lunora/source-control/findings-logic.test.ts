@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Finding, FoldInput, ProposedFinding, Reading } from "./findings-logic";
-import { capFindings, findingKey, fitRow, foldFindings, MAX_FINDINGS, MAX_FINDINGS_BYTES, readingView, titleOf } from "./findings-logic";
+import { capFindings, findingKey, fitRow, foldFindings, MAX_FINDINGS, MAX_FINDINGS_BYTES, readingView, settlePosted, titleOf } from "./findings-logic";
 
 const HEAD = "b".repeat(40);
 const EARLIER = "a".repeat(40);
@@ -13,7 +13,6 @@ const finding = (over: Partial<Finding> = {}): Finding => {
         firstSeenAt: 1,
         firstSeenSha: EARLIER,
         id: "f-1",
-        inReview: false,
         lastReadSha: EARLIER,
         line: 3,
         path: "src/a.ts",
@@ -90,8 +89,13 @@ describe("folding an answer into the findings", () => {
     it("marks fixed only when the answer says so and the file was read whole", () => {
         const stored = [finding()];
 
-        expect(fold({ earlier: [{ id: "f-1", line: null, state: "fixed" }], stored }).findings[0]).toMatchObject({ settledSha: HEAD, state: "fixed" });
-        expect(fold({ earlier: [{ id: "f-1", line: null, state: "fixed" }], sent: [{ path: "src/a.ts", state: "cut" }], stored }).findings[0]).toMatchObject({
+        expect(fold({ earlier: [{ id: "f-1", line: null, shown: true, state: "fixed" }], stored }).findings[0]).toMatchObject({
+            settledSha: HEAD,
+            state: "fixed",
+        });
+        expect(
+            fold({ earlier: [{ id: "f-1", line: null, shown: true, state: "fixed" }], sent: [{ path: "src/a.ts", state: "cut" }], stored }).findings[0],
+        ).toMatchObject({
             lastReadSha: EARLIER,
             state: "open",
         });
@@ -100,9 +104,9 @@ describe("folding an answer into the findings", () => {
     it("settles nothing on the word of a coding agent, whose reading is not known, and takes the line it points at", () => {
         const answered = (answer: FoldInput["earlier"][number]) => fold({ earlier: [answer], source: "host", stored: [finding()] }).findings[0];
 
-        expect(answered({ id: "f-1", line: null, state: "fixed" })).toMatchObject({ lastReadSha: EARLIER, state: "open" });
-        expect(answered({ id: "f-1", line: 7, state: "open" })).toMatchObject({ lastReadSha: HEAD, line: 7 });
-        expect(answered({ id: "f-1", line: null, state: "open" })).toMatchObject({ lastReadSha: EARLIER, line: 3 });
+        expect(answered({ id: "f-1", line: null, shown: true, state: "fixed" })).toMatchObject({ lastReadSha: EARLIER, state: "open" });
+        expect(answered({ id: "f-1", line: 7, shown: true, state: "open" })).toMatchObject({ lastReadSha: HEAD, line: 7 });
+        expect(answered({ id: "f-1", line: null, shown: false, state: "open" })).toMatchObject({ lastReadSha: EARLIER, line: 3 });
     });
 
     it("leaves a finding open with its last read head when the answer does not mention it", () => {
@@ -110,10 +114,46 @@ describe("folding an answer into the findings", () => {
     });
 
     it("moves the read head and takes a shown line when the answer says open on a file that was read", () => {
-        const { findings } = fold({ earlier: [{ id: "f-1", line: 7, state: "open" }], stored: [finding()] });
+        const { findings } = fold({ earlier: [{ id: "f-1", line: 7, shown: true, state: "open" }], stored: [finding()] });
 
         expect(findings[0]).toMatchObject({ lastReadSha: HEAD, line: 7 });
-        expect(fold({ earlier: [{ id: "f-1", line: null, state: "open" }], stored: [finding()] }).findings[0]).toMatchObject({ line: 3 });
+        expect(fold({ earlier: [{ id: "f-1", line: null, shown: true, state: "open" }], stored: [finding()] }).findings[0]).toMatchObject({
+            lastReadSha: HEAD,
+            line: 3,
+        });
+    });
+
+    it("keeps a finding unmoved, not read again, when the line it is about is not in the diff", () => {
+        const notShown = fold({ earlier: [{ id: "f-1", line: null, shown: false, state: "open" }], stored: [finding()] }).findings[0];
+
+        expect(notShown).toMatchObject({ lastReadSha: EARLIER, line: 3, state: "open" });
+    });
+
+    it("moves a finding that moved with its file when it was renamed, and does not call it left", () => {
+        const renamed = [{ path: "src/b.ts", previousPath: "src/a.ts", state: "read" as const }];
+        const { findings } = fold({ earlier: [{ id: "f-1", line: 5, shown: true, state: "open" }], sent: renamed, stored: [finding()] });
+
+        expect(findings[0]).toMatchObject({ lastReadSha: HEAD, line: 5, path: "src/b.ts", state: "open" });
+        expect(fold({ sent: renamed, stored: [finding()] }).findings[0]).toMatchObject({ lastReadSha: EARLIER, path: "src/b.ts", state: "open" });
+        expect(fold({ found: [proposed({ path: "src/b.ts" })], sent: renamed, stored: [finding()] }).findings).toHaveLength(1);
+    });
+
+    it("makes one finding of the same title and line in one answer, and two of the same title at two lines", () => {
+        expect(fold({ found: [proposed(), proposed()] }).findings).toHaveLength(1);
+        expect(fold({ found: [proposed(), proposed({ line: 9 })] }).findings.map((entry) => entry.line)).toEqual([3, 9]);
+        // The second proposal of a stored finding's own title and line is the same finding too.
+        expect(fold({ found: [proposed(), proposed()], stored: [finding()] }).findings).toHaveLength(1);
+    });
+
+    it("matches a proposal only with findings stored before, each once, the nearest line first", () => {
+        const stored = [finding({ id: "near", line: 20 }), finding({ id: "far", line: 90 })];
+        const { findings } = fold({ found: [proposed({ line: 22 }), proposed({ line: 60 })], stored });
+
+        expect(findings.find((entry) => entry.id === "near")).toMatchObject({ line: 22 });
+        expect(findings.find((entry) => entry.id === "far")).toMatchObject({ line: 60 });
+        expect(findings).toHaveLength(2);
+        // A third proposal has no stored finding left to take.
+        expect(fold({ found: [proposed({ line: 22 }), proposed({ line: 60 }), proposed({ line: 70 })], stored }).findings).toHaveLength(3);
     });
 
     it("says left once the file is gone and the listing was complete, and not when files were left out", () => {
@@ -137,6 +177,24 @@ describe("folding an answer into the findings", () => {
         expect(again).toHaveLength(1);
         expect(again[0]).toMatchObject({ id: "x", state: "open" });
         expect(again[0]).not.toHaveProperty("settledSha");
+    });
+
+    it("leaves a posted finding posted when it is proposed again, and never asks the model about it", () => {
+        const posted = finding({ id: "p", settledSha: EARLIER, state: "posted" });
+
+        expect(fold({ found: [proposed({ body: "Reworded" })], stored: [posted] }).findings).toEqual([posted]);
+        expect(fold({ earlier: [{ id: "p", line: 9, shown: true, state: "open" }], stored: [posted] }).findings).toEqual([posted]);
+    });
+
+    it("settles the findings whose draft comment went out as posted, and only those not dismissed", () => {
+        const sent = finding({ draftCommentId: "c-1", id: "a" });
+        const other = finding({ draftCommentId: "c-2", id: "b" });
+        const dismissed = finding({ draftCommentId: "c-1", id: "d", state: "dismissed" });
+        const settled = settlePosted([sent, other, dismissed], new Set(["c-1"]));
+
+        expect(settled[0]).toMatchObject({ settledSha: EARLIER, state: "posted" });
+        expect(settled[1]).toBe(other);
+        expect(settled[2]).toBe(dismissed);
     });
 
     it("reads the same finding through case, spacing and punctuation", () => {
@@ -180,6 +238,17 @@ describe("folding an answer into the findings", () => {
             ],
         });
         expect(fold({ sent, source: "host" }).reading).toMatchObject({ readCount: null, unread: [] });
+    });
+
+    it("makes room with the settled ones first, posted among them, and the oldest open ones last", () => {
+        const many = Array.from({ length: MAX_FINDINGS + 1 }, (_, index) => finding({ firstSeenAt: index + 10, id: `o${String(index)}` }));
+
+        expect(capFindings([...many.slice(0, MAX_FINDINGS), finding({ firstSeenAt: 1, id: "p", state: "posted" })]).map((entry) => entry.id)).not.toContain(
+            "p",
+        );
+        // Nothing but open ones over the cap: the oldest of them go, so the bound holds.
+        expect(capFindings(many).map((entry) => entry.id)).not.toContain("o0");
+        expect(capFindings(many)).toHaveLength(MAX_FINDINGS);
     });
 
     it("drops the oldest fixed first, then the oldest dismissed, and never an open one", () => {

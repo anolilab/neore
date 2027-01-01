@@ -263,7 +263,8 @@ const listInbox = async (request: HostRequest, section: InboxSection, page: numb
 const listQueueFacts = async (request: HostRequest, section: InboxSection): Promise<QueueFact[]> => {
     const login = await signedInLogin(request);
 
-    return await readQueueFacts(request, inboxQuery(section, login), login);
+    // The list sorts by last update and a search with no sort ranks by best match: the same order, so both cover the same first pull requests.
+    return await readQueueFacts(request, `${inboxQuery(section, login)} sort:updated-desc`, login);
 };
 
 // ─── Polling one repository ─────────────────────────────────────────────────

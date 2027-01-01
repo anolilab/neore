@@ -214,6 +214,11 @@ const sentState = (file: GuideFile, shown: { text: string; whole: boolean } | un
     return shown.whole && file.patchState === "full" ? "read" : "cut";
 };
 
+/** A file of the reading, with the path it had before when it was renamed. */
+export const sentFile = (file: Pick<GuideFile, "path" | "previousPath">, state: SentFile["state"]): SentFile => {
+    return { path: file.path, state, ...(file.previousPath !== null && file.previousPath !== undefined && { previousPath: file.previousPath }) };
+};
+
 export const buildCloudGuidePrompt = (given: GuidePromptInput): { earlierSent: EarlierSent[]; prompt: string; sent: SentFile[]; system: string } => {
     const input = cleanedInput(given);
     let budget = PATCH_BUDGET_CHARS;
@@ -222,19 +227,19 @@ export const buildCloudGuidePrompt = (given: GuidePromptInput): { earlierSent: E
         const shown = file.patch === null || isMechanicalFile(file) ? undefined : boundedPatch(file.patch, budget);
 
         budget -= shown?.text.length ?? 0;
-        sent.push({ path: file.path, state: sentState(file, shown) });
+        sent.push(sentFile(file, sentState(file, shown)));
 
         return fileEntry(file, shown === undefined || shown.text === "" ? undefined : shown.text);
     });
 
     // Files past the list keep no line in the prompt: none of them was read.
     for (const file of input.files.slice(FILE_LIST_MAX)) {
-        sent.push({ path: file.path, state: isMechanicalFile(file) ? "mechanical" : "not_sent" });
+        sent.push(sentFile(file, isMechanicalFile(file) ? "mechanical" : "not_sent"));
     }
 
     const shownEarlier = (input.earlier ?? []).slice(0, MAX_EARLIER_CLOUD);
     const earlierSent = shownEarlier.map((finding, index) => {
-        return { id: finding.id, path: finding.path, short: shortId(index), side: finding.side };
+        return { id: finding.id, line: finding.line, path: finding.path, short: shortId(index), side: finding.side };
     });
     const earlier = shownEarlier.map((finding, index) => earlierEntry(finding, shortId(index), EARLIER_BODY_MAX_CHARS));
     const commits = input.commits.slice(0, MAX_COMMITS).map((commit) => quote(cutText(commit.message, COMMIT_MAX_CHARS)));
@@ -286,7 +291,7 @@ EVIDENCE_START\n`;
         }
 
         earlier.push(entry);
-        earlierSent.push({ id: finding.id, path: finding.path, short: shortId(earlierSent.length), side: finding.side });
+        earlierSent.push({ id: finding.id, line: finding.line, path: finding.path, short: shortId(earlierSent.length), side: finding.side });
     }
 
     return { earlierSent, text: `${head}${base(files, earlier)}${tail}` };

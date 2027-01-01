@@ -48,18 +48,7 @@ export interface GuideStop {
 
 export type ProposalStatus = "applied" | "dismissed" | "proposed";
 
-/** A comment the guide suggests. It is posted only when the user applies it, and then only into their review draft. */
-export interface CommentProposal {
-    body: string;
-    id: string;
-    kind: "comment";
-    line: number;
-    path: string;
-    side: GuideSide;
-    startLine: number | null;
-    status: ProposalStatus;
-}
-
+/** A label the guide suggests. A comment it suggests is a finding (`findings-logic.ts`), not a proposal of the guide row. */
 export interface LabelProposal {
     id: string;
     kind: "label";
@@ -68,11 +57,11 @@ export interface LabelProposal {
     status: ProposalStatus;
 }
 
-export type GuideProposal = CommentProposal | LabelProposal;
-
 /** An earlier finding as the model was shown it: the short id it answers with, and where the server maps it back. */
 export interface EarlierSent {
     id: string;
+    /** The line it stood at when it was shown: the line judged when the answer names none. */
+    line: number;
     path: string;
     short: string;
     side: GuideSide;
@@ -85,7 +74,8 @@ export interface AssembledGuide {
     findings: ProposedFinding[];
     /** Changed files the host would not list, so no guide can name them. */
     leftOut: number;
-    proposals: GuideProposal[];
+    /** Labels only. */
+    proposals: LabelProposal[];
     stops: GuideStop[];
     summary: string;
 }
@@ -373,23 +363,21 @@ const proposalsOf = (
     value: unknown,
     byPath: Map<string, GuideFile>,
     lines: Map<string, PatchLines>,
-): { findings: ProposedFinding[]; proposals: GuideProposal[] } => {
+): { findings: ProposedFinding[]; proposals: LabelProposal[] } => {
     const findings: ProposedFinding[] = [];
+    const proposals: LabelProposal[] = [];
 
     if (!Array.isArray(value)) {
-        return { findings, proposals: [] };
+        return { findings, proposals };
     }
 
-    const proposals: GuideProposal[] = [];
-    let labels = 0;
-
     for (const entry of value) {
-        if (proposals.length >= MAX_PROPOSALS) {
+        if (findings.length + proposals.length >= MAX_PROPOSALS) {
             break;
         }
 
         const candidate = record(entry);
-        const id = `proposal-${String(proposals.length + 1)}`;
+        const id = `proposal-${String(findings.length + proposals.length + 1)}`;
 
         if (candidate?.kind === "comment") {
             const path = decodePath(text(candidate.path, MAX_ANSWER_PATH));
@@ -411,9 +399,8 @@ const proposalsOf = (
                 continue;
             }
 
-            proposals.push({ body, id, kind: "comment", line, path, side, startLine, status: "proposed" });
             findings.push({ body, line, path, severity: severityOf(candidate.severity), side, startLine, title: text(candidate.title, MAX_FINDING_TITLE) });
-        } else if (candidate?.kind === "label" && labels < MAX_LABEL_PROPOSALS) {
+        } else if (candidate?.kind === "label" && proposals.length < MAX_LABEL_PROPOSALS) {
             // eslint-disable-next-line no-control-regex -- a label with a control character is not a label
             const name = text(candidate.name, MAX_LABEL).replaceAll(/[\u{0}-\u{1F}\u{7F}]/gu, "");
 
@@ -421,7 +408,6 @@ const proposalsOf = (
                 continue;
             }
 
-            labels += 1;
             proposals.push({ id, kind: "label", name, reason: text(candidate.reason, MAX_EXPLANATION), status: "proposed" });
         }
     }
@@ -447,9 +433,16 @@ const earlierOf = (value: unknown, sent: ReadonlyArray<EarlierSent>, lines: Map<
             continue;
         }
 
-        const line = wholeLine(candidate?.line);
+        const given = wholeLine(candidate?.line);
+        const shows = (line: number): boolean => linesOf(lines, known.path, known.side).has(line);
 
-        answers.set(known.id, { id: known.id, line: line !== null && linesOf(lines, known.path, known.side).has(line) ? line : null, state });
+        // No line given is not a line the diff does not show: that one is judged, and is not "did not move".
+        answers.set(known.id, {
+            id: known.id,
+            line: given !== null && shows(given) ? given : null,
+            shown: shows(given ?? known.line),
+            state,
+        });
     }
 
     return [...answers.values()];

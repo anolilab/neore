@@ -10,17 +10,19 @@ import { cutText } from "../lib/cut-text";
 import type { GuideSide } from "./guide-logic";
 
 export type FindingSeverity = "minor" | "must_fix" | "should_fix" | null;
-export type FindingState = "dismissed" | "fixed" | "left" | "open";
+/** `posted`: the review that held its comment was confirmed by the host; the host's thread stands for it now. */
+export type FindingState = "dismissed" | "fixed" | "left" | "open" | "posted";
 export type DismissReason = "accepted" | "later" | "not_a_problem";
 
 export interface Finding {
     arrival: "first" | "late" | "new";
     body: string;
     dismissal?: { at: number; note: string; reason: DismissReason };
+    /** The comment it became in the review draft; whether the draft still holds it is read live, never stored. */
+    draftCommentId?: string;
     firstSeenAt: number;
     firstSeenSha: string;
     id: string;
-    inReview: boolean;
     lastReadSha: string;
     line: number;
     path: string;
@@ -50,6 +52,8 @@ export type UnreadState = Exclude<FileReadState, "read">;
 
 export interface SentFile {
     path: string;
+    /** Where a renamed file was before: a finding on that path moves with it. */
+    previousPath?: string;
     state: FileReadState;
 }
 
@@ -80,7 +84,13 @@ export interface ProposedFinding {
 
 export interface EarlierAnswer {
     id: string;
+    /** The line the answer gave, when this patch shows it; else null. */
     line: number | null;
+    /**
+     * Whether this patch shows the line that was judged on that side: the answered line, or (none given) the stored one. A line the diff
+     * does not show is not "did not move": the finding is not read again.
+     */
+    shown: boolean;
     state: "fixed" | "open";
 }
 
@@ -154,11 +164,14 @@ export interface FoldInput {
     total: number;
 }
 
-const SETTLED_RANK: Record<FindingState, number> = { dismissed: 1, fixed: 0, left: 0, open: 2 };
+const SETTLED_RANK: Record<FindingState, number> = { dismissed: 1, fixed: 0, left: 0, open: 2, posted: 0 };
 
 const settledRank = (finding: Finding): number => SETTLED_RANK[finding.state];
 
-/** Makes room within the cap: the oldest fixed or left first, then the oldest dismissed. An open finding is never dropped. */
+/**
+ * Makes room within the cap: the oldest settled ones first (fixed, left or posted), then the oldest dismissed. Only when every
+ * finding past the cap is open do the oldest open ones go, so the bound holds.
+ */
 export const capFindings = (findings: Finding[]): Finding[] => {
     const excess = findings.length - MAX_FINDINGS;
 
@@ -178,16 +191,34 @@ export const capFindings = (findings: Finding[]): Finding[] => {
     return findings.filter((finding) => !drop.has(finding.id)).slice(-MAX_FINDINGS);
 };
 
+/** The findings whose comment the host now holds: they are `posted`, and the host's thread stands for them. Only an open one changes. */
+export const settlePosted = (findings: ReadonlyArray<Finding>, commentIds: ReadonlySet<string>): Finding[] =>
+    findings.map((finding) => {
+        if (finding.state !== "open" || finding.draftCommentId === undefined || !commentIds.has(finding.draftCommentId)) {
+            return finding;
+        }
+
+        return { ...finding, settledSha: finding.lastReadSha, state: "posted" as const };
+    });
+
+const lineGap = (a: number, b: number): number => Math.abs(a - b);
+
 export const foldFindings = (input: FoldInput): { findings: Finding[]; reading: Reading } => {
     const { headSha, now } = input;
     const states = new Map(input.sent.map((file) => [file.path, file.state]));
+    const renamed = new Map(
+        input.sent.flatMap((file) => (file.previousPath === undefined || states.has(file.previousPath) ? [] : [[file.previousPath, file.path] as const])),
+    );
     const hashes = new Map(input.hashes.map((entry) => [entry.path, entry.hash]));
     const answers = new Map(input.earlier.map((answer) => [answer.id, answer]));
-    let findings: Finding[] = input.stored.map((finding) => {
+    let findings: Finding[] = input.stored.map((stored) => {
+        // A file that was renamed takes its open findings along, and is then the file they are about.
+        const moved = stored.state === "open" ? renamed.get(stored.path) : undefined;
+        const finding = moved === undefined ? stored : { ...stored, path: moved };
         const answer = answers.get(finding.id);
         // Which files a coding agent read is not known, so its word alone never settles a finding.
         const wasRead = input.source === "cloud" && states.get(finding.path) === "read";
-        const wasSeen = wasRead || (input.source === "host" && answer?.line !== undefined && answer.line !== null);
+        const wasSeen = answer?.shown === true && (wasRead || (input.source === "host" && answer.line !== null));
 
         if (finding.state === "open") {
             // A file that is no longer changed, when the whole list was seen, has left the pull request.
@@ -210,13 +241,26 @@ export const foldFindings = (input: FoldInput): { findings: Finding[]; reading: 
 
         return finding;
     });
-    const byKey = new Map(findings.map((finding) => [findingKey(finding.path, finding.side, finding.title), finding.id]));
+    // A proposal is matched only with what was stored before this answer, each finding once, the nearest line first.
+    const before = new Set(findings.map((finding) => finding.id));
+    const taken = new Set<string>();
+    const proposedNow = new Set<string>();
 
     for (const proposal of input.found) {
         const title = titleOf(proposal.title, proposal.body);
         const key = findingKey(proposal.path, proposal.side, title);
-        const sameId = byKey.get(key);
-        const same = sameId === undefined ? undefined : findings.find((finding) => finding.id === sameId);
+        const once = `${key}\u{0}${String(proposal.line)}`;
+
+        // The same words at the same line, twice in one answer, are one finding.
+        if (proposedNow.has(once)) {
+            continue;
+        }
+
+        proposedNow.add(once);
+
+        const same = findings
+            .filter((finding) => before.has(finding.id) && !taken.has(finding.id) && findingKey(finding.path, finding.side, finding.title) === key)
+            .toSorted((a, b) => lineGap(a.line, proposal.line) - lineGap(b.line, proposal.line))[0];
         const fresh = {
             body: cutText(proposal.body, MAX_FINDING_BODY),
             lastReadSha: headSha,
@@ -227,21 +271,23 @@ export const foldFindings = (input: FoldInput): { findings: Finding[]; reading: 
         };
 
         if (same === undefined) {
-            const id = input.newId();
-
-            byKey.set(key, id);
             findings.push({
                 ...fresh,
                 arrival: arrivalOf(proposal.path, { hashes }, input.previous),
                 firstSeenAt: now,
                 firstSeenSha: headSha,
-                id,
-                inReview: false,
+                id: input.newId(),
                 path: proposal.path,
                 side: proposal.side,
                 state: "open",
             });
-        } else if (same.state !== "dismissed") {
+
+            continue;
+        }
+
+        taken.add(same.id);
+
+        if (same.state !== "dismissed" && same.state !== "posted") {
             // Open: updated in place. Fixed or left: open again.
             findings = findings.map((finding) => {
                 if (finding.id !== same.id) {
@@ -253,7 +299,7 @@ export const foldFindings = (input: FoldInput): { findings: Finding[]; reading: 
         }
     }
 
-    const unread = input.sent.filter((file): file is { path: string; state: UnreadState } => file.state !== "read");
+    const unread = input.sent.filter((file): file is { path: string; previousPath?: string; state: UnreadState } => file.state !== "read");
     const reading: Reading = {
         at: now,
         hashes: [...input.hashes],
@@ -263,7 +309,12 @@ export const foldFindings = (input: FoldInput): { findings: Finding[]; reading: 
         readCount: input.source === "cloud" ? input.sent.length - unread.length : null,
         source: input.source,
         total: input.total,
-        unread: input.source === "cloud" ? unread : [],
+        unread:
+            input.source === "cloud"
+                ? unread.map(({ path, state }) => {
+                      return { path, state };
+                  })
+                : [],
     };
 
     return { findings: capFindings(findings), reading };

@@ -286,7 +286,7 @@ export const finalizeHostGuide = internalAction
             guideId,
             headSha: read.headSha,
             leftOut: guide.leftOut,
-            proposals: guide.proposals.filter((proposal) => proposal.kind === "label"),
+            proposals: guide.proposals,
             stops: guide.stops,
             summary: guide.summary,
             userId,

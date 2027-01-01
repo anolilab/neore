@@ -200,8 +200,31 @@ export const vDismissReason = v.union(v.literal("not_a_problem"), v.literal("acc
 /** What was made of a file when the guide was read: see `findings-logic.ts#FileReadState`. */
 export const vUnreadState = v.union(v.literal("cut"), v.literal("mechanical"), v.literal("no_diff"), v.literal("not_sent"));
 
-/** One finding Neore made, and where it stands. `id` is made on the server; a model's id is never kept. */
+/**
+ * One finding Neore made, and where it stands, as it is stored. `id` is made on the server; a model's id is never kept.
+ * `draftCommentId` names the comment it became in the review draft: whether that draft still holds it is read live.
+ */
 export const vFinding = v.object({
+    arrival: v.union(v.literal("first"), v.literal("late"), v.literal("new")),
+    body: v.string(),
+    dismissal: v.optional(v.object({ at: v.number(), note: v.string(), reason: vDismissReason })),
+    draftCommentId: v.optional(v.string()),
+    firstSeenAt: v.number(),
+    firstSeenSha: v.string(),
+    id: v.string(),
+    lastReadSha: v.string(),
+    line: v.number(),
+    path: v.string(),
+    settledSha: v.optional(v.string()),
+    severity: vFindingSeverity,
+    side: vDiffSide,
+    startLine: v.union(v.number(), v.null()),
+    state: v.union(v.literal("dismissed"), v.literal("fixed"), v.literal("left"), v.literal("open"), v.literal("posted")),
+    title: v.string(),
+});
+
+/** A finding as the page gets it: whether it sits in the review draft now is worked out from the draft, not stored. */
+export const vFindingView = v.object({
     arrival: v.union(v.literal("first"), v.literal("late"), v.literal("new")),
     body: v.string(),
     dismissal: v.optional(v.object({ at: v.number(), note: v.string(), reason: vDismissReason })),
@@ -216,15 +239,14 @@ export const vFinding = v.object({
     severity: vFindingSeverity,
     side: vDiffSide,
     startLine: v.union(v.number(), v.null()),
-    state: v.union(v.literal("dismissed"), v.literal("fixed"), v.literal("left"), v.literal("open")),
+    state: v.union(v.literal("dismissed"), v.literal("fixed"), v.literal("left"), v.literal("open"), v.literal("posted")),
     title: v.string(),
 });
 
 /** A host thread the person dismissed here. */
 export const vThreadDismissal = v.object({ at: v.number(), note: v.string(), reason: vDismissReason, threadId: v.string() });
 
-/** What the last reading of the pull request covered, without the hashes a later reading compares against. */
-export const vReadingView = v.object({
+const vReadingFields = {
     at: v.number(),
     headSha: v.string(),
     leftOut: v.number(),
@@ -235,21 +257,13 @@ export const vReadingView = v.object({
     unread: v.array(v.object({ path: v.string(), state: vUnreadState })),
     // Set only when `unread` was cut to fit the row: how many files were not read in all.
     unreadCount: v.optional(v.number()),
-});
+};
+
+/** What the last reading of the pull request covered, without the hashes a later reading compares against. */
+export const vReadingView = v.object(vReadingFields);
 
 /** The stored reading: `hashes` is absent once dropped to fit the row, which is not the same as no file having one. */
-export const vReading = v.object({
-    at: v.number(),
-    hashes: v.optional(v.array(v.object({ hash: v.string(), path: v.string() }))),
-    headSha: v.string(),
-    leftOut: v.number(),
-    previousHeadSha: v.union(v.string(), v.null()),
-    readCount: v.union(v.number(), v.null()),
-    source: vGuideSource,
-    total: v.number(),
-    unread: v.array(v.object({ path: v.string(), state: vUnreadState })),
-    unreadCount: v.optional(v.number()),
-});
+export const vReading = v.object({ ...vReadingFields, hashes: v.optional(v.array(v.object({ hash: v.string(), path: v.string() }))) });
 
 /** Which part of a dismissal of a host thread failed: the reply, or the resolve after it. */
 export const vWriteFailedAt = v.union(
@@ -280,14 +294,20 @@ export const vProposedFinding = v.object({
 });
 
 /** The answer about one earlier finding, by the id the server made for it. */
-export const vEarlierAnswer = v.object({ id: v.string(), line: v.union(v.number(), v.null()), state: v.union(v.literal("fixed"), v.literal("open")) });
+export const vEarlierAnswer = v.object({
+    id: v.string(),
+    line: v.union(v.number(), v.null()),
+    shown: v.boolean(),
+    state: v.union(v.literal("fixed"), v.literal("open")),
+});
 
 /** An earlier finding as it was shown to the model: its short id, and where the server maps it back. */
-export const vEarlierSent = v.object({ id: v.string(), path: v.string(), short: v.string(), side: vDiffSide });
+export const vEarlierSent = v.object({ id: v.string(), line: v.number(), path: v.string(), short: v.string(), side: vDiffSide });
 
 /** How the reading counted a file, from what was sent to the model. */
 export const vSentFile = v.object({
     path: v.string(),
+    previousPath: v.optional(v.string()),
     state: v.union(v.literal("cut"), v.literal("mechanical"), v.literal("no_diff"), v.literal("not_sent"), v.literal("read")),
 });
 

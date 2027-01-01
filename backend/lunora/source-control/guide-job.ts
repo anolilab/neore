@@ -140,7 +140,7 @@ export const runCloudGuide = internalAction
                 headSha: read.headSha,
                 leftOut: guide.leftOut,
                 // New guides keep only label proposals here: a comment proposal is a finding in the store.
-                proposals: guide.proposals.filter((proposal) => proposal.kind === "label"),
+                proposals: guide.proposals,
                 stops: guide.stops,
                 summary: guide.summary,
                 userId,

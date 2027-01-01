@@ -33,6 +33,7 @@ import {
     vConnectedHostKind,
     vDraftComment,
     vFinding,
+    vReading,
     vGuideProposal,
     vGuideSource,
     vGuideStatus,
@@ -249,10 +250,10 @@ export const deleteUserViewedMarks = internalMutation
         return { hasMore: rows.length >= BATCH };
     });
 
-/** Pull requests per export step: a row holds up to a hundred findings. */
+/** Pull requests per export step: a row holds up to a hundred findings and the reading, and is bound to `MAX_FINDINGS_BYTES` as a whole. */
 const FINDINGS_EXPORT_PAGE = 5;
 
-/** The findings Neore made on the user's pull requests, and what they did about them. The hashes and the files' states are internal. */
+/** The findings Neore made on the user's pull requests, what they did about them, and which files were read (with their fingerprints). */
 export const collectFindingsForExport = internalQuery
     .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
     .output(
@@ -263,6 +264,7 @@ export const collectFindingsForExport = internalQuery
                     findings: v.array(vFinding),
                     hostOrigin: v.string(),
                     number: v.number(),
+                    reading: v.union(vReading, v.null()),
                     repository: v.string(),
                     threads: v.array(vThreadDismissal),
                     updatedAt: v.number(),
@@ -278,8 +280,8 @@ export const collectFindingsForExport = internalQuery
 
         return {
             cursor: page.isDone ? null : page.continueCursor,
-            pullRequests: page.page.map(({ findings, hostOrigin, number, repository, threads, updatedAt }) => {
-                return { findings, hostOrigin, number, repository, threads, updatedAt };
+            pullRequests: page.page.map(({ findings, hostOrigin, number, reading, repository, threads, updatedAt }) => {
+                return { findings, hostOrigin, number, reading, repository, threads, updatedAt };
             }),
         };
     });

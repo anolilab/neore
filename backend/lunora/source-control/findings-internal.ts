@@ -6,8 +6,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 import type { EarlierAnswer, Finding, FoldInput, ProposedFinding, Reading, SentFile, ThreadDismissal } from "./findings-logic";
-import { FINDINGS_KEPT_AFTER_CLOSE_MS, FINDINGS_KEPT_MS, fitRow, foldFindings, MAX_THREAD_DISMISSALS } from "./findings-logic";
-import { hostOriginOf } from "./host-drivers";
+import { FINDINGS_KEPT_AFTER_CLOSE_MS, FINDINGS_KEPT_MS, fitRow, foldFindings, MAX_THREAD_DISMISSALS, settlePosted } from "./findings-logic";
+import { hostOriginOf, storedRepo } from "./host-drivers";
 import { vDismissReason, vDiffSide } from "./validators";
 
 const SWEEP_BATCH = 100;
@@ -19,9 +19,6 @@ export interface Address {
     repository: string;
     userId: string;
 }
-
-/** The hosts read an address in any case, and the guide row files it as the host names it: one row serves both. */
-export const storedRepo = (repo: string): string => repo.toLowerCase();
 
 export const findingsRowFor = async (ctx: MutationCtx | QueryCtx, { number, repository, userId }: Address): Promise<Doc<"pullRequestFindings"> | null> =>
     await ctx.db
@@ -80,6 +77,25 @@ export const foldIntoStore = async (ctx: MutationCtx, at: Address, args: FoldArg
     await writeFindingsRow(ctx, row, at, { findings, reading, threads: row?.threads ?? [] });
 };
 
+/** The review that held these draft comments was confirmed by the host: the open findings that became them are `posted`. */
+export const settlePostedComments = async (ctx: MutationCtx, at: Address, commentIds: ReadonlyArray<string>): Promise<void> => {
+    if (commentIds.length === 0) {
+        return;
+    }
+
+    const row = await findingsRowFor(ctx, at);
+
+    if (row === null) {
+        return;
+    }
+
+    const findings = settlePosted(row.findings, new Set(commentIds));
+
+    if (findings.some((finding, index) => finding !== row.findings[index])) {
+        await writeFindingsRow(ctx, row, at, { findings, reading: row.reading, threads: row.threads });
+    }
+};
+
 /** The open findings of a pull request, oldest first, as the guide's prompt shows them. */
 export const readOpenFindings = internalQuery
     .input(address)
@@ -95,7 +111,7 @@ export const readOpenFindings = internalQuery
             });
     });
 
-/** Whether the person dismissed this thread here already, and how. */
+/** Whether the person dismissed this thread here already. */
 export const readThreadDismissal = internalQuery
     .input({ ...address, threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.boolean())

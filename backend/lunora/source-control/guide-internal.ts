@@ -31,7 +31,7 @@ export const guidesFor = async (ctx: Pick<QueryCtx, "db">, userId: string, repo:
 
 export interface ReserveGuideInput {
     /** The earlier findings the prompt showed, for a guide that is answered later (a computer's). */
-    earlierSent?: { id: string; path: string; short: string; side: "new" | "old" }[];
+    earlierSent?: { id: string; line: number; path: string; short: string; side: "new" | "old" }[];
     headSha: string;
     instructions: string;
     jobId?: string;

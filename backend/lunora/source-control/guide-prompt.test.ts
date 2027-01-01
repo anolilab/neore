@@ -244,6 +244,12 @@ describe("what the prompt sent, per file", () => {
         expect(states([file("pnpm-lock.yaml", { patchState: "full" })])).toEqual({ "pnpm-lock.yaml": "mechanical" });
     });
 
+    it("carries the old path of a renamed file, so what was found on it can move along", () => {
+        const { sent } = buildCloudGuidePrompt(input({ files: [file("src/b.ts", { previousPath: "src/a.ts" }), file("src/c.ts")] }));
+
+        expect(sent).toEqual([expect.objectContaining({ path: "src/b.ts", previousPath: "src/a.ts" }), { path: "src/c.ts", state: "read" }]);
+    });
+
     it("names every file, also those past the list, which were not sent", () => {
         const many = Array.from({ length: 1503 }, (_, index) => file(`src/f${String(index)}.ts`, { patch: null, patchState: "over_budget" }));
         const { sent } = buildCloudGuidePrompt(input({ files: [...many, file("late.ts")] }));
@@ -266,8 +272,8 @@ describe("earlier findings in the prompt", () => {
         expect(shown.map((entry) => entry.id)).toEqual(["f1", "f2"]);
         expect(shown[0]).toMatchObject({ body: `Check this.${PLANTED}`, title: "Null case" });
         expect(earlierSent).toEqual([
-            { id: "uuid-1", path: "src/a.ts", short: "f1", side: "new" },
-            { id: "uuid-2", path: "src/a.ts", short: "f2", side: "old" },
+            { id: "uuid-1", line: 2, path: "src/a.ts", short: "f1", side: "new" },
+            { id: "uuid-2", line: 5, path: "src/a.ts", short: "f2", side: "old" },
         ]);
         expect(prompt.slice(0, prompt.indexOf("EVIDENCE_START"))).not.toContain("Check this");
     });

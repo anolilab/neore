@@ -332,7 +332,17 @@ describe("findings and queue skips in GDPR flows", () => {
                 findings: [],
                 hostOrigin: "https://github.com",
                 number,
-                reading: null,
+                reading: {
+                    at: 1,
+                    hashes: [{ hash: "h1", path: "src/a.ts" }],
+                    headSha: "a".repeat(40),
+                    leftOut: 0,
+                    previousHeadSha: null,
+                    readCount: 1,
+                    source: "cloud",
+                    total: 2,
+                    unread: [{ path: "src/b.ts", state: "cut" }],
+                },
                 repository: "octo/hello",
                 threads: [{ at: 1, note: "n", reason: "later", threadId: "t" }],
                 updatedAt: 1,
@@ -351,13 +361,17 @@ describe("findings and queue skips in GDPR flows", () => {
 
         const findings = (await harness.run(
             async (ctx: any) => await collectAllFindings(async (cursor) => await ctx.runQuery(collectFindingsForExport, { cursor, userId: A })),
-        )) as { pullRequests: { number: number; threads: unknown[] }[] };
+        )) as { pullRequests: { number: number; reading: unknown; threads: unknown[] }[] };
         const skips = (await harness.run(
             async (ctx: any) => await collectAllQueueSkips(async (cursor) => await ctx.runQuery(collectQueueSkipsForExport, { cursor, userId: A })),
         )) as { skips: { number: number }[] };
 
         expect(findings.pullRequests.map((entry) => entry.number)).toEqual([1, 2, 3, 4, 5, 6]);
         expect(findings.pullRequests[0]?.threads).toHaveLength(1);
+        // What was read, with the fingerprints, is the person's data too.
+        expect(findings.pullRequests[0]).toMatchObject({
+            reading: { hashes: [{ hash: "h1", path: "src/a.ts" }], unread: [{ path: "src/b.ts", state: "cut" }] },
+        });
         expect(skips.skips.map((entry) => entry.number)).toEqual([1, 2, 3, 4, 5, 6]);
 
         await harness.run(async (ctx: any) => {

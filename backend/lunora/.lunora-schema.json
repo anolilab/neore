@@ -34001,6 +34001,12 @@
                   }
                 }
               },
+              "draftCommentId": {
+                "kind": "string",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              },
               "firstSeenAt": {
                 "kind": "number",
                 "nullable": false,
@@ -34015,12 +34021,6 @@
               },
               "id": {
                 "kind": "string",
-                "nullable": false,
-                "optional": false,
-                "unique": false
-              },
-              "inReview": {
-                "kind": "boolean",
                 "nullable": false,
                 "optional": false,
                 "unique": false
@@ -34159,6 +34159,13 @@
                     "optional": false,
                     "unique": false,
                     "literal": "\"open\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"posted\""
                   }
                 ]
               },
@@ -34502,6 +34509,12 @@
             "fields": {
               "id": {
                 "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "line": {
+                "kind": "number",
                 "nullable": false,
                 "optional": false,
                 "unique": false

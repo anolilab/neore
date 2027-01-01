@@ -9,7 +9,7 @@ import type { SentFile } from "./findings-logic";
 import type { AssembledGuide, EarlierSent } from "./guide-logic";
 import { assembleGuide, isMechanicalFile } from "./guide-logic";
 import type { EarlierFinding, GuidePromptInput } from "./guide-prompt";
-import { buildCloudGuidePrompt } from "./guide-prompt";
+import { buildCloudGuidePrompt, sentFile } from "./guide-prompt";
 import type { HostRequest } from "./origin-fetch";
 import type { PullRequestFile, PullRequestRef } from "./types";
 
@@ -100,14 +100,14 @@ export const patchHashesOf = async (files: ReadonlyArray<PullRequestFile>): Prom
 export const hostSentOf = (files: ReadonlyArray<PullRequestFile>): SentFile[] =>
     files.map((file) => {
         if (isMechanicalFile(file)) {
-            return { path: file.path, state: "mechanical" as const };
+            return sentFile(file, "mechanical");
         }
 
         if (file.patch === null) {
-            return { path: file.path, state: file.patchState === "over_budget" ? ("not_sent" as const) : ("no_diff" as const) };
+            return sentFile(file, file.patchState === "over_budget" ? "not_sent" : "no_diff");
         }
 
-        return { path: file.path, state: file.patchState === "full" ? ("read" as const) : ("cut" as const) };
+        return sentFile(file, file.patchState === "full" ? "read" : "cut");
     });
 
 /** What asks the model: the prompt in, the model's parsed answer out. Its answer is untrusted, like the pull request. */

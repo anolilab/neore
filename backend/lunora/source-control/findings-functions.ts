@@ -13,9 +13,9 @@ import { requireCapability } from "./capability-gate";
 import { findingsRowFor, writeFindingsRow } from "./findings-internal";
 import { readingView } from "./findings-logic";
 import { openHost } from "./open-host";
-import { saveDraftCommentFor } from "./review-drafts";
+import { draftFor, saveDraftCommentFor } from "./review-drafts";
 import { writeToHost } from "./write-host";
-import { vDismissReason, vFinding, vReadingView, vThreadDismissal, vWriteFailed, vWriteFailedAt } from "./validators";
+import { vDismissReason, vFindingView, vReadingView, vThreadDismissal, vWriteFailed, vWriteFailedAt } from "./validators";
 
 const vRef = { number: v.number(), repository: v.string().max(MAX_LENGTH.short) };
 
@@ -26,11 +26,25 @@ const vApplied = v.union(
 
 export const getFindings = authQuery
     .input(vRef)
-    .output(v.union(v.null(), v.object({ findings: v.array(vFinding), reading: v.union(vReadingView, v.null()), threads: v.array(vThreadDismissal) })))
+    .output(v.union(v.null(), v.object({ findings: v.array(vFindingView), reading: v.union(vReadingView, v.null()), threads: v.array(vThreadDismissal) })))
     .query(async ({ args, ctx }) => {
         const row = await findingsRowFor(ctx, { ...args, userId: ctx.user.userId });
 
-        return row === null ? null : { findings: row.findings, reading: readingView(row.reading), threads: row.threads };
+        if (row === null) {
+            return null;
+        }
+
+        // Whether a finding sits in the review draft is the draft's to say, in this same read: a deleted comment or a discarded review is not "in review".
+        const draft = await draftFor(ctx, ctx.user.userId, args.repository, args.number);
+        const held = new Set(draft?.comments.map((comment) => comment.id));
+
+        return {
+            findings: row.findings.map(({ draftCommentId, ...finding }) => {
+                return { ...finding, inReview: draftCommentId !== undefined && held.has(draftCommentId) };
+            }),
+            reading: readingView(row.reading),
+            threads: row.threads,
+        };
     });
 
 export const dismissFinding = authMutation
@@ -105,7 +119,14 @@ export const addFindingToReview = authMutation
             return { status: "not_found" as const };
         }
 
-        if (finding.state !== "open" || finding.inReview) {
+        if (finding.state !== "open") {
+            return { status: "not_ready" as const };
+        }
+
+        // In the draft already: only a comment the draft no longer holds can be added again.
+        const draft = await draftFor(ctx, userId, args.repository, args.number);
+
+        if (finding.draftCommentId !== undefined && draft?.comments.some((comment) => comment.id === finding.draftCommentId)) {
             return { status: "not_ready" as const };
         }
 
@@ -129,7 +150,9 @@ export const addFindingToReview = authMutation
         }
 
         await writeFindingsRow(ctx, row, at, {
-            findings: row.findings.map((candidate) => (candidate.id === finding.id ? { ...candidate, inReview: true } : candidate)),
+            findings: row.findings.map((candidate) =>
+                candidate.id === finding.id ? { ...candidate, ...(saved.commentId !== null && { draftCommentId: saved.commentId }) } : candidate,
+            ),
             reading: row.reading,
             threads: row.threads,
         });
