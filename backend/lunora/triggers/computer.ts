@@ -55,6 +55,9 @@ const notifyOf = async (ctx: MutationCtx, trigger: Trigger, { body, isPaused = f
 /** What the history says of a delivery that a pause left out (`held-runs.ts` too). */
 export const PAUSED_DELIVERY = "Skipped: paused. A delivery for an agent on your computer is not kept.";
 
+/** Of one whose trigger somebody, or the end of its plugin, switched off. */
+export const SWITCHED_OFF_DELIVERY = "Skipped: the trigger was switched off.";
+
 /** And of one that was accepted before something changed. */
 export const STALE_DELIVERY = "Skipped: it came before the trigger was changed or switched off, or before everything was paused.";
 
@@ -71,7 +74,7 @@ export const dropDelivery = async (ctx: MutationCtx, { claim, execution, release
     await recordFiltered(ctx, trigger._id, reason, undefined);
 
     if (claim) {
-        await giveBackClaim(ctx, claim, trigger._id, releaseUnlessRun === true);
+        await giveBackClaim(ctx, claim, trigger._id, releaseUnlessRun === true, execution._id);
     }
 };
 
@@ -87,6 +90,11 @@ export const skipDelivery = async (ctx: MutationCtx, delivery: Unsent, refusal: 
     await ctx.db.patch("triggers", trigger._id, { computerSkipTold: refusal });
 
     const isPaused = await settleFailureStreak(ctx, trigger, execution.startedAt, outcome);
+
+    if (isPaused) {
+        // What the pause ended wrote its own reason into the one row of skips. This one says what to cure.
+        await recordFiltered(ctx, trigger._id, text, undefined);
+    }
 
     if (isPaused || trigger.computerSkipTold !== refusal) {
         await notifyOf(ctx, trigger, {
@@ -207,7 +215,7 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
 
     // The agent never had it, so the sender can deliver it again: once the person has cured what was in the way, or changed the trigger.
     if (claim && end.neverSent === true) {
-        await giveBackClaim(ctx, claim, trigger._id, claim.releaseUnlessRun);
+        await giveBackClaim(ctx, claim, trigger._id, claim.releaseUnlessRun, execution._id);
     }
 
     // Ended before it was done, and nothing is broken: by the person, who is told nothing, or since nobody answered.
@@ -299,7 +307,7 @@ const unreached = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
     const claim = execution?.computer?.claim;
 
     if (execution && claim) {
-        await giveBackClaim(ctx, claim, execution.triggerId, claim.releaseUnlessRun);
+        await giveBackClaim(ctx, claim, execution.triggerId, claim.releaseUnlessRun, execution._id);
     }
 };
 

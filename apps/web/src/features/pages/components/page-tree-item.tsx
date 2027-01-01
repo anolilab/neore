@@ -20,6 +20,8 @@ import { Link } from "@tanstack/react-router";
 import type { DragEvent, FC } from "react";
 import { useState } from "react";
 
+import { TOUCH_TARGET } from "@/lib/touch-target";
+
 import type { FlatPage, MoveTarget, PageNode } from "../lib/page-tree";
 import { dropTarget, menuMoves } from "../lib/page-tree";
 
@@ -145,7 +147,10 @@ const PageTreeItem: FC<PageTreeItemProps> = ({ activePageId, expanded, node, onA
                         render={
                             <Button
                                 aria-label={t`Actions for ${title}`}
-                                className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100"
+                                className={cn(
+                                    "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 any-pointer-coarse:opacity-100",
+                                    TOUCH_TARGET,
+                                )}
                                 size="icon-xs"
                                 variant="ghost"
                             >

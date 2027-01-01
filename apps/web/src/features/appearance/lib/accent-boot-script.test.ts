@@ -10,6 +10,7 @@ import {
 } from "./accent-boot-script";
 import { DEFAULT_ACCENT } from "./accent-presets";
 import {
+    CHAT_WIDTH_ATTRIBUTE,
     CONTRAST_ATTRIBUTE,
     DARK_STYLE_ATTRIBUTE,
     DEFAULT_MAIN_FONT,
@@ -334,6 +335,21 @@ describe("accent boot script", () => {
 
         expect(document.documentElement.hasAttribute(DENSITY_ATTRIBUTE)).toBe(false);
         expect(document.documentElement.hasAttribute(FONT_ATTRIBUTE)).toBe(false);
+    });
+
+    it("applies a stored wide chat before hydration, and nothing for the standard width or an unknown one", () => {
+        store({ chatWidth: "wide" });
+        runBootScript();
+
+        expect(document.documentElement.getAttribute(CHAT_WIDTH_ATTRIBUTE)).toBe("wide");
+
+        for (const chatWidth of ["standard", "huge"]) {
+            document.documentElement.removeAttribute(CHAT_WIDTH_ATTRIBUTE);
+            store({ chatWidth });
+            runBootScript();
+
+            expect(document.documentElement.hasAttribute(CHAT_WIDTH_ATTRIBUTE)).toBe(false);
+        }
     });
 
     it("applies a stored preset before hydration", () => {

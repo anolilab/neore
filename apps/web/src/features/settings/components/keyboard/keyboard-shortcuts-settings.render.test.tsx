@@ -15,6 +15,9 @@ const { updateUserSettings } = vi.hoisted(() => {
     return { updateUserSettings: vi.fn(async (_variables: unknown) => null) };
 });
 
+/** The defaults with Ctrl+J free: these tests record it as a chord nothing else holds. */
+const DEFAULTS = { ...defaultKeyboardShortcuts, nextWaitingChat: "" };
+
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -78,7 +81,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
     beforeEach(() => {
         updateUserSettings.mockClear();
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS } });
         });
     });
 
@@ -122,7 +125,7 @@ describe("KeyboardShortcutsSettings effort commands", () => {
     it("refuses a Control chord that a Command binding of another command overlaps on a Mac", async () => {
         platform.modifier = "cmd";
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, newChat: "cmd+j" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...DEFAULTS, newChat: "cmd+j" } });
         });
 
         try {
@@ -152,5 +155,21 @@ describe("KeyboardShortcutsSettings effort commands", () => {
         });
         expect(screen.queryByRole("alert")).toBeNull();
         expect(updateUserSettings.mock.calls[0]?.[0]).toMatchObject({ keyboardShortcuts: { increaseEffort: "alt+arrowup" } });
+    });
+});
+
+describe("KeyboardShortcutsSettings filter", () => {
+    it("keeps Enter from submitting the form, but leaves the Enter that picks an input method's word alone", () => {
+        renderForm();
+
+        const field = screen.getByRole("searchbox", { name: "Filter shortcuts" });
+
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send a key of a composition
+        expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send a key of a composition
+        expect(fireEvent.keyDown(field, { isComposing: true, key: "Enter" })).toBe(true);
+        // Safari's spelling: the key code of a key the input method took.
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send a key of a composition
+        expect(fireEvent.keyDown(field, { key: "Enter", keyCode: 229 })).toBe(true);
     });
 });

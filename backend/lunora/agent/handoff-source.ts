@@ -25,8 +25,10 @@ type Reader = Pick<QueryCtx, "db">;
 /** Rows read per step of a path walk. */
 const PAGE_ROWS = 100;
 
-/** Pages a search for an earlier divider reads before giving up: 3,000 rows. */
-/** The most pages of path a reply's history read walks (`fetchRecentAndSearchMessages`); other walks use the same bound. */
+/**
+ * Pages a search for an earlier divider reads before giving up: 3,000 rows. It is also the most pages of path a reply's history read walks
+ * (`fetchRecentAndSearchMessages`); other walks use the same bound.
+ */
 export const MAX_SEARCH_PAGES = 30;
 
 /**

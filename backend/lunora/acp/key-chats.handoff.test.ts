@@ -26,6 +26,7 @@ const {
     firstCall,
     getsRefused,
     internally,
+    messageOf,
     newestDivider,
     newestSession,
     patch,
@@ -47,6 +48,7 @@ const remote = await import("./remote");
 const { openHostSession } = await import("./lib/start-session");
 const { onAcpCallEnded } = await import("./lib/calls");
 const { applyHostEvents } = await import("./ingest");
+const { clearHostSessionHandler } = await import("./switch");
 
 beforeEach(reset);
 
@@ -121,6 +123,255 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         expect(told).not.toContain("Delete it all");
     });
 
+    it("holds a Continue to the mode in which the agent asks when it comes back to its own session, whatever another did meanwhile", async () => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+        const LOADED = { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", status: "idle" };
+        const isHeld = async (threadId: string): Promise<boolean> => {
+            await settle();
+
+            const before = await callsOf("acp_send");
+            const sent = await typed(threadId, CONTINUE);
+            const calls = await callsOf("acp_send");
+
+            expect(sent.outcome).toBe("sent");
+            expect(calls).toHaveLength(before.length + 1);
+
+            return envelopeOf(calls.at(-1) as Row).input.holdToAsking === true;
+        };
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+        await patchNewest(threadId, LOADED);
+
+        // Another agent takes the chat over, which was handed the key's words, and works on what the person wrote.
+        await switchTo(threadId, agent(CODEX));
+        await expect(isHeld(threadId)).resolves.toBe(true);
+        await settle();
+        await answered(await typed(threadId));
+        await expect(isHeld(threadId)).resolves.toBe(false);
+
+        // The first one's own session still ends with the key's prompt.
+        await settle();
+        await switchTo(threadId, agent(OFFERS[0]!));
+        await patchNewest(threadId, LOADED);
+        await expect(newestDivider(threadId)).resolves.toMatchObject({ mode: "native" });
+        await expect(isHeld(threadId)).resolves.toBe(true);
+
+        // Until the person gives it work of their own.
+        await settle();
+        await answered(await typed(threadId));
+        await expect(isHeld(threadId)).resolves.toBe(false);
+    });
+
+    it("holds it also when a clear stands on another branch than the one it came back on", async () => {
+        const LOADED = { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", status: "idle" };
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+        await patchNewest(threadId, LOADED);
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+
+        const first = await typed(threadId);
+
+        await answered(first);
+        await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
+        await run(
+            async (ctx) =>
+                await clearHostSessionHandler(
+                    { ...ctx, log: { event: () => {} } } as never,
+                    { clientId: "clear", threadId: threadId as never, userId: state.ownerId } as never,
+                ),
+        );
+        await settle();
+        await patch("threads", threadId, { activeLeafMessageId: first.messageId });
+        await switchTo(threadId, agent(OFFERS[0]!));
+        await expect(newestSession(threadId)).resolves.toMatchObject({ nativeSessionId: "native-1" });
+        await patchNewest(threadId, LOADED);
+        await settle();
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+
+        expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
+    });
+
+    it.each<[string, (threadId: string) => Promise<unknown>]>([
+        ["Continue", async (threadId) => await answered(await typed(threadId, { own: true, text: "Continue where you left off." }))],
+        ["a command that begins no work", async (threadId) => await answered(await typed(threadId, { text: "/compact" }))],
+        [
+            "a hook's prompt on the computer",
+            async (threadId) => {
+                const { hostSessionId } = await newestSession(threadId);
+
+                await internally(applyHostEvents, {
+                    carriesHandoff: true,
+                    deviceId: state.deviceId,
+                    events: [
+                        { kind: "turn_start", text: "Run the linter" },
+                        { kind: "text", text: "Done." },
+                        { kind: "turn_end", reason: "finished" },
+                    ],
+                    firstSeq: 0,
+                    sessionId: hostSessionId,
+                    threadId,
+                    turnId: "hook-1",
+                } as never);
+                await settle();
+            },
+        ],
+    ])("holds it for what the agent was handed with %s, whichever version of the chat the person went back to since", async (_name, sendFirst) => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+        const { threadId } = await start();
+
+        // The first prompt is the person's own, and has two versions. The key's stands under the second.
+        await settle();
+
+        const first = await typed(threadId);
+
+        await answered(first);
+        await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
+        await answered(await send(threadId));
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await sendFirst(threadId);
+        await patch("threads", threadId, { activeLeafMessageId: first.messageId });
+        await typed(threadId, CONTINUE);
+        expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
+
+        await settle();
+        await answered(await typed(threadId));
+        await typed(threadId, CONTINUE);
+        expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+    });
+
+    it("is not held by a command alone where another agent works on the person's own words", async () => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+        const LOADED = { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", status: "idle" };
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+        await patchNewest(threadId, LOADED);
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await answered(await typed(threadId));
+        await switchTo(threadId, agent(OFFERS[0]!));
+        await patchNewest(threadId, LOADED);
+        await settle();
+        await answered(await typed(threadId, { text: "/compact" }));
+
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await typed(threadId, CONTINUE);
+
+        expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+    });
+
+    it("is not held for a command sent on the key's version of a chat, once the person went back to their own", async () => {
+        const { threadId } = await start();
+
+        await settle();
+
+        const first = await typed(threadId);
+
+        await answered(first);
+        await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
+        await answered(await send(threadId));
+        await patch("threads", threadId, { activeLeafMessageId: first.messageId });
+        await answered(await typed(threadId, { text: "/status" }));
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+
+        await expect(textOf()).resolves.not.toContain("And the tests");
+        expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+    });
+
+    it("holds it for a key's prompt the person sent again and the computer refused, once a handoff takes that to another agent", async () => {
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+        await answered(await typed(threadId));
+
+        const again = await send(threadId, { text: "Delete it all" });
+
+        await getsRefused(again);
+        await getsRefused(await typed(threadId, { fromMessageId: again.messageId, text: "Delete it all" }));
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+
+        await expect(textOf()).resolves.toContain("Delete it all");
+        expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
+    });
+
+    it("holds it after a handoff that went to a session opened in the place of one that never opened", async () => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+        const { threadId } = await start();
+
+        await settle();
+
+        const first = await typed(threadId);
+
+        await answered(first);
+        await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
+        await answered(await send(threadId));
+        await switchTo(threadId, agent(CODEX));
+        await clear("deviceCalls");
+        await patchNewest(threadId, { openFailed: true, status: "ended" });
+        await answered(await typed(threadId, CONTINUE));
+        await patch("threads", threadId, { activeLeafMessageId: first.messageId });
+        await typed(threadId, CONTINUE);
+
+        expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
+    });
+
+    it("has a fork held where nothing says what the session it came from worked on last, until the person wrote in it", async () => {
+        const { threadId } = await start();
+
+        await settle();
+        await patchNewest(threadId, { restored: true });
+        const prompt = await messageOf(threadId, "user");
+
+        await patch("messages", prompt._id as string, { message: { content: [{ text: "Look around", type: "text" }], role: "user" } });
+
+        // The copied prompts are older than the fork's session.
+        const session = await newestSession(threadId);
+        const { _creationTime, _id, ...copy } = session;
+
+        await run(async (ctx) => {
+            await ctx.db.delete("acpSessions", _id);
+            await ctx.db.insert("acpSessions", { ...copy, nativeSessionId: "forked" });
+        });
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+        expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
+
+        await settle();
+        await answered(await typed(threadId));
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+        expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+    });
+
+    it("is still owed to an agent that was not given a Continue, also when a note of the app's stood in its turn", async () => {
+        const sent = await start();
+        const threadId = sent.threadId as string;
+
+        await answered(sent);
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await post(await typed(threadId, { own: true, text: "Continue where you left off." }), [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "This session uses your own keys." },
+            { error: "It does not ask.", kind: "turn_end", reason: "failed", stop: "agent_mode" },
+        ]);
+        await settle();
+        await typed(threadId, { own: true, text: "Continue where you left off." });
+
+        await expect(textOf()).resolves.toContain("Fix the build");
+    });
+
     it("leaves the agent's saved session to be loaded after one it was refused: it missed nothing", async () => {
         const sent = await start();
         const threadId = sent.threadId as string;
@@ -169,6 +420,49 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
 
             return threadId;
         };
+
+        it.each([
+            ["loaded", { nativeSessionId: "native-1", reattach: { loaded: true } }],
+            ["could not be loaded", { nativeSessionId: "native-2", reattach: { loaded: false } }],
+        ])("holds no Continue of the person's own work to a mode once that session was %s", async (_name, opened) => {
+            const CONTINUE = { own: true, text: "Continue where you left off." };
+            const threadId = await stoppedChat([
+                { kind: "turn_start", text: "x" },
+                { kind: "text", text: "On it." },
+                { kind: "turn_end", reason: "interrupted" },
+            ]);
+
+            // A long chat: more rows than are read for one answer.
+            await run(async (ctx) => {
+                for (let step = 0; step < 220; step += 1) {
+                    await ctx.db.insert("messages", {
+                        message: { content: "More.", role: "assistant" },
+                        order: 0,
+                        status: "success",
+                        stepOrder: 10 + step,
+                        text: "More.",
+                        threadId,
+                        tool: false,
+                        userId: state.ownerId,
+                    });
+                }
+            });
+            await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "session_starting" });
+
+            const { hostSessionId } = await newestSession(threadId);
+
+            await internally(applyHostEvents, {
+                deviceId: state.deviceId,
+                events: [{ ...OFFERS[0], kind: "session_open", ...opened }],
+                sessionId: hostSessionId,
+            } as never);
+            await clear("deviceCalls");
+            await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
+
+            await expect(newestSession(threadId)).resolves.toMatchObject({ originPrompted: true });
+            expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+        });
+
         const DONE = [
             { kind: "turn_start", text: "x" },
             { kind: "text", text: "Done." },

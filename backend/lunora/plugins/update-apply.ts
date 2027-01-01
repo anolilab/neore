@@ -17,6 +17,7 @@ import { internal } from "../_generated/internal";
 import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { normalizeGroupOptions, validateParticipantIds } from "../chat/group/logic";
 import { vGroupChatMode } from "../chat/group/validators";
+import { endUnsent, SWITCHED_OFF_DELIVERY } from "../triggers/computer";
 import { watchesSomethingElse } from "../triggers/event-sources";
 import {
     assertBotRoutineOptions,
@@ -814,6 +815,10 @@ export const detachChild = internalMutation
             if (trigger && trigger.userId === args.userId) {
                 // The link stays until this shard's write has committed (`dropChildLink`), for the reason `removeChild` gives.
                 await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false, pluginInstallId: "", pluginMarker: "" });
+
+                if (trigger.enabled) {
+                    await endUnsent(ctx, trigger, SWITCHED_OFF_DELIVERY);
+                }
 
                 return null;
             }

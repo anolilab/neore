@@ -99,13 +99,12 @@ interface MediaGalleryViewProps {
      * a prompt into the composer (the person focuses the pane's composer first, which shows the button).
      */
     composerActive?: boolean;
-    maxWidth?: string;
 }
 
 /**
  * Full gallery view component for image/video mode.
  */
-const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive = true, maxWidth = "65ch" }) => {
+const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive = true }) => {
     const { t } = useLingui();
     const models = useFeatureFlaggedModels();
     const modelsMap = useMemo(() => new Map(models.map((m) => [m.id, m])), [models]);
@@ -491,7 +490,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         : t`Generated videos will appear here. Start by describing what you want to create in the composer below.`;
 
     return (
-        <div className={cn("media-gallery-view flex flex-col", className)} style={{ "--thread-max-width": maxWidth } as React.CSSProperties}>
+        <div className={cn("media-gallery-view flex flex-col", className)}>
             {/* The composer's references, as a send reads them – sticky so the count stays visible while scrolling */}
             {composerActive && isImage && maxReferenceImages > 0 && attachedReferences.length > 0 && (
                 <div className="bg-background sticky top-0 z-10 mb-2 flex items-center justify-between rounded-lg border px-4 py-2.5">

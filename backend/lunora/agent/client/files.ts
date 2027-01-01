@@ -176,21 +176,6 @@ export const storeFile = async (
 };
 
 /**
- * Get file metadata from the component.
- * This also returns filePart (and imagePart if the file is an image),
- * which are useful to construct a ModelMessage like
- * ```ts
- * const { filePart, imagePart } = await getFile(ctx, fileId);
- * const message: UserMessage = {
- *   role: "user",
- *   content: [imagePart ?? filePart],
- * };
- * ```
- * @param ctx A ctx object from an action or query.
- * @param fileId The fileId of the file to get.
- * @returns The file metadata and content parts.
- */
-/**
  * A file the caller may attach, with parts ready to PERSIST.
  *
  * Access goes through `agent_files.getFileForUser` — the caller stored the

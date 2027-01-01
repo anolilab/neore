@@ -47,6 +47,8 @@ const harness = vi.hoisted(() => {
         fail: [] as string[],
         /** Holds every send's answer until a test releases it, so a test can end a turn while a send is in flight. */
         sendGate: undefined as Promise<void> | undefined,
+        /** Holds a permission answer until a test releases it, so a turn can end while a decline is out. */
+        answerGate: undefined as Promise<void> | undefined,
         /** Holds the stop's answer until a test releases it, so a test can change the queue while the stop is in flight. */
         cancelGate: undefined as Promise<void> | undefined,
         /** What the `agent-sign-in-relay` flag answers: on, off or not yet known. */
@@ -78,7 +80,9 @@ vi.mock("@lingui/react/macro", () => {
         useLingui: () => {
             return {
                 i18n: { _: (descriptor: { message?: string }) => descriptor.message, locale: "en" },
-                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+                // A message with a context comes as a descriptor, not as a template.
+                t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
             };
         },
     };
@@ -167,6 +171,10 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                         await harness.cancelGate;
                                     }
 
+                                    if (path.join(".") === "acp.remote.answerHostPermission" && harness.answerGate !== undefined) {
+                                        await harness.answerGate;
+                                    }
+
                                     const failure = harness.data[`${path.join(".")}:error`];
 
                                     if (failure !== undefined) {
@@ -209,6 +217,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
 });
 
 const { default: HostComposer } = await import("./host-composer");
+const { openPlanChanges, updatePlanChanges } = await import("./plan-changes");
 const { holdHostQueue } = await import("./stop-host-chat");
 const { beginSteer, returnSteer, steerRequestId, steersOf } = await import("./steer-attempts");
 const { beginDirectSend, refuseDirectSend, returnDirectSend } = await import("@/features/chat/split/direct-sends");
@@ -336,6 +345,7 @@ beforeEach(() => {
     harness.fail = [];
     harness.sendGate = undefined;
     harness.cancelGate = undefined;
+    harness.answerGate = undefined;
     harness.onSend = undefined;
     harness.signInFlag = undefined;
     usePromptQueueStore.setState({ queues: {} });
@@ -583,6 +593,30 @@ describe("the coding-agent composer", () => {
 
         await waitFor(() => expect(box.value).toBe("my notes\nFix checks on octo/hello#7"));
         expect(sendCalls()).toEqual([]);
+    });
+
+    it("puts lines a person asks about beside what is typed, ready for the question", async () => {
+        const user = userEvent.setup();
+        const lines = "From the diff of your changes, src/a.ts, lines 1:\n```diff\n+one\n```";
+
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        await user.type(box, "Why");
+        act(() => prefillComposer("thread-1", lines, "src/a.ts:1"));
+        expect(await screen.findByRole("button", { name: "Remove src/a.ts:1" })).toBeTruthy();
+        expect(box.value).toBe("Why");
+        expect(sendCalls()).toEqual([]);
+
+        await user.keyboard(" this?");
+        expect(box.value).toBe("Why this?");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        expect(sendCalls()[0]?.[1]).toMatchObject({ text: `${lines}\n\nWhy this?` });
+        // The lines are the agent's: nothing says that the person wrote them.
+        expect(sendCalls()[0]?.[1]).not.toHaveProperty("typed");
+        expect(sendCalls()[0]?.[1]).not.toHaveProperty("own");
     });
 
     describe("saying that the person typed the message", () => {
@@ -4005,7 +4039,7 @@ describe("a permission request from the agent", () => {
         const plan = await screen.findByRole("region", { name: "Proposed plan" });
 
         expect(plan.textContent).toContain("Read the session code");
-        expect(screen.getByText("Allowing it means, in the agent's words: Allow")).toBeTruthy();
+        expect(screen.getByText("Starting it means, in the agent's words: Allow")).toBeTruthy();
 
         await userEvent.click(screen.getByRole("button", { name: "Quote plan" }));
 
@@ -4014,7 +4048,10 @@ describe("a permission request from the agent", () => {
         // Quoting is not an answer: the request still waits.
         expect(harness.calls.some(([name]) => name === "acp.remote.answerHostPermission")).toBe(false);
 
-        await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
+        // A plan is started, not allowed: the word changes, what is sent does not.
+        expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+
+        await userEvent.click(screen.getByRole("button", { name: "Start" }));
 
         await waitFor(() =>
             expect(harness.calls).toContainEqual([
@@ -4042,8 +4079,10 @@ describe("a permission request from the agent", () => {
         });
 
         expect(await screen.findByText(NO_SAFE_ALLOW)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
         expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
     });
 
     it("says a request was cut and offers only a decline", async () => {
@@ -5798,6 +5837,27 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
         expect(rows[1]?.className).not.toContain("ph-no-capture");
     });
 
+    it("keeps a queued question about lines of a diff out of analytics capture, and in the tab's storage for a reload", async () => {
+        const user = userEvent.setup();
+
+        mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        act(() => prefillComposer("thread-1", "From the diff of your changes, src/a.ts, lines 1:\n```diff\n+const diffTotal = 1;\n```", "src/a.ts:1"));
+
+        const chip = await within(await screen.findByRole("list", { name: "Added to your message" })).findByRole("listitem");
+
+        expect(chip.className).toContain("ph-no-capture");
+        await user.type(box, "why one?");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
+
+        const row = await within(await screen.findByRole("region", { name: "Queued messages" })).findByRole("listitem");
+
+        expect(row.className).toContain("ph-no-capture");
+        expect(sessionStorage.getItem("neore:prompt-queue:thread-1")).toContain("diffTotal");
+    });
+
     it("keeps a selection taken from a prompt that quoted a file known as such once queued: its row is masked and nothing is stored", async () => {
         const user = userEvent.setup();
 
@@ -6211,5 +6271,549 @@ describe("the composer's inline sign-in of a signed-out agent", () => {
         expect(screen.queryByRole("button", { name: SIGN_IN_CHECK_CANCEL })).toBeNull();
         expect(screen.queryByRole("link")).toBeNull();
         expect(screen.queryByText(WORDS)).toBeNull();
+    });
+});
+
+describe("asking for changes to a plan", () => {
+    const PLAN_REQUEST = { options: OPTIONS, plan: "1. Read the session code", requestId: "r1", tool: "Ready to code?" };
+    const STEERS = { "acp.functions.getThreadCapabilities": { groups: { turns: { followUp: { kind: "steer" } } }, reportedAt: 1, version: 1 } };
+    const DECLINE = ["acp.remote.answerHostPermission", { optionId: "r1-reject", planShown: true, requestId: "r1", threadId: "thread-1" }];
+    const withPlan = (extra: Record<string, unknown> = {}) => {
+        return {
+            ...session(),
+            "acp.remote.getHostPendingPermissions": [PLAN_REQUEST],
+            "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" },
+            ...extra,
+        };
+    };
+    const answers = () => harness.calls.filter(([name]) => name === "acp.remote.answerHostPermission");
+    const queued = () =>
+        (usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).map(({ text, typed }) => {
+            return { text, typed };
+        });
+    const ask = async (user: ReturnType<typeof userEvent.setup>, words: string) => {
+        await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+
+        const field = screen.getByRole("textbox", { name: "What should change?" });
+
+        expect(field.matches(":focus")).toBe(true);
+        await user.type(field, words);
+        await user.click(screen.getByRole("button", { name: "Send" }));
+    };
+    const field = () => screen.getByRole("textbox", { name: "What should change?" }) as HTMLTextAreaElement;
+
+    it("declines the plan, then queues the words as the person's own, and sends them once the turn ends", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await ask(user, "Keep the old cookie");
+
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "Keep the old cookie", typed: true }]));
+        expect(answers()).toStrictEqual([DECLINE]);
+        expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull();
+        expect(sendCalls()).toHaveLength(0);
+
+        await act(async () => await endTurn());
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        expect(sendCalls()[0]?.[1]).toMatchObject({ text: "Keep the old cookie", threadId: "thread-1", typed: true });
+    });
+
+    const isPaused = () => usePromptQueueStore.getState().queues["thread-1"]?.paused === true;
+    const settled = async () => {
+        await screen.findByRole("button", { name: "Ask for changes" });
+        // The capability read says whether words go into the running turn.
+        await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+    };
+    const messageBox = () => screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
+    const sentTexts = () => sendCalls().map(([, input]) => (input as { text: string }).text);
+    const sentIds = (words: string) =>
+        sendCalls()
+            .map(([, input]) => input as { requestId: string; text: string })
+            .filter((input) => input.text === words)
+            .map((input) => input.requestId);
+
+    // An agent can end the turn of a declined plan as cancelled, and so does a Stop in the window on the computer: the web cannot tell them apart.
+    it("holds the words when the turn ends as cancelled, and offers Send next", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await ask(user, "Keep the old cookie");
+        await waitFor(() => expect(queued()).toHaveLength(1));
+        await act(async () => await endTurn("cancelled"));
+
+        expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
+        expect(isPaused()).toBe(true);
+        expect(sendCalls()).toHaveLength(0);
+    });
+
+    // With an agent that takes words into its turn, and with one that does not: after a Stop or a failure neither gets them on their own.
+    it.each([
+        ["cancelled", "queues", {}],
+        ["cancelled", "steers", STEERS],
+        ["failed", "queues", {}],
+        ["failed", "steers", STEERS],
+    ])("holds the words when the turn ends as %s while the decline is out, with an agent that %s", async (reason, _kind, agent) => {
+        const user = userEvent.setup();
+        const decline = gate();
+
+        harness.answerGate = decline.promise;
+        mount(withPlan(agent));
+        await settled();
+        await ask(user, "Keep the old cookie");
+        // Nothing is queued yet, so this end pauses no queue by itself.
+        await act(async () => await endTurn(reason));
+        // The box has seen the turn end: it offers Stop no longer.
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+        await act(async () => {
+            decline.release();
+            await decline.promise;
+        });
+
+        await waitFor(() => expect(queued()).toHaveLength(1));
+        expect(isPaused()).toBe(true);
+        expect(sendCalls()).toHaveLength(0);
+    });
+
+    it.each([
+        ["queues", {}],
+        ["steers", STEERS],
+    ])("holds the words when Stop was pressed while the decline was out, with an agent that %s", async (_kind, agent) => {
+        const user = userEvent.setup();
+        const decline = gate();
+
+        harness.answerGate = decline.promise;
+        mount(withPlan(agent));
+        await settled();
+        await ask(user, "Keep the old cookie");
+        act(() => {
+            holdHostQueue("thread-1");
+        });
+        await act(async () => {
+            decline.release();
+            await decline.promise;
+        });
+
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "Keep the old cookie", typed: true }]));
+        expect(isPaused()).toBe(true);
+        expect(sendCalls()).toHaveLength(0);
+    });
+
+    it.each(["decline", "add"])("drops the words when the account goes while the %s is out, and stores none of them", async (wait) => {
+        const user = userEvent.setup();
+        const out = gate();
+
+        if (wait === "add") {
+            harness.sendGate = out.promise;
+            harness.sendResults = [{ error: "turn_not_running", ok: false }];
+        } else {
+            harness.answerGate = out.promise;
+        }
+
+        mount(withPlan(wait === "add" ? STEERS : {}));
+        await settled();
+        await ask(user, "Keep the old cookie");
+        await waitFor(() => expect(sendCalls()).toHaveLength(wait === "add" ? 1 : 0));
+        act(() => {
+            clearDraftsForSessionSwitch("before", "user-1");
+            clearDraftsForSessionSwitch("after", "user-1");
+        });
+        await act(async () => {
+            out.release();
+            await out.promise;
+        });
+
+        expect(queued()).toStrictEqual([]);
+
+        const stored = Array.from({ length: globalThis.sessionStorage.length }, (_, index) =>
+            globalThis.sessionStorage.getItem(globalThis.sessionStorage.key(index) ?? ""),
+        );
+
+        expect(stored.join("\n")).not.toContain("Keep the old cookie");
+    });
+
+    it("holds the words when Stop was pressed while the add was out", async () => {
+        const user = userEvent.setup();
+        const add = gate();
+
+        harness.sendGate = add.promise;
+        harness.sendResults = [{ error: "turn_not_running", ok: false }];
+        mount(withPlan(STEERS));
+        await settled();
+        await ask(user, "Keep the old cookie");
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        act(() => {
+            holdHostQueue("thread-1");
+        });
+        await act(async () => {
+            add.release();
+            await add.promise;
+        });
+
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "Keep the old cookie", typed: true }]));
+        expect(isPaused()).toBe(true);
+    });
+
+    it("queues the words when the turn was over before they could be added to it", async () => {
+        const user = userEvent.setup();
+
+        harness.sendResults = [{ error: "turn_not_running", ok: false }];
+        mount(withPlan(STEERS));
+        await settled();
+        await ask(user, "Keep the old cookie");
+
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "Keep the old cookie", typed: true }]));
+        expect(isPaused()).toBe(false);
+        expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull();
+    });
+
+    it("puts the words ahead of a queue the person had paused, and leaves it paused", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await settled();
+        await user.type(messageBox(), "And then the docs{Enter}");
+        await waitFor(() => expect(queued()).toHaveLength(1));
+        act(() => {
+            usePromptQueueStore.getState().setPaused("thread-1", true);
+        });
+        await ask(user, "Keep the old cookie");
+        await waitFor(() => expect(queued().map((item) => item.text)).toStrictEqual(["Keep the old cookie", "And then the docs"]));
+        await act(async () => await endTurn());
+
+        expect(isPaused()).toBe(true);
+        expect(sendCalls()).toHaveLength(0);
+    });
+
+    it("keeps the words of a request answered elsewhere, sends nothing for it, and moves them to the message box", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+        await user.type(field(), "Keep the old cookie");
+        harness.data = { ...harness.data, "acp.remote.getHostPendingPermissions": [] };
+        await act(async () => await harness.client?.invalidateQueries());
+
+        expect(await screen.findByText("That request is no longer waiting.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+        await user.type(field(), "{Enter}");
+        await user.click(screen.getByRole("button", { name: "Move to message box" }));
+
+        expect(messageBox().value).toBe("Keep the old cookie");
+        expect(answers()).toHaveLength(0);
+    });
+
+    it("declines nothing for /fork, which is the app's own command", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await ask(user, "/fork");
+
+        expect(toast.info).toHaveBeenCalledWith("This agent cannot fork a session.");
+        expect(answers()).toHaveLength(0);
+        expect(queued()).toStrictEqual([]);
+        expect(field().value).toBe("/fork");
+    });
+
+    it("waits with the card's Send while the box's add is out, and leaves Decline and Start usable", async () => {
+        const user = userEvent.setup();
+        const add = gate();
+
+        harness.sendGate = add.promise;
+        mount(withPlan(STEERS));
+        await settled();
+        await user.type(messageBox(), "Also the docs");
+        await user.click(screen.getByRole("button", { name: "Add to this turn" }));
+
+        expect((screen.getByRole("button", { name: "Decline" }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Start" }) as HTMLButtonElement).disabled).toBe(false);
+
+        await user.click(screen.getByRole("button", { name: "Ask for changes" }));
+        await user.type(field(), "Keep the old cookie{Enter}");
+
+        expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(answers()).toHaveLength(0);
+        expect(sentTexts()).toStrictEqual(["Also the docs"]);
+
+        await act(async () => {
+            add.release();
+            await add.promise;
+        });
+
+        await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false));
+    });
+
+    it("waits with the box's add while the card's send is out", async () => {
+        const user = userEvent.setup();
+        const decline = gate();
+
+        harness.answerGate = decline.promise;
+        mount(withPlan(STEERS));
+        await settled();
+        await user.type(messageBox(), "Also the docs");
+        await ask(user, "Keep the old cookie");
+
+        expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(true);
+        await user.type(messageBox(), "{Enter}");
+        expect(sendCalls()).toHaveLength(0);
+        expect(queued()).toStrictEqual([]);
+
+        await act(async () => {
+            decline.release();
+            await decline.promise;
+        });
+
+        await waitFor(() => expect((screen.getByRole("button", { name: "Add to this turn" }) as HTMLButtonElement).disabled).toBe(false));
+        expect(sentTexts()).toStrictEqual(["Keep the old cookie"]);
+    });
+
+    it("keeps the id of a card's lost words through an add from the box", async () => {
+        const user = userEvent.setup();
+
+        harness.sendResults = [{ error: "unreachable", ok: false }];
+        mount(withPlan(STEERS));
+        await settled();
+        await ask(user, "Keep the old cookie");
+        await screen.findByRole("alert");
+        await user.type(messageBox(), "Also the docs");
+        await user.click(screen.getByRole("button", { name: "Add to this turn" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(2));
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(3));
+
+        const ids = sentIds("Keep the old cookie");
+
+        expect(ids).toHaveLength(2);
+        expect(ids[1]).toBe(ids[0]);
+    });
+
+    it("keeps the id of the box's lost words through an add from a card", async () => {
+        const user = userEvent.setup();
+
+        harness.sendResults = [{ error: "unreachable", ok: false }];
+        mount(withPlan(STEERS));
+        await settled();
+        await user.type(messageBox(), "Also the docs");
+        await user.click(screen.getByRole("button", { name: "Add to this turn" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        await ask(user, "Keep the old cookie");
+        await waitFor(() => expect(sendCalls()).toHaveLength(2));
+        await user.click(screen.getByRole("button", { name: "Add to this turn" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(3));
+
+        const ids = sentIds("Also the docs");
+
+        expect(ids).toHaveLength(2);
+        expect(ids[1]).toBe(ids[0]);
+    });
+
+    it("keeps the id of a card's lost words through Interrupt and send", async () => {
+        const user = userEvent.setup();
+
+        harness.sendResults = [{ error: "unreachable", ok: false }];
+        mount(withPlan(STEERS));
+        await settled();
+        await ask(user, "Keep the old cookie");
+        await screen.findByRole("alert");
+        await user.type(messageBox(), "Stop and read the docs");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
+
+        expect(steerRequestId("thread-1", "Keep the old cookie")).toBe(sentIds("Keep the old cookie")[0]);
+    });
+
+    it("keeps the words in the field with an error when the decline does not get through, and queues nothing", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan({ "acp.remote.answerHostPermission:result": { reason: "offline", sent: false } }));
+        await ask(user, "Keep the old cookie");
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toBe("Your computer is offline. Open Neore on it and try again.");
+        expect(field().value).toBe("Keep the old cookie");
+        expect(queued()).toStrictEqual([]);
+        expect(sendCalls()).toHaveLength(0);
+        expect(screen.queryByText("The plan was declined, but your message was not sent.")).toBeNull();
+    });
+
+    it("keeps the words in the field when the plan is declined and the message is not sent, also once the request is gone, and declines once", async () => {
+        const user = userEvent.setup();
+
+        // A lost answer: the words may be in the turn already, so the retry has to be the same message.
+        harness.sendResults = [{ error: "unreachable", ok: false }];
+        mount(withPlan(STEERS));
+        // The capability is what makes the words go into the running turn.
+        await screen.findByRole("button", { name: "Ask for changes" });
+        await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+        await ask(user, "Keep the old cookie");
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toBe("Could not reach the server. Try again.");
+        expect(screen.getByText("The plan was declined, but your message was not sent.")).toBeTruthy();
+
+        // The computer takes the decline: the request leaves the list, and its card stays with the words.
+        harness.data = { ...harness.data, "acp.remote.getHostPendingPermissions": [] };
+        await act(async () => await harness.client?.invalidateQueries());
+
+        expect(field().value).toBe("Keep the old cookie");
+        expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull());
+        expect(answers()).toStrictEqual([DECLINE]);
+        expect(sendCalls()).toHaveLength(2);
+        // The retry is the same message, not a second one.
+        expect(sendCalls()[1]?.[1]).toStrictEqual(sendCalls()[0]?.[1]);
+        expect(sendCalls()[0]?.[1]).toMatchObject({ steer: true, text: "Keep the old cookie" });
+    });
+
+    it("moves the words of a declined plan to the message box, after what was typed there", async () => {
+        const user = userEvent.setup();
+
+        harness.sendResults = [{ error: "rate_limited", ok: false }];
+        mount(withPlan(STEERS));
+        await screen.findByRole("button", { name: "Ask for changes" });
+        await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+
+        const box = screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
+
+        await user.type(box, "Also");
+        await ask(user, "Keep the old cookie");
+        await screen.findByRole("alert");
+        await user.click(screen.getByRole("button", { name: "Move to message box" }));
+
+        expect(box.value).toBe("Also\n\nKeep the old cookie");
+        expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull();
+        // The card is still listed here: it must not take the focus back from the words.
+        expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
+        expect(box.matches(":focus")).toBe(true);
+    });
+
+    it.each([
+        ["stays in a field the person has gone to meanwhile", true],
+        ["goes from the card to the message box", false],
+    ])("the focus %s once the words are sent", async (_what, goesElsewhere) => {
+        const user = userEvent.setup();
+        const decline = gate();
+
+        harness.answerGate = decline.promise;
+        mount(withPlan());
+        // Another pane's message box, as far as this one can tell.
+        const elsewhere = document.body.appendChild(document.createElement("textarea"));
+
+        try {
+            await ask(user, "Keep the old cookie");
+
+            if (goesElsewhere) {
+                await user.click(elsewhere);
+            }
+
+            await act(async () => {
+                decline.release();
+                await decline.promise;
+            });
+            await waitFor(() => expect(queued()).toHaveLength(1));
+
+            expect((goesElsewhere ? elsewhere : messageBox()).matches(":focus")).toBe(true);
+        } finally {
+            elsewhere.remove();
+        }
+    });
+
+    it("says at once that it could not decline while offline, and leaves the message box usable", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await settled();
+        harness.data = { ...harness.data, "acp.remote.answerHostPermission:error": new Error("offline") };
+        onlineManager.setOnline(false);
+
+        try {
+            await ask(user, "Keep the old cookie");
+
+            const refusal = await screen.findByRole("alert");
+
+            expect(refusal.textContent).toBe("Could not send your answer.");
+            expect(field().value).toBe("Keep the old cookie");
+            expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(false);
+        } finally {
+            onlineManager.setOnline(true);
+        }
+    });
+
+    it("offers no Send now while the words are on their way, which would stop the turn for a message they then go before", async () => {
+        const user = userEvent.setup();
+        const decline = gate();
+
+        harness.answerGate = decline.promise;
+        mount(withPlan());
+        act(() => {
+            usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "And then the docs" });
+        });
+        const sendNow = () => screen.getByRole("button", { name: "Send queued message 1 now" }) as HTMLButtonElement;
+
+        await waitFor(() => expect(sendNow().disabled).toBe(false));
+        await ask(user, "Keep the old cookie");
+
+        expect(sendNow().disabled).toBe(true);
+        await act(async () => {
+            decline.release();
+            await decline.promise;
+        });
+        await waitFor(() => expect(sendNow().disabled).toBe(false));
+    });
+
+    it("does not call a request gone whose list could not be read", async () => {
+        const request = { ...PLAN_REQUEST, options: [...OPTIONS] };
+
+        act(() => {
+            openPlanChanges("thread-1", request);
+            updatePlanChanges("thread-1", "r1", { text: "Keep the old cookie" });
+        });
+        harness.fail = ["acp.remote.getHostPendingPermissions"];
+        mount(withPlan());
+
+        expect((await screen.findByRole("textbox", { name: "What should change?" })) as HTMLTextAreaElement).toHaveProperty("value", "Keep the old cookie");
+        await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+
+        expect(screen.queryByText("That request is no longer waiting.")).toBeNull();
+        expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    });
+
+    it("sends nothing on Cancel, and gives the focus back to the button that opened the field", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+
+        expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+
+        await user.type(field(), "Keep the old cookie");
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(answers()).toHaveLength(0);
+        expect(queued()).toStrictEqual([]);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Ask for changes" }).matches(":focus")).toBe(true));
+    });
+
+    it("sends on Enter and keeps a new line on Shift+Enter", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+        await user.type(field(), "One{Shift>}{Enter}{/Shift}Two{Enter}");
+
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "One\nTwo", typed: true }]));
+        expect(answers()).toStrictEqual([DECLINE]);
+    });
+
+    it("offers no such answer for a command", async () => {
+        mount(withPlan({ "acp.remote.getHostPendingPermissions": [{ command: "pnpm test", options: OPTIONS, requestId: "r1", tool: "Run tests" }] }));
+
+        expect(await screen.findByRole("button", { name: "Allow once" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Ask for changes" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
     });
 });

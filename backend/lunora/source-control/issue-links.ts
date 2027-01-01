@@ -7,6 +7,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { promptCannotNameChat } from "../chat/lib/attached-text";
+import { withoutFencedCode } from "../lib/code-fence";
 import { logger } from "../lib/logger";
 import type { IssueLink } from "./issue-reference";
 import { issueLinksInText } from "./issue-reference";
@@ -84,7 +85,8 @@ export const addIssueLinks = async (
 /**
  * Links the issues the owner pasted into a message of their own thread. Only text they typed counts: a row an outside agent
  * or the app wrote part of, or one with a not-typed mark, links nothing. In a chat on a computer a prompt nobody said they typed (an older
- * app's) still links, which only its owner sees. Reads nothing unless the text holds an issue link,
+ * app's) still links, which only its owner sees. An address in a fenced code block links nothing: that is where the app's prompts put what
+ * the host sent, a stranger's comment among it. Reads nothing unless the text holds an issue link,
  * and never fails the message it runs beside.
  */
 export const linkTypedIssues = async (
@@ -100,8 +102,8 @@ export const linkTypedIssues = async (
     }
 
     try {
-        const before = new Set(issueLinksInText(editedFrom, Infinity).map((issue) => issue.url));
-        const issues = issueLinksInText(typedText, MAX_ISSUE_LINKS_PER_MESSAGE + before.size)
+        const before = new Set(issueLinksInText(withoutFencedCode(editedFrom), Infinity).map((issue) => issue.url));
+        const issues = issueLinksInText(withoutFencedCode(typedText), MAX_ISSUE_LINKS_PER_MESSAGE + before.size)
             .filter((issue) => !before.has(issue.url))
             .slice(0, MAX_ISSUE_LINKS_PER_MESSAGE);
 

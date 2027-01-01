@@ -11,6 +11,12 @@ import { UNACCEPTED_WORDS } from "./untrusted-project";
 /** The kinds the core lets through (`envelope.rs#OriginKind`). */
 export type OriginKind = "api_key" | "unattended";
 
+/**
+ * What a turn is held to asking for: the prompt nobody typed that it is the work of, or `continued`, a prompt of the person's that goes on with such work. Apart from
+ * the kinds, since the person is there: nothing that holds for a run nobody is there for, and no count of a key's turns, goes by it.
+ */
+export type HeldTo = OriginKind | "continued";
+
 /** What started a run nobody is there for (`envelope.rs#RunSource`). */
 export type RunSource = "dependency" | "event" | "manual" | "pull_request" | "schedule" | "webhook";
 
@@ -238,6 +244,12 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
     unattended_unanswered: ({ agentLabel }) =>
         `${agentLabel} asked something and nobody answered for ${String(ANSWER_MINUTES)} minutes, so this run was stopped. What it did until then stays, and the chat can go on.`,
 };
+
+/** Why the agent does not go on with work nobody typed: the person sent the prompt themselves, so it says what they can do about it. */
+export const notContinuedWords = ({ agentLabel, askingMode }: Pick<RefusalContext, "agentLabel" | "askingMode">): string =>
+    (askingMode === undefined
+        ? `Neore does not know in which mode ${agentLabel} asks you first, so it does not go on with work that a message nobody typed began. Write what it is to do instead.`
+        : `${agentLabel} is in a mode in which it does not ask you first, so it does not go on with work that a message nobody typed began. Choose the mode ${askingMode} for this chat in the Neore window on the computer, then send again, or write what it is to do instead.`);
 
 export const refusalWords = (refusal: OriginRefusal, context: RefusalContext): string =>
     REFUSAL_WORDS[refusal]({ ...context, message: context.kind === undefined ? "a message nobody typed" : ORIGINS[context.kind].words.message });

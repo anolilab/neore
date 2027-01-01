@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { cutText } from "@neore/ai/utils/cut-text";
 
-import type { AllowedChange, OriginKind, OriginPrompt, OriginRefusal } from "./origin-prompts";
+import type { AllowedChange, HeldTo, OriginPrompt, OriginRefusal } from "./origin-prompts";
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -41,7 +41,10 @@ export class Turn implements TurnState {
     public askingMode: string | undefined;
 
     /** The agent works on what this sent, so it has to stay in a mode in which it asks: the turn of such a prompt, or one of the agent's own right after. */
-    public heldTo: OriginKind | undefined;
+    public heldTo: HeldTo | undefined;
+
+    /** The person sent the prompt to go on with work nobody typed, so the agent gets it only in a mode in which it asks (`origin-guard.ts`). */
+    public goesOnWithUntyped = false;
 
     /** The calls the agent began in it since its prompt went out: what came before belongs to something else. */
     public readonly begun = new Set<string>();
@@ -152,7 +155,7 @@ export class Turn implements TurnState {
     }
 
     /** From here on the agent works on what nobody typed ({@link heldTo}). */
-    public holdToAsking(kind: OriginKind): void {
+    public holdToAsking(kind: HeldTo): void {
         this.heldTo = kind;
     }
 

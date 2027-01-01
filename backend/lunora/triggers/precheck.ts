@@ -363,6 +363,7 @@ export const standingPrecheckReason = (trigger: Pick<Doc<"triggers">, "precheck"
 
 /** Takes the cursors for one run; see the file header. */
 export const claimPrecheck = internalMutation
+    // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one run (a random id minted per run); it names that claim and opens nothing else
     .input({ expectedRev: v.optional(v.number()), startedAt: v.number(), token: v.string(), triggerId: v.id("triggers") })
     .output(v.boolean())
     .mutation(async ({ args: { expectedRev, startedAt, token, triggerId }, ctx }) => {
@@ -399,6 +400,7 @@ export const settlePrecheck = internalMutation
         judged: v.optional(v.array(v.object({ key: v.string(), signature: v.string() }))),
         keys: v.array(v.string()),
         startedAt: v.number(),
+        // repo-rule-disable-next-line unmasked-token-argument -- the claim token of one run (a random id minted per run); it names that claim and opens nothing else
         token: v.string(),
         triggerId: v.id("triggers"),
     })
