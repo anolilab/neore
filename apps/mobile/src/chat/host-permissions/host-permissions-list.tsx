@@ -186,7 +186,7 @@ const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardPro
             {card.send === "sent" ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12 }}>{text.sent}</Text> : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 <AnswerButton isDisabled={isDisabled} label={text.decline} onPress={() => onAnswer(declineChoice(request))} tool={toolName} />
-                {allow === undefined ? null : <AnswerButton hint={allowHint(request, hasHidden, text)} isDisabled={isDisabled} isFilled label={text.allow} onPress={() => onAnswer(allow)} tool={toolName} />}
+                {allow === undefined ? null : <AnswerButton hint={allowHint(request, hasHidden, text)} isDisabled={isDisabled} isFilled label={request.plan === undefined ? text.allow : text.start} onPress={() => onAnswer(allow)} tool={toolName} />}
             </View>
         </View>
     );

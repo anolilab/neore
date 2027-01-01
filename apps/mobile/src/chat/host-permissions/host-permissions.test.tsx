@@ -210,6 +210,20 @@ describe("the permission requests of a coding agent", () => {
         expect([...mounted.container.querySelectorAll("button")].map((entry) => entry.textContent)).toStrictEqual([text.decline, text.allow]);
     });
 
+    it("says Start for a plan and sends the same one-time allow, with no field to ask for changes", async () => {
+        render();
+        show(request({ command: undefined, plan: "1. Read", toolKind: "switch_mode" }));
+
+        expect([...mounted.container.querySelectorAll("button")].map((entry) => entry.textContent)).toStrictEqual([text.decline, text.start]);
+        await press(text.start);
+
+        expect(mutation).toHaveBeenCalledExactlyOnceWith(
+            expect.anything(),
+            { optionId: "yes", planShown: true, requestId: "r1", threadId: "t1" },
+            { onlineOnly: true },
+        );
+    });
+
     it("shows the whole request, says it, and allows it once with the agent's own option, online only", async () => {
         render();
         show(request());
@@ -267,7 +281,7 @@ describe("the permission requests of a coding agent", () => {
         // One element per piece: the breaks between them are the plan's own, or fall inside one very long line.
         expect(mounted.container.textContent.replaceAll("\n", "")).toContain(plan.replaceAll("\n", ""));
 
-        await press(text.allow);
+        await press(text.start);
 
         expect(mutation).toHaveBeenCalledExactlyOnceWith(
             expect.anything(),

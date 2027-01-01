@@ -78,7 +78,9 @@ vi.mock("@lingui/react/macro", () => {
         useLingui: () => {
             return {
                 i18n: { _: (descriptor: { message?: string }) => descriptor.message, locale: "en" },
-                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+                // A message with a context comes as a descriptor, not as a template.
+                t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
             };
         },
     };
@@ -4014,7 +4016,10 @@ describe("a permission request from the agent", () => {
         // Quoting is not an answer: the request still waits.
         expect(harness.calls.some(([name]) => name === "acp.remote.answerHostPermission")).toBe(false);
 
-        await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
+        // A plan is started, not allowed: the word changes, what is sent does not.
+        expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+
+        await userEvent.click(screen.getByRole("button", { name: "Start" }));
 
         await waitFor(() =>
             expect(harness.calls).toContainEqual([
@@ -4042,8 +4047,10 @@ describe("a permission request from the agent", () => {
         });
 
         expect(await screen.findByText(NO_SAFE_ALLOW)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
         expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
     });
 
     it("says a request was cut and offers only a decline", async () => {
@@ -6211,5 +6218,171 @@ describe("the composer's inline sign-in of a signed-out agent", () => {
         expect(screen.queryByRole("button", { name: SIGN_IN_CHECK_CANCEL })).toBeNull();
         expect(screen.queryByRole("link")).toBeNull();
         expect(screen.queryByText(WORDS)).toBeNull();
+    });
+});
+
+describe("asking for changes to a plan", () => {
+    const PLAN_REQUEST = { options: OPTIONS, plan: "1. Read the session code", requestId: "r1", tool: "Ready to code?" };
+    const STEERS = { "acp.functions.getThreadCapabilities": { groups: { turns: { followUp: { kind: "steer" } } }, reportedAt: 1, version: 1 } };
+    const DECLINE = ["acp.remote.answerHostPermission", { optionId: "r1-reject", planShown: true, requestId: "r1", threadId: "thread-1" }];
+    const withPlan = (extra: Record<string, unknown> = {}) => {
+        return {
+            ...session(),
+            "acp.remote.getHostPendingPermissions": [PLAN_REQUEST],
+            "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" },
+            ...extra,
+        };
+    };
+    const answers = () => harness.calls.filter(([name]) => name === "acp.remote.answerHostPermission");
+    const queued = () =>
+        (usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).map(({ text, typed }) => {
+            return { text, typed };
+        });
+    const ask = async (user: ReturnType<typeof userEvent.setup>, words: string) => {
+        await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+
+        const field = screen.getByRole("textbox", { name: "What should change?" });
+
+        expect(field.matches(":focus")).toBe(true);
+        await user.type(field, words);
+        await user.click(screen.getByRole("button", { name: "Send" }));
+    };
+    const field = () => screen.getByRole("textbox", { name: "What should change?" }) as HTMLTextAreaElement;
+
+    it("declines the plan, then queues the words as the person's own, and sends them once the turn ends", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await ask(user, "Keep the old cookie");
+
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "Keep the old cookie", typed: true }]));
+        expect(answers()).toStrictEqual([DECLINE]);
+        expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull();
+        expect(sendCalls()).toHaveLength(0);
+
+        await act(async () => await endTurn());
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        expect(sendCalls()[0]?.[1]).toMatchObject({ text: "Keep the old cookie", threadId: "thread-1", typed: true });
+    });
+
+    // An agent's adapter ends the turn whose plan was declined as cancelled, which pauses the queue for everything but these words.
+    it("sends the words also when the declined turn ends as cancelled, and keeps what was queued before them held", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "And then the docs{Enter}");
+        await waitFor(() => expect(queued()).toHaveLength(1));
+        await ask(user, "Keep the old cookie");
+        await waitFor(() => expect(queued()).toHaveLength(2));
+
+        await act(async () => await endTurn("cancelled"));
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        expect(sendCalls()[0]?.[1]).toMatchObject({ text: "Keep the old cookie", typed: true });
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "And then the docs", typed: true }]));
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.paused).toBe(true);
+    });
+
+    it("keeps the words in the field with an error when the decline does not get through, and queues nothing", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan({ "acp.remote.answerHostPermission:result": { reason: "offline", sent: false } }));
+        await ask(user, "Keep the old cookie");
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toBe("Your computer is offline. Open Neore on it and try again.");
+        expect(field().value).toBe("Keep the old cookie");
+        expect(queued()).toStrictEqual([]);
+        expect(sendCalls()).toHaveLength(0);
+        expect(screen.queryByText("The plan was declined, but your message was not sent.")).toBeNull();
+    });
+
+    it("keeps the words in the field when the plan is declined and the message is not sent, also once the request is gone, and declines once", async () => {
+        const user = userEvent.setup();
+
+        // A lost answer: the words may be in the turn already, so the retry has to be the same message.
+        harness.sendResults = [{ error: "unreachable", ok: false }];
+        mount(withPlan(STEERS));
+        // The capability is what makes the words go into the running turn.
+        await screen.findByRole("button", { name: "Ask for changes" });
+        await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+        await ask(user, "Keep the old cookie");
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toBe("Could not reach the server. Try again.");
+        expect(screen.getByText("The plan was declined, but your message was not sent.")).toBeTruthy();
+
+        // The computer takes the decline: the request leaves the list, and its card stays with the words.
+        harness.data = { ...harness.data, "acp.remote.getHostPendingPermissions": [] };
+        await act(async () => await harness.client?.invalidateQueries());
+
+        expect(field().value).toBe("Keep the old cookie");
+        expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull());
+        expect(answers()).toStrictEqual([DECLINE]);
+        expect(sendCalls()).toHaveLength(2);
+        // The retry is the same message, not a second one.
+        expect(sendCalls()[1]?.[1]).toStrictEqual(sendCalls()[0]?.[1]);
+        expect(sendCalls()[0]?.[1]).toMatchObject({ steer: true, text: "Keep the old cookie" });
+    });
+
+    it("moves the words of a declined plan to the message box, after what was typed there", async () => {
+        const user = userEvent.setup();
+
+        harness.sendResults = [{ error: "rate_limited", ok: false }];
+        mount(withPlan(STEERS));
+        await screen.findByRole("button", { name: "Ask for changes" });
+        await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+
+        const box = screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
+
+        await user.type(box, "Also");
+        await ask(user, "Keep the old cookie");
+        await screen.findByRole("alert");
+        await user.click(screen.getByRole("button", { name: "Move to message box" }));
+
+        expect(box.value).toBe("Also\n\nKeep the old cookie");
+        expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull();
+    });
+
+    it("sends nothing on Cancel, and gives the focus back to the button that opened the field", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+
+        expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+
+        await user.type(field(), "Keep the old cookie");
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(answers()).toHaveLength(0);
+        expect(queued()).toStrictEqual([]);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Ask for changes" }).matches(":focus")).toBe(true));
+    });
+
+    it("sends on Enter and keeps a new line on Shift+Enter", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+        await user.type(field(), "One{Shift>}{Enter}{/Shift}Two{Enter}");
+
+        await waitFor(() => expect(queued()).toStrictEqual([{ text: "One\nTwo", typed: true }]));
+        expect(answers()).toStrictEqual([DECLINE]);
+    });
+
+    it("offers no such answer for a command", async () => {
+        mount(withPlan({ "acp.remote.getHostPendingPermissions": [{ command: "pnpm test", options: OPTIONS, requestId: "r1", tool: "Run tests" }] }));
+
+        expect(await screen.findByRole("button", { name: "Allow once" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Ask for changes" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
     });
 });

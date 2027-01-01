@@ -87,6 +87,8 @@ export type HostQueuePhase =
 export interface HostQueueState {
     /** The reads have answered once since the composer mounted; the first answer is the arrival. */
     arrived: boolean;
+    /** The turn whose plan was declined with words to follow (`plan-feedback`). */
+    declined: string | undefined;
     /** The newest turn end seen, so a repeat of the same observation is not a second end. */
     lastEnd: string | undefined;
     /** The turn live now, as last observed. */
@@ -106,6 +108,7 @@ export interface HostQueueState {
 
 export const INITIAL_HOST_QUEUE: HostQueueState = Object.freeze({
     arrived: false,
+    declined: undefined,
     lastEnd: undefined,
     live: undefined,
     phase: { kind: "loading" },
@@ -150,6 +153,12 @@ export type HostQueueEvent =
     | { from: string; to: string; type: "edited" }
     /** Send now with no turn to stop: `itemId`, moved to the head, goes next past a paused queue, which stays paused behind it. */
     | { itemId: string; type: "released" }
+
+    /**
+     * `itemId`, at the head, says what should change in the plan just declined in turn `streamId`. An agent ends that turn as cancelled:
+     * the end holds what was queued before, and not these words.
+     */
+    | { itemId: string; streamId: string | undefined; type: "plan-feedback" }
     /** A wait that has a deadline ran out (`waitDeadline`). */
     | { type: "timed-out" };
 
@@ -232,6 +241,9 @@ const onEnd = (state: HostQueueState, end: HostTurnEnd): HostQueueStep => {
         return { effects: unfinished(end.reason) ? [{ type: "pause" }] : [], state: { ...next, phase: waiting } };
     }
 
+    // A released message waits for no end that pauses, except the one the person's own "no" to a plan brought about.
+    const holdsReleased = pauses && !(end.streamId === state.declined && end.reason === "cancelled");
+
     if (
         phase.kind === "awaiting-turn-end" &&
         !wasRetired &&
@@ -243,7 +255,7 @@ const onEnd = (state: HostQueueState, end: HostTurnEnd): HostQueueStep => {
     ) {
         // The awaited turn ended (or the turn it waited for is no longer live, and only the newest end is reported). One that
         // pauses the queue holds a released message too: it was released before that turn ran.
-        return { effects: pauses ? [{ type: "pause" }] : [], state: { ...next, phase: { kind: "idle" }, released: pauses ? undefined : next.released } };
+        return { effects: pauses ? [{ type: "pause" }] : [], state: { ...next, phase: { kind: "idle" }, released: holdsReleased ? undefined : next.released } };
     }
 
     // A send in flight notes the end, unless it is of a turn already known to be over: the send's answer then decides whether
@@ -255,7 +267,7 @@ const onEnd = (state: HostQueueState, end: HostTurnEnd): HostQueueStep => {
     // Any other end: another tab's turn, an older turn, or one known to be over. Its reason still decides whether what is
     // queued waits for the person. A release was made with no turn running: a turn that ran and paused the queue since, and
     // is not this composer's own stopped one, holds the released message too.
-    const held = pauses && !wasRetired && phase.kind === "idle" ? { ...next, released: undefined } : next;
+    const held = holdsReleased && !wasRetired && phase.kind === "idle" ? { ...next, released: undefined } : next;
 
     return { effects: pauses ? [{ type: "pause" }] : [], state: held };
 };
@@ -414,6 +426,9 @@ export const stepHostQueue = (state: HostQueueState, event: HostQueueEvent): Hos
         }
         case "observed": {
             return onObserved(state, event);
+        }
+        case "plan-feedback": {
+            return { effects: [], state: { ...state, declined: event.streamId, released: event.itemId } };
         }
         case "refused": {
             if (phase.kind !== "sending") {

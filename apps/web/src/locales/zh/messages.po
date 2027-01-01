@@ -7057,6 +7057,10 @@ msgstr "要求所有人使用第二重验证"
 msgid "ask first"
 msgstr "先询问"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "请求更改"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "在脚本中提问"
@@ -8834,6 +8838,7 @@ msgstr "加拿大"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -28933,6 +28938,10 @@ msgstr "移到最后一列（同一行）"
 msgid "Move to last row (same column)"
 msgstr "移到最后一行（同一列）"
 
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "移到消息框"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
 msgstr "移到下一个单元格"
@@ -40536,6 +40545,7 @@ msgstr "半写实视觉风格"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -43258,6 +43268,11 @@ msgstr "星标"
 msgid "Start"
 msgstr "开始"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "开始"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #: src/features/chat/thread/composer-runs-on.tsx
@@ -45787,6 +45802,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "无法在此读取该仓库的地址。分支已推送。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "该请求已不再等待处理。"
 
@@ -47612,6 +47628,10 @@ msgstr "图片为绘制的示例。"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "在图片、视频和音乐提示词以及文字转语音中，占位符会代替你的敏感词。负责绘制、拍摄、作曲或配音的模型永远看不到这些词，因此图片、视频片段、曲目或语音可能无法呈现或读出它们。默认关闭。"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "计划已拒绝，但你的消息未发送。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -54253,6 +54273,7 @@ msgstr "Neore 的价格：免费方案每天 20 条消息；Pro 每月 $20，1,0
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "读者将看到的内容。机密信息已隐藏，文件不包含在内。"
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"

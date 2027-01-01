@@ -7057,6 +7057,10 @@ msgstr "Chiedi a tutti un secondo fattore"
 msgid "ask first"
 msgstr "chiedi prima"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "Chiedi modifiche"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "Chiedi da uno script"
@@ -8834,6 +8838,7 @@ msgstr "Canada"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -28933,6 +28938,10 @@ msgstr "Vai all’ultima colonna (stessa riga)"
 msgid "Move to last row (same column)"
 msgstr "Vai all’ultima riga (stessa colonna)"
 
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "Sposta nella casella del messaggio"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
 msgstr "Vai alla cella successiva"
@@ -40536,6 +40545,7 @@ msgstr "Stile visivo semi-realistico"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -43258,6 +43268,11 @@ msgstr "Contrassegnati"
 msgid "Start"
 msgstr "Inizio"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "Avvia"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #: src/features/chat/thread/composer-runs-on.tsx
@@ -45787,6 +45802,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "L'indirizzo di quel repository non può essere letto qui. Il branch è stato inviato."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "Quella richiesta non è più in attesa."
 
@@ -47612,6 +47628,10 @@ msgstr "L’immagine è un esempio disegnato."
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "I segnaposto sostituiscono i tuoi termini sensibili nei prompt per immagini, video e musica e nella sintesi vocale. Il modello che disegna, filma, compone o dà loro voce non vede mai le parole, quindi immagine, clip, brano o voce potrebbero non mostrarle o pronunciarle. Disattivato per impostazione predefinita."
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "Il piano è stato rifiutato, ma il tuo messaggio non è stato inviato."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -54253,6 +54273,7 @@ msgstr "Quanto costa Neore: gratis con 20 messaggi al giorno, Pro a 20 $ al mese
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "Ciò che vedranno i lettori. I segreti sono nascosti e i file non sono inclusi."
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"

@@ -13,7 +13,7 @@ import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabiliti
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
 import type { HostSendError, SteerVerdict } from "@neore/client-runtime";
-import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
+import { appendParagraph, MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
@@ -89,6 +89,7 @@ import useHostSendErrorMessages from "./host-send-errors";
 import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
+import { closePlanChanges, openPlanChanges, planChangesOf, updatePlanChanges, usePlanChanges } from "./plan-changes";
 import { formatReportedCost } from "./reported-cost";
 import { addToTurn, dropSteer, forgetOtherSteerAttempts, hasSteerAttempt, heldSteerWords, mergeReturnedSteers, returnSteer, useSteers } from "./steer-attempts";
 import { SteerWatcher } from "./steer-watcher";
@@ -328,6 +329,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const [steeringNow, setSteeringNow] = useState(false);
     // Words added to the turn are kept outside the box (`steer-attempts.ts`), each until the computer is known to have taken its call.
     const steers = useSteers(threadId);
+    // The words of "Ask for changes", written in a plan's card rather than in the box (`plan-changes.ts`).
+    const planChanges = usePlanChanges(threadId);
     // Whether the computer's agent takes a message while it works (the desktop's report, `followUp: steer`): then "Add to this turn" is offered beside the queue.
     const { data: capabilities } = useQuery(crpc.acp.functions.getThreadCapabilities.queryOptions(running ? { threadId: id } : skipToken));
     const canAddToTurn = followUpControl(capabilities) === "steer";
@@ -572,10 +575,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // not what a later send of the same text means. Not while a request is out, which still needs its id for a retry.
     useEffect(() => {
         // A render that trails the box (words just put back into it) judges nothing: the next one does.
-        if (!steeringNow && cleanPromptText(box.read()) === trimmed) {
-            forgetOtherSteerAttempts(threadId, composed, trimmed);
+        if (steeringNow || cleanPromptText(box.read()) !== trimmed) {
+            return;
         }
-    }, [box, composed, steeringNow, threadId, trimmed]);
+
+        // Words still in a plan's card are held there as the box holds its own: a retry of them keeps its id.
+        const inCards = Object.values(planChanges).map((entry) => cleanPromptText(entry.text));
+
+        forgetOtherSteerAttempts(threadId, composed, trimmed, ...inCards);
+    }, [box, composed, planChanges, steeringNow, threadId, trimmed]);
     const status = session?.status;
     // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
     // session that is still being made, since the row is written with the thread.
@@ -1521,30 +1529,164 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // An edit that looks filled but is only hidden characters cleans to nothing: Save is off, and the note says why.
     const onlyHidden = editing !== undefined && editing.text.trim() !== "" && cleanPromptText(editing.text) === "";
 
+    const answerArgs = (request: PendingRequest, choice: PermissionAnswer) => {
+        // The card shows the plan whole and says that a session was resumed, which the server asks of whoever allows it.
+        return {
+            ...choice,
+            ...(request.plan !== undefined && { planShown: true as const }),
+            ...(request.resumed === true && { resumedShown: true as const }),
+            requestId: request.requestId,
+            threadId: id,
+        };
+    };
+    /** Why an answer the server did not take was not sent. */
+    const answerRefusal = (reason: "busy" | "not_waiting" | "offline" | "outdated" | undefined) =>
+        reason === "not_waiting" ? t`That request is no longer waiting.` : messages[reason ?? "busy"];
     const answerRequest = (request: PendingRequest, choice: PermissionAnswer) => {
-        answer.mutate(
-            // The card shows the plan whole and says that a session was resumed, which the server asks of whoever allows it.
-            {
-                ...choice,
-                ...(request.plan !== undefined && { planShown: true as const }),
-                ...(request.resumed === true && { resumedShown: true as const }),
-                requestId: request.requestId,
-                threadId: id,
+        answer.mutate(answerArgs(request, choice), {
+            onError: () => toast.error(t`Could not send your answer.`),
+            onSuccess: (result) => {
+                if (!result.sent) {
+                    toast.error(answerRefusal(result.reason));
+                }
             },
-            {
-                onError: () => toast.error(t`Could not send your answer.`),
-                onSuccess: (result) => {
-                    if (!result.sent) {
-                        toast.error(result.reason === "not_waiting" ? t`That request is no longer waiting.` : messages[result.reason ?? "busy"]);
-                    }
-                },
+        });
+    };
+
+    /**
+     * A declined plan's words go next in the queue: at once where nothing runs, else when the turn ends, also when the agent ends it as
+     * cancelled (`plan-feedback`). What was queued before stays held by a pause, the person's own or that end's.
+     */
+    const queuePlanWords = (words: string, streamId: string | undefined) => {
+        const wasPaused = usePromptQueueStore.getState().queues[threadId]?.paused === true;
+
+        forgetOtherSteerAttempts(threadId);
+        enqueueNext(threadId, { attachments: [], text: words, typed: true });
+
+        const itemId = usePromptQueueStore.getState().queues[threadId]?.items[0]?.id;
+
+        if (itemId !== undefined) {
+            dispatch({ itemId, streamId, type: "plan-feedback" });
+        }
+
+        if (wasPaused) {
+            setPaused(threadId, true);
+        }
+    };
+
+    /**
+     * Gives the agent the words for a declined plan, as a message typed during a turn reaches it: into the turn where the agent takes that
+     * ("Add to this turn"), else next in the queue. Answers why they could not be sent; they then stay in the card's field.
+     */
+    const givePlanWords = async (words: string, streamId: string | undefined): Promise<string | undefined> => {
+        if (!canAddToTurn && !hasSteerAttempt(threadId, words)) {
+            queuePlanWords(words, streamId);
+
+            return undefined;
+        }
+
+        setSteeringNow(true);
+
+        const outcome = await addToTurn({ send: sendHostMessage, threadId, words });
+
+        setSteeringNow(false);
+
+        if (outcome.kind === "added") {
+            return undefined;
+        }
+
+        dropSteer(threadId, outcome.steerId);
+
+        if (outcome.kind === "turn_over") {
+            queuePlanWords(words, streamId);
+
+            return undefined;
+        }
+
+        return messages[outcome.error];
+    };
+
+    /** What Send of "Ask for changes" does: the decline first, then the words. A retry after a failed message declines nothing again. */
+    const sendPlanChanges = async (requestId: string, decline: PermissionAnswer) => {
+        const entry = planChangesOf(threadId, requestId);
+        const words = cleanPromptText(entry?.text ?? "");
+
+        if (entry === undefined || entry.isSending || words === "") {
+            return;
+        }
+
+        // `/fork` is the app's command and never goes to the agent: it says why it cannot run now, and the plan is not declined.
+        if (ownsFork && isForkAttempt(words)) {
+            runForkCommand();
+
+            return;
+        }
+
+        updatePlanChanges(threadId, requestId, { error: undefined, isSending: true });
+        // The turn that asks, taken before the decline can end it.
+        const streamId = liveStreamId;
+
+        if (!entry.isDeclined) {
+            const result = await answer.mutateAsync(answerArgs(entry.request, decline)).catch(() => undefined);
+
+            if (result?.sent !== true) {
+                const error = result === undefined ? t`Could not send your answer.` : answerRefusal(result.reason);
+
+                updatePlanChanges(threadId, requestId, { error, isSending: false });
+
+                return;
+            }
+
+            updatePlanChanges(threadId, requestId, { isDeclined: true });
+        }
+
+        const error = await givePlanWords(words, streamId);
+
+        if (error !== undefined) {
+            updatePlanChanges(threadId, requestId, { error, isSending: false });
+
+            return;
+        }
+
+        closePlanChanges(threadId, requestId);
+        boxRef.current?.focus();
+    };
+
+    // A card stays while its field holds something to do, also once the list no longer has its request: a declined one, or one answered elsewhere.
+    const goneRequests = Object.values(planChanges)
+        .filter((entry) => waiting?.every((request) => request.requestId !== entry.request.requestId) ?? true)
+        .filter((entry) => entry.isDeclined || entry.isSending || cleanPromptText(entry.text) !== "")
+        .map((entry) => entry.request);
+    const requestCards: PendingRequest[] = [...(waiting ?? []), ...goneRequests];
+
+    const planChangesFor = (request: PendingRequest) => {
+        const { requestId } = request;
+        const entry = planChanges[requestId];
+        // Before the reads have answered since the mount, a request that is not listed may only be not read yet.
+        const gone = goneRequests.includes(request) && (waiting !== undefined || loaded);
+
+        return {
+            field: entry && { error: entry.error, isDeclined: entry.isDeclined, isGone: gone, isSending: entry.isSending, text: entry.text },
+            onClose: () => {
+                // Words that have nowhere else to go are kept: they go after what is in the message box.
+                if (entry !== undefined && (entry.isDeclined || gone) && cleanPromptText(entry.text) !== "") {
+                    box.pick(appendParagraph(box.read(), cleanPromptText(entry.text)));
+                    boxRef.current?.focus();
+                }
+
+                closePlanChanges(threadId, requestId);
             },
-        );
+            onOpen: () => openPlanChanges(threadId, request),
+            onSend: (decline: PermissionAnswer) => {
+                sendPlanChanges(requestId, decline).catch(() => updatePlanChanges(threadId, requestId, { isSending: false }));
+            },
+            onText: (words: string) => updatePlanChanges(threadId, requestId, { text: words }),
+        };
     };
 
     // What the person is busy with keeps the box open, and opens it when it is put there from elsewhere (`thread/composer-fold.tsx`). A
     // field that is off takes no click that could open it, so its box does not fold.
-    const keepsOpen = text.trim() !== "" || quotes.length > 0 || editing !== undefined || forkOpen || blocked;
+    const keepsOpen = text.trim() !== "" || quotes.length > 0 || editing !== undefined || forkOpen || blocked || goneRequests.length > 0;
 
     return (
         <div className={cn("not-prose relative flex w-full flex-col gap-2", className)}>
@@ -1605,11 +1747,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             <div className={COMPOSER_TRAY}>
                 <div className="flex flex-col gap-2 not-empty:pb-2">
                     <RequestKeys>
-                        {waiting !== undefined && waiting.length > 0 && (
+                        {requestCards.length > 0 && (
                             <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
-                                {waiting.map((request) => (
+                                {requestCards.map((request) => (
                                     <PermissionRequestCard
                                         busy={answer.isPending}
+                                        changes={planChangesFor(request)}
                                         key={request.requestId}
                                         onAnswer={(choice) => answerRequest(request, choice)}
                                         request={request}
