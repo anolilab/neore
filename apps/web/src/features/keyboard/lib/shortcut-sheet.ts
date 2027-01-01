@@ -66,6 +66,17 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { fixed: "p", group: "review", id: "reviewPreviousFile" },
     { fixed: "v", group: "review", id: "reviewToggleViewed" },
     { fixed: "u", group: "review", id: "reviewNextUnviewed" },
+    // Fixed (`guide-reader.tsx`): bare letters on the guide's own page, never in a field or inside a diff, where the keys above keep their meaning.
+    { fixed: "j", group: "review", id: "guideNextStep" },
+    { fixed: "k", group: "review", id: "guidePreviousStep" },
+    // Fixed (`findings-tab.tsx`): bare letters on the findings tab, never in a field, a menu, a dialog or a diff. J and K move between the open ones.
+    { fixed: "j", group: "review", id: "findingNext" },
+    { fixed: "k", group: "review", id: "findingPrevious" },
+    { fixed: "f", group: "review", id: "findingFix" },
+    { fixed: "r", group: "review", id: "findingReply" },
+    { fixed: "d", group: "review", id: "findingDismiss" },
+    // Fixed (`develop-page.tsx`): N goes to the next pull request of the queue while one is open, outside a diff, where N is the next file.
+    { fixed: "n", group: "review", id: "queueNext" },
     { fixed: "arrowup+arrowdown", group: "threadList", id: "listNavigate" },
     { fixed: "enter", group: "threadList", id: "listOpen" },
     { fixed: "ctrl+a", group: "threadList", id: "listSelectAll" },
