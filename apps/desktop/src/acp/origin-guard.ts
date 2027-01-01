@@ -1,7 +1,7 @@
 import type { RawOptions } from "./agent-options";
 import { AskingMode } from "./asking-mode";
 import type { OriginPlace, OriginPrompt, OriginRefusal } from "./origin-prompts";
-import { ORIGINS, refusalWords } from "./origin-prompts";
+import { notContinuedWords, ORIGINS, refusalWords } from "./origin-prompts";
 import type { Turn } from "./turn";
 import type { UnacceptedStanding } from "./untrusted-project";
 import { unaccepted, wordsAfter } from "./untrusted-project";
@@ -60,12 +60,8 @@ export class OriginGuard {
         this.hasToAsk = hasToAsk;
     }
 
-    /** Whether the agent gets the prompt of this turn, asked as it leaves: nothing may be awaited between this and the request. */
-    public mayLeave(turn: Turn, found: { given: string; project: UnacceptedStanding | undefined }): boolean {
-        if (turn.origin !== undefined) {
-            return this.takesPrompt(turn, turn.origin, found);
-        }
-
+    /** Whether the agent gets a prompt of the person's, or one an agent asked for: any, but in a session that has to ask. Nothing may be awaited between this and the request. */
+    public takesTyped(turn: Turn): boolean {
         if (!this.hasToAsk || (this.mode.isPermitted && !this.mode.needsChoice)) {
             return true;
         }
@@ -122,6 +118,43 @@ export class OriginGuard {
 
         turn.refuse(refusal, refusal === "agent_mode" ? this.mode.label : undefined);
         this.session.failTurn(turn, this.wordsOf(turn, refusal, project));
+
+        return true;
+    }
+
+    /**
+     * Whether a prompt of the person's goes on with work nobody typed: the backend says so, which knows the chat (`isSaid`), or it is the app's "Continue" and the agent
+     * worked on such a thing last. Either is enough, since a backend from before it says nothing.
+     */
+    public goesOnWithUntyped({ isContinue, isSaid }: { isContinue: boolean; isSaid: boolean }): boolean {
+        return isSaid || (isContinue && this.session.lastAtWork()?.heldTo !== undefined);
+    }
+
+    /**
+     * Whether the agent goes on with work nobody typed: only in a mode in which it asks the person, who may have sent this from another room, and it is stopped when it
+     * leaves that mode. A mode they chose before does not count, as for the prompt that began the work. Nothing may be awaited between this and the request.
+     */
+    public takesContinued(turn: Turn): boolean {
+        if (this.keepsContinuedBack(turn)) {
+            return false;
+        }
+
+        this.mode.promptLeaves();
+        turn.holdToAsking("continued");
+
+        return true;
+    }
+
+    /** Whether such a prompt is refused as things stand, and its turn ended for it. Asked by itself before the session is changed for the prompt, as {@link keepsBack} is. */
+    public keepsContinuedBack(turn: Turn): boolean {
+        if (this.mode.asks) {
+            return false;
+        }
+
+        const { label } = this.mode;
+
+        turn.refuse("agent_mode", label);
+        this.session.failTurn(turn, notContinuedWords({ agentLabel: this.session.agentLabel, askingMode: label }));
 
         return true;
     }
@@ -234,7 +267,7 @@ export class OriginGuard {
     }
 
     private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {
-        const kind = turn.origin?.kind ?? turn.heldTo;
+        const kind = turn.origin?.kind ?? (turn.heldTo === "continued" ? undefined : turn.heldTo);
 
         return refusalWords(refusal, {
             agentLabel: this.session.agentLabel,

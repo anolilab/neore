@@ -36,6 +36,7 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "escape", group: "navigation", id: "escape" },
     { action: "newChat", group: "chat", id: "newChat" },
     { action: "newTemporaryChat", group: "chat", id: "newTemporaryChat" },
+    { action: "nextWaitingChat", group: "chat", id: "nextWaitingChat" },
     { action: "findInThread", group: "chat", id: "findInThread" },
     { action: "jumpToLastMessage", group: "chat", id: "jumpToLastMessage" },
     { action: "previousTurn", group: "chat", id: "previousTurn" },

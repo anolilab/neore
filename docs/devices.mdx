@@ -1051,6 +1051,10 @@ treats the message as one you did not type:
 - **An agent that leaves that mode is stopped** while it works on such a
   message, and the chat says so. Only a mode you pick in the device window
   yourself is left alone.
+- **Going on with that work keeps to the same mode.** **Continue**, and the
+  key's message when you run it again, send it again or edit it, reach the
+  agent only in a mode that asks you. If it is in another one, the chat says which to choose in the
+  device window. You can also write what it should do next in your own words.
 - **It must not name a slash command or a skill.** One can allow tools in
   advance, and the agent takes its name in a message as your own word. A
   message that begins with `/` is refused, and for Codex also one with a
@@ -1129,7 +1133,8 @@ What a run is like:
   computer.** You cannot allow it from the web or your phone. A question
   the agent asks you as a form can be answered in the chat too. If nobody answers for
   30 minutes, the run is stopped and the task is free for its next run.
-  You can go on in the chat.
+  You can go on in the chat. **Continue** reaches the agent only in a mode
+  that asks you; what you write in your own words reaches it in any mode.
 - **Nothing checks the result.** The task says **Finished** and not **Done**,
   and how many files your rules let the agent change. Look at the changes in the chat before you
   build or run anything there. You can commit them or open a pull request
