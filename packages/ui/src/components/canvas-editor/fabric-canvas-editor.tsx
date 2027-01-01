@@ -172,10 +172,14 @@ const ToolButton: FC<{
 // Component
 // ---------------------------------------------------------------------------
 
-/** The canvas as it is saved. Null when it cannot be read (a tainted canvas throws on export), so an unmount can go on. */
+/** Whether a key pressed on `target` belongs to a box being typed in: one of the editor's fields, or the chat's message box beside it. */
+const isTypedInto = (target: EventTarget | null): boolean =>
+    target instanceof HTMLElement && (target.isContentEditable || target.matches("input, select, textarea"));
+
+/** The canvas as it is saved, whatever zoom it is looked at. Null when it cannot be read (a tainted canvas throws on export), so an unmount can go on. */
 const snapshotCanvas = (canvas: Canvas): { json: Record<string, unknown>; preview: string } | null => {
     try {
-        return { json: canvas.toJSON() as Record<string, unknown>, preview: canvas.toDataURL({ format: "png", multiplier: 0.5 }) };
+        return { json: canvas.toJSON() as Record<string, unknown>, preview: canvas.toDataURL({ format: "png", multiplier: 0.5 / canvas.getZoom() }) };
     } catch {
         return null;
     }
@@ -381,7 +385,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 }
 
                 let obj: FabricObject | null = null;
-                const center = canvas.getCenterPoint();
+                const center = canvas.getVpCenter();
 
                 switch (tool) {
                     case "circle": {
@@ -577,6 +581,17 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         }, []);
 
         // ---- Zoom ----
+        // Fabric draws at the zoom and the canvas takes its size, so the handles of a selection keep theirs on the screen.
+        const applyZoom = useCallback(
+            (canvas: Canvas, newZoom: number) => {
+                setZoom(newZoom);
+                canvas.setDimensions({ height: height * newZoom, width: width * newZoom });
+                canvas.setZoom(newZoom);
+                canvas.renderAll();
+            },
+            [height, width],
+        );
+
         const handleZoom = useCallback(
             (delta: number) => {
                 const canvas = fabricRef.current;
@@ -585,19 +600,16 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     return;
                 }
 
-                const newZoom = Math.max(0.1, Math.min(5, zoom + delta));
-
-                setZoom(newZoom);
-                canvas.setZoom(newZoom);
-                canvas.renderAll();
+                applyZoom(canvas, Math.max(0.1, Math.min(5, zoom + delta)));
             },
-            [zoom],
+            [applyZoom, zoom],
         );
 
         // ---- Keyboard shortcuts ----
         useEffect(() => {
             const handleKeyDown = (e: KeyboardEvent) => {
-                if (readOnly) {
+                // The listener is on the document: a Backspace in a box must not delete what is selected on the canvas.
+                if (readOnly || isTypedInto(e.target)) {
                     return;
                 }
 
@@ -725,13 +737,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
 
                     {/* Canvas container */}
                     <div className={cn("bg-muted flex flex-1 items-center justify-center overflow-auto", darkMode && "dark")} style={{ minHeight: 0 }}>
-                        <div
-                            className="shadow-lg"
-                            style={{
-                                transform: `scale(${zoom})`,
-                                transformOrigin: "center center",
-                            }}
-                        >
+                        <div className="shadow-lg">
                             <canvas ref={canvasElementRef} />
                         </div>
                     </div>

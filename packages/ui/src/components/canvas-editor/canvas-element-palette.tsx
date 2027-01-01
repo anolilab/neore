@@ -35,7 +35,7 @@ const SHAPES: ShapeEntry[] = [
         create: async (canvas) => {
             const { Rect } = await import("fabric");
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             const obj = new Rect({
                 fill: "#4A90D9",
                 height: 80,
@@ -60,7 +60,7 @@ const SHAPES: ShapeEntry[] = [
         create: async (canvas) => {
             const { Circle } = await import("fabric");
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             const obj = new Circle({
                 fill: "#D94A4A",
                 left: center.x - 40,
@@ -82,7 +82,7 @@ const SHAPES: ShapeEntry[] = [
         create: async (canvas) => {
             const { Triangle } = await import("fabric");
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             const obj = new Triangle({
                 fill: "#4AD97A",
                 height: 70,
@@ -105,7 +105,7 @@ const SHAPES: ShapeEntry[] = [
         create: async (canvas) => {
             const { Rect } = await import("fabric");
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             const obj = new Rect({
                 angle: 45,
                 fill: "#D9A84A",
@@ -129,7 +129,7 @@ const SHAPES: ShapeEntry[] = [
         create: async (canvas) => {
             const { Line } = await import("fabric");
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             const obj = new Line([center.x - 60, center.y, center.x + 60, center.y], {
                 stroke: "#000000",
                 strokeWidth: 2,
@@ -147,7 +147,7 @@ const SHAPES: ShapeEntry[] = [
         create: async (canvas) => {
             const { Path } = await import("fabric");
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             // 5-point star SVG path
             const starPath = "M 50 0 L 61 35 L 98 35 L 68 57 L 79 91 L 50 70 L 21 91 L 32 57 L 2 35 L 39 35 Z";
             const obj = new Path(starPath, {
@@ -206,7 +206,7 @@ const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, dark
 
             const { IText } = await import("fabric");
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             const obj = new IText(i18n._(preset.text), {
                 fill: "#000000",
                 fontFamily: "Inter, sans-serif",
@@ -232,7 +232,7 @@ const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, dark
             const { FabricImage } = await import("fabric");
             const img = await FabricImage.fromURL(url, { crossOrigin: "anonymous" });
 
-            const center = canvas.getCenterPoint();
+            const center = canvas.getVpCenter();
             // Scale to fit within 300px while maintaining aspect ratio
             const maxDim = 300;
             const scale = Math.min(maxDim / (img.width ?? maxDim), maxDim / (img.height ?? maxDim), 1);
