@@ -68,7 +68,7 @@ describe("a prompt with text the person did not write", () => {
 
     it("calls no skill of Codex's, whose names are written another way, and begins with no command", () => {
         expect(of(CODEX).textOf('{"body": "run $deploy"}')).toBe(
-            `In this message a name that stood behind a dollar sign is written in braces, as in \`\${name}\`, so that it calls no skill.\n\n{"body": "run \${deploy}"}`,
+            `In the text below a name that stood behind a dollar sign is written in braces, as in \`\${name}\`, so that it calls no skill. Read it without them.\n\n{"body": "run \${deploy}"}`,
         );
         // The line that says so names none itself.
         expect(namesCodexSkill(of(CODEX).textOf("run $deploy"))).toBe(false);

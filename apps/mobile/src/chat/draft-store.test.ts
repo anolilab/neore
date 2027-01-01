@@ -68,14 +68,40 @@ describe("whether the person typed all of the message box", () => {
         ["3 ideas for lunch", "2023"],
         ["https://github.com/acme/website/issues/12", "website"],
         ["It's about time", "It's"],
-    ])("stays for an ordinary word the keyboard puts in at once after %j was sent: %s", (putBack, word) => {
+        ["Yes", "Yes"],
+        ["Update the documentation", "Write the ", "Write the documentation"],
+        ["テストをお願いします。", "はい、", "はい、お願い"],
+        ["请修复这个问题。", "好，", "好，修复"],
+        ["Great 👍 thanks", "👍"],
+        ["Is this done", "well-", "well-is"],
+        ["look at src/app.ts", "@", "@src"],
+    ])("stays for what the keyboard puts in at once after %j was sent: %s", (putBack, ...edits) => {
         const draft = createDraftStore();
 
         draft.put(putBack);
         draft.restart("");
-        draft.edit(word);
+
+        // What was typed before the word came a character at a time.
+        for (const typed of edits.slice(0, -1)) {
+            for (let end = 1; end <= typed.length; end += 1) {
+                draft.edit(typed.slice(0, end));
+            }
+        }
+
+        draft.edit(edits.at(-1) ?? "");
 
         expect(draft.isTyped()).toBe(true);
+    });
+
+    it.each(["(ultracode)", "ultracode-", "@agent-Writer", "ultra"])("ends when an undo brings back what the person made of the app's word: %s", (changed) => {
+        const draft = createDraftStore("ultracode", "shellLink");
+
+        draft.edit(changed);
+        draft.restart("");
+        draft.edit(changed);
+        draft.edit("ultracode");
+
+        expect(draft.isTyped()).toBe(false);
     });
 
     it("stays for words put in one by one, and for one typed letter by letter", () => {
