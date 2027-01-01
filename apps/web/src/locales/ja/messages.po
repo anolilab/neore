@@ -140,6 +140,10 @@ msgstr "「{truncatedName}」ほか {moreCount} 件が拒否されました"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "「{truncatedName}」は拒否されました"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "「<0>{chat}</0>」がこのフォルダ内の同じファイルを変更しました。作業が上書きされていないか確認してください。"
+
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
 msgstr "“Also by webhooks, with text others wrote”はオフです。そのコンピューターのNeoreウィンドウの Coding agents → Agents で、“May be started without me”の下にあるこの項目をオンにしてください。"
@@ -6105,6 +6109,10 @@ msgstr "アナリティクス"
 msgid "Analytics"
 msgstr "アナリティクス"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "ほか {more} 件"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
 msgstr "角度"
@@ -9474,10 +9482,13 @@ msgid "Chat link copied"
 msgstr "チャットのリンクをコピーしました"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "チャットリスト"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "チャットリストまたは管理メニュー"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -26636,6 +26647,7 @@ msgid "Locked"
 msgstr "ロック済み"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -50588,17 +50600,20 @@ msgid "Toggle chat details ({0})"
 msgstr "チャットの詳細を切り替え ({0})"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "チャットリストを切り替え"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "チャットリストまたは管理メニューを切り替え"
+
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle chat list ({0})"
-msgstr "チャットリストを切り替え ({0})"
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "チャットリストまたは管理メニューを切り替え ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -52146,6 +52161,7 @@ msgstr "無題"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx

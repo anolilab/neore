@@ -140,6 +140,10 @@ msgstr "“{truncatedName}”及另外 {moreCount} 个被拒绝"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "“{truncatedName}”已被拒绝"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "“<0>{chat}</0>”修改了此文件夹中的相同文件。请检查是否有工作被覆盖。"
+
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
 msgstr "“Also by webhooks, with text others wrote”已关闭。请在那台电脑的 Neore 窗口的 Coding agents → Agents 中打开它，位于“May be started without me”下方。"
@@ -6105,6 +6109,10 @@ msgstr "分析"
 msgid "Analytics"
 msgstr "分析"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "另外 {more} 个"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
 msgstr "角度"
@@ -9474,10 +9482,13 @@ msgid "Chat link copied"
 msgstr "已复制聊天链接"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "聊天列表"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "聊天列表或管理菜单"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -26636,6 +26647,7 @@ msgid "Locked"
 msgstr "已锁定"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -50588,17 +50600,20 @@ msgid "Toggle chat details ({0})"
 msgstr "切换聊天详情 ({0})"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "切换聊天列表"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "切换聊天列表或管理菜单"
+
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle chat list ({0})"
-msgstr "切换聊天列表 ({0})"
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "切换聊天列表或管理菜单 ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -52146,6 +52161,7 @@ msgstr "无标题"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx

@@ -140,6 +140,10 @@ msgstr "« {truncatedName} » et {moreCount} autres refusés"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "« {truncatedName} » a été refusé"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "« <0>{chat}</0> » a modifié les mêmes fichiers dans ce dossier. Vérifiez qu’aucun travail n’a été écrasé."
+
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
 msgstr "“Also by webhooks, with text others wrote” est désactivé. Activez-le dans la fenêtre Neore de cet ordinateur, sous Coding agents → Agents, en dessous de “May be started without me”."
@@ -6105,6 +6109,10 @@ msgstr "analytique"
 msgid "Analytics"
 msgstr "Statistiques"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "et {more} de plus"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
 msgstr "Angle"
@@ -9474,10 +9482,13 @@ msgid "Chat link copied"
 msgstr "Lien du chat copié"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "Liste des conversations"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "Liste des conversations ou menu d’administration"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -26636,6 +26647,7 @@ msgid "Locked"
 msgstr "Verrouillée"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -50588,17 +50600,20 @@ msgid "Toggle chat details ({0})"
 msgstr "Afficher ou masquer les détails de la conversation ({0})"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "Afficher ou masquer la liste des conversations"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "Afficher ou masquer la liste des conversations ou le menu d’administration"
+
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle chat list ({0})"
-msgstr "Afficher ou masquer la liste des conversations ({0})"
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "Afficher ou masquer la liste des conversations ou le menu d’administration ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -52146,6 +52161,7 @@ msgstr "Sans titre"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
