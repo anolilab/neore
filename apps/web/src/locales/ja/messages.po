@@ -3552,6 +3552,10 @@ msgstr "コーディングエージェントは、ページやチャットを先
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
 
+#: src/features/settings/components/personalization/follow-ups-switch.tsx
+msgid "A coding agent on your computer can offer one too, if you let it use Neore's tools: only while it works on a message you wrote yourself, and what it sets up gets no access to your accounts."
+msgstr "Neore のツールの使用を許可すると、あなたのコンピューター上のコーディングエージェントも提案できます。あなた自身が書いたメッセージに取り組んでいる間だけで、設定されたものがあなたのアカウントにアクセスすることはありません。"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A coding agent on your computer gets them too, if you let Neore share them there."
 msgstr "コンピューター側で Neore に共有を許可すると、そのコーディングエージェントにも渡されます。"
@@ -49550,6 +49554,10 @@ msgstr "これらのツールは、表示されている時刻まで確認なし
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "ファイルは添付されます。送信するまで何も送られません。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
+msgstr "ワーカー(自分専用のチャットで 1 つのタスクを行う別のエージェント)を起動することもできます。クラウドでは公開ウェブの検索と閲覧だけができ、このコンピューターでは同じフォルダーで動作します。設定でアシスタントのフォローアップがオンの場合は、リマインダーや定期タスクも提案できます。フォローアップとコンピューター上のワーカーは毎回確認されます。クラウドのワーカーも、Delegate To Sub Agent を自動に設定していて、作業中のメッセージがあなた自身のものである場合を除き、確認されます。"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "They never get a request of yours."

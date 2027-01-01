@@ -2066,6 +2066,13 @@
           "optional": true,
           "unique": false
         },
+        "asks": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "awaitingForkResult": {
           "kind": "boolean",
           "nullable": false,
@@ -30041,6 +30048,13 @@
             }
           ]
         },
+        "hostHoldsResults": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "hostImpersonated": {
           "kind": "boolean",
           "nullable": false,
@@ -39704,6 +39718,13 @@
           "unique": false,
           "literal": "true"
         },
+        "leadOnComputer": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "loopExitedAt": {
           "kind": "number",
           "nullable": false,
@@ -41155,6 +41176,13 @@
             "unique": false,
             "ref": "tasks"
           }
+        },
+        "fromComputer": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "goalId": {
           "kind": "id",
@@ -47908,6 +47936,13 @@
               }
             }
           }
+        },
+        "fromComputer": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "inputTemplate": {
           "kind": "string",

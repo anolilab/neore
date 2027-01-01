@@ -3552,6 +3552,10 @@ msgstr "编码代理无法先查看页面或对话：其中的文本绝不能驱
 msgid "A coding agent needs a repository to work on"
 msgstr "编程智能体需要一个代码仓库来工作"
 
+#: src/features/settings/components/personalization/follow-ups-switch.tsx
+msgid "A coding agent on your computer can offer one too, if you let it use Neore's tools: only while it works on a message you wrote yourself, and what it sets up gets no access to your accounts."
+msgstr "如果你允许电脑上的编码智能体使用 Neore 的工具,它也可以提议:仅在处理你自己写的消息时,而且它设置的内容无法访问你的账户。"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A coding agent on your computer gets them too, if you let Neore share them there."
 msgstr "如果你允许 Neore 在你的电脑上共享它们，那里的编程智能体也会收到。"
@@ -49550,6 +49554,10 @@ msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "文件会被附加；在你发送之前不会发送任何内容。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
+msgstr "它们还可以启动 worker,即在自己的聊天中完成一项任务的其他智能体:在云端,worker 只能搜索和阅读公开网页;在这台电脑上,则在同一文件夹中工作。如果你在设置中开启了助手后续任务,它们还可以提议提醒和定期任务。每次设置后续任务以及在电脑上启动 worker 前都会询问你;在云端启动 worker 前也会询问,除非你已将 Delegate To Sub Agent 设为自动,并且它们正在处理的消息是你自己写的。"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "They never get a request of yours."

@@ -376,7 +376,8 @@ impl NonceSet {
 /// 23: a run nobody is there for (an `origin` of kind `unattended`) and the manifest's `unattended`. Nothing sent such a run to it.
 /// 24: a run says too that the person started it, or that it waited for another one (`RunSource`), the backend's `MIN_UNATTENDED_PROTOCOL`.
 /// 25: a run a webhook started, under a switch of its own (the manifest's `othersSwitchId`), the backend's `MIN_WEBHOOK_RUN_PROTOCOL`. One of before would let a rule answer in it.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 25;
+/// 26: a start's `asks: true`, an agent that opens in the mode in which it asks or not at all, the backend's `MIN_ASKING_START_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 26;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

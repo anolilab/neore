@@ -21,6 +21,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import type { AgentOrigin } from "../chat/lib/follow-up-input";
 import { throwPaused } from "../chat/lib/pause-scope";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
@@ -616,13 +617,7 @@ const assertAgentFollowUpPlace = async (context: Pick<MutationCtx, "db">, trigge
  */
 export const insertTrigger = async (
     context: MutationCtx,
-    {
-        agentOrigin,
-        armed,
-        now,
-        organizationId,
-        userId,
-    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
+    { agentOrigin, armed, now, organizationId, userId }: { agentOrigin?: AgentOrigin; armed?: boolean; now: number; organizationId?: string; userId: string },
     args: TriggerDefinitionInput,
     plugin?: TriggerPluginLink,
     // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands it to a
@@ -732,6 +727,7 @@ export const insertTrigger = async (
         workflow,
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
+        ...(agentOrigin?.fromComputer && { fromComputer: true as const }),
     });
 
     // `db.insert` returns the branded id STRING, not a row and not an array. The

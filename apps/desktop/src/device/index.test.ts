@@ -1872,11 +1872,11 @@ describe("coding agents on a server", () => {
             // The first start makes the manager.
             await requestStart(true);
             core.acpPrepare.mockReturnValue(
-                JSON.stringify({ callId: "c1", command: { keepStanding: true, kind: "send", sessionId: "s1", text: "go", turnId: "u1" }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, refusal: null, server: null }),
+                JSON.stringify({ callId: "c1", command: { holdToAsking: true, keepStanding: true, kind: "send", sessionId: "s1", text: "go", turnId: "u1" }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, refusal: null, server: null }),
             );
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "c1", threadId: "t1", tool: "acp_send" }), signature: ACP_SIGNATURE });
 
-            expect(toAgent).toHaveBeenCalledExactlyOnceWith("s1", "go", expect.objectContaining({ keepStanding: true, origin: undefined, turnId: "u1" }));
+            expect(toAgent).toHaveBeenCalledExactlyOnceWith("s1", "go", expect.objectContaining({ holdToAsking: true, keepStanding: true, origin: undefined, turnId: "u1" }));
         });
 
         it("takes three at once, the person's own beside them, and more once those are stopped", async () => {

@@ -3552,6 +3552,10 @@ msgstr "Ein Coding-Agent kann nicht zuerst Seiten oder Chats prüfen: Ihr Text d
 msgid "A coding agent needs a repository to work on"
 msgstr "Ein Coding-Agent braucht ein Repository, an dem er arbeiten kann"
 
+#: src/features/settings/components/personalization/follow-ups-switch.tsx
+msgid "A coding agent on your computer can offer one too, if you let it use Neore's tools: only while it works on a message you wrote yourself, and what it sets up gets no access to your accounts."
+msgstr "Auch ein Coding-Agent auf deinem Computer kann das anbieten, wenn du ihn die Tools von Neore nutzen lässt: nur während er an einer Nachricht arbeitet, die du selbst geschrieben hast, und was er einrichtet, erhält keinen Zugriff auf deine Konten."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A coding agent on your computer gets them too, if you let Neore share them there."
 msgstr "Ein Coding-Agent auf deinem Computer bekommt sie auch, wenn du Neore dort das Teilen erlaubst."
@@ -49550,6 +49554,10 @@ msgstr "Diese Tools laufen bis zur angezeigten Zeit ohne Nachfrage. Widerrufe ei
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "Sie werden angehängt; nichts wird gesendet, bis du es sendest."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
+msgstr "Sie können auch Worker starten, also andere Agenten, die eine Aufgabe in einem eigenen Chat erledigen: in der Cloud, wo ein Worker nur das öffentliche Web durchsuchen und lesen kann, oder auf diesem Computer, im selben Ordner. Wenn die Follow-ups des Assistenten in deinen Einstellungen an sind, können sie auch Erinnerungen und wiederkehrende Aufgaben anbieten. Du wirst vor jedem Follow-up und jedem Worker auf einem Computer gefragt, und vor einem Worker in der Cloud, außer du hast Delegate To Sub Agent auf Auto gestellt und die Nachricht, an der sie arbeiten, ist deine eigene."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "They never get a request of yours."

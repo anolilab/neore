@@ -17,6 +17,7 @@ import { getMembersByUserId } from "../auth/lib/better-auth-queries";
 import { normalizeBotToolSelection } from "../bots/tool-selectors";
 import { SANDBOX_TOOLS } from "../chat/lib/tool-builder";
 import { ToolName } from "../chat/tools";
+import { PUBLIC_LOOKUP_TOOLS } from "../sub-agents/logic";
 import { canReadCollection } from "../knowledge/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import type { SkillAccessSubject } from "../skills/access";
@@ -161,14 +162,16 @@ export const getTaskRunLimits = internalQuery
     .input({ taskId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ skillIds: v.optional(v.array(v.string())), tools: v.optional(v.array(v.string())), withheld: v.optional(v.array(v.string())) }))
     .query(async ({ args: { taskId, userId }, ctx }) => {
-        const { lastRunThreadId, precheck, precheckThreadId, runDestination, scope } = await requireTaskOf(ctx, taskId, userId);
+        const { fromComputer, lastRunThreadId, precheck, precheckThreadId, runDestination, scope } = await requireTaskOf(ctx, taskId, userId);
+        // The text of a task a coding agent on a computer set up is not the person's: with no tools named it has the lookups it was made with, never every tool.
+        const tools = scope?.tools ?? (fromComputer ? [...PUBLIC_LOOKUP_TOOLS] : undefined);
         // A check that was removed leaves its text in the chat the task goes on in.
         const goesOnInQuotingChat =
             precheckThreadId !== undefined && precheckThreadId === lastRunThreadId && runDestination !== undefined && runDestination !== "new_thread";
 
         return {
             ...(scope?.skillIds && { skillIds: scope.skillIds }),
-            ...(scope?.tools && { tools: scope.tools }),
+            ...(tools && { tools }),
             ...((precheck || goesOnInQuotingChat) && { withheld: [...WITHHELD_WHEN_CHECKING] }),
         };
     });
