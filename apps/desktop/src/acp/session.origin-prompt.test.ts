@@ -44,6 +44,12 @@ const confirmed = (agent: string, value: string): Frame => {
     return { result: { configOptions: [modeOption(agent, value)] } };
 };
 
+const namingAnswer = (searchOff: boolean | "unnamed", title: unknown): Frame =>
+    (searchOff === "unnamed" ? { error: { code: -32_601, message: "no such method" } } : { result: { title } });
+
+const searchOffOption = (searchOff: boolean | "unnamed"): Pick<SessionOptions, "webSearchOff"> =>
+    (searchOff === false ? {} : { webSearchOff: { isTakenBy: ({ agentId }) => agentId === CODEX } });
+
 /** An agent that opens in `mode`, answers a change of it as `set` says, and ends each prompt when it is told to (`finish`) or at once. */
 const open = async ({
     agent,
@@ -61,6 +67,7 @@ const open = async ({
     open: opened,
     questions,
     resume,
+    searchOff = true,
     set,
     startModel,
     version = "0.120.1",
@@ -88,6 +95,8 @@ const open = async ({
     questions?: SessionOptions["questions"];
     /** The agent's saved session to load. */
     resume?: string;
+    /** Whether the process was started with web search off, and what the agent does with the name its session is then given. */
+    searchOff?: boolean | "unnamed";
     set?: (value: string) => Frame | undefined;
     startModel?: SessionOptions["startModel"];
     version?: string;
@@ -175,6 +184,10 @@ const open = async ({
                 child.stdout.write([...first === undefined ? [] : [first], { id, ...answer }, ...after === undefined ? [] : [after]].map((frame) => `${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`).join(""));
                 break;
             }
+            case "session/set_title": {
+                write({ id, ...namingAnswer(searchOff, params.title) });
+                break;
+            }
             default: {
                 break;
             }
@@ -229,6 +242,7 @@ const open = async ({
         process: child,
         ...questions !== undefined && { questions },
         ...resume !== undefined && { resumeSessionId: resume },
+        ...searchOffOption(searchOff),
         ...startModel !== undefined && { startModel },
         ...cancelGraceMs !== undefined && { cancelGraceMs },
         ...cancelSettleMs !== undefined && { cancelSettleMs },
@@ -388,7 +402,7 @@ describe("a key's message to a chat the person has", () => {
             send(rig.session, "u1", key());
             await settle();
 
-            expect(rig.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/new"]);
+            expect(rig.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/new", ...agent === CODEX ? ["session/set_title"] : []]);
             expect(rig.ended).toMatchObject([{ askingMode: LABELS[agent], originRefusal: "agent_mode", reason: "failed", turnId: "u1" }]);
             expect(rig.ended[0]?.error).toContain(`Choose the mode ${LABELS[agent]} for this chat in the Neore window`);
             // The person's own prompt is not held to it.
@@ -1354,6 +1368,7 @@ describe("a chat a key began", () => {
 
             // One change, of this session's own mode, before the prompt: nothing is written anywhere else, by this app or through the agent.
             expect(rig.sent.slice(2)).toMatchObject([
+                ...agent === CODEX ? [{ method: "session/set_title" }] : [],
                 { method: "session/set_config_option", params: { configId: "mode", sessionId: "native", value: asks } },
                 // Claude Code is told how to take the prompt (`as-written.ts`).
                 ...agent === CLAUDE ? [{ method: "session/resume" }] : [],
@@ -1361,7 +1376,7 @@ describe("a chat a key began", () => {
             ]);
 
             // The next one opens as the person has it.
-            const next = await opened({ agent, isOriginChat: () => false, open: { configOptions: [modeOption(agent, normal)] } });
+            const next = await opened({ agent, isOriginChat: () => false, open: { configOptions: [modeOption(agent, normal)] }, searchOff: false });
 
             send(next.session, "u2");
             await settle();
@@ -1844,5 +1859,74 @@ describe("the rules of a run nobody is there for", () => {
         await expect.poll(() => rig.answered.get(91)).toEqual({ outcome: { outcome: "cancelled" } });
         expect(rig.heard).toEqual([]);
         expect(rig.asked).toEqual([]);
+    });
+});
+
+describe("a message nobody typed to Codex", () => {
+    const ASKS = { configOptions: [modeOption(CODEX, "read-only")] };
+    const start = async (options: { before?: Frame[]; fork?: string; resume?: string; searchOff?: boolean | "unnamed" } = {}) =>
+        await opened({ agent: CODEX, isOriginChat: () => true, open: ASKS, ...options });
+    const named = (rig: Awaited<ReturnType<typeof start>>): unknown[] => rig.sent.filter(({ method }) => method === "session/set_title").map(({ params }) => params.title);
+
+    it("goes where web search is off and the session has a name, given before the agent hears anything", async () => {
+        const rig = await start();
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(named(rig)).toEqual(["Neore chat"]);
+        expect(rig.sent.findIndex(({ method }) => method === "session/set_title")).toBeLessThan(rig.sent.findIndex(({ method }) => method === "session/prompt"));
+        expect(rig.prompts()).toBe(1);
+    });
+
+    it("keeps the name a loaded or forked session says it has", async () => {
+        for (const saved of [{ resume: "saved" }, { fork: "saved" }]) {
+            // eslint-disable-next-line no-await-in-loop -- one session after the other
+            const rig = await start({ ...saved, before: [{ sessionUpdate: "session_info_update", title: "Mine" }] });
+
+            expect(named(rig)).toEqual(["Mine"]);
+        }
+    });
+
+    it.each([
+        ["the process may search the web", false],
+        ["the agent did not name the session", "unnamed"],
+    ] as const)("stays where %s, and one the person typed goes", async (_why, searchOff) => {
+        const rig = await start({ searchOff });
+
+        send(rig.session, "u1", key());
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ error: expect.stringContaining("could search the web"), neverSent: true, originRefusal: "web_search_on" }]);
+        expect(rig.prompts()).toBe(0);
+
+        send(rig.session, "u2");
+        await settle();
+        expect(rig.prompts()).toBe(1);
+    });
+
+    it("holds what goes on with such work to web search off too, and takes the person's own words", async () => {
+        const rig = await start({ searchOff: false });
+
+        rig.session.send("Continue where you left off.", { holdToAsking: true, origin: undefined, turnId: "u1" });
+        await settle();
+
+        expect(rig.ended).toMatchObject([{ error: expect.stringContaining("could search the web"), neverSent: true, originRefusal: "web_search_on" }]);
+        expect(rig.prompts()).toBe(0);
+
+        send(rig.session, "u2");
+        await settle();
+        expect(rig.prompts()).toBe(1);
+    });
+
+    it("names no session of another agent, and none the person started", async () => {
+        const claude = await opened({ agent: CLAUDE, isOriginChat: () => true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const typed = await start({ searchOff: false });
+
+        expect(named(claude)).toEqual([]);
+        expect(named(typed)).toEqual([]);
+        send(claude.session, "u1", key());
+        await settle();
+        expect(claude.prompts()).toBe(1);
     });
 });

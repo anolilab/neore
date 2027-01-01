@@ -89,6 +89,7 @@ export const ORIGIN_REFUSALS = [
     "unattended_others_full",
     "unattended_turns_full",
     "unattended_unanswered",
+    "web_search_on",
 ] as const;
 
 export type OriginRefusal = (typeof ORIGIN_REFUSALS)[number];
@@ -243,13 +244,21 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
     unattended_turns_full: () => `At most ${String(ORIGINS.unattended.maxTurns)} runs nobody is there for work on one computer at once.`,
     unattended_unanswered: ({ agentLabel }) =>
         `${agentLabel} asked something and nobody answered for ${String(ANSWER_MINUTES)} minutes, so this run was stopped. What it did until then stays, and the chat can go on.`,
+    web_search_on: ({ agentLabel, message }) =>
+        `${agentLabel} could search the web in this chat, so ${message} was not sent. Search is off where Neore starts the agent for such a message: quit Neore on this computer, open it again and send once more, or use a new chat. If a new chat says this too, update ${agentLabel}.`,
 };
 
 /** Why the agent does not go on with work nobody typed: the person sent the prompt themselves, so it says what they can do about it. */
-export const notContinuedWords = ({ agentLabel, askingMode }: Pick<RefusalContext, "agentLabel" | "askingMode">): string =>
-    (askingMode === undefined
+export const notContinuedWords = ({ agentLabel, askingMode, searches }: Pick<RefusalContext, "agentLabel" | "askingMode"> & { searches: boolean }): string => {
+    // First, since no choice of a mode gets past it.
+    if (searches) {
+        return `${agentLabel} could search the web in this chat, so it does not go on with work that a message nobody typed began. Write what it is to do instead.`;
+    }
+
+    return askingMode === undefined
         ? `Neore does not know in which mode ${agentLabel} asks you first, so it does not go on with work that a message nobody typed began. Write what it is to do instead.`
-        : `${agentLabel} is in a mode in which it does not ask you first, so it does not go on with work that a message nobody typed began. Choose the mode ${askingMode} for this chat in the Neore window on the computer, then send again, or write what it is to do instead.`);
+        : `${agentLabel} is in a mode in which it does not ask you first, so it does not go on with work that a message nobody typed began. Choose the mode ${askingMode} for this chat in the Neore window on the computer, then send again, or write what it is to do instead.`;
+};
 
 export const refusalWords = (refusal: OriginRefusal, context: RefusalContext): string =>
     REFUSAL_WORDS[refusal]({ ...context, message: context.kind === undefined ? "a message nobody typed" : ORIGINS[context.kind].words.message });

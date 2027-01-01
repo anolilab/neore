@@ -220,7 +220,9 @@
                                         Agents that speak the Agent Client Protocol run on this computer with your rights, outside the shell sandbox. Each one
                                         signs in with its own tool; Neore stores no login for it. An agent starts only in a folder you approved for it here.
                                         Anything it asks to change prompts you first, once per request; there is no "always allow", but for the rules you tick
-                                        for runs that start without you. On Windows only Neore's own agent runs for now.
+                                        for runs that start without you. An agent does not ask about everything: most read files without asking, Claude Code also
+                                        runs some commands that only read, and Codex in Read-only runs any command that changes nothing and needs no network,
+                                        which can read whatever your account can read. On Windows only Neore's own agent runs for now.
                                     </p>
                                 </details>
                                 <details>
@@ -229,8 +231,11 @@
                                         Off by default. When on, a task of yours that names that agent and folder can start it while you are away: by its
                                         schedule, when the tasks it waited for are done, or when you press Run, at most 24 times in 24 hours on this computer. It
                                         works in a worktree of its own, so Worktrees has to be on for the folder too, under Folder features. What it asks waits
-                                        for you in this window, unless a rule you ticked under the switch answers. What the agent's own settings allow, it does
-                                        without asking, and Neore cannot see those rules. Pairing or unpairing turns this off.
+                                        for you in this window, unless a rule you ticked under the switch answers. Some commands are never asked about: Claude
+                                        Code runs some that only read, and Codex runs any that changes nothing and needs no network, which can read whatever your
+                                        account can read. Web search is off for Codex in these runs. What the agent's own settings allow, it also does without
+                                        asking, and Neore cannot see those rules; a Codex “allow” rule runs its command with no sandbox at all. Pairing or
+                                        unpairing turns this off.
                                     </p>
                                     <!-- Why something waits whatever is ticked, in the core's own words, for the agents that may be started. -->
                                     <ul id="acp-unattended-why" class="muted" aria-label="Why some things always wait for you" hidden></ul>
@@ -241,8 +246,9 @@
                                         Off by default, and only beside the switch above it. When on, a webhook trigger of yours that names that agent and folder
                                         can start it too, at most 8 of the 24 times and one at once. Whoever can send to that webhook writes part of what the
                                         agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: all it asks waits for
-                                        you in this window. But what the agent's own settings allow still happens unasked: its “allow” rules, its hooks, and a
-                                        mode that skips its questions. Neore cannot see those.
+                                        you in this window. But what runs unasked in any run still does, the read-only commands above among it, and so does what
+                                        the agent's own settings allow: its “allow” rules (with Codex, outside its sandbox), its hooks, and a mode that skips its
+                                        questions. Neore cannot see those.
                                     </p>
                                 </details>
                             </div>
@@ -484,9 +490,12 @@
                                     yours in a project whose agent settings changed since you trusted them, and no message may name a slash command or a skill.
                                     A chat that a key starts works without the project's own agent settings. What you allowed an agent yourself still holds and
                                     is not asked about: the rules in its settings in your home folder, agents and hooks of yours there, and in a chat of yours
-                                    those of a project you trust. For example, an agent file in
+                                    those of a project you trust. A Codex “allow” rule runs its command with no sandbox at all. For example, an agent file in
                                     <code>~/.claude/agents</code> with <code>permissionMode: acceptEdits</code> writes files without a question, also for a key.
-                                    Most agents read files without one. Pairing or unpairing turns this off.
+                                    Most agents read files without one. Claude Code also runs some commands that only read without asking, and Codex runs any
+                                    command that changes nothing and needs no network, which can read whatever your account can read. For a key's message
+                                    Codex works without web search: the message is not sent in a chat where its agent is already running with search on.
+                                    Pairing or unpairing turns this off.
                                 </p>
                             </details>
                             <p id="key-starts-unpaired" class="reason" hidden>Pair this computer to use this.</p>

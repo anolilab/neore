@@ -84,8 +84,8 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
   still waits to go out, changes nothing (`OriginGuard`, `lastAtWork`).
 - **Going on with such work is held to the mode too**, though the person sends it: "Continue where you left off." after it, and the prompt itself when they run it again after a
   usage limit, send it again or edit it. They may send it from another room, and the work is still a stranger's. The agent gets it only in a mode in which it asks (a mode the person
-  chose before does not count, as for a key's prompt), is stopped when it leaves the mode, and the turn says what to choose or to write instead (`OriginGuard.takesContinued`). Only the mode
-  is judged: not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
+  chose before does not count, as for a key's prompt), is stopped when it leaves the mode, and the turn says what to choose or to write instead (`OriginGuard.takesContinued`). The mode
+  is judged, and for codex-acp that web search is off ("Web search"): not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
   Two know it, and either is enough, since both only narrow:
   - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
     (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent and for the job that continues at a reset. "Continue" looks through other ones, commands that
@@ -112,9 +112,38 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
 
 In such a session every call to a server of the person's asks, a read-only tool and Neore's own reads included (`asksAlways`).
 
-**Left open on purpose:** what the person allowed an agent themselves, in its settings in their home folder or by trusting a project as it is, it does without asking, and
-most agents read files unasked. That includes an agent file of theirs with a mode of its own: one in `~/.claude/agents` with `permissionMode: acceptEdits` writes files
-unasked in `default` (measured). The switch and the docs say so. A form question is answered from any device, as in any tainted session: an answer authorises nothing.
+**Left open on purpose:** what the person allowed an agent themselves, in its settings in their home folder or by trusting a project as it is, it does without asking. That
+includes an agent file of theirs with a mode of its own: one in `~/.claude/agents` with `permissionMode: acceptEdits` writes files
+unasked in `default` (measured), and a Codex `allow` rule runs its command with no sandbox at all (measured). The asking mode does not ask about everything either: Claude
+Code reads files and runs some commands that only read, and Codex runs any command that fits its sandbox (below, "Web search"). The switch and the docs say so. A form question is answered from any device, as in any tainted session: an answer authorises nothing.
+
+## Web search
+
+In `read-only`, Codex runs a command that changes nothing and needs no network without asking, and such a command reads all the account reads. Web search is a way out for
+what was read that no sandbox holds. So every process the desktop starts for what nobody typed, and every later one of a chat such a prompt began, is started with
+`web_search = "disabled"` in `CODEX_CONFIG`, and with the features `apps`, `plugins`, `browser_use`, `browser_use_external`, `computer_use`, `in_app_browser` and
+`image_generation` off (`web-search-off.ts`). `features`, `profile`, `profiles` and `web_search` of a `CODEX_CONFIG` the person set are replaced where they could say otherwise.
+
+**One rule, fail closed:** codex-acp gets a prompt nobody typed only in a session whose process was started so, by codex-acp 2.18.0 or later, and that took a name
+(below). Any other is refused (`web_search_on`): a key writing into a chat whose agent the person already runs, a `CODEX_CONFIG` that cannot be read, an older adapter.
+
+**The name.** codex-acp's helper that names a chat does not take the session's settings, and a session that has a name gets none. So the desktop names the session right
+after it opens (`session/set_title`), before any prompt: with the name the agent reported, else "Neore chat". New, loaded and forked sessions are each named. A name the
+agent did not take counts as search on.
+
+Measured with codex-acp 2.18.0 and Codex 0.180.0 against a stand-in for the model, on Linux, over the adapter and not through the desktop app:
+
+- The search tool is offered by default and gone with the setting, for a sub-agent too, also when `config.toml` says `web_search`, `tools.web_search` or the old
+  `features.web_search_*`. A chat begun before, loaded or forked, keeps the old tool list in its history, is told the tool is gone, and a call to it fails. A sub-agent
+  made before has none either when the loaded chat goes on with it.
+- No session opened with a `profile` key in `config.toml` or `CODEX_CONFIG`, so neither brought search back.
+- **Not measured:** the built-in model provider (every run used one of its own), and what the features named above switch off: Codex offers them with a ChatGPT sign-in.
+- **Left on by choice:** the hooks and the `notify` program of the person's own Codex settings, which may guard or report what the agent does. **Not closed either:**
+  their MCP servers, `allow` rules, and an organization's managed configuration. The desktop takes the adapter's own Codex, or the one `CODEX_PATH` names; another version
+  is another measurement.
+
+Claude Code has no such step. Its read-only commands (`cat`, `grep`, `git log` and the like) run unasked on paths in its folder, and by its vendor's documentation most
+of them ask for a path outside it; it asks before a web search and before a fetch, except of a page on its own list of documentation sites (documentation, not measured here).
 
 ## What a message may name
 
@@ -268,7 +297,8 @@ What is compared:
 The table is the one place where a wrong row undoes all of this: an agent that does not ask runs what a stranger wrote. Each of these is answered from the published package
 or by a measurement against a stand-in for the model, never from what the agent says of itself, and the answers go here with the version:
 
-1. **Its asking mode.** Which exact ids ask before a file changes and before a command runs? What does it do unasked in them?
+1. **Its asking mode.** Which exact ids ask before a file changes and before a command runs? What does it do unasked in them, and what leaves the computer from there
+   (search, fetch, a helper of the adapter's own that reads the prompt)?
 2. **Its sub-agents.** In which mode does one run that it starts, that a file names, and that a skill, a command, a hook or a workflow starts? Can a file in the project or in
    the home folder give it another?
 3. **Who answers its approvals.** The person, always? Or a model, a policy, an earlier session's setting? Does what it reports say which?
@@ -329,7 +359,8 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 
 | Who | What they could try | What stops it |
 | --- | --- | --- |
-| Somebody with a stolen key | Run commands on the computer | Off until the person turns it on there; every request waits in the device window; no agent in a mode that does not ask |
+| Somebody with a stolen key | Run commands on the computer | Off until the person turns it on there; every request waits in the device window; no agent in a mode that does not ask. **Commands the agent does not ask about run** (above) |
+| The same | Have Codex read a file and send it out by web search | Search is off, or the prompt stays ("Web search"). The reply still goes to a key that may read |
 | The same | Allow the agent's requests | No route answers one, and the core refuses every allow from another device in a marked session |
 | The same | Name a command or a skill that allows tools in advance | Refused before it is sent, by the backend and by the computer |
 | The same | Read the person's accounts through the agent | Every call to a server of theirs asks in the window |

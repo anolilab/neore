@@ -291,6 +291,7 @@ export const vOriginRefusal = v.union(
     v.literal("unattended_others_full"),
     v.literal("unattended_turns_full"),
     v.literal("unattended_unanswered"),
+    v.literal("web_search_on"),
 );
 
 /**

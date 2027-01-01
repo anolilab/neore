@@ -43683,6 +43683,11 @@ msgstr "Sólida capacidad de propósito general"
 msgid "Solid performance across most task types"
 msgstr "Rendimiento sólido en la mayoría de tipos de tareas"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "Some commands run without a question. Claude Code runs some that only read. Codex runs any that changes nothing and needs no network, which can read whatever your account can read, and it works without web search in such a run. A Codex “allow” rule runs its command with no sandbox at all."
+msgstr "Algunos comandos se ejecutan sin preguntar. Claude Code ejecuta algunos que solo leen. Codex ejecuta cualquiera que no cambie nada ni necesite red, y ese comando puede leer todo lo que su cuenta puede leer; en una ejecución así, Codex trabaja sin búsqueda web. Una regla «allow» de Codex ejecuta su comando sin ningún entorno aislado."
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "algunos comentarios sin leer"

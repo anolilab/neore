@@ -64,6 +64,7 @@ import type { TerminalHost } from "./terminals";
 import type { AcpApprovals, AcpUpdate, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
 import type { ProjectStanding } from "./untrusted-project";
 import { ProjectNotAcceptedError, unaccepted } from "./untrusted-project";
+import { webSearchOff } from "./web-search-off";
 import type { ProjectAlone, WithoutProject } from "./without-project";
 import { withoutProject } from "./without-project";
 
@@ -327,7 +328,7 @@ interface PlanOptions {
 }
 
 /** What a session has to know when it goes without the project's own settings. */
-type ProjectFields = Pick<SessionOptions, "withoutProject">;
+type ProjectFields = Pick<SessionOptions, "webSearchOff" | "withoutProject">;
 
 /** The agent session a backend start opens from: one to load again (`nativeSessionId`) or one to fork (`forkSessionId`). */
 const savedSessionFields = (remote: {
@@ -1777,8 +1778,8 @@ export class AcpManager {
     }
 
     /**
-     * What a start is to do about the project it runs in: go without its settings, or, when nobody typed what it is for, be held to what the person accepted. The last wait
-     * before the process: a project's hooks and servers run as it starts, before any prompt is judged.
+     * What a start is to do about the project it runs in: go without its settings, or, when nobody typed what it is for, be held to what the person accepted. Either way it
+     * starts with web search off (`web-search-off.ts`). The last wait before the process: a project's hooks and servers run as it starts, before any prompt is judged.
      */
     private async planInProject(
         agentKey: string,
@@ -1796,23 +1797,25 @@ export class AcpManager {
                 await this.requireAccepted(agentKey, plan.cwd);
             }
 
-            if (without === undefined) {
-                return { plan };
-            }
+            const env = { ...plan.env, ...without?.env };
+            const searchOff = webSearchOff(env);
 
             return {
                 fields: {
-                    withoutProject: {
-                        isTakenBy: without.isTakenBy,
-                        otherwise: async () => {
-                            if (isUnwatched) {
-                                await this.requireAccepted(agentKey, plan.cwd);
-                            }
+                    ...(searchOff !== undefined && { webSearchOff: { isTakenBy: searchOff.isTakenBy } }),
+                    ...(without !== undefined && {
+                        withoutProject: {
+                            isTakenBy: without.isTakenBy,
+                            otherwise: async () => {
+                                if (isUnwatched) {
+                                    await this.requireAccepted(agentKey, plan.cwd);
+                                }
+                            },
+                            sessionMeta: without.sessionMeta,
                         },
-                        sessionMeta: without.sessionMeta,
-                    },
+                    }),
                 },
-                plan: { ...plan, env: { ...plan.env, ...without.env } },
+                plan: { ...plan, env: { ...env, ...searchOff?.env } },
             };
         } catch (error) {
             await dropPlan(plan, link);

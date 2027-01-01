@@ -149,6 +149,7 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         reachedAgent: true,
         text: () => `The agent asked something and nobody answered for ${String(ANSWER_MINUTES)} minutes, so the run was stopped. The chat can go on.`,
     },
+    web_search_on: { reachedAgent: false, text: (message) => `The agent could search the web in this chat, so ${message} was not sent.` },
 };
 
 export const originRefusalOf = (word: unknown): OriginRefusal | undefined =>

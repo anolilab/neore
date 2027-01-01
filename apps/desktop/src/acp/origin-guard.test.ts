@@ -22,6 +22,7 @@ const guarded = (turns: { current: Turn; last?: Turn }) => {
         isWithoutProject: () => false,
         lastAtWork: () => turns.last,
         log: vi.fn(),
+        maySearchTheWeb: () => false,
         offered: () => { return {}; },
         stopAgent: vi.fn(),
         stopTurn: vi.fn(),

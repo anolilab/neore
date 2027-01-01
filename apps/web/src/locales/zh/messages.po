@@ -43683,6 +43683,11 @@ msgstr "扎实的通用能力"
 msgid "Solid performance across most task types"
 msgstr "在大多数任务类型上表现扎实"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "Some commands run without a question. Claude Code runs some that only read. Codex runs any that changes nothing and needs no network, which can read whatever your account can read, and it works without web search in such a run. A Codex “allow” rule runs its command with no sandbox at all."
+msgstr "有些命令无需询问即可运行。Claude Code 会运行一些只读取内容的命令。Codex 会运行任何不做更改且无需网络的命令，而这样的命令可以读取你的账户能读取的一切；在这类运行中，Codex 不使用网络搜索。命中 Codex“allow”规则的命令会在没有任何沙盒的情况下运行。"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "部分评论未读取"

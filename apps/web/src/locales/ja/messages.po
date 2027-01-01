@@ -43683,6 +43683,11 @@ msgstr "堅実な汎用能力"
 msgid "Solid performance across most task types"
 msgstr "ほとんどのタスクで堅実な性能"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+#: src/features/tasks/components/task-computer-notes.tsx
+msgid "Some commands run without a question. Claude Code runs some that only read. Codex runs any that changes nothing and needs no network, which can read whatever your account can read, and it works without web search in such a run. A Codex “allow” rule runs its command with no sandbox at all."
+msgstr "一部のコマンドは確認なしで実行されます。Claude Code は読み取るだけのコマンドの一部を実行します。Codex は何も変更せずネットワークも必要としないコマンドをすべて実行し、そのコマンドはあなたのアカウントが読めるものをすべて読めます。このような実行では、Codex はウェブ検索なしで動作します。Codex の「allow」ルールに当たるコマンドは、サンドボックスなしで実行されます。"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "some comments not read"
 msgstr "一部のコメントは未読み込み"

@@ -51,7 +51,7 @@ import type { AgentProcess } from "./process";
 import type { ProcessRow } from "./processes";
 import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
-import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, resumeSession, setConfigOption, setMode } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, resumeSession, setConfigOption, setMode, setSessionTitle } from "./protocol";
 import type { QuestionGate } from "./question";
 import { cutText, mapForm } from "./question";
 import type { QuotaPool } from "./quota";
@@ -71,6 +71,8 @@ import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolSt
 import type { UnacceptedStanding } from "./untrusted-project";
 import { isUntrustedProject, ProjectNotAcceptedError, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { usageLimitOf } from "./usage-limit";
+import type { WebSearchOff } from "./web-search-off";
+import { needsSearchOff, SESSION_TITLE } from "./web-search-off";
 import { withTimeout } from "./with-timeout";
 import type { WithoutProject } from "./without-project";
 import { WITHOUT_PROJECT_NOTE } from "./without-project";
@@ -418,6 +420,9 @@ export interface SessionOptions {
     /** The thread the backend made for a session it started. */
     threadId?: string;
 
+    /** Set for a session that was started with web search off (`web-search-off.ts`): it holds once the agent answered as one that takes that. */
+    webSearchOff?: Pick<WebSearchOff, "isTakenBy">;
+
     /**
      * The agent was started without the project's own settings. `otherwise` is asked, before it opens a session, when another agent or an older version answers
      * than that is known of: it throws where the project keeps the start out.
@@ -702,6 +707,12 @@ export class AgentSession {
     /** The agent that answered took none of the project's own settings. */
     private isWithoutProject = false;
 
+    /** Web search is off in this process, and no helper of the agent's runs beside it without that. */
+    private isSearchOff = false;
+
+    /** The name the agent said the session has, while it opened. */
+    private heardTitle: string | undefined;
+
     /** The mode the agent was in before a change of how it takes prompts that failed, or that left it in another one: the next change asks for it again. */
     private modeToKeep: string | undefined;
 
@@ -846,6 +857,7 @@ export class AgentSession {
                 isWithoutProject: () => this.isWithoutProject,
                 lastAtWork: () => this.turns.findLast((turn) => turn.isAtWork),
                 log: (message) => options.log?.(message),
+                maySearchTheWeb: () => needsSearchOff(this.agent?.agentId ?? "") && !this.isSearchOff,
                 offered: () => this.offered,
                 stopAgent: () => this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId }),
                 stopTurn: () => this.cancel({ keepQueue: true }),
@@ -935,6 +947,10 @@ export class AgentSession {
             }
 
             this.agentSessionId = agentSessionId;
+
+            if (this.options.webSearchOff?.isTakenBy(this.agent) === true) {
+                this.isSearchOff = await this.nameSession(agentSessionId);
+            }
 
             // A usage report the agent sent before its session answered reaches the meter now. Its session id is checked like any
             // other update's, so a report from a failed load is not carried into this session.
@@ -1873,6 +1889,7 @@ export class AgentSession {
                 this.offered = {};
                 // What the failed load read is not the fresh session's: its buffered usage is dropped, not carried into it.
                 this.startupUsage = undefined;
+                this.heardTitle = undefined;
             }
         } else {
             this.reattach = { loaded: false, reason: "load_unsupported" };
@@ -1891,6 +1908,22 @@ export class AgentSession {
         }
 
         return this.adoptOpened(sessionId, response);
+    }
+
+    /**
+     * Names the session before its first prompt, so the agent asks no model for a name (`SESSION_TITLE`). A name it has is kept. Answers whether the agent took it:
+     * where it did not, the session counts as one that may search.
+     */
+    private async nameSession(sessionId: string): Promise<boolean> {
+        try {
+            await setSessionTitle(this.connection, sessionId, this.heardTitle ?? SESSION_TITLE);
+
+            return true;
+        } catch (error) {
+            this.options.log?.(`the agent did not name its session: ${this.options.process.scrub((error as Error).message)}`);
+
+            return false;
+        }
     }
 
     /** Puts a chat that the person did not begin in the mode in which its agent asks them. One an agent asked for does not open in any other. */
@@ -3582,6 +3615,10 @@ export class AgentSession {
         if (method === METHOD.sessionUpdate && this.agentSessionId === "" && this.status === "starting" && isRecord(params) && isRecord(params.update)) {
             if (typeof params.sessionId === "string" && childParentOf(params.update) === undefined) {
                 this.guard.mode.hear(params.sessionId, params.update);
+
+                if (params.update.sessionUpdate === "session_info_update" && typeof params.update.title === "string") {
+                    this.heardTitle = params.update.title;
+                }
 
                 if (params.update.sessionUpdate === "config_option_update") {
                     this.startModel?.hear(params.sessionId, "update", params.update);

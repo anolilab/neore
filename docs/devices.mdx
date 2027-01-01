@@ -1040,7 +1040,9 @@ treats the message as one you did not type:
 - **Every request of the agent waits in the device window.** You
   cannot allow it from the web or your phone; you can decline it there.
   This stays so for messages you type later in the same chat. `/clear`
-  ends it, because it opens a fresh agent.
+  ends it, because it opens a fresh agent. An agent does not ask about
+  everything, though: see
+  [What runs without asking](#what-runs-without-asking).
 - **The agent must be in a mode that asks you.** Claude Code gets such
   a message only in its mode **Manual** and Codex only in **Read-only**.
   Other agents get none, because Neore cannot be sure that they ask. For
@@ -1055,7 +1057,8 @@ treats the message as one you did not type:
 - **Going on with that work keeps to the same mode.** **Continue**, and the
   key's message when you run it again, send it again or edit it, reach the
   agent only in a mode that asks you. If it is in another one, the chat says which to choose in the
-  device window. You can also write what it should do next in your own words.
+  device window. With Codex they also reach it only
+  [without web search](#what-runs-without-asking). You can also write what it should do next in your own words.
 - **It must not name a slash command or a skill.** One can allow tools in
   advance, and the agent takes its name in a message as your own word. A
   message that begins with `/` is refused, and for Codex also one with a
@@ -1079,6 +1082,8 @@ treats the message as one you did not type:
 - **Nothing is sent again by itself.** After a usage limit, a message from
   a key does not go on when the limit resets. You can run it again.
 - **Your apps and MCP servers ask too**, even for a tool that only reads.
+  This is about the apps and MCP servers you connected to Neore, not those
+  you set up in the agent itself.
 - **Only folders you approved** for that agent on that computer, and at
   most three messages from API keys at once.
 - The chat names the key beside the message, and the computer shows a
@@ -1088,8 +1093,8 @@ What you allowed an agent yourself still holds, and it does that without
 asking: the rules, agents and hooks in its settings in your home folder and
 in a project you trust. For example, if `~/.claude/agents` has an agent with
 `permissionMode: acceptEdits`, it writes files without a question, also when
-a message from a key set it to work. Most agents read files without a
-question. A key that may also read gets the agent's reply.
+a message from a key set it to work. A key that may also read gets the
+agent's reply, and with it whatever the agent read.
 
 Turning the switch off stops what comes next. What already runs goes
 on: the device window tells you how many there are and offers to stop
@@ -1098,6 +1103,43 @@ not run.
 
 It works on a computer with the desktop app, not on a server you added
 over SSH or a machine paired by code.
+
+### What runs without asking
+
+A coding agent does not ask about everything, also for a message you did
+not type:
+
+- **Claude Code** reads the files of its folder, and runs some commands
+  that only read, without a question. It also fetches pages from its
+  vendor's own list of documentation sites without one.
+- **Codex**, in **Read-only**, runs any command that changes nothing and
+  needs no network without a question. Such a command can read whatever
+  your account can read, your home folder included, and what it reads
+  goes to the model provider.
+- **What you allowed yourself** in the agent's own settings. A Codex
+  `allow` rule runs its command outside Codex's sandbox, with your full
+  access and the network.
+
+So for a message you did not type, **Codex works without web search**.
+Neore also turns off its settings for apps, plugins, browser and computer
+use and image generation there:
+
+- This holds where Neore started the agent for such a message, and each
+  later time a chat that such a message began is opened, also by you.
+- If the agent of a chat of yours is already running when a key writes to
+  it, the message is not sent. Quit Neore on the computer, open it again
+  and send once more, or use a new chat. **Continue** and running the
+  key's message again are held back in the same way: write what the agent
+  should do instead.
+- Once Neore started the agent for such a message in a chat of yours, the
+  chat is without web search until that agent ends. When you open it
+  yourself later, search is on again.
+- Neore names such a chat in Codex before its first message, so that
+  Codex asks no model for a name: it keeps the name the chat shows, and
+  a new one is **Neore chat**.
+
+Your own MCP servers, hooks and notification program in Codex's settings
+still run as you set them up, and Neore does not see what they send.
 
 ## Starts from your tasks
 
@@ -1136,6 +1178,8 @@ What a run is like:
   30 minutes, the run is stopped and the task is free for its next run.
   You can go on in the chat. **Continue** reaches the agent only in a mode
   that asks you; what you write in your own words reaches it in any mode.
+- **Not everything is asked:** some commands run by themselves. See
+  [What runs without asking](#what-runs-without-asking).
 - **Nothing checks the result.** The task says **Finished** and not **Done**,
   and how many files your rules let the agent change. Look at the changes in the chat before you
   build or run anything there. You can commit them or open a pull request
@@ -1153,6 +1197,8 @@ its own, off by default: tick **Also by webhooks, with text others wrote** below
 started without me**.
 
 - No rule you ticked answers in such a run: all it asks waits for you in the window.
+  [What runs without asking](#what-runs-without-asking) holds here too, so think of what
+  the agent's account can read before you tick the box.
 - What the agent's own settings allow still happens unasked: its "allow" rules, its hooks,
   and a mode that skips its questions. Neore cannot see those, so look at them before you
   tick the box.
@@ -1169,9 +1215,11 @@ the run's own worktree.
 - **Change files without asking** is there for Claude Code and for
   Neore's own agent. Settings, keys, hooks and other files that act by
   themselves still wait for you.
-- **Commands and reading the linked pull request always wait for you.**
-  There is no rule for them yet, and none at all for Codex, which does not
-  say what becomes of a file. The window says so under the switch.
+- **A command the agent asks about, and reading the linked pull request,
+  always wait for you.** There is no rule for them yet, and none at all
+  for Codex, which does not say what becomes of a file. The window says so
+  under the switch. Some commands the agent does not ask about
+  ([What runs without asking](#what-runs-without-asking)).
 
 What you allowed an agent yourself, in its own settings, it does without
 asking, here as in any chat. Neore cannot see those rules.

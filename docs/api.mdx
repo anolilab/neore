@@ -55,7 +55,7 @@ To stop a run that is stuck or no longer wanted, call `POST /api/v1/threads/{thr
 
 ## Chats on your computers
 
-A key with `computer_chats:write` can start a coding agent on a paired computer and send messages to a chat there; `computer_chats:read` lists the computers and reads what became of the runs a key started. Neither is part of any key unless you tick it, and it works only on a computer where you turned on **Starts from API keys** in the desktop app. [Starts from API keys](/docs/devices#starts-from-api-keys) says what that means for the chat: above all, every request of the agent waits for you at that computer.
+A key with `computer_chats:write` can start a coding agent on a paired computer and send messages to a chat there; `computer_chats:read` lists the computers and reads what became of the runs a key started. Neither is part of any key unless you tick it, and it works only on a computer where you turned on **Starts from API keys** in the desktop app. [Starts from API keys](/docs/devices#starts-from-api-keys) says what that means for the chat: above all, every request of the agent waits for you at that computer, and [some commands it runs without asking](/docs/devices#what-runs-without-asking).
 
 | Request | What it does |
 | --- | --- |
@@ -93,6 +93,7 @@ A run that left no whole answer ends in `error`, and its `code` says whether you
 | `project_untrusted` | The agent never got it, because files of the project that tell coding agents to run something are not as you trusted them, or could not all be looked at. Look at it under **Coding agents** in the Neore window on that computer, then send it again |
 | `names_command` | The agent never got it, because it names a slash command or a skill. Put it in other words |
 | `agent_outdated` | The agent never got it, because its version takes the names of agents and files in a message for your own word. Update the agent on that computer |
+| `web_search_on` | The agent never got it, because its agent on that computer could search the web, which it may not for a key's message: the chat's agent was already running. Quit Neore on that computer and open it again, then send it once more, or start a new chat |
 | `agent_mode_left` | The agent left that mode while it worked, so it was stopped |
 | `already_sent` | The agent did get the message, but the Neore app on that computer stopped right then, so nobody knows how far the agent came. Do not send it again: look at the chat and the files first |
 | `refusal`, `max_tokens`, `max_turn_requests` | The agent declined, or stopped at a limit |

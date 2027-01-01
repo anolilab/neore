@@ -31,6 +31,8 @@ export interface GuardedSession {
     /** The last turn the agent worked on: one whose prompt went to it, or one of its own. */
     lastAtWork: () => Turn | undefined;
     log: (message: string) => void;
+    /** The agent could search the web, which it must not for a prompt nobody typed (`web-search-off.ts`). */
+    maySearchTheWeb: () => boolean;
     /** What the agent offers to choose from now. */
     offered: () => RawOptions;
     /** Tells the agent to stop what it does, while the running turn, which it has not heard of yet, goes on. */
@@ -147,14 +149,16 @@ export class OriginGuard {
 
     /** Whether such a prompt is refused as things stand, and its turn ended for it. Asked by itself before the session is changed for the prompt, as {@link keepsBack} is. */
     public keepsContinuedBack(turn: Turn): boolean {
-        if (this.mode.asks) {
+        const searches = this.session.maySearchTheWeb();
+
+        if (!searches && this.mode.asks) {
             return false;
         }
 
         const { label } = this.mode;
 
-        turn.refuse("agent_mode", label);
-        this.session.failTurn(turn, notContinuedWords({ agentLabel: this.session.agentLabel, askingMode: label }));
+        turn.refuse(searches ? "web_search_on" : "agent_mode", searches ? undefined : label);
+        this.session.failTurn(turn, notContinuedWords({ agentLabel: this.session.agentLabel, askingMode: label, searches }));
 
         return true;
     }
@@ -257,7 +261,9 @@ export class OriginGuard {
             const isCommand = this.mode.namesCommand(turn.user, given);
             const found = isCommand ? "names_command" : project && "project_untrusted";
 
-            return prompt.refusal(this.place) ?? (this.session.isTooOld() ? "agent_outdated" : undefined) ?? (this.mode.asks ? found : "agent_mode") ?? last();
+            const searches = this.session.maySearchTheWeb() ? "web_search_on" : undefined;
+
+            return prompt.refusal(this.place) ?? (this.session.isTooOld() ? "agent_outdated" : searches) ?? (this.mode.asks ? found : "agent_mode") ?? last();
         } catch (error) {
             // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
             this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);
