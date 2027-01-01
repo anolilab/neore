@@ -25,6 +25,7 @@ import CopySharedChatButton from "@/features/chat/sharing/copy-shared-chat-butto
 import ThreadShareButton from "@/features/chat/sharing/thread-share-button";
 import { useThreadContextShown } from "@/features/chat/sidebar/use-thread-context-shown";
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
+import MenuTrigger from "@/features/layout/components/menu-trigger";
 import SiteHeader, { SiteHeaderActions } from "@/features/layout/components/site-header";
 
 import CommitButton from "./commit-button";
@@ -77,13 +78,7 @@ export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }
     }
 
     return (
-        <SiteHeader
-            menu={menu}
-            panelRow
-            themeToggle={themeToggle}
-            trigger={<SidebarTrigger className="ml-2" label={t`Toggle chat list`} name="left" />}
-            workspaceSwitch
-        >
+        <SiteHeader menu={menu} panelRow themeToggle={themeToggle} trigger={<MenuTrigger className="ml-2" />} workspaceSwitch>
             <h1 className="text-sm font-medium">{t`Locked chat`}</h1>
         </SiteHeader>
     );
@@ -266,7 +261,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             menu={menu}
             overflow={overflow}
             panelRow
-            trigger={<SidebarTrigger className="ml-2" label={t`Toggle chat list`} name="left" />}
+            trigger={<MenuTrigger className="ml-2" />}
             workspaceSwitch
         >
             {titleContent}
