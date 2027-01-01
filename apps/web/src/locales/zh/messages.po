@@ -6383,6 +6383,10 @@ msgstr "任何拥有链接的人"
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "任何拥有链接的人都可以阅读此页面。评论永远不会显示。关闭后链接将失效。"
 
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+msgid "Anyone with the link can view it. Unpublishing closes the link; publishing again opens the same one."
+msgstr "任何拥有链接的人都可以查看。取消发布会关闭该链接；再次发布会重新打开同一个链接。"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Anyone with the link can view this chat"
 msgstr "任何拥有链接的人都可以查看此聊天"
@@ -7693,7 +7697,7 @@ msgstr "返回 Develop"
 msgid "Back to editor"
 msgstr "返回编辑器"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Back to Gallery"
 msgstr "返回图库"
 
@@ -20729,7 +20733,7 @@ msgstr "要复刻此聊天吗？"
 msgid "Fork to edit"
 msgstr "复刻以编辑"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Fork Workflow"
 msgstr "复刻工作流"
 
@@ -20742,7 +20746,7 @@ msgstr "已复刻——副本在“我的技能”中，可以编辑了。"
 msgid "Forked \"{0}\" — opening your copy."
 msgstr "已复刻“{0}”——正在打开你的副本。"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Forking..."
 msgstr "正在复刻..."
 
@@ -25982,6 +25986,10 @@ msgstr "链接预览"
 msgid "Link previews"
 msgstr "链接预览"
 
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+msgid "Link to this workflow"
+msgstr "此工作流的链接"
+
 #: src/features/chat/files/files-tree.tsx
 msgid "Link, not opened"
 msgstr "链接，不会打开"
@@ -26539,8 +26547,8 @@ msgstr "正在加载它将执行的操作…"
 msgid "Loading what you share"
 msgstr "正在加载你共享的内容"
 
+#: src/features/workflow/components/shared-workflow-view.tsx
 #: src/routes/(chat)/workflow/$workflowId.tsx
-#: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Loading workflow..."
 msgstr "正在加载工作流..."
 
@@ -36774,7 +36782,7 @@ msgstr "阅读网页"
 msgid "read-only"
 msgstr "只读"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Read-only preview - Fork to edit"
 msgstr "只读预览——复刻后可编辑"
 
@@ -41283,8 +41291,8 @@ msgid "Share with your organization"
 msgstr "与你的组织共享"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Share your workflow with the community. Others can browse, view, and fork it."
-msgstr "与社区分享你的工作流。其他人可以浏览、查看并复刻它。"
+msgid "Share your workflow with the community. Anyone can browse and view it; people who are signed in can fork it."
+msgstr "与社区分享你的工作流。任何人都可以浏览和查看；已登录的用户还可以复刻它。"
 
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "shared"
@@ -41882,7 +41890,7 @@ msgstr "登录账户后才能使用你电脑上的智能体。"
 msgid "Sign in to an account to write a guide."
 msgstr "请登录账号以撰写指南。"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "Sign in to fork this workflow"
 msgstr "登录以复刻此工作流"
 
@@ -50462,7 +50470,7 @@ msgstr "此工作进程已归档。请恢复后再向它发送消息。"
 msgid "This workflow file uses a version this app cannot read."
 msgstr "此工作流文件使用的版本无法被本应用读取。"
 
-#: src/routes/(chat)/workflow/shared/$token.tsx
+#: src/features/workflow/components/shared-workflow-view.tsx
 msgid "This workflow may have been unpublished or deleted."
 msgstr "此工作流可能已取消发布或被删除。"
 
@@ -55042,8 +55050,8 @@ msgstr "跨数千款应用的工作流自动化"
 msgid "Workflow canvas"
 msgstr "工作流画布"
 
+#: src/features/workflow/components/shared-workflow-view.tsx
 #: src/routes/(chat)/workflow/$workflowId.tsx
-#: src/routes/(chat)/workflow/shared/$token.tsx
 msgid "Workflow not found"
 msgstr "未找到工作流"
 
@@ -56957,3 +56965,8 @@ msgstr "苏黎世"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ 分数"
+
+
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+#~ msgid "Share your workflow with the community. Others can browse, view, and fork it."
+#~ msgstr "与社区分享你的工作流。其他人可以浏览、查看并复刻它。"
