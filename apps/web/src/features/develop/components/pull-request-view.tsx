@@ -266,7 +266,7 @@ const PullRequestView = ({
     const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t`Open` };
     const href = safeExternalUrl(detail.url);
     const labels = detail.labels ?? [];
-    const reviewers = (detail.reviewers ?? []).join(", ");
+    const reviewers = (detail.reviewers ?? []).map((login) => shownLogin(login)).join(", ");
     const openTab = (target: DevelopTab) => {
         goingTo.current = target;
         onTabChange(target);

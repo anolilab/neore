@@ -166,7 +166,9 @@ const IssueView = ({ address, hostLabel, requestNoun }: { address: IssueRef; hos
                     </h2>
                     <p className="text-muted-foreground text-sm">
                         {t`Opened by ${shownLogin(detail.authorLogin)}, ${formatWhen(detail.createdAt, i18n.locale)}`}
-                        {detail.assignees.length > 0 && <span className="block">{t`Assigned to ${detail.assignees.join(", ")}`}</span>}
+                        {detail.assignees.length > 0 && (
+                            <span className="block">{t`Assigned to ${detail.assignees.map((login) => shownLogin(login)).join(", ")}`}</span>
+                        )}
                         {detail.milestone !== null && <span className="block">{t`Milestone: ${detail.milestone}`}</span>}
                     </p>
                     {detail.labels.length > 0 && <IssueLabels labels={detail.labels} />}

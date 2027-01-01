@@ -7134,8 +7134,8 @@ msgstr "アサーションコンシューマーサービス (ACS) のアドレ�
 msgid "Assigned to"
 msgstr "担当"
 
-#. placeholder {0}: detail.assignees.join(", ")
-#. placeholder {0}: issue.assignees.join(", ")
+#. placeholder {0}: detail.assignees.map((login) => shownLogin(login)).join(", ")
+#. placeholder {0}: issue.assignees.map((login) => shownLogin(login)).join(", ")
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "Assigned to {0}"

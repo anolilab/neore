@@ -69,7 +69,9 @@ const IssueRow = ({
                                 {t`In progress`}
                             </span>
                         )}
-                        {issue.assignees.length > 0 && <span className="max-w-48 truncate">{t`Assigned to ${issue.assignees.join(", ")}`}</span>}
+                        {issue.assignees.length > 0 && (
+                            <span className="max-w-48 truncate">{t`Assigned to ${issue.assignees.map((login) => shownLogin(login)).join(", ")}`}</span>
+                        )}
                         {issue.commentCount > 0 && (
                             <span className="inline-flex items-center gap-1 tabular-nums">
                                 <ChatCircleIcon aria-hidden className="size-3" />

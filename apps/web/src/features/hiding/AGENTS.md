@@ -15,7 +15,8 @@ One switch per device covers private details on screen (`lib/hiding.ts`). A pers
   all theirs.
 - **A covered field keeps the height it was left at** (`FieldCover`): a smaller cover would move the button below from under the press that left the field.
   An empty one the server drew stays in place until it is left, so nobody loses the focus or a key as the page comes to life (`useServerField`).
-- **A login may be an address** (Azure DevOps): draw it through `useShownLogin()`. The rule asks for that of `authorLogin`.
+- **A login may be an address** (Azure DevOps): draw it through `useShownLogin()`. The rule asks for that of `authorLogin`, `reviewers` and `assignees`; a picker
+  gets it as `describe`.
 - **Never put the value in the page and hide it by style**: it is read by a screen reader, found by a search and shown by a tooltip.
 - **Off costs nothing**: `Private` gives its children back with nothing around them. Only `lib/hiding.ts`, `private.tsx` and `hiding-gate.tsx`
   are in the first load; covers, sign, shortcut and copy rule load while hiding is on.

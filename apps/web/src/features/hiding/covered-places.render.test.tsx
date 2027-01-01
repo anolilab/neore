@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import UserView from "@/features/auth/components/user-view";
+import ChipsCombobox from "@/features/develop/components/chips-combobox";
 import MessengerPlatformCard from "@/features/settings/connectors/messenger/messenger-platform-card";
 
 import { setHiding } from "./lib/hiding";
@@ -104,5 +105,29 @@ describe("private details in places of their own", () => {
         expect(screen.getByText("Ada Lovelace")).toBeDefined();
         expect(await screen.findByRole("button", { name: "Email address, hidden. Show it for a moment" })).toBeDefined();
         expect(page()).not.toContain("ada@example.test");
+    });
+
+    it("gives a picker of people the words for each one, and keeps the real value for the save", async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+
+        render(
+            <ChipsCombobox
+                accepts={() => true}
+                describe={(login) => (login.includes("@") ? "Hidden email address" : login)}
+                emptyText=""
+                label="Reviewers"
+                onChange={onChange}
+                onOpen={vi.fn()}
+                options={["grace", "linus@example.test"]}
+                value={["ada@example.test"]}
+            />,
+        );
+        await user.click(screen.getByRole("combobox", { name: "Reviewers" }));
+        await screen.findByRole("option", { name: "grace" });
+
+        expect(page()).not.toContain("@example.test");
+        await user.click(screen.getAllByRole("option", { name: "Hidden email address" }).at(-1) as HTMLElement);
+        expect(onChange).toHaveBeenLastCalledWith(["ada@example.test", "linus@example.test"]);
     });
 });

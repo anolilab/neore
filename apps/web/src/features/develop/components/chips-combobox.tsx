@@ -22,6 +22,7 @@ const ChipsCombobox = ({
     accepts,
     className,
     colors,
+    describe = String,
     disabled = false,
     emptyText,
     label,
@@ -35,6 +36,8 @@ const ChipsCombobox = ({
     className?: string;
     /** The colour of each name that has one; left out where names have none. */
     colors?: ReadonlyMap<string, string | null>;
+    /** The words shown for a name, when they are not the name itself. */
+    describe?: (value: string) => string;
     disabled?: boolean;
     emptyText: string;
     label: string;
@@ -52,6 +55,7 @@ const ChipsCombobox = ({
             autoHighlight
             disabled={disabled}
             items={withTyped(known, typed, accepts)}
+            itemToStringLabel={describe}
             multiple
             onInputValueChange={(next: string, details) => {
                 if (!stopsEscape(details)) {
@@ -75,8 +79,8 @@ const ChipsCombobox = ({
                     {(names: string[]) => (
                         <>
                             {names.map((name) => (
-                                <ComboboxChip aria-label={name} key={name}>
-                                    {name}
+                                <ComboboxChip aria-label={describe(name)} key={name}>
+                                    {describe(name)}
                                 </ComboboxChip>
                             ))}
                             <ComboboxInput aria-label={label} placeholder={names.length === 0 ? label : undefined} />
@@ -91,7 +95,7 @@ const ChipsCombobox = ({
                         <ComboboxItem key={item} value={item}>
                             <span className="flex min-w-0 items-center gap-2">
                                 {colors !== undefined && <LabelDot color={colors.get(item) ?? null} />}
-                                <span className="truncate">{item}</span>
+                                <span className="truncate">{describe(item)}</span>
                             </span>
                         </ComboboxItem>
                     )}

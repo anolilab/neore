@@ -18,6 +18,13 @@ export interface PrivateProps {
 /** What stands in place of a value until the cover has loaded, and for good if it cannot be loaded. Never the value. */
 export const PlainCover: FC = () => <span className="bg-muted-foreground/70 inline-block h-[1em] w-[6em] max-w-full rounded-[0.25em] align-[-0.125em]" />;
 
+/** A field's place until its cover has loaded, in the height the field was left at: a button below must not move under the press that left it. */
+const FieldPlace: FC<{ height: number | undefined }> = ({ height }) => (
+    <span className="flex h-9 w-full items-center px-3 sm:h-8" style={{ height }}>
+        <PlainCover />
+    </span>
+);
+
 type CoverModule = typeof import("./cover");
 type CoverProps = PrivateProps & { leftAt?: number; value?: string };
 
@@ -102,7 +109,7 @@ export const PrivateField: FC<Omit<PrivateProps, "isInert"> & { value: string | 
     const { isKept, leftAt } = useServerField(isHiding, value ?? "");
 
     return isHiding && !isKept ? (
-        <Suspense fallback={<PlainCover />}>
+        <Suspense fallback={<FieldPlace height={leftAt} />}>
             <FieldCover label={label} leftAt={leftAt} value={value ?? ""}>
                 {children}
             </FieldCover>

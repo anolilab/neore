@@ -16,6 +16,10 @@ const COMPARISONS = new Set(["!=", "!==", "<", "<=", "==", "===", ">", ">="]);
 const nameOf = (node) => (node.type === "Identifier" ? node.name : memberName(node));
 const isToast = (node) => isCall(node) && (chain(node.callee)?.split(".")[0] === "toast" || /^show(?:Error|Info|Success)$/u.test(calleeName(node) ?? ""));
 const isStandIn = (node) => isCall(node) && STAND_INS.has(calleeName(node));
+/** `reviewers.map((login) => shownLogin(login))`: each one goes through a stand-in. */
+const mapsToStandIn = (node) => isCall(node) && node.arguments.some((argument) => isFunction(argument) && contains(argument, isStandIn));
+/** A picker that is given the words to show for each value (`describe`) draws those. */
+const describesValues = (element) => element?.attributes?.some((entry) => entry.type === "JSXAttribute" && entry.name.name === "describe") === true;
 
 /** `hidesPersonalInfo ? … : user.email` and `!hidesPersonalInfo && user.email`: the person's own details, kept back by their guard. */
 const isGuard = (node) => contains(node, (entry) => entry.type === "Identifier" && entry.name === "hidesPersonalInfo");
@@ -65,7 +69,12 @@ const isDrawn = (node, parents) => {
             const holder = parents[index - 1];
             const inCover = parents.slice(0, index).some((entry) => entry.type === "JSXElement" && COVERS.has(entry.openingElement.name.name));
 
-            return !inCover && !isBehindGuard(parents) && (holder.type !== "JSXAttribute" || DRAWN_ATTRIBUTE.test(holder.name.name));
+            return (
+                !inCover &&
+                !isBehindGuard(parents) &&
+                !describesValues(parents[index - 2]) &&
+                (holder.type !== "JSXAttribute" || DRAWN_ATTRIBUTE.test(holder.name.name))
+            );
         }
 
         // A toast is drawn too, wherever it is raised.
@@ -74,7 +83,11 @@ const isDrawn = (node, parents) => {
         }
 
         // The callback of a `.map(…)` in the markup gives what is drawn; any other function only runs later.
-        if (isStandIn(parent) || (isFunction(parent) && !(isCall(parents[index - 1]) && memberName(parents[index - 1].callee) === "map"))) {
+        if (
+            isStandIn(parent) ||
+            mapsToStandIn(parent) ||
+            (isFunction(parent) && !(isCall(parents[index - 1]) && memberName(parents[index - 1].callee) === "map"))
+        ) {
             return false;
         }
 
@@ -96,7 +109,7 @@ const givesPrivate = (init, names) => {
     switch (node?.type) {
         // `email.slice(0, 2).toUpperCase()` is a part of one.
         case "CallExpression": {
-            return node.callee.type === "MemberExpression" && givesPrivate(node.callee.object, names);
+            return !contains(node, isStandIn) && node.callee.type === "MemberExpression" && givesPrivate(node.callee.object, names);
         }
         case "ConditionalExpression": {
             return givesPrivate(node.consequent, names) || givesPrivate(node.alternate, names);
@@ -131,7 +144,7 @@ export const privateValueInMarkup = {
         // `const name = member.name ?? member.email` holds one under another name.
         walk(file.program, (node) => {
             if (node.type === "VariableDeclarator" && node.id.type === "Identifier") {
-                if (isStandIn(unwrap(node.init))) {
+                if (node.init && contains(node.init, isStandIn) && !givesPrivate(node.init, names)) {
                     covered.add(node.id.name);
                 } else if (givesPrivate(node.init, names)) {
                     names.add(node.id.name);
