@@ -27,6 +27,8 @@ export type HostCapabilityGroups = {
         mine?: Capability;
         needsMyReview?: Capability;
         readyToMerge?: Capability;
+        /** Reads, for the pull requests of a list, what the review queue orders by: when the person was asked, the checks, the decision, their own verdict. */
+        reasons?: Capability;
     };
     issues?: {
         /** Lists a repository's issues with filters, and reads one with its comments. */

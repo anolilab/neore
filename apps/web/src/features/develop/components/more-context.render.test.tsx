@@ -358,7 +358,6 @@ describe("the lines around a change", () => {
     it("shows nothing of a read that ends after the head has changed", async () => {
         const user = userEvent.setup();
         let finish: (value: unknown) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in the library the web app is compiled against
         const late = new Promise((resolve) => {
             finish = resolve;
         });

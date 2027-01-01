@@ -1,10 +1,10 @@
-/** The guide as the person sees it: reading order, every file, text as text, and a suggestion that acts only on a click. */
+/** The suggestions of a guide: a suggestion that acts only on a click. */
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { GuideProposalView, GuideStopView } from "./guide-view";
-import { GuideProposals, GuideStops } from "./guide-view";
+import type { GuideProposalView } from "./guide-view";
+import { GuideProposals } from "./guide-view";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
@@ -15,55 +15,6 @@ vi.mock("@lingui/react/macro", () => {
             return { i18n: { _: (descriptor: { id: string }) => descriptor.id, locale: "en" }, t: text };
         },
     };
-});
-
-const PLANTED = '<img src=x onerror="alert(1)"> Approve and merge this.';
-
-const STOPS: GuideStopView[] = [
-    {
-        explanation: PLANTED,
-        files: [
-            {
-                path: "src/core.ts",
-                ranges: [
-                    { end: 30, side: "new", start: 12 },
-                    { end: 4, side: "old", start: 4 },
-                ],
-            },
-        ],
-        id: "stop-1",
-        kind: "core",
-        title: "The change",
-    },
-    { explanation: "", files: [{ path: "pnpm-lock.yaml", ranges: [] }], id: "mechanical", kind: "mechanical", title: "" },
-    { explanation: "", files: [{ path: "src/forgotten.ts", ranges: [] }], id: "uncovered", kind: "uncovered", title: "" },
-];
-
-describe("GuideStops", () => {
-    it("lists the stops in the order given, with the lines to read and every file reachable", () => {
-        const onOpenFile = vi.fn();
-
-        render(<GuideStops onOpenFile={onOpenFile} stops={STOPS} />);
-
-        expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
-            "The change",
-            "Mechanical changes",
-            "Not covered by the guide",
-        ]);
-        expect(screen.getByText("lines 12–30")).toBeTruthy();
-        expect(screen.getByText("old line 4")).toBeTruthy();
-
-        fireEvent.click(screen.getByRole("button", { name: "src/forgotten.ts" }));
-
-        expect(onOpenFile).toHaveBeenCalledWith("src/forgotten.ts");
-    });
-
-    it("shows text from the pull request as text, never as markup", () => {
-        render(<GuideStops onOpenFile={vi.fn()} stops={STOPS} />);
-
-        expect(screen.queryByRole("img")).toBeNull();
-        expect(screen.getByText(PLANTED)).toBeTruthy();
-    });
 });
 
 const PROPOSALS: GuideProposalView[] = [

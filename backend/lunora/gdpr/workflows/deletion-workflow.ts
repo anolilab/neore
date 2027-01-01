@@ -896,6 +896,24 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
             ),
     );
     await drain(
+        "delete-pull-request-findings",
+        async (round) =>
+            await context.run(
+                internal.source_control.gdpr.deleteUserFindings,
+                { userId: args.userId },
+                { dedupId: stepDedupId(scope, "delete-pull-request-findings", round) },
+            ),
+    );
+    await drain(
+        "delete-review-queue-skips",
+        async (round) =>
+            await context.run(
+                internal.source_control.gdpr.deleteUserQueueSkips,
+                { userId: args.userId },
+                { dedupId: stepDedupId(scope, "delete-review-queue-skips", round) },
+            ),
+    );
+    await drain(
         "anonymise-gateway-usage-deductions",
         async (round) =>
             await context.run(

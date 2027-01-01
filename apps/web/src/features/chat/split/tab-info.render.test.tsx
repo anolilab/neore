@@ -395,7 +395,6 @@ describe("tab info", () => {
             harness.retry = () => {
                 harness.retried += 1;
 
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's lib
                 return new Promise<boolean>((resolve) => {
                     finishAttempt = resolve;
                 });

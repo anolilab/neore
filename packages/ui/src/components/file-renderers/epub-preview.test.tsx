@@ -401,7 +401,6 @@ describe("EpubPreview load generations", () => {
     };
     const gate = () => {
         let release: () => void = () => undefined;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the configured Node range (22.0) predates `Promise.withResolvers`
         const promise = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -506,7 +505,6 @@ describe("EpubPreview other books and bodies", () => {
         // The next book is ready, but its first chapter is still being read: the earlier book's chapter is not shown in its place.
         let release: () => void = () => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the configured Node range (22.0) predates `Promise.withResolvers`
         book.readGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -687,7 +685,6 @@ describe("EpubPreview while a chapter is read", () => {
 
         let release: () => void = () => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the configured Node range (22.0) predates `Promise.withResolvers`
         book.readGate = new Promise<void>((resolve) => {
             release = resolve;
         });

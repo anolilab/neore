@@ -273,7 +273,6 @@ describe("DeviceApproval", () => {
     it("keeps both buttons disabled while it looks again after a processed answer", async () => {
         let finishLookup: (value: unknown) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const heldLookup = new Promise((resolve) => {
             finishLookup = resolve;
         });

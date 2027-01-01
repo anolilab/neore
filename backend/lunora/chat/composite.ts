@@ -433,9 +433,9 @@ export const getWaitingDetails = liteAuthQuery
             complete: v.boolean(),
         }),
     )
-    // The clock is read here as `connector-sign-in-request` reads it: an expired request is dropped, and a result that goes stale with
+    // The clock is `ctx.now` here, as `connector-sign-in-request` reads it: an expired request is dropped, and a result that goes stale with
     // no write in between is replaced at the next one (the purge and every pause write).
-    .query(async ({ ctx: context }) => await loadWaitingDetails(context, context.user.userId, Date.now()));
+    .query(async ({ ctx: context }) => await loadWaitingDetails(context, context.user.userId, context.now));
 
 /**
  * The caller's chats that something will write to again: a recurring task that keeps one chat, or a running pull request watch

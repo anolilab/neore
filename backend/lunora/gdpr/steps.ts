@@ -1107,6 +1107,8 @@ export const generateExportFile = internalAction
         // The workflow stored the team notes the user wrote under `browserPrefix` (`project-notes/export.ts#storeProjectNotesExport`): read here.
         projectNotesStored: v.optional(v.boolean()),
         prompts: v.any(),
+        // The findings of the user's review guides and the pull requests they put back in the queue (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
+        pullRequestFindings: v.optional(v.any()),
         // AI guides of pull requests (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
         pullRequestGuides: v.optional(v.any()),
         // The links between threads and pull requests (`source-control/gdpr.ts`). Optional for the same reason.
@@ -1122,6 +1124,7 @@ export const generateExportFile = internalAction
         // Review drafts on pull requests (`source-control/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         reviewDrafts: v.optional(v.any()),
+        reviewQueueSkips: v.optional(v.any()),
         // The outbound run webhook's URL and switch, never its secret (`run-webhooks/gdpr.ts`). Optional for the same reason.
         runWebhooks: v.optional(v.any()),
         settings: v.any(),
@@ -1531,6 +1534,8 @@ export const generateExportFile = internalAction
             ...(usageJson === undefined && { organizationReplies: [], organizationRepliesCut: false, usageDaily: activity?.usageDaily ?? [] }),
             // A usage JSON stored before the ledger was in it holds the rows alone: the ledger is then empty, and nothing was cut.
             ...(usageJson?.startsWith("[") && { organizationReplies: [], organizationRepliesCut: false }),
+            pullRequestFindings: args.pullRequestFindings ?? { pullRequests: [] },
+            reviewQueueSkips: args.reviewQueueSkips ?? { skips: [] },
             viewedFileMarks: args.viewedFileMarks ?? { pullRequests: [] },
             watchedRepositories: args.watchedRepositories ?? { watched: [] },
             workflows: EMPTY_WORKFLOWS_EXPORT,

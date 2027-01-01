@@ -13,9 +13,10 @@
 import { hasHiddenText, stripHiddenText } from "@neore/ai/utils";
 
 import { GENERATED_PATHS, LOCKFILES } from "./file-kinds";
+import type { EarlierAnswer, FindingSeverity, ProposedFinding } from "./findings-logic";
 import type { PullRequestFile } from "./types";
 
-export type GuideFile = Pick<PullRequestFile, "additions" | "deletions" | "patch" | "path" | "previousPath" | "status">;
+export type GuideFile = Pick<PullRequestFile, "additions" | "deletions" | "patch" | "patchState" | "path" | "previousPath" | "status">;
 
 export type GuideSide = "new" | "old";
 
@@ -47,18 +48,7 @@ export interface GuideStop {
 
 export type ProposalStatus = "applied" | "dismissed" | "proposed";
 
-/** A comment the guide suggests. It is posted only when the user applies it, and then only into their review draft. */
-export interface CommentProposal {
-    body: string;
-    id: string;
-    kind: "comment";
-    line: number;
-    path: string;
-    side: GuideSide;
-    startLine: number | null;
-    status: ProposalStatus;
-}
-
+/** A label the guide suggests. A comment it suggests is a finding (`findings-logic.ts`), not a proposal of the guide row. */
 export interface LabelProposal {
     id: string;
     kind: "label";
@@ -67,12 +57,25 @@ export interface LabelProposal {
     status: ProposalStatus;
 }
 
-export type GuideProposal = CommentProposal | LabelProposal;
+/** An earlier finding as the model was shown it: the short id it answers with, and where the server maps it back. */
+export interface EarlierSent {
+    id: string;
+    /** The line it stood at when it was shown: the line judged when the answer names none. */
+    line: number;
+    path: string;
+    short: string;
+    side: GuideSide;
+}
 
 export interface AssembledGuide {
+    /** The model's word on findings it was shown, by the server's id; an id that was not sent is gone. */
+    earlier: EarlierAnswer[];
+    /** The comments the answer proposed, checked against the diff: they become findings, not proposals of the guide row. */
+    findings: ProposedFinding[];
     /** Changed files the host would not list, so no guide can name them. */
     leftOut: number;
-    proposals: GuideProposal[];
+    /** Labels only. */
+    proposals: LabelProposal[];
     stops: GuideStop[];
     summary: string;
 }
@@ -87,6 +90,7 @@ const MAX_EXPLANATION = 2000;
 const MAX_ANSWER_PATH = 40_960;
 const MAX_SUMMARY = 2000;
 const MAX_COMMENT = 4000;
+const MAX_FINDING_TITLE = 200;
 const MAX_LABEL = 50;
 
 // ─── The diff ───────────────────────────────────────────────────────────────
@@ -351,21 +355,29 @@ const modelStopsOf = (value: unknown, byPath: Map<string, GuideFile>, lines: Map
     return stops;
 };
 
-const proposalsOf = (value: unknown, byPath: Map<string, GuideFile>, lines: Map<string, PatchLines>): GuideProposal[] => {
+const SEVERITIES: ReadonlySet<string> = new Set(["minor", "must_fix", "should_fix"]);
+
+const severityOf = (value: unknown): FindingSeverity => (typeof value === "string" && SEVERITIES.has(value) ? (value as FindingSeverity) : null);
+
+const proposalsOf = (
+    value: unknown,
+    byPath: Map<string, GuideFile>,
+    lines: Map<string, PatchLines>,
+): { findings: ProposedFinding[]; proposals: LabelProposal[] } => {
+    const findings: ProposedFinding[] = [];
+    const proposals: LabelProposal[] = [];
+
     if (!Array.isArray(value)) {
-        return [];
+        return { findings, proposals };
     }
 
-    const proposals: GuideProposal[] = [];
-    let labels = 0;
-
     for (const entry of value) {
-        if (proposals.length >= MAX_PROPOSALS) {
+        if (findings.length + proposals.length >= MAX_PROPOSALS) {
             break;
         }
 
         const candidate = record(entry);
-        const id = `proposal-${String(proposals.length + 1)}`;
+        const id = `proposal-${String(findings.length + proposals.length + 1)}`;
 
         if (candidate?.kind === "comment") {
             const path = decodePath(text(candidate.path, MAX_ANSWER_PATH));
@@ -387,8 +399,8 @@ const proposalsOf = (value: unknown, byPath: Map<string, GuideFile>, lines: Map<
                 continue;
             }
 
-            proposals.push({ body, id, kind: "comment", line, path, side, startLine, status: "proposed" });
-        } else if (candidate?.kind === "label" && labels < MAX_LABEL_PROPOSALS) {
+            findings.push({ body, line, path, severity: severityOf(candidate.severity), side, startLine, title: text(candidate.title, MAX_FINDING_TITLE) });
+        } else if (candidate?.kind === "label" && proposals.length < MAX_LABEL_PROPOSALS) {
             // eslint-disable-next-line no-control-regex -- a label with a control character is not a label
             const name = text(candidate.name, MAX_LABEL).replaceAll(/[\u{0}-\u{1F}\u{7F}]/gu, "");
 
@@ -396,12 +408,44 @@ const proposalsOf = (value: unknown, byPath: Map<string, GuideFile>, lines: Map<
                 continue;
             }
 
-            labels += 1;
             proposals.push({ id, kind: "label", name, reason: text(candidate.reason, MAX_EXPLANATION), status: "proposed" });
         }
     }
 
-    return proposals;
+    return { findings, proposals };
+};
+
+const earlierOf = (value: unknown, sent: ReadonlyArray<EarlierSent>, lines: Map<string, PatchLines>): EarlierAnswer[] => {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    const byShort = new Map(sent.map((entry) => [entry.short, entry]));
+    const answers = new Map<string, EarlierAnswer>();
+
+    for (const entry of value) {
+        const candidate = record(entry);
+        const known = typeof candidate?.id === "string" ? byShort.get(candidate.id) : undefined;
+        const state = candidate?.state;
+
+        // An id that was not sent, or a state that is neither of the two, is ignored.
+        if (known === undefined || (state !== "fixed" && state !== "open")) {
+            continue;
+        }
+
+        const given = wholeLine(candidate?.line);
+        const shows = (line: number): boolean => linesOf(lines, known.path, known.side).has(line);
+
+        // No line given is not a line the diff does not show: that one is judged, and is not "did not move".
+        answers.set(known.id, {
+            id: known.id,
+            line: given !== null && shows(given) ? given : null,
+            shown: shows(given ?? known.line),
+            state,
+        });
+    }
+
+    return [...answers.values()];
 };
 
 // ─── The guide ──────────────────────────────────────────────────────────────
@@ -410,7 +454,12 @@ const proposalsOf = (value: unknown, byPath: Map<string, GuideFile>, lines: Map<
  * Builds the guide from what the model said, in the order and with the coverage this module decides.
  * `files` is the FULL list of changed files, not the subset whose patches fit the prompt.
  */
-export const assembleGuide = (files: ReadonlyArray<GuideFile>, output: unknown, leftOut: number): AssembledGuide => {
+export const assembleGuide = (
+    files: ReadonlyArray<GuideFile>,
+    output: unknown,
+    leftOut: number,
+    earlierSent: ReadonlyArray<EarlierSent> = [],
+): AssembledGuide => {
     const byPath = new Map(files.map((entry) => [entry.path, entry]));
     const lines = new Map(files.map((entry) => [entry.path, parsePatchLines(entry.patch)]));
     const answer = record(output);
@@ -454,7 +503,9 @@ export const assembleGuide = (files: ReadonlyArray<GuideFile>, output: unknown, 
         });
     }
 
-    return { leftOut, proposals: proposalsOf(answer?.proposals, byPath, lines), stops, summary: text(answer?.summary, MAX_SUMMARY) };
+    const { findings, proposals } = proposalsOf(answer?.proposals, byPath, lines);
+
+    return { earlier: earlierOf(answer?.earlier, earlierSent, lines), findings, leftOut, proposals, stops, summary: text(answer?.summary, MAX_SUMMARY) };
 };
 
 // ─── Freshness ──────────────────────────────────────────────────────────────

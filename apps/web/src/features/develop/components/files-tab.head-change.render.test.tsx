@@ -977,7 +977,6 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         /** A save that stays pending until the test settles it with `release`. */
         const hold = () => {
             let release: (value: unknown) => void = () => {};
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
             const promise = new Promise((resolve) => {
                 release = resolve;
             });

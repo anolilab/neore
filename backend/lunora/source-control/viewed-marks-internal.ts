@@ -5,7 +5,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
-import { hostOriginOf } from "./host-drivers";
+import { hostOriginOf, storedRepo } from "./host-drivers";
 import { vViewedMark } from "./validators";
 import { MARKS_KEPT_AFTER_CLOSE_MS, MARKS_KEPT_MS, MAX_VIEWED_MARKS, MAX_VIEWED_MARKS_BYTES } from "./viewed-marks";
 
@@ -20,7 +20,6 @@ interface Address {
 }
 
 /** The hosts read an address in any case, and a chat's link holds it in lower case where the inbox does not: one row serves both. */
-const storedRepo = (repo: string): string => repo.toLowerCase();
 
 const rowFor = async (ctx: MutationCtx | QueryCtx, { number, repository, userId }: Address): Promise<Doc<"viewedFileMarks"> | null> =>
     await ctx.db

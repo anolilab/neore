@@ -266,7 +266,6 @@ describe("RetiredMemories", () => {
 
         harness.bringBack.mockImplementation(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
                 await new Promise<null>((resolve) => {
                     resolveBringBack = resolve;
                 }),
@@ -378,7 +377,6 @@ describe("RetiredMemories", () => {
 
         const LATER: RetiredMemoryData = { ...COLD, _id: "m3", memory: "Owns a bike" };
         let release = (): void => undefined;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
         const wait = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -426,7 +424,6 @@ describe("RetiredMemories", () => {
         const user = userEvent.setup();
 
         let release = (): void => undefined;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
         const wait = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -505,7 +502,6 @@ describe("RetiredMemories", () => {
         // A change elsewhere: the list starts over, and the first page is read again while its old copy shows. The new
         // first page ends at another cursor.
         let release = (): void => undefined;
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
         const wait = new Promise<void>((resolve) => {
             release = resolve;
         });
