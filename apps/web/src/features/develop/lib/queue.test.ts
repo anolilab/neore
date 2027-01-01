@@ -64,7 +64,7 @@ describe("buildQueue", () => {
         expect(queue.why).toBe("openLongest");
     });
 
-    it("without facts every review is 'asked', ordered by age, and own ones stay in the rest", () => {
+    it("without facts every review is 'asked', ordered by age, and own ones stand apart as not known, never as waiting for others", () => {
         const queue = buildQueue({
             now: NOW,
             sections: { mine: [pr(7)], needsMyReview: [pr(1, { createdAt: NOW - DAY }), pr(2)] },
@@ -72,8 +72,9 @@ describe("buildQueue", () => {
         });
 
         expect(kinds(queue)).toEqual(["2:asked", "1:asked"]);
-        expect(queue.wait.map((entry) => `${String(entry.number)}:${entry.reason.kind}`)).toEqual(["7:ownOpen"]);
-        expect(queue.wait[0]?.files).toBeNull();
+        expect(queue.unknown.map((entry) => `${String(entry.number)}:${entry.reason.kind}`)).toEqual(["7:ownOpen"]);
+        expect(queue.unknown[0]?.files).toBeNull();
+        expect(queue.wait).toEqual([]);
     });
 
     it("says new commits when an earlier request for changes was not for the head", () => {
@@ -141,18 +142,20 @@ describe("buildQueue", () => {
         expect(queue.wait.map((entry) => entry.reason.kind)).toEqual(["ownOpen", "ownOpen"]);
     });
 
-    it("without facts, the ready-to-merge ones are approved with the rest not known, the others wait", () => {
+    it("without facts, the ready-to-merge ones are approved with the rest not known, the others are not known", () => {
         const queue = buildQueue({ now: NOW, sections: { mine: [pr(1), pr(2)], readyToMerge: [pr(2)] }, skips: [] });
 
         expect(kinds(queue)).toEqual(["2:approvedUnknown"]);
-        expect(queue.wait.map((entry) => entry.number)).toEqual([1]);
+        expect(queue.unknown.map((entry) => entry.number)).toEqual([1]);
+        expect(queue.wait).toEqual([]);
         expect(queue.why).toBe("approved");
     });
 
     it("puts drafts in the rest, after the others, marked as drafts", () => {
         const queue = buildQueue({ now: NOW, sections: { drafts: [pr(9, { draft: true, createdAt: NOW - 9 * DAY })], mine: [pr(1)] }, skips: [] });
 
-        expect(queue.wait.map((entry) => `${String(entry.number)}:${entry.reason.kind}`)).toEqual(["1:ownOpen", "9:draft"]);
+        expect(queue.wait.map((entry) => `${String(entry.number)}:${entry.reason.kind}`)).toEqual(["9:draft"]);
+        expect(queue.unknown.map((entry) => entry.number)).toEqual([1]);
     });
 
     it("lists a pull request once, whatever the case of its repository, and takes skips by that key", () => {
@@ -184,7 +187,7 @@ describe("buildQueue", () => {
     });
 
     it("is empty without anything to do", () => {
-        expect(buildQueue({ now: NOW, sections: {}, skips: [] })).toEqual({ queue: [], skipped: [], wait: [], why: null });
+        expect(buildQueue({ now: NOW, sections: {}, skips: [] })).toEqual({ queue: [], skipped: [], unknown: [], wait: [], why: null });
     });
 });
 

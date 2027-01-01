@@ -1,7 +1,7 @@
 import type { SendBehavior } from "@/features/chat/thread/composer-tiptap/send-behavior";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 
-export type ShortcutGroupId = "chat" | "composer" | "navigation" | "review" | "threadList";
+export type ShortcutGroupId = "chat" | "composer" | "navigation" | "review" | "reviewPages" | "threadList";
 
 /** Either a user-bindable action (shown with the user's current chord) or a key that is fixed in code. */
 export type ShortcutEntry = { action: keyof KeyboardShortcuts; group: ShortcutGroupId; id: string } | { fixed: string; group: ShortcutGroupId; id: string };
@@ -14,7 +14,7 @@ export const TAB_SHORTCUT_CHORDS: ReadonlyArray<string> = [
     ...Array.from({ length: 9 }, (_, i) => `control+alt+${i + 1}`),
 ];
 
-export const SHORTCUT_GROUP_ORDER: ReadonlyArray<ShortcutGroupId> = ["navigation", "chat", "composer", "review", "threadList"];
+export const SHORTCUT_GROUP_ORDER: ReadonlyArray<ShortcutGroupId> = ["navigation", "chat", "composer", "review", "reviewPages", "threadList"];
 
 export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "commandPalette", group: "navigation", id: "commandPalette" },
@@ -68,16 +68,16 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { fixed: "v", group: "review", id: "reviewToggleViewed" },
     { fixed: "u", group: "review", id: "reviewNextUnviewed" },
     // Fixed (`guide-reader.tsx`): bare letters on the guide's own page, never in a field or inside a diff, where the keys above keep their meaning.
-    { fixed: "j", group: "review", id: "guideNextStep" },
-    { fixed: "k", group: "review", id: "guidePreviousStep" },
+    { fixed: "j", group: "reviewPages", id: "guideNextStep" },
+    { fixed: "k", group: "reviewPages", id: "guidePreviousStep" },
     // Fixed (`findings-tab.tsx`): bare letters on the findings tab, never in a field, a menu, a dialog or a diff. J and K move between the open ones.
-    { fixed: "j", group: "review", id: "findingNext" },
-    { fixed: "k", group: "review", id: "findingPrevious" },
-    { fixed: "f", group: "review", id: "findingFix" },
-    { fixed: "r", group: "review", id: "findingReply" },
-    { fixed: "d", group: "review", id: "findingDismiss" },
+    { fixed: "j", group: "reviewPages", id: "findingNext" },
+    { fixed: "k", group: "reviewPages", id: "findingPrevious" },
+    { fixed: "f", group: "reviewPages", id: "findingFix" },
+    { fixed: "r", group: "reviewPages", id: "findingReply" },
+    { fixed: "d", group: "reviewPages", id: "findingDismiss" },
     // Fixed (`develop-page.tsx`): N goes to the next pull request of the queue while one is open, outside a diff, where N is the next file.
-    { fixed: "n", group: "review", id: "queueNext" },
+    { fixed: "n", group: "reviewPages", id: "queueNext" },
     { fixed: "arrowup+arrowdown", group: "threadList", id: "listNavigate" },
     { fixed: "enter", group: "threadList", id: "listOpen" },
     { fixed: "ctrl+a", group: "threadList", id: "listSelectAll" },

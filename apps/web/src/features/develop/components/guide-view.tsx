@@ -5,6 +5,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 
 import type { LineRange } from "../lib/guide";
+import { TOUCH } from "../lib/touch";
 
 export interface GuideStopView {
     explanation: string;
@@ -71,11 +72,11 @@ export const GuideProposals = ({
                     {statusLabels[proposal.status] === undefined ? (
                         <div className="flex gap-2">
                             {proposal.kind === "comment" && (
-                                <Button disabled={busy} onClick={() => onApply(proposal.id)} size="sm" type="button">
+                                <Button className={TOUCH} disabled={busy} onClick={() => onApply(proposal.id)} size="sm" type="button">
                                     {t`Add to my review`}
                                 </Button>
                             )}
-                            <Button disabled={busy} onClick={() => onDismiss(proposal.id)} size="sm" type="button" variant="outline">
+                            <Button className={TOUCH} disabled={busy} onClick={() => onDismiss(proposal.id)} size="sm" type="button" variant="outline">
                                 {t`Dismiss`}
                             </Button>
                         </div>

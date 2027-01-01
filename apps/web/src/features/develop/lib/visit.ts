@@ -1,6 +1,13 @@
 import type { PullRef, QueueEntry } from "./queue";
 import { keyOf } from "./queue";
 
+/** What of a list `listedKeysOf` needs to know. */
+interface ListRead {
+    hasNext: boolean;
+    items: ReadonlyArray<{ number: number; repository: string }>;
+    status: "failed" | "off" | "ok" | "pending";
+}
+
 /** The queue as it stood when the person started, so its places hold while they read and the lists change under them. */
 export type VisitOrder = ReadonlyArray<PullRef>;
 
@@ -44,4 +51,18 @@ export const placeInVisit = ({
     }
 
     return { next: order.slice(index + 1).find((entry) => usable(entry)), position: { at: index + 1, of: order.length } };
+};
+
+/**
+ * Every pull request the lists hold now, or `undefined` unless every list the host offers was read in full: one that failed, is still
+ * loading or has more pages would make each pull request it holds look as if it had left.
+ */
+export const listedKeysOf = (reads: ReadonlyArray<ListRead>): Set<string> | undefined => {
+    const offered = reads.filter((read) => read.status !== "off");
+
+    if (offered.some((read) => read.status !== "ok" || read.hasNext)) {
+        return undefined;
+    }
+
+    return new Set(offered.flatMap((read) => read.items.map((item) => keyOf(item.repository, item.number))));
 };

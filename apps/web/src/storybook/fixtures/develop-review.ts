@@ -620,7 +620,7 @@ export const pullWith = (detail: Partial<PullAnswer["detail"]>): NonNullable<Dev
 
 /** What the reviews stand at for a reader who is, or is not, the author. */
 export const standingOf = (
-    viewer: { login: string; verdict: "approved" | "changes_requested" | "earlier_approval" | "none" | "unknown" } | null,
+    viewer: { login: string; verdict: "approved" | "changes_requested" | "earlier_approval" | "earlier_changes_requested" | "none" | "unknown" } | null,
     more: Partial<NonNullable<DevelopReviewOptions["standing"]>> = {},
 ): NonNullable<DevelopReviewOptions["standing"]> => {
     return { approvals: 0, changesRequested: 0, complete: true, earlierApprovals: 0, status: "ok", undatedApprovals: 0, viewer, ...more };

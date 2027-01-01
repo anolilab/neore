@@ -6,41 +6,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
-import type { DismissReason, OpenCount, Shelves, Sources, SourceState, Store } from "./findings";
-import { openCountOf, shelvesOf } from "./findings";
+import type { DismissReason, OpenCount, Overlay, Shelves, Sources, SourceState } from "./findings";
+import { applyOverlay, openCountOf, OVERLAY_MS, settledOverlayIds, shelvesOf, stateOfPaged } from "./findings";
 import { useDiscussions } from "./use-conversation";
 import type { PullRequestAddress } from "./use-develop";
 import { DEVELOP_QUERY_ROOT, useDevelopUser } from "./use-develop";
 import { useReadToEnd } from "./use-read-to-end";
 import { useReviewThreads } from "./use-review";
-
-/** How long what the person just did is shown before the server's own answer, when that never says the same. */
-const OVERLAY_MS = 5000;
-
-type Overlay = Record<string, { at: number; note: string; reason: DismissReason; to: "dismissed" } | { at: number; to: "open" }>;
-
-interface PagedRead {
-    data: { pages: ReadonlyArray<{ hasMore?: boolean; status: string }> } | undefined;
-    hasNextPage: boolean;
-    isError: boolean;
-    isPending: boolean;
-}
-
-/** `off` is the caller's to say: a host that has no such read. */
-const stateOfPaged = (query: PagedRead): SourceState => {
-    const pages = query.data?.pages ?? [];
-    const read = pages.filter((page) => page.status === "ok").length;
-
-    if (query.isError || (pages.length > 0 && read < pages.length)) {
-        return read === 0 ? "failed" : "partial";
-    }
-
-    if (query.isPending || query.hasNextPage) {
-        return "loading";
-    }
-
-    return "ready";
-};
 
 /** The host's own answer to a dismissal of a thread, in the parts the page words. */
 export type ThreadOutcome = { kind: "failed"; reason: string | null; stage: "reply" | "resolve" | "unknown"; status: string } | { kind: "ok" };
@@ -202,13 +174,10 @@ export const useFindings = ({
             return undefined;
         }
 
-        const now = Date.now();
-        const settled = Object.entries(overlay).filter(
-            ([id, change]) => serverFindings?.find((finding) => finding.id === id)?.state === change.to || now - change.at >= OVERLAY_MS,
-        );
+        const settled = settledOverlayIds(overlay, serverFindings, Date.now());
 
         if (settled.length > 0) {
-            setOverlay((current) => Object.fromEntries(Object.entries(current).filter(([id]) => settled.every(([done]) => done !== id))));
+            setOverlay((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !settled.includes(id))));
 
             return undefined;
         }
@@ -224,34 +193,7 @@ export const useFindings = ({
         return () => clearTimeout(timer);
     }, [overlay, serverFindings]);
 
-    const store = useMemo((): Store | null => {
-        const data = storeQuery.data ?? null;
-
-        if (data === null || Object.keys(overlay).length === 0) {
-            return data;
-        }
-
-        return {
-            ...data,
-            findings: data.findings.map((finding) => {
-                const change = overlay[finding.id];
-
-                if (change === undefined) {
-                    return finding;
-                }
-
-                if (change.to === "open") {
-                    const reopened = { ...finding, state: "open" as const };
-
-                    delete reopened.dismissal;
-
-                    return reopened;
-                }
-
-                return { ...finding, dismissal: { at: change.at, note: change.note, reason: change.reason }, state: "dismissed" as const };
-            }),
-        };
-    }, [overlay, storeQuery.data]);
+    const store = useMemo(() => applyOverlay(storeQuery.data ?? null, overlay), [overlay, storeQuery.data]);
 
     const threadPages = threadsQuery.data?.pages;
     const discussionPages = discussionsQuery.data?.pages;

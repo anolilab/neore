@@ -11,14 +11,19 @@ import type { HostInfo } from "../components/host-info";
 import { retryFailedPage } from "./failed-pages";
 import type { FACT_SECTIONS, PullRef, Queue, Sections, SkipRow } from "./queue";
 import { availableSections, buildQueue, keyOf, startOfNextDay } from "./queue";
+import { queueIsOlderThan, refreshQueue } from "./refresh-queue";
 import { DEVELOP_QUERY_ROOT, READ, useDevelopUser, useInbox } from "./use-develop";
 
 const MINUTE_MS = 60_000;
+
+/** How old the lists may be on the way back to them before they are read again. */
+const LIST_MAX_AGE_MS = 5000;
 
 export interface SectionRead {
     failure: ReadFailureStatus | undefined;
     fetchNext: () => void;
     hasNext: boolean;
+    isFetching: boolean;
     isFetchingNext: boolean;
     items: PullRequestSummary[];
     retry: () => void;
@@ -55,6 +60,7 @@ const useSectionRead = (section: InboxSection, offered: boolean, address: string
             inbox.fetchNextPage();
         },
         hasNext: inbox.hasNextPage,
+        isFetching: inbox.isFetching,
         isFetchingNext: inbox.isFetchingNextPage,
         items,
         retry: () => {
@@ -66,12 +72,15 @@ const useSectionRead = (section: InboxSection, offered: boolean, address: string
     };
 };
 
-/** The facts the queue is ordered by, for one list: `undefined` while loading, `null` when they could not be read or the host has none. */
+/** Where the reasons stand: `none` where the host offers none, `failed` after a read that did not answer. */
+export type FactsStatus = "failed" | "loading" | "none" | "ok";
+
+/** The facts the queue is ordered by, for one list. */
 const useFacts = (
     section: (typeof FACT_SECTIONS)[number],
     address: string | null,
     enabled: boolean,
-): { facts: QueueFact[] | null | undefined; pending: boolean } => {
+): { facts: QueueFact[]; retry: () => void; status: FactsStatus } => {
     const getFacts = useAction(api.source_control.queue_functions.getQueueFacts);
     const userId = useDevelopUser();
     const query = useQuery({
@@ -85,12 +94,20 @@ const useFacts = (
         queryKey: [DEVELOP_QUERY_ROOT, userId, "queue-facts", section, address],
         staleTime: MINUTE_MS,
     });
+    const retry = () => {
+        void query.refetch();
+    };
 
     if (!enabled) {
-        return { facts: null, pending: false };
+        return { facts: [], retry, status: "none" };
     }
 
-    return { facts: query.isError ? null : query.data, pending: query.isPending };
+    if (query.isError || query.data === null) {
+        return { facts: [], retry, status: "failed" };
+    }
+
+    // An answer kept from before a read that is running again still stands: what it says is the last the host said.
+    return query.data === undefined ? { facts: [], retry, status: "loading" } : { facts: query.data, retry, status: "ok" };
 };
 
 /** The clock, moved on every minute so a wait reads right and an ended skip comes back. */
@@ -113,7 +130,7 @@ export interface SkipFailure {
     title: string;
 }
 
-const useSkips = (now: number) => {
+const useSkips = () => {
     const crpc = useCRPC();
     const client = useQueryClient();
     const userId = useDevelopUser();
@@ -172,23 +189,24 @@ const useSkips = (now: number) => {
     );
 
     return {
-        clearFailure: () => setFailure(null),
         failure,
-        skip: (entry: PullRef) => change(entry, { until: startOfNextDay(now) }),
+        // The day that ends the skip is the one of the press: the clock of the list can be a minute old.
+        skip: (entry: PullRef) => change(entry, { until: startOfNextDay(Date.now()) }),
         skips,
         unskip: (entry: PullRef) => change(entry, "removed"),
     };
 };
 
 export interface ReviewQueue {
-    address: string | null;
-    clearFailure: () => void;
-    /** Whether the reasons are still being read: the queue is shown from the lists meanwhile. */
-    factsPending: boolean;
+    /** Where the reasons stand over both lists that have them; a list that has none says `none`. */
+    facts: { retry: () => void; status: FactsStatus };
     failure: SkipFailure | null;
-    now: number;
     queue: Queue;
     reads: SectionRead[];
+    /** Reads the lists and their reasons again now. */
+    refresh: () => void;
+    /** Reads the lists and their reasons again, but only when they are older than a few seconds: for the way back to the list. */
+    refreshIfOld: () => void;
     /** No list is still loading. */
     settled: boolean;
     skip: (entry: PullRef) => Promise<void>;
@@ -202,6 +220,8 @@ export interface ReviewQueue {
 export const useReviewQueue = (host: HostInfo, address: string | null, pinning: boolean): ReviewQueue => {
     const offered = availableSections(host);
     const now = useMinuteNow();
+    const client = useQueryClient();
+    const userId = useDevelopUser();
     const read = [
         useSectionRead("needsMyReview", offered.includes("needsMyReview"), address),
         useSectionRead("mine", offered.includes("mine"), address),
@@ -211,13 +231,23 @@ export const useReviewQueue = (host: HostInfo, address: string | null, pinning: 
     const reasons = isHostCapabilityAvailable(host.capabilities, "inbox.reasons");
     const needs = useFacts("needsMyReview", address, reasons && offered.includes("needsMyReview"));
     const mine = useFacts("mine", address, reasons && offered.includes("mine"));
-    const { clearFailure, failure, skip: saveSkip, skips, unskip } = useSkips(now);
+    const { failure, skip: saveSkip, skips, unskip } = useSkips();
     const [pinned, setPinned] = useState<string | null>(null);
     const settled = read.every(({ status }) => status !== "pending");
     const sections: Sections = Object.fromEntries(read.map(({ items, section }) => [section, items]));
-    const facts = [...(needs.facts ?? []), ...(mine.facts ?? [])];
+    const facts = [...needs.facts, ...mine.facts];
     const queue = buildQueue({ facts, now, pinned, sections, skips });
     const first = queue.queue[0];
+    const parts = [needs, mine];
+    let factsStatus: FactsStatus = "ok";
+
+    if (parts.every((part) => part.status === "none")) {
+        factsStatus = "none";
+    } else if (parts.some((part) => part.status === "failed")) {
+        factsStatus = "failed";
+    } else if (parts.some((part) => part.status === "loading")) {
+        factsStatus = "loading";
+    }
 
     if (!pinning && pinned !== null) {
         setPinned(null);
@@ -235,13 +265,27 @@ export const useReviewQueue = (host: HostInfo, address: string | null, pinning: 
     };
 
     return {
-        address,
-        clearFailure,
-        factsPending: needs.pending || mine.pending,
+        facts: {
+            retry: () => {
+                const failed = parts.filter((one) => one.status === "failed");
+
+                for (const part of failed) {
+                    part.retry();
+                }
+            },
+            status: factsStatus,
+        },
         failure,
-        now,
         queue,
         reads: read,
+        refresh: () => {
+            void refreshQueue(client, userId);
+        },
+        refreshIfOld: () => {
+            if (queueIsOlderThan(client, userId, LIST_MAX_AGE_MS, Date.now())) {
+                void refreshQueue(client, userId);
+            }
+        },
         settled,
         skip,
         unskip,

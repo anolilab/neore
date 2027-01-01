@@ -82,6 +82,8 @@ export interface QueueOptions {
     lists?: Partial<Record<InboxSection, Item[]>>;
     /** The lists never answer. */
     loading?: boolean;
+    /** The host says that a list has more pages than it sent. */
+    more?: boolean;
     /** The save of a skip is refused. */
     refuseSave?: boolean;
     skips?: Skip[];
@@ -121,7 +123,7 @@ export const queueFixtures = (options: QueueOptions = {}): LunoraFixture[] => {
 
                   const items = lists[args.section];
 
-                  return { hasMore: false, items, page: 1, status: "ok" as const, total: items.length };
+                  return { hasMore: options.more === true, items, page: 1, status: "ok" as const, total: items.length };
               }),
         options.facts === "failed"
             ? lunoraError(api.source_control.queue_functions.getQueueFacts, "UNAVAILABLE", "The host did not answer", 503)

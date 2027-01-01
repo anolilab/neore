@@ -75,7 +75,7 @@ const ApproveAction = ({
 
     if (viewer.verdict === "approved") {
         return (
-            <Badge className={cn("gap-1", className ?? "ml-auto")} variant="secondary">
+            <Badge className={cn("gap-1", className)} variant="secondary">
                 <CheckIcon aria-hidden className="size-3" />
                 {t`Approved by you`}
             </Badge>
@@ -134,7 +134,7 @@ const ApproveAction = ({
     const label = approving ? t`Approving…` : idleLabel;
 
     return (
-        <div className={cn("flex flex-wrap items-center gap-2", className ?? "ml-auto justify-end")}>
+        <div className={cn("flex flex-wrap items-center gap-2", className)}>
             {feedback !== null && (
                 <p className="text-destructive text-xs" role="alert">
                     {feedback}

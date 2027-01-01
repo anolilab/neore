@@ -2,7 +2,21 @@ import type { Discussion, ReviewThread } from "@neore/backend/source-control/typ
 import { describe, expect, it } from "vitest";
 
 import type { Reading, Sources, Store, StoreFinding } from "./findings";
-import { canClose, canDismiss, canOpenAgain, canReplyTo, coverageOf, guideFindingsOf, openCountOf, plainTitle, shelvesOf } from "./findings";
+import {
+    applyOverlay,
+    canClose,
+    canDismiss,
+    canOpenAgain,
+    canReplyTo,
+    coverageOf,
+    guideFindingsOf,
+    openCountOf,
+    OVERLAY_MS,
+    plainTitle,
+    settledOverlayIds,
+    shelvesOf,
+    stateOfPaged,
+} from "./findings";
 
 const HEAD = "4f2a9c1";
 
@@ -286,5 +300,75 @@ describe("what the host lets the person do", () => {
         expect(canClose(posted as never, { replies: true, resolve: false })).toBe(false);
         expect(canOpenAgain(posted as never, { replies: true, resolve: false })).toBe(false);
         expect(canOpenAgain(posted as never, both)).toBe(true);
+    });
+});
+
+describe("stateOfPaged", () => {
+    const query = (pages: { status: string }[] | undefined, more: Partial<Parameters<typeof stateOfPaged>[0]> = {}) => {
+        return { data: pages === undefined ? undefined : { pages }, hasNextPage: false, isError: false, isPending: false, ...more };
+    };
+
+    it.each<[string, Parameters<typeof stateOfPaged>[0], string]>([
+        ["a read still pending is loading", query(undefined, { isPending: true }), "loading"],
+        ["more pages to come is loading", query([{ status: "ok" }], { hasNextPage: true }), "loading"],
+        ["every page read is ready", query([{ status: "ok" }, { status: "ok" }]), "ready"],
+        ["some pages refused is partial", query([{ status: "ok" }, { status: "rate_limited" }]), "partial"],
+        ["no page read is failed", query([{ status: "host_error" }]), "failed"],
+        ["a thrown read with nothing is failed", query(undefined, { isError: true }), "failed"],
+        ["a thrown read after pages is partial", query([{ status: "ok" }], { isError: true }), "partial"],
+    ])("%s", (_name, input, expected) => {
+        expect(stateOfPaged(input)).toBe(expected);
+    });
+});
+
+describe("the person's own steps over the store", () => {
+    const storeOf = (findings: StoreFinding[]): Store => {
+        return { findings, reading: null, threads: [] };
+    };
+
+    it("shows a dismissal before the server says it, and a reopening without its reason", () => {
+        const dismissed = applyOverlay(storeOf([finding("a")]), { a: { at: 5, note: "later", reason: "later", to: "dismissed" } });
+
+        expect(dismissed?.findings[0]).toMatchObject({ dismissal: { at: 5, note: "later", reason: "later" }, state: "dismissed" });
+
+        const reopened = applyOverlay(storeOf([finding("a", { dismissal: { at: 1, note: "", reason: "accepted" }, state: "dismissed" })]), {
+            a: { at: 6, to: "open" },
+        });
+
+        expect(reopened?.findings[0]?.state).toBe("open");
+        expect(reopened?.findings[0]?.dismissal).toBeUndefined();
+    });
+
+    it("hands the store back as it is when nothing was done, or nothing is loaded", () => {
+        const data = storeOf([finding("a")]);
+
+        expect(applyOverlay(data, {})).toBe(data);
+        expect(applyOverlay(null, { a: { at: 1, to: "open" } })).toBeNull();
+    });
+
+    it("drops a step once the server caught up or it was shown long enough", () => {
+        const overlay = { a: { at: 1000, to: "open" as const }, b: { at: 1000, to: "open" as const }, c: { at: 1000, to: "open" as const } };
+        const server = [
+            { id: "a", state: "open" as const },
+            { id: "b", state: "dismissed" as const },
+        ];
+
+        expect(settledOverlayIds(overlay, server, 1000 + OVERLAY_MS - 1)).toEqual(["a"]);
+        expect(settledOverlayIds(overlay, server, 1000 + OVERLAY_MS)).toEqual(["a", "b", "c"]);
+    });
+});
+
+describe("a finding that went to the host with the review", () => {
+    it("stands on the second shelf, not among the open ones", () => {
+        const shelves = shelvesOf({
+            discussions: [],
+            fallbackTitle: "Comment",
+            store: { findings: [finding("a", { state: "posted" }), finding("b")], reading: null, threads: [] },
+            threads: [],
+        });
+
+        expect(shelves.open.map((row) => row.id)).toEqual(["b"]);
+        expect(shelves.settled.map((row) => [row.id, row.standing.kind])).toEqual([["a", "sent"]]);
+        expect(canDismiss(shelves.settled[0] as never, { replies: true, resolve: true })).toBe(false);
     });
 });

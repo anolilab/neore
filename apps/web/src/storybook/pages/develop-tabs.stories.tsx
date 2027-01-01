@@ -558,7 +558,7 @@ export const ChecksEmpty: Story = {
     args: { levels: LEVELS, url: at("checks") },
     parameters: { msw: { handlers: handlers({ checks: CHECKS_EMPTY }) } },
     play: async ({ canvas }) => {
-        // The readiness card above the tabs says the same.
+        // The turn card above the tabs says the same.
         const panel = await canvas.findByRole("tabpanel", undefined, PAGE_WAIT);
 
         await expect(await within(panel).findByText("No checks have run for this commit.", undefined, PAGE_WAIT)).toBeVisible();
@@ -677,8 +677,8 @@ export const GuidePhone: Story = {
     args: { levels: LEVELS, url: at("guide") },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Step 1: Per-owner title cache", undefined, PAGE_WAIT)).toBeVisible();
-        await expect(canvas.getAllByRole("button", { name: "Mark as read" })[0]).toBeVisible();
-        await expectInPage(canvas.getAllByRole("button", { name: "Mark as read" })[0] as HTMLElement);
+        await expect(canvas.getAllByRole("button", { name: "Read, next step" })[0]).toBeVisible();
+        await expectInPage(canvas.getAllByRole("button", { name: "Read, next step" })[0] as HTMLElement);
     },
 };
 
@@ -957,7 +957,7 @@ export const TurnLoading: Story = {
     args: { levels: LEVELS, url: at("description") },
     parameters: { msw: { handlers: handlers({}, lunoraPending(api.source_control.functions.getPullRequestChecks)) } },
     play: async ({ canvas }) => {
-        await expect(await within(await cardOf(canvas)).findByText("Reading the checks and reviews…", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await within(await cardOf(canvas)).findByText("Reading what holds this pull request…", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 

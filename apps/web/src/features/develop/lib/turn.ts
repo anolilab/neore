@@ -6,24 +6,22 @@ export type RowKind = "base" | "checks" | "findings" | "page" | "reviews";
 /** Who has to move for a row to clear: the author, the checks (still running), or reviewers. */
 export type Owner = "author" | "checks" | "reviewers";
 
-/** The tab a row leads to. */
-export type RowTarget = "checks" | "files" | "findings";
-
 export interface TurnRow {
     kind: RowKind;
     owner: Owner;
     standing: Standing;
-    target: RowTarget | null;
 }
 
 export type Headline =
+    | { kind: "changes_asked" }
     | { kind: "clear" }
     | { kind: "draft" }
     | { count: number; kind: "in_the_way" }
     | { kind: "loading" }
     | { kind: "unknown"; parts: RowKind[] }
-    | { kind: "waiting"; on: ReadonlyArray<"checks" | "host" | "reviewers"> }
-    | { asked: boolean; kind: "your_review" };
+    | { kind: "waiting"; on: ReadonlyArray<"checks" | "host">; /** Nobody approved, and the host's rules may be waiting for that. */ unapproved: boolean }
+    | { count: number; kind: "worth_a_look" }
+    | { asked: boolean; kind: "your_review"; verdict: "earlier_approval" | "earlier_changes_requested" | "none" | "unknown" };
 
 /** The one thing to do next. Kinds only: the card words them. */
 export type Action =
@@ -38,7 +36,6 @@ export type Action =
     | { kind: "open_review" }
     | { kind: "read_again" }
     | { kind: "read_files" }
-    | { kind: "read_guide" }
     | { kind: "resolve_conflicts" };
 
 export interface Turn {
@@ -64,16 +61,26 @@ export interface TurnInput {
 
     /**
      * What is open among Neore's findings and the threads and comments people and bots left: the one row that counts them. `undefined` where the
-     * host offers neither. `state` says how far the count can be trusted; `notRead`: Neore has not read the change, so no finding of its own is
-     * known to be absent.
+     * host offers neither. `state` says how far the count can be trusted; `readInFull` is false when Neore has not read this commit, or not
+     * every file of it that matters: no finding of its own is known to be absent then.
      */
-    findings: { count: number; mustFix: number; notRead: boolean; state: "at_least" | "known" | "loading" | "unknown" } | undefined;
-    /** The guide for the head on screen: how many steps the person has read (`null` when that is not told), and the first one left (`null` when none is). */
-    guide: { next: number | null; read: number | null; steps: number } | null;
+    findings: { count: number; mustFix: number; readInFull: boolean; state: "at_least" | "known" | "loading" | "unknown" } | undefined;
+    /** The guide for the head on screen: how many steps the person has read, and the first one left (`null` when none is). */
+    guide: { next: number | null; read: number; steps: number } | null;
     /** The host's own rules hold the merge, whatever the rows found. */
     hostHolds: boolean;
-    /** `hasReviewers`: the host names somebody who was asked for a review. */
-    person: { approved: boolean; asked: boolean; hasReviewers: boolean; role: "author" | "other" | "unknown" };
+
+    /**
+     * `hasReviewers`: the host names somebody who was asked for a review. `verdict`: what the person's own latest review says of this version
+     * (`null` when the host did not say who they are).
+     */
+    person: {
+        approved: boolean;
+        asked: boolean;
+        hasReviewers: boolean;
+        role: "author" | "other" | "unknown";
+        verdict: "approved" | "changes_requested" | "earlier_approval" | "earlier_changes_requested" | "none" | "unknown" | null;
+    };
     review: { draftHasComments: boolean };
     /** `undefined` where the host offers no review read. */
     reviews: { approvals: number; changesRequested: number; standing: Standing } | undefined;
@@ -81,8 +88,6 @@ export interface TurnInput {
     unconfirmed: boolean;
 }
 
-/** Rows that hold a merge, and rows that only ask for a look. */
-const PROBLEM: ReadonlySet<Standing> = new Set(["attention", "blocked"]);
 const IN_QUESTION: ReadonlySet<Standing> = new Set(["attention", "blocked", "loading", "unread", "waiting"]);
 
 /** The order in which a row supplies the next action. */
@@ -91,21 +96,21 @@ const PRECEDENCE: ReadonlyArray<RowKind> = ["checks", "base", "findings", "revie
 const rowOf = (input: TurnInput, kind: RowKind): TurnRow | undefined => {
     switch (kind) {
         case "base": {
-            return { kind, owner: "author", standing: input.base, target: null };
+            return { kind, owner: "author", standing: input.base };
         }
         case "checks": {
             if (input.checks === undefined) {
                 return undefined;
             }
 
-            return { kind, owner: input.checks === "waiting" ? "checks" : "author", standing: input.checks, target: "checks" };
+            return { kind, owner: input.checks === "waiting" ? "checks" : "author", standing: input.checks };
         }
         case "findings": {
             if (input.findings === undefined) {
                 return undefined;
             }
 
-            const { count, mustFix, notRead, state } = input.findings;
+            const { count, mustFix, readInFull, state } = input.findings;
 
             let standing: Standing = "attention";
 
@@ -114,16 +119,16 @@ const rowOf = (input: TurnInput, kind: RowKind): TurnRow | undefined => {
             } else if (state === "unknown") {
                 standing = "unread";
             } else if (count === 0) {
-                // Nothing open among what was read; that Neore has not read the change yet is said, and holds nothing.
-                standing = notRead ? "note" : "ready";
+                // Nothing open among what was read; that Neore has not read all of this commit is said, and holds nothing.
+                standing = readInFull ? "ready" : "note";
             } else if (mustFix > 0) {
                 standing = "blocked";
             }
 
-            return { kind, owner: "author", standing, target: "findings" };
+            return { kind, owner: "author", standing };
         }
         case "page": {
-            return input.unconfirmed ? { kind, owner: "author", standing: "unread", target: null } : undefined;
+            return input.unconfirmed ? { kind, owner: "author", standing: "unread" } : undefined;
         }
         case "reviews": {
             if (input.reviews === undefined) {
@@ -132,7 +137,7 @@ const rowOf = (input: TurnInput, kind: RowKind): TurnRow | undefined => {
 
             const { changesRequested, standing } = input.reviews;
 
-            return { kind, owner: changesRequested > 0 ? "author" : "reviewers", standing, target: "files" };
+            return { kind, owner: changesRequested > 0 ? "author" : "reviewers", standing };
         }
         default: {
             return undefined;
@@ -140,8 +145,11 @@ const rowOf = (input: TurnInput, kind: RowKind): TurnRow | undefined => {
     }
 };
 
-/** A row the reader counts among "things in the way": read, and not clear. Running checks wait on their own; a branch that is behind is the author's. */
-const isInTheWay = (row: TurnRow): boolean => PROBLEM.has(row.standing) || (row.standing === "waiting" && row.owner === "author");
+/**
+ * A row the reader counts among "things in the way": what holds the merge. A row that only asks for a look (`attention`) does not; running
+ * checks wait on their own; a branch the host says must be updated is the author's.
+ */
+const isInTheWay = (row: TurnRow): boolean => row.standing === "blocked" || (row.standing === "waiting" && row.owner === "author");
 
 const actionFor = (row: TurnRow, input: TurnInput): Action | null => {
     const fixes = input.can.agent;
@@ -161,15 +169,7 @@ const actionFor = (row: TurnRow, input: TurnInput): Action | null => {
             return { kind: "open_findings" };
         }
         case "reviews": {
-            if (!IN_QUESTION.has(row.standing) || row.standing === "unread" || row.standing === "loading") {
-                return null;
-            }
-
-            if (row.owner === "reviewers") {
-                return input.person.role === "author" && input.can.askForReview ? { kind: "ask_review" } : null;
-            }
-
-            return { kind: "open_review" };
+            return row.standing === "blocked" ? { kind: "open_review" } : null;
         }
         default: {
             return null;
@@ -186,10 +186,6 @@ const reviewerAction = (input: TurnInput): Action => {
 
     if (guide === null) {
         return { kind: "read_files" };
-    }
-
-    if (guide.read === null) {
-        return { kind: "read_guide" };
     }
 
     return guide.next === null ? { kind: "finish_review" } : { kind: "guide_step", step: guide.next };
@@ -222,20 +218,35 @@ export const turnOf = (input: TurnInput): Turn => {
 
     if (ownTurn) {
         const others = problems.filter((row) => row.kind !== "reviews");
+        const otherThings = others.length > 0 ? { allAuthor: others.every((row) => row.owner === "author"), count: others.length } : null;
+
+        // After asking for changes it is the author's turn: the reader has something left to do only when a review is half written.
+        if (person.verdict === "changes_requested") {
+            return {
+                ...finished,
+                ...shown,
+                action: input.review.draftHasComments ? { kind: "finish_review" } : null,
+                headline: { kind: "changes_asked" },
+                others: otherThings,
+            };
+        }
+
         const action = reviewerAction(input);
+        const verdict = person.verdict === null || person.verdict === "approved" ? "none" : person.verdict;
 
         return {
             ...finished,
             ...shown,
             action,
-            headline: { asked: person.asked, kind: "your_review" },
-            others: others.length > 0 ? { allAuthor: others.every((row) => row.owner === "author"), count: others.length } : null,
+            headline: { asked: person.asked, kind: "your_review", verdict },
+            others: otherThings,
             quiet: action.kind === "finish_review" ? null : "finish_review",
         };
     }
 
     if (problems.length > 0) {
-        const action = PRECEDENCE.flatMap((kind) => rows.find((row) => row.kind === kind) ?? [])
+        // The next action comes from what is in the way, never from a row that is fine.
+        const action = PRECEDENCE.flatMap((kind) => problems.find((row) => row.kind === kind) ?? [])
             .map((row) => actionFor(row, input))
             .find((candidate) => candidate !== null);
 
@@ -254,23 +265,30 @@ export const turnOf = (input: TurnInput): Turn => {
     const waiting = rows.some((row) => row.standing === "waiting" && row.owner === "checks");
 
     if (waiting || input.hostHolds) {
-        const on: ("checks" | "host" | "reviewers")[] = [];
+        const on: ("checks" | "host")[] = [];
 
         if (waiting) {
             on.push("checks");
         }
 
-        if (input.hostHolds && (input.reviews === undefined || input.reviews.approvals === 0)) {
-            on.push(input.reviews === undefined ? "host" : "reviewers");
-        } else if (input.hostHolds) {
+        if (input.hostHolds) {
             on.push("host");
         }
 
-        const asks = on.includes("reviewers") && person.role === "author" && !person.hasReviewers && input.can.askForReview;
+        // The host holds it for a reason it does not name: that nobody has approved is said beside it, and is not taken for the reason.
+        // An approval of an earlier commit is somebody's approval: there the reviews row speaks, not this.
+        const unapproved = input.hostHolds && input.reviews?.standing === "note";
+        const asks = unapproved && person.role === "author" && !person.hasReviewers && input.can.askForReview;
 
-        return { ...finished, ...shown, action: { kind: asks ? "ask_review" : "merge_when_ready" }, headline: { kind: "waiting", on } };
+        return { ...finished, ...shown, action: { kind: asks ? "ask_review" : "merge_when_ready" }, headline: { kind: "waiting", on, unapproved } };
     }
 
-    // Reads that say something the person should look at (a base branch behind, say) were counted above: what is left is clear.
+    const looks = rows.filter((row) => row.standing === "attention");
+
+    // What is worth a look does not hold the merge: it stays the next action when the host lets it merge.
+    if (looks.length > 0) {
+        return { ...finished, ...shown, action: input.can.merge ? { kind: "merge" } : null, headline: { count: looks.length, kind: "worth_a_look" } };
+    }
+
     return { ...finished, fine, headline: { kind: "clear" }, notes, action: input.can.merge ? { kind: "merge" } : null };
 };

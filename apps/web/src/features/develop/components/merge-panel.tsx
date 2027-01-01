@@ -112,7 +112,7 @@ const MergeOptions = ({
 };
 
 /**
- * Merge, and merge-when-ready, for an open change: the foot of the readiness card. Both ask first, name the method and the commit
+ * Merge, and merge-when-ready, for an open change: the foot of the turn card. Both ask first, name the method and the commit
  * being merged, and are shown only where the capability report declares them. The host decides
  * whether its rules allow it; when it refuses, its reason is what is shown here.
  */

@@ -88,8 +88,19 @@ vi.mock("./files-tab", () => {
     };
 });
 
+vi.mock("../lib/findings-context", () => {
+    return { FindingsProvider: ({ children }: { children: unknown }) => children };
+});
+
 vi.mock("./findings-tab", () => {
-    return { default: () => null, FindingsLabel: () => <>Findings</> };
+    return {
+        default: ({ onOpenGuide }: { onOpenGuide: () => void }) => (
+            <button onClick={onOpenGuide} type="button">
+                Go to the guide
+            </button>
+        ),
+        FindingsLabel: () => <>Findings</>,
+    };
 });
 
 vi.mock("./guide-tab", () => {
@@ -184,7 +195,7 @@ const renderView = () =>
         />,
     );
 
-const renderAgain = (view: ReturnType<typeof renderView>, tab?: "checks") =>
+const renderAgain = (view: ReturnType<typeof renderView>, tab?: "checks" | "findings" | "guide") =>
     view.rerender(
         <PullRequestView
             host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
@@ -874,5 +885,34 @@ describe("PullRequestView: a readiness row that leads to a tab", () => {
         expect(focus).toHaveBeenLastCalledWith({ focusVisible: true, preventScroll: true });
         focus.mockRestore();
         expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    });
+
+    it("takes the reader to the guide from the findings, the way a row of the card does", async () => {
+        const user = userEvent.setup();
+        const onTabChange = vi.fn();
+
+        capability.on = true;
+        stubResizeObserver();
+        Element.prototype.scrollIntoView = vi.fn();
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+
+        const element = (tab: "findings" | "guide") => (
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={onTabChange}
+                repository="octo/hello"
+                tab={tab}
+            />
+        );
+        const view = render(element("findings"));
+
+        await user.click(screen.getByRole("button", { name: "Go to the guide" }));
+        expect(onTabChange).toHaveBeenCalledWith("guide");
+        // The page answers with the tab: focus follows into its panel.
+        view.rerender(element("guide"));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("tabpanel", { name: "Guide" }));
     });
 });

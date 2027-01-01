@@ -73,6 +73,34 @@ export const WithoutFacts: Story = {
         await expect(await canvas.findByText("jonas-b asks for your review, open for 8 days", undefined, PAGE_WAIT)).toBeVisible();
         await expect(canvas.getByText("First because it has been open the longest.")).toBeVisible();
         await expect(canvas.queryByText(/Yours: checks fail/)).toBeNull();
+        // Theirs, with nothing said of what they wait for: never "waits for others".
+        await expect(await canvas.findByText("Yours, and what they wait for is not known")).toBeVisible();
+        await expect(canvas.queryByText(/wait for others/)).toBeNull();
+    },
+};
+
+export const FactsFailed: Story = {
+    parameters: { msw: { handlers: handlers({ facts: "failed" }) } },
+    play: async ({ canvas }) => {
+        await first(canvas);
+        await expect(await canvas.findByText(/Could not read what your pull requests wait for/, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+        await expect(canvas.queryByText(/wait for others/)).toBeNull();
+    },
+};
+
+export const OnlyTheFirstPagesLookedAt: Story = {
+    parameters: {
+        msw: {
+            handlers: handlers({
+                more: true,
+                lists: { drafts: [pull(9, "Try a new footer", "tilda-w", "example/shop", DAY, true)], mine: [], needsMyReview: [], readyToMerge: [] },
+            }),
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText(/Only the first pull request was looked at/, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.queryByText("Nothing waits for you")).toBeNull();
     },
 };
 
@@ -96,7 +124,7 @@ export const Empty: Story = {
 export const Loading: Story = {
     parameters: { msw: { handlers: handlers({ loading: true }) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("status", { name: "Loading" }, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("status", { name: "Loading pull requests" }, PAGE_WAIT)).toBeVisible();
     },
 };
 

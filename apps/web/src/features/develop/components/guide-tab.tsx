@@ -12,11 +12,11 @@ import { Link } from "@tanstack/react-router";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 
 import { guideFindingsOf } from "../lib/findings";
+import { useFoundFindings } from "../lib/findings-context";
 import type { HostOffer } from "../lib/guide";
 import { hostOffersFor, offerKey } from "../lib/guide";
 import { useComputerRefusals } from "../lib/use-computer-refusals";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { useFindings } from "../lib/use-findings";
 import { useGuide, useGuideActions, useGuideDevices, useNow, useRefreshPullForOtherGuideHead } from "../lib/use-guide";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { FilesTabStores } from "./files-tab";
@@ -60,6 +60,7 @@ const GuideTab = ({
     requestNoun,
     showDiff,
     stale: pageStale = false,
+    startAt,
     stores,
 }: {
     address: PullRequestAddress;
@@ -80,13 +81,15 @@ const GuideTab = ({
     showDiff: boolean;
     /** The pull request on screen is the last one the host confirmed, and a refresh was refused. */
     stale?: boolean;
+    /** The step the reader comes to from the card ("Go on with step N", counted from 1): the reading starts there, and focus goes to it. */
+    startAt?: number;
     /** Kept by the owner of the tabs, so the text of a comment begun here survives leaving the tab. */
     stores?: FilesTabStores;
 }) => {
     const { t } = useLingui();
     const instructionsId = useId();
     const guide = useGuide(address, headSha, true);
-    const { shelves } = useFindings({ address, capabilities, fallbackTitle: t`Comment` });
+    const { shelves } = useFoundFindings();
     const openFindings = useMemo(() => guideFindingsOf(shelves), [shelves]);
 
     useRefreshPullForOtherGuideHead(address, guide.data?.guide.headSha, headSha, baseBranch);
@@ -290,6 +293,8 @@ const GuideTab = ({
                                 guide={ready}
                                 headSha={headSha}
                                 hostLabel={hostLabel}
+                                // A guide written again is a new reading: it starts over.
+                                key={ready.id}
                                 newCommentStore={newComments}
                                 {...(onFinish !== undefined && { onFinish })}
                                 onMark={onMark}
@@ -299,6 +304,7 @@ const GuideTab = ({
                                 readStops={ready.readStops}
                                 refreshing={refreshing}
                                 showDiff={showDiff}
+                                {...(startAt !== undefined && { startAt })}
                                 stale={pageStale}
                             />
                             {ready.proposals.length > 0 && (

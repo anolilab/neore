@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access -- focus is read off the document */
 /** The findings tab: the shelves, the code drawn once with only its hunk open, the dismissal, and the keys. */
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,9 +44,9 @@ vi.mock("@/features/chat/thread/composer-prefill", () => {
     return { prefillComposer: vi.fn() };
 });
 
-vi.mock("../lib/use-findings", () => {
+vi.mock("../lib/findings-context", () => {
     return {
-        useFindings: () => {
+        useFoundFindings: () => {
             return { ...found.current, ...actions };
         },
     };
@@ -114,6 +114,7 @@ vi.mock("../lib/use-reviewed-files", () => {
                 draft: { data: null },
                 draftCommitId: HEAD,
                 draftGroups: { byFile: new Map([["src/a.ts", [DRAFT]]]), stray: [] },
+                threadGroups: { byFile: new Map(), stray: [] },
                 files: { data: {}, failure: undefined, hasNextPage: false, isFetchingNextPage: false },
                 listed: [{ additions: 2, deletions: 1, patch: PATCH, path: "src/a.ts" }],
                 pageOf: new Map(),
@@ -237,7 +238,6 @@ const OTHER_COMMIT = /another commit than the one this was read at/u;
 const DISMISS_BUTTON = /Dismiss…/u;
 const COMES_BACK = /comes back/u;
 const NOTE_FIELD = /Note for yourself/u;
-const RESOLVE_FAILED = /Your reply was posted, but the thread could not be closed\./u;
 
 describe("FindingsTab", () => {
     it("opens the first finding, draws its code with the whole patch and only its hunk open, and says what was read", () => {
@@ -319,6 +319,10 @@ describe("FindingsTab", () => {
         await user.keyboard("j");
 
         expect(second.getAttribute("aria-expanded")).toBe("true");
+        // Only one finding is open at a time.
+        expect(first.getAttribute("aria-expanded")).toBe("false");
+        expect(second.getAttribute("aria-current")).toBe("true");
+        expect(first.getAttribute("aria-current")).toBeNull();
         expect(document.activeElement).toBe(second);
 
         await user.keyboard("k");
@@ -334,6 +338,46 @@ describe("FindingsTab", () => {
 
         expect(start).not.toHaveBeenCalled();
         expect(document.activeElement).not.toBe(second);
+    });
+
+    it("puts focus on the first reason when the form opens, and back on the row when it is cancelled", async () => {
+        const user = userEvent.setup();
+
+        give([finding("a")]);
+        render(view());
+
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
+        expect(document.activeElement).toBe(screen.getAllByRole("radio")[0]);
+        expect(screen.getByRole("radiogroup", { name: "Why is this not to be fixed here?" })).toBeTruthy();
+
+        await user.click(screen.getByRole("button", { name: "Keep it open" }));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: TITLE_A }));
+    });
+
+    it("leaves F, R and D alone when the focus is outside a row", async () => {
+        const user = userEvent.setup();
+
+        give([finding("a")]);
+        render(view());
+
+        screen.getByRole("button", { name: "Which ones?" }).focus();
+        await user.keyboard("fd");
+
+        expect(start).not.toHaveBeenCalled();
+        expect(screen.queryByText("Why is this not to be fixed here?")).toBeNull();
+    });
+
+    it("keeps an open finding that holds a typed reason when another is opened", async () => {
+        const user = userEvent.setup();
+
+        give([finding("a"), finding("b")]);
+        render(view());
+
+        await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
+        await user.click(screen.getByRole("button", { name: TITLE_B }));
+
+        expect(screen.getByRole("button", { name: TITLE_A }).getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getByRole("button", { name: TITLE_B }).getAttribute("aria-expanded")).toBe("true");
     });
 
     it("acts with F on the finding it moved to, and leaves a modified press alone", async () => {
@@ -352,11 +396,11 @@ describe("FindingsTab", () => {
         await waitFor(() => expect(start).toHaveBeenCalledOnce());
     });
 
-    it("says that a resolve failed after the reply, and offers to close the thread again", async () => {
+    it("closes the form after a failed close, and keeps one block with one button that closes the thread", async () => {
         const user = userEvent.setup();
 
         give([], [thread]);
-        actions.dismissThread.mockResolvedValue({ kind: "failed", reason: null, stage: "resolve", status: "host_error" });
+        actions.dismissThread.mockResolvedValueOnce({ kind: "failed", reason: null, stage: "resolve", status: "host_error" });
         render(view());
 
         await user.click(screen.getByRole("button", { name: DISMISS_BUTTON }));
@@ -364,8 +408,16 @@ describe("FindingsTab", () => {
 
         const alert = await screen.findByRole("alert");
 
-        expect(within(alert).getByText(RESOLVE_FAILED)).toBeTruthy();
-        expect(within(alert).getByRole("button", { name: "Close it again" })).toBeTruthy();
+        expect(alert.textContent).toContain("Refused: host_error");
+        expect(screen.getByText("Your reason is posted, the thread is still open.")).toBeTruthy();
+        expect(screen.queryByText("Why is this not to be fixed here?")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Close it again" })).toBeNull();
+
+        actions.dismissThread.mockResolvedValueOnce({ kind: "ok" });
+        await user.click(screen.getByRole("button", { name: "Close the thread" }));
+
+        await waitFor(() => expect(actions.dismissThread).toHaveBeenCalledTimes(2));
+        expect(actions.dismissThread.mock.calls[1]?.[0]).toMatchObject({ reason: "not_a_problem", threadId: "t1" });
     });
 
     it("says nothing was posted when the reply itself was refused", async () => {

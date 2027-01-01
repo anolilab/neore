@@ -7,56 +7,40 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { CheckCircleIcon, MinusCircleIcon } from "@phosphor-icons/react";
-import type { KeyboardEvent } from "react";
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { use, useEffect, useId, useRef, useState } from "react";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 
-import type { DismissReason, HostMoves, Row } from "../lib/findings";
-import { canDismiss, canOpenAgain, canReplyTo, coverageOf, incompleteSources, topCommentOf } from "../lib/findings";
+import type { HostMoves, Row } from "../lib/findings";
+import { canDismiss, canOpenAgain, canReplyTo, coverageOf, incompleteSources } from "../lib/findings";
+import { useFoundFindings } from "../lib/findings-context";
 import type { FindingPromptInput } from "../lib/fix-prompts";
 import { buildFindingPrompt, findingPromptLabel } from "../lib/fix-prompts";
 import { shortSha } from "../lib/format";
+import { KeptTexts } from "../lib/kept-text";
 import { bareLetter } from "../lib/queue-keys";
+import { TOUCH } from "../lib/touch";
+import { useCodeSource } from "../lib/use-code-source";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { useFileText } from "../lib/use-file-text";
-import type { ThreadOutcome } from "../lib/use-findings";
-import { useFindings } from "../lib/use-findings";
+import type { UndoLine } from "../lib/use-finding-moves";
+import { undoLineOf, useFindingMoves } from "../lib/use-finding-moves";
+import { useSourceNames } from "../lib/use-finding-words";
 import { useGuide } from "../lib/use-guide";
-import { useIsSideBySide } from "../lib/use-is-side-by-side";
 import { useRequestWords } from "../lib/use-request-noun";
-import { useReviewMessages } from "../lib/use-review-messages";
-import { useReviewedFiles } from "../lib/use-reviewed-files";
 import { useStartWork } from "../lib/use-start-work";
+import { useTabKeys } from "../lib/use-tab-keys";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { FilesTabStores } from "./files-tab";
-import type { CodeSource } from "./finding-code";
-import FindingCoverage, { useSourceNames } from "./finding-coverage";
+import { codeKeyOf } from "./finding-code";
+import FindingCoverage from "./finding-coverage";
 import { useDismissWords } from "./finding-dismiss";
-import type { FailureView } from "./finding-item";
 import FindingItem, { usePlaceText, Who } from "./finding-item";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 
 /** Rows drawn before the person asks for more. */
 const FIRST_ROWS = 50;
 
-const filesStateOf = (files: { data: unknown; failure: unknown; hasNextPage: boolean; isFetchingNextPage: boolean }): CodeSource["filesState"] => {
-    if (files.failure !== undefined) {
-        return "failed";
-    }
-
-    return files.data === undefined || files.hasNextPage || files.isFetchingNextPage ? "loading" : "loaded";
-};
-
 const SHELF_NOTE = "text-muted-foreground text-xs";
-
-/** A dismissal that can be taken back right after it. */
-interface UndoLine {
-    id: string;
-    key: string;
-    kind: "finding" | "thread";
-    title: string;
-}
 
 const ShelfHeader = ({
     children,
@@ -82,7 +66,7 @@ const ShelfHeader = ({
             </h3>
             {note !== undefined && <span className={SHELF_NOTE}>{note}</span>}
             {onToggle !== undefined && (
-                <Button aria-describedby={id} aria-expanded={open} className="ms-auto" onClick={onToggle} size="sm" type="button" variant="ghost">
+                <Button aria-describedby={id} aria-expanded={open} className={`ms-auto ${TOUCH}`} onClick={onToggle} size="sm" type="button" variant="ghost">
                     {open === true ? t`Hide` : t`Show`}
                 </Button>
             )}
@@ -90,9 +74,94 @@ const ShelfHeader = ({
     );
 };
 
+/** How each settled or dismissed row says how it got there. */
+const ShelfRows = ({
+    failures,
+    hostLabel,
+    kind,
+    moves,
+    onReopen,
+    rows,
+}: {
+    failures: Readonly<Record<string, { text: string }>>;
+    hostLabel: string;
+    kind: "dismissed" | "settled";
+    moves: HostMoves;
+    onReopen: (line: UndoLine) => void;
+    rows: Row[];
+}) => {
+    const { t } = useLingui();
+    const placeText = usePlaceText();
+    const dismissWords = useDismissWords();
+
+    const howOf = (row: Row): string => {
+        const { standing } = row;
+
+        switch (standing.kind) {
+            case "dismissed": {
+                return [dismissWords.reasons[standing.reason], standing.note].filter((part) => part !== "").join(" · ");
+            }
+            case "fixed": {
+                return standing.sha === null ? t`Read again and no longer there` : t`Read again at ${shortSha(standing.sha)} and no longer there`;
+            }
+            case "left": {
+                return t`Its file is no longer part of this change`;
+            }
+            case "resolved": {
+                return t`Resolved on ${hostLabel}`;
+            }
+            case "sent": {
+                return t`Posted on ${hostLabel} with your review`;
+            }
+            default: {
+                return "";
+            }
+        }
+    };
+
+    return (
+        <ul className="surface-raised divide-border/50 divide-y rounded-xl">
+            {rows.map((row) => {
+                const failure = failures[row.key];
+
+                return (
+                    <li className="flex items-start gap-3 px-4 py-3 text-sm" key={row.key}>
+                        {kind === "settled" ? (
+                            <CheckCircleIcon aria-hidden className="text-success-foreground mt-0.5 size-4 shrink-0" />
+                        ) : (
+                            <MinusCircleIcon aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                        )}
+                        <span className="min-w-0 flex-1">
+                            <span className="block break-words">{row.title}</span>
+                            <span className="text-muted-foreground block text-xs break-words">
+                                {howOf(row)}
+                                {" · "}
+                                <span className="font-mono">{placeText(row)}</span>
+                                {" · "}
+                                <Who row={row} />
+                            </span>
+                            {failure !== undefined && (
+                                <span className="text-destructive block text-xs" role="alert">
+                                    {failure.text}
+                                </span>
+                            )}
+                        </span>
+                        {kind === "dismissed" && canOpenAgain(row, moves) && (
+                            <Button className={TOUCH} onClick={() => onReopen(undoLineOf(row))} size="sm" type="button" variant="ghost">
+                                {t`Open again`}
+                            </Button>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
+    );
+};
+
 /**
  * What Neore found in a pull request, and what people and bots left open on it, in three shelves: open (worst first), fixed or settled, and
- * dismissed. The line above says how much of the change Neore read. J and K move between the open ones, F, R and D act on the one moved to.
+ * dismissed. The line above says how much of the change Neore read. J and K move between the open ones; F, R and D act on the one the focus
+ * is in, or, with the focus on the panel, on the one marked as current.
  */
 const FindingsTab = ({
     address,
@@ -132,23 +201,31 @@ const FindingsTab = ({
     const { i18n, t } = useLingui();
     const { requestNoun: promptNoun } = useRequestWords();
     const headingId = useId();
-    const root = useRef<HTMLDivElement>(null);
+    const undoDescriptionId = useId();
     const undoButton = useRef<HTMLButtonElement>(null);
-    const messages = useReviewMessages(hostLabel);
-    const placeText = usePlaceText();
-    const dismissWords = useDismissWords();
     const sourceNames = useSourceNames();
-    const found = useFindings({ address, capabilities, fallbackTitle: t`Comment` });
+    const found = useFoundFindings();
+    const kept = use(KeptTexts);
     const hasGuide = isHostCapabilityAvailable(capabilities, "pullRequest.guide");
     const guide = useGuide(address, headSha, hasGuide);
     const [own] = useState(() => {
         return { draftEdits: createDraftEditStore(), newComments: createNewCommentStore() };
     });
     const { draftEdits, newComments } = stores ?? own;
-    const reviewed = useReviewedFiles({ address, baseBranch, baseSha, capabilities, headSha, newCommentStore: newComments });
-    const fileText = useFileText(address);
-    const [column, setColumn] = useState<HTMLElement | null>(null);
-    const isSideBySide = useIsSideBySide(column) === true;
+    const { setColumn, source } = useCodeSource({
+        address,
+        baseBranch,
+        baseSha,
+        capabilities,
+        headSha,
+        hostLabel,
+        newCommentStore: newComments,
+        onOpenFile,
+        pullUrl,
+        refreshing,
+        showDiff,
+        stale,
+    });
     const work = useStartWork({ address, baseBranch, baseSha: baseSha ?? "", headBranch, headSha, hostLabel, requestNoun, stale });
 
     const { open, shelves, sources } = found;
@@ -161,48 +238,41 @@ const FindingsTab = ({
     const [expanded, setExpanded] = useState<Readonly<Record<string, boolean>>>({});
     const [current, setCurrent] = useState<string | null>(null);
     const [dismissing, setDismissing] = useState<string | null>(null);
-    const [busy, setBusy] = useState<string | null>(null);
-    const [failures, setFailures] = useState<Readonly<Record<string, FailureView>>>({});
-    const [notices, setNotices] = useState<Readonly<Record<string, string>>>({});
-    const [undo, setUndo] = useState<{ line: UndoLine; note: string | null; token: number } | null>(null);
     const [shelfOpen, setShelfOpen] = useState<{ dismissed: boolean; settled: boolean }>({ dismissed: false, settled: false });
     const [limit, setLimit] = useState(FIRST_ROWS);
     const [replyWanted, setReplyWanted] = useState<{ key: string; token: number }>({ key: "", token: 0 });
     const [refocus, setRefocus] = useState<string | null>(null);
-
-    const visible = shelves.open.slice(0, limit);
-    const isOpen = (key: string): boolean => expanded[key] ?? key === first;
-    const currentKey = current !== null && visible.some((row) => row.key === current) ? current : visible[0]?.key;
-
-    const filesByPath = useMemo(() => new Map(reviewed.listed.map((file) => [file.path, file])), [reviewed.listed]);
-    const codeSource: CodeSource = {
-        address,
-        baseBranch,
-        baseSha,
-        capabilities,
-        draftCommitId: reviewed.draftCommitId,
-        draftsByKey: reviewed.draftGroups.byFile,
-        fileText,
-        filesByPath,
-        filesState: filesStateOf(reviewed.files),
+    const doing = useFindingMoves({
+        found,
         headSha,
         hostLabel,
-        isSideBySide,
-        locked: reviewed.draft.data?.submitting === true,
-        onOpenFile,
-        pageOf: reviewed.pageOf,
-        patchBase: reviewed.patchBase,
-        patchBaseSha: reviewed.patchBaseSha,
-        patchSha: reviewed.patchSha,
-        pullUrl,
-        reviewable: reviewed.reviewable && canLineComment,
-        reviewCommitId: reviewed.reviewCommitId,
-        showDiff,
-        stale: stale || refreshing,
-    };
+        onFormDone: () => setDismissing(null),
+        onReopened: setRefocus,
+        requestNoun,
+    });
+    const { undo, undoToken } = doing;
 
-    const setFailure = (key: string, failure: FailureView | null) =>
-        setFailures((known) => (failure === null ? Object.fromEntries(Object.entries(known).filter(([name]) => name !== key)) : { ...known, [key]: failure }));
+    const visible = shelves.open.slice(0, limit);
+    const isOpenIn = (known: Readonly<Record<string, boolean>>, key: string): boolean => known[key] ?? key === first;
+    const isOpen = (key: string): boolean => isOpenIn(expanded, key);
+    const currentKey = current !== null && visible.some((row) => row.key === current) ? current : visible[0]?.key;
+
+    // Two open rows that hold the same hunk draw what hangs off its lines once: the first of them draws it.
+    const cardOwners = new Map<string, string>();
+
+    for (const row of visible) {
+        const key = isOpen(row.key) ? codeKeyOf(row, source) : null;
+
+        if (key !== null && !cardOwners.has(key)) {
+            cardOwners.set(key, row.key);
+        }
+    }
+
+    const drawsCards = (row: Row): boolean => {
+        const key = codeKeyOf(row, source);
+
+        return key === null || cardOwners.get(key) === row.key;
+    };
 
     const promptOf = (row: Row): FindingPromptInput => {
         const comments = (row.thread ?? row.discussion)?.comments ?? [];
@@ -232,148 +302,24 @@ const FindingsTab = ({
         });
     };
 
-    const threadFailure = (outcome: Extract<ThreadOutcome, { kind: "failed" }>, retry: () => void): FailureView => {
-        const detail = messages.write({ reason: outcome.reason, status: outcome.status });
+    // A row that holds text being typed stays open when another is opened: nothing the person wrote is taken away.
+    const holdsText = (row: Row): boolean =>
+        dismissing === row.key ||
+        (kept?.get(`reply:${row.id}`)?.text.trim() ?? "") !== "" ||
+        (row.place.path !== null && (newComments.get(row.place.path)?.text.trim() ?? "") !== "");
 
-        if (outcome.stage === "resolve") {
-            return { retry: { label: t`Close it again`, run: retry }, text: `${t`Your reply was posted, but the thread could not be closed.`} ${detail}` };
-        }
-
-        if (outcome.stage === "reply") {
-            // An answer that never came says nothing about whether the reply went out.
-            return { text: outcome.status === "unconfirmed" ? detail : `${t`Nothing was posted.`} ${detail}` };
-        }
-
-        return { text: t`Could not tell whether this worked. Check the thread on ${hostLabel}.` };
-    };
-
-    const dismiss = async (row: Row, reason: DismissReason, note: string): Promise<void> => {
-        setBusy(row.key);
-        setFailure(row.key, null);
-
-        const line: UndoLine = { id: row.id, key: row.key, kind: row.kind === "finding" ? "finding" : "thread", title: row.title };
-        const top = topCommentOf(row);
-        const retry = async () => {
-            await dismiss(row, reason, note);
-        };
-        let done = false;
-
-        if (row.kind === "finding") {
-            const status = await found.dismissFinding(row.id, reason, note);
-
-            done = status === "dismissed";
-
-            if (!done) {
-                setFailure(row.key, { text: status === "not_found" ? t`That finding is gone.` : t`Could not save this. Try again.` });
-            }
-        } else if (top === undefined) {
-            setFailure(row.key, { text: t`This thread has no comment to reply to.` });
-        } else {
-            const outcome = await found.dismissThread({ body: dismissWords.replyFor(reason, note), commentId: top.id, note, reason, threadId: row.id });
-
-            done = outcome.kind === "ok";
-
-            if (outcome.kind === "failed") {
-                setFailure(row.key, threadFailure(outcome, retry));
-            }
-        }
-
-        setBusy(null);
-
-        if (done) {
-            setDismissing(null);
-            setUndo({ line, note: null, token: (undo?.token ?? 0) + 1 });
-        }
-    };
-
-    // A reason that was posted while the thread stayed open: closing it again only closes it.
-    const close = async (row: Row): Promise<void> => {
-        const recorded = found.store?.threads.find((entry) => entry.threadId === row.id);
-        const top = topCommentOf(row);
-
-        if (recorded === undefined || top === undefined) {
-            return;
-        }
-
-        setBusy(row.key);
-        setFailure(row.key, null);
-
-        const outcome = await found.dismissThread({
-            body: dismissWords.replyFor(recorded.reason, recorded.note),
-            commentId: top.id,
-            note: recorded.note,
-            reason: recorded.reason,
-            threadId: row.id,
-        });
-
-        setBusy(null);
-
-        if (outcome.kind === "failed") {
-            setFailure(
-                row.key,
-                threadFailure(outcome, async () => {
-                    await close(row);
-                }),
-            );
-        }
-    };
-
-    const reopen = async (line: UndoLine, from: "shelf" | "undo"): Promise<void> => {
-        setFailure(line.key, null);
-
-        if (line.kind === "finding") {
-            const status = await found.reopenFinding(line.id);
-
-            if (status !== "open") {
-                setFailure(line.key, { text: status === "not_found" ? t`That finding is gone.` : t`Could not save this. Try again.` });
-
-                return;
-            }
-
-            setUndo((known) => (known !== null && from === "undo" ? null : known));
-            setRefocus(line.key);
-
-            return;
-        }
-
-        const outcome = await found.undoThread(line.id);
-
-        if (outcome.kind === "failed") {
-            setFailure(line.key, { text: messages.write({ reason: outcome.reason, status: outcome.status }) });
-
-            return;
-        }
-
-        setUndo((known) =>
-            known !== null && from === "undo" ? { ...known, note: t`The thread is open again. The reply you posted stays on ${hostLabel}.` } : known,
-        );
-        setRefocus(line.key);
-    };
-
-    const addToReview = async (row: Row): Promise<void> => {
-        const status = await found.addToReview(row.id, headSha);
-        const texts: Record<string, string> = {
-            applied: t`Added to your review. Nothing is posted until you submit the review.`,
-            head_moved: t`The ${requestNoun} has a newer commit. Read it again in the guide before adding this.`,
-            not_found: t`That finding is gone.`,
-            not_ready: t`This cannot be added any more.`,
-            submitting: t`Your review is being submitted. Try again when it is done.`,
-            too_many: t`Your review already holds as many comments as ${hostLabel} takes in one review.`,
-        };
-
-        setNotices((known) => {
-            return { ...known, [row.key]: texts[status] ?? t`That did not work. Try again.` };
-        });
-    };
-
-    const expand = (key: string) =>
+    const openOnly = (key: string) =>
         setExpanded((known) => {
-            return { ...known, [key]: true };
+            const next: Record<string, boolean> = {};
+
+            for (const row of shelves.open) {
+                next[row.key] = row.key === key || (isOpenIn(known, row.key) && holdsText(row));
+            }
+
+            return next;
         });
 
     // Focus goes to Undo after a dismissal, and back to the finding after it.
-    const undoToken = undo !== null && undo.note === null ? undo.token : 0;
-
     useEffect(() => {
         if (undoToken > 0) {
             undoButton.current?.focus();
@@ -389,7 +335,7 @@ const FindingsTab = ({
         }
     }, [refocus, shelves.open]);
 
-    const handleKey = (native: globalThis.KeyboardEvent): boolean => {
+    const handleKey = (native: KeyboardEvent, onPanel: boolean): boolean => {
         const letter = bareLetter(native);
 
         if (letter === null || visible.length === 0 || !["d", "f", "j", "k", "r"].includes(letter)) {
@@ -398,21 +344,25 @@ const FindingsTab = ({
 
         const target = native.target instanceof Element ? native.target : null;
         const within = target?.closest<HTMLElement>("[data-finding-row]")?.dataset.findingRow ?? null;
+        const moving = letter === "j" || letter === "k";
 
-        const key = within ?? currentKey;
+        // F, R and D act on a row: the one the focus is in, or the marked one when the focus is on the panel. Elsewhere they are not ours.
+        if (!moving && within === null && !onPanel) {
+            return false;
+        }
 
-        const at = visible.findIndex((row) => row.key === key);
+        const at = visible.findIndex((row) => row.key === (within ?? currentKey));
         const row = visible[Math.max(at, 0)];
 
         if (row === undefined) {
             return false;
         }
 
-        if (letter === "j" || letter === "k") {
+        if (moving) {
             const next = visible[letter === "j" ? Math.min(at + 1, visible.length - 1) : Math.max(at - 1, 0)] ?? row;
 
             setCurrent(next.key);
-            expand(next.key);
+            openOnly(next.key);
             setRefocus(next.key);
 
             return true;
@@ -429,7 +379,7 @@ const FindingsTab = ({
                 return false;
             }
 
-            expand(row.key);
+            openOnly(row.key);
             setCurrent(row.key);
             setReplyWanted((known) => {
                 return { key: row.key, token: known.token + 1 };
@@ -442,36 +392,23 @@ const FindingsTab = ({
             return false;
         }
 
-        expand(row.key);
+        openOnly(row.key);
         setCurrent(row.key);
         setDismissing(row.key);
 
         return true;
     };
 
-    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-        if (handleKey(event.nativeEvent)) {
-            event.preventDefault();
-        }
-    };
-
-    // Coming from the card, focus is on the panel this tab sits in, which is above this element: its keys are heard here too.
-    const hearPanel = useEffectEvent((event: globalThis.KeyboardEvent): void => {
-        if (event.target === event.currentTarget && handleKey(event)) {
-            event.preventDefault();
-        }
-    });
-
-    useEffect(() => {
-        const panel = root.current?.closest("[data-view]");
-
-        panel?.addEventListener("keydown", hearPanel as EventListener);
-
-        return () => panel?.removeEventListener("keydown", hearPanel as EventListener);
-    }, []);
+    const { onKeyDown, root } = useTabKeys(handleKey);
 
     const coverage = coverageOf(found.reading, headSha);
-    const generating = guide.data?.guide.status === "generating";
+    const writing = guide.data?.guide.status === "generating" ? guide.data.guide.source : undefined;
+    let generating: "computer" | "neore" | null = null;
+
+    if (writing !== undefined) {
+        generating = writing === "host" ? "computer" : "neore";
+    }
+
     const openText = ((): string => {
         switch (open.state) {
             case "at_least": {
@@ -490,7 +427,7 @@ const FindingsTab = ({
     })();
     const announce = open.state === "known" || open.state === "at_least" ? t({ message: plural(open.count, { one: "# open", other: "# open" }) }) : "";
     const hidden = shelves.open.slice(limit);
-    const hiddenParts = [
+    const hiddenParts: ReadonlyArray<readonly [number, (n: number) => string]> = [
         [hidden.filter((row) => row.severity === "must_fix").length, (n: number) => t({ message: plural(n, { one: "# must fix", other: "# must fix" }) })],
         [
             hidden.filter((row) => row.severity === "should_fix").length,
@@ -498,81 +435,13 @@ const FindingsTab = ({
         ],
         [hidden.filter((row) => row.severity === "minor").length, (n: number) => t({ message: plural(n, { one: "# minor", other: "# minor" }) })],
         [hidden.filter((row) => row.severity === null).length, (n: number) => t({ message: plural(n, { one: "# comment", other: "# comments" }) })],
-    ] as const;
+    ];
     const hiddenText = hiddenParts.flatMap(([n, say]) => (n > 0 ? [say(n)] : [])).join(", ");
     const problems = incompleteSources(sources);
     const allRead = open.state === "known" && open.count === 0;
     const { sinceLastPush } = shelves;
-
-    const rowFailure = (key: string): FailureView | null => failures[key] ?? null;
-
-    const shelfRows = (rows: Row[], kind: "dismissed" | "settled") => (
-        <ul className="surface-raised divide-border/50 divide-y rounded-xl">
-            {rows.map((row) => {
-                const { standing } = row;
-                let how = "";
-
-                switch (standing.kind) {
-                    case "dismissed": {
-                        how = [dismissWords.reasons[standing.reason], standing.note].filter((part) => part !== "").join(" · ");
-
-                        break;
-                    }
-                    case "fixed": {
-                        how = standing.sha === null ? t`Read again and no longer there` : t`Read again at ${shortSha(standing.sha)} and no longer there`;
-
-                        break;
-                    }
-                    case "left": {
-                        how = t`Its file is no longer part of this change`;
-
-                        break;
-                    }
-                    case "resolved": {
-                        how = t`Resolved on ${hostLabel}`;
-
-                        break;
-                    }
-                    default: {
-                        break;
-                    }
-                }
-
-                const line: UndoLine = { id: row.id, key: row.key, kind: row.kind === "finding" ? "finding" : "thread", title: row.title };
-                const failure = rowFailure(row.key);
-
-                return (
-                    <li className="flex items-start gap-3 px-4 py-3 text-sm" key={row.key}>
-                        {kind === "settled" ? (
-                            <CheckCircleIcon aria-hidden className="text-success-foreground mt-0.5 size-4 shrink-0" />
-                        ) : (
-                            <MinusCircleIcon aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
-                        )}
-                        <span className="min-w-0 flex-1">
-                            <span className="block break-words">{row.title}</span>
-                            <span className="text-muted-foreground block text-xs break-words">
-                                {how}
-                                {" · "}
-                                <span className="font-mono">{placeText(row)}</span>
-                                {" · "}
-                                <Who row={row} />
-                            </span>
-                            {failure !== null && (
-                                <span className="text-destructive block text-xs" role="alert">
-                                    {failure.text}
-                                </span>
-                            )}
-                        </span>
-                        {kind === "dismissed" && canOpenAgain(row, moves) && (
-                            <Button onClick={async () => await reopen(line, "shelf")} size="sm" type="button" variant="ghost">
-                                {t`Open again`}
-                            </Button>
-                        )}
-                    </li>
-                );
-            })}
-        </ul>
-    );
+    const toggleShelf = (shelf: "dismissed" | "settled") =>
+        setShelfOpen((known) => (shelf === "settled" ? { ...known, settled: !known.settled } : { ...known, dismissed: !known.dismissed }));
 
     return (
         <DraftEditsContext value={draftEdits}>
@@ -594,18 +463,26 @@ const FindingsTab = ({
                     </p>
                     {undo !== null && undo.note === null && (
                         <div className="surface-raised flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-4 py-2 text-sm">
-                            <span className="min-w-0 flex-1 break-words">
+                            <span className="min-w-0 flex-1 break-words" id={undoDescriptionId}>
                                 {undo.line.kind === "thread" ? t`Dismissed and closed: ${undo.line.title}` : t`Dismissed: ${undo.line.title}`}
                             </span>
-                            <Button onClick={async () => await reopen(undo.line, "undo")} ref={undoButton} size="sm" type="button" variant="outline">
+                            <Button
+                                aria-describedby={undoDescriptionId}
+                                className={TOUCH}
+                                onClick={async () => await doing.reopen(undo.line, "undo")}
+                                ref={undoButton}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                            >
                                 {t`Undo`}
                             </Button>
                             {undo.line.kind === "thread" && (
                                 <span className={SHELF_NOTE}>{t`Undoing opens the thread again. The reply you posted stays on ${hostLabel}.`}</span>
                             )}
-                            {failures[undo.line.key] !== undefined && (
+                            {doing.failures[undo.line.key] !== undefined && (
                                 <span className="text-destructive w-full text-xs" role="alert">
-                                    {failures[undo.line.key]?.text}
+                                    {doing.failures[undo.line.key]?.text}
                                 </span>
                             )}
                         </div>
@@ -624,15 +501,17 @@ const FindingsTab = ({
                                     <FindingItem
                                         address={address}
                                         capabilities={capabilities}
-                                        code={codeSource}
+                                        code={source}
+                                        current={row.key === currentKey}
                                         dismissing={dismissing === row.key}
-                                        dismissPending={busy === row.key}
-                                        failure={rowFailure(row.key)}
+                                        dismissPending={doing.busy === row.key}
+                                        drawsCards={drawsCards(row)}
+                                        failure={doing.failures[row.key] ?? null}
                                         fixPending={work.isPending}
                                         hostLabel={hostLabel}
                                         key={row.key}
                                         moves={moves}
-                                        notice={notices[row.key] ?? null}
+                                        notice={doing.notices[row.key] ?? null}
                                         onAddToReview={
                                             row.finding !== undefined &&
                                             row.standing.kind === "open" &&
@@ -640,19 +519,24 @@ const FindingsTab = ({
                                             canLineComment &&
                                             row.finding.lastReadSha === headSha &&
                                             !stale
-                                                ? async () => await addToReview(row)
+                                                ? async () => await doing.addToReview(row)
                                                 : undefined
                                         }
                                         onCancelDismiss={() => setDismissing(null)}
-                                        onClose={async () => await close(row)}
-                                        onDismiss={async (reason, note) => await dismiss(row, reason, note)}
+                                        onClose={async () => await doing.close(row)}
+                                        onDismiss={async (reason, note) => await doing.dismiss(row, reason, note)}
                                         onFix={async () => await fix(row)}
                                         onStartDismiss={() => setDismissing(row.key)}
                                         onToggle={() => {
                                             setCurrent(row.key);
-                                            setExpanded((known) => {
-                                                return { ...known, [row.key]: !isOpen(row.key) };
-                                            });
+
+                                            if (isOpen(row.key)) {
+                                                setExpanded((known) => {
+                                                    return { ...known, [row.key]: false };
+                                                });
+                                            } else {
+                                                openOnly(row.key);
+                                            }
                                         }}
                                         open={isOpen(row.key)}
                                         replyWanted={replyWanted.key === row.key ? replyWanted.token : 0}
@@ -662,7 +546,7 @@ const FindingsTab = ({
                             </ul>
                         )}
                         {hidden.length > 0 && (
-                            <Button onClick={() => setLimit(limit + FIRST_ROWS)} size="sm" type="button" variant="outline">
+                            <Button className={TOUCH} onClick={() => setLimit(limit + FIRST_ROWS)} size="sm" type="button" variant="outline">
                                 {t`Show ${hidden.length} more: ${hiddenText}`}
                             </Button>
                         )}
@@ -708,16 +592,21 @@ const FindingsTab = ({
                                 {...(sinceLastPush > 0 && {
                                     note: t({ message: plural(sinceLastPush, { one: "# since the last push", other: "# since the last push" }) }),
                                 })}
-                                onToggle={() =>
-                                    setShelfOpen((known) => {
-                                        return { ...known, settled: !known.settled };
-                                    })
-                                }
+                                onToggle={() => toggleShelf("settled")}
                                 open={shelfOpen.settled}
                             >
                                 {t`Fixed or settled`}
                             </ShelfHeader>
-                            {shelfOpen.settled && shelfRows(shelves.settled, "settled")}
+                            {shelfOpen.settled && (
+                                <ShelfRows
+                                    failures={doing.failures}
+                                    hostLabel={hostLabel}
+                                    kind="settled"
+                                    moves={moves}
+                                    onReopen={async (line) => await doing.reopen(line, "shelf")}
+                                    rows={shelves.settled}
+                                />
+                            )}
                         </section>
                     )}
                     {shelves.dismissed.length > 0 && (
@@ -725,16 +614,21 @@ const FindingsTab = ({
                             <ShelfHeader
                                 count={String(shelves.dismissed.length)}
                                 id={`${headingId}-dismissed`}
-                                onToggle={() =>
-                                    setShelfOpen((known) => {
-                                        return { ...known, dismissed: !known.dismissed };
-                                    })
-                                }
+                                onToggle={() => toggleShelf("dismissed")}
                                 open={shelfOpen.dismissed}
                             >
                                 {t`Dismissed`}
                             </ShelfHeader>
-                            {shelfOpen.dismissed && shelfRows(shelves.dismissed, "dismissed")}
+                            {shelfOpen.dismissed && (
+                                <ShelfRows
+                                    failures={doing.failures}
+                                    hostLabel={hostLabel}
+                                    kind="dismissed"
+                                    moves={moves}
+                                    onReopen={async (line) => await doing.reopen(line, "shelf")}
+                                    rows={shelves.dismissed}
+                                />
+                            )}
                         </section>
                     )}
                 </div>
@@ -746,9 +640,9 @@ const FindingsTab = ({
 export default FindingsTab;
 
 /** The tab's label: its name, and how many are open when that is known, also said in words. */
-export const FindingsLabel = ({ address, capabilities }: { address: PullRequestAddress; capabilities: HostCapabilityReportInput }) => {
+export const FindingsLabel = () => {
     const { t } = useLingui();
-    const { open } = useFindings({ address, capabilities, fallbackTitle: t`Comment` });
+    const { open } = useFoundFindings();
 
     if (open.state !== "known" && open.state !== "at_least") {
         return <>{t`Findings`}</>;

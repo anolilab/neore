@@ -7,6 +7,7 @@ import type { InboxSection } from "@neore/backend/source-control/types";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import {
+    ArrowsClockwiseIcon,
     CheckCircleIcon,
     CircleDashedIcon,
     ClockIcon,
@@ -17,12 +18,12 @@ import {
     XCircleIcon,
 } from "@phosphor-icons/react";
 import type { ComponentType } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
 import type { QueueEntry, Reason, ReasonKind, WhyFirst } from "../lib/queue";
-import { ageOf, SECTION_CAPABILITY } from "../lib/queue";
+import { ageOf, keyOf, SECTION_CAPABILITY } from "../lib/queue";
 import type { ReviewQueue as ReviewQueueState } from "../lib/use-queue";
 import { useRequestWords } from "../lib/use-request-noun";
 import FailureNotice from "./failure-notice";
@@ -108,7 +109,7 @@ const Row = ({ entry, onOpen, reasonText }: { entry: QueueEntry; onOpen: (entry:
     return (
         <li>
             <button
-                className="hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                className="hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset"
                 onClick={() => onOpen(entry)}
                 type="button"
             >
@@ -162,12 +163,14 @@ const Toggle = ({ expanded, onToggle, target }: { expanded: boolean; onToggle: (
  */
 const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entry: QueueEntry) => void; review: ReviewQueueState }) => {
     const { t, i18n } = useLingui();
-    const { requestNouns, requestTitles } = useRequestWords(host.requestNoun);
+    const { requestNoun, requestNouns, requestTitles } = useRequestWords(host.requestNoun);
     const reasonText = useReasonText();
     const why = useWhyText();
     const [showWait, setShowWait] = useState(false);
     const [showSkipped, setShowSkipped] = useState(false);
-    const { queue, reads, settled } = review;
+    const [showUnknown, setShowUnknown] = useState(false);
+    const heading = useRef<HTMLHeadingElement>(null);
+    const { facts, queue, reads, settled } = review;
     const labels: Record<InboxSection, string> = {
         drafts: t`Drafts`,
         mine: t`Mine`,
@@ -183,6 +186,15 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
     const unread = lists.format(failed.map((read) => labels[read.section]));
     const more = reads.filter((read) => read.hasNext);
     const partial = offered.filter((read) => read.status === "ok" && !read.hasNext && read.total > read.items.length);
+    // How many the lists hold so far, once each: what "only the first" means when there are pages left.
+    const lookedAt = new Set(offered.flatMap((read) => read.items.map((item) => keyOf(item.repository, item.number)))).size;
+    const unknownCount = queue.unknown.length;
+    const factsWords = {
+        failed: t`What your ${requestNouns} wait for could not be read.`,
+        loading: t`Reading what your ${requestNouns} wait for…`,
+        none: t`${host.label} does not say what your ${requestNouns} wait for.`,
+        ok: t`What some of your ${requestNouns} wait for is not known.`,
+    } satisfies Record<typeof facts.status, string>;
     const approximated = (() => {
         const capability = hostCapabilityOf(host.capabilities, SECTION_CAPABILITY.readyToMerge);
 
@@ -193,9 +205,23 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
 
     return (
         <section aria-labelledby={QUEUE_TITLE_ID} className="space-y-4">
-            <h2 className="text-lg font-semibold outline-none" id={QUEUE_TITLE_ID} tabIndex={-1}>
-                {requestTitles}
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold outline-none" id={QUEUE_TITLE_ID} ref={heading} tabIndex={-1}>
+                    {requestTitles}
+                </h2>
+                <Button
+                    aria-label={t`Read the lists again`}
+                    className="pointer-coarse:size-11"
+                    disabled={reads.some((read) => read.isFetching)}
+                    focusableWhenDisabled
+                    onClick={review.refresh}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                >
+                    <ArrowsClockwiseIcon aria-hidden />
+                </Button>
+            </div>
             {failed.length > 0 && (
                 <div className="space-y-2">
                     <FailureNotice label={host.label} status={failed[0]?.failure ?? "host_error"} />
@@ -217,9 +243,17 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
                     </div>
                 </div>
             )}
+            {facts.status === "failed" && (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <span>{t`Could not read what your ${requestNouns} wait for. They are listed without it.`}</span>
+                    <Button className="max-md:h-11" onClick={facts.retry} size="sm" type="button" variant="outline">
+                        {t`Try again`}
+                    </Button>
+                </div>
+            )}
             {!settled && first === undefined && (
                 // repo-rule-disable-next-line live-region-mounted-with-its-message -- a loading placeholder: it is there from the first render and leaves with the data
-                <div aria-label={t`Loading`} className="space-y-2" role="status">
+                <div aria-label={t`Loading ${requestNouns}`} className="space-y-2" role="status">
                     <Skeleton className="h-40 w-full" />
                     <Skeleton className="h-14 w-full" />
                     <Skeleton className="h-14 w-full" />
@@ -260,15 +294,53 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
             )}
             {settled && first === undefined && failed.length === 0 && (
                 <div className="surface-raised space-y-1 rounded-xl p-5">
-                    <h3 className="text-sm font-medium">{t`Nothing waits for you`}</h3>
+                    {more.length > 0 && (
+                        <>
+                            <h3 className="text-sm font-medium">{t`Nothing waits for you among the first ${lookedAt}`}</h3>
+                            <p className="text-muted-foreground text-sm">
+                                {t({
+                                    message: plural(lookedAt, {
+                                        one: `Only the first ${requestNoun} was looked at. Load more to see the rest.`,
+                                        other: `Only the first # ${requestNouns} were looked at. Load more to see the rest.`,
+                                    }),
+                                })}
+                            </p>
+                        </>
+                    )}
+                    {more.length === 0 && unknownCount > 0 && (
+                        <>
+                            <h3 className="text-sm font-medium">{t`Not known whether something waits for you`}</h3>
+                            <p className="text-muted-foreground text-sm">{factsWords[facts.status]}</p>
+                        </>
+                    )}
+                    {more.length === 0 && unknownCount === 0 && (
+                        <>
+                            <h3 className="text-sm font-medium">{t`Nothing waits for you`}</h3>
+                            <p className="text-muted-foreground text-sm">
+                                {waitCount > 0 && (
+                                    <>
+                                        <Plural one="# waits for others." other="# wait for others." value={waitCount} />{" "}
+                                    </>
+                                )}
+                                {t`Looked at: ${looked}.`}
+                            </p>
+                        </>
+                    )}
+                </div>
+            )}
+            {unknownCount > 0 && (
+                <div className="space-y-2">
                     <p className="text-muted-foreground text-sm">
-                        {waitCount > 0 && (
-                            <>
-                                <Plural one="# waits for others." other="# wait for others." value={waitCount} />{" "}
-                            </>
-                        )}
-                        {t`Looked at: ${looked}.`}
+                        {t`Yours, and what they wait for is not known`} <span className="font-normal">{unknownCount}</span>{" "}
+                        <Toggle expanded={showUnknown} onToggle={() => setShowUnknown((current) => !current)} target="queue-unknown" />
                     </p>
+                    {showUnknown && (
+                        <ul className="surface-raised divide-border/50 divide-y overflow-hidden rounded-xl" id="queue-unknown">
+                            {queue.unknown.map((entry) => (
+                                <Row entry={entry} key={entry.key} onOpen={onStart} reasonText={reasonText} />
+                            ))}
+                        </ul>
+                    )}
                 </div>
             )}
             {waitCount > 0 && (
@@ -309,7 +381,11 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
                                     <Button
                                         aria-label={t`Bring back: ${entry.title}`}
                                         className="max-md:h-11"
-                                        onClick={() => review.unskip(entry)}
+                                        onClick={() => {
+                                            void review.unskip(entry);
+                                            // The button goes with the row: focus would fall to the page.
+                                            heading.current?.focus();
+                                        }}
                                         size="sm"
                                         type="button"
                                         variant="outline"
@@ -339,7 +415,7 @@ const ReviewQueue = ({ host, onStart, review }: { host: HostInfo; onStart: (entr
             )}
             {partial.length > 0 && (
                 <p className="text-muted-foreground text-xs">
-                    {t`The host holds more ${requestNouns} than it lists here: ${lists.format(partial.map((read) => `${labels[read.section]} ${String(read.items.length)} of ${String(read.total)}`))}.`}
+                    {t`The host holds more ${requestNouns} than it lists here: ${lists.format(partial.map((read) => t`${labels[read.section]}: ${read.items.length} of ${read.total}`))}.`}
                 </p>
             )}
             {approximated && (

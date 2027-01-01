@@ -55,7 +55,8 @@ export interface Reason {
     ms?: number;
 }
 
-export type QueueGroup = "approved" | "movable" | "review" | "wait";
+/** `unknown`: theirs, and what they wait for is not known (the host gave no facts, or none for this one). */
+export type QueueGroup = "approved" | "movable" | "review" | "unknown" | "wait";
 
 export interface QueueEntry {
     authorLogin: string;
@@ -83,7 +84,9 @@ export interface Queue {
     queue: QueueEntry[];
     /** Put back until the end of a skip. */
     skipped: QueueEntry[];
-    /** The rest, which waits for others (and drafts). */
+    /** Their own, of which it is not known what they wait for. Never counted as waiting for others. */
+    unknown: QueueEntry[];
+    /** The rest, which is known to wait for others (and drafts). */
     wait: QueueEntry[];
     why: WhyFirst | null;
 }
@@ -139,7 +142,7 @@ const classify = (item: PullRequestSummary, section: InboxSection, inReady: bool
     }
 
     if (fact === undefined) {
-        return inReady ? of("approved", { kind: "approvedUnknown" }) : of("wait", open);
+        return inReady ? of("approved", { kind: "approvedUnknown" }) : of("unknown", open);
     }
 
     if (fact.checks === "failing") {
@@ -174,7 +177,7 @@ const classify = (item: PullRequestSummary, section: InboxSection, inReady: bool
 
 const byCreated = (a: QueueEntry, b: QueueEntry): number => a.createdAt - b.createdAt || a.key.localeCompare(b.key);
 
-const WHY: Record<Exclude<QueueGroup, "wait">, WhyFirst> = { approved: "approved", movable: "movable", review: "waitedLongest" };
+const WHY: Record<"approved" | "movable" | "review", WhyFirst> = { approved: "approved", movable: "movable", review: "waitedLongest" };
 
 /** Every pull request of the sections once, in the order of the sections, each with its group and reason. */
 const classifyAll = (sections: Sections, facts: ReadonlyArray<QueueFact>, now: number): Classified[] => {
@@ -202,7 +205,7 @@ const classifyAll = (sections: Sections, facts: ReadonlyArray<QueueFact>, now: n
 /**
  * The queue from the lists, the facts, the skips and the clock. Order: what waits for the person first, the longest first; then their own
  * that they can move (failing checks, changes asked for, conflicts); then their own that can merge, those known to have nothing in the way first;
- * the rest waits for others. A pull request without facts is never guessed at: the facts of the whole group decide which wait is compared.
+ * the rest waits for others. A pull request of theirs without facts is never guessed at: it stands apart as `unknown`, not among those that wait for others.
  * `pinned` is the one shown first when the list opened: it stays first while it is in the queue.
  */
 export const buildQueue = ({
@@ -230,6 +233,10 @@ export const buildQueue = ({
     const movable = active.filter(({ entry }) => entry.group === "movable").map(({ entry }) => entry);
     const approved = active.filter(({ entry }) => entry.group === "approved").map(({ entry }) => entry);
     const wait = active.filter(({ entry }) => entry.group === "wait").map(({ entry }) => entry);
+    const unknown = active
+        .filter(({ entry }) => entry.group === "unknown")
+        .map(({ entry }) => entry)
+        .toSorted(byCreated);
     const ordered = [
         ...review.toSorted(rank).map(({ entry }) => entry),
         ...movable.toSorted((a, b) => (MOVABLE_RANK[a.reason.kind] ?? 0) - (MOVABLE_RANK[b.reason.kind] ?? 0) || byCreated(a, b)),
@@ -239,13 +246,13 @@ export const buildQueue = ({
     const rest = wait.toSorted((a, b) => Number(a.draft) - Number(b.draft) || byCreated(a, b));
 
     if (first === undefined) {
-        return { queue: [], skipped: held, wait: rest, why: null };
+        return { queue: [], skipped: held, unknown, wait: rest, why: null };
     }
 
     const kept = pinned === null || pinned === undefined ? undefined : ordered.find((entry) => entry.key === pinned);
 
     if (kept !== undefined && kept !== first) {
-        return { queue: [kept, ...ordered.filter((entry) => entry !== kept)], skipped: held, wait: rest, why: "kept" };
+        return { queue: [kept, ...ordered.filter((entry) => entry !== kept)], skipped: held, unknown, wait: rest, why: "kept" };
     }
 
     const whyOf = (): WhyFirst => {
@@ -253,8 +260,8 @@ export const buildQueue = ({
             return "openLongest";
         }
 
-        return first.reason.kind === "clear" ? "clear" : WHY[first.group as Exclude<QueueGroup, "wait">];
+        return first.reason.kind === "clear" ? "clear" : WHY[first.group as keyof typeof WHY];
     };
 
-    return { queue: ordered, skipped: held, wait: rest, why: whyOf() };
+    return { queue: ordered, skipped: held, unknown, wait: rest, why: whyOf() };
 };

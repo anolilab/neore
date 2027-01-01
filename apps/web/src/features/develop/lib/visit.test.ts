@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PullRef } from "./queue";
-import { placeInVisit } from "./visit";
+import { listedKeysOf, placeInVisit } from "./visit";
 
 const ref = (number: number): PullRef => {
     return { key: `example/shop#${String(number)}`, number, repository: "example/shop", title: `Title ${String(number)}` };
@@ -34,5 +34,29 @@ describe("placeInVisit", () => {
 
         expect(at(7, { live })).toEqual({ next: ref(9), position: null });
         expect(at(9, { live }).next).toBeUndefined();
+    });
+});
+
+describe("listedKeysOf", () => {
+    const read = (status: "failed" | "off" | "ok" | "pending", numbers: number[] = [], hasNext = false) => {
+        return {
+            hasNext,
+            items: numbers.map((number) => {
+                return { number, repository: "Example/Shop" };
+            }),
+            status,
+        };
+    };
+
+    it("holds every pull request of the lists, once every offered list was read", () => {
+        expect(listedKeysOf([read("ok", [1, 2]), read("off"), read("ok", [2, 3])])).toEqual(new Set(["example/shop#1", "example/shop#2", "example/shop#3"]));
+    });
+
+    it.each<[string, ReturnType<typeof read>]>([
+        ["a list that failed", read("failed")],
+        ["a list still loading", read("pending")],
+        ["a list with more pages", read("ok", [1], true)],
+    ])("is not known with %s: none of the others is taken to have left", (_name, other) => {
+        expect(listedKeysOf([read("ok", [1]), other])).toBeUndefined();
     });
 });

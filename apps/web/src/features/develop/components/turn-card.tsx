@@ -1,6 +1,5 @@
 "use client";
 
-import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
@@ -22,13 +21,14 @@ import {
     WarningCircleIcon,
     XCircleIcon,
 } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
-import { useEffect, useId, useState } from "react";
+import type { ReactNode, Ref } from "react";
+import { useId, useImperativeHandle, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
-import { incompleteSources } from "../lib/findings";
+import { useFoundFindings } from "../lib/findings-context";
 import type { FixKind } from "../lib/fix-prompts";
 import { buildFixPrompt, fixesFor, fixPromptLabel } from "../lib/fix-prompts";
 import { safeExternalUrl } from "../lib/format";
@@ -36,19 +36,20 @@ import type { Held } from "../lib/held-state";
 import { PartRoomContext } from "../lib/part-room";
 import type { Standing } from "../lib/readiness";
 import { baseStanding, checksStanding, reviewsStanding } from "../lib/readiness";
+import { readingCoverageOf } from "../lib/reading-coverage";
+import { revealAndFocus } from "../lib/reveal";
 import type { DevelopTab } from "../lib/search";
-import type { Action, RowKind, TurnRow } from "../lib/turn";
+import type { Action } from "../lib/turn";
 import { turnOf } from "../lib/turn";
 import { useChecksSummary } from "../lib/use-checks-summary";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useBranchComparison, usePullRequestChecks, usePullRequestStatus } from "../lib/use-develop";
-import { useFindings } from "../lib/use-findings";
 import { useGuide } from "../lib/use-guide";
 import { useMergeStatus } from "../lib/use-merge";
 import { useRefreshReadiness } from "../lib/use-refresh-readiness";
-import { useRequestWords } from "../lib/use-request-noun";
 import { useReviewDraft, useReviewStanding } from "../lib/use-review";
 import { useStartWork } from "../lib/use-start-work";
+import { useTurnWords } from "../lib/use-turn-words";
 import ApproveAction from "./approve-action";
 import MergePanel from "./merge-panel";
 import ReviewPanel from "./review-panel";
@@ -58,6 +59,11 @@ const NONE: ReadonlyArray<string> = [];
 
 /** The tabs a row or an action can lead to. */
 export type TurnTab = DevelopTab;
+
+/** What the page can ask of the card: the review in it, open and in front of the reader. */
+export interface TurnCardHandle {
+    openReview: () => void;
+}
 
 const ICONS: Record<Standing, { className: string; icon: Icon }> = {
     attention: { className: "text-warning-foreground", icon: WarningCircleIcon },
@@ -194,8 +200,8 @@ const TurnCard = ({
     onEditReviewers,
     onOpenTab,
     pullUrl,
+    ref,
     requestNoun,
-    reviewWanted = 0,
     stale,
     state,
     summary,
@@ -218,12 +224,12 @@ const TurnCard = ({
     mergeState: MergeState | undefined;
     /** Opens the part of the header where reviewers are asked, and moves focus to it; `undefined` where the host cannot ask. */
     onEditReviewers?: () => void;
-    /** Opens a tab of the page and takes the reader there; `undefined` for a tab the host does not offer. */
-    onOpenTab: (tab: TurnTab) => (() => void) | undefined;
+    /** Opens a tab of the page and takes the reader there (`startAt`: the step of the guide to open); `undefined` for a tab the host does not offer. */
+    onOpenTab: (tab: TurnTab, startAt?: number) => (() => void) | undefined;
     pullUrl: string;
+    /** Lets the page open the review in the card, for the last step of the guide. */
+    ref?: Ref<TurnCardHandle>;
     requestNoun: string;
-    /** Counts up each time something on the page asks for "Your review" to open (the last step of the guide). */
-    reviewWanted?: number;
     /** Whether the page waits for the host to confirm the comparison: nothing merges meanwhile. A refresh alone does not change the rows. */
     stale: boolean;
     state: "closed" | "merged" | "open";
@@ -234,7 +240,6 @@ const TurnCard = ({
 }) => {
     const { i18n, t } = useLingui();
     const author = useShownLogin()(authorLogin);
-    const { requestNoun: promptNoun } = useRequestWords();
     const titleId = useId();
     const isOpen = state === "open";
     const hasChecks = isHostCapabilityAvailable(capabilities, "pullRequest.checks");
@@ -249,7 +254,7 @@ const TurnCard = ({
     const reviews = readOf(useReviewStanding(address, headSha, readsReviews && isOpen));
     const reviewDraft = useReviewDraft(readsReviews && isOpen ? address : undefined);
     const offersFindings = hasGuide || readsReviews;
-    const found = useFindings({ address, capabilities, enabled: offersFindings && isOpen, fallbackTitle: t`Comment` });
+    const found = useFoundFindings();
     const { isRefreshing, refresh } = useRefreshReadiness(address);
     const merge = useMergeStatus(address, { baseBranch, baseSha, headSha }, readsMergeStatus && isOpen);
     const comparison = readOf(useBranchComparison(address, { baseBranch, baseSha, headSha }));
@@ -288,67 +293,30 @@ const TurnCard = ({
         reviewDraft.data !== undefined && reviewDraft.data !== null && (reviewDraft.data.comments.length > 0 || reviewDraft.data.body.trim() !== "");
 
     const [parts, setParts] = useState<Record<PartName, boolean>>({ chats: false, merge: false, review: false });
-    const [want, setWant] = useState<{ part: PartName; token: number } | null>(null);
     const [slot, setSlot] = useState<HTMLElement | null>(null);
     const [showsDetails, setShowsDetails] = useState(false);
     const isWhole = !isCompact || showsDetails;
 
-    // Something on the page asks for the review to open (the guide's last step): a press of the button does the same.
-    useEffect(() => {
-        if (reviewWanted === 0) {
-            return;
-        }
-
-        setShowsDetails(true);
-        setParts((current) => {
-            return { ...current, review: true };
-        });
-        setWant((current) => {
-            return { part: "review", token: (current?.token ?? 0) + 1 };
-        });
-    }, [reviewWanted]);
-
     const status = usePullRequestStatus(address, undefined, false);
     const work = useStartWork({ address, baseBranch, baseSha, headBranch, headSha, hostLabel, requestNoun, stale });
-
-    // The first press opens the part; moving focus to it waits for it to be on screen.
-    useEffect(() => {
-        if (want === null) {
-            return undefined;
-        }
-
-        const element = document.querySelector<HTMLElement>(`[id="${CSS.escape(titleId)}-${CSS.escape(want.part)}"]`);
-
-        if (element === null) {
-            return undefined;
-        }
-
-        const go = () => {
-            element.scrollIntoView?.({ block: "start" });
-            element.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
-        };
-
-        go();
-
-        if (document.activeElement !== element) {
-            const frame = requestAnimationFrame(go);
-
-            return () => cancelAnimationFrame(frame);
-        }
-
-        return undefined;
-    }, [titleId, want]);
 
     const setPart = (part: PartName, open: boolean) =>
         setParts((current) => {
             return { ...current, [part]: open };
         });
+    const partIds: Record<PartName, string> = { chats: `${titleId}-chats`, merge: `${titleId}-merge`, review: `${titleId}-review` };
+    /** Opens a part (and the card around it, when it is one line) and takes the reader there, in the press that asked for it. */
     const openPart = (part: PartName) => {
-        setPart(part, true);
-        setWant((current) => {
-            return { part, token: (current?.token ?? 0) + 1 };
+        flushSync(() => {
+            setShowsDetails(true);
+            setPart(part, true);
         });
+        revealAndFocus(document.querySelector<HTMLElement>(`[id="${CSS.escape(partIds[part])}"]`));
     };
+
+    useImperativeHandle(ref, () => {
+        return { openReview: () => openPart("review") };
+    });
     /** A panel has something to show while it is shut: its part opens, and the card around it. */
     const makeRoomFor = (part: PartName) => () => {
         setShowsDetails(true);
@@ -362,7 +330,7 @@ const TurnCard = ({
             const problems = fresh.data;
 
             if (problems?.status === "ok" && problems.state === "open" && fixesFor(problems).includes(kind)) {
-                prefillComposer(threadId, buildFixPrompt(kind, problems, i18n, promptNoun), fixPromptLabel(kind, problems, i18n));
+                prefillComposer(threadId, buildFixPrompt(kind, problems, i18n, requestNoun), fixPromptLabel(kind, problems, i18n));
             }
         });
     };
@@ -380,13 +348,13 @@ const TurnCard = ({
             ? {
                   count: found.open.count,
                   mustFix: found.open.mustFix,
-                  notRead: found.sources.store === "ready" && found.reading === null,
+                  readInFull: found.sources.store !== "ready" || readingCoverageOf(found.reading, headSha).kind === "full",
                   state: found.open.state,
               }
             : undefined,
         guide: guideFacts,
         hostHolds: mergeAnswer === "blocked",
-        person: { approved, asked: wasAsked, hasReviewers: asked.length > 0, role },
+        person: { approved, asked: wasAsked, hasReviewers: asked.length > 0, role, verdict: viewer?.verdict ?? null },
         review: { draftHasComments: started || (summary[0] ?? "").trim() !== "" },
         reviews: readsReviews
             ? {
@@ -398,282 +366,52 @@ const TurnCard = ({
         unconfirmed,
     });
 
-    const checksText = (): string => {
-        if (checksRow === "loading") {
-            return t`Reading the checks…`;
-        }
-
-        // Checks the account may not see are counted but not listed: that is not "no checks".
-        if (checks.answer === undefined || (checks.answer.rollup.state === "none" && !checks.answer.rollup.complete)) {
-            return t`Could not read the checks.`;
-        }
-
-        if (checksRow === "note") {
-            return t`No checks have run for this commit.`;
-        }
-
-        const { optional, summary: checkSummary } = summarizeChecks(checks.answer);
-
-        return [checkSummary, optional].filter(Boolean).join(" · ");
-    };
-
-    const reviewsText = (): string => {
-        if (reviewsRow === "loading") {
-            return t`Reading the reviews…`;
-        }
-
-        if (reviews.answer === undefined) {
-            return t`Could not read the reviews.`;
-        }
-
-        const { approvals, changesRequested, complete, earlierApprovals, undatedApprovals } = reviews.answer;
-
-        return [
-            changesRequested > 0
-                ? t({ message: plural(changesRequested, { one: "# reviewer asks for changes.", other: "# reviewers ask for changes." }) })
-                : "",
-            approvals > 0 ? t({ message: plural(approvals, { one: "# approval.", other: "# approvals." }) }) : "",
-            earlierApprovals > 0
-                ? t({ message: plural(earlierApprovals, { one: "# approval on an earlier commit.", other: "# approvals on an earlier commit." }) })
-                : "",
-            undatedApprovals > 0
-                ? t({
-                      message: plural(undatedApprovals, {
-                          one: "# approval, but for which commit is not known.",
-                          other: "# approvals, but for which commit is not known.",
-                      }),
-                  })
-                : "",
-            changesRequested === 0 && approvals === 0 && earlierApprovals === 0 && undatedApprovals === 0 && complete ? t`No one has approved this yet.` : "",
-            complete ? "" : t`Earlier reviews could not all be read.`,
-        ]
-            .filter(Boolean)
-            .join(" ");
-    };
-
-    const baseText = (): string => {
-        if (baseRow === "loading") {
-            return t`Comparing with ${baseBranch}…`;
-        }
-
-        if (mergeAnswer === undefined) {
-            return t`Could not read whether this merges cleanly into ${baseBranch}.`;
-        }
-
-        if (mergeAnswer === "conflicting") {
-            return t`Conflicts with ${baseBranch}.`;
-        }
-
-        if (mergeAnswer === "unknown" || mergeAnswer === "draft") {
-            return t`${hostLabel} does not say yet whether this merges cleanly into ${baseBranch}.`;
-        }
-
-        if (behindBy !== undefined && behindBy > 0) {
-            return t`No conflicts, ${plural(behindBy, { one: "# commit", other: "# commits" })} behind ${baseBranch}.`;
-        }
-
-        if (mergeAnswer === "behind") {
-            return t`No conflicts, but behind ${baseBranch}.`;
-        }
-
-        return behindBy === undefined
-            ? t`No conflicts. Could not read how far this is behind ${baseBranch}.`
-            : t`No conflicts, and up to date with ${baseBranch}.`;
-    };
-
-    const sayOpen = (open: string, mustFix: number): string => {
-        if (mustFix > 0) {
-            return t`${open}, ${plural(mustFix, { one: "# of them must be fixed.", other: "# of them must be fixed." })}`;
-        }
-
-        return `${open}.`;
-    };
-
-    const findingsText = (): string => {
-        const { count, mustFix, state: openState } = found.open;
-        const sourceNames = { discussions: t`the comments on the whole change`, store: t`Neore's findings`, threads: t`the review threads` };
-        const failed = incompleteSources(found.sources).map((name) => {
-            if (found.sources[name] === "failed") {
-                return t`Could not read ${sourceNames[name]}.`;
-            }
-
-            return t`Only the first of ${sourceNames[name]} were read.`;
-        });
-
-        if (openState === "loading") {
-            return t`Reading the findings…`;
-        }
-
-        if (openState === "unknown") {
-            return failed.join(" ");
-        }
-
-        const notRead = found.sources.store === "ready" && found.reading === null;
-        let say = notRead ? t`Neore has not read this ${requestNoun} yet. No comments are open.` : t`No findings are open.`;
-
-        if (count > 0) {
-            let open = t({ message: plural(count, { one: "# is open", other: "# are open" }) });
-
-            if (openState === "at_least") {
-                open = t({ message: plural(count, { one: "At least # is open", other: "At least # are open" }) });
-            }
-
-            say = sayOpen(open, mustFix);
-        }
-
-        return [say, ...failed].join(" ");
-    };
-
-    const texts: Record<RowKind, string> = {
-        base: baseText(),
-        checks: checksText(),
-        findings: findingsText(),
-        page: t`What you see may be out of date.`,
-        reviews: reviewsText(),
-    };
-    const labels: Record<RowKind, string> = {
-        base: t`Base branch`,
-        checks: t`Checks`,
-        findings: t`Findings`,
-        page: t`This page`,
-        reviews: t`Reviews`,
-    };
-    const words: Record<Standing, string> = {
-        attention: t`Worth a look`,
-        blocked: t`In the way`,
-        loading: t`Reading`,
-        note: t`Note`,
-        ready: t`Fine`,
-        unread: t`Not known`,
-        waiting: t`Waiting`,
-    };
-    const tabActions: Partial<Record<RowKind, { label: string; tab: TurnTab }>> = {
-        checks: { label: t`Open checks`, tab: "checks" },
-        findings: { label: t`Open findings`, tab: "findings" },
-        reviews: { label: t`Open review`, tab: "files" },
-    };
+    const {
+        actionLabel,
+        headline: spoken,
+        labels,
+        rowButton,
+        standingWords,
+        texts,
+    } = useTurnWords({
+        author,
+        base: { answer: mergeAnswer, behindBy, standing: baseRow },
+        baseBranch,
+        checks: { answer: checks.answer, standing: checksRow },
+        findings: found,
+        guide: guideFacts,
+        headSha,
+        hostLabel,
+        requestNoun,
+        reviews: { answer: reviews.answer, standing: reviewsRow },
+        role,
+        summarizeChecks,
+        turn,
+    });
     const href = safeExternalUrl(pullUrl);
 
-    const rowAction = (row: TurnRow) => {
-        if (row.kind === "base") {
-            return href !== undefined && row.standing !== "ready" && row.standing !== "loading"
-                ? { href, label: row.standing === "blocked" ? t`Resolve on ${hostLabel}` : t`Open on ${hostLabel}` }
-                : undefined;
+    const rowAction = (row: (typeof turn.rows)[number]) => {
+        const button = rowButton(row);
+
+        if (button === undefined) {
+            return undefined;
         }
 
-        const lead = tabActions[row.kind];
-        const open = lead === undefined ? undefined : onOpenTab(lead.tab);
+        if (button.tab === null) {
+            return href === undefined ? undefined : { href, label: button.label };
+        }
 
-        return lead !== undefined && open !== undefined ? { label: lead.label, onClick: open } : undefined;
+        const open = onOpenTab(button.tab);
+
+        return open === undefined ? undefined : { label: button.label, onClick: open };
     };
 
-    const list = (items: ReadonlyArray<string>) => new Intl.ListFormat(i18n.locale, { style: "long", type: "conjunction" }).format(items);
-    const partNames: Record<RowKind, string> = {
-        base: t`the comparison with ${baseBranch}`,
-        checks: t`the checks`,
-        findings: t`the findings`,
-        page: t`the latest state of this ${requestNoun}`,
-        reviews: t`the reviews`,
-    };
     const finePhrases = turn.fine.map((kind) => texts[kind]);
     const { headline } = turn;
-    const forAuthor = turn.rows.every((row) => row.owner === "author" || row.standing === "unread");
-    let standing: Standing = "ready";
-    let say = "";
-    let why: string[] = [];
-
-    switch (headline.kind) {
-        case "clear": {
-            say = t`Nothing is in the way`;
-            why = [...finePhrases, ...turn.notes.map((kind) => texts[kind])];
-
-            break;
-        }
-        case "draft": {
-            standing = "note";
-            say = t`This ${requestNoun} is still a draft`;
-            why = [t`It cannot be merged while it is a draft.`];
-
-            break;
-        }
-        case "in_the_way": {
-            standing = turn.rows.some((row) => row.standing === "blocked") ? "blocked" : "attention";
-            say = t({ message: plural(headline.count, { one: "# thing is in the way", other: "# things are in the way" }) });
-            why = [
-                ...(role === "other" && forAuthor ? [t`${author} has to act on these.`] : []),
-                ...(turn.rows.some((row) => row.standing === "unread")
-                    ? [t`Could not read ${list(turn.rows.filter((row) => row.standing === "unread").map((row) => partNames[row.kind]))}.`]
-                    : []),
-            ];
-
-            break;
-        }
-        case "loading": {
-            standing = "loading";
-            say = t`Reading the checks and reviews…`;
-
-            break;
-        }
-        case "unknown": {
-            standing = "unread";
-            say = t`Not known whether this can merge`;
-            why = [t`Could not read ${list(headline.parts.map((kind) => partNames[kind]))}, so it is not known that all is fine.`];
-
-            break;
-        }
-        case "waiting": {
-            standing = "waiting";
-
-            const who = { checks: t`the checks to finish`, host: t`${hostLabel}'s rules`, reviewers: t`a review` };
-
-            say = t`Waiting for ${list(headline.on.map((name) => who[name]))}`;
-            why = headline.on.includes("host") ? [t`${hostLabel} has rules this ${requestNoun} does not meet yet.`] : [];
-
-            break;
-        }
-        case "your_review": {
-            standing = "waiting";
-            say = headline.asked ? t`${author} waits for your review` : t`You have not reviewed this version yet`;
-
-            const { others } = turn;
-
-            why = [
-                ...(guideFacts !== null && guideFacts.read !== null
-                    ? [t`You have read ${guideFacts.read} of ${plural(guideFacts.steps, { one: "# step", other: "# steps" })}.`]
-                    : []),
-                ...(others === null
-                    ? []
-                    : [
-                          others.allAuthor
-                              ? t`${plural(others.count, { one: "# other thing is in the way", other: "# other things are in the way" })}, for ${author}.`
-                              : t`${plural(others.count, { one: "# other thing is in the way", other: "# other things are in the way" })}.`,
-                      ]),
-            ];
-
-            break;
-        }
-        default: {
-            break;
-        }
-    }
 
     const reviewOpen = parts.review;
-    const primary = reviewOpen ? "outline" : "default";
-    const actionLabels: Record<Action["kind"], string> = {
-        ask_review: t`Ask for a review`,
-        finish_review: t`Finish my review`,
-        fix_checks: t`Fix the failing checks with an agent`,
-        guide_step: "",
-        merge: "",
-        merge_when_ready: "",
-        open_checks: t`Open checks`,
-        open_findings: t`Open findings`,
-        open_review: t`Open review`,
-        read_again: t`Read them again`,
-        read_files: t`Read the files`,
-        read_guide: t`Read the guide`,
-        resolve_conflicts: t`Resolve the conflicts with an agent`,
-    };
+    // One filled button on the page: none while the card is one line, and none while the review below it is the thing to send.
+    const primary = reviewOpen || isCompact ? "outline" : "default";
     const handler = (action: Action): (() => void) | undefined => {
         switch (action.kind) {
             case "ask_review": {
@@ -687,9 +425,8 @@ const TurnCard = ({
                     fixWithAgent("checks");
                 };
             }
-            case "guide_step":
-            case "read_guide": {
-                return onOpenTab("guide");
+            case "guide_step": {
+                return onOpenTab("guide", action.step);
             }
             case "merge":
             case "merge_when_ready": {
@@ -720,18 +457,11 @@ const TurnCard = ({
     };
     const { action } = turn;
     const onAction = action === null ? undefined : handler(action);
-    let actionLabel = "";
-
-    if (action?.kind === "guide_step") {
-        actionLabel = action.step === 1 ? t`Start with step 1` : t`Go on with step ${action.step}`;
-    } else if (action !== null) {
-        actionLabel = actionLabels[action.kind];
-    }
+    const actionText = actionLabel(action);
 
     const busyWithAgent = work.isPending;
     const mergeAction = action?.kind === "merge" || action?.kind === "merge_when_ready" ? action.kind : null;
 
-    const partIds: Record<PartName, string> = { chats: `${titleId}-chats`, merge: `${titleId}-merge`, review: `${titleId}-review` };
     const offered: { label: string; part: PartName }[] = [
         ...(isOpen && !draft && readsMergeStatus ? [{ label: t`Merge options`, part: "merge" as const }] : []),
         ...(hasVerdicts ? [{ label: t`Your review`, part: "review" as const }] : []),
@@ -758,7 +488,7 @@ const TurnCard = ({
                             headBranch={headBranch}
                             headSha={headSha}
                             hostLabel={hostLabel}
-                            primary={reviewOpen ? null : mergeAction}
+                            primary={reviewOpen || isCompact ? null : mergeAction}
                             requestNoun={requestNoun}
                             // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
                             stale={stale}
@@ -814,13 +544,13 @@ const TurnCard = ({
     return (
         <section aria-labelledby={titleId} className="surface-raised overflow-hidden rounded-xl">
             <div className={cn("flex gap-2.5", isWhole ? "p-4" : "items-center px-4 py-2")}>
-                <StandingIcon className={cn(isWhole && "mt-1")} standing={standing} />
+                <StandingIcon className={cn(isWhole && "mt-1")} standing={spoken.standing} />
                 <div className={cn("min-w-0 flex-1", isWhole && "space-y-3")}>
                     <div aria-live="polite" className="space-y-1" role="status">
                         <h3 className={cn("font-semibold break-words", isWhole ? "text-base" : "text-sm")} id={titleId}>
-                            {say}
+                            {spoken.say}
                         </h3>
-                        {isWhole && why.length > 0 && <p className="text-muted-foreground max-w-prose text-sm">{why.join(" ")}</p>}
+                        {isWhole && spoken.why.length > 0 && <p className="text-muted-foreground max-w-prose text-sm">{spoken.why.join(" ")}</p>}
                     </div>
                     {headline.kind !== "loading" && (
                         // Hidden, not gone: an approval on its way keeps its answer.
@@ -833,7 +563,7 @@ const TurnCard = ({
                                     onClick={onAction}
                                     variant={primary}
                                 >
-                                    {actionLabel}
+                                    {actionText}
                                 </Button>
                             )}
                             {turn.quiet === "finish_review" && (
@@ -889,7 +619,7 @@ const TurnCard = ({
                             label={labels[row.kind]}
                             standing={row.standing}
                             text={texts[row.kind]}
-                            word={words[row.standing]}
+                            word={standingWords[row.standing]}
                         />
                     ))}
                     {turn.notes.map((kind) => (

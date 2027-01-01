@@ -8,13 +8,7 @@ import { useId, useState } from "react";
 
 import type { Coverage, UnreadState } from "../lib/findings";
 import { shortSha } from "../lib/format";
-
-/** The three sources of the findings, named for a sentence that says which of them could not be read in full. */
-export const useSourceNames = (): Record<"discussions" | "store" | "threads", string> => {
-    const { t } = useLingui();
-
-    return { discussions: t`the comments on the whole change`, store: t`Neore's findings`, threads: t`the review threads` };
-};
+import { TOUCH } from "../lib/touch";
 
 const Newer = ({ onOpenGuide }: { onOpenGuide: () => void }) => {
     const { t } = useLingui();
@@ -22,7 +16,7 @@ const Newer = ({ onOpenGuide }: { onOpenGuide: () => void }) => {
     return (
         <span className="flex flex-wrap items-center gap-x-2">
             {t`The change has newer commits since.`}
-            <Button className="h-auto px-1 py-0.5" onClick={onOpenGuide} type="button" variant="link">
+            <Button className={`h-auto px-1 py-0.5 ${TOUCH}`} onClick={onOpenGuide} type="button" variant="link">
                 {t`Read it again in the guide`}
             </Button>
         </span>
@@ -41,8 +35,8 @@ const FindingCoverage = ({
     requestNoun,
 }: {
     coverage: Coverage;
-    /** The guide is being written right now. */
-    generating: boolean;
+    /** Where the guide is being written right now: by Neore from the diff, or by an agent on the person's computer. */
+    generating: "computer" | "neore" | null;
     hostLabel: string;
     onOpenGuide: () => void;
     requestNoun: string;
@@ -51,11 +45,11 @@ const FindingCoverage = ({
     const listId = useId();
     const [open, setOpen] = useState(false);
 
-    if (generating) {
+    if (generating !== null) {
         return (
             <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                 <QuestionIcon aria-hidden className="size-4 shrink-0" />
-                {t`Neore is reading the change…`}
+                {generating === "computer" ? t`The agent on your computer is reading the change…` : t`Neore is reading the change…`}
             </p>
         );
     }
@@ -65,7 +59,7 @@ const FindingCoverage = ({
             <div className="surface-raised flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-4 py-3 text-sm">
                 <QuestionIcon aria-hidden className="text-muted-foreground size-4 shrink-0" />
                 <p className="min-w-0 flex-1">{t`Neore has not read this ${requestNoun} yet.`}</p>
-                <Button onClick={onOpenGuide} type="button" variant="outline">
+                <Button className={TOUCH} onClick={onOpenGuide} type="button" variant="outline">
                     {t`Go to the guide`}
                 </Button>
             </div>
@@ -90,7 +84,7 @@ const FindingCoverage = ({
 
     const reasons: Record<UnreadState, string> = {
         cut: t`Only its beginning was read`,
-        mechanical: t`Lockfile or generated file, left out on purpose`,
+        mechanical: t`Renamed, or a lockfile or generated file, left out on purpose`,
         no_diff: t`No text diff from the host`,
         not_sent: t`Not read, the change is too large`,
     };
@@ -115,7 +109,7 @@ const FindingCoverage = ({
                         <Button
                             aria-controls={listId}
                             aria-expanded={open}
-                            className="h-auto px-1 py-0.5"
+                            className={`h-auto px-1 py-0.5 ${TOUCH}`}
                             onClick={() => setOpen(!open)}
                             type="button"
                             variant="link"

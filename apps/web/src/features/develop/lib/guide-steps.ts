@@ -12,17 +12,15 @@ export interface StepStop {
 }
 
 export interface StepFile {
-    /** Every hunk of the file that some step shows: a comment on one of these is drawn where its step shows it, not forced open elsewhere. */
-    claimed: ReadonlySet<number>;
-    /** Hunks this step shows open, by the position of their header in the patch. Meaningful only when `whole` is false. */
+    /** Every hunk of the file that some step shows, by the position of its header, and the step (counted from 0) that shows it. */
+    claimedBy: ReadonlyMap<number, number>;
+    /** Hunks this step shows open, by the position of their header in the patch. */
     hunks: ReadonlySet<number>;
     /** This step is the first to name the file: the hunks no step claims stay folded here, and what hangs off the file is drawn here. */
     isFirst: boolean;
     path: string;
-    /** Hunks this step names that an earlier step shows: the number of the earliest one (counted from 1), and how many. */
-    shownIn: ReadonlyArray<{ count: number; step: number }>;
-    /** The whole file, drawn without a part: a list step that is the only one to name it. */
-    whole: boolean;
+    /** The steps (counted from 1) that show hunks this step names, or, for a list step, the earlier step that names the file. */
+    shownIn: ReadonlyArray<{ step: number }>;
 }
 
 export interface PlannedStep {
@@ -115,7 +113,7 @@ export const planSteps = (stops: ReadonlyArray<StepStop>, files: ReadonlyArray<{
             const owners = claimed.get(file.path) ?? new Map<number, number>();
             const earlier = firstStep.get(file.path);
             const hunks = new Set<number>();
-            const shown = new Map<number, number>();
+            const shown = new Set<number>();
 
             if (!isList) {
                 const wanted =
@@ -130,13 +128,13 @@ export const planSteps = (stops: ReadonlyArray<StepStop>, files: ReadonlyArray<{
                         owners.set(span.at, index);
                         hunks.add(span.at);
                     } else {
-                        shown.set(owner, (shown.get(owner) ?? 0) + 1);
+                        shown.add(owner);
                     }
                 }
 
                 claimed.set(file.path, owners);
             } else if (earlier !== undefined) {
-                shown.set(earlier, 0);
+                shown.add(earlier);
             }
 
             if (earlier === undefined) {
@@ -144,14 +142,13 @@ export const planSteps = (stops: ReadonlyArray<StepStop>, files: ReadonlyArray<{
             }
 
             entries.set(file.path, {
-                claimed: new Set(),
+                claimedBy: new Map(),
                 hunks,
                 isFirst: earlier === undefined,
                 path: file.path,
-                shownIn: [...shown].map(([step, count]) => {
-                    return { count, step: step + 1 };
+                shownIn: [...shown].map((step) => {
+                    return { step: step + 1 };
                 }),
-                whole: isList && earlier === undefined,
             });
         }
 
@@ -160,7 +157,7 @@ export const planSteps = (stops: ReadonlyArray<StepStop>, files: ReadonlyArray<{
 
     for (const step of planned) {
         for (const file of step.files) {
-            file.claimed = new Set(claimed.get(file.path)?.keys());
+            file.claimedBy = new Map(claimed.get(file.path));
         }
     }
 

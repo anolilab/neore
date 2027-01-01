@@ -29,11 +29,14 @@ import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { ChatCircleDotsIcon } from "@phosphor-icons/react";
 import type { RefObject } from "react";
-import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
 import { shortSha } from "../lib/format";
+import type { ReviewPart } from "../lib/part-fold";
+import { partFoldOf } from "../lib/part-fold";
+import { createPartOpens, PartOpensContext } from "../lib/part-opens";
 import type { PullRequestAddress } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
 import { useHunkRow } from "../lib/use-hunk-row";
@@ -192,20 +195,6 @@ const rowKey = (line: NumberedDiffLine, index: number, sha: string, base: string
 
     return target === null ? `${comparison}#${String(index)}` : `${comparison}${target.side}:${String(target.line)}:${line.text}`;
 };
-
-/**
- * One step of a guide shows only some of a file's hunks. The rest fold (the diff is still given the file's whole patch, so no comment looks stranded).
- * `claimed` is every hunk some step shows: a comment on a hunk that no step shows is forced open in the first part only.
- */
-export interface ReviewPart {
-    claimed?: ReadonlySet<number>;
-    /** The hunks shown open, by the position of their header in the patch. */
-    hunks: ReadonlySet<number>;
-    /** This part draws what hangs off the whole file: the comments on lines the patch does not show, and the ones kept apart. */
-    isFirst: boolean;
-    /** Lines a bar marks, as it does those of a comment on several lines: what a finding beside the diff is about. */
-    marked?: ReadonlyArray<{ line: number; side: DiffSide; startLine: number | null }>;
-}
 
 const NONE_HUNKS: ReadonlySet<number> = new Set();
 const NONE_DRAFTS: DraftCommentEntry[] = [];
@@ -689,6 +678,16 @@ const ReviewDiff = ({
     );
     const kept = useMemo(() => (foundAt === undefined ? commented : new Set([...commented, foundAt])), [commented, foundAt]);
     const quiet = useQuietDiff({ isSideBySide, kept, lines, pairs, path });
+    // Hunks opened by hand: in the file's shared record when this part has a name, in this diff alone when it has none.
+    const partOpens = use(PartOpensContext);
+    const [ownOpens] = useState(createPartOpens);
+    const opens = partOpens ?? ownOpens;
+    const opensKey = `${path}\u{0}${patchSha}`;
+    const openedByHand = useSyncExternalStore(
+        opens.subscribe,
+        () => opens.of(opensKey),
+        () => opens.of(opensKey),
+    );
     const [partShown, setPartShown] = useState<{ hunks: ReadonlySet<number>; lines: typeof lines } | null>(null);
     const shownHunks = partShown?.lines === lines ? partShown.hunks : NONE_HUNKS;
     const partFold = useMemo(() => {
@@ -696,23 +695,12 @@ const ReviewDiff = ({
             return undefined;
         }
 
-        // The header a line belongs to, by position; -1 before the first.
-        const hunkOf: number[] = [];
-        let current = -1;
-
-        for (const [at, line] of lines.entries()) {
-            current = line.kind === "hunk" ? at : current;
-            hunkOf.push(current);
+        if (part.id === undefined) {
+            return partFoldOf({ commented, lines, opened: new Map([...shownHunks].map((hunk) => [hunk, 0] as const)), part: { ...part, id: 0 } });
         }
 
-        // A comment on a hunk that no step shows is forced open where the file first appears, so it is never out of sight.
-        const forced = new Set(
-            part.isFirst ? [...commented].map((at) => hunkOf[at] ?? -1).filter((hunk) => hunk >= 0 && part.claimed?.has(hunk) !== true) : [],
-        );
-        const folded = new Set(hunkOf.filter((hunk, at) => lines[at]?.kind === "hunk" && !part.hunks.has(hunk) && !forced.has(hunk) && !shownHunks.has(hunk)));
-
-        return { folded, hunkOf };
-    }, [commented, lines, part, shownHunks]);
+        return partFoldOf({ commented, lines, opened: openedByHand, part });
+    }, [commented, lines, openedByHand, part, shownHunks]);
     const shapedRows = useMemo(() => {
         if (partFold === undefined || partFold.folded.size === 0) {
             return quiet.rows;
@@ -809,6 +797,8 @@ const ReviewDiff = ({
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
         const { chosen, discussed } = isMarked(index, side, line);
+        // What hangs off a line is drawn once: a part that shows the hunk as code only leaves it to the part that draws it.
+        const quietHere = part?.quiet?.has(partFold?.hunkOf[index] ?? -1) === true;
         const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target);
 
         return (
@@ -823,14 +813,14 @@ const ReviewDiff = ({
                 choosing={index === choiceEnd ? (choosing ?? undefined) : undefined}
                 chosen={chosen}
                 commitId={patchSha}
-                composing={key !== null && composingKey === key ? composed : undefined}
+                composing={!quietHere && key !== null && composingKey === key ? composed : undefined}
                 copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}
                 currentBase={baseBranch}
                 currentBaseSha={baseSha}
                 currentHead={headSha}
                 discussed={discussed}
                 draftCommitId={draftCommitId}
-                drafts={key === null ? undefined : draftsByLine.get(key)}
+                drafts={key === null || quietHere ? undefined : draftsByLine.get(key)}
                 fileLink={fileLink}
                 hostLabel={hostLabel}
                 index={index}
@@ -854,7 +844,7 @@ const ReviewDiff = ({
                 stale={stale}
                 store={store}
                 tabStop={index === stop}
-                threads={key === null ? undefined : threadsByLine.get(key)}
+                threads={key === null || quietHere ? undefined : threadsByLine.get(key)}
                 tokens={tokens[index]}
             />
         );
@@ -910,7 +900,15 @@ const ReviewDiff = ({
                                 <PartFoldedRow
                                     header={lines[at]?.text ?? ""}
                                     key={`folded:${String(at)}`}
-                                    onShow={() => setPartShown({ hunks: new Set([...shownHunks, at]), lines })}
+                                    leadsTo={partFold.leads.get(at)}
+                                    onGoTo={part?.onGoTo}
+                                    onShow={() => {
+                                        if (part?.id === undefined) {
+                                            setPartShown({ hunks: new Set([...shownHunks, at]), lines });
+                                        } else {
+                                            opens.open(opensKey, at, part.id);
+                                        }
+                                    }}
                                 />
                             ) : (
                                 <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />
@@ -1009,4 +1007,5 @@ const ReviewDiff = ({
     );
 };
 
+export type { ReviewPart } from "../lib/part-fold";
 export default ReviewDiff;

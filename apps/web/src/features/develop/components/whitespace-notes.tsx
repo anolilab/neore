@@ -5,6 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { flushSync } from "react-dom";
 
+import { TOUCH } from "../lib/touch";
+
 const HUNK_LINES = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u;
 
 /** What is hidden in one file (in phrasing elements, as a diff can be a `pre`), said once over its diff, and the button that shows it or hides it again. */
@@ -37,7 +39,7 @@ export const WhitespaceNote = ({
                     <Plural one="# whitespace change is hidden." other="# whitespace changes are hidden." value={hidden} />
                 </span>
             )}
-            <Button className="any-pointer-coarse:min-h-11" onClick={onToggle} size="sm" type="button" variant="ghost">
+            <Button className={TOUCH} onClick={onToggle} size="sm" type="button" variant="ghost">
                 {hidden > 0 ? t`Show whitespace changes` : t`Hide whitespace changes`}
             </Button>
         </span>
@@ -85,7 +87,7 @@ export const FoldedHunkRow = ({ header, onShow, text: own }: { header: string; o
         >
             <span>{text}</span>
             <Button
-                className="any-pointer-coarse:min-h-11"
+                className={TOUCH}
                 onClick={(event) => {
                     const row = event.currentTarget.closest("[data-folded]");
                     const before = row?.previousElementSibling;
@@ -107,9 +109,43 @@ export const FoldedHunkRow = ({ header, onShow, text: own }: { header: string; o
     );
 };
 
-/** In place of a hunk that the guide shows in another step. */
-export const PartFoldedRow = ({ header, onShow }: { header: string; onShow: () => void }) => {
+/** In place of a hunk that another part shows: leads there, or, when no part does, shows the hunk here. */
+export const PartFoldedRow = ({
+    header,
+    leadsTo,
+    onGoTo,
+    onShow,
+}: {
+    header: string;
+    /** The part that draws the hunk, when there is one. */
+    leadsTo: number | undefined;
+    onGoTo: ((part: number) => void) | undefined;
+    onShow: () => void;
+}) => {
+    const { t } = useLingui();
     const text = usePartFoldedText()(header);
 
-    return <FoldedHunkRow header={header} onShow={onShow} text={text} />;
+    if (leadsTo === undefined || onGoTo === undefined) {
+        return <FoldedHunkRow header={header} onShow={onShow} text={text} />;
+    }
+
+    const [, start = "1", count = "1"] = HUNK_LINES.exec(header) ?? [];
+    const from = Number(start);
+    const to = Math.max(from, from + Number(count) - 1);
+    const step = leadsTo + 1;
+    const said = t`Lines ${from} to ${to} are shown in step ${step}.`;
+
+    return (
+        <span
+            aria-label={said}
+            className="bg-muted/40 text-muted-foreground flex min-w-full flex-wrap items-center gap-x-2 px-3 py-0.5 font-sans text-xs whitespace-normal select-none"
+            data-folded=""
+            role="group"
+        >
+            <span>{said}</span>
+            <Button className={TOUCH} onClick={() => onGoTo(leadsTo)} size="sm" type="button" variant="ghost">
+                {t`Go to step ${step}`}
+            </Button>
+        </span>
+    );
 };

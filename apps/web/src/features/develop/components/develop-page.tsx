@@ -6,7 +6,7 @@ import { hostFor, hostsOf } from "@neore/backend/source-control/develop-hosts";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import type { KeyboardEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { PullRef } from "../lib/queue";
 import { keyOf } from "../lib/queue";
@@ -16,7 +16,7 @@ import { useDevelopHost } from "../lib/use-develop";
 import { useReviewQueue } from "../lib/use-queue";
 import { useRequestNoun } from "../lib/use-request-noun";
 import type { VisitOrder } from "../lib/visit";
-import { placeInVisit, visitOf } from "../lib/visit";
+import { listedKeysOf, placeInVisit, visitOf } from "../lib/visit";
 import ConnectHostCard from "./connect-host-card";
 import DevelopHeader from "./develop-header";
 import FailureNotice from "./failure-notice";
@@ -30,9 +30,6 @@ import WatchedRepositories from "./watched-repositories";
 type Focus = "end" | "pull" | "queue";
 
 const FOCUS_ID: Record<Focus, string> = { end: QUEUE_END_TITLE_ID, pull: "develop-pr-title", queue: QUEUE_TITLE_ID };
-
-const listedKeys = (reads: ReturnType<typeof useReviewQueue>["reads"]): Set<string> =>
-    new Set(reads.flatMap((read) => read.items.map((item) => keyOf(item.repository, item.number))));
 
 /** The pull request on screen as the visit knows it, or a bare reference when the visit has not met it (a link opened before the queue was read). */
 const refOf = (selected: { number: number; repository: string }, visit: VisitOrder | null): PullRef => {
@@ -70,12 +67,23 @@ const ReviewWorkspace = ({
     const { t } = useLingui();
     const requestNoun = useRequestNoun(info.requestNoun);
     const [ended, setEnded] = useState(false);
+    const [seenKey, setSeenKey] = useState<string | undefined>(undefined);
     const [visit, setVisit] = useState<VisitOrder | null>(null);
     const review = useReviewQueue(info, address, selected === undefined && !ended);
     const wanted = useRef<Focus | null>(null);
     const place = address === null ? {} : { host: address };
     const selectedKey = selected === undefined ? undefined : keyOf(selected.repository, selected.number);
     const { queue } = review.queue;
+
+    // The "last one" screen belongs to the moment after the last pull request. A pull request that comes open (browser Back and forward) ends
+    // it. It is reset when the open one changes, not while one is open: finishing sets `ended` a render before the address has moved on.
+    if (seenKey !== selectedKey) {
+        setSeenKey(selectedKey);
+
+        if (selectedKey !== undefined && ended) {
+            setEnded(false);
+        }
+    }
 
     // The order the person started with holds for the whole visit: taken when one is opened from the list, or, for a link, once the queue is read.
     if (selected === undefined && visit !== null) {
@@ -84,8 +92,9 @@ const ReviewWorkspace = ({
         setVisit(visitOf(queue));
     }
 
-    const listed = review.settled ? listedKeys(review.reads) : undefined;
-    const standing =
+    // None is taken to have left the lists unless every list was read in full.
+    const listed = listedKeysOf(review.reads);
+    const visitPlace =
         selected === undefined
             ? undefined
             : placeInVisit({
@@ -114,7 +123,7 @@ const ReviewWorkspace = ({
     };
 
     const goNext = (): void => {
-        const next = standing?.next;
+        const next = visitPlace?.next;
 
         if (next !== undefined) {
             open(next, true);
@@ -122,7 +131,7 @@ const ReviewWorkspace = ({
             return;
         }
 
-        if (standing === undefined || standing.position === null) {
+        if (visitPlace === undefined || visitPlace.position === null) {
             return;
         }
 
@@ -139,6 +148,19 @@ const ReviewWorkspace = ({
         goNext();
     };
 
+    // The lists are kept while a pull request is open: a verdict or a merge made there may have moved things. However the reader comes
+    // back to them (the bar, the browser's Back, the last one), they are read again when they are older than a few seconds.
+    const refreshLists = useEffectEvent(() => review.refreshIfOld());
+    const wasOpen = useRef(selectedKey !== undefined);
+
+    useEffect(() => {
+        if (selectedKey === undefined && wasOpen.current) {
+            refreshLists();
+        }
+
+        wasOpen.current = selectedKey !== undefined;
+    }, [selectedKey]);
+
     useEffect(() => {
         const target = wanted.current;
 
@@ -154,8 +176,8 @@ const ReviewWorkspace = ({
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
         if (!(
             selected !== undefined &&
-            standing !== undefined &&
-            (standing.next !== undefined || standing.position !== null) &&
+            visitPlace !== undefined &&
+            (visitPlace.next !== undefined || visitPlace.position !== null) &&
             isNextKey(event.nativeEvent)
         )) {
             return;
@@ -200,7 +222,7 @@ const ReviewWorkspace = ({
                             tab={search.tab}
                         />
                     </section>
-                    {standing !== undefined && <QueueBar onBack={backToList} onNext={goNext} onSkip={skipCurrent} place={standing} />}
+                    {visitPlace !== undefined && <QueueBar onBack={backToList} onNext={goNext} onSkip={skipCurrent} place={visitPlace} />}
                 </>
             )}
         </div>
@@ -217,7 +239,7 @@ const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: Develo
     const hostQuery = useDevelopHost();
 
     if (hostQuery.isPending) {
-        return <Skeleton aria-label={t`Loading`} className="mx-auto h-40 max-w-7xl" role="status" />;
+        return <Skeleton aria-label={t`Loading the review queue`} className="mx-auto h-40 max-w-7xl" role="status" />;
     }
 
     if (hostQuery.isError) {

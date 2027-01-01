@@ -1,7 +1,7 @@
 import type { MergeState } from "@neore/backend/source-control/types";
 
 /**
- * Where one row of the readiness card stands. `unread` is an answer that could not be had (a refused read, a partial list): it is
+ * Where one row of the turn card stands. `unread` is an answer that could not be had (a refused read, a partial list): it is
  * never shown as ready. `note` says something without holding the merge (no review yet, no checks on this commit).
  */
 export type Standing = "attention" | "blocked" | "loading" | "note" | "ready" | "unread" | "waiting";
@@ -94,19 +94,4 @@ export const baseStanding = ({ answer, loading }: Read<MergeState>, comparison: 
     }
 
     return comparison.answer > 0 ? "attention" : "ready";
-};
-
-/** The one that decides the card's headline first: what holds the merge, then what is unknown, then what is worth a look. */
-const ORDER: ReadonlyArray<Standing> = ["blocked", "waiting", "loading", "unread", "attention"];
-
-/** What the card says over all its rows: ready only when every row was read and none asks for anything. */
-export const overallStanding = (rows: ReadonlyArray<Standing>, host: { draft: boolean; state: MergeState | undefined }): Exclude<Standing, "note"> => {
-    const found = ORDER.find((standing) => rows.includes(standing)) as Exclude<Standing, "note"> | undefined;
-
-    // The host's own rules hold it back (a missing approval, a draft), whatever the rows found.
-    if (found !== "blocked" && (host.draft || host.state === "blocked")) {
-        return "waiting";
-    }
-
-    return found ?? "ready";
 };

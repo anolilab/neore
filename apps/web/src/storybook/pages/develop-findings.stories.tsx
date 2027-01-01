@@ -159,7 +159,7 @@ export const ThreadDismissedAndClosed: Story = {
     },
 };
 
-/** The reply was posted, the host would not close the thread: the page says which part worked, and offers to close it again. */
+/** The reply was posted, the host would not close the thread: the page says so in one block, with one button that closes it. */
 export const ResolveFailedAfterReply: Story = {
     parameters: { msw: { handlers: handlers({ failResolve: true }) } },
     play: async ({ canvas }) => {
@@ -172,9 +172,9 @@ export const ResolveFailedAfterReply: Story = {
         await userEvent.click(await inRow.findByRole("button", { name: /Dismiss…/u }));
         await userEvent.click(canvas.getByRole("button", { name: "Dismiss it" }));
 
-        await expect(await canvas.findByText(/Your reply was posted, but the thread could not be closed\./u)).toBeVisible();
-        await expect(canvas.getByRole("button", { name: "Close it again" })).toBeVisible();
         await waitFor(async () => await expect(await canvas.findByText("Your reason is posted, the thread is still open.")).toBeVisible(), PAGE_WAIT);
+        await expect(canvas.getAllByRole("button", { name: "Close the thread" })).toHaveLength(1);
+        await expect(canvas.queryByText("Why is this not to be fixed here?")).toBeNull();
     },
 };
 

@@ -11,33 +11,21 @@ import { useEffect, useId, useRef } from "react";
 
 import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 
-import type { DismissReason, HostMoves, Row, Severity } from "../lib/findings";
+import type { DismissReason, HostMoves, Row } from "../lib/findings";
 import { canClose, canDismiss, canReplyTo, topCommentOf } from "../lib/findings";
 import { shortSha } from "../lib/format";
 import { useKeptText } from "../lib/kept-text";
+import { TOUCH } from "../lib/touch";
+import type { CodeSource } from "../lib/use-code-source";
 import type { PullRequestAddress } from "../lib/use-develop";
+import type { FailureView, Notice } from "../lib/use-finding-moves";
+import { severityWordOf, useSeverityWords } from "../lib/use-finding-words";
 import { useReviewActions } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
 import CommentComposer from "./comment-composer";
 import CommentItem from "./comment-item";
-import type { CodeSource } from "./finding-code";
 import FindingCode from "./finding-code";
 import DismissForm from "./finding-dismiss";
-
-/** The word a severity is said in, beside its icon: never only a colour. */
-export const useSeverityWords = (): Record<Severity, string> & { comment: string; finding: string } => {
-    const { t } = useLingui();
-
-    return { comment: t`Comment`, finding: t`Finding`, minor: t`Minor`, must_fix: t`Must fix`, should_fix: t`Should fix` };
-};
-
-export const severityWordOf = (row: Row, words: ReturnType<typeof useSeverityWords>): string => {
-    if (row.severity !== null) {
-        return words[row.severity];
-    }
-
-    return row.kind === "finding" ? words.finding : words.comment;
-};
 
 const Icon = ({ row }: { row: Row }) => {
     const className = "mt-0.5 size-4 shrink-0";
@@ -103,18 +91,15 @@ export const Who = ({ row }: { row: Row }) => {
     );
 };
 
-export interface FailureView {
-    retry?: { label: string; run: () => void };
-    text: string;
-}
-
 /** One row of the open shelf: what it is on one line, and opened, its text, its code and what can be done about it. */
 const FindingItem = ({
     address,
     capabilities,
     code,
+    current,
     dismissPending,
     dismissing,
+    drawsCards,
     failure,
     fixPending,
     hostLabel,
@@ -134,13 +119,17 @@ const FindingItem = ({
     address: PullRequestAddress;
     capabilities: HostCapabilityReportInput;
     code: CodeSource;
+    /** The one row the keys act on when focus is on the panel, marked for the eye and for a screen reader. */
+    current: boolean;
     dismissing: boolean;
     dismissPending: boolean;
+    /** What hangs off the lines of this row's code is drawn here, not under another open row that holds the same hunk. */
+    drawsCards: boolean;
     failure: FailureView | null;
     fixPending: boolean;
     hostLabel: string;
     moves: HostMoves;
-    notice: string | null;
+    notice: Notice | null;
     /** `undefined` where the finding cannot be put into the review. */
     onAddToReview: (() => void) | undefined;
     onCancelDismiss: () => void;
@@ -162,10 +151,19 @@ const FindingItem = ({
     const actions = useReviewActions(address);
     const reply = useKeptText(`reply:${row.id}`);
     const seen = useRef(replyWanted);
+    const head = useRef<HTMLButtonElement>(null);
     const comments = (row.thread ?? row.discussion)?.comments ?? [];
     const top = topCommentOf(row);
     const canReply = canReplyTo(row, moves);
     const isPosted = row.standing.kind === "posted";
+    const holdsReason = isPosted || failure?.notClosed === true;
+    const isAdded = row.finding?.inReview === true;
+    // An answer of yes is said only while the review draft still holds the comment: a deleted one leaves no stale word behind.
+    const noticeText = notice === null || (notice.kind === "added" && !isAdded) ? "" : notice.text;
+    const cancelDismiss = () => {
+        onCancelDismiss();
+        head.current?.focus();
+    };
 
     useEffect(() => {
         if (replyWanted === seen.current) {
@@ -183,10 +181,15 @@ const FindingItem = ({
         <li className="list-none" data-finding-row={row.key}>
             <button
                 aria-controls={detailId}
+                aria-current={current ? "true" : undefined}
                 aria-expanded={open}
-                className="hover:bg-foreground/5 focus-visible:ring-ring flex w-full items-start gap-3 rounded-lg px-4 py-3 text-start outline-none focus-visible:ring-2"
+                className={cn(
+                    "hover:bg-foreground/5 focus-visible:ring-ring flex w-full items-start gap-3 rounded-lg px-4 py-3 text-start outline-none focus-visible:ring-2",
+                    current && "border-primary border-s-2",
+                )}
                 id={`finding-row-${row.key}`}
                 onClick={onToggle}
+                ref={head}
                 type="button"
             >
                 <Icon row={row} />
@@ -230,45 +233,56 @@ const FindingItem = ({
                     {row.thread?.commentsComplete === false && (
                         <p className="text-muted-foreground text-xs">{t`Only the first comments of this thread were read.`}</p>
                     )}
-                    <FindingCode row={row} source={code} />
-                    {isPosted && (
+                    <FindingCode draws={drawsCards} row={row} source={code} />
+                    {holdsReason && (
                         <div className="space-y-2 text-sm">
                             <p>{t`Your reason is posted, the thread is still open.`}</p>
+                            {failure !== null && (
+                                <p className="text-destructive" role="alert">
+                                    {failure.text}
+                                </p>
+                            )}
                             {canClose(row, moves) && (
-                                <Button disabled={dismissPending} focusableWhenDisabled onClick={onClose} size="sm" type="button" variant="outline">
-                                    {t`Close it`}
+                                <Button
+                                    className={TOUCH}
+                                    disabled={dismissPending}
+                                    focusableWhenDisabled
+                                    onClick={onClose}
+                                    size="sm"
+                                    type="button"
+                                    variant="outline"
+                                >
+                                    {t`Close the thread`}
                                 </Button>
                             )}
                         </div>
                     )}
-                    {failure !== null && (
-                        <div className="text-destructive flex flex-wrap items-center gap-x-3 text-sm" role="alert">
-                            <span>{failure.text}</span>
-                            {failure.retry !== undefined && (
-                                <Button className="h-auto px-1 py-0.5" onClick={failure.retry.run} type="button" variant="link">
-                                    {failure.retry.label}
-                                </Button>
-                            )}
-                        </div>
+                    {failure !== null && !holdsReason && (
+                        <p className="text-destructive text-sm" role="alert">
+                            {failure.text}
+                        </p>
                     )}
                     {/* repo-rule-disable-next-line live-region-mounted-with-its-message -- mounted with the opened row, before any message: the row is what opens */}
                     <p className="text-sm empty:hidden" role="status">
-                        {notice}
+                        {noticeText}
                     </p>
                     {dismissing && (
                         <DismissForm
                             hostLabel={hostLabel}
                             kind={row.kind === "finding" ? "finding" : "thread"}
-                            onCancel={onCancelDismiss}
+                            onCancel={cancelDismiss}
                             onSubmit={onDismiss}
                             pending={dismissPending}
                         />
                     )}
-                    {!dismissing && reply.box !== null && top !== undefined && (
+                    {!dismissing && canReply && reply.box !== null && top !== undefined && (
                         <CommentComposer
                             initial={reply.box.text}
                             label={t`Reply`}
-                            onCancel={reply.close}
+                            onCancel={() => {
+                                reply.close();
+                                head.current?.focus();
+                            }}
                             onChange={reply.change}
                             onSubmit={async (body) => {
                                 const outcome = await actions.reply.mutateAsync({ body, commentId: top.id });
@@ -284,33 +298,42 @@ const FindingItem = ({
                             submitLabel={t`Send reply now`}
                         />
                     )}
-                    {!dismissing && (reply.box === null || top === undefined) && (
+                    {!dismissing && (!canReply || reply.box === null) && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button aria-keyshortcuts="F" disabled={fixPending} focusableWhenDisabled onClick={onFix} size="sm" type="button" variant="outline">
+                            <Button
+                                aria-keyshortcuts="F"
+                                className={TOUCH}
+                                disabled={fixPending}
+                                focusableWhenDisabled
+                                onClick={onFix}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                            >
                                 <RobotIcon aria-hidden />
                                 {t`Fix with an agent`}
                                 <Kbd aria-hidden>F</Kbd>
                             </Button>
                             {canReply && (
-                                <Button aria-keyshortcuts="R" onClick={() => reply.open()} size="sm" type="button" variant="outline">
+                                <Button aria-keyshortcuts="R" className={TOUCH} onClick={() => reply.open()} size="sm" type="button" variant="outline">
                                     {t`Reply`}
                                     <Kbd aria-hidden>R</Kbd>
                                 </Button>
                             )}
                             {canDismiss(row, moves) && (
-                                <Button aria-keyshortcuts="D" onClick={onStartDismiss} size="sm" type="button" variant="ghost">
+                                <Button aria-keyshortcuts="D" className={TOUCH} onClick={onStartDismiss} size="sm" type="button" variant="ghost">
                                     {t`Dismiss…`}
                                     <Kbd aria-hidden>D</Kbd>
                                 </Button>
                             )}
                             {onAddToReview !== undefined && (
-                                <Button onClick={onAddToReview} size="sm" type="button" variant="ghost">
+                                <Button className={TOUCH} onClick={onAddToReview} size="sm" type="button" variant="ghost">
                                     {t`Add to my review`}
                                 </Button>
                             )}
                         </div>
                     )}
-                    {row.finding?.inReview === true && (
+                    {isAdded && notice?.kind !== "added" && (
                         <p className="text-muted-foreground text-xs">{t`Added to your review. Nothing is posted until you submit the review.`}</p>
                     )}
                 </div>

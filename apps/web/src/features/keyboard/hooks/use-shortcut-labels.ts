@@ -11,6 +11,7 @@ const useShortcutLabels = () => {
         composer: t`Composer`,
         navigation: t`Navigation`,
         review: t`Diff review (focus in the files)`,
+        reviewPages: t`Review pages, outside the code`,
         threadList: t`Chat list`,
     };
 

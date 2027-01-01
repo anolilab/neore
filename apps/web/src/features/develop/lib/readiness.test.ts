@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Standing } from "./readiness";
-import { baseStanding, checksStanding, overallStanding, reviewsStanding } from "./readiness";
+import { baseStanding, checksStanding, reviewsStanding } from "./readiness";
 
 const read = <T>(answer: T | undefined) => {
     return { answer, loading: false };
@@ -11,7 +11,7 @@ const checks = (state: "failing" | "none" | "passing" | "pending", complete = tr
 const reviews = (approvals: number, changesRequested: number, complete = true, earlierApprovals = 0, undatedApprovals = 0) =>
     read({ approvals, changesRequested, complete, earlierApprovals, undatedApprovals });
 
-describe("the rows of the readiness card", () => {
+describe("the rows of the turn card", () => {
     it.each<[string, Standing, Standing]>([
         ["passing checks", checksStanding(checks("passing")), "ready"],
         ["failing checks, even in a cut list", checksStanding(checks("failing", false)), "blocked"],
@@ -38,21 +38,5 @@ describe("the rows of the readiness card", () => {
         ["a merge state that could not be read", baseStanding(read(undefined), read(0)), "unread"],
     ])("%s", (_name, standing, expected) => {
         expect(standing).toBe(expected);
-    });
-});
-
-describe(overallStanding, () => {
-    const clean = { draft: false, state: "clean" as const };
-
-    it.each<[ReadonlyArray<Standing>, Parameters<typeof overallStanding>[1], Standing]>([
-        [["ready", "note", "ready"], clean, "ready"],
-        [["ready", "unread", "ready"], clean, "unread"],
-        [["ready", "loading", "ready"], clean, "loading"],
-        [["unread", "blocked", "ready"], clean, "blocked"],
-        [["ready", "ready", "ready"], { draft: false, state: "blocked" }, "waiting"],
-        [["ready", "ready", "ready"], { draft: true, state: "clean" }, "waiting"],
-        [["ready", "blocked", "ready"], { draft: true, state: "clean" }, "blocked"],
-    ])("%j on %j is %s", (rows, host, expected) => {
-        expect(overallStanding(rows, host)).toBe(expected);
     });
 });

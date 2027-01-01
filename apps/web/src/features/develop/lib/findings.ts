@@ -12,12 +12,15 @@ export type DismissReason = "accepted" | "later" | "not_a_problem";
 export type Severity = "minor" | "must_fix" | "should_fix";
 
 /** Where a finding, a thread or a discussion stands. What each says about how that is known is worded by the page. */
-export type Standing =
+export type FindingStanding =
     | { kind: "dismissed"; note: string; reason: DismissReason }
     | { kind: "fixed"; sha: string | null }
     | { kind: "left" }
     | { kind: "open" }
+    /** A reason for a dismissal was posted on a thread that is still open. */
     | { kind: "posted"; note: string; reason: DismissReason }
+    /** A finding of Neore's that went to the host with the person's review: the host's thread stands for it now. */
+    | { kind: "sent" }
     | { kind: "resolved" };
 
 export interface Place {
@@ -44,7 +47,7 @@ export interface Row {
     place: Place;
     /** `null` for a comment of a person or a bot: no severity is made up for them. */
     severity: Severity | null;
-    standing: Standing;
+    standing: FindingStanding;
     thread?: ReviewThread;
     title: string;
 }
@@ -157,9 +160,12 @@ const authorOf = (comment: { authorLogin: string; isBot?: true } | undefined): A
 
 const findingRow = (finding: StoreFinding, reading: Reading | null): Row => {
     const isCurrent = reading !== null && finding.firstSeenSha === reading.headSha;
-    let standing: Standing = { kind: "open" };
+    let standing: FindingStanding = { kind: "open" };
 
-    switch (finding.state) {
+    // The generated API names `posted` once the backend is regenerated; the page handles it either way.
+    const { state } = finding;
+
+    switch (state) {
         case "dismissed": {
             standing = { kind: "dismissed", note: finding.dismissal?.note ?? "", reason: finding.dismissal?.reason ?? "not_a_problem" };
 
@@ -172,6 +178,11 @@ const findingRow = (finding: StoreFinding, reading: Reading | null): Row => {
         }
         case "left": {
             standing = { kind: "left" };
+
+            break;
+        }
+        case "posted": {
+            standing = { kind: "sent" };
 
             break;
         }
@@ -196,7 +207,7 @@ const findingRow = (finding: StoreFinding, reading: Reading | null): Row => {
     };
 };
 
-const standingOfHost = (resolved: boolean, recorded: Store["threads"][number] | undefined): Standing => {
+const standingOfHost = (resolved: boolean, recorded: Store["threads"][number] | undefined): FindingStanding => {
     if (recorded !== undefined) {
         return resolved
             ? { kind: "dismissed", note: recorded.note, reason: recorded.reason }
@@ -255,7 +266,7 @@ export const shelvesOf = ({ discussions, fallbackTitle, store, threads }: Findin
     }
 
     const open = rows.filter((row) => row.standing.kind === "open" || row.standing.kind === "posted").toSorted(byWorst);
-    const settled = rows.filter((row) => ["fixed", "left", "resolved"].includes(row.standing.kind)).toSorted(byNewest);
+    const settled = rows.filter((row) => ["fixed", "left", "resolved", "sent"].includes(row.standing.kind)).toSorted(byNewest);
     const dismissed = rows.filter((row) => row.standing.kind === "dismissed").toSorted(byNewest);
     const sinceLastPush =
         reading !== null && reading.previousHeadSha !== null && reading.previousHeadSha !== reading.headSha
@@ -414,3 +425,66 @@ export const canOpenAgain = (row: Row, host: HostMoves): boolean => {
 
     return host.resolve && (row.thread ?? row.discussion)?.canUnresolve === true;
 };
+
+/** A paged read as far as the page can tell: what came back, what is still coming. `off` is the caller's to say: a host that has no such read. */
+export interface PagedRead {
+    data: { pages: ReadonlyArray<{ hasMore?: boolean; status: string }> } | undefined;
+    hasNextPage: boolean;
+    isError: boolean;
+    isPending: boolean;
+}
+
+export const stateOfPaged = (query: PagedRead): SourceState => {
+    const pages = query.data?.pages ?? [];
+    const read = pages.filter((page) => page.status === "ok").length;
+
+    if (query.isError || (pages.length > 0 && read < pages.length)) {
+        return read === 0 ? "failed" : "partial";
+    }
+
+    if (query.isPending || query.hasNextPage) {
+        return "loading";
+    }
+
+    return "ready";
+};
+
+/** What the person just did to a finding, shown until the server says the same. */
+export type Overlay = Record<string, { at: number; note: string; reason: DismissReason; to: "dismissed" } | { at: number; to: "open" }>;
+
+/** How long what the person just did is shown before the server's own answer, when that never says the same. */
+export const OVERLAY_MS = 5000;
+
+/** The store with the person's own steps laid over it. The same object when there are none. */
+export const applyOverlay = (data: Store | null, overlay: Overlay): Store | null => {
+    if (data === null || Object.keys(overlay).length === 0) {
+        return data;
+    }
+
+    return {
+        ...data,
+        findings: data.findings.map((finding) => {
+            const change = overlay[finding.id];
+
+            if (change === undefined) {
+                return finding;
+            }
+
+            if (change.to === "open") {
+                const reopened = { ...finding, state: "open" as const };
+
+                delete reopened.dismissal;
+
+                return reopened;
+            }
+
+            return { ...finding, dismissal: { at: change.at, note: change.note, reason: change.reason }, state: "dismissed" as const };
+        }),
+    };
+};
+
+/** The ids of the steps the server has caught up with, or that have been shown long enough. */
+export const settledOverlayIds = (overlay: Overlay, findings: ReadonlyArray<Pick<StoreFinding, "id" | "state">> | undefined, now: number): string[] =>
+    Object.entries(overlay)
+        .filter(([id, change]) => findings?.find((finding) => finding.id === id)?.state === change.to || now - change.at >= OVERLAY_MS)
+        .map(([id]) => id);

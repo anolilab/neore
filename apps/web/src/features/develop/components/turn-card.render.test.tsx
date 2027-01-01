@@ -1,15 +1,18 @@
 /** The card says whose turn it is and what is in the way; a row that could not be read says so and keeps it from reading as clear. */
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { Ref } from "react";
+import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { TurnCardHandle } from "./turn-card";
 import TurnCard from "./turn-card";
 
 const { prefill, reads, refresh, startWork } = vi.hoisted(() => {
     return {
         prefill: vi.fn(),
-        reads: { checks: {}, comparison: {}, draft: {}, findings: {}, guide: {}, merge: {}, standing: {} } as Record<string, unknown>,
+        reads: { checks: {}, comparison: {}, draft: {}, findings: {}, guide: {}, merge: {}, standing: {}, status: {} } as Record<string, unknown>,
         refresh: vi.fn(),
         startWork: vi.fn(),
     };
@@ -22,13 +25,25 @@ vi.mock("@lingui/react/macro", () => {
 
     return {
         useLingui: () => {
-            return { i18n: { _: (message: unknown) => String((message as { message?: string }).message ?? message), locale: "en" }, t: text };
+            return {
+                i18n: {
+                    _: (message: unknown) => String((message as { id?: string }).id ?? (message as { message?: string }).message ?? message),
+                    locale: "en",
+                },
+                t: text,
+            };
         },
     };
 });
 
 vi.mock("@lingui/core/macro", () => {
-    return { plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other).replace("#", () => String(count)) };
+    return {
+        // What the prompt of an agent is made of: the message keeps its values.
+        msg: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) => {
+            return { id: "message" in strings ? strings.message : String.raw({ raw: strings }, ...values) };
+        },
+        plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other).replace("#", () => String(count)),
+    };
 });
 
 vi.mock("../lib/use-develop", () => {
@@ -36,7 +51,7 @@ vi.mock("../lib/use-develop", () => {
         useBranchComparison: () => reads.comparison,
         usePullRequestChecks: () => reads.checks,
         usePullRequestStatus: () => {
-            return { refetch: async () => await { data: undefined } };
+            return { refetch: async () => await reads.status };
         },
     };
 });
@@ -57,9 +72,9 @@ vi.mock("@/features/chat/thread/composer-prefill", () => {
     return { prefillComposer: prefill };
 });
 
-// What is open among Neore's findings and the threads and comments left on the host is counted once, in `useFindings`; its own tests read the sources.
-vi.mock("../lib/use-findings", () => {
-    return { useFindings: () => reads.findings };
+// What is open among Neore's findings and the threads and comments left on the host is counted once, by the page's provider; its own tests read the sources.
+vi.mock("../lib/findings-context", () => {
+    return { useFoundFindings: () => reads.findings };
 });
 
 vi.mock("../lib/use-refresh-readiness", () => {
@@ -126,13 +141,20 @@ const TWO_APPROVALS = /2 approvals\./u;
 const NOT_READ_YET = /Neore has not read this pull request yet\. No comments are open\./u;
 const WORTH_A_LOOK = /Worth a look/u;
 const READ_ONE_OF_THREE = /You have read 1 of 3 steps\./u;
-const openTab = vi.fn<(tab: string) => void>();
+const EARLIER_READING = /read an earlier commit, not this one/u;
+const PART_READING = /in the 9 of 12 files that were read/u;
+const COMPUTER_READING = /Which files were read is not known/u;
+const NO_FINDINGS_OPEN = /No findings are open\./u;
+const HOST_RULES = /Host has rules this pull request does not meet yet\. Nobody has approved it yet\./u;
+const openTab = vi.fn<(tab: string, startAt?: number) => void>();
 
 const card = (props: {
     asked?: string[];
     capabilities?: unknown;
     draft?: boolean;
     isCompact?: boolean;
+    ref?: Ref<TurnCardHandle>;
+    requestNoun?: string;
     stale?: boolean;
     tabs?: ReadonlyArray<string>;
     unconfirmed?: boolean;
@@ -151,9 +173,16 @@ const card = (props: {
         isCompact={props.isCompact ?? false}
         mergeState="clean"
         onEditReviewers={() => undefined}
-        onOpenTab={(tab) => ((props.tabs ?? ["checks", "files", "findings", "guide"]).includes(tab) ? () => openTab(tab) : undefined)}
+        onOpenTab={(tab, startAt) => {
+            if (!(props.tabs ?? ["checks", "files", "findings", "guide"]).includes(tab)) {
+                return undefined;
+            }
+
+            return () => (startAt === undefined ? openTab(tab) : openTab(tab, startAt));
+        }}
         pullUrl="https://host.example/octo/hello/pull/7"
-        requestNoun="pull request"
+        ref={props.ref}
+        requestNoun={props.requestNoun ?? "pull request"}
         stale={props.stale ?? false}
         state="open"
         summary={[null, () => undefined]}
@@ -168,7 +197,7 @@ const findingsRead = (
 ): Record<string, unknown> => {
     return {
         open: { count: 0, mustFix: 0, state: "known" },
-        reading: { headSha: "a".repeat(40) },
+        reading: { headSha: "a".repeat(40), leftOut: 0, readCount: 12, total: 12, unread: [] },
         shelves: { dismissed: [], open: [], settled: [], sinceLastPush: 0 },
         sources: { discussions: "off", store: "ready", threads: "ready" },
         ...more,
@@ -211,6 +240,7 @@ describe("TurnCard", () => {
         reads.findings = findingsRead();
         reads.guide = { data: null };
         reads.merge = answered({ state: "clean" });
+        reads.status = { data: undefined };
         reads.standing = answered({ approvals: 2, changesRequested: 0, complete: true, earlierApprovals: 0, undatedApprovals: 0, viewer: null });
     });
 
@@ -266,7 +296,7 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(within(row("Findings")).getByText("At least 2 are open. Only the first of the review threads were read.")).toBeTruthy();
-        expect(say()).toBe("1 thing is in the way");
+        expect(say()).toBe("1 thing is worth a look");
     });
 
     it("says that Neore has not read the change, without holding the merge", () => {
@@ -285,7 +315,9 @@ describe("TurnCard", () => {
 
         expect(within(row("Reviews")).getByText("1 approval on an earlier commit.")).toBeTruthy();
         expect(within(row("Reviews")).getByText(WORTH_A_LOOK)).toBeTruthy();
-        expect(say()).toBe("1 thing is in the way");
+        expect(say()).toBe("1 thing is worth a look");
+        // Nothing holds the merge: it stays the next thing to do.
+        expect(screen.getByRole("button", { name: "Squash and merge" }).dataset.primary).toBe("merge");
     });
 
     it.each(["checks", "standing", "merge", "comparison"])("answers nothing from the %s it read before, once reading them again has failed", (read) => {
@@ -296,15 +328,6 @@ describe("TurnCard", () => {
         expect(say()).toBe("Not known whether this can merge");
     });
 
-    it("waits while the findings are still being read", () => {
-        reads.findings = findingsRead({ open: { count: 0, mustFix: 0, state: "loading" }, sources: { store: "ready", threads: "loading" } });
-
-        renderCard();
-
-        expect(say()).toBe("Reading the checks and reviews…");
-        expect(screen.queryByRole("button", { name: "Read them again" })).toBeNull();
-    });
-
     it("counts the open threads and comments once, in the findings row, and the reviews row speaks of verdicts only", () => {
         reads.findings = findingsRead({ open: { count: 1, mustFix: 0, state: "known" } });
 
@@ -312,7 +335,7 @@ describe("TurnCard", () => {
 
         expect(within(row("Findings")).getByText("1 is open.")).toBeTruthy();
         expect(screen.getByText(TWO_APPROVALS)).toBeTruthy();
-        expect(say()).toBe("1 thing is in the way");
+        expect(say()).toBe("1 thing is worth a look");
     });
 
     it("says that the commit of an approval is not known, instead of calling it an earlier one", () => {
@@ -361,7 +384,7 @@ describe("TurnCard", () => {
         reads.merge = { ...(reads.merge as object), isPlaceholderData: true };
         rerender(card({ stale: true }));
 
-        expect(say()).toBe("Reading the checks and reviews…");
+        expect(say()).toBe("Reading what holds this pull request…");
 
         reads.merge = answered({ state: "clean" });
         rerender(card({ stale: true, unconfirmed: true }));
@@ -408,7 +431,7 @@ describe("TurnCard", () => {
         renderCard();
 
         expect(say()).toBe("1 thing is in the way");
-        expect(within(row("Findings")).getByText("4 are open, 1 of them must be fixed.")).toBeTruthy();
+        expect(within(row("Findings")).getByText("4 are open. 1 of them must be fixed.")).toBeTruthy();
 
         await user.click(within(row("Findings")).getByRole("button", { name: "Open findings" }));
 
@@ -419,15 +442,37 @@ describe("TurnCard", () => {
         const user = userEvent.setup();
 
         reads.checks = answered({ checks: [{ required: true }], rollup: { ...rollup, failing: 1, state: "failing" } });
+        // What the host says is in the way, read again at the moment of the press.
+        reads.status = {
+            data: {
+                baseBranch: "main",
+                changeRequests: [],
+                changeRequestsMore: 0,
+                conflicting: false,
+                failingChecks: ["ci"],
+                failingChecksMore: 0,
+                headBranch: "feat/cache",
+                number: 7,
+                repository: "octo/hello",
+                state: "open",
+                status: "ok",
+                title: "Add a cache",
+                unlistedChecks: 0,
+                unresolvedDiscussions: [],
+                unresolvedDiscussionsMore: 0,
+                unresolvedDiscussionsUnread: false,
+                url: "https://host.example/octo/hello/pull/7",
+            },
+        };
         asAuthor();
         startWork.mockImplementation(async (before: (threadId: string) => Promise<void>) => await before("thread-1"));
 
-        renderCard();
+        renderCard({ requestNoun: "merge request" });
         await user.click(screen.getByRole("button", { name: "Fix the failing checks with an agent" }));
 
         await waitFor(() => expect(startWork).toHaveBeenCalledOnce());
-        // Nothing failing was read back from the host in this test: no prompt is invented.
-        expect(prefill).not.toHaveBeenCalled();
+        // The word for the change is the host's, as the page was given it.
+        expect(prefill).toHaveBeenCalledWith("thread-1", expect.stringContaining("Fix the failing checks on merge request octo/hello#7."), expect.any(String));
     });
 
     it("is one line beside a tab with work of its own, keeps its parts mounted, and opens on request", async () => {
@@ -448,14 +493,76 @@ describe("TurnCard", () => {
         expect(screen.getByRole("button", { name: "Your review" })).toBeTruthy();
     });
 
-    it("shows a draft as one, with its rows and without a merge", () => {
-        reads.checks = answered({ checks: [{ required: true }], rollup: { ...rollup, failing: 1, state: "failing" } });
+    it.each([
+        ["a reading of another commit", { reading: { headSha: "b".repeat(40), leftOut: 0, readCount: 12, total: 12, unread: [] } }, EARLIER_READING],
+        [
+            "a reading of part of the files",
+            { reading: { headSha: "a".repeat(40), leftOut: 0, readCount: 9, total: 12, unread: [{ path: "x", state: "cut" }] } },
+            PART_READING,
+        ],
+        ["a reading on a computer", { reading: { headSha: "a".repeat(40), leftOut: 0, readCount: null, total: 0, unread: [] } }, COMPUTER_READING],
+    ])("does not call %s fine, but a note that says what it covered", (_name, read, text) => {
+        reads.findings = findingsRead(read);
 
-        renderCard({ draft: true });
+        renderCard();
 
-        expect(say()).toBe("This pull request is still a draft");
-        expect(within(row("Checks")).getByText("1 required check is failing")).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Squash and merge" })).toBeNull();
+        expect(screen.getByText(text)).toBeTruthy();
+        expect(screen.queryByText("No findings are open.")).toBeNull();
+    });
+
+    it("counts files left out on purpose as read", () => {
+        reads.findings = findingsRead({
+            reading: {
+                headSha: "a".repeat(40),
+                leftOut: 0,
+                readCount: 10,
+                total: 12,
+                unread: [
+                    { path: "a", state: "mechanical" },
+                    { path: "b", state: "mechanical" },
+                ],
+            },
+        });
+
+        renderCard();
+
+        expect(screen.getByText(NO_FINDINGS_OPEN)).toBeTruthy();
+    });
+
+    it("names the host's rules when it holds the merge, and says apart that nobody has approved", () => {
+        reads.merge = answered({ state: "blocked" });
+        reads.standing = answered({ approvals: 0, changesRequested: 0, complete: true, earlierApprovals: 0, undatedApprovals: 0, viewer: null });
+
+        renderCard();
+
+        expect(say()).toBe("Waiting for Host's rules");
+        expect(screen.getByText(HOST_RULES)).toBeTruthy();
+    });
+
+    it("keeps the filled button for no one while the card is one line, with its details open too", async () => {
+        const user = userEvent.setup();
+
+        renderCard({ isCompact: true });
+        await user.click(screen.getByRole("button", { name: "Details" }));
+
+        expect(screen.getByRole("button", { name: "Squash and merge" }).dataset.primary).toBe("null");
+    });
+
+    it("opens the review where the page asks for it, and takes focus there, even when the card is one line", async () => {
+        const handle = createRef<TurnCardHandle>();
+
+        renderCard({ capabilities: withVerdicts, isCompact: true, ref: handle });
+
+        const box = screen.getByLabelText("Summary", { selector: "textarea" });
+
+        // eslint-disable-next-line testing-library/no-node-access -- the part's `hidden` attribute is read off an ancestor
+        expect(box.closest("[hidden]")).not.toBeNull();
+
+        act(() => handle.current?.openReview());
+
+        // eslint-disable-next-line testing-library/no-node-access -- the part's `hidden` attribute is read off an ancestor
+        expect(box.closest("[hidden]")).toBeNull();
+        expect(document.activeElement?.contains(box)).toBe(true);
     });
 
     describe("for a reviewer", () => {
@@ -504,7 +611,21 @@ describe("TurnCard", () => {
 
             expect(screen.getByText(READ_ONE_OF_THREE)).toBeTruthy();
             await user.click(screen.getByRole("button", { name: "Go on with step 2" }));
-            expect(openTab).toHaveBeenCalledWith("guide");
+            // The guide opens at the step the button names.
+            expect(openTab).toHaveBeenCalledWith("guide", 2);
+        });
+
+        it.each([
+            ["changes_requested", "You asked for changes"],
+            ["earlier_approval", "You approved an earlier version, not this one"],
+            ["earlier_changes_requested", "New commits since you asked for changes"],
+            ["unknown", "Not known whether you reviewed this version"],
+        ])("says what the reader's own %s means for this version", (verdict, text) => {
+            asReviewer(verdict);
+
+            renderCard({ asked: ["rev"], capabilities: withVerdicts });
+
+            expect(say()).toBe(text);
         });
 
         it("keeps the review panel mounted while it is shut, opens it, and moves focus to it", async () => {

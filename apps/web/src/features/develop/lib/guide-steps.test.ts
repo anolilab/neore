@@ -49,8 +49,25 @@ describe("planSteps", () => {
             "Not placed",
         );
 
-        expect(second?.files[0]).toMatchObject({ isFirst: false, shownIn: [{ count: 1, step: 1 }] });
+        expect(second?.files[0]).toMatchObject({ isFirst: false, shownIn: [{ step: 1 }] });
         expect(second?.files[0]?.hunks.size).toBe(0);
+    });
+
+    it("says which step shows each claimed hunk", () => {
+        const [first, second] = planSteps(
+            [
+                stop("1", "core", [{ path: "a.ts", ranges: [{ end: 3, side: "new", start: 1 }] }]),
+                stop("2", "dependent", [{ path: "a.ts", ranges: [{ end: 22, side: "new", start: 20 }] }]),
+            ],
+            FILES,
+            "Not placed",
+        );
+
+        expect([...(first?.files[0]?.claimedBy ?? [])]).toEqual([
+            [0, 0],
+            [5, 1],
+        ]);
+        expect(second?.files[0]?.claimedBy).toEqual(first?.files[0]?.claimedBy);
     });
 
     it("keeps the unclaimed hunks folded in the first step that names the file", () => {
@@ -78,14 +95,14 @@ describe("planSteps", () => {
             [true, "mechanical"],
             [true, "uncovered"],
         ]);
-        expect(steps[1]?.files[0]).toMatchObject({ path: "lock.yaml", whole: true });
+        expect(steps[1]?.files[0]).toMatchObject({ path: "lock.yaml", shownIn: [] });
         expect(steps[2]?.files.map((file) => file.path)).toEqual(["c.ts"]);
     });
 
     it("points a list step at the step that already shows the file", () => {
         const [, list] = planSteps([stop("1", "core", [{ path: "a.ts", ranges: [] }]), stop("2", "mechanical", [{ path: "a.ts", ranges: [] }])], FILES, "");
 
-        expect(list?.files[0]).toMatchObject({ shownIn: [{ step: 1 }], whole: false });
+        expect(list?.files[0]).toMatchObject({ shownIn: [{ step: 1 }] });
     });
 });
 
