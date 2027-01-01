@@ -979,6 +979,18 @@ describe("the end of a host turn", () => {
         // The lead's task never is.
         expect(inputs.find(({ text }) => text !== "/deploy @agent-x")).toMatchObject({ asWritten: true });
         expect(inputs.find(({ text }) => text === "/deploy @agent-x")?.asWritten).toBe(expected);
+
+        // No reader of runs tells a client whose words they are.
+        const reader = signedIn(harness, OWNER);
+        const views = [
+            await reader.query(functions.getWorker as never, { workerId: receipt.workerId } as never),
+            await reader.query(functions.listWorkers as never, { leadThreadId: leadId } as never),
+            await reader.query(functions.listActiveWorkerRuns as never, {} as never),
+            await reader.query(functions.listThreadSubAgentRuns as never, { threadId: leadId } as never),
+        ];
+
+        expect(views[0]).not.toBeNull();
+        expect(JSON.stringify(views)).not.toContain("ownWords");
     });
 
     it("fails a queued message, sending nothing, when its owner leaves the organization while it waits", async () => {
