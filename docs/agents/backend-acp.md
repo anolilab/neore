@@ -246,3 +246,14 @@ Both sides are allowlists (`check-command.ts`). A new program or flag is added t
 - **Who reads it**: the chat's owner. `rowsForViewer` takes it off rows another person wrote, the organization reader's projection drops it, and the public page, snapshots and copies list what they keep. A new reader of message rows goes through one of these.
 - **Not seen**: what a check's own script does (a `test` script that rewrites snapshots), a terminal the agent ran and showed in no call, and a change made from outside the turn. Order is judged by a call's first report, not by when its terminal started: a terminal begun before the last edit and shown by a later call counts as run after it. A check behind a script that is not recognised (`./scripts/ci.sh`) reads "no check seen".
 - **Older desktop**: it sends neither mark, so nothing reads "passed"; deploy the backend before the desktop release.
+
+## Steps above a reply
+
+A coding agent's reply says how many tool calls its turn made and how long the turn was, and on opening it, how many of each kind (`acp/lib/reply-steps.ts`, `providerMetadata.neore.hostSteps`). The tool calls themselves stay live only.
+
+- **Counts only.** A kind is one of the words in `STEP_KINDS`; whatever else the agent calls a kind is `other`. No title, command, path, file name or output is stored. `failed` counts calls that ended `failed` or `declined`, which are counted in their kind too.
+- **The turn's own calls.** What the agent's sub-agents did (`child_tool`) is not counted; the call that started one is a step.
+- **Nothing is kept** when the count may not be the whole turn: the stream not read whole (`readHostTranscript`), events the computer dropped, an answer that did not arrive whole, an `interrupted`, `timeout` or `revoked` end, or a web Stop while the computer had not been heard of. A web Stop of a computer that is online counts what had arrived when it was pressed: what the computer posts after is refused, so a call from those last seconds is not in the count. The live view's cap of 50 calls does not apply.
+- **The duration** is the stream's, from the prompt to the end: waiting for the computer and for the person is in it, so no wording says the agent worked that long.
+- **Who reads it**: the chat's owner, by the same three ways as the check line (above).
+- **No reply, no line**: a stopped turn that wrote no text saves no reply.

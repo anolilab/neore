@@ -3,17 +3,21 @@
 /**
  * What a coding agent on a paired computer is doing while its turn runs (`backend/lunora/acp/lib/activity.ts`): its
  * latest plan as a task list, and its tool calls with the tail of what each printed and, for a command that ran in a
- * terminal, how it exited. Live only: the saved reply keeps none of it.
+ * terminal, how it exited. Live only: the saved reply keeps counts of the calls and nothing else of them (`host-steps-line.tsx`).
  */
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { StatusMessage } from "@neore/ui/components/status-message";
+import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import { CheckCircleIcon, CircleIcon, CircleNotchIcon, HardDrivesIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useId, useLayoutEffect, useRef, useState } from "react";
 
 import QuotePlanButton from "@/features/chat/host/quote-plan-button";
+
+import { FOLD_TRIGGER_CLASS, FoldLabel } from "./host-fold";
 
 export type HostPlanStatus = "completed" | "in_progress" | "pending";
 
@@ -185,11 +189,21 @@ const useToolWords = (): {
     return { announcement, exitTextOf, statusText };
 };
 
+/** The mark beside a call. It only repeats the status word: a ring while it is not over, a dot after. */
+const DOT: Record<HostToolStatus, string> = {
+    cancelled: "bg-muted-foreground",
+    completed: "bg-muted-foreground",
+    declined: "bg-destructive",
+    failed: "bg-destructive",
+    in_progress: "border-foreground border-2",
+    pending: "border-muted-foreground border-2",
+};
+
 /** One tool call: its title, its status in words, and the tail of what it printed in a region that scrolls on its own. */
-const HostToolCall: FC<{ tool: HostToolRow }> = memo(({ tool }) => {
+const HostToolCall: FC<{ onHold: (id: string) => void; tool: HostToolRow }> = memo(({ onHold, tool }) => {
     const { t } = useLingui();
     const { exitTextOf, statusText } = useToolWords();
-    const { output, status, title } = tool;
+    const { id, output, status, title } = tool;
     const outputRef = useRef<HTMLPreElement>(null);
     const rowRef = useRef<HTMLLIElement>(null);
     // The output is a tail, so it opens at its newest lines; a box the reader scrolled up from keeps its place.
@@ -218,18 +232,29 @@ const HostToolCall: FC<{ tool: HostToolRow }> = memo(({ tool }) => {
     const exitText = exitTextOf(tool);
 
     return (
-        <li className="surface-well rounded-lg p-2" data-status={status} ref={rowRef} tabIndex={-1}>
-            <div className="flex items-center gap-2 text-sm">
+        <li
+            className="focus-visible:ring-ring rounded-md py-1 focus-visible:ring-2"
+            data-status={status}
+            onFocus={() => {
+                onHold(id);
+            }}
+            ref={rowRef}
+            tabIndex={-1}
+        >
+            <div className="flex items-baseline gap-2 text-sm">
+                <span aria-hidden="true" className="flex w-4 shrink-0 justify-center self-center">
+                    <span className={cn("size-2 rounded-full", DOT[status])} />
+                </span>
                 <span className="text-foreground min-w-0 flex-1 font-mono break-all">{title}</span>
                 <span className="text-muted-foreground shrink-0 text-xs">{statusText(status)}</span>
             </div>
-            {exitText !== undefined && <p className="text-muted-foreground mt-1 text-xs">{exitText}</p>}
+            {exitText !== undefined && <p className="text-muted-foreground mt-1 ps-6 text-xs">{exitText}</p>}
             {output !== undefined && output !== "" && (
                 // Scrolls on its own, so it takes keyboard focus (a keyboard user could not reach the rest otherwise); the name says
                 // whose output it is.
                 <pre
                     aria-label={t`Output of ${title}`}
-                    className="bg-card text-foreground mt-2 max-h-48 overflow-auto rounded p-2 font-mono text-xs whitespace-pre-wrap"
+                    className="surface-well text-foreground ms-6 mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
                     onBlur={() => {
                         inOutputRef.current = false;
                     }}
@@ -240,6 +265,11 @@ const HostToolCall: FC<{ tool: HostToolRow }> = memo(({ tool }) => {
                         const box = event.currentTarget;
 
                         followingRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
+
+                        // Somebody reading further up, by wheel or finger, takes no focus: their row stays too.
+                        if (!followingRef.current) {
+                            onHold(id);
+                        }
                     }}
                     ref={outputRef}
                     role="region"
@@ -255,13 +285,25 @@ const HostToolCall: FC<{ tool: HostToolRow }> = memo(({ tool }) => {
 
 HostToolCall.displayName = "HostToolCall";
 
+/** The newest calls that always show. */
+const SHOWN_NEWEST = 2;
+/** A call that ended this way may fold. One that waits, runs, failed or was declined never folds by itself. */
+const FOLDABLE: ReadonlySet<HostToolStatus> = new Set(["cancelled", "completed"]);
+/** The most calls the live view is sent (`acp/lib/activity.ts#MAX_ACTIVITY_TOOLS`): with that many, earlier ones may be missing, so the fold gives no number. */
+const MAX_SENT_TOOLS = 50;
+
 /**
- * The turn's tool calls, oldest first, each at its latest report. One status region, mounted with the list, says each call
- * that finishes while it is shown; calls already finished when it mounts (a thread opened mid-turn) are not announced.
+ * The turn's tool calls, oldest first, each at its latest report; finished ones before the newest fold into one row. A row
+ * the reader has been in (focus, or a scroll of its output) stays until they close the fold themselves. One status region,
+ * mounted with the list, says each call that finishes while it is shown; calls already finished when it mounts (a thread
+ * opened mid-turn) are not announced.
  */
 export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
     const { t } = useLingui();
     const { announcement } = useToolWords();
+    const listId = useId();
+    const [isOpen, setOpen] = useState(false);
+    const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
     const [announced, setAnnounced] = useState(() => {
         return { finished: new Set(tools.filter((tool) => FINISHED.has(tool.status)).map((tool) => tool.id)), seq: 0, text: "" };
     });
@@ -276,6 +318,20 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
         });
     }
 
+    const foldable = tools.slice(0, -SHOWN_NEWEST).filter((tool) => FOLDABLE.has(tool.status) && !held.has(tool.id));
+    // One row in place of one row would save nothing.
+    const folded = new Set(foldable.length > 1 ? foldable.map((tool) => tool.id) : []);
+    const foldedCount = folded.size;
+    const foldLabel = (): string =>
+        tools.length < MAX_SENT_TOOLS ? t({ message: plural(foldedCount, { one: "# earlier step", other: "# earlier steps" }) }) : t`Earlier steps`;
+
+    const hold = (id: string): void => {
+        // With the fold open every row shows anyway, and what the button counts must not change under the reader.
+        if (!isOpen) {
+            setHeld((ids) => (ids.has(id) ? ids : new Set([...ids, id])));
+        }
+    };
+
     return (
         <>
             {/* Said once, when a call reaches its outcome; the output streams past it, so it is not part of this announcement. */}
@@ -285,9 +341,27 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
             </span>
             {tools.length > 0 && (
                 <section aria-label={t`The agent's tool calls`} className="mb-4">
-                    <ul className="flex flex-col gap-2">
-                        {tools.map((tool) => (
-                            <HostToolCall key={tool.id} tool={tool} />
+                    {foldedCount > 0 && (
+                        <button
+                            aria-controls={listId}
+                            aria-expanded={isOpen}
+                            className={cn(FOLD_TRIGGER_CLASS, "mb-1 cursor-pointer")}
+                            onClick={() => {
+                                setOpen(!isOpen);
+
+                                // Closing is the reader's own act, so it folds the rows they had been in too.
+                                if (isOpen) {
+                                    setHeld(new Set());
+                                }
+                            }}
+                            type="button"
+                        >
+                            <FoldLabel isOpen={isOpen} label={foldLabel()} />
+                        </button>
+                    )}
+                    <ul className="flex flex-col gap-1" id={listId}>
+                        {(isOpen ? tools : tools.filter((tool) => !folded.has(tool.id))).map((tool) => (
+                            <HostToolCall key={tool.id} onHold={hold} tool={tool} />
                         ))}
                     </ul>
                 </section>

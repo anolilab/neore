@@ -38,6 +38,17 @@ describe("buildHostReply with changes", () => {
         expect(built({ missedEvents: true, reason: "finished" })).not.toHaveProperty("hostCheck");
     });
 
+    it("keeps no step counts on a turn whose computer went silent or was removed", () => {
+        const calls = new Map([["r", { first: 0, last: 0, status: "completed", title: "Read a.ts", toolKind: "read" }]]);
+        const built = (reason: "finished" | "revoked" | "stopped" | "timeout") =>
+            buildHostReply({ agentKey: "claude", durationMs: 8000, reason, transcript: { ...transcript("Done."), calls } })?.providerMetadata.neore;
+
+        expect(built("finished")).toHaveProperty("hostSteps", { durationMs: 8000, failed: 0, kinds: { read: 1 } });
+        expect(built("stopped")).toHaveProperty("hostSteps");
+        expect(built("timeout")).not.toHaveProperty("hostSteps");
+        expect(built("revoked")).not.toHaveProperty("hostSteps");
+    });
+
     it("saves the reply without a check line when working it out fails", () => {
         const calls = {
             values: () => {

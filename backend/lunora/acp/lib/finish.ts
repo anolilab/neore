@@ -175,6 +175,8 @@ interface HostTurnEnd {
     /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
     askingMode?: string;
     changes?: HostChanges;
+    /** The stored events may not be the whole turn though nothing says one was dropped. */
+    countUnknown?: boolean;
     error?: string;
     /** The computer dropped events of the turn (`turn_end.dropped`). */
     missedEvents?: boolean;
@@ -200,7 +202,8 @@ interface HostTurnEnd {
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    { changes, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
+    { changes, countUnknown, error, missedEvents, reason, stop, usageLimit }: HostTurnEnd,
+    now: number,
 ): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -236,6 +239,8 @@ const saveHostReply = async (
     const reply = buildHostReply({
         agentKey: session?.agentKey ?? "host",
         changes,
+        countUnknown,
+        durationMs: now - stream._creationTime,
         error,
         hostStop,
         missedEvents,
@@ -374,7 +379,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
     const neverSent = told.neverSent === true && stream.hostState !== "running";
     const end = { ...told, neverSent };
 
-    const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end);
+    const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end, now);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);
@@ -560,6 +565,14 @@ const recordStoppedWork = async (ctx: MutationCtx, stream: Stream, now: number):
     }
 };
 
+/** Whether the turn's computer may hold events it could not post: its session or device is gone, or it has not been heard of lately. */
+const isOutOfReach = async (ctx: MutationCtx, stream: Stream, now: number): Promise<boolean> => {
+    const session = await sessionOfThread(ctx, stream.threadId as Id<"threads">);
+    const device = session ? await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }) : null;
+
+    return !device || !isDeviceOnline(device, now);
+};
+
 /** The sidebar's Stop for a host stream: keep what was written, end the stream, tell the host to cancel. */
 export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number, keepQueue = false): Promise<boolean> => {
     if (!isLiveStream(stream)) {
@@ -576,7 +589,7 @@ export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number
     // follow the cancel, not reach the computer while it is still running the turn that was stopped.
     const delivered = await sendHostCancel(ctx, stream, now, keepQueue);
 
-    await finishHostTurn(ctx, stream, { neverSent, reason: "stopped" }, now);
+    await finishHostTurn(ctx, stream, { countUnknown: await isOutOfReach(ctx, stream, now), neverSent, reason: "stopped" }, now);
 
     // A cancel the computer was not told of leaves its agent running.
     if (delivered) {

@@ -1434,6 +1434,111 @@ describe("a host turn", () => {
         expect(JSON.stringify(read)).not.toContain("pnpm test");
     });
 
+    it("keeps the counts of a turn's tool calls on its reply, and nothing else of them, for the chat's owner alone", async () => {
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const { listMessagesByThreadId } = await import("../agent/messages");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const reader = await insertUser();
+        const call = (id: string, toolKind: string, status = "completed") => {
+            return { id, kind: "tool", status, title: "cat /home/me/SECRET-PATH", toolKind };
+        };
+        const printed = { exit: { code: 1 }, id: "c", kind: "tool_output", output: "SECRET-OUTPUT" };
+        const ended = { kind: "turn_end", reason: "finished" };
+        const done = [TEXT("Done."), ended];
+
+        await turn(device, threadId, "t1", 0, [
+            START("one"),
+            call("a", "read", "in_progress"),
+            call("a", "read"),
+            call("c", "execute", "failed"),
+            printed,
+            call("d", "execute", "declined"),
+            call("e", "SECRET-KIND"),
+            { ...call("inner", "edit"), kind: "child_tool", spawnId: "e" },
+            ...done,
+        ]);
+        // No call, events the computer dropped, an answer that did not arrive whole and a turn cut by a restart: no line.
+        await turn(device, threadId, "t2", 0, [START("two"), ...done]);
+        await turn(device, threadId, "t3", 0, [START("three"), call("a", "read"), TEXT("Done."), { ...ended, dropped: true }]);
+        await turn(device, threadId, "t4", 0, [START("four"), call("a", "read"), TEXT("Done."), { ...ended, error: "Some output did not arrive." }]);
+        await turn(device, threadId, "t5", 0, [START("five"), call("a", "read"), TEXT("Done."), { kind: "turn_end", reason: "interrupted" }]);
+        // A turn that failed or was cancelled keeps its line, and more calls than the live view shows are all counted.
+        await turn(device, threadId, "t6", 0, [START("six"), call("a", "edit"), TEXT("No."), { error: "broke", kind: "turn_end", reason: "failed" }]);
+        await turn(device, threadId, "t7", 0, [START("seven"), ...Array.from({ length: 60 }, (_, index) => call(`r${String(index)}`, "search")), ...done]);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.threadAccess.insert({ grantedAt: Date.now(), grantedBy: ownerId, ownerId, permission: "read", threadId, userId: reader }),
+        );
+
+        const paginationOptions = { cursor: null, numItems: 50 };
+        const repliesOf = async (userId: string) => {
+            const { page } = (await as(userId).query(getThreadUIMessages as never, { paginationOpts: paginationOptions, threadId } as never)) as {
+                page: Record<string, any>[];
+            };
+
+            return page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
+        };
+        const owned = await repliesOf(ownerId);
+        const counted = (failed: number, kinds: Record<string, number>) => {
+            return { durationMs: expect.any(Number), failed, kinds };
+        };
+
+        expect(owned.map((message) => message.hostSteps)).toEqual([
+            counted(2, { execute: 2, other: 1, read: 1 }),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            counted(0, { edit: 1 }),
+            counted(0, { search: 60 }),
+        ]);
+        // Counts only, and on the message alone: no title, path, output or word of the agent's for a kind, and no part carries it.
+        expect(JSON.stringify(owned)).not.toContain("SECRET");
+        expect(JSON.stringify(owned.flatMap((message) => message.parts))).not.toContain("hostSteps");
+
+        const rows = async (userId: string) =>
+            await as(userId).query(listMessagesByThreadId as never, { order: "asc", paginationOpts: paginationOptions, threadId } as never);
+
+        expect(JSON.stringify(await rows(ownerId))).toContain("hostSteps");
+
+        for (const read of [await repliesOf(reader), await rows(reader)]) {
+            expect(JSON.stringify(read)).not.toContain("hostSteps");
+            expect(JSON.stringify(read)).not.toContain("durationMs");
+        }
+    });
+
+    it("counts a turn the web stopped only while its computer can be reached", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const steps = async () => {
+            const { page } = (await harness.run(async (ctx: any) => await ctx.db.messages.findMany({ where: { threadId } }))) as {
+                page: Record<string, any>[];
+            };
+
+            return page
+                .filter((saved) => saved.message.role === "assistant")
+                .toSorted((a, b) => a.order - b.order)
+                .map((saved) => saved.providerMetadata.neore.hostSteps);
+        };
+        const stopped = async (turnId: string, waitMs: number) => {
+            await turn(device, threadId, turnId, 0, [START(turnId), { id: "a", kind: "tool", status: "completed", title: "t", toolKind: "read" }, TEXT("Hm")]);
+            vi.setSystemTime(Date.now() + waitMs);
+            await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+        };
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            await stopped("t1", 8000);
+            await stopped("t2", 10 * 60_000);
+
+            expect(await steps()).toEqual([{ durationMs: 8000, failed: 0, kinds: { read: 1 } }, undefined]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("adds nothing after a slash command of the agent's own that ended without a word, but tells any other prompt", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

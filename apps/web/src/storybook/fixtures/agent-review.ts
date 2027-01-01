@@ -278,3 +278,12 @@ const checked = (text: string, order: number, hostCheck: ChatMessage["hostCheck"
 export const CHECK_PASSED = checked("Rounded the total at the end.", 1, { labels: ["pnpm lint", "pnpm test"], result: "passed" });
 export const CHECK_FAILED = checked("Added a test for the refund lines.", 2, { labels: ["pnpm test"], result: "failed" });
 export const CHECK_NOT_RUN = checked("Renamed the helper.", 3, { labels: [], result: "none" });
+
+const stepped = (text: string, order: number, hostSteps: ChatMessage["hostSteps"]): ChatMessage => assistantMessage(text, order, { hostSteps });
+
+const TOTALS = "Totals are rounded once, at the end. All 9 currencies give the same sum as the payment provider.";
+
+/** Finished replies of turns that ran tools: one whose calls all went through, one with a failed call, and one the person stopped early. */
+export const STEPS_DONE = stepped(TOTALS, 1, { durationMs: 73_000, failed: 0, kinds: { edit: 2, execute: 4, read: 6 } });
+export const STEPS_ONE_FAILED = stepped("The refund test still fails on yen.", 2, { durationMs: 41_000, failed: 1, kinds: { execute: 2, other: 1, read: 3 } });
+export const STEPS_STOPPED = stepped("I read the invoice code and was about to", 3, { durationMs: 8000, failed: 0, kinds: { read: 1 } });

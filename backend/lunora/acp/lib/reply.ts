@@ -14,6 +14,7 @@ import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { savedQuestionsOf, type TurnQuestion } from "./question-record";
 import { type CheckCalls, hostCheckOf } from "./reply-check";
 import type { HostCheck } from "./reply-check-read";
+import { hostStepsOf } from "./reply-steps";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
 export const HOST_PROVIDER = "acp-host";
@@ -357,6 +358,10 @@ export const hostStopOf = (end: {
 export const buildHostReply = (input: {
     agentKey: string;
     changes?: HostChanges;
+    /** The stored events may not be the whole turn though nothing says one was dropped (its computer was out of reach): no counts are kept. */
+    countUnknown?: boolean;
+    /** How long the turn was, from its prompt to its end; absent for a turn with no times (an imported one). */
+    durationMs?: number;
     /** Why the turn failed; on a turn that finished, why its output did not arrive whole. */
     error?: string;
     /** Why there is no whole answer ({@link hostStopOf}). */
@@ -395,6 +400,9 @@ export const buildHostReply = (input: {
     // whose words were among them), and one that restarted never posts the rest of the turn.
     const lostEvents = input.missedEvents === true || input.reason === "interrupted" || (input.reason === "finished" && Boolean(input.error?.trim()));
     const hostCheck = input.changes === undefined || lostEvents ? undefined : checkLineOf(input.transcript.calls);
+    // A computer that went silent or was removed may hold calls it never posted, and a count is kept only when it is the whole of the turn.
+    const isCounted = !lostEvents && input.countUnknown !== true && input.reason !== "timeout" && input.reason !== "revoked";
+    const hostSteps = isCounted && input.durationMs !== undefined ? hostStepsOf(input.transcript.calls, input.durationMs) : undefined;
 
     let error: string | undefined;
 
@@ -476,6 +484,7 @@ export const buildHostReply = (input: {
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
                 ...(hostCheck !== undefined && { hostCheck }),
+                ...(hostSteps !== undefined && { hostSteps }),
                 ...(hostStop !== undefined && { hostStop }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
                 ...(hostSteers.length > 0 && { hostSteers }),

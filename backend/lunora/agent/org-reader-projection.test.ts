@@ -710,6 +710,15 @@ describe("the check line of a coding agent's reply", () => {
     });
 });
 
+describe("the step counts of a coding agent's reply", () => {
+    it("are not sent, on a stored row or on a message: they are the chat owner's", () => {
+        const hostSteps = { durationMs: 73_000, failed: 1, kinds: { execute: 4 } };
+
+        expect(orgReaderMessageRow({ providerMetadata: { neore: { billed: false, hostSteps } } })).toEqual({ providerMetadata: { neore: { billed: false } } });
+        expect(orgReaderUiMessage({ hostSteps, id: "m1" })).toEqual({ id: "m1" });
+    });
+});
+
 describe("a private-chat-only tool's stored result", () => {
     const reads: [string, (userId: string) => Promise<unknown>][] = [
         ["listMessagesByThreadId", (u) => query(listMessagesByThreadId, u, { order: "asc", threadId: ids.threadId })],

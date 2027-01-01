@@ -1,8 +1,8 @@
 /**
  * What a running host turn is doing, read off its chunks for the live view: the agent's latest plan and its tool calls,
  * each tool at its latest report. Live only: the saved reply keeps none of it but, for its owner, whether a check ran
- * after the last file change (`reply-check.ts`), and a public viewer never gets it
- * (`chat/streaming/index.ts#getStreamBody`). Pure, so the shape is pinned without a database.
+ * after the last file change (`reply-check.ts`) and how many calls of each kind there were (`reply-steps.ts`), and a
+ * public viewer never gets it (`chat/streaming/index.ts#getStreamBody`). Pure, so the shape is pinned without a database.
  */
 import type { Doc } from "../../_generated/dataModel";
 

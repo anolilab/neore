@@ -9,7 +9,8 @@
  */
 import { stripHiddenText } from "@neore/ai/utils";
 
-import { readHostCheck, withoutHostCheck } from "../acp/lib/reply-check-read";
+import { withoutHostCheck } from "../acp/lib/reply-check-read";
+import { withoutHostSteps } from "../acp/lib/reply-steps";
 
 /** The PostHog flag the sign-in card (the note, the line to the model, the card above the composer) rolls out behind. The web reads it from the server (`devices/relay-flags.ts`), not from PostHog. */
 export const CONNECTOR_SIGN_IN_FLAG = "connector-sign-in-card";
@@ -107,19 +108,19 @@ export const withoutConnectorStates = <T>(providerMetadata: T): T => {
 };
 
 /**
- * Rows as `viewerId` reads them. Two notes of a reply are for the person it was written for: the connectors to sign in to, and what a coding agent's
- * checks were (its commands, `acp/lib/reply-check.ts`). Every other reader gets the row without them; a row that carries neither is returned as it is.
+ * Rows as `viewerId` reads them. Some notes of a reply are for the person it was written for: the connectors to sign in to, what a coding agent's
+ * checks were (its commands, `acp/lib/reply-check.ts`) and how many steps its turn took (`acp/lib/reply-steps.ts`). Every other reader gets the row
+ * without them; a row that carries none is returned as it is.
  */
 export const rowsForViewer = <ROW extends { providerMetadata?: unknown; userId?: string }>(rows: ReadonlyArray<ROW>, viewerId: string | null): ROW[] =>
     rows.map((row) => {
-        if (
-            (row.userId !== undefined && row.userId === viewerId) ||
-            (readConnectorStates(row.providerMetadata).length === 0 && readHostCheck(row.providerMetadata) === undefined)
-        ) {
+        if (row.userId !== undefined && row.userId === viewerId) {
             return row;
         }
 
-        return { ...row, providerMetadata: withoutHostCheck(withoutConnectorStates(row.providerMetadata)) };
+        const providerMetadata = withoutHostSteps(withoutHostCheck(withoutConnectorStates(row.providerMetadata)));
+
+        return providerMetadata === row.providerMetadata ? row : { ...row, providerMetadata };
     });
 
 /**
