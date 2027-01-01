@@ -187,7 +187,7 @@ const linesBefore = (script: Op[], absent: Op["kind"]): number[] => {
     return counts;
 };
 
-const printHunk = (script: Op[], start: number, end: number, before: number[], after: number[]): string[] => {
+const printHunk = (script: Op[], start: number, end: number, before: number[], after: number[], heading: string): string[] => {
     const slice = script.slice(start, end);
     const oldLines = slice.filter((op) => op.kind !== "+").length;
     const newLines = slice.filter((op) => op.kind !== "-").length;
@@ -195,14 +195,21 @@ const printHunk = (script: Op[], start: number, end: number, before: number[], a
     const oldStart = before[start] + Math.sign(oldLines);
     const newStart = after[start] + Math.sign(newLines);
 
-    return [`@@ -${String(oldStart)},${String(oldLines)} +${String(newStart)},${String(newLines)} @@`, ...slice.map((op) => printLine(op))];
+    return [`@@ -${String(oldStart)},${String(oldLines)} +${String(newStart)},${String(newLines)} @@${heading}`, ...slice.map((op) => printLine(op))];
 };
 
 /**
  * `null` for a side that does not exist (a created or a deleted file). Identical texts give no patch and zero
  * counts. The patch is built hunk by hunk and abandoned (`overflow`) once it passes what `limits` has left.
+ * `heading` follows every hunk header, as a section heading does.
  */
-export const unifiedDiff = (path: string, before: string | null, after: string | null, limits: DiffLimits = newDiffLimits(Number.MAX_SAFE_INTEGER)): FileDiff => {
+export const unifiedDiff = (
+    path: string,
+    before: string | null,
+    after: string | null,
+    limits: DiffLimits = newDiffLimits(Number.MAX_SAFE_INTEGER),
+    heading = "",
+): FileDiff => {
     const script = diffLines(splitLines(before ?? ""), splitLines(after ?? ""), limits);
     const added = script.filter((op) => op.kind === "+").length;
     const removed = script.filter((op) => op.kind === "-").length;
@@ -221,7 +228,7 @@ export const unifiedDiff = (path: string, before: string | null, after: string |
     let size = out.reduce((total, line) => total + Buffer.byteLength(line) + 1, 0);
 
     for (const { end, start } of hunkRanges(script)) {
-        const hunk = printHunk(script, start, end, oldBefore, newBefore);
+        const hunk = printHunk(script, start, end, oldBefore, newBefore, heading);
 
         size += hunk.reduce((total, line) => total + Buffer.byteLength(line) + 1, 0);
 
@@ -235,4 +242,30 @@ export const unifiedDiff = (path: string, before: string | null, after: string |
     limits.spendBytes(size);
 
     return { added, patch: `${out.join("\n")}\n`, removed };
+};
+
+/** The heading of a hunk whose texts are parts of a file: its numbers count within the part. Every reader of a patch takes a heading. */
+export const EXCERPT_HEADING = " excerpt: line numbers are not the file's";
+
+/** One change of one text into another; `null` for a side that does not exist. */
+export interface Edit {
+    after: string | null;
+    before: string | null;
+}
+
+/**
+ * Edits reported as parts of a file, each diffed on its own under one file header: joining the first part to the last would show a change
+ * nobody made.
+ */
+export const excerptDiff = (path: string, edits: ReadonlyArray<Edit>, limits: DiffLimits): FileDiff => {
+    const diffs = edits.map(({ after, before }) => unifiedDiff(path, before, after, limits, EXCERPT_HEADING));
+    const printed = diffs.map(({ patch }) => patch).filter((patch) => patch !== "");
+
+    return {
+        added: diffs.reduce((total, { added }) => total + added, 0),
+        removed: diffs.reduce((total, { removed }) => total + removed, 0),
+        ...(diffs.some(({ overflow }) => overflow === true) && { overflow: true }),
+        // Without its two header lines, every patch after the first.
+        patch: printed.map((patch, index) => (index === 0 ? patch : patch.slice(patch.indexOf("\n@@ ") + 1))).join(""),
+    };
 };

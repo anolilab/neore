@@ -23,8 +23,8 @@ import { orUndefined } from "./quiet";
 import type { ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal, unreadableJournals } from "./restore";
 import { CheckpointStore, pin, pinnedTrees, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
-import { listTree } from "./tree";
-import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
+import { listTree, readBlobs, statPaths } from "./tree";
+import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RecordedSides, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
 import { rootIdOf } from "./types";
 import type { RootIds } from "./upkeep";
 import { StoreUpkeep } from "./upkeep";
@@ -109,6 +109,9 @@ const reasonOf = (error: unknown): NotRecordedReason => {
 
     return error instanceof GitError && error.missing ? "git_missing" : "unreadable";
 };
+
+/** How long one git step of a summary's read may take: the root's lock is held meanwhile, and a prompt may wait for it. */
+const SUMMARY_STEP_MS = 5000;
 
 /** How often every store is looked at while the app is open; it is at launch too. */
 const LOOK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -314,6 +317,56 @@ export class Checkpoints {
             this.upkeep.request(root);
 
             return eventOf(found.id, "after", found.after);
+        });
+    }
+
+    /**
+     * The bytes `paths` had before and after a turn, from the store alone, for the turn's change summary. Undefined unless both states were
+     * recorded. A path is left out when a side of it is over `maxFileBytes`, is a link, or does not fit what is left of `maxBytes`. `null` only
+     * says the state holds no such file, not that the folder had none: a capture skips ignored, secret, large and linked files.
+     */
+    public async turnFiles(
+        root: CheckpointRoot,
+        turnId: string,
+        paths: ReadonlyArray<string>,
+        limits: { maxBytes: number; maxFileBytes: number },
+    ): Promise<Map<string, RecordedSides> | undefined> {
+        if (this.unavailable(root) !== undefined) {
+            return undefined;
+        }
+
+        return await this.exclusive(root, async () => {
+            const store = await this.open(root, { create: false });
+            const index = await store.readIndex();
+            const found = index.checkpoints.find((record) => record.turnId === turnId);
+
+            if (found?.before.status !== "recorded" || found.after?.status !== "recorded") {
+                return undefined;
+            }
+
+            const run = store.gitFor(undefined);
+            const before = await statPaths(run, found.before.tree, paths, SUMMARY_STEP_MS);
+            const after = await statPaths(run, found.after.tree, paths, SUMMARY_STEP_MS);
+            const isReadable = (entry: { mode: string; size: number } | undefined): boolean =>
+                entry === undefined || ((entry.mode === "100644" || entry.mode === "100755") && entry.size <= limits.maxFileBytes);
+            const taken: string[] = [];
+            let left = limits.maxBytes;
+
+            for (const file of paths) {
+                const sides = [before.get(file), after.get(file)];
+                const size = (sides[0]?.size ?? 0) + (sides[1]?.size ?? 0);
+
+                if (sides.every((side) => isReadable(side)) && size <= left) {
+                    left -= size;
+                    taken.push(file);
+                }
+            }
+
+            const oids = taken.flatMap((file) => [before.get(file)?.oid, after.get(file)?.oid].filter((oid) => oid !== undefined));
+            const blobs = await readBlobs(run, oids, SUMMARY_STEP_MS);
+            const bytesOf = (oid: string | undefined): Buffer | null => (oid === undefined ? null : (blobs.get(oid) ?? null));
+
+            return new Map(taken.map((file) => [file, { after: bytesOf(after.get(file)?.oid), before: bytesOf(before.get(file)?.oid) }]));
         });
     }
 

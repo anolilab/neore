@@ -29,6 +29,15 @@ export interface FileIo {
 /** Invalid UTF-8 is not text: decoded loosely, two different binary files could read the same and an edit vanish. */
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true });
 
+/** The bytes as text, or `undefined` for a binary file (a NUL byte) and for bytes that are not UTF-8. */
+export const textOf = (bytes: Buffer): string | undefined => {
+    try {
+        return bytes.includes(0) ? undefined : STRICT_UTF8.decode(bytes);
+    } catch {
+        return undefined;
+    }
+};
+
 const readRegular = async (file: string, maxBytes: number): Promise<Buffer | undefined> => {
     // O_NONBLOCK: opening a named pipe with no writer would otherwise wait for one, tying up a filesystem worker.
     const handle = await open(file, constants.O_RDONLY + (constants.O_NOFOLLOW ?? 0) + (constants.O_NONBLOCK ?? 0));
@@ -140,7 +149,7 @@ export class FolderFiles {
 
             const bytes = await this.io.readRegular(real, MAX_FILE_BYTES);
 
-            return bytes === undefined || bytes.includes(0) ? undefined : STRICT_UTF8.decode(bytes);
+            return bytes === undefined ? undefined : textOf(bytes);
         } catch {
             return undefined;
         }
