@@ -1,7 +1,6 @@
 "use client";
 
 import { Trans, useLingui } from "@lingui/react/macro";
-import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
 import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -308,19 +307,17 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                 </div>
             </div>
 
-            {/* Keyboard focus hint */}
-            <StatusMessage as="div" className="mt-1.5 flex items-center gap-1 px-0.5">
-                {isFocused && (
-                    <>
-                        <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1 py-0.5 font-mono text-xs leading-none">
-                            ↑↓
-                        </kbd>
-                        <span className="text-muted-foreground/50 text-xs">
-                            <Trans>navigate</Trans>
-                        </span>
-                    </>
-                )}
-            </StatusMessage>
+            {/* For the eye: a screen reader already says that this is a list to move through. */}
+            {isFocused && (
+                <div aria-hidden="true" className="mt-1.5 flex items-center gap-1 px-0.5">
+                    <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1 py-0.5 font-mono text-xs leading-none">
+                        ↑↓
+                    </kbd>
+                    <span className="text-muted-foreground/50 text-xs">
+                        <Trans>navigate</Trans>
+                    </span>
+                </div>
+            )}
         </div>
     );
 };
