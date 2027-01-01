@@ -97,6 +97,22 @@ export const vTriggerWorkflow = v.object({ inputs: v.optional(v.record(v.string(
 
 export type TriggerWorkflow = Infer<typeof vTriggerWorkflow>;
 
+/** A delivery on the person's computer, by the names of then: the turn it is (`streamId`) once it was sent, or how it waits for the computer until then. */
+export const vTriggerRunComputer = v.object({
+    agentLabel: v.string(),
+    /** The delivery's own claim: it goes back when the agent never gets it, so that the sender may deliver it again. */
+    claim: v.optional(v.object({ claimedAt: v.number(), key: v.string(), releaseUnlessRun: v.boolean(), scope: v.string() })),
+    /** The `triggers.computerFrom` it was accepted under: once that is another, the computer does not get it any more. */
+    computerFrom: v.optional(v.number()),
+    deviceId: v.id("devices"),
+    deviceName: v.string(),
+    folderLabel: v.string(),
+    /** The person pressed "Run now": the trigger may be off. */
+    isManual: v.optional(v.literal(true)),
+    streamId: v.optional(v.id("persistentStreams")),
+    wait: v.optional(v.object({ lookAt: v.number(), reason: v.union(v.literal("computer_offline"), v.literal("computer_busy")), until: v.number() })),
+});
+
 /**
  * What a scheduled routine looks at before its agent runs (`triggers/precheck.ts`): a page (optionally one element of it)
  * or a thread. One object per kind, so a mismatched set of fields cannot be stored.

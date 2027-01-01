@@ -4,7 +4,7 @@
  * single claim a redelivered job cannot repeat, and the one post-back.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
@@ -268,6 +268,33 @@ describe("admitSubAgentRun", () => {
         expect(await admit({ task: " ".repeat(3) })).toHaveProperty("error");
         expect(await admit({ toolAllowlist: ["not a tool"] })).toHaveProperty("error");
         expect(await harness.run(async (ctx: any) => await ctx.db.query("rateLimits").collect())).toHaveLength(0);
+    });
+});
+
+describe("a run ended by an action that has run for a while", () => {
+    // `ctx.now` of a mutation an action calls is the action's start, years back here; the run ended ten minutes after it.
+    const STARTED = 1_700_000_000_000;
+    const LATER = STARTED + 10 * 60_000;
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("stamps its end, and a run a lead admits meanwhile, with the clock, not with the time the action started", async () => {
+        harness.close();
+        harness = lunoraTest(schema as never, { now: STARTED });
+        vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
+        userId = (await insertUser()) as string;
+        threadId = await insertThread(userId);
+
+        await admit();
+
+        const [run] = await runs();
+
+        await harness.run(async (ctx: any) => await claimQueuedRun(ctx, run._id));
+        await harness.run(async (ctx: any) => await finishRun(ctx, run._id, { kind: "succeeded", result: "done" }));
+
+        expect(await firstRun()).toMatchObject({ completedAt: LATER, createdAt: LATER, startedAt: LATER, updatedAt: LATER });
     });
 });
 

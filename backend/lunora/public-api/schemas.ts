@@ -275,6 +275,10 @@ const zTriggerFilterRequestSchema = z.object({
 export const zTriggerSchema = z.object({
     botComputer: z.boolean(),
     botId: z.string().nullable(),
+    computerAgent: z.object({ agent: z.string(), computer: z.string(), folder: z.string() }).nullable().meta({
+        description:
+            "The coding agent on one of the user's own computers that works on each delivery, by name. Such a trigger is set up, changed and switched on in the app alone: the API refuses it. It can be deleted here.",
+    }),
     createdAt: z.number(),
     cronExpression: z.string().nullable(),
     description: z.string().nullable(),
@@ -343,7 +347,10 @@ export const zTriggerExecutionSchema = z.object({
     error: z.string().nullable(),
     id: z.string(),
     startedAt: z.number(),
-    status: z.string(),
+    status: z.string().meta({
+        description:
+            "running | completed | failed | filtered (nothing ran; `error` says why) | stopped (a run on the user's computer was ended before it was done). What an agent on the user's computer completed was checked by nobody.",
+    }),
     threadId: z.string().nullable(),
     workflowRunId: z.string().nullable(),
 });

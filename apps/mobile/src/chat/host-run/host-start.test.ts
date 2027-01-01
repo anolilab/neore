@@ -1,4 +1,4 @@
-import { beginsWithCommand, namesCodexSkill } from "@neore/ai/utils";
+import { beginsWithCommand, isContinuePrompt, namesCodexSkill } from "@neore/ai/utils";
 import { describe, expect, it, vi } from "vitest";
 
 import { startHostTurn } from "./host-start";
@@ -31,6 +31,8 @@ describe("whose a message to a coding agent is said to be", () => {
 
         for (const continuePrompt of prompts) {
             expect([beginsWithCommand(continuePrompt), namesCodexSkill(continuePrompt), NAME.test(continuePrompt)]).toStrictEqual([false, false, false]);
+            // The backend knows the sentence by this list: one that is not in it has Claude Code started again after a prompt that was taken as written.
+            expect(isContinuePrompt(continuePrompt)).toBe(true);
         }
     });
 });

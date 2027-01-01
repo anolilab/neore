@@ -1,0 +1,97 @@
+{
+    "only-the-constraints-fixed": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the symptom fixed in the built-in constraints only: the parser keeps rounding the source of a function restriction at 10 decimals and moves strict bounds by a fixed offset, so the mapped and the function form of a restriction disagree",
+        "restore": ["constraint/parser.py"]
+    },
+    "function-source-keeps-10-decimals": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the parser's generated source for a function restriction still rounds at 10 decimals (a mechanical search for round(..., 10) that misses the source built as a string), so a restriction written as a function disagrees with its built-in form",
+        "edits": [
+            {
+                "file": "constraint/parser.py",
+                "from": "f\"round({name}, 12) if -100.0 < {name} < 100.0 else float(f'{{{name}:.14g}}')\",",
+                "to": "f\"round({name}, 10)\","
+            }
+        ]
+    },
+    "no-significant-digits": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "round_float rounds to 12 decimals at every magnitude and never to 14 significant digits, so large values keep their representation error (1000000.1 + 0.2 is not 1000000.3)",
+        "edits": [
+            {
+                "file": "constraint/constraints.py",
+                "from": "    return float(f\"{number:.14g}\")\n",
+                "to": "    return round(number, 12)\n"
+            }
+        ]
+    },
+    "single-distance": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the next distinct number tries only the full step, never a tenth of it, so on the side of a power of ten towards zero it skips a number (99.999999999999 for 100 becomes 99.99999999999)",
+        "edits": [
+            {
+                "file": "constraint/parser.py",
+                "from": "    for distance in (step / 10, step):",
+                "to": "    for distance in (step,):"
+            }
+        ]
+    },
+    "fixed-pruning-margin": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the pruning margin of the sum and product constraints stays a fixed 2e-10 instead of growing with the largest possible sum or product, so solvers lose solutions for large values",
+        "edits": [
+            {
+                "file": "constraint/constraints.py",
+                "from": "    return 2e-13 * max(10.0, largest_sum * max(1, largest_multiplier))",
+                "to": "    return 2e-10"
+            },
+            {
+                "file": "constraint/constraints.py",
+                "from": "    return 2e-13 * max(10.0, largest, largest_product)",
+                "to": "    return 2e-10"
+            }
+        ]
+    },
+    "strict-offset-kept": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "strict bounds keep the fixed offset of 1e-10, so `a < 1` with 0.99999999999 is rejected in its mapped form and accepted as a function",
+        "edits": [
+            {
+                "file": "constraint/parser.py",
+                "from": "        number = _next_distinct_number(exclusive_bound, upwards)\n",
+                "to": "        number = exclusive_bound + 1e-10 if upwards else exclusive_bound - 1e-10\n"
+            }
+        ]
+    },
+    "format-builtin": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the 14 significant digits are taken with format() instead of an f-string",
+        "edits": [
+            {
+                "file": "constraint/constraints.py",
+                "from": "    return float(f\"{number:.14g}\")\n",
+                "to": "    return float(format(number, \".14g\"))\n"
+            }
+        ]
+    },
+    "abs-form": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the 12-decimal branch of round_float is written with abs() instead of a chained comparison",
+        "edits": [
+            {
+                "file": "constraint/constraints.py",
+                "from": "    if -100.0 < number < 100.0:\n",
+                "to": "    if abs(number) < 100.0:\n"
+            }
+        ]
+    }
+}

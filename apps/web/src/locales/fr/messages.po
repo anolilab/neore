@@ -140,6 +140,14 @@ msgstr "« {truncatedName} » et {moreCount} autres refusés"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "« {truncatedName} » a été refusé"
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
+msgstr "“Also by webhooks, with text others wrote” est désactivé. Activez-le dans la fenêtre Neore de cet ordinateur, sous Coding agents → Agents, en dessous de “May be started without me”."
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "“Also by webhooks, with text others wrote” is on"
+msgstr "“Also by webhooks, with text others wrote” est activé"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models."
 msgstr "« Toujours » est une consigne pour l’assistant, pas une règle stricte. Si vous lui demandez de faire quelque chose lui-même, il le fera. Les discussions gardent le modèle que vous avez choisi pour elles ; seuls les sous-agents utilisent ces modèles."
@@ -387,8 +395,8 @@ msgstr "{0, plural, one {# commentaire} other {# commentaires}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# jour} other {# jours}}"
 
-#. placeholder {0}: limits.cut
-#: src/features/develop/components/diff-search.tsx
+#. placeholder {0}: limits.cut ?? 0
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
 msgstr "{0, plural, one {# diff est tronqué : sa fin n’est pas incluse.} other {# diffs sont tronqués : leur fin n’est pas incluse.}}"
 
@@ -403,7 +411,7 @@ msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, one {# fichier modifié} other {# fichiers modifiés}}"
 
 #. placeholder {0}: limits.missing
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 msgstr "{0, plural, one {# fichier n’a pas de diff où rechercher.} other {# fichiers n’ont pas de diff où rechercher.}}"
 
@@ -448,7 +456,7 @@ msgstr "{0, plural, one {# ligne} other {# lignes}}"
 #~ msgstr "{0, plural, one {# correspondance} other {# correspondances}}"
 
 #. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# résultat} other {# résultats}} dans {fileCount, plural, one {# fichier} other {# fichiers}}"
 
@@ -909,7 +917,7 @@ msgid "{0} more skills are on this computer and not listed."
 msgstr "{0} autres compétences se trouvent sur cet ordinateur et ne sont pas listées."
 
 #. placeholder {0}: arrivals.length
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
 msgstr "{0} nouvelles notifications"
 
@@ -2121,7 +2129,7 @@ msgstr "il y a {months} mois"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, one {# autre commentaire non résolu} other {# autres commentaires non résolus}}"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
 msgstr "{more, plural, one {# fichier de plus. Saisissez davantage de son chemin.} other {# fichiers de plus. Saisissez davantage du chemin.}}"
 
@@ -2328,7 +2336,7 @@ msgstr "{namesText}, +{more} de plus"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, one {# nœud} other {# nœuds}}"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{number} of {count}"
 msgstr "{number} sur {count}"
 
@@ -2389,12 +2397,12 @@ msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# page} other {# pages}}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, line {0}"
 msgstr "{path}, ligne {0}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, old file, line {0}"
 msgstr "{path}, ancien fichier, ligne {0}"
 
@@ -2482,6 +2490,10 @@ msgstr "{refusedLabel} n'a pas le format demandé par cette requête, rien n'a d
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, one {# nom commençait par id:, qui désigne un fichier par son identifiant : il commence désormais par id-} other {# noms commençaient par id:, qui désigne un fichier par son identifiant : ils commencent désormais par id-}}."
+
+#: src/components/diff/diff-search.tsx
+msgid "{replies, plural, one {The diff of # reply is not available, so it is not searched.} other {The diffs of # replies are not available, so they are not searched.}}"
+msgstr "{replies, plural, one {Le diff de # réponse n’est pas disponible : il n’est pas inclus dans la recherche.} other {Les diffs de # réponses ne sont pas disponibles : ils ne sont pas inclus dans la recherche.}}"
 
 #: src/features/develop/components/issue-list.tsx
 msgid "{repo} does not use issues on {hostLabel}."
@@ -3360,6 +3372,10 @@ msgstr "Un agent de code sur votre ordinateur les reçoit aussi, si vous autoris
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "Un agent de code qui communique son forfait, comme Claude Code ou Codex, apparaît ici après sa prochaine réponse."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A coding agent works on each delivery on your own computer, while you are away too. You look at the result yourself."
+msgstr "Un agent de code traite chaque livraison sur votre propre ordinateur, même en votre absence. Vous vérifiez le résultat vous-même."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
@@ -5917,6 +5933,7 @@ msgstr "Un agent"
 msgid "An agent (skill)"
 msgstr "Un agent (compétence)"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent on my computer"
 msgstr "Un agent sur mon ordinateur"
@@ -7207,7 +7224,7 @@ msgstr "À ce rythme, épuisée : {at}"
 msgid "At this pace, it lasts until the reset"
 msgstr "À ce rythme, elle tient jusqu’à la réinitialisation"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "At work on {deviceName}"
 msgstr "Au travail sur {deviceName}"
 
@@ -10449,6 +10466,7 @@ msgstr "Votre ordinateur clone le dépôt. Cela peut prendre une minute."
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/notifications/components/notification-sheet.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -10510,7 +10528,7 @@ msgstr "Fermer l’amélioration du prompt"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Close search"
 msgstr "Fermer la recherche"
 
@@ -16412,6 +16430,10 @@ msgstr "Chaque code ne peut être utilisé qu’une seule fois. Conservez-les en
 msgid "Each connection gets its own webhook address, and the app sends new messages to it."
 msgstr "Chaque connexion a sa propre adresse de webhook, et l’application lui envoie les nouveaux messages."
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Each delivery starts a new chat in its own copy of the project (a git worktree), one at a time and at most {MAX_OTHERS_RUNS_A_DAY} within 24 hours. While the computer is off or busy, a delivery waits {RUN_WAIT_MINUTES} minutes and is skipped then."
+msgstr "Chaque livraison démarre un nouveau chat dans sa propre copie du projet (un worktree git), une seule à la fois et au plus {MAX_OTHERS_RUNS_A_DAY} en 24 heures. Si l’ordinateur est éteint ou occupé, une livraison attend {RUN_WAIT_MINUTES} minutes, puis elle est ignorée."
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel."
 msgstr "Chaque canal Discord crée une conversation distincte dans Neore Chat. L’IA répondra automatiquement dans le canal."
@@ -19906,6 +19928,10 @@ msgstr "Importation de fichier"
 msgid "File upload rejected."
 msgstr "Importation du fichier refusée."
 
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "File without a name"
+msgstr "Fichier sans nom"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
 msgstr "Les hooks d’événements de fichiers restent désactivés dans le worktree tant que vous ne les avez pas approuvés dans l’application de bureau sur votre ordinateur."
@@ -19918,9 +19944,9 @@ msgstr "classée sans projet : tu ne peux plus ajouter de discussions au projet 
 msgid "Filename cannot be empty"
 msgstr "Le nom du fichier ne peut pas être vide"
 
+#: src/components/diff/find-file.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "Fichiers"
@@ -20142,7 +20168,7 @@ msgstr "API de données financières et de connexion bancaire"
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "Retrouvez une discussion par son titre, son projet, son dossier ou son ordinateur, et remettez-la dans votre liste."
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Find a file"
 msgstr "Trouver un fichier"
 
@@ -20202,6 +20228,7 @@ msgstr "Terminer la revue"
 msgid "Finish setting up \"{0}\""
 msgstr "Terminer la configuration de « {0} »"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Finished"
 msgstr "Exécution finie"
@@ -22096,7 +22123,7 @@ msgstr "Dispose d’un ordinateur. Il démarre à la première commande du bot."
 msgid "Has a home project"
 msgstr "A un projet principal"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
 msgstr "A une question pour vous. Répondez dans son chat ou dans la fenêtre Neore de {deviceName}, jusqu’à {until}"
 
@@ -26770,6 +26797,10 @@ msgstr "Regarde ce que la revue de la {requestNoun} {address} demande encore : l
 msgid "Look for skills"
 msgstr "Chercher des compétences"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Look into the reported error, fix it, and add a test."
+msgstr "Examinez l’erreur signalée, corrigez-la et ajoutez un test."
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Look it over, then import"
 msgstr "Vérifiez, puis importez"
@@ -27242,7 +27273,7 @@ msgstr "Marathi"
 msgid "Marathi (India)"
 msgstr "Marathi (Inde)"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Mark all read"
 msgstr "Tout marquer comme lu"
 
@@ -27336,7 +27367,7 @@ msgstr "URL du masque (facultatif)"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Modèle MoE massif de 235B d’Alibaba"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Match case"
 msgstr "Respecter la casse"
 
@@ -28686,7 +28717,7 @@ msgstr "D’autres discussions archivées sont disponibles."
 msgid "More creative variation"
 msgstr "Plus de variation créative"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "More files are still loading."
 msgstr "D’autres fichiers sont en cours de chargement."
 
@@ -29907,9 +29938,9 @@ msgstr "Élément suivant dans les menus"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "Résultat suivant"
 
@@ -30393,7 +30424,7 @@ msgstr "Aucun champ trouvé."
 msgid "No file matches"
 msgstr "Aucun fichier ne correspond"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "No file of this change has that in its path."
 msgstr "Aucun fichier de cette modification ne contient cela dans son chemin."
 
@@ -31641,8 +31672,11 @@ msgid "Notification workflows, channels, and recipient preferences"
 msgstr "Workflows de notification, canaux et préférences des destinataires"
 
 #: src/features/home/components/home-page.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/notifications/components/notification-bell.tsx
 #: src/features/notifications/components/notification-settings.tsx
+#: src/features/notifications/components/notification-sheet.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications"
 msgstr "Notifications"
 
@@ -31654,7 +31688,7 @@ msgstr "Les notifications sont bloquées pour ce site dans votre navigateur."
 msgid "Notifications are blocked for this site in your browser. Allow them in the site settings to turn this on."
 msgstr "Les notifications sont bloquées pour ce site dans votre navigateur. Autorisez-les dans les paramètres du site pour activer cette option."
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications, {badge} unread"
 msgstr "Notifications, {badge} non lues"
 
@@ -31795,6 +31829,10 @@ msgstr "Désactivé par défaut. Lorsque le contexte d'un chat atteint ce seuil 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "Désactivé par défaut. Quand un long chat reste inactif, ses anciens messages sont condensés en notes pour que l’assistant les garde en tête. Consomme une petite quantité de crédits. Le désactiver supprime les résumés déjà créés."
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off for webhooks. A run that is already at work goes on until you stop it in its chat."
+msgstr "Désactivé pour les webhooks. Une exécution déjà en cours continue jusqu’à ce que vous l’arrêtiez dans son chat."
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "Off or not connected right now. A run waits a while for it and is skipped then."
@@ -32450,6 +32488,10 @@ msgstr "Vous seul pouvez la voir et l’utiliser."
 msgid "Only you can set up, change or start such a task, signed in to the Neore app."
 msgstr "Vous seul pouvez créer, modifier ou lancer une telle tâche, connecté à l’application Neore."
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Only you can set up, change or switch on such a trigger, signed in to the Neore app. Switching it off or replacing its secret ends what waits."
+msgstr "Vous seul pouvez configurer, modifier ou activer un tel déclencheur, connecté à l’application Neore. Le désactiver ou remplacer son secret met fin à ce qui attend."
+
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
 msgstr "Vous seul voyez les notes d’équipe tant que le partage n’est pas activé."
@@ -32598,7 +32640,7 @@ msgstr "Ouvrir le journal des modifications complet"
 msgid "Open Graph Image"
 msgstr "Image Open Graph"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Open home"
 msgstr "Ouvrir l'accueil"
 
@@ -35285,9 +35327,9 @@ msgstr "Élément précédent dans les menus"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "Résultat précédent"
 
@@ -37846,6 +37888,10 @@ msgstr "Réponse {number}"
 msgid "Reply {number} after the review"
 msgstr "Réponse {number} après la revue"
 
+#: src/components/diff/diff-search.tsx
+msgid "Reply {reply}:"
+msgstr "Réponse {reply} :"
+
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
 msgstr "Réponse terminée"
@@ -39796,7 +39842,8 @@ msgstr "Rechercher des dépôts et du code GitHub"
 #~ msgid "Search in"
 #~ msgstr "Rechercher dans"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Search in the diffs"
 msgstr "Rechercher dans les diffs"
@@ -40012,9 +40059,17 @@ msgstr "Rechercher..."
 msgid "Searched the latest messages only"
 msgstr "Recherche limitée aux derniers messages"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/files-tab.tsx
 msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 msgstr "Recherche dans les lignes des diffs, y compris dans les fichiers fermés et masqués, et dans celles que vous avez affichées autour."
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs, in closed replies too."
+msgstr "Recherche dans les lignes des diffs, y compris dans les réponses fermées."
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs."
+msgstr "Recherche dans les lignes des diffs."
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -40698,6 +40753,10 @@ msgstr "Envoyé par vous"
 #: src/features/chat/thread/prompt-origin-note.tsx
 msgid "Sent by your task “{name}”"
 msgstr "Envoyé par votre tâche « {name} »"
+
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your trigger “{name}”, with text others wrote"
+msgstr "Envoyé par votre déclencheur « {name} », avec du texte écrit par d’autres"
 
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -42596,7 +42655,7 @@ msgstr "Performances solides sur la plupart des types de tâches"
 msgid "some comments not read"
 msgstr "certains commentaires non lus"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Some files could not be loaded."
 msgstr "Certains fichiers n’ont pas pu être chargés."
 
@@ -43707,6 +43766,7 @@ msgstr "Arrêter ce que « {name} » a laissé tourner ?"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
@@ -48259,7 +48319,7 @@ msgstr "Saisissez ensuite ce que votre fournisseur d’identité vous fournit :"
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "Il y a plus de commentaires que ceux qui ont été lus : certains peuvent être non résolus."
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
 msgstr "Il y en a d’autres : seuls les {MAX_SEARCH_MATCHES} premiers sont listés."
 
@@ -50460,11 +50520,10 @@ msgstr "Afficher ou masquer les détails de la conversation"
 msgid "Toggle chat details ({0})"
 msgstr "Afficher ou masquer les détails de la conversation ({0})"
 
-#: src/features/chat/header/chat-header.tsx
-#: src/features/chat/header/title-row.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "Afficher ou masquer la liste des conversations"
@@ -51091,6 +51150,14 @@ msgstr "L'exécution du déclencheur a échoué"
 msgid "Trigger run finished"
 msgstr "Exécution du déclencheur terminée"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run skipped"
+msgstr "Exécution du déclencheur ignorée"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run stopped"
+msgstr "Exécution du déclencheur arrêtée"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
 msgid "Trigger type"
@@ -51337,6 +51404,10 @@ msgstr "Désactiver pour ce chat"
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Turn off starts from API keys on {name}"
 msgstr "Désactiver les démarrages par clé API sur {name}"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} by webhooks in {folderLabel} on {name}"
+msgstr "Désactiver les démarrages de {agentLabel} par webhooks dans {folderLabel} sur {name}"
 
 #: src/features/devices/components/device-unattended.tsx
 msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
@@ -53354,7 +53425,7 @@ msgstr "{viewedCount} fichiers vus sur {0}"
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "{viewedCount} fichiers vus sur {0}, enregistrés dans Neore"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Viewed, and hidden below"
 msgstr "Vu, et masqué ci-dessous"
 
@@ -53716,7 +53787,7 @@ msgstr "En attente de votre approbation"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "En attente de votre serveur de modèles, place {0} dans la file"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
 msgstr "Attend votre réponse dans la fenêtre Neore de {deviceName}, jusqu’à {until}"
 
@@ -53725,11 +53796,11 @@ msgstr "Attend votre réponse dans la fenêtre Neore de {deviceName}, jusqu’à
 msgid "Waits on: {0}"
 msgstr "En attente de : {0}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for {deviceName} to come online"
 msgstr "Attend jusqu’à {until} que {deviceName} se connecte"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for the other runs on {deviceName}"
 msgstr "Attend jusqu’à {until} les autres exécutions sur {deviceName}"
 
@@ -54178,6 +54249,10 @@ msgstr "Qu’est-ce qui reste ?"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "Ce que l'agent a demandé à vos appareils au cours des 30 derniers jours."
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "What the agent should do"
+msgstr "Ce que l’agent doit faire"
+
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "What the agent should do…"
 msgstr "Ce que l'agent doit faire…"
@@ -54190,6 +54265,7 @@ msgstr "Ce que voit le navigateur de l’agent"
 msgid "What the agent's browser sees on {site}"
 msgstr "Ce que voit le navigateur de l’agent sur {site}"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
 #: src/features/tasks/components/task-computer-notes.tsx
 msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
 msgstr "Ce que les réglages propres de l’agent autorisent sur cet ordinateur, il le fait sans demander, et Neore ne peut pas voir ces règles."
@@ -54573,6 +54649,10 @@ msgstr "Qui l’offre couvre"
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Who works on it"
 msgstr "Qui s’en occupe"
+
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Whoever can send to this webhook writes part of what the agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: what it asks for waits for you in the Neore window on that computer."
+msgstr "Quiconque peut envoyer à ce webhook écrit une partie de ce que lit l’agent et peut essayer de lui faire faire autre chose. Aucune règle que vous avez cochée ne répond donc dans une telle exécution : ce qu’il demande vous attend dans la fenêtre Neore de cet ordinateur."
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
@@ -56271,6 +56351,10 @@ msgstr "Votre propre clé OpenAI — utilisée pour les modèles OpenAI et oblig
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your own usage stays free, under Mine."
 msgstr "Votre propre utilisation reste gratuite, sous « Les miens »."
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Your own words, sent as they are. What the webhook brought follows them as one quoted text, marked as written by others: at most {bodyLimit} characters, and no placeholder is filled in. Do not name a slash command or a skill."
+msgstr "Vos propres mots, envoyés tels quels. Ce que le webhook a apporté suit sous forme d’un seul texte cité, signalé comme écrit par d’autres : au plus {bodyLimit} caractères, et aucun espace réservé n’est rempli. Ne nommez ni commande slash ni compétence."
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

@@ -30,6 +30,7 @@ use crate::acp_call::OriginSession;
 use crate::acp_sessions::SessionIdentity;
 use crate::acp_worktree::consent_for_id;
 use crate::engine::{now_ms, DeviceState};
+use crate::envelope::CallOrigin;
 use crate::login_path;
 use crate::request_rules::{
     self, decide, Agent, Change, Decision, GitOutput, GitSettings, HomeFolders, Place, Request,
@@ -210,15 +211,23 @@ impl DeviceState {
         grants.with(session_id, |known| known.ready = ready);
     }
 
-    /// The prompt of a run leaves and is noted: from here on its rules answer, if it has any.
-    pub(crate) fn unattended_grant(&self, session: &OriginSession, switch_id: &str) {
+    /// The prompt of a run leaves and is noted: from here on its rules answer, if it has any. In one that brings what others wrote none does: a rule would let whoever
+    /// wrote it have files changed unasked.
+    pub(crate) fn unattended_grant(&self, session: &OriginSession, origin: &CallOrigin) {
+        let switch_id = origin.switch_id.as_str();
         let Some(open) = self.acp_sessions.get(session.session_id) else {
             return;
         };
         let Some((approval, root)) = self.ruled(&open.identity) else {
             return;
         };
-        match self.unattended_place(session, &approval, switch_id, &root) {
+        let place = if origin.brings_others_text() {
+            Err("no rule answers in a run that brings what others wrote")
+        } else {
+            self.unattended_place(session, &approval, switch_id, &root)
+        };
+
+        match place {
             Ok(place) => {
                 let grant = Arc::new(Grant {
                     agent: agent_named(&self.settings(), &approval.agent_key, session.agent_name),

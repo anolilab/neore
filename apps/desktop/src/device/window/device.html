@@ -213,6 +213,16 @@
                                     <!-- Why something waits whatever is ticked, in the core's own words, for the agents that may be started. -->
                                     <ul id="acp-unattended-why" class="muted" aria-label="Why some things always wait for you" hidden></ul>
                                 </details>
+                                <details>
+                                    <summary>What “Also by webhooks, with text others wrote” allows</summary>
+                                    <p id="acp-others-help" class="muted">
+                                        Off by default, and only beside the switch above it. When on, a webhook trigger of yours that names that agent and folder
+                                        can start it too, at most 8 of the 24 times and one at once. Whoever can send to that webhook writes part of what the
+                                        agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: all it asks waits for
+                                        you in this window. But what the agent's own settings allow still happens unasked: its “allow” rules, its hooks, and a
+                                        mode that skips its questions. Neore cannot see those.
+                                    </p>
+                                </details>
                             </div>
                             <button type="button" id="open-agents" class="at-home-only">Add or set up coding agents</button>
                         </div>

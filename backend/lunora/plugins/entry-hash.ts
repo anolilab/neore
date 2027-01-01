@@ -43,6 +43,8 @@ export const skillContent = (source: SkillContent): SkillContent => {
 export interface TriggerContent {
     botComputer?: boolean;
     botId?: string;
+    // Set by the person after install, as `deliverTo` is: an update would put words of the plugin's in front of an agent on their computer.
+    computerAgent?: unknown;
     cronExpression?: string;
     // `deliverTo` and `precheck` are set by the person after install (a plugin file never sets them), so a change to either reads as an edit.
     // Run state (`precheckState`, `precheckSeen`, `precheckHolder`, `precheckUnreadable`) and `checksFirst` (derived from `precheck`) stay out.
@@ -69,6 +71,7 @@ export const triggerContent = (source: TriggerContent): TriggerContent => {
     return {
         botComputer: source.botComputer,
         botId: source.botId,
+        computerAgent: source.computerAgent,
         cronExpression: source.cronExpression,
         deliverTo: source.deliverTo,
         description: source.description,

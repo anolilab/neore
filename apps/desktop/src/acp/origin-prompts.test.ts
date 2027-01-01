@@ -38,6 +38,7 @@ describe("the words of a refused message nobody typed", () => {
             "unattended_not_here",
             "unattended_late",
             "unattended_day_full",
+            "unattended_others_full",
         ]);
         expect(words.map((word) => originRefusalOf(word))).toStrictEqual(words);
     });

@@ -222,7 +222,7 @@ Conventions that keep new code clear of the advisor:
 
 - **Every public procedure logs one `ctx.log.event`** on each success return, written in the
   procedure itself: one in a helper does not count.
-- **Time comes from `ctx.now`**, never `Date.now()`, in a query or mutation.
+- **Time comes from `ctx.now`**, never `Date.now()`, in a query or mutation that a client, a cron or the scheduler starts. A mutation or query that an ACTION calls with `ctx.runMutation` / `ctx.runQuery` gets a copy of the action's context, `now` included (`_generated/shard.ts`), so `ctx.now` there is the start of the action, minutes old after a model call: stamps and age checks there read `Date.now()`, each with `// repo-rule-disable-next-line date-now-in-transaction -- <reason>`.
 - **Plain ids come from `ctx.newId()`**; only a token or secret takes `crypto`.
 
 `unbounded_string_arg` (now 26) is purely SYNTACTIC: it flags an

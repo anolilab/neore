@@ -140,6 +140,14 @@ msgstr "“{truncatedName}”及另外 {moreCount} 个被拒绝"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "“{truncatedName}”已被拒绝"
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
+msgstr "“Also by webhooks, with text others wrote”已关闭。请在那台电脑的 Neore 窗口的 Coding agents → Agents 中打开它，位于“May be started without me”下方。"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "“Also by webhooks, with text others wrote” is on"
+msgstr "“Also by webhooks, with text others wrote”已打开"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models."
 msgstr "“始终”是给助手的指引，而不是硬性规则。让它亲自做某件事时，它会照做。聊天会保留你为其选择的模型；只有子代理使用这些模型。"
@@ -387,8 +395,8 @@ msgstr "{0, plural, other {# 条评论}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, other {# 天}}"
 
-#. placeholder {0}: limits.cut
-#: src/features/develop/components/diff-search.tsx
+#. placeholder {0}: limits.cut ?? 0
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
 msgstr "{0, plural, other {# 个差异被截断:其末尾未被搜索。}}"
 
@@ -403,7 +411,7 @@ msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, other {# 个文件已更改}}"
 
 #. placeholder {0}: limits.missing
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 msgstr "{0, plural, other {# 个文件没有可搜索的差异。}}"
 
@@ -448,7 +456,7 @@ msgstr "{0, plural, other {# 行}}"
 #~ msgstr "{0, plural, other {# 个匹配}}"
 
 #. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 msgstr "{fileCount, plural, other {# 个文件}}中有 {0, plural, other {# 处匹配}}"
 
@@ -909,7 +917,7 @@ msgid "{0} more skills are on this computer and not listed."
 msgstr "这台电脑上还有 {0} 个技能未列出。"
 
 #. placeholder {0}: arrivals.length
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
 msgstr "{0} 条新通知"
 
@@ -2121,7 +2129,7 @@ msgstr "{months} 个月前"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, other {还有 # 条未解决的评论}}"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
 msgstr "{more, plural, other {还有 # 个文件。请输入更多路径。}}"
 
@@ -2328,7 +2336,7 @@ msgstr "{namesText}，另有 {more} 项"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, other {# 个节点}}"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{number} of {count}"
 msgstr "第 {number} 处，{count}"
 
@@ -2389,12 +2397,12 @@ msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, line {0}"
 msgstr "{path}，第 {0} 行"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, old file, line {0}"
 msgstr "{path}，旧文件，第 {0} 行"
 
@@ -2482,6 +2490,10 @@ msgstr "{refusedLabel} 的格式不符合此请求的要求，因此未保存任
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, other {# 个名称以 id: 开头（id: 按 ID 指代文件），现已改为以 id- 开头}}。"
+
+#: src/components/diff/diff-search.tsx
+msgid "{replies, plural, one {The diff of # reply is not available, so it is not searched.} other {The diffs of # replies are not available, so they are not searched.}}"
+msgstr "{replies, plural, other {# 条回复的差异不可用，因此未被搜索。}}"
 
 #: src/features/develop/components/issue-list.tsx
 msgid "{repo} does not use issues on {hostLabel}."
@@ -3360,6 +3372,10 @@ msgstr "如果你允许 Neore 在你的电脑上共享它们，那里的编程�
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "会报告其套餐的编程智能体(例如 Claude Code 或 Codex)将在下一次回复后显示在此处。"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A coding agent works on each delivery on your own computer, while you are away too. You look at the result yourself."
+msgstr "编程代理会在你自己的电脑上处理每次投递，你不在时也一样。结果由你自己查看。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
@@ -5917,6 +5933,7 @@ msgstr "智能体"
 msgid "An agent (skill)"
 msgstr "智能体（技能）"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent on my computer"
 msgstr "我电脑上的智能体"
@@ -7207,7 +7224,7 @@ msgstr "按此速度用完：{at}"
 msgid "At this pace, it lasts until the reset"
 msgstr "按此速度可用到重置"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "At work on {deviceName}"
 msgstr "正在 {deviceName} 上工作"
 
@@ -10449,6 +10466,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/notifications/components/notification-sheet.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -10510,7 +10528,7 @@ msgstr "关闭提示词优化"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Close search"
 msgstr "关闭搜索"
 
@@ -16412,6 +16430,10 @@ msgstr "每个代码只能使用一次。请妥善保管，像对待密码一样
 msgid "Each connection gets its own webhook address, and the app sends new messages to it."
 msgstr "每个连接都有自己的 Webhook 地址，应用会将新消息发送到该地址。"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Each delivery starts a new chat in its own copy of the project (a git worktree), one at a time and at most {MAX_OTHERS_RUNS_A_DAY} within 24 hours. While the computer is off or busy, a delivery waits {RUN_WAIT_MINUTES} minutes and is skipped then."
+msgstr "每次投递都会在项目的独立副本（git worktree）中开始一个新聊天，一次只处理一个，24 小时内最多 {MAX_OTHERS_RUNS_A_DAY} 个。电脑关闭或忙碌时，投递会等待 {RUN_WAIT_MINUTES} 分钟，然后被跳过。"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel."
 msgstr "每个 Discord 频道会在 Neore Chat 中创建一个单独的聊天。AI 会在频道中自动回复。"
@@ -19906,6 +19928,10 @@ msgstr "文件上传"
 msgid "File upload rejected."
 msgstr "文件上传被拒绝。"
 
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "File without a name"
+msgstr "未命名的文件"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
 msgstr "文件事件钩子在工作树中保持关闭，直到你在电脑上的桌面应用中批准它们。"
@@ -19918,9 +19944,9 @@ msgstr "未归入任何项目：你已无法向该任务的项目添加对话"
 msgid "Filename cannot be empty"
 msgstr "文件名不能为空"
 
+#: src/components/diff/find-file.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "文件"
@@ -20142,7 +20168,7 @@ msgstr "金融数据与银行连接 API"
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "按标题、项目、文件夹或电脑查找聊天，并将其恢复到聊天列表。"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Find a file"
 msgstr "查找文件"
 
@@ -20202,6 +20228,7 @@ msgstr "完成审查"
 msgid "Finish setting up \"{0}\""
 msgstr "完成“{0}”的设置"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Finished"
 msgstr "已结束"
@@ -22096,7 +22123,7 @@ msgstr "拥有一台电脑。会在机器人执行第一条命令时启动。"
 msgid "Has a home project"
 msgstr "有主项目"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
 msgstr "它有问题要问你。请在 {until} 前在它的聊天中或 {deviceName} 上的 Neore 窗口中回答"
 
@@ -26770,6 +26797,10 @@ msgstr "看看{requestNoun} {address} 的审查还要求什么：请求更改的
 msgid "Look for skills"
 msgstr "查找技能"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Look into the reported error, fix it, and add a test."
+msgstr "调查报告的错误，修复它，并添加一个测试。"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Look it over, then import"
 msgstr "先查看，再导入"
@@ -27242,7 +27273,7 @@ msgstr "马拉地语"
 msgid "Marathi (India)"
 msgstr "马拉地语（印度）"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Mark all read"
 msgstr "全部标为已读"
 
@@ -27336,7 +27367,7 @@ msgstr "蒙版 URL（可选）"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Alibaba 的超大 235B MoE 模型"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Match case"
 msgstr "区分大小写"
 
@@ -28686,7 +28717,7 @@ msgstr "还有更多已归档聊天。"
 msgid "More creative variation"
 msgstr "更多创意变化"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "More files are still loading."
 msgstr "仍在加载更多文件。"
 
@@ -29907,9 +29938,9 @@ msgstr "菜单中的下一项"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "下一个匹配项"
 
@@ -30393,7 +30424,7 @@ msgstr "未找到字段。"
 msgid "No file matches"
 msgstr "没有匹配的文件"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "No file of this change has that in its path."
 msgstr "此更改中没有路径包含该内容的文件。"
 
@@ -31641,8 +31672,11 @@ msgid "Notification workflows, channels, and recipient preferences"
 msgstr "通知工作流、渠道和收件人偏好"
 
 #: src/features/home/components/home-page.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/notifications/components/notification-bell.tsx
 #: src/features/notifications/components/notification-settings.tsx
+#: src/features/notifications/components/notification-sheet.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications"
 msgstr "通知"
 
@@ -31654,7 +31688,7 @@ msgstr "你的浏览器已阻止此网站的通知。"
 msgid "Notifications are blocked for this site in your browser. Allow them in the site settings to turn this on."
 msgstr "你的浏览器已阻止此网站的通知。请在网站设置中允许通知以开启此功能。"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications, {badge} unread"
 msgstr "通知，{badge} 条未读"
 
@@ -31795,6 +31829,10 @@ msgstr "默认关闭。当聊天上下文达到模型窗口的这一比例时，
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "默认关闭。长聊天闲置时，会将较早的消息浓缩为笔记，让助手始终记得。会消耗少量积分。关闭后会删除已生成的摘要。"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off for webhooks. A run that is already at work goes on until you stop it in its chat."
+msgstr "已对 Webhook 关闭。正在进行的运行会继续，直到你在其聊天中停止它。"
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "Off or not connected right now. A run waits a while for it and is skipped then."
@@ -32450,6 +32488,10 @@ msgstr "只有你可以查看和使用。"
 msgid "Only you can set up, change or start such a task, signed in to the Neore app."
 msgstr "只有你本人登录 Neore 应用后，才能设置、更改或启动这样的任务。"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Only you can set up, change or switch on such a trigger, signed in to the Neore app. Switching it off or replacing its secret ends what waits."
+msgstr "只有你本人登录 Neore 应用后才能设置、更改或打开这样的触发器。关闭它或更换其密钥会终止正在等待的内容。"
+
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
 msgstr "开启共享之前，只有你能看到团队笔记。"
@@ -32598,7 +32640,7 @@ msgstr "打开完整更新日志"
 msgid "Open Graph Image"
 msgstr "Open Graph 图片"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Open home"
 msgstr "打开主页"
 
@@ -35285,9 +35327,9 @@ msgstr "菜单中的上一项"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "上一个匹配项"
 
@@ -37846,6 +37888,10 @@ msgstr "第 {number} 条回复"
 msgid "Reply {number} after the review"
 msgstr "审查后的第 {number} 条回复"
 
+#: src/components/diff/diff-search.tsx
+msgid "Reply {reply}:"
+msgstr "回复 {reply}："
+
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
 msgstr "回复完成"
@@ -39796,7 +39842,8 @@ msgstr "搜索 GitHub 仓库和代码"
 #~ msgid "Search in"
 #~ msgstr "搜索范围"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Search in the diffs"
 msgstr "在差异中搜索"
@@ -40012,9 +40059,17 @@ msgstr "搜索..."
 msgid "Searched the latest messages only"
 msgstr "仅搜索了最新消息"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/files-tab.tsx
 msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 msgstr "搜索差异中的行（包括已折叠和隐藏的文件），以及你在其周围显示的行。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs, in closed replies too."
+msgstr "搜索差异中的行，包括已折叠的回复。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs."
+msgstr "搜索差异中的行。"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -40698,6 +40753,10 @@ msgstr "由你发送"
 #: src/features/chat/thread/prompt-origin-note.tsx
 msgid "Sent by your task “{name}”"
 msgstr "由你的任务“{name}”发送"
+
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your trigger “{name}”, with text others wrote"
+msgstr "由你的触发器“{name}”发送，含他人所写的文本"
 
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -42596,7 +42655,7 @@ msgstr "在大多数任务类型上表现扎实"
 msgid "some comments not read"
 msgstr "部分评论未读取"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Some files could not be loaded."
 msgstr "部分文件无法加载。"
 
@@ -43707,6 +43766,7 @@ msgstr "停止“{name}”留下的程序？"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
@@ -48259,7 +48319,7 @@ msgstr "然后输入你的身份提供商给你的信息："
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "评论数量超出了已读取的范围：其中一些可能尚未解决。"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
 msgstr "还有更多:仅列出前 {MAX_SEARCH_MATCHES} 处。"
 
@@ -50460,11 +50520,10 @@ msgstr "切换聊天详情"
 msgid "Toggle chat details ({0})"
 msgstr "切换聊天详情 ({0})"
 
-#: src/features/chat/header/chat-header.tsx
-#: src/features/chat/header/title-row.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "切换聊天列表"
@@ -51091,6 +51150,14 @@ msgstr "触发器运行失败"
 msgid "Trigger run finished"
 msgstr "触发器运行完成"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run skipped"
+msgstr "触发器运行已跳过"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run stopped"
+msgstr "触发器运行已停止"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
 msgid "Trigger type"
@@ -51337,6 +51404,10 @@ msgstr "在此聊天中关闭"
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Turn off starts from API keys on {name}"
 msgstr "在 {name} 上关闭 API 密钥启动"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} by webhooks in {folderLabel} on {name}"
+msgstr "关闭 {name} 上 {folderLabel} 中由 Webhook 启动 {agentLabel}"
 
 #: src/features/devices/components/device-unattended.tsx
 msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
@@ -53354,7 +53425,7 @@ msgstr "已查看 {viewedCount}/{0} 个文件"
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "已查看 {viewedCount}/{0} 个文件（保存在 Neore 中）"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Viewed, and hidden below"
 msgstr "已查看，在下方隐藏"
 
@@ -53716,7 +53787,7 @@ msgstr "正在等待你的批准"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "正在等待你的模型服务器，排在第 {0} 位"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
 msgstr "正在等待你在 {deviceName} 的 Neore 窗口中答复，截至 {until}"
 
@@ -53725,11 +53796,11 @@ msgstr "正在等待你在 {deviceName} 的 Neore 窗口中答复，截至 {unti
 msgid "Waits on: {0}"
 msgstr "等待：{0}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for {deviceName} to come online"
 msgstr "等待 {deviceName} 上线，截至 {until}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for the other runs on {deviceName}"
 msgstr "等待 {deviceName} 上的其他运行，截至 {until}"
 
@@ -54178,6 +54249,10 @@ msgstr "哪些内容会留下？"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "过去 30 天内智能体请求你的设备执行的操作。"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "What the agent should do"
+msgstr "代理应该做什么"
+
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "What the agent should do…"
 msgstr "智能体应做什么…"
@@ -54190,6 +54265,7 @@ msgstr "代理的浏览器看到的内容"
 msgid "What the agent's browser sees on {site}"
 msgstr "代理的浏览器在 {site} 上看到的内容"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
 #: src/features/tasks/components/task-computer-notes.tsx
 msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
 msgstr "代理自身在该计算机上的设置所允许的操作，它会直接执行而不询问，Neore 无法看到这些规则。"
@@ -54573,6 +54649,10 @@ msgstr "方案适用于谁"
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Who works on it"
 msgstr "由谁处理"
+
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Whoever can send to this webhook writes part of what the agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: what it asks for waits for you in the Neore window on that computer."
+msgstr "任何能向此 Webhook 发送内容的人都会写入代理所读内容的一部分，并可能试图让它做别的事。因此在这样的运行中，你勾选的规则都不会作答：它请求批准的操作会在那台电脑的 Neore 窗口中等你确认。"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
@@ -56271,6 +56351,10 @@ msgstr "你自己的 OpenAI 密钥——用于 OpenAI 模型，将工作委派�
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your own usage stays free, under Mine."
 msgstr "你自己的用量仍然免费，在“我的”中查看。"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Your own words, sent as they are. What the webhook brought follows them as one quoted text, marked as written by others: at most {bodyLimit} characters, and no placeholder is filled in. Do not name a slash command or a skill."
+msgstr "你自己的话，会原样发送。Webhook 带来的内容会作为一段引用文本附在后面，并标明由他人所写：最多 {bodyLimit} 个字符，且不会填充任何占位符。请不要提及斜杠命令或技能名称。"
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

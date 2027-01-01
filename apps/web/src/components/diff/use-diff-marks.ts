@@ -15,12 +15,7 @@ export const rowOfMatch = (container: HTMLElement, { at, key, line }: DiffMatch)
 
 /** The match in the drawn text of its line, which starts with the line's sign. Colours and changed words have that text in pieces. */
 const rangeOfMatch = (row: Element, { end, start }: DiffMatch): Range | undefined => {
-    const content = row.querySelector("[data-line-text]");
-
-    if (content === null) {
-        return undefined;
-    }
-
+    const content = row.querySelector("[data-line-text]") ?? row;
     const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     let passed = 0;
@@ -44,6 +39,29 @@ const rangeOfMatch = (row: Element, { end, start }: DiffMatch): Range | undefine
     }
 
     return undefined;
+};
+
+/** Whether the line is drawn in a part that is closed: there is nothing to scroll to until it opens. */
+const isInClosedPart = (range: Range): boolean => range.startContainer.parentElement?.closest("[hidden]") != null;
+
+/** Brings a match to the middle of the screen, and into view in a line that is scrolled sideways. */
+const showRange = (range: Range): void => {
+    const line = range.startContainer.parentElement;
+
+    line?.scrollIntoView({ block: "center", inline: "nearest" });
+
+    for (let box = line; box; box = box.parentElement) {
+        if (box.scrollWidth > box.clientWidth && ["auto", "scroll"].includes(getComputedStyle(box).overflowX)) {
+            const match = range.getBoundingClientRect();
+            const view = box.getBoundingClientRect();
+
+            if (match.left < view.left || match.right > view.right) {
+                box.scrollLeft += match.left - view.left - view.width / 2;
+            }
+
+            return;
+        }
+    }
 };
 
 /**
@@ -109,14 +127,13 @@ export const useDiffMarks = (container: HTMLElement | null, matches: ReadonlyArr
 
             setHighlights(ranges, currentRange, DIFF_HIGHLIGHTS);
 
-            if (currentRange !== undefined && visited.current !== visit) {
+            if (currentRange !== undefined && visited.current !== visit && !isInClosedPart(currentRange)) {
+                const range = currentRange;
+
                 visited.current = visit;
-
-                const line = currentRange.startContainer.parentElement;
-
-                line?.scrollIntoView({ block: "center", inline: "nearest" });
+                showRange(range);
                 // Blocks of a large diff get their real height only as they come into view.
-                requestAnimationFrame(() => line?.scrollIntoView({ block: "center", inline: "nearest" }));
+                requestAnimationFrame(() => showRange(range));
             }
         };
 

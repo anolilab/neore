@@ -1,3 +1,4 @@
+export { isContinuePrompt } from "./continue-prompt";
 export { codePointBoundary, cutText } from "./cut-text";
 
 /**
