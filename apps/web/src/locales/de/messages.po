@@ -3423,6 +3423,10 @@ msgstr "Ein Coding-Agent kann nicht zuerst Seiten oder Chats prüfen: Ihr Text d
 msgid "A coding agent needs a repository to work on"
 msgstr "Ein Coding-Agent braucht ein Repository, an dem er arbeiten kann"
 
+#: src/features/settings/components/personalization/follow-ups-switch.tsx
+msgid "A coding agent on your computer can offer one too, if you let it use Neore's tools: only while it works on a message you wrote yourself, and what it sets up gets no access to your accounts."
+msgstr "Auch ein Coding-Agent auf deinem Computer kann das anbieten, wenn du ihn die Tools von Neore nutzen lässt: nur während er an einer Nachricht arbeitet, die du selbst geschrieben hast, und was er einrichtet, erhält keinen Zugriff auf deine Konten."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A coding agent on your computer gets them too, if you let Neore share them there."
 msgstr "Ein Coding-Agent auf deinem Computer bekommt sie auch, wenn du Neore dort das Teilen erlaubst."
@@ -15504,6 +15508,7 @@ msgid "Deselect image"
 msgstr "Bild abwählen"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21640,6 +21645,12 @@ msgstr "Zu Folie {slideNumber}"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "Zu Schritt {0}"
+
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "Zum nächsten Chat, der dich braucht"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
@@ -28817,9 +28828,12 @@ msgstr "Mehr"
 msgid "More about you"
 msgstr "Mehr über dich"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -30332,6 +30346,10 @@ msgstr "An diesem Issue hat noch kein Chat gearbeitet."
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Kein Chat-Modell wäre nutzbar: Keine ID auf den Listen ist ein Chat-Modell eines erlaubten Anbieters, Mitglieder könnten also nicht chatten."
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "Gerade braucht dich kein Chat."
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32991,6 +33009,11 @@ msgstr "Öffne in einem neuen Chat die Modellliste, stell sie von „Einzeln“ 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "Modellauswahl im Eingabefeld öffnen ({0})"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "Den nächsten Chat öffnen, der auf deine Freigabe oder Antwort wartet, in der Reihenfolge der Chatliste ({0})"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
@@ -48671,6 +48694,10 @@ msgstr "Diese Tools laufen bis zur angezeigten Zeit ohne Nachfrage. Widerrufe ei
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "Sie werden angehängt; nichts wird gesendet, bis du es sendest."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
+msgstr "Sie können auch Worker starten, also andere Agenten, die eine Aufgabe in einem eigenen Chat erledigen: in der Cloud, wo ein Worker nur das öffentliche Web durchsuchen und lesen kann, oder auf diesem Computer, im selben Ordner. Wenn die Follow-ups des Assistenten in deinen Einstellungen an sind, können sie auch Erinnerungen und wiederkehrende Aufgaben anbieten. Du wirst vor jedem Follow-up und jedem Worker auf einem Computer gefragt, und vor einem Worker in der Cloud, außer du hast Delegate To Sub Agent auf Auto gestellt und die Nachricht, an der sie arbeiten, ist deine eigene."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "They never get a request of yours."

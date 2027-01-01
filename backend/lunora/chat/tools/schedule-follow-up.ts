@@ -28,7 +28,8 @@ import { followUpProblem, MAX_AGENT_AUTOMATIONS } from "../lib/follow-up-input";
 import { runRefusal } from "../lib/run-refusal";
 import toonEncodeOutput from "./toon-encode";
 
-const inputSchema = z
+/** Also the input of the same tool for a coding agent on the person's computer (`acp/own-tools.ts`). */
+export const scheduleFollowUpInputSchema = z
     .object({
         cron: z.string().max(TASK_SCHEDULE_MAX).optional().meta({
             description:
@@ -68,13 +69,13 @@ Use it only when the user themselves asks ("remind me on Friday to…", "every M
 The user can have at most ${String(MAX_AGENT_AUTOMATIONS)} follow-ups you set up. The result states whether it was created; if it was refused, tell the user why and do not retry.`;
 
 /** What the model is told for each outcome, so it never reports a follow-up that was not created. */
-const NOTES: Record<FollowUpResult["status"], string> = {
+export const FOLLOW_UP_NOTES: Record<FollowUpResult["status"], string> = {
     already_handled: "This call was already handled; nothing more was created.",
     created: "Created. Tell the user it is set, with its schedule.",
     refused: "Nothing was created. Tell the user why, in plain words, and do not try again.",
 };
 
-const scheduleFollowUpTool = createTool<z.infer<typeof inputSchema>, FollowUpResult, ToolContext>({
+const scheduleFollowUpTool = createTool<z.infer<typeof scheduleFollowUpInputSchema>, FollowUpResult, ToolContext>({
     description: DESCRIPTION,
     execute: async (context, input, options) => {
         const refusal = runRefusal(context);
@@ -100,12 +101,12 @@ const scheduleFollowUpTool = createTool<z.infer<typeof inputSchema>, FollowUpRes
             return { reason: known ? error.message : "It could not be saved. Tell the user it did not work.", status: "refused" };
         }
     },
-    inputSchema,
+    inputSchema: scheduleFollowUpInputSchema,
     needsApproval: true,
     title: "Schedule follow-up",
     toModelOutput: (_context, { output }) =>
         toonEncodeOutput({
-            note: NOTES[output.status],
+            note: FOLLOW_UP_NOTES[output.status],
             ...(output.reason !== undefined && { reason: output.reason }),
             status: output.status,
             ...(output.at !== undefined && { at: new Date(output.at).toISOString() }),

@@ -396,6 +396,8 @@ export const schema = defineSchema({
         agentStateSeq: v.optional(v.number()),
         // When the computer was told to end this session's agent because the chat was in the trash (`acp/lib/session-over.ts`): restored, it stays ended.
         agentStoppedAt: v.optional(v.number()),
+        // An agent started the chat, not the person: each session of it opens in the mode in which its agent asks them, or not at all.
+        asks: v.optional(v.literal(true)),
         // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
@@ -3527,6 +3529,8 @@ export const schema = defineSchema({
         // waiting on the person for, which keep the reaper off the stream: a permission request's id as posted (escaped where it reads like a question's), and a form question's
         // as `question:<seq>:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
         hostEndReason: v.optional(vHostEndReason),
+        // A worker's result waits for the turn to end (`sub-agents/functions.ts#postRunResult`), which has it looked at then.
+        hostHoldsResults: v.optional(v.literal(true)),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
         // Why the turn left the caller behind that origin no whole answer (`acp/lib/finish.ts`), as a code and, for `agent_mode`, the name of the mode to choose; unset
@@ -5136,6 +5140,8 @@ export const schema = defineSchema({
         hostTurnId: v.optional(v.string()),
         // An admin acting as the person sent the dispatch, or started the reply that did: a computer is sent no account guidance with it.
         impersonated: v.optional(v.literal(true)),
+        // A coding agent on a computer started the worker (`acp/own-tools.ts`): its runs are told nothing of the person's. Every run of the worker carries it.
+        leadOnComputer: v.optional(v.literal(true)),
         // Set when the loop of a run that was stopped while running is known to be gone (it reported, or the
         // reaper fired): until then it may still write into the worker's thread, so the next message waits.
         loopExitedAt: v.optional(v.number()),
@@ -5276,6 +5282,8 @@ export const schema = defineSchema({
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
         deliverTo: v.optional(v.id("messengerConnections")),
         dependsOn: v.array(v.id("tasks")),
+        // A coding agent on the person's computer proposed it (`chat/follow-ups.ts#createFollowUpFromComputer`): its runs are told nothing of the person's.
+        fromComputer: v.optional(v.literal(true)),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
         // How the last run ended and who worked it, until the next one is asked for. Unset too where a person decided on the result, or no run came to an end.
@@ -6349,6 +6357,8 @@ export const schema = defineSchema({
                 }),
             ),
         ),
+        // A coding agent on the person's computer proposed it; see `tasks.fromComputer`.
+        fromComputer: v.optional(v.literal(true)),
         inputTemplate: v.optional(v.string()),
         lastError: v.optional(v.string()),
         // Start time of the latest run that succeeded; a run that began earlier no longer counts toward the failure streak.

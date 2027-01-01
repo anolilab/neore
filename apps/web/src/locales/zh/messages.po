@@ -3423,6 +3423,10 @@ msgstr "编码代理无法先查看页面或对话：其中的文本绝不能驱
 msgid "A coding agent needs a repository to work on"
 msgstr "编程智能体需要一个代码仓库来工作"
 
+#: src/features/settings/components/personalization/follow-ups-switch.tsx
+msgid "A coding agent on your computer can offer one too, if you let it use Neore's tools: only while it works on a message you wrote yourself, and what it sets up gets no access to your accounts."
+msgstr "如果你允许电脑上的编码智能体使用 Neore 的工具,它也可以提议:仅在处理你自己写的消息时,而且它设置的内容无法访问你的账户。"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A coding agent on your computer gets them too, if you let Neore share them there."
 msgstr "如果你允许 Neore 在你的电脑上共享它们，那里的编程智能体也会收到。"
@@ -15504,6 +15508,7 @@ msgid "Deselect image"
 msgstr "取消选择图片"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21640,6 +21645,12 @@ msgstr "转到第 {slideNumber} 张幻灯片"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "前往第 {0} 步"
+
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "前往下一个待你处理的聊天"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
@@ -28817,9 +28828,12 @@ msgstr "多"
 msgid "More about you"
 msgstr "关于你的更多信息"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -30332,6 +30346,10 @@ msgstr "还没有聊天处理过此 Issue。"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "目前没有待你处理的聊天。"
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32991,6 +33009,11 @@ msgstr "在新聊天中打开模型列表，从“单个”切换到“并行”
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "在输入框中打开模型选择器（{0}）"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "按聊天列表顺序打开下一个等待你批准或回答的聊天（{0}）"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
@@ -48671,6 +48694,10 @@ msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "文件会被附加；在你发送之前不会发送任何内容。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "They can also start workers, other agents that do one task in a chat of their own: in the cloud, where a worker can only search and read the public web, or on this computer, in the same folder. With assistant follow-ups on in your settings, they can offer reminders and recurring tasks too. You are asked before every follow-up and every worker on a computer, and before a worker in the cloud unless you set Delegate To Sub Agent to Auto and the message they work on is your own."
+msgstr "它们还可以启动 worker,即在自己的聊天中完成一项任务的其他智能体:在云端,worker 只能搜索和阅读公开网页;在这台电脑上,则在同一文件夹中工作。如果你在设置中开启了助手后续任务,它们还可以提议提醒和定期任务。每次设置后续任务以及在电脑上启动 worker 前都会询问你;在云端启动 worker 前也会询问,除非你已将 Delegate To Sub Agent 设为自动,并且它们正在处理的消息是你自己写的。"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "They never get a request of yours."

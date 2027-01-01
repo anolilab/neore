@@ -22,19 +22,29 @@ export const isUnreceived = (hostState: HostState, reason: HostReplyReason): boo
 
 type NeoreMetadata = { neore?: Record<string, unknown> } | undefined;
 
-const isMarked = (prompt: Doc<"messages">): boolean => (prompt.providerMetadata as NeoreMetadata)?.neore?.unreceived === true;
+const isMarked = (prompt: Doc<"messages">, mark: "neverSent" | "unreceived"): boolean => (prompt.providerMetadata as NeoreMetadata)?.neore?.[mark] === true;
+
+/** Whether an agent may not have taken the prompt, as far as its turn's end said ({@link isUnreceived}). */
+export const isUnreceivedPrompt = (prompt: Doc<"messages">): boolean => isMarked(prompt, "unreceived");
+
+/** Whether it is known that no agent got the prompt (`HostTurnEnd.neverSent`). */
+export const isNeverSent = (prompt: Doc<"messages">): boolean => isMarked(prompt, "neverSent");
 
 const isPrompt = (row: Doc<"messages">): boolean => (row.message as { role?: string } | undefined)?.role === "user";
 
-/** Keeps on the prompt of a turn that ended whether its agent ever took it. A turn that was taken up again after a timeout ends twice: the later end counts. */
-export const recordReceipt = async (ctx: MutationCtx, prompt: Doc<"messages">, unreceived: boolean): Promise<void> => {
-    if (!isPrompt(prompt) || isMarked(prompt) === unreceived) {
+/** Keeps on the prompt of a turn that ended whether its agent ever took it, and apart from that whether it is known that it did not. A turn that was taken up again after a timeout ends twice: the later end counts. */
+export const recordReceipt = async (
+    ctx: MutationCtx,
+    prompt: Doc<"messages">,
+    { neverSent, unreceived }: { neverSent: boolean; unreceived: boolean },
+): Promise<void> => {
+    if (!isPrompt(prompt) || (isUnreceivedPrompt(prompt) === unreceived && isNeverSent(prompt) === neverSent)) {
         return;
     }
 
     const metadata = (prompt.providerMetadata ?? {}) as Record<string, unknown> & { neore?: Record<string, unknown> };
 
-    await patchMessage(ctx.db, prompt._id, { providerMetadata: { ...metadata, neore: { ...metadata.neore, unreceived } } as never });
+    await patchMessage(ctx.db, prompt._id, { providerMetadata: { ...metadata, neore: { ...metadata.neore, neverSent, unreceived } } as never });
 };
 
 /**
@@ -44,7 +54,7 @@ export const recordReceipt = async (ctx: MutationCtx, prompt: Doc<"messages">, u
 export const isUnreceivedOriginPrompt = (row: Doc<"messages">): boolean => {
     const message = row.message as Parameters<typeof messageCarriesOutsideAgentText>[0];
 
-    return isMarked(row) && messageCarriesOutsideAgentText(message) && promptOriginOf(message) !== undefined;
+    return isUnreceivedPrompt(row) && messageCarriesOutsideAgentText(message) && promptOriginOf(message) !== undefined;
 };
 
 /** Rows read up from the leaf for the last prompt: its reply, and the few dividers and own turns of the agent that can follow it. */
@@ -61,7 +71,7 @@ export const isLastPromptUnreceived = async (ctx: Pick<QueryCtx, "db">, threadId
         const prompt = rows.find((row) => isPrompt(row) && !isUnreceivedOriginPrompt(row));
 
         if (prompt !== undefined) {
-            return isMarked(prompt);
+            return isUnreceivedPrompt(prompt);
         }
 
         from = rows.some((row) => isUnreceivedOriginPrompt(row)) ? next : null;

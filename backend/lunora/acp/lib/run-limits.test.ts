@@ -17,6 +17,7 @@ import {
     MAX_OTHERS_TURNS,
     MAX_RUNS_A_DAY,
     OTHERS_SWITCH_NAME,
+    PLACES_KEPT_FROM_OTHERS,
     RUN_WAIT_MINUTES,
     SWITCH_NAME,
 } from "./run-facts";
@@ -51,6 +52,7 @@ describe("the limits of a run nobody is there for", () => {
 
     it("hold what others can have written apart on all three sides", () => {
         expect(core("unattended/runs.rs")).toContain(`pub const MAX_OTHERS_A_DAY: usize = ${String(MAX_OTHERS_RUNS_A_DAY)};`);
+        expect(core("acp_worktree.rs")).toContain(`const PLACES_KEPT_FROM_OTHERS: usize = ${String(PLACES_KEPT_FROM_OTHERS)};`);
         expect(desktop("origin-prompts.ts")).toContain(`export const MAX_OTHERS_TURNS = ${String(MAX_OTHERS_TURNS)};`);
         expect(read("apps/desktop/src/device/window/unattended-switch.ts")).toContain(`export const OTHERS_SWITCH = "${OTHERS_SWITCH_NAME}";`);
 

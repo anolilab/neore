@@ -417,6 +417,7 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
                   deviceId,
                   isOwnWords: admitted.isOwnWords,
                   threadId: admitted.threadId,
+                  turnId: admitted.turnId,
                   userId,
               })
             : { error: "server_not_allowed", status: 403 as const };

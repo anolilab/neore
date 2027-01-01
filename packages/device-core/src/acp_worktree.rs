@@ -26,6 +26,9 @@ use crate::store::Settings;
 /// The most worktrees this computer registers, and the most for one folder.
 pub(crate) const MAX_WORKTREES: usize = 100;
 pub(crate) const MAX_PER_FOLDER: usize = 10;
+/// Of those, the ones a run that brings text others wrote leaves free: its worktree stays while anything is in it, so senders could fill the folder
+/// for the person's own runs. The backend holds the same number (`acp/lib/run-facts.ts`, whose test reads this).
+const PLACES_KEPT_FROM_OTHERS: usize = 2;
 /// The folder that holds a repository's worktrees, beside the repository: `<repo>` + this.
 const CONTAINER_SUFFIX: &str = ".neore-worktrees";
 const BRANCH_MAX_BYTES: usize = 100;
@@ -163,6 +166,9 @@ pub(crate) fn forget_updated_folder(settings: &mut Settings, agent_key: &str, fo
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreeRegistration {
     pub branch: String,
+    /// The start brings text others wrote ([`PLACES_KEPT_FROM_OTHERS`]).
+    #[serde(default)]
+    pub brings_others_text: bool,
     pub container_dev: String,
     pub container_ino: String,
     pub folder_id: String,
@@ -535,13 +541,20 @@ pub(crate) fn places_taken(settings: &Settings, folder_id: &str) -> usize {
 }
 
 /// Whether the registry may hold worktree `id` of `folder_id` for `thread_id`: the entry is this thread's own, or there is none and both caps
-/// have room. The one rule a start and a registration share, with the one set of phrases.
+/// have room, for a start that brings text others wrote beyond what is kept from those. The one rule a start and a registration share, with the one set of phrases.
 fn admission(
     settings: &Settings,
     folder_id: &str,
     id: &str,
     thread_id: &str,
+    brings_others_text: bool,
 ) -> Result<(), &'static str> {
+    let kept = if brings_others_text {
+        PLACES_KEPT_FROM_OTHERS
+    } else {
+        0
+    };
+
     match settings
         .acp_worktrees
         .iter()
@@ -549,7 +562,7 @@ fn admission(
     {
         Some(known) if known.thread_id != thread_id => Err(START_OTHER_THREAD),
         Some(_) => Ok(()),
-        None if places_left(settings, folder_id) == 0 => Err(START_TOO_MANY),
+        None if places_left(settings, folder_id) <= kept => Err(START_TOO_MANY),
         None => Ok(()),
     }
 }
@@ -564,6 +577,7 @@ pub(crate) fn start_worktree(
     input: &Value,
     folder_id: &str,
     thread_id: &str,
+    brings_others_text: bool,
 ) -> Result<Option<StartWorktree>, String> {
     let request = match input.get("worktree") {
         None | Some(Value::Null) => return Ok(None),
@@ -641,7 +655,7 @@ pub(crate) fn start_worktree(
         return Err(START_INVALID.into());
     }
 
-    admission(settings, folder_id, id, thread_id)?;
+    admission(settings, folder_id, id, thread_id, brings_others_text)?;
 
     Ok(Some(StartWorktree {
         base_branch,
@@ -1097,7 +1111,13 @@ impl DeviceState {
                 return Err(START_OFF.into());
             }
 
-            admission(settings, &entry.folder_id, &entry.id, &entry.thread_id)?;
+            admission(
+                settings,
+                &entry.folder_id,
+                &entry.id,
+                &entry.thread_id,
+                request.brings_others_text,
+            )?;
 
             match settings
                 .acp_worktrees

@@ -36,7 +36,7 @@ The rules for working in `backend/lunora/`. Each section's detail and reasoning 
 
 - Reference procedures through `api` (`_generated/api`) and `internal` (`_generated/internal`, nested by folder).
 - A query/mutation needing another module's data calls that module's plain-function helper over `ctx.db`.
-- `ctx.runMutation(internal.*)` from a mutation is a separate transaction; use it from actions.
+- `ctx.runMutation(internal.*)` from a mutation rides the caller's transaction, with no savepoint: atomic with the caller, but a nested failure the caller catches keeps its shard writes. Use it from actions; do not catch it (`docs/agents/backend-lunora.md`).
 - Actions never touch `ctx.db`; only `ctx.runQuery` / `ctx.runMutation` (`rls.guard.test.ts`).
 - Queue work with `enqueueJob(ref, args)`; a paid or non-idempotent target with `{ once: true }`.
 

@@ -156,6 +156,19 @@ beforeEach(() => {
     teamNotes.mockResolvedValue({ count: 0 });
 });
 
+describe("what a round is told of the person", () => {
+    it.each([
+        [undefined, "full"],
+        [true, "none"],
+    ])("is their profile, except in a task a coding agent on a computer set up (%s)", async (fromComputer, personalization) => {
+        state.claim = claimWith({ fromComputer });
+
+        await runRound();
+
+        expect(state.runs[0]).toMatchObject({ memory: false, personalization });
+    });
+});
+
 describe("runTaskRound destination", () => {
     it("appends run 2 to run 1's thread when the task continues one thread", async () => {
         state.claim = claimWith({ continueThreadId: "thread-run-1" });

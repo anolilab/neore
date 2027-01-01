@@ -21,7 +21,8 @@ import { detectPlatform } from "@/features/download/lib/detect-platform";
 import { useHidingOffered } from "@/features/hiding/lib/use-hiding-offered";
 import useShortcutLabels from "@/features/keyboard/hooks/use-shortcut-labels";
 import useShortcutWhen from "@/features/keyboard/hooks/use-shortcut-when";
-import { findEffortConflicts, isListCommand } from "@/features/keyboard/lib/recorded-shortcut-converter";
+import { isListCommand } from "@/features/keyboard/lib/list-commands";
+import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
 import type { ReservedChordEnvironment, ReservedChordReason } from "@/features/keyboard/lib/reserved-chords";
 import { reservedChordReason } from "@/features/keyboard/lib/reserved-chords";
 import { activeSendAndNextChord, isAllowedSendAndNextChord, isRecordableSendAndNextPress } from "@/features/keyboard/lib/send-and-next-binding";
@@ -55,7 +56,16 @@ const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAl
 
 // The thread actions also run on a chord a fixed binding already answers to (audio recording, list navigation), so both would fire.
 // Only these are checked: other defaults share a chord with a fixed binding (Escape) by design.
-const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "hideWhileSharing", "nextTurn", "previousTurn", "readAloud", "toggleThreadRead"] as const;
+const THREAD_ACTION_KEYS = [
+    "archiveThread",
+    "deleteThread",
+    "hideWhileSharing",
+    "nextTurn",
+    "nextWaitingChat",
+    "previousTurn",
+    "readAloud",
+    "toggleThreadRead",
+] as const;
 
 const CTRL_MODIFIER = /\bctrl\b/u;
 
@@ -78,6 +88,7 @@ const keyboardShortcutSchema = z
         newChat: shortcutValueSchema,
         newTemporaryChat: shortcutValueSchema,
         nextTurn: shortcutValueSchema,
+        nextWaitingChat: shortcutValueSchema,
         openModelPicker: shortcutValueSchema,
         previousTurn: shortcutValueSchema,
         readAloud: shortcutValueSchema,
@@ -287,6 +298,7 @@ const KeyboardShortcutsSettings: FC = () => {
         newChat: t`New chat`,
         newTemporaryChat: t`New temporary chat`,
         nextTurn: t`Next prompt`,
+        nextWaitingChat: t`Go to the next chat that needs you`,
         openModelPicker: t`Open model picker`,
         previousTurn: t`Previous prompt`,
         readAloud: t`Read latest reply aloud`,
@@ -314,6 +326,7 @@ const KeyboardShortcutsSettings: FC = () => {
         newChat: t`Start a new chat (${defaultShortcut("newChat")})`,
         newTemporaryChat: t`Start a new temporary chat (${defaultShortcut("newTemporaryChat")})`,
         nextTurn: t`Scroll the open chat to your next prompt. Not bound by default.`,
+        nextWaitingChat: t`Open the next chat waiting for your approval or answer, in the order of the chat list (${defaultShortcut("nextWaitingChat")})`,
         openModelPicker: t`Open the model picker in the composer (${defaultShortcut("openModelPicker")})`,
         previousTurn: t`Scroll the open chat to your previous prompt. Not bound by default.`,
         readAloud: t`Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default.`,
