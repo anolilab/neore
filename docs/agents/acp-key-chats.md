@@ -148,8 +148,9 @@ besides: the agent names those, so the text is not typed for the person's other 
 box, neither is said until a send empties it (`typedBox`). Marks, taint, an admin's writing, a conversation handed over, and team notes or imported skills beside the prompt win over
 both. An edit, and a prompt run again word for word, go by what the row says of the first one (`typedHere`, `ownHere`). An app from before the key drops it.
 
-- **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it: the agent is not started again for it. Right after a prompt that was taken as
-  written it still is, since the session has to be switched back, and what runs in the background ends then. Leaving it switched would take a third thing for the call to say.
+- **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it: after a prompt of the person's the agent is not started again for it. Right after
+  one that was taken as written it is, since `own` has the session switched back, and what runs in the background ends then. Leaving the session as it is would take a third thing
+  for the call to say.
 - **The phone's box** is not told of an undo, only of the new text (`draft-store.ts`). What brings several words back at once counts as one. So does a whole text the box held with
   the app's words in it, and a name of the app's (a word with `@`, `/` or `$`) that comes back whole or in part. Other single words do not, and neither does a name the person began to
   type: the keyboard puts those in at once too, and a draft of the person's own that was put back would end the claim for each one it shares with the next message.

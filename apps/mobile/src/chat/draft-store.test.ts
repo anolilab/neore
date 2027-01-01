@@ -38,6 +38,7 @@ describe("whether the person typed all of the message box", () => {
         ["a name right behind what was typed since", "@agent-writer", ["@", "@agent-writer@"]],
         ["a part of a name behind a typed bracket", "@src/secret/keys", ["(", "(@src/secret"]],
         ["a name behind a sign the person typed", "@agent-writer", ["@", "@agent-writer"]],
+        ["a name beside another one that begins like it", "@src/secret/keys", ["@", "@s", "@sr", "@src", "@src @src/secret/keys"]],
         ["a name the person had begun to delete", "@agent-writer", ["@agent-wri"]],
     ])("ends when an undo brings a single word of the app's back after a send: %s", (_name, shared, edits) => {
         const draft = createDraftStore(shared, "shellLink");

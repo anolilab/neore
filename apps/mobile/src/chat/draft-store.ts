@@ -81,7 +81,9 @@ const hasBroughtBack = (before: string, after: string, filled: Filled): boolean 
     }
 
     const known = new Set(wordsOf(before));
-    const changed = wordsOf(after).filter((word) => !known.has(word));
+    const words = new Set(wordsOf(after));
+    const changed = [...words].filter((word) => !known.has(word));
+    const replaced = [...known].filter((word) => !words.has(word));
 
     if (added.length < 2) {
         return changed.some((word) => word.length > 1 && word.startsWith(added) && filled.words.has(word));
@@ -95,7 +97,7 @@ const hasBroughtBack = (before: string, after: string, filled: Filled): boolean 
     const isTellingPiece = isSigned || added.length >= MIN_PIECE_LENGTH;
 
     return changed.some((word) => {
-        const isCompleted = [...known].some((start) => start.length >= MIN_TYPED_NAME_LENGTH && NAME_SIGN.test(start) && word.startsWith(start));
+        const isCompleted = replaced.some((start) => start.length >= MIN_TYPED_NAME_LENGTH && NAME_SIGN.test(start) && word.startsWith(start));
 
         // Beside a sign the person typed, where the added piece begins is not known, so the whole word is looked at too.
         return NAME_SIGN.test(word) && !isCompleted && names.some((name) => word.includes(name) || (isTellingPiece && name.includes(added)));
