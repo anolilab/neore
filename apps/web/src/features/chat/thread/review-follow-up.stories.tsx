@@ -208,7 +208,7 @@ export const DialogSecondReplyOpened: Story = {
         await expect(second.getByRole("textbox")).toHaveValue("Add a case with a refund.");
 
         // Closing the whole dialog keeps it as well, beside a comment started in another reply.
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.keyboard("{Enter}Use the helper.");
         await userEvent.click(dialog.getByRole("button", { name: "Close" }));
         await exitAnimationEnded(popup);
@@ -426,7 +426,7 @@ export const DialogDraftedComment: Story = {
     play: async () => {
         const dialog = within(await openDialog());
 
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.click(dialog.getByRole("button", { name: "Comment on lines 39" }));
         await userEvent.type(dialog.getByRole("textbox"), "Good. Use the same helper for tax.");
         await userEvent.click(dialog.getByRole("button", { name: "Add comment" }));

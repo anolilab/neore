@@ -1,3 +1,4 @@
+import { loadLucideIconMap } from "@neore/ui/components/lucide-icon-loader";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
@@ -102,6 +103,8 @@ export const WithIcon: Story = {
     args: { group: collectionGroup({ icon: "rocket", status: "idle", waiting: 0 }) },
     play: async ({ canvas, canvasElement }) => {
         await expect(await canvas.findByRole("button", { name: /Release/ })).toBeVisible();
+        // The dot stands in until the icon map has loaded (a chunk of its own): wait for that load, then for the icon it draws.
+        await loadLucideIconMap();
         await waitFor(() => expect(canvasElement.querySelector("svg.lucide-rocket")).not.toBeNull());
     },
 };
