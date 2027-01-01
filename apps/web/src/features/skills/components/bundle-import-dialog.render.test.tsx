@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => {
@@ -56,6 +57,8 @@ vi.mock("@neore/backend/api", () => {
 
 const { default: BundleImportDialog } = await import("./bundle-import-dialog");
 
+const SKILL_C = /Skill c/u;
+
 const file = () => new File(["---\nbundle: 1\nname: x\n---\n"], "team.bundle.md", { type: "text/markdown" });
 
 describe("BundleImportDialog while importing", () => {
@@ -94,5 +97,63 @@ describe("BundleImportDialog while importing", () => {
 
         expect(text).not.toHaveBeenCalled();
         expect(state.preview).not.toHaveBeenCalled();
+    });
+});
+
+describe("BundleImportDialog plan limit", () => {
+    beforeEach(() => {
+        state.calls = 0;
+        state.importPending = false;
+        state.preview.mockReset();
+    });
+
+    const skill = (key: string) => {
+        return {
+            key,
+            kind: "skill",
+            problems: [],
+            requires: [],
+            skill: { baseSlug: key, description: "", disabledTools: [], droppedTools: [], instructions: "do it", name: key, slug: key, tools: [] },
+            title: `Skill ${key}`,
+            warnings: [],
+        };
+    };
+
+    it("keeps the note that says why Import is off on the page, so what it says when a person ticks past the limit is read out", async () => {
+        state.preview.mockResolvedValue({
+            description: "",
+            entries: [skill("a"), skill("b"), skill("c")],
+            existingSlugs: [],
+            name: "Team skills",
+            skillSlotsLeft: 2,
+        });
+        render(<BundleImportDialog onClose={vi.fn()} onImported={vi.fn()} open />);
+
+        // eslint-disable-next-line testing-library/no-node-access
+        const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+
+        // repo-rule-disable-next-line fire-event-for-user-input -- the hidden file input has no user-event path for a chosen file
+        fireEvent.change(input, { target: { files: [file()] } });
+        await act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        // Everything is ticked first: three skills, two slots.
+        const note = screen.getByText("You can add 2 more skills on this plan. Untick some skills or upgrade.");
+        const user = userEvent.setup();
+
+        expect(note.getAttribute("role")).toBe("status");
+
+        await user.click(screen.getByRole("checkbox", { name: SKILL_C }));
+
+        expect(note.isConnected).toBe(true);
+        expect(note.textContent).toBe("");
+
+        await user.click(screen.getByRole("checkbox", { name: SKILL_C }));
+
+        expect(note.isConnected).toBe(true);
+        expect(note.textContent).toBe("You can add 2 more skills on this plan. Untick some skills or upgrade.");
     });
 });
