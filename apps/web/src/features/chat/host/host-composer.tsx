@@ -338,6 +338,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const canAddToTurn = followUpControl(capabilities) === "steer";
     const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
+    // "Ask for changes" holds the message box back until its decline is answered: offline it is refused at once (`networkMode` keeps TanStack
+    // from pausing it first), never kept for the reconnect.
+    const planDecline = useMutation({
+        ...crpc.acp.remote.answerHostPermission.mutationOptions(undefined, { onlineOnly: true }),
+        networkMode: "always",
+    });
 
     const messages = useHostSendErrorMessages();
 
@@ -395,6 +401,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const move = usePromptQueueStore((state) => state.move);
     const [editing, setEditing] = useState<{ id: string; text: string } | undefined>(undefined);
     const boxRef = useRef<HTMLTextAreaElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<HTMLTextAreaElement>(null);
 
     // Opening an editor moves focus into it; closing one returns focus to the composer (Save and Cancel do that).
@@ -1096,7 +1103,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // A direct send whose answer was lost may be it too: its text sent again later would reuse its id and never run.
         const tried = directMayBeTaken || usePromptQueueStore.getState().queues[threadId]?.items.some((item) => item.tried === true) === true;
 
-        return cancel.isPending || blocked || starting || moving
+        return cancel.isPending || blocked || starting || moving || isSendingPlanWords
             ? undefined
             : sendNowAction(state, { itemId, running: isTurnLive(state, liveStreamId), tried });
     };
@@ -1582,7 +1589,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         boxTexts: () => [composed, cleanPromptText(box.read())],
         canAddToTurn,
         decline: async (request, choice) => {
-            const result = await answer.mutateAsync(answerArgs(request, choice)).catch(() => undefined);
+            const result = await planDecline.mutateAsync(answerArgs(request, choice)).catch(() => undefined);
 
             if (result === undefined) {
                 return t`Could not send your answer.`;
@@ -1595,8 +1602,17 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             box.pick(appendParagraph(box.read(), words));
             boxRef.current?.focus();
         },
-        loaded,
-        onSent: () => boxRef.current?.focus(),
+        // A turn that runs has requests of its own to read, and they may still be out.
+        loaded: loaded && !running,
+        onSent: () => {
+            // The card took the focus with it. Whoever works somewhere else by now, in another pane perhaps, keeps theirs.
+            const active = document.activeElement;
+            const wasInCard = active !== null && active.closest("[data-request-card]") !== null && rootRef.current?.contains(active) === true;
+
+            if (active === null || active === document.body || wasInCard) {
+                boxRef.current?.focus();
+            }
+        },
         queueNext: queuePlanWords,
         takesCommand: (words) => {
             // `/fork` is the app's command and never goes to the agent: it says why it cannot run now, and the plan is not declined.
@@ -1624,7 +1640,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const keepsOpen = text.trim() !== "" || quotes.length > 0 || editing !== undefined || forkOpen || blocked || planCards.requests.length > 0;
 
     return (
-        <div className={cn("not-prose relative flex w-full flex-col gap-2", className)}>
+        <div className={cn("not-prose relative flex w-full flex-col gap-2", className)} ref={rootRef}>
             <DiffCommentsDraft takesFocus threadId={threadId} />
             {session?.withoutProject === true && (
                 <p className="text-muted-foreground text-sm">
@@ -1686,7 +1702,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                             <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
                                 {planCards.requests.map((request) => (
                                     <PermissionRequestCard
-                                        busy={answer.isPending}
+                                        busy={answer.isPending || planDecline.isPending}
                                         changes={planCards.changesFor(request)}
                                         key={request.requestId}
                                         onAnswer={(choice) => answerRequest(request, choice)}

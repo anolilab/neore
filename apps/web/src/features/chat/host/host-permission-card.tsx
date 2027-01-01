@@ -237,7 +237,8 @@ const PermissionRequestCard: FC<CardProps> = ({ busy, changes, onAnswer, request
                         field={field}
                         formRef={focusOpened}
                         onClose={() => {
-                            returnsFocus.current = true;
+                            // Words that move to the message box take the focus with them.
+                            returnsFocus.current = !(field.isDeclined || field.isGone) || field.text.trim() === "";
                             changes?.onClose();
                         }}
                         onSend={() => changes?.onSend(declineAnswer)}

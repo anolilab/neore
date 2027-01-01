@@ -217,6 +217,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
 });
 
 const { default: HostComposer } = await import("./host-composer");
+const { openPlanChanges, updatePlanChanges } = await import("./plan-changes");
 const { holdHostQueue } = await import("./stop-host-chat");
 const { beginSteer, returnSteer, steerRequestId, steersOf } = await import("./steer-attempts");
 const { beginDirectSend, refuseDirectSend, returnDirectSend } = await import("@/features/chat/split/direct-sends");
@@ -6640,6 +6641,98 @@ describe("asking for changes to a plan", () => {
 
         expect(box.value).toBe("Also\n\nKeep the old cookie");
         expect(screen.queryByRole("textbox", { name: "What should change?" })).toBeNull();
+        // The card is still listed here: it must not take the focus back from the words.
+        expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
+        expect(box.matches(":focus")).toBe(true);
+    });
+
+    it.each([
+        ["stays in a field the person has gone to meanwhile", true],
+        ["goes from the card to the message box", false],
+    ])("the focus %s once the words are sent", async (_what, goesElsewhere) => {
+        const user = userEvent.setup();
+        const decline = gate();
+
+        harness.answerGate = decline.promise;
+        mount(withPlan());
+        // Another pane's message box, as far as this one can tell.
+        const elsewhere = document.body.appendChild(document.createElement("textarea"));
+
+        try {
+            await ask(user, "Keep the old cookie");
+
+            if (goesElsewhere) {
+                await user.click(elsewhere);
+            }
+
+            await act(async () => {
+                decline.release();
+                await decline.promise;
+            });
+            await waitFor(() => expect(queued()).toHaveLength(1));
+
+            expect((goesElsewhere ? elsewhere : messageBox()).matches(":focus")).toBe(true);
+        } finally {
+            elsewhere.remove();
+        }
+    });
+
+    it("says at once that it could not decline while offline, and leaves the message box usable", async () => {
+        const user = userEvent.setup();
+
+        mount(withPlan());
+        await settled();
+        harness.data = { ...harness.data, "acp.remote.answerHostPermission:error": new Error("offline") };
+        onlineManager.setOnline(false);
+
+        try {
+            await ask(user, "Keep the old cookie");
+
+            expect((await screen.findByRole("alert")).textContent).toBe("Could not send your answer.");
+            expect(field().value).toBe("Keep the old cookie");
+            expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(false);
+        } finally {
+            onlineManager.setOnline(true);
+        }
+    });
+
+    it("offers no Send now while the words are on their way, which would stop the turn for a message they then go before", async () => {
+        const user = userEvent.setup();
+        const decline = gate();
+
+        harness.answerGate = decline.promise;
+        mount(withPlan());
+        act(() => {
+            usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "And then the docs" });
+        });
+        const sendNow = () => screen.getByRole("button", { name: "Send queued message 1 now" }) as HTMLButtonElement;
+
+        await waitFor(() => expect(sendNow().disabled).toBe(false));
+        await ask(user, "Keep the old cookie");
+
+        expect(sendNow().disabled).toBe(true);
+        await act(async () => {
+            decline.release();
+            await decline.promise;
+        });
+        await waitFor(() => expect(sendNow().disabled).toBe(false));
+    });
+
+    it("does not call a request gone whose list could not be read", async () => {
+        const request = { ...PLAN_REQUEST, options: [...OPTIONS] };
+
+        act(() => {
+            openPlanChanges("thread-1", request);
+            updatePlanChanges("thread-1", "r1", { text: "Keep the old cookie" });
+        });
+        harness.fail = ["acp.remote.getHostPendingPermissions"];
+        mount(withPlan());
+
+        expect((await screen.findByRole("textbox", { name: "What should change?" })) as HTMLTextAreaElement).toHaveProperty("value", "Keep the old cookie");
+        await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+
+        expect(screen.queryByText("That request is no longer waiting.")).toBeNull();
+        expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
     });
 
     it("sends nothing on Cancel, and gives the focus back to the button that opened the field", async () => {

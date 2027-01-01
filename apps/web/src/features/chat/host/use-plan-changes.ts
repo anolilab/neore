@@ -17,7 +17,7 @@ interface PlanChangesBox {
     isAdding: boolean;
     /** Takes words that have nowhere else to go into the message box. */
     keepInBox: (words: string) => void;
-    /** Both reads have answered since the box mounted. */
+    /** The reads have answered since the box mounted, and no turn runs: a request that is not listed then is gone. */
     loaded: boolean;
     onSent: () => void;
     /** Puts the words next in the queue. `isHeld`: they wait there for the person. */
