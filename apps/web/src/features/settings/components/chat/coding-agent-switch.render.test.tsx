@@ -107,15 +107,16 @@ describe("the coding agents switch", () => {
         expect(harness.sent).toEqual([]);
     });
 
-    it("lets coding agents read the person's chats and pull requests only once switched on, and says what that risks", async () => {
+    it("lets coding agents read the person's chats and work on pull requests only once switched on, and says what they can change and what that risks", async () => {
         const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queries.client}>{children}</QueryClientProvider>;
 
         render(<CodingAgentSwitch server={{ neoreTools: true }} />, { wrapper });
 
-        const control = await screen.findByRole("switch", { name: "Let coding agents read my chats and pull requests" });
+        const control = await screen.findByRole("switch", { name: "Let coding agents read my chats and work on pull requests" });
 
         expect(control.getAttribute("aria-checked")).toBe("false");
         expect(screen.getByText("anywhere it can reach", { exact: false })).toBeTruthy();
+        expect(screen.getByText("They can also change the pull requests linked to their chat, as you", { exact: false })).toBeTruthy();
         await userEvent.click(control);
         await waitFor(() => expect(harness.sent).toEqual([{ allowed: true, serverKey: "neore=tools" }]));
     });

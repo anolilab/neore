@@ -10,6 +10,7 @@ import { ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
 import { utf8Length } from "../devices/lib/signing";
 import { countOpenCalls, isDeviceOutdated } from "../devices/lib/state";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
+import { refuseNotOwnSession } from "../auth/lib/caller-session";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { containsSecret } from "../lib/secret-redaction";
 import { MAX_LENGTH } from "../lib/validators";
@@ -92,6 +93,11 @@ export const answerHostQuestion = authMutation
         // An answer resumes the agent's turn, and a decline does too: a locked chat takes neither without its proof, as it shows no question.
         if (isThreadLocked(thread) && !(await isUnlockProofValid(ctx.db, thread, userId, args.unlockProof, ctx.now))) {
             throwThreadLocked();
+        }
+
+        // The agent takes an answer for the person's word, and goes on in a turn that may be theirs (`persistentStreams.hostOwnWords`). A decline says nothing.
+        if (args.action === "accept") {
+            await refuseNotOwnSession(ctx, "Only the person can answer this, in their own sign-in.");
         }
 
         if (args.action === "decline" && args.answers !== undefined) {
