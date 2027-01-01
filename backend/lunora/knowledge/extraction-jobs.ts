@@ -1074,6 +1074,7 @@ export const retryKnowledgeFile = authMutation
             error: "",
             ingestCursor: undefined,
             ingestJobId: jobId,
+            // The start pins a `born` row anew anyway: this keeps the row consistent while it is clearing.
             ingestPinned: { ...chunkingFor(file.name, file.mimeType), parserVersion: INGEST_PARSER_VERSION },
             ingestProgress: { chunksDone: 0, pagesDone: 0, pagesTotal: 0, phase: "clearing" },
             status: "processing",
@@ -1084,7 +1085,8 @@ export const retryKnowledgeFile = authMutation
         await ctx.scheduler.runAfter(CHECK_FIRST_MS, internal.knowledge.extraction_jobs.checkKnowledgeJob, { fileId: args.fileId, jobId });
         await enqueueJobAfterCommit(ctx, internal.knowledge.extraction_jobs.clearKnowledgeFile, { fileId: args.fileId, jobId }, { shardKey: file.userId });
 
-        ctx.log.event("knowledge.retry_file", { retried: true });
+        // The phase the failed job had reached: none means it never started.
+        ctx.log.event("knowledge.retry_file", { phase: file.ingestProgress?.phase ?? "born" });
 
         return null;
     });

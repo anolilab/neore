@@ -1004,7 +1004,7 @@ describe("the owner's Stop and Try again", () => {
         expect(await all("embeddings_1024")).toHaveLength(stored.length);
     });
 
-    it("clears 500 passages and their vectors a step, each transaction within a shard's limits", async () => {
+    it("clears 500 passages and their vectors a step, each transaction an estimated fit for a shard's limits", async () => {
         await stop();
         await retry();
         await harness.run(async (ctx: any) => {
@@ -1016,6 +1016,7 @@ describe("the owner's Stop and Try again", () => {
             }
         });
 
+        // JSON lengths are an estimate of what a transaction is charged. The harness enforces Lunora's budgets a `run`, not a Durable Object's.
         const bytesOf = (rows: Record<string, any>[]): number => rows.reduce((total, entry) => total + JSON.stringify(entry).length, 0);
         const passages = bytesOf(await chunks());
         const vectors = bytesOf(await all("embeddings_1024"));

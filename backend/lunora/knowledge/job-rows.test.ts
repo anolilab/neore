@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signedIn } from "../../test/signed-in";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import { RATE_LIMIT_CONFIGS } from "../lib/rate-limiter";
 import schema from "../schema";
 import { deleteCollection, listFilesInCollection, setFileCollection } from "./collections";
 import {
@@ -480,8 +481,8 @@ describe("trying a job's file again", () => {
             return await retry(fileId);
         };
 
-        // The free tier's `knowledge/add` budget for the minute.
-        for (let call = 0; call < 20; call += 1) {
+        // The free tier's budget for the minute.
+        for (let call = 0; call < RATE_LIMIT_CONFIGS["knowledge/add:free"].rate; call += 1) {
             await again();
         }
 
