@@ -17,7 +17,6 @@ let harness: ReturnType<typeof lunoraTest>;
 interface World {
     expired: string;
     others: string;
-    paidOrganization: string;
     paidSession: string;
     personalSession: string;
     removedSession: string;
@@ -64,7 +63,6 @@ const seed = async (): Promise<World> =>
         return {
             expired: await session({ activeOrganizationId: paidOrganization, expiresAt: Date.now() - HOUR_MS }),
             others: await session({ activeOrganizationId: paidOrganization, userId: stranger }),
-            paidOrganization,
             paidSession: await session({ activeOrganizationId: paidOrganization }),
             personalSession: await session({}),
             removedSession: await session({ activeOrganizationId: unjoinedOrganization }),
