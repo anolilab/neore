@@ -119,13 +119,13 @@ const DiffSearch = ({
             onSubmit={(event) => event.preventDefault()}
             role="search"
         >
-            <div className="flex flex-wrap items-center gap-1" onKeyDown={onKeyDown} role="presentation">
+            <div className="flex items-center gap-1" onKeyDown={onKeyDown} role="presentation">
                 <Input
                     aria-label={t`Search in the diffs`}
                     autoCapitalize="none"
                     autoComplete="off"
                     autoCorrect="off"
-                    className="min-w-40 flex-1"
+                    className="min-w-0 flex-1"
                     maxLength={MAX_SEARCH_CHARS}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={t`Search in the diffs`}
@@ -196,8 +196,8 @@ const DiffSearch = ({
                     </p>
                 )}
             </div>
-            <p className="text-muted-foreground text-xs">
-                {t`Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them.`}
+            <p className="text-muted-foreground text-xs empty:hidden">
+                {isBlank && t`Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them.`}
                 {limits.isLoading && <> {t`More files are still loading.`}</>}
                 {limits.hasFailed && <> {t`Some files could not be loaded.`}</>}
                 {limits.missing > 0 && (

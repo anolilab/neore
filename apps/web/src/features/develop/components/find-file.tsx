@@ -47,6 +47,7 @@ const FindFile = ({
                     autoCapitalize="none"
                     autoCorrect="off"
                     placeholder={t`Find a file`}
+                    showTrigger={false}
                     spellCheck={false}
                     startAddon={<MagnifyingGlassIcon />}
                 />

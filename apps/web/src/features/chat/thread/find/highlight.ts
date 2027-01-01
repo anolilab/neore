@@ -89,7 +89,8 @@ export const clearHighlights = (names: HighlightNames = THREAD_HIGHLIGHTS): void
 
 /**
  * Both colours keep text at 4.5:1 or better on their background. The current match is stronger than the rest. In high contrast and forced colours
- * a line under the text says what the colours do, twice as strong under the current one.
+ * a line under the text says what the colours do, and the current one has a thick line over it as well: a browser paints every highlight alike in
+ * forced colours.
  */
 const highlightCss = ({ current, match }: HighlightNames): string => `
 :root::highlight(${match}) { background-color: oklch(0.9 0.12 95); color: oklch(0.2 0 0); }
@@ -97,10 +98,10 @@ const highlightCss = ({ current, match }: HighlightNames): string => `
 :root.dark::highlight(${match}) { background-color: oklch(0.42 0.09 90); color: oklch(0.98 0 0); }
 :root.dark::highlight(${current}) { background-color: oklch(0.82 0.16 85); color: oklch(0.15 0 0); }
 :root[data-contrast="high"]::highlight(${match}) { text-decoration: underline; }
-:root[data-contrast="high"]::highlight(${current}) { text-decoration: underline 3px; }
+:root[data-contrast="high"]::highlight(${current}) { text-decoration: underline overline 3px; }
 @media (forced-colors: active) {
-    :root::highlight(${match}) { background-color: Mark; color: MarkText; text-decoration: underline; }
-    :root::highlight(${current}) { background-color: Highlight; color: HighlightText; text-decoration: underline 3px; }
+    :root::highlight(${match}) { text-decoration: underline; }
+    :root::highlight(${current}) { text-decoration: underline overline 3px; }
 }
 `;
 
