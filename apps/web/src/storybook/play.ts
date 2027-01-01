@@ -21,11 +21,20 @@ export const pressable = async (root: Pick<typeof screen, "findByRole" | "getByR
 };
 
 /**
- * Waits until the transitions on an element and inside it have ended: a toast fades in from `opacity: 0`, and a
- * transition moves on only as the browser draws frames, which a loaded CI runner can hold back past any fixed wait. A
- * transition that a newer style change replaces is cancelled rather than finished, so they are read again until none run.
+ * Waits until the transitions on an element and inside it have ended: a toast fades in from `opacity: 0` (a popup, once it has lost
+ * `data-starting-style`), and a transition moves on only as the browser draws frames, which a loaded CI runner can hold back past any
+ * fixed wait. A transition that a newer style change replaces is cancelled rather than finished, so they are read again until none run.
  */
 export const transitionsEnded = async (element: Element): Promise<void> => {
+    // A popup mounts with `data-starting-style` and loses it a frame later: its transition starts only then, and before that no
+    // transition is running yet, so a look now would take a popup still at `opacity: 0` for one that has finished.
+    await waitFor(
+        () => {
+            expect(element.matches("[data-starting-style]") || element.querySelector("[data-starting-style]") !== null).toBe(false);
+        },
+        { timeout: 5000 },
+    );
+
     for (;;) {
         const running = element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
 

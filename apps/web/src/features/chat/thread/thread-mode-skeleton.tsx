@@ -13,11 +13,10 @@ import type { FC } from "react";
 
 interface ThreadModeSkeletonProps {
     className?: string;
-    maxWidth?: string;
 }
 
-const ThreadModeSkeleton: FC<ThreadModeSkeletonProps> = ({ className, maxWidth = "65ch" }) => (
-    <div className={cn("flex h-full flex-col items-center bg-inherit px-4 pt-8", className)} style={{ "--thread-max-width": maxWidth } as React.CSSProperties}>
+const ThreadModeSkeleton: FC<ThreadModeSkeletonProps> = ({ className }) => (
+    <div className={cn("flex h-full flex-col items-center bg-inherit px-4 pt-8", className)}>
         <div className="flex min-h-full w-full max-w-(--thread-max-width) flex-col">
             {/* Message skeleton */}
             <div className="flex-1 space-y-6 py-4">

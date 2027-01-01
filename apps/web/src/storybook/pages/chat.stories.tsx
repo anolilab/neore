@@ -7,6 +7,7 @@ import { http, HttpResponse } from "msw";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { useCommandDialogStore } from "@/components/command-dialog-store";
+import { CHAT_WIDTH_ATTRIBUTE } from "@/features/appearance/lib/display-preferences";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
@@ -439,6 +440,47 @@ export const ContextFillingPhone: Story = {
         // The ring alone: the numbers are in the accessible name, not drawn.
         await expect(within(meter).getByText(/^164K\/200K$/u)).not.toBeVisible();
         await expectOneRow(meter);
+    },
+};
+
+/**
+ * Wide chat (Settings > Appearance): the messages and the message box stand in one wider column. A phone is filled as before.
+ */
+export const WideChat: Story = {
+    beforeEach: () => {
+        document.documentElement.setAttribute(CHAT_WIDTH_ATTRIBUTE, "wide");
+
+        return () => {
+            document.documentElement.removeAttribute(CHAT_WIDTH_ATTRIBUTE);
+        };
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const text = await canvas.findByText(/^Done: each track has an owner/u, undefined, STATE_WAIT);
+        const field = await canvas.findByRole("textbox", { name: "Message" });
+        const reply = text.closest<HTMLElement>("[data-message-id]");
+        const tray = field.closest<HTMLElement>("[data-mode]");
+
+        if (reply === null || tray === null) {
+            throw new Error("the reply or the message box is not where it was");
+        }
+
+        const column = reply.getBoundingClientRect().width;
+
+        await expect(Math.abs(column - tray.getBoundingClientRect().width)).toBeLessThanOrEqual(2);
+
+        // The standard column is 65ch of the row's own font: wider than that wherever the window has the room.
+        if (globalThis.innerWidth >= 1280) {
+            const probe = reply.appendChild(document.createElement("div"));
+
+            probe.style.width = "65ch";
+
+            const standard = probe.getBoundingClientRect().width;
+
+            probe.remove();
+            await expect(column).toBeGreaterThan(standard + 50);
+        }
     },
 };
 

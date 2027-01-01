@@ -26,6 +26,7 @@ import { quietMinutesAt, useNow, useQuietMinutes, useStopWorker } from "@/featur
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 type WorkerState = "idle" | "queued" | "running";
 
@@ -52,6 +53,7 @@ const WorkerRowStop: FC<WorkerRowStopProps> = ({ activeRunId, lastActivityAt, na
             {quietMinutes !== null && <Badge variant="outline">{t`No progress for ${quietMinutes} min`}</Badge>}
             <Button
                 aria-label={t`Stop ${name}`}
+                className={TOUCH_TARGET}
                 disabled={isPending || stopping || activeRunId === null}
                 onClick={() =>
                     activeRunId !== null && stopRun(activeRunId, (error) => showError(error instanceof Error ? error : t`Could not stop the worker.`))
@@ -152,6 +154,7 @@ const WorkerList: FC<{ className?: string; threadId: string | undefined }> = ({ 
                         {!worker.archived && worker.state === "idle" && !worker.stopping && !isImpersonating && (
                             <Button
                                 aria-label={t`Archive ${worker.name}`}
+                                className={TOUCH_TARGET}
                                 onClick={() => {
                                     if (confirmations.archive) {
                                         setArchiveTarget({ leadThreadId: threadId, workerId: worker.workerId });

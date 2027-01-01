@@ -6,7 +6,7 @@ import type { PersistStorage, StorageValue } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
-import type { ContrastId, DarkStyleId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
+import type { ChatWidthId, ContrastId, DarkStyleId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
 import type { AccentChoice, ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
 
 const platformModifier = "ctrl";
@@ -21,12 +21,14 @@ export type ModalState = {
     isOpen: boolean;
 };
 
-/** Accent colour, code-block and diagram themes, UI density and font family — see `features/appearance`. */
+/** Accent colour, code-block and diagram themes, UI density, chat width and font family — see `features/appearance`. */
 export type AppearanceSettings = {
     /** A preset, or `system` (the OS accent; desktop shell only, never synced to `userSettings`). */
     accentColor: AccentChoice;
     /** Absent means on: long code blocks scroll inside a 24-line cap until expanded. */
     capLongCodeBlocks?: boolean;
+    /** How wide the chat column is on a large screen. */
+    chatWidth: ChatWidthId;
     codeHighlightTheme: CodeHighlightThemeId;
     /** Absent means off. */
     codeLineNumbers?: boolean;
@@ -293,6 +295,7 @@ const defaultUIState = {
     appearance: {
         accentColor: "default",
         capLongCodeBlocks: true,
+        chatWidth: "standard",
         codeHighlightTheme: "default",
         codeLineNumbers: false,
         density: "comfortable",

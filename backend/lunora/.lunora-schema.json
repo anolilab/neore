@@ -49135,6 +49135,12 @@
           "optional": true,
           "unique": false
         },
+        "chatWidth": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "codeFont": {
           "kind": "string",
           "nullable": false,

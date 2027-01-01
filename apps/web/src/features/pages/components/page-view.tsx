@@ -26,6 +26,7 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react
 import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showWarning } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { usePageManifestLink } from "../hooks/use-page-manifest-link";
 import usePagePresence from "../hooks/use-page-presence";
@@ -464,6 +465,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                         <Button
                             aria-label={page.isFavorite ? t`Remove from favorites` : t`Add to favorites`}
                             aria-pressed={page.isFavorite}
+                            className={TOUCH_TARGET}
                             onClick={() => setFavorite.mutate({ isFavorite: !page.isFavorite, pageId: pageId as never })}
                             size="icon-sm"
                             variant="ghost"
@@ -485,6 +487,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                         <Button
                             aria-label={t`Comments`}
                             aria-pressed={panel === "comments"}
+                            className={TOUCH_TARGET}
                             onClick={() => setPanel((current) => (current === "comments" ? null : "comments"))}
                             size="icon-sm"
                             variant="ghost"
@@ -494,6 +497,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                         <Button
                             aria-label={t`Version history`}
                             aria-pressed={panel === "history"}
+                            className={TOUCH_TARGET}
                             onClick={() => setPanel((current) => (current === "history" ? null : "history"))}
                             size="icon-sm"
                             variant="ghost"

@@ -6731,6 +6731,8 @@ export const schema = defineSchema({
         chatFailedToastEnabled: v.optional(v.boolean()),
         chatFinishedToastEnabled: v.optional(v.boolean()),
         chatInputToastEnabled: v.optional(v.boolean()),
+        // Appearance: chat column width (accepted values: `auth/fields.ts`).
+        chatWidth: v.optional(v.string()),
         codeFont: v.optional(v.string()),
         codeHighlightTheme: v.optional(v.string()),
         codeLineNumbers: v.optional(v.boolean()),

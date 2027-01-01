@@ -154,14 +154,14 @@ export const smallIconButtonWithoutCoarseArea = {
         // A class list kept in a constant (`TOUCH_TARGET`) is not read; it is judged where it is written.
         const kept = className && contains(className.value, (inner) => inner.type === "Identifier" && /^[A-Z][A-Z0-9_]*$/u.test(inner.name));
 
-        if (!kept && !/(?:pointer-coarse|max-sm):(?:min-h|size)-11/u.test(className ? classNames(className) : "")) {
+        if (!kept && !/(?:pointer-coarse|max-sm|\[@media\(hover:none\)\]):(?:min-h|size)-11/u.test(className ? classNames(className) : "")) {
             file.report(node);
         }
     },
     files: inWeb(WEB_COMPONENT),
     id: "small-icon-button-without-coarse-area",
     message:
-        "An icon-sm or icon-xs button is 20 to 24 px. Add `pointer-coarse:size-11` (or `pointer-coarse:min-h-11 pointer-coarse:min-w-11`) so a finger can hit it.",
+        "An icon-sm or icon-xs button is 20 to 24 px. Add `pointer-coarse:size-11` (or `pointer-coarse:min-h-11 pointer-coarse:min-w-11`, or the same behind `[@media(hover:none)]:` for a button drawn twice, once for touch) so a finger can hit it.",
 };
 
 const NOTHING = (node) => (node?.type === "Literal" && node.value === null) || (node?.type === "Identifier" && node.name === "undefined");

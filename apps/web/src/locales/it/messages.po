@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "Chiedi delle righe {lines}"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modello: {modelFilter}"
@@ -7068,6 +7072,10 @@ msgstr "Chiedi a tutti un secondo fattore"
 msgid "ask first"
 msgstr "chiedi prima"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "Chiedi modifiche"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "Chiedi da uno script"
@@ -8846,6 +8854,7 @@ msgstr "Canada"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -9607,6 +9616,15 @@ msgstr "Chat riattivata"
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Chat Variables"
 msgstr "Variabili della chat"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "Larghezza della chat"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "Larghezza della chat aggiornata"
 
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -10943,6 +10961,10 @@ msgstr "Colora"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "Colora i giorni per"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "colonna"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -22765,6 +22787,10 @@ msgstr "Come passare"
 msgid "How triggers work"
 msgstr "Come funzionano i trigger"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "Quanto sono larghi i messaggi e la casella dei messaggi su uno schermo grande. Uno schermo piccolo viene sempre riempito."
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How would you like the AI to respond?"
@@ -25850,6 +25876,10 @@ msgstr "LINE Channel Access Token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "LINE Channel Secret"
 msgstr "LINE Channel Secret"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "lunghezza della riga"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
@@ -28960,6 +28990,10 @@ msgstr "Vai all’ultima colonna (stessa riga)"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last row (same column)"
 msgstr "Vai all’ultima riga (stessa colonna)"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "Sposta nella casella del messaggio"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
@@ -40565,6 +40599,7 @@ msgstr "Stile visivo semi-realistico"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -43249,6 +43284,10 @@ msgstr "Standard"
 msgid "Standard — fast & efficient"
 msgstr "Standard: veloce ed efficiente"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "Standard (predefinito)"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
 msgstr "Scheda standard"
@@ -43298,6 +43337,11 @@ msgstr "Contrassegnati"
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Start"
 msgstr "Inizio"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "Avvia"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
@@ -43533,6 +43577,10 @@ msgstr "Avvio di {0}…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "Avvio dell'importazione..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "Avviarlo significa, con le parole dell’agente: {allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -45828,6 +45876,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "L'indirizzo di quel repository non può essere letto qui. Il branch è stato inviato."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "Quella richiesta non è più in attesa."
 
@@ -47653,6 +47702,10 @@ msgstr "L’immagine è un esempio disegnato."
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "I segnaposto sostituiscono i tuoi termini sensibili nei prompt per immagini, video e musica e nella sintesi vocale. Il modello che disegna, filma, compone o dà loro voce non vede mai le parole, quindi immagine, clip, brano o voce potrebbero non mostrarle o pronunciarle. Disattivato per impostazione predefinita."
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "Il piano è stato rifiutato, ma il tuo messaggio non è stato inviato."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -54302,6 +54355,7 @@ msgstr "Quanto costa Neore: gratis con 20 messaggi al giorno, Pro a 20 $ al mese
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "Ciò che vedranno i lettori. I segreti sono nascosti e i file non sono inclusi."
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
@@ -54774,6 +54828,14 @@ msgstr "Perché: {why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "Perché?"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "largo"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "Ampia"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"

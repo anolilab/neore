@@ -1992,13 +1992,32 @@ describe("coding agents on a server", () => {
             const PAIR = ["claude", "0123456789abcdef"] as const;
             const nightly = { kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
 
-            const starts = async (id: string, plan: Promise<string> = new Promise(() => {}), origin: object = nightly): Promise<void> => {
-                const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}` };
+            const starts = async (id: string, plan: Promise<string> = new Promise(() => {}), origin: object = nightly, more: object = {}): Promise<void> => {
+                const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}`, ...more };
 
                 core.acpSpawnPlanAsync.mockReturnValue(plan);
                 core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin, refusal: null, server: null }));
                 await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_start" }), signature: ACP_SIGNATURE });
             };
+
+            it.each([
+                ["schedule", false],
+                ["webhook", true],
+            ])("started by a %s says whether others wrote its text as its worktree is made", async (source, bringsOthersText) => {
+                core.acpView.mockReturnValue(
+                    JSON.stringify({
+                        agents: [],
+                        consents: [{ agentKey: PAIR[0], folderId: PAIR[1], folderLabel: "neore", folderPath: "/work" }],
+                        envNames: [],
+                        folderFeatures: { [PAIR[1]]: { worktrees: true } },
+                    }),
+                );
+                vi.mocked(startFolderOf).mockClear();
+                vi.mocked(startFolderOf).mockResolvedValueOnce("/work.neore-worktrees/0a1b2c3d");
+                await starts(`r-${source}`, undefined, { ...nightly, source }, { worktree: { id: "0a1b2c3d", only: true } });
+                await vi.waitFor(() => expect(startFolderOf).toHaveBeenCalledOnce());
+                expect(vi.mocked(startFolderOf).mock.lastCall?.[2]).toMatchObject({ bringsOthersText, isUnattended: true });
+            });
 
             it("has what git says of its worktree handed to the core before the agent's process starts, where a rule is on", async () => {
                 const plan = JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} });

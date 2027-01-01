@@ -22,6 +22,8 @@ import {
 import type { ReactNode } from "react";
 import { useId } from "react";
 
+import { TOUCH_TARGET } from "@/lib/touch-target";
+
 import { safeExternalUrl } from "../lib/format";
 import type { Standing } from "../lib/readiness";
 import { baseStanding, bothUnresolved, checksStanding, overallStanding, reviewsStanding, unresolvedOf } from "../lib/readiness";
@@ -276,7 +278,15 @@ const ReadinessCard = ({
                     <StandingIcon standing={overall} />
                     {overallLabels[overall]}
                 </p>
-                <Button aria-label={t`Refresh`} disabled={isRefreshing} focusableWhenDisabled onClick={refresh} size="icon-sm" variant="ghost">
+                <Button
+                    aria-label={t`Refresh`}
+                    className={TOUCH_TARGET}
+                    disabled={isRefreshing}
+                    focusableWhenDisabled
+                    onClick={refresh}
+                    size="icon-sm"
+                    variant="ghost"
+                >
                     <ArrowsClockwiseIcon aria-hidden />
                 </Button>
             </div>
