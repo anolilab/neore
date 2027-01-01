@@ -119,12 +119,16 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | "Continue" | as the prompt before it | yes: it cannot tell, so here the computer alone decides |
 | The agent began it itself, between two prompts | no | no |
 | Words steered into it, and the turn they become when they come back untaken | no, from then on in the session: nobody said whose they are | not asked; a turn they become is not noted |
+| Goes on with an answer to the agent's form question | as before the answer | as before the answer: only the person answers, in their own sign-in (`questions.ts`) or in the window |
 | Began by an admin acting as the person | not told | the call is refused, asked about or not |
 | Over, not the chat's newest, or another one than the computer names | names the running one | no |
 
 The computer also stops vouching once an agent got words of others and what it does because of them can still go on: until Claude Code's program was started again
 for the person's next prompt (which ends its background work), and for the rest of the session with any other agent. A call that holds one of the agent's secrets is not
 vouched for, so it is asked about and then refused. An older desktop names no turn: everything asks.
+
+A program the agent was allowed to start, and that it detached from itself, can outlive that restart and call the local server with the session's secret. That is the
+program of the same account of the threat model below, for which no boundary is claimed.
 
 ## Threat model
 

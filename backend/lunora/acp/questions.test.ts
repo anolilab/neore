@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Harness } from "../../test/acp-host-fixtures";
 import { hostFixtures } from "../../test/acp-host-fixtures";
+import { signedIn, signedInNotOwn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -145,7 +146,7 @@ const setup = async () => {
         );
     };
     const answer = async (args: Record<string, unknown>, user = ownerId) =>
-        await as(user).mutation(questions.answerHostQuestion as never, { requestId: "q1", threadId, ...args } as never);
+        await signedIn(harness, user).mutation(questions.answerHostQuestion as never, { requestId: "q1", threadId, ...args } as never);
     const list = async (args: Record<string, unknown> = {}, user = ownerId) =>
         (await as(user).query(questions.getHostQuestions as never, { threadId, ...args } as never)) as Record<string, any>[];
 
@@ -356,6 +357,20 @@ describe("a form question", () => {
                 ],
             }),
         ).resolves.toEqual({ sent: true });
+    });
+
+    it.each(["extension", "impersonating"] as const)("takes no answer from a sign-in not the person's own (%s), and a decline", async (kind) => {
+        const { post, threadId } = await setup();
+
+        await post([ASK]);
+
+        const caller = await signedInNotOwn(harness, ownerId, kind);
+        const answer = async (args: Record<string, unknown>) =>
+            await caller.mutation(questions.answerHostQuestion as never, { requestId: "q1", threadId, ...args } as never);
+
+        await expect(answer({ action: "accept", answers: [{ id: "f0", value: "main" }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(firstAnswerCall()).resolves.toBeUndefined();
+        await expect(answer({ action: "decline" })).resolves.toMatchObject({ sent: true });
     });
 
     it("is the owner's alone", async () => {
@@ -703,7 +718,9 @@ describe("the pending permissions read", () => {
         for (const requestId of ["question:0:q1", "permission:x"]) {
             await post([{ kind: "permission_request", options: [{ kind: "allow_once", name: "Allow", optionId: "o1" }], requestId, tool: "Bash" }]);
             await expect(list()).resolves.toMatchObject([{ requestId }]);
-            await expect(as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "o1", requestId, threadId } as never)).resolves.toEqual({
+            await expect(
+                signedIn(harness, ownerId).mutation(remote.answerHostPermission as never, { optionId: "o1", requestId, threadId } as never),
+            ).resolves.toEqual({
                 sent: true,
             });
             await post([{ kind: "permission_resolved", outcome: "allowed", requestId }]);

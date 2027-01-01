@@ -482,6 +482,20 @@ describe("whose pull request", () => {
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { organizationId: "gone" }));
         await expect(call(device, "reply_to_review_comment", REPLY, VOUCHED)).resolves.toEqual({ json: { error: "organization_cap" }, status: 403 });
 
+        // And of one they are in, whose cap is below Auto.
+        await run(async (ctx) => {
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "capped", role: "member", userId: state.owner });
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ permissionCap: "ask", schemaVersion: 1 }),
+                organizationId: "capped",
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: 1,
+            });
+            await ctx.db.patch("threads", threadId, { organizationId: "capped" });
+        });
+        await expect(call(device, "reply_to_review_comment", REPLY, VOUCHED)).resolves.toEqual({ json: { error: "organization_cap" }, status: 403 });
+
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
         await expect(call(device, "reply_to_review_comment", REPLY, VOUCHED)).resolves.toMatchObject({ json: { error: "locked" }, status: 403 });
         expect(host.done).toEqual([]);

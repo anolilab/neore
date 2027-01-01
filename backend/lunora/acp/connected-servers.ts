@@ -109,7 +109,8 @@ const NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
 
 /**
  * Whether the person's own words alone began this turn of theirs, as far as is stored here. Every doubt says no: the turn is over, somebody or something else
- * sent its prompt, an admin acting as the person did, or the session was ever handed what others wrote.
+ * sent its prompt, an admin acting as the person did, or a taint of the session is on record (`taintOfSession`). A quote in an earlier prompt leaves none: whether
+ * work on that can still go on, the computer knows, and then vouches for no turn.
  */
 const isInOwnWords = (turn: Doc<"persistentStreams">, { session, userId }: { session: Doc<"acpSessions">; userId: string }): boolean =>
     turn.hostOwnWords === true &&
