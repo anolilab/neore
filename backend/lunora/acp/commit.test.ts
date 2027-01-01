@@ -498,7 +498,7 @@ describe("a queued commit at the claim", () => {
     it.each([
         ["after its lease lapsed", true],
         ["to the window that asks again with its own claim", false],
-    ])("never hands a commit of a plan, %s, to an app that would drop the token", async (_name, hasLapsed) => {
+    ])("never hands a commit of a plan, %s, to an app that would drop the token, and still takes the result", async (_name, hasLapsed) => {
         const { device, threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
         const { callId } = (await start(threadId, { planToken: "0123456789abcdef".repeat(2) })) as { callId: string };
 
@@ -508,15 +508,28 @@ describe("a queued commit at the claim", () => {
             await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { status: "pending" }));
         }
 
-        // The computer now runs an older app: it reads the commit and drops `planToken`.
+        // The computer now reports an older app: it reads the commit and drops `planToken`.
         await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_COMMIT_PLAN_PROTOCOL - 1 }));
 
         await expect(claim(device, callId)).resolves.toEqual({ claimed: false });
-        // The app that had it before may have made the commit.
-        await expect(status(threadId, callId)).resolves.toMatchObject({
-            reason: "The app restarted before the commit finished, so the commit or the push may or may not have been made.",
-            state: "failed",
-        });
+        await expect(status(threadId, callId)).resolves.toEqual({ state: "running" });
+
+        // The commit the first hand-out began ends, and the window that claimed it gives the signed result.
+        const payload = JSON.stringify({ callId, deviceId: device.deviceId, kind: "result", output: DETAIL, status: "completed", v: 1 });
+
+        await expect(
+            as(ownerId).mutation(
+                devices.completeDeviceCall as never,
+                {
+                    callId,
+                    claimId: "window-1",
+                    deviceId: device.deviceId,
+                    payload,
+                    signature: await signDevicePayload(device.secret, "result", payload),
+                } as never,
+            ),
+        ).resolves.toEqual({ accepted: true });
+        await expect(status(threadId, callId)).resolves.toMatchObject({ branch: "feature", state: "done" });
     });
 
     it("is handed out again after its lease lapsed even if the chat was locked meanwhile, and keeps the result the computer signs", async () => {

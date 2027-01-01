@@ -16,7 +16,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, REFUSAL_PREFIX } from "../acp/lib/calls";
 import { type OriginRefusal, ORIGINS } from "../acp/lib/origin";
-import { COMMIT_INTERRUPTED_REASON, COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
+import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
 import { carryCallOf } from "../acp/lib/carry-calls";
@@ -796,25 +796,24 @@ const commitInputOf = (input: string): Record<string, unknown> => {
 };
 
 /**
- * Why a commit may not go to the computer as it stands, or `undefined`: its app lacks the commit protocol or a key the call names, and would drop
- * the key and commit without what it asks for (the check of a plan, or the worktree). Judged before every hand-out, a lapsed lease's and a claim
- * asked again included. Once it was handed out before, an app that is gone may have made the commit, so that is what is said.
+ * Whether a commit that was handed out before is not handed out again: the computer's app now lacks a key the call names, and would drop it and
+ * commit without what it asks for (the check of a plan, or the worktree). The call is not ended for it: the app that had it may still be
+ * running the commit, and its result is taken until the deadline.
  */
-const commitAppRefusal = (call: Doc<"deviceCalls">, device: Doc<"devices">): string | undefined => {
-    if (call.toolName !== "acp_commit" || canTakeCommit(device, commitInputOf(call.input))) {
+const isHeldFromApp = (call: Doc<"deviceCalls">, device: Doc<"devices">): boolean =>
+    call.toolName === "acp_commit" && call.claimedAt !== undefined && !canTakeCommit(device, commitInputOf(call.input));
+
+/**
+ * Why a queued commit is not handed out as it stands now, or `undefined`: the computer fell below the commit protocol after it was queued,
+ * or the chat was locked or removed since. The commit writes to the person's repository and pushes, so it is judged again at the claim.
+ */
+const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_commit") {
         return undefined;
     }
 
-    return call.claimedAt === undefined ? COMMIT_OUTDATED_REASON : COMMIT_INTERRUPTED_REASON;
-};
-
-/**
- * Why a queued commit is not handed out as it stands now, or `undefined`: the chat was locked or removed since it was queued. The commit writes
- * to the person's repository and pushes, so it is judged again at the claim.
- */
-const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">): Promise<string | undefined> => {
-    if (call.toolName !== "acp_commit") {
-        return undefined;
+    if (!canTakeCommit(device, commitInputOf(call.input))) {
+        return COMMIT_OUTDATED_REASON;
     }
 
     const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
@@ -959,6 +958,10 @@ export const claimDeviceCall = authMutation
         if (call?.status === "claimed" && args.claimId !== undefined && call.claimId === args.claimId) {
             const holder = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
+            if (isHeldFromApp(call, holder)) {
+                return { claimed: false };
+            }
+
             // It fell below the minimum protocol since the first claim: the retry must not run it. A stop is always let through.
             if (call.toolName !== "acp_cancel" && isDeviceOutdated(holder)) {
                 await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
@@ -968,7 +971,7 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal = commitAppRefusal(call, holder) ?? (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder));
+            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder));
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -993,6 +996,10 @@ export const claimDeviceCall = authMutation
 
         const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
+        if (isHeldFromApp(call, device)) {
+            return { claimed: false };
+        }
+
         // The computer was marked outdated after this call was queued: it would fail the call, so say why instead. A stop is always let through.
         if (call.toolName !== "acp_cancel" && isDeviceOutdated(device)) {
             await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
@@ -1002,7 +1009,7 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal = commitAppRefusal(call, device) ?? (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device));
+        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device));
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);
@@ -1011,7 +1018,7 @@ export const claimDeviceCall = authMutation
         }
 
         // A commit's chat is judged at its first hand-out only: one whose lease lapsed while git ran is claimed again and its result is still wanted.
-        const commitRefusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call) : undefined;
+        const commitRefusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call, device) : undefined;
 
         if (commitRefusal !== undefined) {
             await refuseClaim(ctx, call, commitRefusal, now);
