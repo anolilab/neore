@@ -1006,7 +1006,9 @@ for a schema table that is neither policed nor listed:
 | `tasks_functions.deleteTask` | mutation | authMutation + RL | tasks | owner helper; a task for the person's own computer that waited for it starts only for their own sign-in (`releaseTask`), else it waits for them | ok |
 | `tasks_functions.getTaskBoard` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `tasks_functions.getTaskRuns` | query | authQuery | tasks | owner helper | ok |
+| `tasks_functions.getThreadTasks` | query | authQuery | — | only the caller's own tasks are returned, so a chat id of someone else's or a shared chat gives nothing | ok |
 | `tasks_functions.listTaskSkillOptions` | query | authQuery | — | skill access | ok |
+| `tasks_functions.pauseTaskSchedule` | mutation | authMutation + RL | tasks | owner helper; only a repeating task whose schedule is not paused changes; it starts nothing, so it needs no own sign-in | ok |
 | `tasks_functions.resumeTaskSchedule` | mutation | authMutation + RL | tasks | owner helper; only a paused schedule changes; a task for an agent on the person's own computer (`computerAgent`), as it was or as it becomes, needs the request's own sign-in to be theirs (`requireMayStart`: no admin acting as them, no extension's grant, no key or agent) | ok |
 | `tasks_functions.reviewTask` | mutation | authMutation + RL | tasks | owner helper; for a retry, a task for an agent on the person's own computer (`computerAgent`), as it was or as it becomes, needs the request's own sign-in to be theirs (`requireMayStart`: no admin acting as them, no extension's grant, no key or agent); what waited for it starts as in `deleteTask` | ok |
 | `tasks_functions.runTask` | mutation | authMutation + RL | tasks | owner helper; a task for an agent on the person's own computer (`computerAgent`), as it was or as it becomes, needs the request's own sign-in to be theirs (`requireMayStart`: no admin acting as them, no extension's grant, no key or agent) | ok |

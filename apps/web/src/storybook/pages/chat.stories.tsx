@@ -510,6 +510,53 @@ export const ReadOnlyShare: Story = {
     },
 };
 
+// Stateful, as the backend is: the pause shows up on the next read.
+const weeklySchedule = { isPaused: false };
+
+/** A chat a scheduled task writes into names it, with its next run and the way to pause and resume the schedule. */
+export const ScheduledTask: Story = {
+    beforeEach: () => {
+        weeklySchedule.isPaused = false;
+    },
+    play: async ({ canvas }) => {
+        const pause = await canvas.findByRole("button", { name: "Pause the schedule of Weekly numbers" }, STATE_WAIT);
+
+        await expect(canvas.getByRole("link", { name: "Open the task Weekly numbers" })).toHaveAttribute("href", "/tasks?task=task_weekly");
+        await userEvent.click(pause);
+        await expect(await canvas.findByRole("button", { name: "Resume the schedule of Weekly numbers" }, STATE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByText("Paused")).toBeInTheDocument();
+        await settle(canvas);
+    },
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    lunora(api.tasks.functions.getThreadTasks, () => [
+                        {
+                            _id: "task_weekly" as Id<"tasks">,
+                            canPause: !weeklySchedule.isPaused,
+                            lastEnd: null,
+                            nextRunAt: weeklySchedule.isPaused ? null : ago(-2 * DAY),
+                            paused: weeklySchedule.isPaused ? { byPerson: true, reason: "You paused this schedule." } : null,
+                            repeats: true,
+                            status: "done" as const,
+                            title: "Weekly numbers",
+                        },
+                    ]),
+                    lunora(api.tasks.functions.pauseTaskSchedule, () => {
+                        weeklySchedule.isPaused = true;
+
+                        return null;
+                    }),
+                ),
+            },
+        },
+    },
+};
+
 /** The connection to the backend dropped: the banner at the top of the app. */
 export const Reconnecting: Story = {
     play: async ({ canvas }) => {

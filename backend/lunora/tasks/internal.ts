@@ -642,6 +642,20 @@ export const recordRunNotice = internalMutation
         return null;
     });
 
+/** Keeps the chat a running round writes into on its row, as soon as it has one, so the chat can name its task while the run is under way. */
+export const recordRunThread = internalMutation
+    .input({ runId: v.id("taskRuns"), threadId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("taskRuns", args.runId);
+
+        if (run?.status === "running") {
+            await ctx.db.patch("taskRuns", run._id, { threadId: args.threadId });
+        }
+
+        return null;
+    });
+
 /** Notes on the run which tools it went without. Only a running round: a late action never edits a finished one. */
 export const recordUnavailableTools = internalMutation
     .input({ runId: v.id("taskRuns"), tools: v.array(v.string()) })

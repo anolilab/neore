@@ -15,6 +15,8 @@ import {
     createGoal,
     createTask,
     getTaskBoard,
+    getThreadTasks,
+    pauseTaskSchedule,
     resumeTaskSchedule,
     reviewTask,
     runTask,
@@ -681,6 +683,128 @@ describe("a schedule that was paused because its runs could not start", () => {
         await save(await revisionNow());
 
         expect(await read(taskId)).not.toHaveProperty("schedulePaused");
+    });
+});
+
+describe("a schedule its owner pauses", () => {
+    const read = async (taskId: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never));
+    const patch = async (taskId: string, values: Record<string, unknown>) =>
+        await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId as never, values));
+    const daily = async (overrides: Record<string, unknown> = {}): Promise<string> => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition({ cronExpression: "0 9 * * *", ...overrides }) as never)) as {
+            taskId: string;
+        };
+
+        return taskId;
+    };
+    const pause = async (taskId: string, userId = USER) => await as(userId).mutation(pauseTaskSchedule as never, { taskId } as never);
+
+    it("starts no slot until they turn it back on, and drops a look under way", async () => {
+        const taskId = await daily();
+
+        // A slot that is due: the sweep would start it.
+        await patch(taskId, { nextRunAt: 1, precheckLook: { slotAt: 1, startedAt: 1, token: "look-1" } });
+        await expect(pause(taskId, "user-b")).rejects.toThrow("Task not found");
+        await pause(taskId);
+
+        const task = await read(taskId);
+
+        expect(task.schedulePaused).toMatchObject({ reason: "You paused this schedule." });
+        expect(task).not.toHaveProperty("nextRunAt");
+        expect(task).not.toHaveProperty("precheckLook");
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(checkDueTasks, {}));
+
+        expect(await read(taskId)).toMatchObject({ status: "todo" });
+
+        await as(USER).mutation(resumeTaskSchedule as never, { taskId } as never);
+
+        const resumed = await read(taskId);
+
+        expect(resumed.nextRunAt).toBeGreaterThan(Date.now());
+        expect(resumed).not.toHaveProperty("schedulePaused");
+    });
+
+    it("keeps the reason a schedule already stopped for", async () => {
+        const taskId = await daily();
+        const schedulePaused = { at: 1, reason: "The model is gone." };
+
+        await patch(taskId, { nextRunAt: null, schedulePaused });
+        await pause(taskId);
+
+        expect(await read(taskId)).toMatchObject({ schedulePaused });
+    });
+
+    it("is refused for a task that does not repeat", async () => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition() as never)) as { taskId: string };
+
+        await expect(pause(taskId)).rejects.toThrow("does not repeat");
+    });
+
+    it("makes an edit from before the pause an older version", async () => {
+        const taskId = await daily();
+        const revision = await revisionNow();
+
+        await pause(taskId);
+
+        await expect(
+            as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", revision, taskId, title: "Mine" }) as never),
+        ).rejects.toMatchObject({ data: { code: "TASK_CHANGED" } });
+    });
+
+    it("stays off when a run ends that waits after each run", async () => {
+        const taskId = await daily({ cronExpression: undefined, waitAfterRunMinutes: 60 });
+
+        await patch(taskId, { status: "running" });
+        await pause(taskId);
+        await as(USER).mutation(cancelTask as never, { taskId } as never);
+
+        expect(await read(taskId)).not.toHaveProperty("nextRunAt");
+    });
+});
+
+describe("the tasks a chat belongs to", () => {
+    const addRun = async (taskId: string, threadId: string, userId = USER) =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("taskRuns", { cycle: "c1", origin: "schedule", round: 0, startedAt: 1, status: "passed", taskId, threadId, userId }),
+        );
+    const create = async (overrides: Record<string, unknown> = {}): Promise<string> => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition(overrides) as never)) as { taskId: string };
+
+        return taskId;
+    };
+    const ofThread = async (threadId: string, userId = USER): Promise<any[]> =>
+        (await as(userId).query(getThreadTasks as never, { threadId } as never)) as any[];
+
+    it("are those that ran in it or were proposed in it, each once, and only its owner's", async () => {
+        const ran = await create({ cronExpression: "0 9 * * *", title: "Ran here" });
+        const proposed = await create({ title: "Proposed here" });
+
+        await create({ title: "Elsewhere" });
+        await addRun(ran, "thread-1");
+        await addRun(ran, "thread-1");
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("tasks", ran as never, { sourceThreadId: "thread-1" });
+            await ctx.db.patch("tasks", proposed as never, { createdBy: "agent", sourceThreadId: "thread-1" });
+        });
+
+        expect(await ofThread("thread-1")).toMatchObject([
+            { _id: ran, canPause: true, paused: null, repeats: true, title: "Ran here" },
+            { _id: proposed, canPause: false, nextRunAt: null, repeats: false, title: "Proposed here" },
+        ]);
+        expect(await ofThread("thread-2")).toStrictEqual([]);
+        // Someone else who can open the chat is told nothing, whether the read finds the run or not.
+        expect(await ofThread("thread-1", "user-b")).toStrictEqual([]);
+    });
+
+    it("says a schedule is paused, and who paused it", async () => {
+        const taskId = await create({ cronExpression: "0 9 * * *" });
+
+        await addRun(taskId, "thread-1");
+        await as(USER).mutation(pauseTaskSchedule as never, { taskId } as never);
+
+        expect(await ofThread("thread-1")).toMatchObject([{ canPause: false, nextRunAt: null, paused: { byPerson: true } }]);
     });
 });
 
