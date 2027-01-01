@@ -173,6 +173,13 @@ export const MIN_CONTEXT_PROTOCOL = 4;
 export const MIN_COMMIT_PROTOCOL = 5;
 
 /**
+ * The first protocol whose `acp_commit` takes a `plan` and a `planToken` (several commits from one set of changes). An older build drops the
+ * token and would commit without comparing the files with what the person was shown, so neither goes to a computer below this: a manifest
+ * that reports none is NOT capable. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_COMMIT_PLAN_PROTOCOL = 26;
+
+/**
  * The first protocol whose `acp_start` takes a `worktree`. An older build reads the named keys of a start and drops the rest, so it would
  * start the thread in the shared folder itself: a manifest that reports none is NOT capable, and the backend never sends a start that asks
  * for a worktree to a computer below this (as for {@link MIN_CONTEXT_PROTOCOL}). It is the `BACKEND_PROTOCOL_VERSION` of the desktop release

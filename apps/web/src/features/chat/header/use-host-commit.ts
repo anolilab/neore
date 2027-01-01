@@ -54,7 +54,7 @@ const useHostCommit = (threadId: string) => {
         return () => clearTimeout(timer);
     }, [waiting, callId]);
 
-    const start = (input: { message: string; paths: string[] }) => {
+    const start = (input: { message: string; paths: string[]; planToken?: string }) => {
         if (send.isPending) {
             return;
         }
@@ -127,8 +127,9 @@ const useHostCommit = (threadId: string) => {
         send.reset();
     };
 
-    const open = async (input: { body: string; title: string }) => {
-        if (callId === undefined || pullRequest.kind === "opening") {
+    // `from` names an earlier commit of this chat to open it for: of several commits, the last one made where a later one failed.
+    const open = async (input: { body: string; title: string }, from: string | undefined = callId) => {
+        if (from === undefined || pullRequest.kind === "opening") {
             return;
         }
 
@@ -137,7 +138,7 @@ const useHostCommit = (threadId: string) => {
         setPullRequest({ kind: "opening" });
 
         try {
-            const result = await openPullRequest({ ...input, callId, threadId: threadId as Id<"threads"> });
+            const result = await openPullRequest({ ...input, callId: from, threadId: threadId as Id<"threads"> });
 
             if (generation.current === mine) {
                 setPullRequest(pullRequestStateOf(result));
@@ -183,7 +184,7 @@ const useHostCommit = (threadId: string) => {
         }
     }, [callId, kind, t]);
 
-    return { cancel, open, pullRequest, reset, start, state, stopFailed };
+    return { callId, cancel, open, pullRequest, reset, start, state, stopFailed };
 };
 
 export default useHostCommit;

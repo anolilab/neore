@@ -7,7 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_COMMIT_PROTOCOL } from "../devices/lib/constants";
+import { MIN_COMMIT_PLAN_PROTOCOL, MIN_COMMIT_PROTOCOL } from "../devices/lib/constants";
 import { signedIn } from "../../test/signed-in";
 
 const { impersonation, sessionFrom } = vi.hoisted(() => {
@@ -135,7 +135,7 @@ const commitCalls = async () => await rows("deviceCalls", { toolName: "acp_commi
 
 const TOO_LONG = /args\.message: .*length <= 4096/u;
 
-const start = async (threadId: string, input: { message?: string; paths?: string[] } = {}, userId = ownerId) =>
+const start = async (threadId: string, input: { message?: string; paths?: string[]; planToken?: string } = {}, userId = ownerId) =>
     await as(userId).mutation(commit.commitAndPush as never, { message: MESSAGE, paths: PATHS, ...input, threadId } as never);
 
 const status = async (threadId: string, callId: string, userId = ownerId) =>
@@ -387,6 +387,69 @@ describe("commitAndPush", () => {
         expect(second).toMatchObject({ sent: true });
         expect((second as { callId: string }).callId).not.toBe(callId);
         expect(await commitCalls()).toHaveLength(2);
+    });
+});
+
+describe("planCommit", () => {
+    const TOKEN = "0123456789abcdef".repeat(2);
+    const planOf = async (threadId: string, paths: string[] = PATHS) => await as(ownerId).mutation(commit.planCommit as never, { paths, threadId } as never);
+
+    it("queues an acp_commit that only plans, and a commit of the plan names its token", async () => {
+        const { threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
+
+        await expect(planOf(threadId)).resolves.toMatchObject({ sent: true });
+
+        const [planned] = await commitCalls();
+
+        expect(JSON.parse(planned?.input as string)).toStrictEqual({ folderId: "f1", paths: PATHS, plan: true });
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", planned?._id as never, { status: "completed" }));
+        await expect(start(threadId, { planToken: TOKEN })).resolves.toMatchObject({ sent: true });
+
+        const calls = await commitCalls();
+
+        expect(calls.map((call) => JSON.parse((call.input as string) || "{}") as Row).find((input) => input.planToken !== undefined)).toStrictEqual({
+            folderId: "f1",
+            message: MESSAGE,
+            paths: PATHS,
+            planToken: TOKEN,
+        });
+    });
+
+    it("sends neither a plan nor a commit of one to a computer that would ignore the token", async () => {
+        const { threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL - 1);
+
+        await expect(planOf(threadId)).resolves.toStrictEqual({ reason: "outdated", sent: false });
+        await expect(start(threadId, { planToken: TOKEN })).resolves.toStrictEqual({ reason: "outdated", sent: false });
+        expect(await commitCalls()).toHaveLength(0);
+    });
+
+    it("refuses a path named twice, a path the computer would refuse and a token it did not mint", async () => {
+        const { threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
+
+        await expect(planOf(threadId, ["a.ts", "a.ts"])).resolves.toStrictEqual({ reason: "invalid", sent: false });
+        await expect(planOf(threadId, ["../a.ts"])).resolves.toStrictEqual({ reason: "invalid", sent: false });
+        await expect(start(threadId, { planToken: "not-a-token" })).resolves.toStrictEqual({ reason: "invalid", sent: false });
+        expect(await commitCalls()).toHaveLength(0);
+    });
+
+    it("reads the token and a state for each path, and nothing of another's call or of an answer in another form", async () => {
+        const { threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
+        const { callId } = (await planOf(threadId)) as { callId: string };
+        const read = async (userId = ownerId) => await as(userId).query(commit.getCommitPlan as never, { callId, threadId } as never);
+        const finish = async (output: string) => await run(async (ctx) => await ctx.db.patch("deviceCalls", callId as never, { output, status: "completed" }));
+
+        await expect(read()).resolves.toStrictEqual({ state: "running" });
+        await finish(`plan\t${TOKEN}\tM,R0`);
+        await expect(read()).resolves.toStrictEqual({ state: "done", states: ["M", "R0"], token: TOKEN });
+        await expect(read(await insertUser())).resolves.toStrictEqual({ state: "unknown" });
+        // A plan's answer is not a commit: nothing reads it as one.
+        await expect(as(ownerId).query(commit.getHostCommit as never, { callId, threadId } as never)).resolves.toMatchObject({ state: "failed" });
+
+        for (const output of [DETAIL, `plan\t${TOKEN}\tM,R1`, `plan\t${TOKEN}\tM,/etc`, "plan\tshort\tM"]) {
+            await finish(output);
+            await expect(read()).resolves.toMatchObject({ state: "failed" });
+        }
     });
 });
 

@@ -64,7 +64,37 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
 const prefill = vi.hoisted(() => vi.fn());
 
 vi.mock("@/features/chat/thread/composer-prefill", () => {
-    return { prefillComposer: prefill };
+    return { prefillComposer: prefill, useComposerTakesPrefill: () => true };
+});
+
+/** The computer's plan of the chat's files, for several commits. */
+const plan = vi.hoisted(() => {
+    return { send: vi.fn(), status: {} as unknown };
+});
+
+vi.mock("@/lib/lunora/crpc", async () => {
+    const { skipToken } = await import("@tanstack/react-query");
+
+    return {
+        useCRPC: () => {
+            return {
+                acp: {
+                    commit: {
+                        getCommitPlan: {
+                            queryOptions: (args: unknown) => {
+                                return { queryFn: args === skipToken ? skipToken : async () => plan.status, queryKey: ["plan", args === skipToken] };
+                            },
+                        },
+                        planCommit: {
+                            mutationOptions: () => {
+                                return { mutationFn: plan.send };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
 });
 
 const flag = vi.hoisted(() => {
@@ -77,6 +107,7 @@ vi.mock("@/lib/analytics/posthog-client", () => {
 
 const hook = vi.hoisted(() => {
     return {
+        callId: undefined as string | undefined,
         cancel: vi.fn(),
         open: vi.fn(async () => {}),
         pullRequest: { kind: "idle" } as unknown,
@@ -122,7 +153,8 @@ const DRAFT_REPLY = {
 
 const IDLE: PullRequestState = { kind: "idle" };
 
-const setState = (state: HostCommitState, pullRequest: PullRequestState = IDLE) => {
+const setState = (state: HostCommitState, pullRequest: PullRequestState = IDLE, callId?: string) => {
+    hook.callId = callId;
     hook.state = state;
     hook.pullRequest = pullRequest;
 };
@@ -169,7 +201,11 @@ afterEach(() => {
 describe("the direct commit control", () => {
     it.each([false, undefined])("is not on the page while the flag is %s", (value) => {
         flag.value = value;
-        render(<DirectCommit threadId="thread-1" />);
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <DirectCommit threadId="thread-1" />
+            </QueryClientProvider>,
+        );
 
         expect(screen.queryByRole("button", { name: "Commit and open a pull request directly" })).toBeNull();
     });
@@ -407,7 +443,8 @@ describe("the direct commit dialog", () => {
 
         await user.click(screen.getByRole("button", { name: "Open the pull request" }));
 
-        expect(hook.open).toHaveBeenCalledExactlyOnceWith({ body: "What and why.", title: "Fix a thing" });
+        // No earlier commit is named: the hook opens it for the one just made.
+        expect(hook.open).toHaveBeenCalledExactlyOnceWith({ body: "What and why.", title: "Fix a thing" }, undefined);
     });
 
     it("keeps an over-long commit message editable, says why it cannot be sent, and sends nothing until it is shortened", async () => {
@@ -682,5 +719,208 @@ describe("the direct commit dialog", () => {
             },
             { kind: "error", message: "GitHub could not be reached." },
         );
+    });
+});
+
+describe("several commits from one set of changes", () => {
+    const TOKEN = "0123456789abcdef".repeat(2);
+    const MADE = { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git" };
+    const FIRST = { commit: { ...MADE, sha: "1".repeat(40) }, kind: "done" } as const;
+    const SECOND = { commit: { ...MADE, sha: "2".repeat(40) }, kind: "done" } as const;
+    const inOrder = (count: number) => screen.getByRole<HTMLButtonElement>("button", { name: `Commit and push in order (${count})` });
+    const messageOf = (number: number) => screen.getByLabelText<HTMLTextAreaElement>(`Message of commit ${number}`);
+
+    beforeEach(() => {
+        plan.send.mockResolvedValue({ callId: "p1", sent: true });
+        plan.status = { state: "done", states: ["M", "A"], token: TOKEN };
+    });
+
+    /** The dialog with the computer's plan read: one commit of both files. */
+    const openSplit = async () => {
+        const user = userEvent.setup();
+        const dialog = await openDialog();
+
+        await user.click(screen.getByRole("button", { name: "Split into several commits" }));
+        await screen.findByLabelText("Message of commit 1");
+
+        return { dialog, user };
+    };
+
+    /** Two commits: `src/a.ts`, then `README.md`. */
+    const openTwo = async () => {
+        const opened = await openSplit();
+
+        await opened.user.click(screen.getByRole("button", { name: "Add a commit" }));
+        await opened.user.selectOptions(screen.getByLabelText("Commit of README.md"), "Commit 2");
+        await opened.user.type(messageOf(1), "feat: a");
+        await opened.user.type(messageOf(2), "docs: readme");
+
+        return opened;
+    };
+
+    it("starts as one commit of every file, and commits nothing until each commit has a file and a message and the button is pressed", async () => {
+        const { user } = await openSplit();
+
+        expect(plan.send.mock.calls[0]?.[0]).toStrictEqual({ paths: ["src/a.ts", "README.md"], threadId: "thread-1" });
+        expect(screen.getByText("src/a.ts")).toBeTruthy();
+        expect(screen.getByText("README.md")).toBeTruthy();
+        expect(inOrder(1).disabled).toBe(true);
+
+        await user.type(messageOf(1), "feat: a");
+        await user.click(screen.getByRole("button", { name: "Add a commit" }));
+
+        // The new commit has no file yet: none of them is made.
+        expect(inOrder(2).disabled).toBe(true);
+        expect(hook.start).not.toHaveBeenCalled();
+    });
+
+    it("makes the commits in order, each once the one before it was made, and opens the pull request from the last", async () => {
+        const { dialog, user } = await openTwo();
+
+        await user.click(inOrder(2));
+
+        expect(hook.start).toHaveBeenCalledExactlyOnceWith({ message: "feat: a", paths: ["src/a.ts"], planToken: TOKEN });
+
+        setState(FIRST, IDLE, "c1");
+        dialog.redraw();
+
+        await waitFor(() => expect(hook.start).toHaveBeenCalledTimes(2));
+        expect(hook.start.mock.calls[1]?.[0]).toStrictEqual({ message: "docs: readme", paths: ["README.md"], planToken: TOKEN });
+
+        setState(SECOND, IDLE, "c2");
+        dialog.redraw();
+
+        await screen.findByText("Committed as 22222222 and pushed");
+        expect(screen.getByText("Committed as 11111111 and pushed")).toBeTruthy();
+
+        await user.type(screen.getByLabelText("Title of the pull request"), "Two things");
+        await user.click(screen.getByRole("button", { name: "Open the pull request" }));
+
+        expect(hook.open).toHaveBeenCalledExactlyOnceWith({ body: "", title: "Two things" }, "c2");
+        expect(hook.start).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops at the first commit that fails, says which were made, and opens the pull request from the last made one", async () => {
+        const { dialog, user } = await openTwo();
+
+        await user.click(inOrder(2));
+        setState(FIRST, IDLE, "c1");
+        dialog.redraw();
+        await waitFor(() => expect(hook.start).toHaveBeenCalledTimes(2));
+
+        setState({ kind: "failed", reason: "Git could not make the commit (a hook or signing may have refused it)." }, IDLE, "c2");
+        dialog.redraw();
+
+        expect(screen.getByText("Committed as 11111111 and pushed")).toBeTruthy();
+        expect(screen.getByText("Not made")).toBeTruthy();
+        expect(screen.getByText("Git could not make the commit (a hook or signing may have refused it).")).toBeTruthy();
+
+        await user.type(screen.getByLabelText("Title of the pull request"), "One thing");
+        await user.click(screen.getByRole("button", { name: "Open the pull request" }));
+
+        expect(hook.open.mock.calls[0]).toStrictEqual([{ body: "", title: "One thing" }, "c1"]);
+    });
+
+    it("does not say a commit was not made when it may have been", async () => {
+        const { dialog, user } = await openTwo();
+
+        await user.click(inOrder(2));
+        setState({ kind: "failed", reason: "The commit was made here, but the push was refused or failed, and nothing was forced." }, IDLE, "c1");
+        dialog.redraw();
+
+        expect(screen.getByText("Made on the computer, not pushed")).toBeTruthy();
+        expect(screen.getByText("Not made")).toBeTruthy();
+    });
+
+    it("starts no further commit after Stop, even when the one under way is made", async () => {
+        const { dialog, user } = await openTwo();
+
+        await user.click(inOrder(2));
+        setState({ callId: "c1", kind: "running" }, IDLE, "c1");
+        dialog.redraw();
+        await user.click(screen.getByRole("button", { name: "Stop" }));
+        setState(FIRST, IDLE, "c1");
+        dialog.redraw();
+
+        await screen.findByText("Committed as 11111111 and pushed");
+        expect(screen.getByText("Not made")).toBeTruthy();
+        expect(hook.cancel).toHaveBeenCalledOnce();
+        expect(hook.start).toHaveBeenCalledOnce();
+    });
+
+    it("drops a commit, leaving its files uncommitted, and goes back to the single commit", async () => {
+        const { user } = await openTwo();
+
+        await user.click(screen.getByRole("button", { name: "Drop commit 1" }));
+
+        expect(screen.getByText("Not committed", { selector: "p" })).toBeTruthy();
+        expect(screen.getByLabelText<HTMLSelectElement>("Commit of src/a.ts").value).toBe("");
+        expect(inOrder(1).disabled).toBe(false);
+
+        await user.click(screen.getByRole("button", { name: "Back to one commit" }));
+
+        expect(screen.getByLabelText("Commit message")).toBeTruthy();
+    });
+
+    it("says why the changes could not be read, and reads them again when asked", async () => {
+        const user = userEvent.setup();
+
+        plan.send.mockResolvedValueOnce({ reason: "outdated", sent: false });
+        await openDialog();
+        await user.click(screen.getByRole("button", { name: "Split into several commits" }));
+
+        await screen.findByText("Neore on your computer is out of date.");
+        await user.click(screen.getByRole("button", { name: "Read the changes again" }));
+
+        await screen.findByLabelText("Message of commit 1");
+    });
+
+    it("takes the grouping of the agent's reply only when asked, and asks for one through the composer", async () => {
+        const reply = JSON.stringify({ commits: [{ files: ["README.md"], message: "docs: readme" }] });
+
+        messages.current = [...CHANGED, { parts: [{ text: `${FENCE}json\n${reply}\n${FENCE}`, type: "text" }], role: "assistant" }];
+
+        const { user } = await openSplit();
+
+        expect(messageOf(1).value).toBe("");
+        await user.click(screen.getByRole("button", { name: "Use the agent's grouping" }));
+
+        expect(messageOf(1).value).toBe("docs: readme");
+        expect(screen.getByLabelText<HTMLSelectElement>("Commit of src/a.ts").value).toBe("");
+
+        await user.click(screen.getByRole("button", { name: "Ask the agent to group them" }));
+
+        expect(prefill.mock.calls[0]?.[1]).toContain("src/a.ts");
+        expect(hook.start).not.toHaveBeenCalled();
+    });
+
+    it("keeps one commit when the local model's answer cannot be used, and takes it when it can", async () => {
+        small.model = "custom:home/small";
+
+        try {
+            const { user } = await openSplit();
+
+            small.ask.mockResolvedValueOnce(JSON.stringify({ commits: [{ files: [7], message: "x" }] }));
+            await user.click(screen.getByRole("button", { name: "Group with my local model" }));
+
+            await screen.findByText("Your local model's answer could not be used, so the commits are as you had them.");
+            expect(screen.queryByLabelText("Message of commit 2")).toBeNull();
+
+            small.ask.mockResolvedValueOnce(
+                JSON.stringify({
+                    commits: [
+                        { files: [1], message: "docs: readme" },
+                        { files: [0], message: "feat: a" },
+                    ],
+                }),
+            );
+            await user.click(screen.getByRole("button", { name: "Group with my local model" }));
+
+            await waitFor(() => expect(messageOf(1).value).toBe("docs: readme"));
+            expect(messageOf(2).value).toBe("feat: a");
+            expect((small.ask.mock.calls[0]?.[1] as { prompt: string }).prompt).toContain('0: "src/a.ts"');
+        } finally {
+            small.model = undefined;
+        }
     });
 });

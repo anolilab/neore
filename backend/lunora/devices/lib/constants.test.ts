@@ -9,6 +9,7 @@ import {
     MAX_DEVICE_SERVERS,
     MIN_AUTH_PROTOCOL,
     MIN_CHECKPOINT_PROTOCOL,
+    MIN_COMMIT_PLAN_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
     MIN_COMPUTER_SKILLS_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
@@ -133,6 +134,17 @@ describe("commit protocol floor", () => {
         expect(MIN_COMMIT_PROTOCOL).toBeLessThanOrEqual(reported);
         // A build that reports protocol 4 does not know `acp_commit`: it must not be handed one.
         expect(MIN_COMMIT_PROTOCOL).toBeGreaterThan(MIN_CONTEXT_PROTOCOL);
+    });
+});
+
+describe("commit plan protocol floor", () => {
+    it("is at or below the protocol the desktop reports, and above the one before it learned the keys", () => {
+        const envelope = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8");
+        const reported = Number(REPORTED.exec(envelope)?.[1]);
+
+        expect(MIN_COMMIT_PLAN_PROTOCOL).toBeLessThanOrEqual(reported);
+        // A build that reports protocol 25 drops `planToken` and would commit without the check.
+        expect(MIN_COMMIT_PLAN_PROTOCOL).toBeGreaterThan(25);
     });
 });
 

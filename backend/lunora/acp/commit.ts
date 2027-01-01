@@ -7,6 +7,10 @@
  * from the backend through the driver of the host it was pushed to, with the person's own sign-in there. The token never goes to the computer or the page, and
  * the pull request's title and text never go to the computer at all.
  *
+ * Several commits from one set of changes use the same call: `planCommit` asks the computer how the chat's files stand (`getCommitPlan` reads
+ * its answer), and each commit of the plan is a `commitAndPush` that names the plan's token, made by the computer only while the files are
+ * still as the plan found them. The grouping and the messages are the person's; nothing here proposes them.
+ *
  * What the computer does is fixed on its side (`apps/desktop/src/acp/commit.ts`): which branch, which files and where it is pushed are
  * judged from the repository there, never from this call. This side judges what it can first (the message and the paths, the same rules
  * as the computer's), and reads the computer's signed answer as untrusted text.
@@ -14,6 +18,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { pullRequestApiFromDriver } from "../coding-agents/runner";
 import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
@@ -22,6 +27,7 @@ import { ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
 import { countOpenCalls } from "../devices/lib/state";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
+import type { AuthMutationCtx } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { isHostCapabilityAvailable } from "../source-control/capabilities";
@@ -34,7 +40,16 @@ import { repoOfUrl } from "../source-control/repo-url";
 import { openPullRequestForCommit } from "./lib/commit-pr";
 import { ACP_CLEARED } from "./lib/constants";
 import { onAcpCallEnded } from "./lib/calls";
-import { commitReasonOf, checkCommitInput, COMMIT_CANCELLED_REASON, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
+import {
+    commitReasonOf,
+    checkCommitInput,
+    COMMIT_CANCELLED_REASON,
+    COMMIT_PATHS_MAX,
+    COMMIT_PATH_MAX_BYTES,
+    parseCommitDetail,
+    parsePlanDetail,
+    PLAN_TOKEN,
+} from "./lib/commit-input";
 import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { sessionOfThread } from "./lib/sessions";
@@ -57,127 +72,194 @@ const vCommitStartReason = v.union(
     v.literal("unpaired"),
 );
 
+const vCommitPaths = v.sensitive(
+    v.array(v.string().max(COMMIT_PATH_MAX_BYTES)).check((list) => list.length > 0 && list.length <= COMMIT_PATHS_MAX, { message: "Name 1 to 200 files" }),
+);
+const vCommitStarted = v.object({ callId: v.optional(v.string()), reason: v.optional(vCommitStartReason), sent: v.boolean() });
+
 /**
- * Asks the paired computer a thread's coding agent runs on to commit the named files and push the branch. The owner's own host thread
- * only, with its newest session open on this computer (a server reached over SSH is refused) and no turn running (the agent may be
- * writing the files). The message and the paths are judged here, as the computer will judge them again; the call carries the session's
- * folder id, the message and the paths, nothing else. One at a time per thread (and per computer).
+ * Queues one `acp_commit` on the computer a host chat runs on, for a commit or for the plan of several: the owner's own host thread only, with
+ * its newest session open on this computer (a server reached over SSH is refused) and no turn running (the agent may be writing the files). The
+ * call carries the session's folder id (and worktree) and what `input` holds, nothing else. One at a time per thread (and per computer).
+ * `input` is `undefined` for a request the computer would refuse, which is answered `invalid` here.
+ */
+const queueCommitCall = async (ctx: AuthMutationCtx, threadId: Id<"threads">, input: Record<string, unknown> | undefined) => {
+    const { impersonatedBy, userId } = ctx.user;
+
+    // A commit and push on the account holder's computer is theirs to ask for, not support's.
+    if (impersonatedBy) {
+        throw new LunoraError("FORBIDDEN", "A commit cannot be made while impersonating");
+    }
+
+    const thread = await ownHostThread(ctx, threadId, userId);
+
+    if (!thread) {
+        throw new LunoraError("NOT_FOUND", "Thread not found");
+    }
+
+    // A locked chat takes no turn without its unlock proof, and a commit writes to the owner's repository from it just the same.
+    if (isThreadLocked(thread)) {
+        throw new LunoraError("FORBIDDEN", "Unlock this chat to commit from it.");
+    }
+
+    const session = await sessionOfThread(ctx, threadId);
+
+    if (!session || session.status === "ended") {
+        return { reason: "ended" as const, sent: false };
+    }
+
+    // Its agent has not opened yet (a switch or a restart): the folder it will run in is not settled, and it may never open.
+    if (session.status === "starting") {
+        return { reason: "busy" as const, sent: false };
+    }
+
+    // A chat that is being moved into its own worktree commits once the move has ended: its files are about to be in another folder.
+    if (activeMove(session, ctx.now) !== undefined) {
+        return { reason: "moving" as const, sent: false };
+    }
+
+    if (!input) {
+        return { reason: "invalid" as const, sent: false };
+    }
+
+    // The agent may be writing the files this commit is about: it waits for the turn to end.
+    if (await liveHostStream(ctx, threadId)) {
+        return { reason: "running" as const, sent: false };
+    }
+
+    // From the primary: the pairing decides whether the computer is still the caller's and not a server.
+    const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
+
+    if (!device || device.viaDeviceId !== undefined || device.transport === "ssh") {
+        return { reason: "unpaired" as const, sent: false };
+    }
+
+    // A computer limited to some projects is not asked to write in a chat outside them, the rule a send and a switch follow.
+    if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
+        throw new LunoraError("BAD_REQUEST", "That computer is not allowed in this project. Change which projects it may be used in, in its settings.", {
+            data: { code: HOST_START_OUT_OF_SCOPE },
+        });
+    }
+
+    // One commit at a time in this thread. A pending call past its claim window can no longer be claimed, so it does not count.
+    // A restore of this chat's files is on its way too: the commit would stage files it is about to replace.
+    if (await hasOpenFileWork(ctx, session.deviceId, threadId, ctx.now)) {
+        return { reason: "busy" as const, sent: false };
+    }
+
+    // The chat's files are in its worktree, not in the shared folder: the call names the worktree whenever the session row holds an id, whatever
+    // state it reports (the row keeps the id for every session of the thread), so the computer commits there or refuses; it is never left out.
+    const call = await createAcpCall(
+        ctx,
+        {
+            deviceId: session.deviceId,
+            input: { folderId: session.folderId, ...input, ...(session.worktreeId !== undefined && { worktreeId: session.worktreeId }) },
+            kind: "acp_commit",
+            threadId,
+            userId,
+        },
+        ctx.now,
+    );
+
+    if ("error" in call) {
+        const { error } = call;
+
+        if (error === "offline" || error === "outdated") {
+            return { reason: error, sent: false };
+        }
+
+        if (error === "input_too_large") {
+            return { reason: "invalid" as const, sent: false };
+        }
+
+        return { reason: error === "ineligible" ? ("unpaired" as const) : ("busy" as const), sent: false };
+    }
+
+    return { callId: call.callId, sent: true };
+};
+
+/**
+ * Asks the computer to commit the named files and push the branch. The message and the paths are judged here, as the computer will judge them
+ * again. `planToken` names the plan of several commits this is one of (`planCommit`).
  */
 export const commitAndPush = authMutation
     .use(rateLimit("hosts/answer"))
     .input({
         // Sensitive: the text and the file names are the person's repository's, and stay out of request logs.
         message: v.sensitive(v.string().max(COMMIT_MESSAGE_CHARS)),
-        paths: v.sensitive(
-            v
-                .array(v.string().max(COMMIT_PATH_MAX_BYTES))
-                .check((list) => list.length > 0 && list.length <= COMMIT_PATHS_MAX, { message: "Name 1 to 200 files" }),
-        ),
+        paths: vCommitPaths,
+        planToken: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.id("threads"),
     })
-    .output(v.object({ callId: v.optional(v.string()), reason: v.optional(vCommitStartReason), sent: v.boolean() }))
+    .output(vCommitStarted)
     .mutation(async ({ args, ctx }) => {
-        const { impersonatedBy, userId } = ctx.user;
-
-        // A commit and push on the account holder's computer is theirs to ask for, not support's.
-        if (impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A commit cannot be made while impersonating");
-        }
-
-        const thread = await ownHostThread(ctx, args.threadId, userId);
-
-        if (!thread) {
-            throw new LunoraError("NOT_FOUND", "Thread not found");
-        }
-
-        // A locked chat takes no turn without its unlock proof, and a commit writes to the owner's repository from it just the same.
-        if (isThreadLocked(thread)) {
-            throw new LunoraError("FORBIDDEN", "Unlock this chat to commit from it.");
-        }
-
-        const session = await sessionOfThread(ctx, args.threadId);
-
-        if (!session || session.status === "ended") {
-            return { reason: "ended" as const, sent: false };
-        }
-
-        // Its agent has not opened yet (a switch or a restart): the folder it will run in is not settled, and it may never open.
-        if (session.status === "starting") {
-            return { reason: "busy" as const, sent: false };
-        }
-
-        // A chat that is being moved into its own worktree commits once the move has ended: its files are about to be in another folder.
-        if (activeMove(session, ctx.now) !== undefined) {
-            return { reason: "moving" as const, sent: false };
-        }
-
-        const input = checkCommitInput({ message: args.message, paths: args.paths });
-
-        if (!input) {
-            return { reason: "invalid" as const, sent: false };
-        }
-
-        // The agent may be writing the files this commit is about: it waits for the turn to end.
-        if (await liveHostStream(ctx, args.threadId)) {
-            return { reason: "running" as const, sent: false };
-        }
-
-        // From the primary: the pairing decides whether the computer is still the caller's and not a server.
-        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
-
-        if (!device || device.viaDeviceId !== undefined || device.transport === "ssh") {
-            return { reason: "unpaired" as const, sent: false };
-        }
-
-        // A computer limited to some projects is not asked to write in a chat outside them, the rule a send and a switch follow.
-        if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
-            throw new LunoraError("BAD_REQUEST", "That computer is not allowed in this project. Change which projects it may be used in, in its settings.", {
-                data: { code: HOST_START_OUT_OF_SCOPE },
-            });
-        }
-
-        // One commit at a time in this thread. A pending call past its claim window can no longer be claimed, so it does not count.
-        // A restore of this chat's files is on its way too: the commit would stage files it is about to replace.
-        if (await hasOpenFileWork(ctx, session.deviceId, args.threadId, ctx.now)) {
-            return { reason: "busy" as const, sent: false };
-        }
-
-        // The chat's files are in its worktree, not in the shared folder: the call names the worktree whenever the session row holds an id, whatever
-        // state it reports (the row keeps the id for every session of the thread), so the computer commits there or refuses; it is never left out.
-        const call = await createAcpCall(
+        const checked = checkCommitInput({ message: args.message, paths: args.paths });
+        const isToken = args.planToken === undefined || PLAN_TOKEN.test(args.planToken);
+        const started = await queueCommitCall(
             ctx,
-            {
-                deviceId: session.deviceId,
-                input: {
-                    folderId: session.folderId,
-                    message: input.message,
-                    paths: input.paths,
-                    ...(session.worktreeId !== undefined && { worktreeId: session.worktreeId }),
-                },
-                kind: "acp_commit",
-                threadId: args.threadId,
-                userId,
-            },
-            ctx.now,
+            args.threadId,
+            checked && isToken ? { ...checked, ...(args.planToken !== undefined && { planToken: args.planToken }) } : undefined,
         );
 
-        if ("error" in call) {
-            const { error } = call;
-
-            if (error === "offline" || error === "outdated") {
-                return { reason: error, sent: false };
-            }
-
-            if (error === "input_too_large") {
-                return { reason: "invalid" as const, sent: false };
-            }
-
-            return { reason: error === "ineligible" ? ("unpaired" as const) : ("busy" as const), sent: false };
+        if (checked && started.sent) {
+            ctx.log.event("acp.commit_and_push", { files: checked.paths.length, sent: true });
         }
 
-        ctx.log.event("acp.commit_and_push", { files: input.paths.length, sent: true });
+        return started;
+    });
 
-        return { callId: call.callId, sent: true };
+/**
+ * Asks the computer how the named files of the chat stand, for several commits made from them. It runs a commit's own checks and commits
+ * nothing; `getCommitPlan` reads the answer, which names the files by their index here.
+ */
+export const planCommit = authMutation
+    .use(rateLimit("hosts/answer"))
+    .input({ paths: vCommitPaths, threadId: v.id("threads") })
+    .output(vCommitStarted)
+    .mutation(async ({ args, ctx }) => {
+        // Judged as a commit's paths are; a plan has no message, so a fixed one stands in for the check. A path twice would move the indexes.
+        const checked = checkCommitInput({ message: "plan", paths: args.paths });
+
+        return await queueCommitCall(ctx, args.threadId, checked?.paths.length === args.paths.length ? { paths: checked.paths, plan: true } : undefined);
+    });
+
+/**
+ * How a plan the caller asked for stands: the token and one state for each path, by index, or a short fixed reason. Reads only the caller's own
+ * call of this thread, and nothing once the chat is locked.
+ */
+export const getCommitPlan = authQuery
+    .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(
+        v.object({
+            reason: v.optional(v.string()),
+            state: v.union(v.literal("done"), v.literal("failed"), v.literal("running"), v.literal("unknown")),
+            states: v.optional(v.array(v.string())),
+            token: v.optional(v.string()),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId
+            ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_commit", userId: ctx.user.userId } })
+            : null;
+        const thread = call ? await ctx.db.threads.findFirst({ where: { _id: args.threadId, userId: ctx.user.userId } }) : null;
+
+        if (!call || !thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+            return { state: "unknown" as const };
+        }
+
+        if (call.status === "pending" || call.status === "claimed") {
+            return { state: "running" as const };
+        }
+
+        if (call.status !== "completed") {
+            return { reason: commitReasonOf(call), state: "failed" as const };
+        }
+
+        // The call's input is cleared once it ends: the client holds the paths it sent and checks that there is a state for each.
+        const plan = parsePlanDetail(call.output);
+
+        return plan ? { ...plan, state: "done" as const } : { reason: "The computer's answer was not one this app can read.", state: "failed" as const };
     });
 
 /**

@@ -13,6 +13,10 @@
  * https address on a short host list; no commit that is not already on a remote (so the push carries nothing but this commit);
  * nothing staged but this chat's files; then add, commit (hooks and signing run, nothing is skipped) and a plain push of that
  * branch to the address that was checked. Never a force, never tags.
+ *
+ * Several commits from one set of changes are this same function, once each. `planCommit` runs the same checks first and keeps how
+ * the files stand (`commit-plan.ts`); each commit then names that plan and is made only while they still stand so. A commit that was
+ * made is never taken back when a later one fails.
  */
 import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
@@ -20,6 +24,8 @@ import { access, lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { SIGN_MARGIN_MS } from "./clone";
+import type { HeldPlan } from "./commit-plan";
+import { holdPlan, printOf, statesOf, statusEntries, takePlan, treeOf } from "./commit-plan";
 import { gitEnvironment, settingsArePlain } from "./git-env";
 import { runInGroup } from "./git-group";
 import { runKeepingEnd } from "./git-long-output";
@@ -59,6 +65,7 @@ export const TIMED_OUT = "git did not finish in time";
 export const CANCELLED = "the commit was cancelled";
 export const FOLDER_NOT_APPROVED = "not approved on this computer";
 export const PAIRING_CHANGED = "the pairing changed before the commit started, so it was not made";
+export const TREE_CHANGED = "the files changed since this was proposed, so nothing more was committed";
 
 /** Branches never committed to from here, besides the one the repository itself names as its default. */
 const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "master", "production", "release", "trunk"]);
@@ -164,6 +171,8 @@ export interface CommitRequest {
     message: string;
     /** The files this chat changed, relative, already checked by the core. */
     paths: ReadonlyArray<string>;
+    /** The plan of several commits this is one of (`planCommit`): it is made only while the files are as the plan found them. */
+    planToken?: string;
     /** Aborted when the person cancels: git is stopped. A commit already made, or a push already sent, is not undone. */
     signal?: AbortSignal;
 
@@ -694,8 +703,11 @@ const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boole
     return { remote, tracked: isDefaultMapping && pushAddress(fetched.stdout) === remote };
 };
 
-/** Nothing but this commit goes with the push: no commit that is on no remote, and nothing else staged. */
-const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Promise<string> => {
+/**
+ * Nothing but this commit goes with the push: no commit that is on no remote, and nothing else staged. `pushed` is a commit an earlier step of the
+ * same plan pushed, which a push to an address the remote is not named by leaves no tracking ref of.
+ */
+const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>, pushed?: string): Promise<string> => {
     // The tip this check judges, read first and named in the check: the commit is made on it, or not made.
     const head = await run(["rev-parse", "--verify", "HEAD"]);
     const tip = head.stdout.trim();
@@ -704,7 +716,7 @@ const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Prom
         throw new Error(NO_HISTORY);
     }
 
-    const unpushed = await run(["rev-list", "--count", tip, "--not", "--remotes"]);
+    const unpushed = await run(["rev-list", "--count", tip, "--not", "--remotes", ...(pushed === undefined ? [] : [pushed])]);
 
     if (unpushed.code !== 0) {
         throw new Error(NO_HISTORY);
@@ -731,33 +743,6 @@ interface Changes {
     /** The paths whose working copy differs from the index: the only ones `add` has anything to do for. */
     toAdd: string[];
 }
-
-interface StatusEntry {
-    /** Whether the index holds a change to the file that the working copy has changed again: `add` would replace the staged version. */
-    isPartlyStaged: boolean;
-    /** Whether the working copy differs from the index (`Y` is not blank). */
-    isUnstaged: boolean;
-    name: string;
-    /** The path a rename or copy came from. */
-    source?: string;
-}
-
-/** The entries of `git status --porcelain=v1 -z`: `XY path`, and after a rename or copy the path it came from. */
-const statusEntries = (output: string): StatusEntry[] => {
-    const fields = output.split("\0").filter((field) => field !== "");
-    const entries: StatusEntry[] = [];
-
-    for (let index = 0; index < fields.length; index += 1) {
-        const field = fields[index] ?? "";
-        const isMove = field[0] === "R" || field[0] === "C";
-        const source = isMove ? fields[index + 1] : undefined;
-
-        entries.push({ isPartlyStaged: field[0] !== " " && field[0] !== "?" && field[1] !== " ", isUnstaged: field[1] !== " ", name: field.slice(3), ...(source !== undefined && { source }) });
-        index += isMove ? 1 : 0;
-    }
-
-    return entries;
-};
 
 /** A directory that is itself, not a link to one: a `.git` that links elsewhere would have the commit write there. */
 const isRealDirectory = async (target: string): Promise<boolean> => {
@@ -975,8 +960,21 @@ const recordPushed = async (git: Git, record: { branch: string; cwd: string; env
     }
 };
 
-/** Commits and pushes the chat's files. Resolves the branch, the commit and the address; rejects with a fixed phrase. */
-export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
+interface Session {
+    /** The shared folder's real path. */
+    approved: string;
+    env: NodeJS.ProcessEnv;
+    /** Where every git step runs: `approved`, or the worktree the core registered under it. */
+    folder: string;
+    run: Run;
+}
+
+/** The folder a commit or its plan runs in, judged against the approval, and git run there within the call's time. */
+const openSession = async (
+    request: Pick<CommitRequest, "expiresAt" | "folderPath" | "signal" | "worktree">,
+    git: Git,
+    now: () => number,
+): Promise<Session> => {
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
     const env = isolatedGitEnvironment(process.env, process.platform);
     const approved = await realpathOrEmpty(request.folderPath);
@@ -1014,12 +1012,139 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
         });
     };
 
+    return { approved, env, folder, run };
+};
+
+/** Every change git sees in the whole tree. */
+const readTree = async (run: Run) => {
+    const status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all"]);
+
+    // A failed read is not "nothing changed".
+    if (status.code !== 0) {
+        throw new Error(STAGE_FAILED);
+    }
+
+    return statusEntries(status.stdout);
+};
+
+/** The bytes and the index entry of each of these files. */
+const printsOf = async (run: Run, folder: string, paths: ReadonlyArray<string>): Promise<Map<string, string>> => {
+    const index = await indexEntries(async (args) => await run(args), paths);
+    const prints = new Map<string, string>();
+
+    for (const name of paths) {
+        // eslint-disable-next-line no-await-in-loop -- one file at a time, so a large set does not open them all at once
+        prints.set(name, `${await printOf(folder, name)} ${index.get(name) ?? ""}`);
+    }
+
+    return prints;
+};
+
+const isSameMap = (one: ReadonlyMap<string, string>, other: ReadonlyMap<string, string>): boolean =>
+    one.size === other.size && [...one].every(([key, value]) => other.get(key) === value);
+
+/** Refuses a commit of a plan unless it takes only the plan's files and everything not yet committed stands as the plan found it. */
+const requirePlanned = async (session: Session, plan: HeldPlan, asked: { branch: string; head: string; paths: ReadonlyArray<string> }): Promise<void> => {
+    if (
+        plan.folder !== session.folder ||
+        plan.branch !== asked.branch ||
+        plan.head !== asked.head ||
+        asked.paths.some((name) => !plan.paths.includes(name)) ||
+        !isSameMap(plan.tree, treeOf(await readTree(session.run))) ||
+        !isSameMap(plan.prints, await printsOf(session.run, session.folder, plan.paths))
+    ) {
+        throw new Error(TREE_CHANGED);
+    }
+};
+
+/** The plan with what a commit took gone from it, on the new tip. */
+const planAfter = (plan: HeldPlan, taken: ReadonlyArray<string>, sha: string): HeldPlan => {
+    const gone = new Set(taken);
+
+    return {
+        ...plan,
+        head: sha,
+        paths: plan.paths.filter((name) => !gone.has(name)),
+        prints: new Map([...plan.prints].filter(([name]) => !gone.has(name))),
+        pushed: true,
+        tree: new Map([...plan.tree].filter(([name]) => !gone.has(name))),
+    };
+};
+
+export interface CommitPlan {
+    /** One for each of the request's paths, by index (`commit-plan.ts#statesOf`). */
+    states: string[];
+    token: string;
+}
+
+/**
+ * Reads how the chat's files stand, for several commits made from them: the checks a commit would make first, then what each path has to commit.
+ * Writes nothing to the repository. Rejects with the phrase the commit itself would.
+ */
+export const planCommit = async (request: Omit<CommitRequest, "message" | "planToken">, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitPlan> => {
+    const session = await openSession(request, git, now);
+    const { approved, folder, run } = session;
+
+    await requireRepo(run, folder, request.worktree === undefined ? undefined : approved);
+
+    const branch = await requireBranch(run);
+
+    await requireRemote(run);
+
+    const head = await requireOnlyThisChat(run, request.paths);
+    const entries = await readTree(run);
+    const states = statesOf(request.paths, entries);
+
+    // As a commit refuses it: a staged rename whose source is not the chat's would commit the removal of a file that is not.
+    if (entries.some(({ name, source }) => source !== undefined && request.paths.includes(name) && !request.paths.includes(source))) {
+        throw new Error(OTHER_STAGED);
+    }
+
+    // A named path that is now a directory is one git would take the contents of: no commit takes it.
+    for (const [index, name] of request.paths.entries()) {
+        // eslint-disable-next-line no-await-in-loop -- a few paths, one stat each
+        if (states[index] !== "" && (await isDirectory(folder, name))) {
+            states[index] = "";
+        }
+    }
+
+    // A rename's source stays in the plan with its new name, though no state of its own says so.
+    const sources = new Set(entries.flatMap(({ name, source }) => (source !== undefined && request.paths.includes(name) ? [source] : [])));
+    const changed = request.paths.filter((name, index) => states[index] !== "" || sources.has(name));
+
+    if (changed.length === 0) {
+        throw new Error(NOTHING_TO_COMMIT);
+    }
+
+    const prints = await printsOf(run, folder, changed);
+    const token = holdPlan({ branch, folder, head, paths: changed, prints, pushed: false, tree: treeOf(entries) }, now());
+
+    return { states, token };
+};
+
+/** Commits and pushes the chat's files. Resolves the branch, the commit and the address; rejects with a fixed phrase. */
+export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
+    // Taken out before anything runs: a commit of a plan that does not succeed ends the series.
+    const plan = request.planToken === undefined ? undefined : takePlan(request.planToken, now());
+
+    if (request.planToken !== undefined && plan === undefined) {
+        throw new Error(TREE_CHANGED);
+    }
+
+    const session = await openSession(request, git, now);
+    const { approved, env, folder, run } = session;
+
     await requireRepo(run, folder, request.worktree === undefined ? undefined : approved);
 
     const branch = await requireBranch(run);
     const { remote, tracked } = await requireRemote(run);
 
-    const checkedHead = await requireOnlyThisChat(run, request.paths);
+    // Under a plan a file another commit of it will take, or one left out, may be staged: `commit --only` leaves it as it is.
+    const checkedHead = await requireOnlyThisChat(run, plan === undefined ? request.paths : [...plan.paths, ...request.paths], plan?.pushed ? plan.head : undefined);
+
+    if (plan !== undefined) {
+        await requirePlanned(session, plan, { branch, head: checkedHead, paths: request.paths });
+    }
 
     const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths, staged) => await unstagePaths(git, { cwd: folder, env }, paths, staged));
 
@@ -1040,8 +1165,15 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
         await recordPushed(git, { branch, cwd: folder, env, expected: tracking?.code === 0 ? tracking.stdout.trim() : "", sha });
     }
 
+    if (plan !== undefined && request.planToken !== undefined) {
+        holdPlan(planAfter(plan, request.paths, sha), now(), request.planToken);
+    }
+
     return { branch, remote, sha };
 };
 
 /** The one line the computer signs back: branch, commit id and address, tab separated (`acp_commit.rs#detail`). */
 export const detailOf = (result: CommitResult): string => `${result.branch}\t${result.sha}\t${result.remote}`;
+
+/** The line a plan is answered with: its token and one state for each path, by index. */
+export const planDetailOf = (plan: CommitPlan): string => `plan\t${plan.token}\t${plan.states.join(",")}`;

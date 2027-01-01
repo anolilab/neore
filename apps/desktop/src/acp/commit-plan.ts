@@ -1,0 +1,151 @@
+/**
+ * What the computer keeps between the plan of several commits and each commit of it: how the repository stood when the person was shown the files.
+ * A commit of the plan is made only while everything not yet committed still stands so: the same branch and tip, the same `git status` of the whole
+ * tree (a file that appeared or went), and the same bytes and index entry of each of the plan's files (a file that changed). Kept in memory only,
+ * under a random token: an app that restarted has none, and the person reads the changes again.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { lstat, readlink } from "node:fs/promises";
+import path from "node:path";
+
+export interface StatusEntry {
+    /** Whether the index holds a change to the file that the working copy has changed again: `add` would replace the staged version. */
+    isPartlyStaged: boolean;
+    /** Whether the working copy differs from the index (`Y` is not blank). */
+    isUnstaged: boolean;
+    name: string;
+    /** The path a rename or copy came from. */
+    source?: string;
+    /** The two status letters, as git prints them. */
+    xy: string;
+}
+
+/** The entries of `git status --porcelain=v1 -z`: `XY path`, and after a rename or copy the path it came from. */
+export const statusEntries = (output: string): StatusEntry[] => {
+    const fields = output.split("\0").filter((field) => field !== "");
+    const entries: StatusEntry[] = [];
+
+    for (let index = 0; index < fields.length; index += 1) {
+        const field = fields[index] ?? "";
+        const isMove = field[0] === "R" || field[0] === "C";
+        const source = isMove ? fields[index + 1] : undefined;
+
+        entries.push({
+            isPartlyStaged: field[0] !== " " && field[0] !== "?" && field[1] !== " ",
+            isUnstaged: field[1] !== " ",
+            name: field.slice(3),
+            xy: field.slice(0, 2),
+            ...(source !== undefined && { source }),
+        });
+        index += isMove ? 1 : 0;
+    }
+
+    return entries;
+};
+
+/**
+ * One state for each path of a plan, by index: "" for a file with nothing to commit, `A` added, `M` changed, `D` deleted, `P` staged in part (no
+ * commit takes it), `R<index>` renamed from the path at that index. No path is in the answer.
+ */
+export const statesOf = (paths: ReadonlyArray<string>, entries: ReadonlyArray<StatusEntry>): string[] => {
+    const states = paths.map(() => "");
+
+    for (const { isPartlyStaged, name, source, xy } of entries) {
+        const at = paths.indexOf(name);
+
+        if (at === -1) {
+            continue;
+        }
+
+        if (isPartlyStaged) {
+            states[at] = "P";
+        } else if (source !== undefined) {
+            states[at] = `R${paths.indexOf(source)}`;
+        } else if (xy === "??" || xy.startsWith("A")) {
+            states[at] = "A";
+        } else {
+            states[at] = xy.includes("D") ? "D" : "M";
+        }
+    }
+
+    return states;
+};
+
+/** The whole tree's changes by name, to tell whether one appeared, went or changed its kind. */
+export const treeOf = (entries: ReadonlyArray<StatusEntry>): Map<string, string> => new Map(entries.map(({ name, source, xy }) => [name, `${xy}\0${source ?? ""}`]));
+
+/** What one file holds now: its kind, its mode bit and a hash of its bytes or of where a link points. Only a regular file is opened. */
+export const printOf = async (folder: string, name: string): Promise<string> => {
+    const target = path.join(folder, name);
+
+    try {
+        const found = await lstat(target);
+
+        if (found.isSymbolicLink()) {
+            return `link ${await readlink(target)}`;
+        }
+
+        if (!found.isFile()) {
+            return "other";
+        }
+
+        const hash = createHash("sha256");
+
+        for await (const chunk of createReadStream(target)) {
+            hash.update(chunk as Buffer);
+        }
+
+        // eslint-disable-next-line no-bitwise -- the executable bit, which git commits
+        return `file ${found.mode & 0o111 ? "x" : "-"} ${hash.digest("hex")}`;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            return "gone";
+        }
+
+        throw error;
+    }
+};
+
+export interface HeldPlan {
+    branch: string;
+    /** The folder the plan was read in: the approved one, or the thread's worktree. */
+    folder: string;
+    /** The tip the next commit goes on. */
+    head: string;
+    /** Each of {@link HeldPlan.paths}: its bytes ({@link printOf}) and its index entry. */
+    prints: Map<string, string>;
+    /** The changed files of the plan that no commit has taken yet. */
+    paths: string[];
+    /** Set once a commit of this plan was pushed: `head` is then on the remote, even where no tracking ref says so. */
+    pushed: boolean;
+    tree: Map<string, string>;
+}
+
+/** How long a plan is kept, and how many at once: the person reads and edits the proposal meanwhile. */
+const PLAN_TTL_MS = 60 * 60_000;
+const PLANS_MAX = 16;
+
+const held = new Map<string, { plan: HeldPlan; until: number }>();
+
+/** Keeps a plan under `token`, or under a new one, and returns it. The oldest goes when there are too many. */
+export const holdPlan = (plan: HeldPlan, now: number, token: string = randomBytes(16).toString("hex")): string => {
+    held.set(token, { plan, until: now + PLAN_TTL_MS });
+
+    const oldest = [...held.keys()].slice(0, Math.max(0, held.size - PLANS_MAX));
+
+    for (const key of oldest) {
+        held.delete(key);
+    }
+
+    return token;
+};
+
+/** Takes a plan out: a commit that does not succeed ends it, and one that does puts the rest back. */
+export const takePlan = (token: string, now: number): HeldPlan | undefined => {
+    const found = held.get(token);
+
+    held.delete(token);
+
+    return found !== undefined && found.until > now ? found.plan : undefined;
+};
