@@ -386,9 +386,11 @@ const KreaImageItem = ({ className, item }: ImageGalleryItemProps) => {
                     aria-label={isSelected ? t`Deselect` : t`Select as reference`}
                     className={cn(
                         "absolute top-2.5 right-2.5 flex size-5 items-center justify-center rounded-full",
-                        "cursor-pointer transition-all duration-200",
+                        "cursor-pointer transition-all duration-200 pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
                         "focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none",
-                        isSelected ? "bg-white opacity-100" : "border border-white/40 bg-black/50 opacity-0 group-hover:opacity-100",
+                        isSelected
+                            ? "bg-white opacity-100"
+                            : "border border-white/40 bg-black/50 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
                         !canSelect && !isSelected && "cursor-not-allowed",
                     )}
                     onClick={(e: MouseEvent) => {
@@ -424,7 +426,7 @@ const formatRelativeDate = (date: Date, locale: string): string => {
 
 /**
  * One "batch" row in the Krea layout:
- *   [Prompt card (fixed 240 px)] | [2-column image grid].
+ *   [Prompt card (fixed 240 px)] | [2-column image grid], on a phone one over the other.
  */
 const GalleryBatchRow = ({ items }: { items: GalleryItem[] }) => {
     const { i18n, t } = useLingui();
@@ -434,7 +436,7 @@ const GalleryBatchRow = ({ items }: { items: GalleryItem[] }) => {
     const createdAt = firstItem?.createdAt;
 
     return (
-        <div className="grid gap-1" style={{ gridTemplateColumns: "240px 1fr" }}>
+        <div className="grid grid-cols-[240px_1fr] gap-1 max-md:grid-cols-1">
             {/* ── Prompt card ── */}
             <div className="border-border bg-muted/50 flex flex-col overflow-hidden rounded-lg border">
                 {/* Model name header */}

@@ -656,15 +656,18 @@ const resetOutcome = async (
  */
 export const resetMessengerChat = internalMutation
     .input({
-        answer: v.object({
-            inboundAt: v.optional(v.number()),
-            platform: messengerPlatformSchema,
-            platformChatId: v.string(),
-            platformThreadTs: v.optional(v.string()),
-            replyToId: v.optional(v.string()),
-            replyToken: v.optional(v.string()),
-            serviceUrl: v.optional(v.string()),
-        }),
+        // The whole answer is marked: the log masks by the name of an argument, and the LINE reply token is one of its members.
+        answer: v.sensitive(
+            v.object({
+                inboundAt: v.optional(v.number()),
+                platform: messengerPlatformSchema,
+                platformChatId: v.string(),
+                platformThreadTs: v.optional(v.string()),
+                replyToId: v.optional(v.string()),
+                replyToken: v.optional(v.string()),
+                serviceUrl: v.optional(v.string()),
+            }),
+        ),
         clientId: v.string(),
         connectionId: v.id("messengerConnections"),
         externalThreadId: v.string(),
@@ -746,15 +749,18 @@ const stopOutcome = async (ctx: MutationCtx, { externalThreadId, userId }: { ext
  */
 export const stopMessengerChat = internalMutation
     .input({
-        answer: v.object({
-            inboundAt: v.optional(v.number()),
-            platform: messengerPlatformSchema,
-            platformChatId: v.string(),
-            platformThreadTs: v.optional(v.string()),
-            replyToId: v.optional(v.string()),
-            replyToken: v.optional(v.string()),
-            serviceUrl: v.optional(v.string()),
-        }),
+        // The whole answer is marked: the log masks by the name of an argument, and the LINE reply token is one of its members.
+        answer: v.sensitive(
+            v.object({
+                inboundAt: v.optional(v.number()),
+                platform: messengerPlatformSchema,
+                platformChatId: v.string(),
+                platformThreadTs: v.optional(v.string()),
+                replyToId: v.optional(v.string()),
+                replyToken: v.optional(v.string()),
+                serviceUrl: v.optional(v.string()),
+            }),
+        ),
         connectionId: v.id("messengerConnections"),
         externalThreadId: v.string(),
         platformUserId: v.string(),

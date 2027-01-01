@@ -245,6 +245,7 @@ export const applyHostRestore = authMutation
     .use(rateLimit("hosts/answer"))
     .input({
         messageId: v.string().max(MAX_LENGTH.id),
+        // repo-rule-disable-next-line unmasked-token-argument -- the token of the dry run this caller just read (`getRestorePlan`); it names that plan and opens nothing else
         planToken: v.string().max(64),
         selected: v.array(v.number()).check((rows) => rows.length <= RESTORE_PLAN_MAX_ROWS, { message: "Too many rows" }),
         threadId: v.id("threads"),

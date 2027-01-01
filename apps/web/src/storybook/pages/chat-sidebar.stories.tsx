@@ -4,8 +4,10 @@ import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { clearAnswers } from "@/features/chat/thread-list/lib/pending-answers";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
+import useFeedbackStore from "@/features/feedback/stores/feedback-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
@@ -18,7 +20,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { expectInPage, PHONE } from "@/storybook/play";
+import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -269,6 +271,29 @@ export const RecentSearches: Story = {
         await expect(within(list).getAllByRole("option")).toHaveLength(RECENT_SEARCHES.length);
         await userEvent.keyboard("{ArrowDown}{ArrowDown}");
         await expect(within(list).getByRole("option", { name: /refund policy/ })).toHaveAttribute("aria-selected", "true");
+    },
+};
+
+/** "Send feedback" in the account menu opens the dialog, which the app mounts once, at its root. */
+export const SendFeedbackFromTheAccountMenu: Story = {
+    // The dialog's store outlives a story: the next one starts with it closed and never opened.
+    beforeEach: () => () => {
+        useFeedbackStore.setState({ hasOpened: false, isOpen: false });
+    },
+    play: async ({ canvasElement }) => {
+        const page = within(canvasElement.ownerDocument.body);
+
+        // A phone's account menu is at the foot of the chat list's sheet, and its entries are plain buttons.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            await userEvent.click(await page.findByRole("button", { name: /^Toggle chat list/u }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("button", { name: /pro@neore\.test/u }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("button", { name: "Send feedback" }, PAGE_WAIT));
+        } else {
+            await userEvent.click(await page.findByRole("button", { name: "Open user menu" }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("menuitem", { name: "Send feedback" }, PAGE_WAIT));
+        }
+
+        await expect(await page.findByRole("dialog", { name: "Send feedback" }, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -556,6 +581,39 @@ export const WaitingChats: Story = {
         await expect(root.getAllByText("Waiting for your approval")).toHaveLength(2);
         await expect(root.getAllByText(LONG_QUESTION).length).toBeGreaterThan(0);
         await expect(root.getAllByText("Waiting for your answer").length).toBeGreaterThanOrEqual(3);
+    },
+};
+
+/** With chats waiting, the command palette offers to go to the next one and shows its key. */
+export const PaletteNextWaitingChat: Story = {
+    // The chat rows hold buttons inside their option (axe `nested-interactive`), as in `Pages/Chat` › Command Palette Open.
+    parameters: { ...WaitingChats.parameters, a11y: { test: "todo" } },
+    // The palette lives in a store: left open it would cover the next story.
+    beforeEach: () => () => useCommandDialogStore.getState().close(),
+    play: async ({ canvasElement }) => {
+        await sidebar(canvasElement);
+        useCommandDialogStore.getState().openCommandPalette();
+
+        const entry = await screen.findByRole("option", { name: /^Go to the next chat that needs you/ }, PAGE_WAIT);
+
+        await animationsEnded(await screen.findByRole("dialog", { name: "Command palette" }));
+        await expect(entry).toBeVisible();
+    },
+};
+
+/** The key with no chat waiting says so and goes nowhere. */
+export const NextWaitingChatNone: Story = {
+    // The plain chat list: nothing in it waits.
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()) } } },
+    play: async ({ canvasElement }) => {
+        await sidebar(canvasElement);
+        await lunoraIdle();
+        await userEvent.keyboard("{Control>}j{/Control}");
+
+        const said = await screen.findByText("No chat needs you right now.", undefined, PAGE_WAIT);
+
+        // The toast slides and fades in.
+        await waitFor(() => expect(said).toBeVisible(), PAGE_WAIT);
     },
 };
 

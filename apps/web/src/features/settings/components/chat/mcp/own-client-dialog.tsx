@@ -23,6 +23,7 @@ import { useId, useState } from "react";
 
 import CopyButton from "@/components/copy-button";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { MCPServerOwnClient } from "./types";
 
@@ -160,6 +161,7 @@ export const OwnClientDialog: FC<OwnClientDialogProps> = ({ authorizationServerH
                                 <Button
                                     aria-label={isShown ? t`Hide the secret` : t`Show the secret`}
                                     aria-pressed={isShown}
+                                    className={TOUCH_TARGET}
                                     disabled={clearSecret}
                                     onClick={() => setIsShown((current) => !current)}
                                     size="icon-sm"

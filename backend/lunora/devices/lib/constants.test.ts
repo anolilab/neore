@@ -25,6 +25,7 @@ import {
     MIN_RETIRE_PROTOCOL,
     MIN_UNATTENDED_PROTOCOL,
     MIN_USAGE_PROTOCOL,
+    MIN_ASKING_START_PROTOCOL,
     MIN_START_MODEL_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -38,6 +39,7 @@ import {
     isRetireCapable,
     isUnattendedCapable,
     isUsageCapable,
+    isAskingStartCapable,
     isStartModelCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
@@ -343,6 +345,15 @@ describe("several agents with one task", () => {
         expect(worktreeRefusalOf({ worktreeFolders: ["f1"] }, "f1")).toBe("outdated");
         expect(worktreeRefusalOf({ ...ready, transport: "ssh" }, "f1")).toBe("unsupported");
         expect(worktreeRefusalOf({ ...ready, transport: "headless" }, "f1")).toBe("unsupported");
+    });
+});
+
+describe("a start whose agent has to ask", () => {
+    it("is for the protocol the desktop reports, never for a computer that reports an older one or none", () => {
+        expect(MIN_ASKING_START_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isAskingStartCapable({ hostProtocol: MIN_ASKING_START_PROTOCOL })).toBe(true);
+        expect(isAskingStartCapable({ hostProtocol: MIN_ASKING_START_PROTOCOL - 1 })).toBe(false);
+        expect(isAskingStartCapable({})).toBe(false);
     });
 });
 

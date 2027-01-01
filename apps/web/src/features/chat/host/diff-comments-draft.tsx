@@ -18,6 +18,7 @@ import { useEffect, useRef } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 import { revealHidden } from "@/lib/reveal-hidden";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { useDiffCommentStore, useEditedReviewMessage } from "./diff-comments-store";
 import useSendDiffComments from "./use-send-diff-comments";
@@ -85,6 +86,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
                                 </span>
                                 <Button
                                     aria-label={t`Remove the comment on ${placeOf(comment, removed)}`}
+                                    className={TOUCH_TARGET}
                                     onClick={() => useDiffCommentStore.getState().remove(threadId, comment.id)}
                                     size="icon-sm"
                                     type="button"

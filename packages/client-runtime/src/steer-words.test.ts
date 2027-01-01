@@ -164,6 +164,29 @@ describe("what an add leaves behind", () => {
         expect(words.hasAttempt("t1", "go left")).toBe(true);
     });
 
+    it("keeps the id of other words the app still holds, and only of those it names", async () => {
+        const words = make();
+        const { send, sent } = sentWith(
+            { error: "unreachable", ok: false },
+            { ok: true },
+            { ok: true },
+            { error: "unreachable", ok: false },
+            { ok: true },
+            { ok: true },
+        );
+        const add = async (text: string, keep?: string[]) => await words.add({ keep, send, threadId: "t", words: text });
+
+        await add("in the card");
+        await add("in the box", ["in the card"]);
+        await add("in the card", ["in the box"]);
+        await add("named by nobody");
+        await add("in the box");
+        await add("named by nobody");
+
+        expect(sent[2]?.requestId).toBe(sent[0]?.requestId);
+        expect(sent[5]?.requestId).not.toBe(sent[3]?.requestId);
+    });
+
     it("tells that the turn is over and spends the id", async () => {
         const words = make();
         const { send } = sentWith({ error: "turn_not_running", ok: false });

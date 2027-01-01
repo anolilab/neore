@@ -158,6 +158,12 @@ Procedure rules that matter:
    doc fields rather than re-listing a subset.
 4. Never put secrets in procedure args or returns: the generated API surface
    (`_generated/api.ts`) carries every argument and return type to the client.
+5. An id argument a client can send carries a length bound (`v.string().max(MAX_LENGTH.id)`). A cast
+   `args.x as Id<"t">` is a claim to the type checker and checks nothing at run time; `v.id("t")` changes only the
+   type and has no bound either: both accept any string. A read by an id that names no row, a malformed one or
+   another table's included, returns `null` (`ctx.db.get` and `findFirst` alike), so what protects a row is the
+   owner or access check after the read, never the id's shape. The rule `argument-cast-to-id` reports an unbounded
+   string argument cast to an id in a procedure that is not `internal*`.
 
 ## INTER-PROCEDURE COMPOSITION
 
@@ -172,8 +178,17 @@ Procedures are referenced through the generated maps:
   over `ctx.db` (the helpers in `agent/table-writes.ts`, `auth/lib/preference-writes.ts`,
   `browser/session-writes.ts`, `vault/lib/file-writes.ts`, `skills/template-skills.ts`).
   The write stays in the caller's transaction and shard.
-- `ctx.runMutation(internal.*)` from a mutation is a separate transaction. Use it
-  from an action, where that is the intent.
+- `ctx.runMutation(internal.*)` from a mutation is NOT a separate transaction: it rides the
+  caller's (`runMutationTransaction` in the generated shard; SQLite in a Durable Object has no
+  savepoints). It is atomic with its caller, and if the caller fails, the nested writes go too.
+  If the nested mutation fails and the caller catches it, its shard writes stay
+  (`lib/nested-mutations.test.ts`), and the shard drops its deferred deletes and scheduled jobs
+  (read in the shard, not proved by a test: the harness keeps them). A `.global()` write (D1) is
+  outside that transaction and stays even when the call rolls back, as the notes at
+  `chat/functions.ts#deleteThreadInBatch` says; the harness rolls it back too, so it cannot show
+  it, and it is not checked against a real D1. So do not catch a
+  nested mutation's failure unless the half-done state is safe (the rule `run-inside-transaction`
+  reports it); use a nested mutation from an action, where a separate transaction is the intent.
 - Actions reach the database only through `ctx.runQuery` / `ctx.runMutation`; no
   action may touch `ctx.db` (`rls.guard.test.ts` pins it).
 - Queued work goes through `enqueueJob(ref, args)` (`lib/job-queue.ts`); a paid

@@ -76,20 +76,18 @@ vi.mock("../source-control/open-host", async () => {
     };
 });
 
-const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
-const { call, post, ready, reset, turnOn } = await ownToolsFixtures();
+const { call, post, ready, reset, turn, turnOn } = await ownToolsFixtures();
 const { descriptionRevisionOf } = await import("../source-control/pr-agent-host");
 
 const PULL = { number: 7, repository: "acme/site" };
-const REF = { number: 7, repository: "acme/site" };
 const REPLY = { ...PULL, body: "Done in the last commit.", commentId: "c1" };
 
 const CHANGES = [
-    ["reply_to_review_comment", "replyToReviewComment", REPLY, ["reply", REF, "c1", REPLY.body]],
-    ["resolve_review_thread", "resolveReviewThread", { ...PULL, threadId: "T1" }, ["resolve", REF, "T1", true]],
-    ["rerun_failed_checks", "rerunFailedChecks", { ...PULL, checkIds: ["11"] }, ["rerun", REF, "11"]],
-    ["edit_pull_request", "editPullRequest", { ...PULL, title: "Add sum" }, ["edit", REF, { title: "Add sum" }]],
+    ["reply_to_review_comment", "replyToReviewComment", REPLY, ["reply", PULL, "c1", REPLY.body]],
+    ["resolve_review_thread", "resolveReviewThread", { ...PULL, threadId: "T1" }, ["resolve", PULL, "T1", true]],
+    ["rerun_failed_checks", "rerunFailedChecks", { ...PULL, checkIds: ["11"] }, ["rerun", PULL, "11"]],
+    ["edit_pull_request", "editPullRequest", { ...PULL, title: "Add sum" }, ["edit", PULL, { title: "Add sum" }]],
 ] as const;
 const BUILTINS = CHANGES.map(([, builtin]) => builtin);
 
@@ -106,25 +104,14 @@ const link = async (threadId: string, userId = state.owner, number = PULL.number
             }),
     );
 
-const choose = async (mode: string, builtins: ReadonlyArray<string> = BUILTINS) =>
+const choose = async (mode: string) =>
     await run(
         async (ctx) =>
             await ctx.db.insert("aiUserPreferences", {
-                toolPermissions: Object.fromEntries(builtins.map((name) => [`builtin:${name}`, mode])),
+                toolPermissions: Object.fromEntries(BUILTINS.map((name) => [`builtin:${name}`, mode])),
                 userId: state.owner,
             }),
     );
-
-/** A turn of the chat, by default one the person's own words began. */
-const turn = async (threadId: string, turnId = "t1", over: Row = {}): Promise<string> =>
-    (await run(
-        async (ctx) =>
-            await createHostStream(
-                ctx,
-                { hostState: "running", messageId: "m", ownWords: true, threadId: threadId as Id<"threads">, turnId, userId: state.owner, ...over } as never,
-                Date.now(),
-            ),
-    )) as unknown as string;
 
 const patchSession = async (fields: Row) =>
     await run(async (ctx) => {
@@ -167,6 +154,7 @@ describe("what is offered", () => {
             "read_failing_checks",
             ...CHANGES.map(([name]) => name),
             "watch_pull_request",
+            "start_worker",
         ]);
         expect([...tools.keys()].join(" ")).not.toContain("merge");
 
@@ -212,6 +200,7 @@ describe("what is offered", () => {
             "read_pull_request",
             "read_failing_checks",
             "watch_pull_request",
+            "start_worker",
         ]);
         await expect(call(device, "reply_to_review_comment", REPLY, { ...VOUCHED, approved: asked.json.fingerprint })).resolves.toEqual({
             json: { outcome: "refused" },

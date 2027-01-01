@@ -58,7 +58,7 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   knows the key, so another server's switch never drops it.
 - **What it reads**: the person's chats (`list_chats`, `read_chat`) and the pull requests LINKED to the agent's chat (`read_pull_request`,
   `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`).
-- **What it changes**: a pull request linked to the agent's chat, and nothing else. `reply_to_review_comment`, `resolve_review_thread`, `rerun_failed_checks`
+- **What it changes**: a pull request linked to the agent's chat. `reply_to_review_comment`, `resolve_review_thread`, `rerun_failed_checks`
   and `edit_pull_request` are the cloud chat's tools: input and code are said once, in `chat/tools/pull-request.ts#pullRequestChanges`. They get
   `agentReadDependenciesFor`, so none of them can start a watch. There is no merge, and none is to be added. Every tool that changes something passes the gate below.
 - **The watch** is `watch_pull_request` (annotations `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`): it starts a watch on a pull
@@ -68,6 +68,7 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   computer the watch only tells the PERSON** (an inbox notice and a push, `claimWatchWake`): it does not wake the agent, start a turn or
   charge a round, and its description says so. Any further tool that would change something waits for the owner's decisions in the private
   plan for agents on a computer: do not add one here without them.
+- **What it starts** is below, "What an agent can start". Each is a cloud chat's tool, with its setting, its code and its caps.
 - **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat, which must be the owner's
   alone and not a sub-agent's or worker's (its report reaches a lead chat that may be shared later). It reads on POSITIVE evidence only, as `searchPastChats` does:
   another person's words reach the owner's rows in too many ways (a chat shared once, guest notes, steers, copies, trigger quotes, an
@@ -99,23 +100,23 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 (`resolveToolPermission`, under the organization's cap):
 
 1. **Off** removes the tool, an approval brought along included.
-2. The input is judged first, by the cloud tool's own schema, and has to name `repository` and `number`, so a question always shows the pull request.
+2. The input is judged first, by the cloud tool's own schema. One of a pull request has to name `repository` and `number`, so a question always shows which.
 3. **Ask** is the default. The fingerprint is a hash of the tool as described and of every argument, so an approval runs the one call the person was shown. Input
    the computer's window would cut (16 KiB) is refused: nobody can approve what they did not see.
 4. **Auto** runs unasked only where the person set it for that tool, and only in a turn their own words began. An admin acting as them, or an extension's sign-in,
    cannot set it (`allowsSuchToolAnew`). `full` mode, a time-boxed allow and "Always allow" count
    for nothing: the first two were said to a chat, and the third is refused for these tools there too. Text that hides something from a reader asks.
-5. `asks: "always"` asks whatever the setting. A tool that needs a person every time in a cloud chat takes that.
+5. `asks: "always"` asks whatever the setting. A tool that needs a person every time in a cloud chat takes that. Where the cloud tool asks by its input, `asks` is a function of it.
 
 **Whose words began the turn** is known in full by neither side, so both have to say so, of the same turn. Without either, the call asks:
 
-| Turn | The computer (`session.ts#ownWordsTurnId`) | The backend (`persistentStreams.hostOwnWords`, `connected-servers.ts#isInOwnWords`) |
+| Turn | The computer (`session.ts#ownWordsTurnId`) | The backend (`persistentStreams.hostOwnWords`, `lib/own-words.ts#isInOwnWords`) |
 | --- | --- | --- |
 | Typed in the agent's window, on the web or on the phone | vouches | yes: the client said `typed` or `own` |
 | Holds text of others: a quote, a link's draft, guidance or notes others wrote, a hook's prompt | no, taken as written | no |
 | Brings another chat's conversation along | no | no; from then on too where that chat left a taint (one on a computer always does, a cloud one where it read a page, a file or a tool's result) |
 | In a session forked or loaded from a saved one that Neore did not resume itself (`restored`) | vouches | no: nobody here knows what it read |
-| From an API key, a webhook, a schedule | no | no, and `originPrompted` makes every call of the session ask until a `/clear` |
+| From an API key, a webhook, a schedule | no | no, and every call of that turn asks, and of the session until a `/clear` (`originPrompted`). A worker or a follow-up cannot be started at all |
 | The person's own prompt, sent again by the job they asked to go on at a usage limit's reset | vouches: the words are theirs | no: nobody is there |
 | "Continue" | as the prompt before it | yes: it cannot tell, so here the computer alone decides |
 | The agent began it itself, between two prompts | no | no |
@@ -130,6 +131,45 @@ vouched for, so it is asked about and then refused. An older desktop names no tu
 
 A program the agent was allowed to start, and that it detached from itself, can outlive that restart and call the local server with the session's secret. That is the
 program of the same account of the threat model below, for which no boundary is claimed.
+
+### What an agent can start
+
+Nothing started has more trust or reach than the agent that asked, which reads files anyone may have written. The text a call puts into a new prompt is the
+agent's, never the person's.
+
+**A worker** (`start_worker`, the cloud's `delegateToSubAgent`) goes through `sub-agents/functions.ts#createRun`, so the cloud's caps (three at once, the hourly
+limits, the daily limit) and the person's Off hold. On top of them:
+
+- **In the cloud** it gets `PUBLIC_LOOKUP_TOOLS`, as its lead's tools: search and read the public web. None of the person's servers, connections, memories, files
+  or chats, and no tool that starts an agent. What the person set to Ask or Off is not there either, since nobody is at the run. Nor is it told who the person is
+  (`subAgentRuns.leadOnComputer`: no profile, no custom instructions, no location; language and time zone stay): it can open any address, so what its prompt holds
+  could leave with one. Each run copies the mark from the worker's first, so a message the person sends it later is no different.
+- **On this computer** it gets a session with the asking session's own agent and folder (`own-tools-workers.ts#workerPlace`): the agent names no computer, agent or
+  folder. A chat that works in a git worktree keeps its worker out of the shared folder: it gets a worktree of its own, or does not start. It asks every time, on
+  Auto too, as in a cloud chat. The session **opens in the mode in which its agent asks the person** (a start's signed `asks`, protocol 26, `acpSessions.asks`; the
+  desktop's `OriginGuard.takeMode`), or not at all: an agent's own starting mode can decide by itself, which would be wider than the chat that asked. So it is not
+  for an agent whose asking mode is not known (`asking-mode.ts`), nor for an older desktop app. The app goes on holding it to that: a prompt does not leave, and a
+  turn is stopped, in a mode in which it does not ask, unless the person chose that mode in the device window. Every later session of the chat asks too, and a fork
+  of it. A switch to a cloud model and back makes a new chat of the person's, which does not. Its prompt is signed as untrusted on every count (`LEAD_TASK_TAINT`), so the computer offers no
+  "Always allow" there, and its turns are never noted as the person's own words.
+- **A turn starts at most `SUB_AGENT_MAX_PER_RUN`** (`computerLeadProblem`, in the admission), ended ones included, and a worker's own chat starts none. So on
+  Auto one message of the person leads to a bounded number of runs, one level deep.
+- **The write decides again** (`computerLeadProblem`): only in the very turn the call was admitted in, while it runs, and for a start on Auto only if that is one of
+  the person's own words. A call that names no turn starts nothing.
+- **The result is posted in the chat for the person**, after the agent's turn, however long that goes on. A turn that timed out may be taken up again by its computer
+  (`lib/revive.ts`), so the result waits half an hour for that too. The agent is not told it.
+
+**A follow-up** (`schedule_follow_up`, the cloud's `scheduleFollowUp`) is made by the cloud's one write (`chat/follow-ups.ts`): the person's setting for
+follow-ups, their own private chat, text stored as it was shown, no secret, at most ten. Two rules differ:
+
+- A cloud chat's history says whether somebody else's words could have written the request. What an agent read on a computer is not in the chat, so the **turn** is
+  judged: outside one that both the computer and the backend call the person's own words, it is refused and nobody is asked. The write reads the turn again
+  (`runsOnOwnWords`).
+- Its runs are told nothing of the person's, no profile and no memory (`fromComputer` on the task or trigger, which nothing takes back). A task's get
+  `PUBLIC_LOOKUP_TOOLS` alone (`tasks.scope`, which the person can see and change; one that names no tools falls back to these, never to all); a reminder's have no
+  tools, as always.
+
+Neither is there in a session or a turn that an API key, a webhook or a schedule began.
 
 ## Threat model
 
@@ -154,10 +194,18 @@ program of the same account of the threat model below, for which no boundary is 
 | The agent | Have one approval run another call | The fingerprint holds every argument, and the nonce runs it once |
 | An admin acting as the person | Change a pull request through an agent | Every call of a turn they began is refused, and they can answer no question |
 | The agent, steered by text in a repository | Start watches the person did not want, or silence one they did | `watch_pull_request` answers Ask on every call (a stored Always, the chat's mode and `full` never skip it; only Off removes it), is for the verified owner's own chat and a pull request linked to it by that owner, and has no stop: the person stops a watch in the web. The notice it leads to holds only the repository, the number and fixed reason words |
+| The agent, steered by text in a repository | Use a worker or a follow-up to reach the person's accounts, memories or files | In the cloud it gets the public lookups alone and is told nothing of the person's; on this computer its own approvals, asked about as untrusted |
+| The agent, steered by text in a repository | Leave behind a prompt that runs later with nobody there | Asked about every time with the whole text shown; only in a turn of the person's own words; its runs reach nothing of theirs |
+| The agent, or a worker of it | Start agents without end | A number a turn, three at once, the hourly and daily limits; a worker starts none |
+| Somebody with a key, a webhook's sender | Start a worker or leave a follow-up | Neither tool is there in such a session or turn |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 
 **Left open on purpose.** With a tool on Auto, text the agent READS while it works on the person's own words can still steer what it writes, as in a cloud chat: the
 turn is theirs, and what an agent reads on a computer is not known. That is what the person's Auto allows, and why Ask is the default.
+The same holds for the text of a follow-up: it can be shaped by what the agent read in that turn, and the person's reading of it is the check.
+
+A worker in the cloud sends its task to search providers, as a cloud chat's does. On Auto, text from the repository can leave that way unasked; an agent on a
+computer can send it out itself as well.
 
 A read-only tool runs unasked, and "read-only" is its server's own word, as in a chat. Its input can carry text from the
 repository to that server, which is one the person signed in to and allowed. A person who wants to be asked sets the tool to Ask.

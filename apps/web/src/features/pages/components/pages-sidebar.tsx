@@ -15,6 +15,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import useDebouncedValue from "@/hooks/use-debounced-value";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { FlatPage, MoveTarget } from "../lib/page-tree";
 import { buildPageTree } from "../lib/page-tree";
@@ -149,6 +150,7 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
                 <h2 className="text-sm font-semibold">{t`Pages`}</h2>
                 <Button
                     aria-label={t`New page`}
+                    className={TOUCH_TARGET}
                     disabled={createPage.isPending}
                     onClick={() => {
                         void handleCreate();

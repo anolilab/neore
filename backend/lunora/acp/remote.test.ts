@@ -11,7 +11,7 @@ import type { Device, Harness, Row } from "../../test/acp-host-fixtures";
 import { hostFixtures, OFFER, SESSION_OPEN } from "../../test/acp-host-fixtures";
 import { signedIn, signedInNotOwn, signedInWith } from "../../test/signed-in";
 import { DatabaseSync } from "node:sqlite";
-import { MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_ASKING_START_PROTOCOL, MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkRateLimit } from "../lib/rate-limiter";
@@ -409,6 +409,26 @@ describe("forkHostThread", () => {
         // The source is untouched, and the new chat is linked to it.
         expect(source).toMatchObject({ nativeSessionId: "native-1", status: "idle" });
         expect(await rows("threadRelationships", { threadId: result.threadId })).toMatchObject([{ branchType: "branch", parentThreadId: threadId }]);
+    });
+
+    it("opens in the mode in which its agent asks when the source had to, and in the agent's own when not", async () => {
+        const { device, threadId } = await started();
+        const [session] = await rows("acpSessions", { threadId });
+        const asksOfFork = async (clientId: string): Promise<unknown> => {
+            const result = (await fork(threadId, clientId)) as { threadId: string };
+            const [forked] = await rows("acpSessions", { threadId: result.threadId });
+
+            return forked?.asks;
+        };
+
+        await expect(asksOfFork("fork-1")).resolves.toBeUndefined();
+
+        await run(async (ctx) => {
+            await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_ASKING_START_PROTOCOL });
+            await ctx.db.patch("acpSessions", session!._id, { asks: true });
+        });
+
+        await expect(asksOfFork("fork-2")).resolves.toBe(true);
     });
 
     describe("of a thread that runs in a worktree", () => {
