@@ -3636,7 +3636,10 @@ mod tests {
         steer["steer"] = json!({ "turnId": "u0" });
         let mut guided = send_to("s1");
         guided["context"] = json!("notes");
+        let mut keeping = send_to("s1");
+        keeping["keepStanding"] = json!(true);
 
+        assert!(refusal("acp_send", keeping).is_some());
         assert!(refusal("acp_send", steer).is_some());
         assert!(refusal("acp_send", guided).is_some());
         assert_eq!(

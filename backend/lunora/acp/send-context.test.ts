@@ -357,10 +357,7 @@ describe("the first send and the ones after", () => {
             const session = await sessionOf(threadId);
             const signed = vi.spyOn(acpCalls, "createAcpCall").mockResolvedValue({ error: "busy" });
 
-            await run(
-                async (ctx) =>
-                    await queueHostTurn(ctx, { claimedNow: true, session, text: CONTINUE, threadId, userId: ownerId, ...fields } as never, Date.now()),
-            );
+            await run(async (ctx) => await queueHostTurn(ctx, { session, text: CONTINUE, threadId, userId: ownerId, ...fields } as never, Date.now()));
 
             expect(signed).toHaveBeenCalledTimes(1);
             expect(signed.mock.calls[0]?.[1].input).not.toHaveProperty("keepStanding");
@@ -378,15 +375,32 @@ describe("the first send and the ones after", () => {
             expect(input).not.toHaveProperty("keepStanding");
         });
 
-        it("does not when it is run again by itself, which nobody claims now", async () => {
+        it.each([
+            ["the person's stays so", { own: true }, { keepStanding: true }],
+            ["nobody's stays as written", {}, { asWritten: true }],
+        ])("run again after a limit, which no client claims then: %s", async (_name, fields, expected) => {
             const device = await pairedDevice(ownerId);
             const threadId = await hostThread(device);
-            const { messageId } = (await sendText(threadId, CONTINUE, { own: true })) as Row;
+            const { messageId } = (await sendText(threadId, CONTINUE, fields)) as Row;
 
             await deliverTurn(device, threadId);
             await sendText(threadId, CONTINUE, { requestId: rerunIdOf(messageId, messageId) });
 
-            expect(inputOf(await lastCall())).toEqual({ sessionId: "host-s1", text: CONTINUE, turnId: expect.any(String) });
+            expect(inputOf(await lastCall())).toEqual({ ...expected, sessionId: "host-s1", text: CONTINUE, turnId: expect.any(String) });
+        });
+
+        it("is taken as the prompt before it once the guidance of others had to be left out", async () => {
+            const threadId = await hostThread(await pairedDevice(ownerId));
+            const { createAcpCall } = acpCalls;
+            const signed = vi.spyOn(acpCalls, "createAcpCall").mockResolvedValueOnce({ error: "input_too_large" }).mockImplementation(createAcpCall);
+
+            await ownSkill({ source: { path: "skills/x", repoUrl: "https://example.com/x.git", type: "github" } });
+            await sendText(threadId, CONTINUE, { own: true });
+
+            expect(signed.mock.calls.map(([, { input }]) => [input.asWritten, input.keepStanding])).toEqual([
+                [true, undefined],
+                [undefined, true],
+            ]);
         });
 
         it("is taken as written while the agent is still starting: there is nothing to keep", async () => {

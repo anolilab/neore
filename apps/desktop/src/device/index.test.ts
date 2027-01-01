@@ -1850,6 +1850,28 @@ describe("coding agents on a server", () => {
             invoke(DEVICE_CHANNEL.openSettings, siteEvent());
         });
 
+        it("leave Continue to the person, whose signed call reaches the agent's session with all it says", async () => {
+            const { AcpManager } = await import("../acp/manager");
+            const status = vi.spyOn(AcpManager.prototype, "statusOf").mockReturnValue("idle");
+            const toAgent = vi.spyOn(AcpManager.prototype, "send").mockReturnValue({ status: "started" });
+
+            onTestFinished(() => {
+                status.mockRestore();
+                toAgent.mockRestore();
+            });
+            spawnAgent.mockImplementationOnce(() => {
+                throw new Error("no agent in this test");
+            });
+            // The first start makes the manager.
+            await requestStart(true);
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({ callId: "c1", command: { keepStanding: true, kind: "send", sessionId: "s1", text: "go", turnId: "u1" }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, refusal: null, server: null }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "c1", threadId: "t1", tool: "acp_send" }), signature: ACP_SIGNATURE });
+
+            expect(toAgent).toHaveBeenCalledExactlyOnceWith("s1", "go", expect.objectContaining({ keepStanding: true, origin: undefined, turnId: "u1" }));
+        });
+
         it("takes three at once, the person's own beside them, and more once those are stopped", async () => {
             for (const id of ["k1", "k2", "k3"]) {
                 // eslint-disable-next-line no-await-in-loop -- one after the other, as they arrive

@@ -254,13 +254,13 @@ describe("coding agents on a server", () => {
         agentName = "@agentclientprotocol/claude-agent-acp";
 
         const { servers } = setup();
-        const { acp } = servers.get(SERVER);
+        const { acp, early } = servers.get(SERVER);
         const sessionId = await acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
         const ends = () => posts.flatMap(({ post }) => post.events).filter((event) => event.kind === "turn_end");
         const send = async (turnId: string, asWritten: boolean, keepStanding = false): Promise<void> => {
             const before = ends().length;
 
-            acp.send(sessionId, "hello", { asWritten, keepStanding, origin: undefined, turnId });
+            early.submit({ asWritten, keepStanding, sessionId, text: "hello", turnId }, { callId: turnId, expiresAt: Date.now() + 60_000, origin: undefined, threadId: "thread-1" });
             await expect.poll(() => ends().length, { timeout: 8000 }).toBe(before + 1);
         };
 
