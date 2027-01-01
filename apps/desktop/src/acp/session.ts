@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import type { CreateElicitationResponse, McpServer } from "@agentclientprotocol/sdk";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
+import { isContinuePrompt } from "@neore/ai/utils";
 
 import type { SessionLink } from "../inference/session-link";
 import type { RawOptions } from "./agent-options";
@@ -219,6 +220,8 @@ interface QueuedPrompt {
     context?: string;
     /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
     handoff?: string;
+    /** The person goes on with work nobody typed, as the backend knows it: the agent gets it only in a mode in which it asks (`origin-guard.ts`). */
+    holdToAsking?: boolean;
     /** It is the app's own "Continue", which names nothing: it is taken as the prompt before it was. What else is said of the prompt wins (`as-written.ts`). */
     keepStanding?: boolean;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. Told why. */
@@ -2135,12 +2138,13 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, holdToAsking, keepStanding, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined || (keepStanding === true && this.asWritten.standing);
 
         turn.origin = origin;
+        turn.goesOnWithUntyped = origin === undefined && this.guard.goesOnWithUntyped({ isContinue: keepStanding === true || isContinuePrompt(prompt), isSaid: holdToAsking === true });
 
         this.ownTurnsInARow = 0;
         this.begin(turn);
@@ -2219,7 +2223,7 @@ export class AgentSession {
         }
 
         // The last thing before the agent hears it: nothing may be awaited between this and the request.
-        if (turn.origin !== undefined && !this.guard.takesPrompt(turn, turn.origin, { given, project })) {
+        if (!this.mayLeave(turn, { given, project })) {
             return;
         }
 
@@ -2698,6 +2702,15 @@ export class AgentSession {
         return turn.isAsWritten && turn.origin === undefined ? this.asWritten.textOf(given) : given;
     }
 
+    /** What the guard says of the prompt as it is about to go out: of one nobody typed, and of one that goes on with the work of such a prompt. */
+    private mayLeave(turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): boolean {
+        if (turn.origin !== undefined) {
+            return this.guard.takesPrompt(turn, turn.origin, prompt);
+        }
+
+        return !turn.goesOnWithUntyped || this.guard.takesContinued(turn);
+    }
+
     private async lookAfterOrigin(turn: Turn): Promise<void> {
         if (turn.origin !== undefined && !this.cancelRequested) {
             await this.guard.lookAfter(turn, turn.origin);
@@ -2706,7 +2719,7 @@ export class AgentSession {
 
     /** Whether the prompt can go once the agent made the change it needs. One the agent does not get anyway is refused before that. */
     private async isReadyAfter(change: Change, turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): Promise<boolean> {
-        const isKeptBack = turn.origin !== undefined && this.guard.keepsBack(turn, turn.origin, prompt);
+        const isKeptBack = turn.origin === undefined ? turn.goesOnWithUntyped && this.guard.keepsContinuedBack(turn) : this.guard.keepsBack(turn, turn.origin, prompt);
 
         return !isKeptBack && (await this.isProjectTrusted(turn)) && (await this.takeAsWritten(turn, change));
     }

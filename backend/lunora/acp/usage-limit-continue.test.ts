@@ -268,6 +268,27 @@ describe("continuing a chat when its usage limit resets", () => {
         await expect(offer(threadId)).resolves.not.toHaveProperty("autoContinue");
     });
 
+    it("has the computer hold a Continue it sends again to the mode in which the agent asks, when that goes on with what an API key wrote", async () => {
+        const { device, threadId } = await stoppedThread();
+        const prompt = (await rows("messages", { threadId })).find((row) => row.message?.role === "user") as Row;
+
+        await run(
+            async (ctx) =>
+                await ctx.db.patch("messages", prompt._id, {
+                    message: { content: [originTextPart("fix the build", { id: "k1", kind: "api_key", name: "CI" })], role: "user" },
+                }),
+        );
+        await fixtures.sendText(threadId, "Continue where you left off.");
+        await stopOnLimit(device.deviceId, threadId, Date.now() + HOUR);
+        await optIn(threadId);
+        await runJob((await session(threadId)) as never);
+
+        const sends = await acpSends();
+
+        expect(sends).toHaveLength(3);
+        expect(JSON.parse(sends[2]?.input as string)).toMatchObject({ holdToAsking: true, text: "Continue where you left off." });
+    });
+
     it("is the owner's own, on a chat that takes their messages", async () => {
         const { threadId } = await stoppedThread();
         const stranger = harness.withIdentity({ userId: await fixtures.insertUser() } as never);

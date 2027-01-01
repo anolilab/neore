@@ -35,6 +35,7 @@ const { expireHostStream } = await import("../acp/lib/reap");
 const { HOST_START_CODES, startCodeOf } = await import("../acp/lib/start");
 const { namesCommand } = await import("../acp/lib/origin");
 const { onAcpCallEnded } = await import("../acp/lib/calls");
+const { sendToHost } = await import("../acp/send");
 const { setEverythingPaused } = await import("../chat/pause-scope");
 const { claimKeyFenced, TRIGGER_DELIVERY_SCOPE } = await import("../lib/claim-once");
 const { encryptKey } = await import("../lib/encryption");
@@ -827,6 +828,25 @@ describe("how a delivery's run ends", () => {
         await expect(history(triggerId)).resolves.toMatchObject([{ _id: executionId, error: expect.stringContaining("nobody answered"), status: "stopped" }]);
         await expect(notices()).resolves.toMatchObject([{ body: expect.stringContaining("nobody answered"), outcome: "stopped" }]);
         await expect(rows("triggers")).resolves.toMatchObject([{ enabled: true }]);
+    });
+
+    it("is held to the mode in which the agent asks when the person goes on with it", async () => {
+        const { ids } = await atWork();
+
+        await taken();
+        await ends(ids, { reason: "failed", stop: "agent_mode_left" });
+        await internally(sendToHost, {
+            own: true,
+            plan: "free",
+            requestId: "go-on",
+            text: "Continue where you left off.",
+            threadId: ids.threadId,
+            userId: state.ownerId,
+        });
+
+        const sends = await callsOf("acp_send");
+
+        expect(sends.map((call) => envelopeOf(call))).toContainEqual(expect.objectContaining({ input: expect.objectContaining({ holdToAsking: true }), v: 1 }));
     });
 
     it("pauses the trigger at the third in a row that only the person can cure", async () => {

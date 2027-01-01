@@ -25,12 +25,14 @@ vi.mock("../_generated/internal", async (importOriginal) => {
 
 const { keyChatFixtures } = await import("../../test/key-chat-fixtures");
 const {
+    agent,
     answered,
     callsOf,
     clear,
     envelopeOf,
     firstCall,
     firstRow,
+    getsRefused,
     insertKey,
     insertUser,
     internally,
@@ -47,6 +49,7 @@ const {
     send,
     settle,
     start,
+    switchTo,
     typed,
 } = await keyChatFixtures();
 const devices = await import("../devices/functions");
@@ -624,6 +627,210 @@ describe("what a key's prompt leaves on the chat", () => {
         await expect(nameFor(rerunIdOf(messageId, reply), state.ownerId)).resolves.toMatchObject({ kind: "api_key", name: "CI" });
         await expect(nameFor(rerunIdOf(messageId, reply), stranger)).resolves.toBeNull();
         await expect(nameFor("another", state.ownerId)).resolves.toBeNull();
+    });
+});
+
+describe("going on with what nobody typed", () => {
+    const CONTINUE = "Continue where you left off.";
+    const LEFT = [
+        { kind: "turn_start", text: "x" },
+        { kind: "text", text: "On it." },
+        { error: "It left its mode.", kind: "turn_end", reason: "failed", stop: "agent_mode_left" },
+    ];
+
+    /** What the newest prompt was signed with. */
+    const signed = async (): Promise<Row> => {
+        const calls = await callsOf("acp_send");
+
+        return envelopeOf(calls.at(-1) as Row).input as Row;
+    };
+    const goOn = async (threadId: string, fields?: Row): Promise<Row> => await typed(threadId, { text: CONTINUE, ...(fields ?? { own: true }) });
+    /** A chat whose agent was stopped while it worked on what a key sent. */
+    const stopped = async (): Promise<Row> => {
+        const sent = await start();
+
+        await post(sent, LEFT);
+        await settle();
+
+        return sent;
+    };
+
+    it.each([
+        ["an API key's", "api_key"],
+        ["a run's nobody was there for", "unattended"],
+    ])("is signed as held to asking, beside its standing: %s", async (_name, kind) => {
+        const { messageId, threadId } = await stopped();
+        const { message } = await messageOf(threadId, "user");
+
+        message.content[0].providerOptions.neore.origin.kind = kind;
+        await patch("messages", messageId, { message });
+        await goOn(threadId);
+
+        expect(await signed()).toMatchObject({ holdToAsking: true, keepStanding: true, text: CONTINUE });
+        // The person sent it, so it has no origin: an app that does not know the word takes the prompt as before.
+        expect(envelopeOf(await firstCall("acp_send"))).toMatchObject({ v: 1 });
+    });
+
+    it.each([
+        ["no client that says whose it is", {}],
+        ["an admin acting as the person", { impersonated: true, notTyped: { impersonated: true }, own: true }],
+        ["the words typed by hand", { typed: true }],
+    ])("is so with %s", async (_name, fields) => {
+        const { threadId } = await stopped();
+
+        await goOn(threadId, fields);
+
+        expect(await signed()).toMatchObject({ holdToAsking: true });
+    });
+
+    it("is so for what a lead has its worker go on with", async () => {
+        const { threadId } = await stopped();
+        const session = await firstRow("acpSessions", { threadId });
+
+        await run(
+            async (ctx) =>
+                await queueHostTurn(
+                    ctx,
+                    { appWritten: true, origin: undefined, session, taintedBy: ["web"], text: CONTINUE, threadId, userId: state.ownerId } as never,
+                    Date.now(),
+                ),
+        );
+
+        expect(await signed()).toMatchObject({ asWritten: true, holdToAsking: true });
+    });
+
+    it("stays so each time the person goes on, also when the computer kept the prompt", async () => {
+        const { threadId } = await stopped();
+
+        await post(await goOn(threadId), LEFT);
+        await settle();
+        await post(await goOn(threadId), REFUSED);
+        await settle();
+        await goOn(threadId);
+
+        expect(await signed()).toMatchObject({ holdToAsking: true });
+    });
+
+    it("stays so when what the person wrote meanwhile never reached the agent, and ends with what did", async () => {
+        const { threadId } = await stopped();
+
+        await post(await typed(threadId), [
+            { kind: "turn_start", text: "Now lint it" },
+            { error: "The project changed.", kind: "turn_end", reason: "failed", stop: "not_sent" },
+        ]);
+        await settle();
+        await goOn(threadId);
+        expect(await signed()).toMatchObject({ holdToAsking: true });
+
+        await settle();
+        await answered(await typed(threadId));
+        await goOn(threadId);
+        expect(await signed()).not.toHaveProperty("holdToAsking");
+    });
+
+    it("is not held for a key's prompt that no agent got", async () => {
+        const { threadId } = await start();
+
+        await clear("deviceCalls");
+        await settle();
+        await answered(await typed(threadId));
+        await getsRefused(await send(threadId));
+        await goOn(threadId);
+
+        expect(await signed()).not.toHaveProperty("holdToAsking");
+    });
+
+    it("is held for one that may have reached it, when the computer was cut off", async () => {
+        const sent = await start();
+
+        await post(sent, [
+            { kind: "turn_start", text: "x" },
+            { kind: "turn_end", reason: "interrupted" },
+        ]);
+        await settle();
+        await goOn(sent.threadId);
+
+        expect(await signed()).toMatchObject({ holdToAsking: true });
+    });
+
+    it("is held with another agent that takes the chat over, and not after a clear", async () => {
+        await report({ acpOffers: [...OFFERS, CODEX] });
+
+        const { threadId } = await stopped();
+        const other = await switchTo(threadId, agent(CODEX));
+
+        await patchNewest(other, { status: "idle" });
+        await clear("deviceCalls");
+        await goOn(other);
+        expect(await signed()).toMatchObject({ asWritten: true, holdToAsking: true });
+
+        await settle();
+        await run(
+            async (ctx) =>
+                await clearHostSessionHandler(
+                    { ...ctx, log: { event: () => {} } } as never,
+                    { clientId: "clear", threadId: other as never, userId: state.ownerId } as never,
+                ),
+        );
+        await patchNewest(other, { status: "idle" });
+        await clear("deviceCalls");
+        await goOn(other);
+        expect(await signed()).not.toHaveProperty("holdToAsking");
+    });
+
+    it("is held when the person went back to an earlier prompt: the agent remembers what came after it", async () => {
+        const { threadId } = await start();
+
+        await settle();
+
+        const own = await typed(threadId);
+
+        await answered(own);
+        await post(await send(threadId), LEFT);
+        await settle();
+        await goOn(threadId, { fromMessageId: own.messageId, own: true });
+
+        expect(await signed()).toMatchObject({ holdToAsking: true });
+    });
+
+    it("holds the prompt itself when the person runs it again after a usage limit, sends it again or edits it", async () => {
+        const { messageId, threadId } = await stopped();
+        const reply = await messageOf(threadId, "assistant");
+
+        await typed(threadId, { requestId: rerunIdOf(messageId, reply._id as string), text: "Fix the build" });
+        expect(await signed()).toMatchObject({ asWritten: true, holdToAsking: true });
+
+        for (const text of ["Fix the build", "Fix the build, and lint it"]) {
+            await settle();
+            await typed(threadId, { fromMessageId: messageId, text });
+            expect(await signed()).toMatchObject({ asWritten: true, holdToAsking: true });
+        }
+    });
+
+    it("is never said of a key's own prompt, which is held by its origin, nor of anything else the person writes", async () => {
+        const { threadId } = await start({ text: CONTINUE });
+
+        expect(await signed()).not.toHaveProperty("holdToAsking");
+        await settle();
+        await typed(threadId);
+        expect(await signed()).not.toHaveProperty("holdToAsking");
+    });
+
+    it("tells in the chat why the agent did not go on, and leaves the chat marked as it was", async () => {
+        const { threadId } = await stopped();
+        const sent = await goOn(threadId);
+
+        await post(sent, [
+            { kind: "turn_start", text: CONTINUE },
+            { askingMode: "Manual", error: "It does not go on.", kind: "turn_end", reason: "failed", stop: "agent_mode" },
+        ]);
+
+        const [ended] = await rows("persistentStreams", { _id: sent.streamId });
+        const messages = await rows("messages", { threadId });
+
+        expect(ended).toMatchObject({ hostState: "ended", status: "error" });
+        expect(messages.some(({ error }) => String(error).includes("It does not go on."))).toBe(true);
+        await expect(firstRow("acpSessions", { threadId })).resolves.toMatchObject({ originPrompted: true, status: "idle" });
     });
 });
 

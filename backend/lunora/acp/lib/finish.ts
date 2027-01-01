@@ -43,7 +43,7 @@ import {
     hostStopOf,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
-import { isUnreceived, recordReceipt } from "./unreceived-prompt";
+import { isUnreceived, isUnreceivedPrompt, recordReceipt } from "./unreceived-prompt";
 import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawSteers } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
@@ -378,7 +378,10 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
 
     if (opener) {
         // A prompt the person typed that waited in vain (for their own model server, for the folder to be recorded) says nothing of the agent's saved session.
-        await recordReceipt(ctx, opener, (neverSent && stream.hostOrigin !== undefined) || isUnreceived(stream.hostState, end.reason));
+        await recordReceipt(ctx, opener, {
+            neverSent,
+            unreceived: (neverSent && stream.hostOrigin !== undefined) || isUnreceived(stream.hostState, end.reason),
+        });
     }
 
     if (!opener || !isOwnTurnRow(opener)) {
@@ -427,8 +430,8 @@ export const noteLateReceipt = async (ctx: MutationCtx, stream: Stream): Promise
 
     await takeBackUnreached(ctx, stream);
 
-    if (opener && stream.hostOrigin !== undefined) {
-        await recordReceipt(ctx, opener, true);
+    if (opener) {
+        await recordReceipt(ctx, opener, { neverSent: true, unreceived: stream.hostOrigin !== undefined || isUnreceivedPrompt(opener) });
     }
 };
 

@@ -82,6 +82,19 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
 - An agent that leaves the asking mode while it works on a key's prompt, or in a turn of its own right after, is stopped and the turn says why (`agent_mode_left`), unless
   the person picked that mode in the window. That holds for an approved plan too. "Right after" goes by the last turn the agent worked on: one whose prompt was refused, or
   still waits to go out, changes nothing (`OriginGuard`, `lastAtWork`).
+- **Going on with such work is held to the mode too**, though the person sends it: "Continue where you left off." after it, and the prompt itself when they run it again after a
+  usage limit, send it again or edit it. They may send it from another room, and the work is still a stranger's. The agent gets it only in a mode in which it asks (a mode the person
+  chose before does not count, as for a key's prompt), is stopped when it leaves the mode, and the turn says what to choose or to write instead (`OriginGuard.takesContinued`). Only the mode
+  is judged: not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
+  Two know it, and either is enough, since both only narrow:
+  - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
+    (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent, for a worker and for the job that continues at a reset. "Continue" looks through other ones and
+    through prompts that never reached the agent (`providerMetadata.neore.neverSent`). Both the chat's path and the order of sending are read: an agent that stayed remembers what came after the prompt
+    the person went back to. Where neither says, the session's mark does.
+  - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this.
+  - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.
+  - An app from before the key drops it and behaves as it did, so no protocol number was needed and nothing is refused that was not. Its own open session is not held either. A new app with a
+    backend from before it holds only in the session that is open.
 - codex-acp tells of a change of mode before it answers the request for it. What it said meanwhile counts as the answer only where all of it names the mode asked for.
 
 In such a session every call to a server of the person's asks, a read-only tool and Neore's own reads included (`asksAlways`).
@@ -274,7 +287,7 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 
 - **Never typed.** The prompt is saved with the outside agent's mark, the not-typed mark and its origin (`originTextPart`): it is in no prompt search and no
   memory, and it marks the chat for good (`agent/others-words.ts`). An edit, a resend or a "Run it again" by the person is their own act (version 1, no origin), but keeps the
-  not-typed mark and the key's name, on a cloud model too (`/chat/start`, `/chat/edit`), and its call is signed tainted: the words are still a stranger's.
+  not-typed mark and the key's name, on a cloud model too (`/chat/start`, `/chat/edit`), and its call is signed tainted and held to asking: the words are still a stranger's.
 - **Said by every caller.** `origin` is a required field from the public API to the signed call, and on the computer from the call to the session: whoever starts or sends
   without one says `undefined`. A caller that forgot it would have a key's prompt run as the person's.
 - **Never sent again by itself.** "Continue when the limit resets" is not offered for a prompt a key wrote, and its job refuses one (`stopped-turn.ts`).

@@ -15,6 +15,7 @@ import type { HostContextForTurn } from "./host-context-send";
 import type { PromptOrigin } from "../validators";
 import type { TurnOrigin } from "./origin";
 import { touchSession } from "./sessions";
+import { goesOnWithUntypedWork } from "./untyped-work";
 
 /** The saved prompt, marked by who wrote it. */
 const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotTypedMarks; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin }) => {
@@ -90,6 +91,9 @@ export const queueHostTurn = async (
     // left running: the computer takes it as the prompt before. An agent that is still starting has had none, so there it is taken as written, the narrower of the two.
     const isContinue = isContinuePrompt(text);
     const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0 || (isContinue && session.status === "starting");
+    // What nobody typed, sent again by the person, and "Continue" after it go on with work the agent had to ask about, so it is to ask about them too. That only narrows,
+    // so it is asked of every such text, whoever sends it and whatever their client says of it.
+    const isHeldToAsking = origin === undefined && (args.sentAgainFrom !== undefined || (isContinue && (await goesOnWithUntypedWork(ctx, session, threadId))));
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
     const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
@@ -108,6 +112,7 @@ export const queueHostTurn = async (
                     turnId,
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
                     ...(origin === undefined && takesAsWritten && { asWritten: true }),
+                    ...(isHeldToAsking && { holdToAsking: true }),
                     // Only ever in place of the person's own standing, for which their client vouched, and which an app that does not know the key goes by.
                     ...(isContinue && !takesAsWritten && { keepStanding: true }),
                     ...(guidance && { context: guidance.text }),
