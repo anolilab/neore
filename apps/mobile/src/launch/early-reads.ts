@@ -71,11 +71,8 @@ export interface LaunchReadsDependencies<User extends { id: string }> {
  * list reads them itself, from a database that is already open. Each result is handed over once, so no later sign-in can get an
  * earlier one's.
  */
-export const createLaunchReads = <User extends { id: string }>(
-    { bindCache, readUser, readUserAgain }: LaunchReadsDependencies<User>,
-    now: () => number = Date.now,
-) => {
-    const user = createEarlyRead(readUser, now);
+export const createLaunchReads = <User extends { id: string }>({ bindCache, readUser, readUserAgain }: LaunchReadsDependencies<User>) => {
+    const user = createEarlyRead(readUser);
 
     return {
         start: (): void => {
