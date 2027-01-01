@@ -24,7 +24,18 @@ import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
-import { ADDS_TESTS, HANDLES_REFUNDS, NO_DIFF_KEPT, REVIEW, REVIEWED_WORK, ROUNDS_ONCE, SEVERAL_FILES } from "@/storybook/fixtures/agent-review";
+import {
+    ADDS_TESTS,
+    CHECK_FAILED,
+    CHECK_NOT_RUN,
+    CHECK_PASSED,
+    HANDLES_REFUNDS,
+    NO_DIFF_KEPT,
+    REVIEW,
+    REVIEWED_WORK,
+    ROUNDS_ONCE,
+    SEVERAL_FILES,
+} from "@/storybook/fixtures/agent-review";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewaySendHandlers } from "@/storybook/fixtures/gateway";
@@ -817,6 +828,27 @@ export const HostThreadReview: Story = {
         await expect(list?.getBoundingClientRect().width).toBeLessThanOrEqual(column?.getBoundingClientRect().width ?? 0);
         await lunoraIdle();
         followUp.scrollIntoView({ block: "center" });
+    },
+};
+
+/** Under each reply that changed a file: whether a check ran after the change, and how it ended. */
+export const HostThreadChecks: Story = {
+    parameters: {
+        // As in `HostThreadReview`: axe checks what this story is about.
+        a11y: { context: { include: [".message-list"] } },
+        ...hostChat([
+            userMessage("Round the total once.", 1),
+            CHECK_PASSED,
+            userMessage("Cover the refund lines.", 2),
+            CHECK_FAILED,
+            userMessage("Name the helper better.", 3),
+            CHECK_NOT_RUN,
+        ]),
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Check failed after the last file change:", { exact: false }, STATE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByText("pnpm lint, pnpm test")).toBeInTheDocument();
+        await expect(canvas.getByText("No check seen after the last file change.")).toBeInTheDocument();
     },
 };
 

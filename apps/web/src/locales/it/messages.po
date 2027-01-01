@@ -9744,6 +9744,10 @@ msgstr "Controlla di nuovo"
 msgid "Check every (minutes)"
 msgstr "Controlla ogni (minuti)"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "Controllo non riuscito dopo l'ultima modifica ai file:"
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "Controlla prima"
@@ -9759,6 +9763,14 @@ msgstr "Cercare pacchetti vecchi"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "Controlla ora"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "Controllo superato dopo l'ultima modifica ai file:"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "Esito sconosciuto del controllo dopo l'ultima modifica ai file:"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -30242,6 +30254,10 @@ msgstr "Ancora nessuna chat. Iniziane una qui sopra."
 #: src/features/notifications/lib/notification-labels.ts
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "Nessun controllo è partito sull'ultimo commit, quindi forse non ce n'è nessuno da attendere."
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "Nessun controllo rilevato dopo l'ultima modifica ai file."
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx

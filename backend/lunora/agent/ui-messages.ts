@@ -18,6 +18,7 @@ import type { Infer } from "lunorash/server";
 
 import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
+import { type HostCheck, readHostCheck } from "../acp/lib/reply-check";
 import { type HostStop, readHostStop } from "../acp/lib/host-stop";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
 import { readHostSteers, type SavedHostSteer } from "../acp/lib/host-steers";
@@ -77,6 +78,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     error?: string;
     /** A host-run turn's changed files and, when kept, its patch (`acp/lib/changes.ts`); older builds ignore it. */
     hostChanges?: ShownHostChanges;
+    /** Whether a check ran after the turn's last file change, and how it ended (`acp/lib/reply-check.ts`). The chat owner's only. */
+    hostCheck?: HostCheck;
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
     /** Where in the reply the person added words to the running turn (`acp/lib/host-steers.ts`): drawn as dividers in the text. */
@@ -508,6 +511,18 @@ const hostChangesOf = (group: ReadonlyArray<MessageDoc>, { withoutPatches }: UIM
     return {};
 };
 
+const hostCheckOf = (group: ReadonlyArray<MessageDoc>): { hostCheck?: HostCheck } => {
+    for (const row of group) {
+        const hostCheck = readHostCheck(row.providerMetadata);
+
+        if (hostCheck) {
+            return { hostCheck };
+        }
+    }
+
+    return {};
+};
+
 /** The group's row that kept the turn's form questions (the reply, saved once at the end of the turn). */
 const hostQuestionsOf = (group: ReadonlyArray<MessageDoc>): { hostQuestions?: SavedHostQuestion[] } => {
     for (const row of group) {
@@ -618,6 +633,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...(firstMessage.replyId && { replyId: firstMessage.replyId }),
         ...memoryUsageOf(group),
         ...hostChangesOf(group, options),
+        ...hostCheckOf(group),
         ...hostQuestionsOf(group),
         ...hostStopOf(group),
         ...hostSteersOf(group),

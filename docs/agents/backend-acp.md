@@ -230,3 +230,14 @@ The one send nobody clicks at the moment it happens. The owner asks for it on th
 - A computer that looks online but sleeps: the prompt and the call are written and the marker is gone. The call then ends through `onAcpCallEnded`, and the failed reply says why, as for any send.
 - `createHostStream` (every new host turn), `writeSwitch` (a move and a handoff included) and `/clear` cancel the job, the last two only once the new session's start is taken: a refused one leaves the wish. A delete and an ended session do not: the job then finds nothing to send into.
 - The phone draws no usage-limit offer, so it shows none of this.
+
+## Checks under a reply
+
+A reply of a coding agent that changed files says whether a check (test, typecheck, lint, build) ran after the last change (`acp/lib/reply-check.ts`). It is worked out when the reply is built, from the turn's stored tool events, and kept at `providerMetadata.neore.hostCheck`: `failed`, `unknown`, `passed` or `none` (the worst of the checks that count, in that order), with up to three short commands.
+
+- **The change** is the newest `edit`, `delete` or `move` call that did not fail, and any command that rewrites files (`--fix`, `--write`, `sed -i`, a format script). A check counts only if it began after it; one that was already begun is `unknown`.
+- **Passed** needs an exit code of 0 that is the check's own: one command, or commands joined by `&&`. A pipe, a `;`, a `||`, a cut title or a signal is `unknown`. Only an agent that runs commands in a terminal of the computer sends an exit code; for one that runs its own shell, `completed` says nothing (`unknown`) and `failed` is taken at its word.
+- **Nothing is kept** when the claim could be wrong: no file changed, no edit call among the events, the stream not read whole (`readHostTranscript`), an `interrupted` turn, or a finished turn whose computer dropped output (`error`).
+- **Labels** are rebuilt from a fixed list of programs and the script's name, never from the command's arguments.
+- **Who reads it**: the chat's owner. `rowsForViewer` takes it off rows another person wrote, the organization reader's projection drops it, and the public page, snapshots and copies list what they keep. A new reader of message rows goes through one of these.
+- **Not seen**: a file changed by a command the classifier does not know (a codegen script, `git checkout`), and a check behind a script it does not know (`./scripts/ci.sh`), which reads as "no check seen".

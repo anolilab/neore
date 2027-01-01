@@ -10,6 +10,7 @@ import { toStorageRef } from "../../lib/storage-ref";
 import type { HostChanges } from "./changes";
 import { MAX_REPLY_STEER_CHARS, MAX_REPLY_STEERS, type SavedHostSteer } from "./host-steers";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
+import { type CheckCalls, hostCheckOf } from "./reply-check";
 import { savedQuestionsOf, type TurnQuestion } from "./question-record";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
@@ -54,6 +55,8 @@ export interface HostMedia {
 }
 
 export interface HostTranscript {
+    /** The turn's tool calls as its stored events tell them (`reply-check.ts`); absent when the stream was not read whole. */
+    calls?: CheckCalls;
     children: ChildTranscript[];
     /** The turn ran on the person's own model server (`linked_server` events). */
     linkedServer?: true;
@@ -372,6 +375,10 @@ export const buildHostReply = (input: {
 
     // A reply with nothing in it but the reason is a failed one, as every reply that only says why there is no answer. One that holds only the person's added words and no reason is not.
     const failed = isFailure(input.reason) || (wroteNothing && hostStop !== undefined) || (noAnswer && hostStop === "lost");
+    // Only under a reply that changed files, and only when no event of the turn can be missing: a computer that was out of reach drops some (`error` on a
+    // finished turn says its words were), and one that restarted posts the rest of the turn nowhere.
+    const lostEvents = input.reason === "interrupted" || (input.reason === "finished" && Boolean(input.error?.trim()));
+    const hostCheck = input.changes === undefined || lostEvents ? undefined : hostCheckOf(input.transcript.calls);
 
     let error: string | undefined;
 
@@ -452,6 +459,7 @@ export const buildHostReply = (input: {
                 runtime: HOST_PROVIDER,
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
+                ...(hostCheck !== undefined && { hostCheck }),
                 ...(hostStop !== undefined && { hostStop }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
                 ...(hostSteers.length > 0 && { hostSteers }),
