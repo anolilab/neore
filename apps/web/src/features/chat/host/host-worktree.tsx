@@ -19,7 +19,7 @@ import { worktreeReasonText, WORKTREES_OFF_REASON } from "./worktree-reasons";
 export type HostWorktreeInfo = NonNullable<NonNullable<ReturnOf<typeof api.acp.functions.getHostSession>>["worktree"]>;
 
 /** A worktree's state in words: what the header's chip and the details panel both say about it. */
-export const useWorktreeWords = (worktree: HostWorktreeInfo, ended = false): { detail: string; label: string; title: string } => {
+export const useWorktreeWords = (worktree: HostWorktreeInfo, ended: boolean): { detail: string; label: string; title: string } => {
     const { i18n, t } = useLingui();
     const { branch, reason, state } = worktree;
 
@@ -64,7 +64,7 @@ export const useWorktreeWords = (worktree: HostWorktreeInfo, ended = false): { d
 };
 
 /** The popup behind a worktree's name: what its state means, the whole branch, and where to turn worktrees on. */
-export const WorktreeDetail: FC<{ ended?: boolean; worktree: HostWorktreeInfo }> = ({ ended = false, worktree }) => {
+export const WorktreeDetail: FC<{ ended: boolean; worktree: HostWorktreeInfo }> = ({ ended, worktree }) => {
     const { t } = useLingui();
     const { detail, title } = useWorktreeWords(worktree, ended);
     const { branch, reason, state } = worktree;

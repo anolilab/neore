@@ -176,13 +176,19 @@ const ask = (count: number) => {
 
 const HOST_THREAD = { runner: "host" };
 
-const renderPanel = (thread: { runner?: string } = HOST_THREAD, extra?: ReactNode) =>
+const renderPanel = (thread: { runner?: string } = HOST_THREAD, extra?: ReactNode) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
     render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider client={client}>
             <ThreadContext thread={thread} threadId="t1" />
             {extra}
         </QueryClientProvider>,
     );
+
+    /** Every read the panel started has answered: what is absent now stays absent. */
+    return { settled: async () => await waitFor(() => expect(client.isFetching()).toBe(0)) };
+};
 
 const asOwner = (session: unknown = SESSION) => {
     server.set("hostSession", session);
@@ -231,12 +237,9 @@ describe("the rows of a coding agent's chat in the details panel", () => {
         ask(1);
         // The server answers a host session to the owner alone.
         server.set("access", access);
-        renderPanel();
+        const { settled } = renderPanel();
 
-        await screen.findByRole("region", { name: "Context" });
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
+        await settled();
 
         for (const label of ["Computer", "Branch", "Latest changes", "Side questions", "Left on your agent's plan", "Told to the agent"]) {
             expect(screen.queryByText(label)).toBeNull();
@@ -385,12 +388,10 @@ describe("the plan row", () => {
         inDesktopApp();
         shell.status = { deviceId: "another", hosts: [], platform: "linux" };
         asOwner();
-        renderPanel();
+        const { settled } = renderPanel();
 
         await screen.findByText("Computer");
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
+        await settled();
 
         expect(screen.queryByRole("meter")).toBeNull();
     });

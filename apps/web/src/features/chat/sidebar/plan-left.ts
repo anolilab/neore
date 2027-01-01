@@ -10,7 +10,7 @@ const WINDOWS = [
     { id: "seven_day", key: "week", windowMs: 7 * 24 * HOUR_MS },
 ] as const;
 
-export interface PlanLeft {
+interface PlanLeft {
     key: (typeof WINDOWS)[number]["key"];
     /** 0 to 1. */
     left: number;

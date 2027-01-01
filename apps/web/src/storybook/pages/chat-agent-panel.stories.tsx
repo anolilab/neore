@@ -31,7 +31,7 @@ interface PanelOptions {
     branch?: HostWorktreeInfo;
     /** The agent's turn is running. */
     isRunning?: boolean;
-    messages?: Parameters<typeof userMessage>[0] extends string ? typeof CHAT : never;
+    messages?: typeof CHAT;
     /** The reader is someone the chat is shared with: the server answers them no session. */
     reader?: boolean;
 }
@@ -281,7 +281,7 @@ export const AgentFinished: Story = {
 
 /** In a browser, with no worktree, no changes and no side question: the new rows are not drawn. */
 export const NothingNewToSay: Story = {
-    parameters: panelParameters({ messages: [CHAT[0] as (typeof CHAT)[number]] }),
+    parameters: panelParameters({ messages: CHAT.slice(0, 1) }),
     play: async ({ canvasElement }) => {
         const box = within(await openContext(canvasElement));
 
