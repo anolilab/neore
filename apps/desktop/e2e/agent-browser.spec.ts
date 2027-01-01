@@ -18,7 +18,7 @@ const GONE = `http://127.0.0.1:${String(SITE_PORT + 1)}`;
 
 const servers: http.Server[] = [];
 
-/** An answer that begins with `->` is a redirect, and `404` is one. */
+/** An answer that begins with `->` is a redirect, and the answer `404` is given that status. */
 const serve = (port: number, answer: (url: string) => string): Promise<string> =>
     new Promise((resolve) => {
         const server = http.createServer((request, response) => {
