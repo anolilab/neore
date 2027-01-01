@@ -56,7 +56,7 @@ const recountWorkflowImages = async (ctx: MutationCtx, ownerId: string | undefin
  * can leave a file counted too long, never a file in use uncounted.
  */
 export const workflowImageChanges = async (
-    ctx: MutationCtx,
+    ctx: Pick<MutationCtx, "db">,
     ownerId: string,
     previousContent: unknown,
     nextContent: unknown,

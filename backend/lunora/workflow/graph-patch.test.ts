@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { WorkflowContent, WorkflowNode } from "../agent/validators";
-import { mergePatch, replaceGraph, withoutRevs } from "./graph-patch";
+import type { WorkflowContent, WorkflowNode, WorkflowPatch } from "../agent/validators";
+import { mergePatch, replaceGraph, withoutRev, withoutRevs } from "./graph-patch";
 import { runGraphOf } from "./graph";
 import { normalizeGroups } from "./group-shape";
 
@@ -279,5 +279,268 @@ describe("runGraphOf", () => {
         const { nodes } = runGraphOf({ edges: [], nodes: [step("a", { rev: 4 })] } as never);
 
         expect(nodes.map((node) => "rev" in node)).toEqual([false]);
+    });
+});
+
+describe("mergePatch: a save that is refused in part", () => {
+    const group = (id: string, extra: Partial<WorkflowNode> = {}) => step(id, { type: "group", ...extra });
+    const idsOf = (content: WorkflowContent) => content.nodes.map((node) => node.id);
+
+    it("does not put a step into a group whose own put was refused", () => {
+        // Another tab removed group `g`; this save, from before, renames it and puts `m` into it.
+        const merged = mergePatch(stored(), { putNodes: [group("g", { rev: 0 }), step("m", { parentId: "g", position: { x: 50, y: 60 } })] }, 1);
+
+        expect(merged.refused.map(({ id, reason }) => [id, reason])).toEqual([
+            ["g", "removed"],
+            ["m", "group"],
+        ]);
+        expect(idsOf(merged.content)).toEqual(["a", "b", "c"]);
+    });
+
+    it("settles a group before the steps put into it, also when groups are in groups", () => {
+        const merged = mergePatch(
+            stored(),
+            {
+                putNodes: [
+                    step("m", { parentId: "inner" }),
+                    group("inner", { parentId: "outer" }),
+                    group("outer", { rev: 0 }),
+                    step("k", { parentId: "free" }),
+                    group("free"),
+                ],
+            },
+            1,
+        );
+
+        expect(merged.refused.map(({ id, reason }) => [id, reason])).toEqual([
+            ["outer", "removed"],
+            ["inner", "group"],
+            ["m", "group"],
+        ]);
+        expect(merged.content.nodes.filter((node) => node.parentId !== undefined).map((node) => [node.id, node.parentId])).toEqual([["k", "free"]]);
+    });
+
+    it("keeps the wires of a step whose removal was refused, and says so", () => {
+        const edited = mergePatch(stored(), { putNodes: [step("b", { data: { label: "B1" }, rev: 0 })] }, 1).content;
+        const merged = mergePatch(edited, { removeEdges: ["ab", "bc"], removeNodes: [{ id: "b", rev: 0 }] }, 2);
+
+        expect(merged.refused.map(({ id, reason }) => [id, reason])).toEqual([["b", "changed"]]);
+        expect(merged.content.edges.map((edge) => edge.id)).toEqual(["ab", "bc"]);
+        expect(merged.keptEdges).toEqual(["ab", "bc"]);
+        expect(merged.droppedEdges).toEqual([]);
+    });
+
+    it("still removes a wire that touches no step whose removal was refused", () => {
+        const merged = mergePatch(stored(), { removeEdges: ["ab"] }, 1);
+
+        expect(merged.content.edges.map((edge) => edge.id)).toEqual(["bc"]);
+        expect(merged.keptEdges).toEqual([]);
+    });
+
+    it("refuses a group put into a group that is in it, so two saves cannot close a loop", () => {
+        const base = { edges: [], nodes: [group("g1"), group("g2")] };
+        const first = mergePatch(base, { putNodes: [group("g1", { parentId: "g2", rev: 0 })] }, 1);
+        const second = mergePatch(first.content, { putNodes: [group("g2", { parentId: "g1", rev: 0 }), group("g3", { parentId: "g3" })] }, 2);
+
+        expect(first.refused).toEqual([]);
+        expect(second.refused.map(({ id, reason }) => [id, reason])).toEqual([
+            ["g2", "group"],
+            ["g3", "group"],
+        ]);
+        expect(second.content.nodes.map((node) => [node.id, node.parentId])).toEqual([
+            ["g2", undefined],
+            ["g1", "g2"],
+        ]);
+    });
+
+    it("names a wire put twice in one save, and keeps the first", () => {
+        const merged = mergePatch(
+            stored(),
+            {
+                putEdges: [
+                    { id: "ac", source: "a", target: "c" },
+                    { id: "ac", source: "c", target: "a" },
+                ],
+            },
+            1,
+        );
+
+        expect(merged.content.edges.filter((edge) => edge.id === "ac")).toEqual([{ id: "ac", source: "a", target: "c" }]);
+        expect(merged.droppedEdges).toEqual(["ac"]);
+    });
+});
+
+/** A small seeded generator, so a failure names a seed that runs again the same. */
+const seeded = (seed: number) => {
+    let state = seed;
+
+    return () => {
+        state = Math.trunc(state + 0x6d_2b_79_f5);
+
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+
+        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+
+        return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+    };
+};
+
+const placeOf = (node: WorkflowNode | undefined) => JSON.stringify(node?.position);
+const contentOf = (node: WorkflowNode | undefined) => JSON.stringify(node && withoutRev({ ...node, position: undefined }));
+
+/** One save from a tab that sees the graph as it was some revisions ago: a few changes to what it sees. */
+const patchFrom = (view: WorkflowContent, random: () => number, counter: { value: number }): WorkflowPatch => {
+    const pick = <T>(items: T[]): T | undefined => items[Math.floor(random() * items.length)];
+    const groups = view.nodes.filter((node) => node.type === "group");
+    const patch: Required<WorkflowPatch> = { moveNodes: [], putEdges: [], putNodes: [], removeEdges: [], removeNodes: [] };
+    const changes = 1 + Math.floor(random() * 4);
+
+    for (let change = 0; change < changes; change += 1) {
+        const held = pick(view.nodes);
+        const kind = random();
+
+        counter.value += 1;
+
+        if (held === undefined) {
+            continue;
+        }
+
+        const n = counter.value;
+
+        if (kind < 0.3) {
+            patch.putNodes.push({ ...held, data: { label: `edit ${String(n)}` }, rev: held.rev ?? 0 });
+        } else if (kind < 0.45) {
+            patch.putNodes.push({ ...held, parentId: pick(groups)?.id, position: { x: n, y: n }, rev: held.rev ?? 0 });
+        } else if (kind < 0.6) {
+            patch.putNodes.push(
+                step(`x${String(n)}`, {
+                    parentId: random() < 0.5 ? pick(groups)?.id : undefined,
+                    position: { x: n, y: 1 },
+                    type: random() < 0.2 ? "group" : "text",
+                }),
+            );
+        } else if (kind < 0.75) {
+            patch.moveNodes.push({ id: held.id, parentId: held.parentId, position: { x: n, y: n } });
+        } else if (kind < 0.85) {
+            patch.removeNodes.push({ id: held.id, rev: held.rev ?? 0 });
+        } else if (kind < 0.95) {
+            patch.putEdges.push({ id: `w${String(n)}`, source: held.id, target: pick(view.nodes)?.id ?? held.id });
+        } else {
+            patch.removeEdges.push(pick(view.edges)?.id ?? "none");
+        }
+    }
+
+    return patch;
+};
+
+/** What a merge of `patch` into `graph` owes, whatever was refused: a graph that is still one, and only what the save names changed. */
+const failuresOf = (graph: WorkflowContent, patch: Required<WorkflowPatch>, merged: ReturnType<typeof mergePatch>): string[] => {
+    const failures: string[] = [];
+    const refusedIds = new Set(merged.refused.map((refusal) => refusal.id));
+    const before = new Map(graph.nodes.map((node) => [node.id, node] as const));
+    const after = new Map(merged.content.nodes.map((node) => [node.id, node] as const));
+    const names = (changes: { id: string }[]) => changes.map((change) => change.id);
+    const named = new Set([...names(patch.putNodes), ...names(patch.moveNodes), ...names(patch.removeNodes)]);
+    const removedNow = new Set(names(patch.removeNodes).filter((id) => !refusedIds.has(id) && !names(patch.putNodes).includes(id)));
+    const once = (id: string, list: { id: string }[]) => names(list).filter((other) => other === id).length === 1;
+    const fail = (message: string): void => {
+        failures.push(message);
+    };
+
+    if (after.size !== merged.content.nodes.length) {
+        fail("two steps share an id");
+    }
+
+    merged.content.nodes.forEach((node, index) => {
+        const parent = node.parentId === undefined ? undefined : merged.content.nodes.findIndex((candidate) => candidate.id === node.parentId);
+
+        if (parent !== undefined && !(parent >= 0 && parent < index && merged.content.nodes[parent]?.type === "group")) {
+            fail(`parent of ${node.id}`);
+        }
+    });
+
+    if (merged.content.edges.some((edge) => !after.has(edge.source) || !after.has(edge.target))) {
+        fail("a wire joins a step that is gone");
+    }
+
+    for (const [id, node] of before) {
+        if (
+            !named.has(id) &&
+            !removedNow.has(node.parentId ?? "") &&
+            (contentOf(after.get(id)) !== contentOf(node) || placeOf(after.get(id)) !== placeOf(node))
+        ) {
+            fail(`${id} was not named and changed`);
+        }
+    }
+
+    for (const put of patch.putNodes) {
+        const settled = !refusedIds.has(put.id) && once(put.id, patch.putNodes) && !removedNow.has(put.id);
+        const parentKept = put.parentId === undefined || (!removedNow.has(put.parentId) && after.has(put.parentId));
+
+        if (settled && parentKept && !names(patch.moveNodes).includes(put.id) && contentOf(after.get(put.id)) !== contentOf(withoutRev(put))) {
+            fail(`put ${put.id} is not stored as sent`);
+        }
+    }
+
+    for (const move of patch.moveNodes) {
+        const alone = once(move.id, patch.moveNodes) && !names(patch.putNodes).includes(move.id) && !removedNow.has(move.id);
+
+        if (
+            alone &&
+            !refusedIds.has(move.id) &&
+            before.has(move.id) &&
+            !removedNow.has(move.parentId ?? "") &&
+            placeOf(after.get(move.id)) !== JSON.stringify(move.position)
+        ) {
+            fail(`move ${move.id} is not stored as sent`);
+        }
+    }
+
+    for (const { id } of patch.removeNodes) {
+        if (!refusedIds.has(id) && !names(patch.putNodes).includes(id) && after.has(id)) {
+            fail(`${id} was removed and is still there`);
+        }
+    }
+
+    for (const edge of patch.putEdges) {
+        if (merged.content.edges.every((candidate) => candidate.id !== edge.id) && !merged.droppedEdges.includes(edge.id)) {
+            fail(`wire ${edge.id} is neither stored nor named as dropped`);
+        }
+    }
+
+    for (const id of patch.removeEdges) {
+        if (merged.content.edges.some((edge) => edge.id === id) && !merged.keptEdges.includes(id)) {
+            fail(`wire ${id} was removed and is still there without being named`);
+        }
+    }
+
+    return failures;
+};
+
+describe("mergePatch: saves from tabs that are some revisions behind", () => {
+    it("keeps what it did not touch where it was, and stores what it reports taken as sent, over many seeded sequences", () => {
+        const found: string[] = [];
+
+        for (let seed = 1; seed <= 300; seed += 1) {
+            const random = seeded(seed);
+            const counter = { value: 0 };
+            let graph: WorkflowContent = {
+                edges: [{ id: "w0", source: "n0", target: "n1" }],
+                nodes: [step("g0", { type: "group" }), step("n0"), step("n1", { parentId: "g0" }), step("n2"), step("g1", { type: "group" })],
+            };
+            const history = [graph];
+
+            for (let revision = 1; revision <= 25; revision += 1) {
+                const view = history[Math.max(0, history.length - 1 - Math.floor(random() * 4))] as WorkflowContent;
+                const patch = patchFrom(view, random, counter) as Required<WorkflowPatch>;
+                const merged = mergePatch(graph, patch, revision);
+
+                found.push(...failuresOf(graph, patch, merged).map((failure) => `seed ${String(seed)}, save ${String(revision)}: ${failure}`));
+                graph = merged.content;
+                history.push(graph);
+            }
+        }
+
+        expect(found.slice(0, 5)).toEqual([]);
     });
 });

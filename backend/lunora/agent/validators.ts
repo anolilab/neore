@@ -1010,6 +1010,8 @@ export type WorkflowRefusal = Infer<typeof vWorkflowRefusal>;
 /** What `saveWorkflowPatch` answers. `behind`: nothing was taken; the graph is to be loaded again. */
 export const vWorkflowPatchResult = v.object({
     droppedEdges: v.array(v.string()),
+    // Wires the save meant to remove and that stay, because a step they join was not removed (it was changed meanwhile).
+    keptEdges: v.array(v.string()),
     refused: v.array(vWorkflowRefusal),
     revision: v.number(),
     status: v.union(v.literal("merged"), v.literal("behind")),

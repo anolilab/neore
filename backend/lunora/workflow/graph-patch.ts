@@ -57,6 +57,8 @@ export interface GraphMerge {
     content: WorkflowContent;
     /** Ids of the wires left out: one that joins a step that is gone, or repeats the id of another. */
     droppedEdges: string[];
+    /** Ids of the wires a save meant to remove and that stay, because a step they join was not removed. */
+    keptEdges: string[];
     refused: WorkflowRefusal[];
 }
 
@@ -66,7 +68,7 @@ const finish = (
     edges: ReadonlyArray<WorkflowEdge>,
     viewport: WorkflowContent["viewport"],
     repeated: ReadonlyArray<string> = [],
-): Omit<GraphMerge, "refused"> => {
+): Omit<GraphMerge, "keptEdges" | "refused"> => {
     const ordered = normalizeGroups(nodes);
     const ids = new Set(ordered.map((node) => node.id));
     const joined = (edge: WorkflowEdge): boolean => ids.has(edge.source) && ids.has(edge.target);
@@ -141,14 +143,30 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         refusedIds.add(id);
         refused.push({ current, id, reason });
     };
-    const isGroup = (id: string): boolean => (nodes.get(id) ?? putsById.get(id))?.type === "group";
-    const intoNoGroup = (put: WorkflowNode, held: WorkflowNode | undefined): boolean =>
-        put.parentId !== undefined && put.parentId !== held?.parentId && !isGroup(put.parentId);
-    const handled = new Set<string>();
+    const isGroup = (id: string): boolean => nodes.get(id)?.type === "group";
+    // A step may go into a group that is there, as stored or as this save took it, and is not in the step itself.
+    const intoNoGroup = (put: WorkflowNode, held: WorkflowNode | undefined): boolean => {
+        if (put.parentId === undefined || put.parentId === held?.parentId) {
+            return false;
+        }
 
-    for (const put of putNodes) {
+        const seen = new Set<string>();
+
+        for (let above: string | undefined = put.parentId; above !== undefined && !seen.has(above); above = nodes.get(above)?.parentId) {
+            if (above === put.id) {
+                return true;
+            }
+
+            seen.add(above);
+        }
+
+        return !isGroup(put.parentId);
+    };
+    const handled = new Set<string>();
+    const keptSteps = new Set<string>();
+    const take = (put: WorkflowNode): void => {
         if (handled.has(put.id)) {
-            continue;
+            return;
         }
 
         handled.add(put.id);
@@ -156,7 +174,7 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         const held = nodes.get(put.id);
 
         if (held !== undefined && sameContent(held, put)) {
-            continue;
+            return;
         }
 
         if (held === undefined ? put.rev !== undefined : revOf(held) > (put.rev ?? 0)) {
@@ -166,6 +184,27 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         } else {
             nodes.set(put.id, { ...put, position: held !== undefined && put.parentId === held.parentId ? held.position : put.position, rev: revision });
         }
+    };
+
+    // Groups first, each after the group it is put into: a step is put only into a group that was taken, never into one that was refused.
+    let waiting = [...putsById.values()].filter((put) => put.type === "group");
+
+    while (waiting.length > 0) {
+        const waitingIds = new Set(waiting.map((put) => put.id));
+        const ready = waiting.filter((put) => put.parentId === undefined || !waitingIds.has(put.parentId));
+        const now = new Set((ready.length > 0 ? ready : waiting).map((put) => put.id));
+
+        const due = waiting.filter((candidate) => now.has(candidate.id));
+
+        for (const put of due) {
+            take(put);
+        }
+
+        waiting = waiting.filter((put) => !now.has(put.id));
+    }
+
+    for (const put of putsById.values()) {
+        take(put);
     }
 
     for (const { id, parentId, position } of moveNodes) {
@@ -193,6 +232,7 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
 
         if (revOf(held) > (rev ?? 0)) {
             refuse(id, "changed", held);
+            keptSteps.add(id);
         } else {
             nodes.delete(id);
         }
@@ -206,15 +246,30 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         }
     }
 
+    const keptEdges = new Set<string>();
+
     for (const id of removeEdges) {
-        edges.delete(id);
+        const edge = edges.get(id);
+
+        if (edge !== undefined && (keptSteps.has(edge.source) || keptSteps.has(edge.target))) {
+            keptEdges.add(id);
+        } else {
+            edges.delete(id);
+        }
     }
+
+    const putEdgeIds = new Set<string>();
 
     for (const edge of putEdges) {
-        edges.set(edge.id, edge);
+        if (putEdgeIds.has(edge.id)) {
+            repeated.push(edge.id);
+        } else {
+            putEdgeIds.add(edge.id);
+            edges.set(edge.id, edge);
+        }
     }
 
-    return { ...finish(stored, [...nodes.values()], [...edges.values()], stored.viewport, repeated), refused };
+    return { ...finish(stored, [...nodes.values()], [...edges.values()], stored.viewport, repeated), keptEdges: [...keptEdges], refused };
 };
 
 /**
@@ -236,6 +291,7 @@ export const replaceGraph = (stored: WorkflowContent, incoming: WorkflowContent,
 
     return {
         ...finish(stored, nodes, incoming.edges, incoming.viewport),
+        keptEdges: [],
         refused: [],
         viewportChanged: canonical(incoming.viewport) !== canonical(stored.viewport),
     };

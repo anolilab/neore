@@ -64,13 +64,16 @@ export const writeGraph = async (
 
     const incoming = await withOwnedFiles(ctx, callerId, change);
     const db = systemDb(ctx);
+    // The files are counted on the database already open here: the ids come from the grants of the owner, proved above, and a policy around each
+    // read and write of a file would cost the save several statements for every picture.
+    const counting = { db };
     // Files this save counted and has not given back: a round that loses keeps its count for the next, so a picture is counted once however
     // many rounds it takes, and the reads stay within what a request may use. A file dropped or given back is released after the write;
     // a failure there leaves it counted too long, never one in use uncounted (the unused-file sweep would delete it), and the write stands.
     const held = new Set<Id<"chatFiles">>();
     const release = async (files: Id<"chatFiles">[]): Promise<void> => {
         try {
-            await changeRefcount(ctx, files, []);
+            await changeRefcount(counting, files, []);
         } catch {
             ctx.log.event("workflow.files_release_failed", { projectId });
         }
@@ -100,13 +103,14 @@ export const writeGraph = async (
         if (incoming.kind === "patch" && (incoming.baseRevision > current || current - incoming.baseRevision > MAX_PATCH_LAG)) {
             await giveBackHeld([]);
 
-            return { droppedEdges: [], refused: [], revision: current, status: "behind" };
+            return { droppedEdges: [], keptEdges: [], refused: [], revision: current, status: "behind" };
         }
 
         const merge = incoming.kind === "patch" ? mergePatch(stored, incoming.patch, current + 1) : replaceGraph(stored, incoming.content, current + 1);
         const viewportChanged = "viewportChanged" in merge && merge.viewportChanged;
         const result: WorkflowPatchResult = {
             droppedEdges: merge.droppedEdges,
+            keptEdges: merge.keptEdges,
             refused: merge.refused,
             revision: merge.changed ? current + 1 : current,
             status: "merged",
@@ -120,10 +124,10 @@ export const writeGraph = async (
 
         assertJsonWithinLimit(merge.content, "The workflow");
 
-        const { added, released } = merge.changed ? await workflowImageChanges(ctx, callerId, stored, merge.content) : { added: [], released: [] };
+        const { added, released } = merge.changed ? await workflowImageChanges(counting, callerId, stored, merge.content) : { added: [], released: [] };
         const fresh = added.filter((id) => !held.has(id));
 
-        await changeRefcount(ctx, [], fresh);
+        await changeRefcount(counting, [], fresh);
 
         for (const id of fresh) {
             held.add(id);

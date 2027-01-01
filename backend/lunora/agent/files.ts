@@ -7,7 +7,7 @@
 import type { InferArgs } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { claimFence, releaseClaim } from "../lib/claim-once";
@@ -788,16 +788,30 @@ export const isUnusedFileDue = (file: RefcountedFile, now: number): boolean =>
     file.lastTouchedAt < now - UNTOUCHED_FILE_RETENTION_MS &&
     (file.unreferencedSince === undefined || file.unreferencedSince < now - UNREFERENCED_FILE_GRACE_MS);
 
-export const changeRefcount = async (context: MutationContext, previous: Id<"chatFiles">[], next: Id<"chatFiles">[]) => {
-    const previousSet = new Set(previous);
-    const nextSet = new Set(next);
+const CHAT_FILE_BATCH = 50;
 
-    for (const fileId of previousSet) {
-        if (nextSet.has(fileId)) {
-            continue;
+/** The rows of `ids`, a statement for each batch: a database takes only so many values in one. */
+const chatFilesById = async (context: Pick<MutationContext, "db">, ids: Id<"chatFiles">[]): Promise<Map<string, Doc<"chatFiles">>> => {
+    const rows = new Map<string, Doc<"chatFiles">>();
+
+    for (let start = 0; start < ids.length; start += CHAT_FILE_BATCH) {
+        const { page } = await context.db.chatFiles.findMany({ where: { _id: { in: ids.slice(start, start + CHAT_FILE_BATCH) } } });
+
+        for (const file of page) {
+            rows.set(file._id, file);
         }
+    }
 
-        const file = await context.db.chatFiles.findFirst({ where: { _id: fileId } });
+    return rows;
+};
+
+export const changeRefcount = async (context: Pick<MutationContext, "db">, previous: Id<"chatFiles">[], next: Id<"chatFiles">[]) => {
+    const released = [...new Set(previous)].filter((fileId) => !next.includes(fileId));
+    const counted = [...new Set(next)].filter((fileId) => !previous.includes(fileId));
+    const files = await chatFilesById(context, [...released, ...counted]);
+
+    for (const fileId of released) {
+        const file = files.get(fileId);
 
         if (file && file.refcount > 0) {
             await patchRow(context.db, "chatFiles", file, refcountChange(file, file.refcount - 1));
@@ -810,17 +824,15 @@ export const changeRefcount = async (context: MutationContext, previous: Id<"cha
         }
     }
 
-    for (const fileId of nextSet) {
-        if (previousSet.has(fileId)) {
-            continue;
-        }
-
-        const file = await context.db.chatFiles.findFirst({ where: { _id: fileId } });
+    for (const fileId of counted) {
+        const file = files.get(fileId);
         // Conditional on no delete having marked the row: a reference that lands after the mark would name a row about to go.
-        const counted =
-            file === null ? null : await context.db.patchIf("chatFiles", fileId, { patch: { refcount: file.refcount + 1 }, where: { discardingAt: null } });
+        const applied =
+            file === undefined
+                ? null
+                : await context.db.patchIf("chatFiles", fileId, { patch: { refcount: file.refcount + 1 }, where: { discardingAt: null } });
 
-        if (!file || !counted?.applied) {
+        if (!file || !applied?.applied) {
             throw new Error(`File ${fileId} not found when incrementing refcount`);
         }
 

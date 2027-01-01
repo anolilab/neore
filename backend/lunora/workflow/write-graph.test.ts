@@ -216,8 +216,8 @@ describe("saving a graph from several tabs", () => {
         const second = await save(projectId, 0, { putNodes: [step("b", "from tab two", { rev: 0 })] });
 
         expect([first, second]).toEqual([
-            { droppedEdges: [], refused: [], revision: 1, status: "merged" },
-            { droppedEdges: [], refused: [], revision: 2, status: "merged" },
+            { droppedEdges: [], keptEdges: [], refused: [], revision: 1, status: "merged" },
+            { droppedEdges: [], keptEdges: [], refused: [], revision: 2, status: "merged" },
         ]);
 
         const stored = await row(projectId);
@@ -251,7 +251,7 @@ describe("saving a graph from several tabs", () => {
         const before = await row(projectId);
         const { cost, result } = await measureDb(async () => await save(projectId, 0, changes));
 
-        expect(result).toEqual({ ...first, droppedEdges: [] });
+        expect(result).toEqual({ ...first, droppedEdges: [], keptEdges: [] });
         expect(await row(projectId)).toEqual(before);
         // The read, and no write.
         expect(cost.global).toBe(1);
@@ -264,6 +264,7 @@ describe("saving a graph from several tabs", () => {
         for (const baseRevision of [49, MAX_PATCH_LAG + 51]) {
             expect(await save(projectId, baseRevision, { putNodes: [step("a", "late", { rev: 0 })] })).toEqual({
                 droppedEdges: [],
+                keptEdges: [],
                 refused: [],
                 revision: MAX_PATCH_LAG + 50,
                 status: "behind",
@@ -843,6 +844,72 @@ describe("saving a graph from several tabs", () => {
 
             expect(cost.global - lost * rivalWrite.cost.global).toBeLessThanOrEqual(25);
             expect(await refcountOf(fileId)).toBe(lost >= MAX_SAVE_ROUNDS ? 0 : 1);
+        });
+
+        describe("a save with many pictures", () => {
+            const seedPictures = async (prefix: string, count: number) =>
+                (await harness.run(async (ctx: any) => {
+                    const ids: string[] = [];
+
+                    for (let index = 0; index < count; index += 1) {
+                        const id = await ctx.db.insert("chatFiles", {
+                            hash: `${prefix}${String(index)}`,
+                            lastTouchedAt: 0,
+                            mediaType: "image/png",
+                            refcount: 0,
+                            storageId: `agent-files/${prefix}${String(index)}`,
+                        });
+
+                        await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId: id, userId: "owner" });
+                        ids.push(id as string);
+                    }
+
+                    return ids;
+                })) as string[];
+            const withPictures = (fileIds: string[]) =>
+                fileIds.map((fileId, index) =>
+                    step(`p${String(index)}`, `picture ${String(index)}`, { data: { imageFileId: fileId, label: `picture ${String(index)}` } }),
+                );
+
+            it("costs no more than a person's own request may use: ten new pictures", async () => {
+                const projectId = await seed();
+                const files = await seedPictures("new", 10);
+
+                await warmGlobalDb(harness);
+
+                const { cost } = await measureDb(async () => await save(projectId, 0, { putNodes: withPictures(files) }));
+
+                // 55 before the files were counted on the open database and read a batch at a time; 37 before patches; 50 is what a call may use.
+                expect(cost.global).toBeLessThanOrEqual(26);
+                expect(new Set(await Promise.all(files.map(async (id) => await refcountOf(id))))).toEqual(new Set([1]));
+            });
+
+            it("costs no more than a person's own request may use: ten pictures swapped for ten others", async () => {
+                const before = await seedPictures("old", 10);
+                const after = await seedPictures("new", 10);
+                const projectId = await seed({ workflowContent: { ...graph(), nodes: withPictures(before) } });
+
+                await harness.run(async (ctx: any) => {
+                    for (const id of before) {
+                        await ctx.db.patch("chatFiles", id, { refcount: 1 });
+                    }
+                });
+                await warmGlobalDb(harness);
+
+                const { cost } = await measureDb(
+                    async () =>
+                        await save(projectId, 0, {
+                            putNodes: withPictures(after).map((node) => {
+                                return { ...node, rev: 0 };
+                            }),
+                        }),
+                );
+
+                // 85 before; 50 is what a call may use.
+                expect(cost.global).toBeLessThanOrEqual(47);
+                expect(new Set(await Promise.all(before.map(async (id) => await refcountOf(id))))).toEqual(new Set([0]));
+                expect(new Set(await Promise.all(after.map(async (id) => await refcountOf(id))))).toEqual(new Set([1]));
+            });
         });
 
         it("leaves a picture counted too long, never too short, when releasing it fails after the write, and the save stands", async () => {

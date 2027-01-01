@@ -46,15 +46,36 @@ vi.mock("@/lib/lunora/crpc", () => {
 
 const { default: useWorkflowSync } = await import("./use-workflow-sync");
 
-const step = (id: string, label: string): WorkflowNode => ({ data: { label }, id, position: { x: 10, y: 20 }, type: "text" }) as unknown as WorkflowNode;
+const step = (id: string, label: string, extra: Record<string, unknown> = {}): WorkflowNode =>
+    ({ data: { label }, id, position: { x: 10, y: 20 }, type: "text", ...extra }) as unknown as WorkflowNode;
+
+/** What the editor writes for a group of two steps: the group, and members that name it. */
+const grouped = (label: string): WorkflowNode[] => [
+    step("g", "group", { height: 350, style: { height: 180, width: 760 }, type: "group", width: 500 }),
+    step("a", label, { parentId: "g" }),
+    step("b", "b", { parentId: "g" }),
+];
 
 const opened = (): WorkflowContent => {
-    return { edges: [], nodes: [step("a", "a"), step("b", "b")], viewport: { x: 0, y: 0, zoom: 1 } };
+    return { edges: [], nodes: grouped("a"), viewport: { x: 0, y: 0, zoom: 1 } };
 };
 
-/** What the server keeps of a save and answers, with the `rev` it stamps on the steps that changed or without it. */
-const answerTo = (saved: WorkflowContent, stamped: boolean): WorkflowContent =>
-    stamped ? { ...saved, nodes: saved.nodes.map((node) => ({ ...node, rev: 1 }) as WorkflowNode) } : saved;
+/** The same object with its keys in the reverse order, and a key that holds nothing: what the server's merge makes of a step it wrote. */
+const reordered = (node: WorkflowNode): WorkflowNode =>
+    ({ ...Object.fromEntries(Object.entries(node).toReversed()), rev: undefined }) as unknown as WorkflowNode;
+
+type Answer = (saved: WorkflowContent) => WorkflowContent;
+
+const sameAsSent: Answer = (saved) => saved;
+const withRevs: Answer = (saved) => {
+    return { ...saved, nodes: saved.nodes.map((node) => ({ ...node, rev: 1 }) as WorkflowNode) };
+};
+const keysReordered: Answer = (saved) => {
+    return { ...saved, nodes: saved.nodes.map((node) => reordered(node)) };
+};
+const nodesReordered: Answer = (saved) => {
+    return { ...saved, nodes: saved.nodes.toReversed() };
+};
 
 describe("a tab that saves whole graphs", () => {
     let loads: ReturnType<typeof vi.fn>;
@@ -72,10 +93,10 @@ describe("a tab that saves whole graphs", () => {
         vi.useRealTimers();
     });
 
-    /** Three edits, each saved after its pause and answered the way the server does; how often the tab loaded the graph again after the first load. */
-    const reloadsAfterThreeEdits = async (stamped: boolean): Promise<number> => {
+    /** Three edits of a grouped graph, each saved after its pause and answered by `answer`; how often the tab loaded the graph again after the first load. */
+    const reloadsAfterThreeEdits = async (answer: Answer): Promise<number> => {
         save.mockImplementation(async ({ workflowContent }: { workflowContent: WorkflowContent }) => {
-            state.workflow = { workflowContent: answerTo(workflowContent, stamped) };
+            state.workflow = { workflowContent: answer(workflowContent) };
         });
 
         const { rerender } = renderHook(() => useWorkflowSync("workflow-1"));
@@ -84,7 +105,7 @@ describe("a tab that saves whole graphs", () => {
 
         for (const label of ["one", "two", "three"]) {
             act(() => {
-                useWorkflowStore.setState({ isDirty: true, nodes: [step("a", label), step("b", "b")] });
+                useWorkflowStore.setState({ isDirty: true, nodes: grouped(label) });
             });
             await act(async () => {
                 await vi.advanceTimersByTimeAsync(2000);
@@ -98,10 +119,18 @@ describe("a tab that saves whole graphs", () => {
     };
 
     it("does not load the graph again when the answer to its save is what it sent", async () => {
-        expect(await reloadsAfterThreeEdits(false)).toBe(0);
+        expect(await reloadsAfterThreeEdits(sameAsSent)).toBe(0);
+    });
+
+    it("does not load it again when the server answers the same steps with their keys in another order, or with a key that holds nothing", async () => {
+        expect(await reloadsAfterThreeEdits(keysReordered)).toBe(0);
+    });
+
+    it("loads it when the steps come in another order, which the canvas depends on", async () => {
+        expect(await reloadsAfterThreeEdits(nodesReordered)).toBeGreaterThan(0);
     });
 
     it("takes an answer with the server's revs for somebody else's change, and loads it: the server leaves them out of what a tab reads", async () => {
-        expect(await reloadsAfterThreeEdits(true)).toBeGreaterThan(0);
+        expect(await reloadsAfterThreeEdits(withRevs)).toBeGreaterThan(0);
     });
 });
