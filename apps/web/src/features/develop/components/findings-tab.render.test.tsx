@@ -354,17 +354,27 @@ describe("FindingsTab", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name: TITLE_A }));
     });
 
-    it("leaves F, R and D alone when the focus is outside a row", async () => {
+    it("leaves F, R and D alone outside a row, and hears them on the panel of the tab", async () => {
         const user = userEvent.setup();
 
         give([finding("a")]);
-        render(view());
+        render(
+            <div aria-label="Findings" data-view="findings" role="tabpanel" tabIndex={-1}>
+                {view()}
+            </div>,
+        );
 
         screen.getByRole("button", { name: "Which ones?" }).focus();
         await user.keyboard("fd");
 
         expect(start).not.toHaveBeenCalled();
         expect(screen.queryByText("Why is this not to be fixed here?")).toBeNull();
+
+        // On the panel itself, where the card leads, they act on the one marked as current.
+        screen.getByRole("tabpanel").focus();
+        await user.keyboard("d");
+
+        expect(screen.getByText("Why is this not to be fixed here?")).toBeTruthy();
     });
 
     it("keeps an open finding that holds a typed reason when another is opened", async () => {
