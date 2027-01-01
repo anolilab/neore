@@ -14,11 +14,16 @@ import { notifyNative } from "@/lib/native/bridge";
 export type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "@neore/client-runtime";
 export { COMMIT_POLL_MS } from "@neore/client-runtime";
 
+type Outcome = "done" | "failed" | "unknown";
+
+const OUTCOMES: ReadonlySet<string> = new Set<Outcome>(["done", "failed", "unknown"]);
+const isOutcome = (kind: string): kind is Outcome => OUTCOMES.has(kind);
+
 /** Tells the person how what they asked for ended; the desktop shell drops it while its window is focused, and the web build has no shell. */
 export const useCommitNotice = () => {
     const { t } = useLingui();
 
-    return (outcome: "done" | "failed" | "unknown") => {
+    return (outcome: Outcome) => {
         // An outcome the page could not read is not told as a failure.
         let title = t`Commit did not finish`;
 
@@ -188,7 +193,7 @@ const useHostCommit = (threadId: string) => {
             return;
         }
 
-        if (announceable.current === callId && (kind === "done" || kind === "failed" || kind === "unknown")) {
+        if (announceable.current === callId && isOutcome(kind)) {
             announceable.current = undefined;
             notice(kind);
         }
