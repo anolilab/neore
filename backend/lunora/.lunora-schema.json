@@ -37426,6 +37426,34 @@
       "relations": {},
       "shardMode": "global:d1"
     },
+    "signUpBootstrap": {
+      "commitOrdered": false,
+      "fields": {
+        "claimKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "expiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "claimKey": {
+          "fields": [
+            "claimKey"
+          ],
+          "unique": true
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "signUpInvitation": {
       "commitOrdered": false,
       "fields": {

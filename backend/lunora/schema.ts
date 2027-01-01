@@ -4823,6 +4823,20 @@ export const schema = defineSchema({
         .index("by_at", ["at"]),
 
     /**
+     * The claim `@lunora/auth`'s `inviteOnly()` plugin takes while the first account signs up (`allowFirstUser`), transcribed from the
+     * plugin's own `schema` block like `signUpInvitation`. This app leaves `allowFirstUser` off (`auth/invitations.ts`), so the table stays
+     * empty; better-auth still checks that it exists, and `auth.schema.test.ts` fails without it. `claimKey` is unique because the plugin
+     * takes the claim with an insert that a second, concurrent one must lose. Holds no account data: there is nothing to erase or export.
+     */
+    signUpBootstrap: defineTable({
+        claimKey: v.string(),
+        expiresAt: v.number(),
+    })
+        .externallyManaged()
+        .global()
+        .index("claimKey", ["claimKey"], { unique: true }),
+
+    /**
      * Sign-up invitations for `@lunora/auth`'s `inviteOnly()` plugin.
      *
      * Hand-transcribed from the plugin's own `schema` block, like every other
