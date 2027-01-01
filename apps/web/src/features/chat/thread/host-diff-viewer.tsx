@@ -13,12 +13,10 @@
  */
 
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { DiffFile, DiffFileLine, DiffRow, PatchLine, PatchLineKind, TextRange } from "@neore/client-runtime";
+import type { DiffFile, DiffFileLine, DiffRow, PatchFile, PatchLineKind } from "@neore/client-runtime";
 import {
-    changedWordsOfLines,
     classifyPatch,
     describeRange,
-    diffRows,
     linesOfRow,
     pairPatchLines,
     parsePatchFiles,
@@ -35,19 +33,23 @@ import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { ChatCircleDotsIcon } from "@phosphor-icons/react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import { useDiffCommentStore, useDiffDraft, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
 import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import type { SplitSide } from "@/features/develop/components/split-rows";
 import { drawRows, takeCopySide } from "@/features/develop/components/split-rows";
+import { FoldedHunkRow, useFoldedText, WhitespaceNote } from "@/features/develop/components/whitespace-notes";
+import { holdPlace } from "@/features/develop/lib/hold-place";
 import { useIsSideBySide } from "@/features/develop/lib/use-is-side-by-side";
-import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
+import { useQuietDiff } from "@/features/develop/lib/use-quiet-diff";
+import { drawnHunksOf, handleReviewKey } from "@/features/keyboard/lib/review-keys";
 import { revealHidden } from "@/lib/reveal-hidden";
 
 import DiffFileNote from "./diff-file-note";
+import DiffViewToggles from "./diff-view-toggles";
 import ReviewKeysHint from "./review-keys-hint";
-import SideBySideToggle from "./side-by-side-toggle";
 
 const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
     add: "bg-success/10",
@@ -73,26 +75,33 @@ interface HostDiffViewerProps {
     patch: string;
 }
 
-/** The selectable lines between two positions of a file's lines, in order, and only those under the anchor's hunk. */
+/** The positions of the selectable lines between two others, in order, and only those under the anchor's hunk. */
+const positionsBetween = (file: DiffFile, { anchor, head }: Pick<Selection, "anchor" | "head">): number[] =>
+    file.lines.flatMap((line, index) =>
+        index >= Math.min(anchor, head) && index <= Math.max(anchor, head) && line.selectable && line.hunk === file.lines[anchor]?.hunk ? [index] : [],
+    );
+
 const linesBetween = (file: DiffFile, selection: Pick<Selection, "anchor" | "head">): DiffFileLine[] =>
-    file.lines
-        .slice(Math.min(selection.anchor, selection.head), Math.max(selection.anchor, selection.head) + 1)
-        .filter((line) => line.selectable && line.hunk === file.lines[selection.anchor]?.hunk);
+    positionsBetween(file, selection).map((index) => file.lines[index] as DiffFileLine);
 
 /** The side a line is selected on: an unchanged one is on the new side. */
 const sideOf = (file: DiffFile, index: number): SplitSide => (file.lines[index]?.kind === "remove" ? "old" : "new");
 
-/** The selectable lines in the order they are read, by position: side by side, a removed line is followed by the one beside it. */
+/**
+ * The lines in the order they are read, by position: side by side, a removed line is followed by the one beside it. A hunk of which nothing is
+ * left is one stop, by the position of its header.
+ */
 const readingOrder = (file: DiffFile, rows: ReadonlyArray<DiffRow>): number[] =>
-    rows.flatMap((row) => linesOfRow(row)).filter((index) => file.lines[index]?.selectable === true);
+    rows.flatMap((row) => (row.kind === "folded" ? [row.at] : linesOfRow(row).filter((index) => file.lines[index]?.selectable === true)));
 
 /** Whether a selection can go from one line to another. On the old side of a diff side by side, only over removed lines. */
 const canExtend = (file: DiffFile, anchor: number, index: number, isSideBySide: boolean): boolean =>
     sameHunk(file, anchor, index) &&
     (!isSideBySide || sideOf(file, index) === "new" || linesBetween(file, { anchor, head: index }).every((line) => line.kind === "remove"));
 
-/** The first line under a hunk header: where the review keys go for that change, since the header itself is no option of the list. */
-const isHunkStart = (file: DiffFile, index: number): boolean => file.lines[index]?.selectable === true && file.lines[index - 1]?.kind === "hunk";
+/** The first line drawn of each hunk: where the review keys go for that change, since the header itself is no option of the list. */
+const hunkStarts = (rows: ReadonlyArray<DiffRow>): ReadonlySet<number> =>
+    new Set(rows.flatMap((row, index) => (rows[index - 1]?.kind === "hunk" ? linesOfRow(row).slice(0, 1) : [])));
 
 interface DiffFileViewProps {
     commented: ReadonlySet<string>;
@@ -112,16 +121,30 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
     const { t } = useLingui();
     const mine = selection?.file === fileIndex ? selection : undefined;
     const pairs = useMemo(() => pairPatchLines(file.lines), [file]);
-    const rows = useMemo(() => diffRows(file.lines, isSideBySide ? pairs : undefined), [file, isSideBySide, pairs]);
-    const changed = useMemo(() => changedWordsOfLines(file.lines, pairs), [file, pairs]);
-    const order = useMemo(() => readingOrder(file, rows), [file, rows]);
-    const [stop, setStop] = useState(() => order[0] ?? 0);
     const elements = useRef(new Map<number, HTMLDivElement>());
     const focusedLine = useRef<number | undefined>(undefined);
     // Named by its place as well: a patch can hold the same file twice.
     const linesBox = boxKey(threadId, messageId, `lines-${String(fileIndex)}`, file.path);
     const fileBox = boxKey(threadId, messageId, `file-${String(fileIndex)}`, file.path);
     const boxLines = useUnfinishedCommentsStore((state) => state.boxes[linesBox]?.lines);
+    // What is selected, commented or being commented is shown as the patch has it.
+    const kept = useMemo(
+        () =>
+            new Set([
+                ...file.lines.flatMap((line, index) => (commented.has(`${file.path}\u{0}${line.id}`) ? [index] : [])),
+                ...(boxLines ? positionsBetween(file, boxLines) : []),
+                ...(mine ? positionsBetween(file, mine) : []),
+            ]),
+        [boxLines, commented, file, mine],
+    );
+    const quiet = useQuietDiff({ isSideBySide, kept, lines: file.lines, pairs, path: file.path });
+    const { changed, rows } = quiet;
+    const order = useMemo(() => readingOrder(file, rows), [file, rows]);
+    const starts = useMemo(() => hunkStarts(rows), [rows]);
+    const [lastStop, setStop] = useState(() => order[0] ?? 0);
+    // The line can be hidden since.
+    const stop = order.includes(lastStop) ? lastStop : (order[0] ?? 0);
+    const foldedText = useFoldedText();
     const isFileBoxOpen = useUnfinishedCommentsStore((state) => state.boxes[fileBox] !== undefined);
     const { close, open } = useUnfinishedCommentsStore.getState();
     const fileFormOpener = useRef<HTMLButtonElement>(null);
@@ -184,7 +207,11 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
 
     const onKeyDown = (event: KeyboardEvent<HTMLElement>, index: number) => {
         const shift = event.shiftKey;
-        const reach = shift && isSideBySide ? order.filter((line) => sideOf(file, line) === sideOf(file, index)) : order;
+        const ofSide = order.filter((line) => sideOf(file, line) === sideOf(file, index));
+        // A selection goes from line to line as the patch has them, which is not the order on screen where a re-spaced line stands between.
+        const byPosition = order.toSorted((a, b) => a - b);
+        const extended = isSideBySide ? ofSide : byPosition;
+        const reach = shift ? extended : order;
         let target: number | undefined;
 
         switch (event.key) {
@@ -258,13 +285,19 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
             (!isSideBySide || sideOf(file, mine.anchor) === sideOf(file, index)) &&
             canExtend(file, mine.anchor, index, isSideBySide);
 
-        setStop(index);
-        // Shift-click extends the selection within its hunk and side; anywhere else it starts a new one.
-        setSelection({
-            anchor: isExtending ? mine.anchor : index,
-            file: fileIndex,
-            head: index,
+        const restore = holdPlace(event.currentTarget);
+
+        // A selected line may bring the one it replaced into view above it: the line that was clicked stays under the pointer.
+        flushSync(() => {
+            setStop(index);
+            // Shift-click extends the selection within its hunk and side; anywhere else it starts a new one.
+            setSelection({
+                anchor: isExtending ? mine.anchor : index,
+                file: fileIndex,
+                head: index,
+            });
         });
+        restore();
     };
 
     const closeLinesBox = (): void => {
@@ -287,8 +320,57 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
     const isSelectedAt = (index: number): boolean => index >= lo && index <= hi;
     const textClass = isSideBySide ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre";
 
+    /** Shows a hunk that was folded, and goes on at its first line. */
+    const showHunk = (at: number): void => {
+        flushSync(() => quiet.show(at));
+
+        const first = file.lines.findIndex((line, index) => index > at && line.selectable);
+
+        setStop(first);
+        elements.current.get(first)?.focus();
+    };
+
+    const register =
+        (index: number) =>
+        (element: HTMLDivElement | null): void => {
+            if (element) {
+                elements.current.set(index, element);
+            } else {
+                elements.current.delete(index);
+            }
+        };
+
+    const drawFolded = (at: number) => {
+        const text = foldedText(file.lines[at]?.text ?? "");
+
+        return (
+            <div
+                aria-label={t`${text} Press Enter to show them.`}
+                aria-selected={false}
+                className="bg-muted/40 text-muted-foreground focus-visible:ring-ring flex cursor-pointer items-center gap-x-2 px-3 py-0.5 font-sans whitespace-normal select-none focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset any-pointer-coarse:min-h-11"
+                key={`folded:${String(at)}`}
+                onClick={() => showHunk(at)}
+                onFocus={() => setStop(at)}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        showHunk(at);
+                    } else if (event.key !== "c") {
+                        onKeyDown(event, at);
+                    }
+                }}
+                ref={register(at)}
+                role="option"
+                tabIndex={at === stop ? 0 : -1}
+            >
+                <span>{text}</span>
+                <span className="text-foreground font-medium">{t`Show`}</span>
+            </div>
+        );
+    };
+
     const drawLine = (index: number, side?: SplitSide) => {
-        const line = file.lines[index] as DiffFileLine;
+        const line = quiet.lineAt(index);
 
         if (!line.selectable) {
             return (
@@ -315,7 +397,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                     commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary! border-l-2!",
                 )}
                 data-line={line.id}
-                data-review-hunk={isHunkStart(file, index) ? "" : undefined}
+                data-review-hunk={starts.has(index) ? "" : undefined}
                 data-side={side}
                 key={line.id}
                 onBlur={() => {
@@ -327,13 +409,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                     setStop(index);
                 }}
                 onKeyDown={(event) => onKeyDown(event, index)}
-                ref={(element) => {
-                    if (element) {
-                        elements.current.set(index, element);
-                    } else {
-                        elements.current.delete(index);
-                    }
-                }}
+                ref={register(index)}
                 role="option"
                 tabIndex={index === stop ? 0 : -1}
             >
@@ -354,7 +430,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
 
     /** An unchanged line on the old side: a click on it is one on the line itself. */
     const drawCopy = (index: number) => {
-        const line = file.lines[index] as DiffFileLine;
+        const line = quiet.lineAt(index);
 
         return (
             <div
@@ -392,8 +468,9 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                     <Trans>Comment on file</Trans>
                 </Button>
             </div>
+            <WhitespaceNote hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
             <div data-wrap={isSideBySide ? "" : undefined}>
-                <div
+                {!quiet.isAll && <div
                     aria-label={t`Lines of ${revealHidden(file.path).text}`}
                     aria-multiselectable="true"
                     className="grid overflow-x-auto font-mono text-xs leading-5"
@@ -401,10 +478,10 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                     onPointerDown={isSideBySide ? takeCopySide : undefined}
                     role="listbox"
                 >
-                    <DiffBlocks className="grid" gutter={1.5} lines={file.lines} total={file.lines.length}>
-                        {drawRows({ as: "div", copy: drawCopy, line: drawLine, rows })}
+                    <DiffBlocks className="grid" gutter={1.5} lines={file.lines} rowPlaces={quiet.placesOf(rows)} total={file.lines.length}>
+                        {drawRows({ as: "div", copy: drawCopy, folded: drawFolded, isSideBySide, line: drawLine, rows })}
                     </DiffBlocks>
-                </div>
+                </div>}
             </div>
             {mine && range && !isSelectionInBox && (
                 <div className="border-border border-t p-2">
@@ -450,67 +527,90 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
 
 DiffFileView.displayName = "DiffFileView";
 
+/** Nothing hangs off a line of a diff that is only read. */
+const NONE_KEPT: ReadonlySet<number> = new Set();
+
+interface PlainFileProps {
+    file: PatchFile;
+    isSideBySide: boolean;
+    /** The tokens of the patch's lines, by line id. */
+    tokens: ReadonlyMap<string, DiffLineTokens>;
+    /** How many lines the whole patch has. */
+    total: number;
+}
+
+const PlainFile = memo(({ file, isSideBySide, tokens, total }: PlainFileProps) => {
+    const { t } = useLingui();
+    const pairs = useMemo(() => pairPatchLines(file.lines), [file]);
+    const quiet = useQuietDiff({ isSideBySide, kept: NONE_KEPT, lines: file.lines, pairs, path: file.path });
+
+    return (
+        <>
+            <WhitespaceNote hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
+            <DiffBlocks as="span" className="grid" gutter={0.5} lines={file.lines} rowPlaces={quiet.placesOf(quiet.rows)} total={total}>
+                {drawRows({
+                    as: "span",
+                    copy: (index) => {
+                        const { id, text } = quiet.lineAt(index);
+
+                        return (
+                            <span aria-hidden className="px-1" data-side="old">
+                                <DiffLineContent text={text} tokens={tokens.get(id)} />
+                                {"\n"}
+                            </span>
+                        );
+                    },
+                    folded: (at) => <FoldedHunkRow header={file.lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />,
+                    isSideBySide,
+                    line: (index, side) => {
+                        const { id, kind, text } = quiet.lineAt(index);
+
+                        return (
+                            <span
+                                className={cn(
+                                    "px-1",
+                                    LINE_CLASS[kind],
+                                    kind === "hunk" && "focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                                )}
+                                data-side={side}
+                                key={id}
+                                {...(kind === "hunk" && {
+                                    "aria-label": t`Change: ${text}`,
+                                    "data-review-hunk": "",
+                                    role: "group",
+                                    tabIndex: -1,
+                                })}
+                            >
+                                <DiffLineContent changed={quiet.changed.get(index)} text={text} tokens={tokens.get(id)} />
+                                {"\n"}
+                            </span>
+                        );
+                    },
+                    rows: quiet.rows,
+                })}
+            </DiffBlocks>
+        </>
+    );
+});
+
+PlainFile.displayName = "PlainFile";
+
 /** The patch without comments, for someone who only reads it. */
 const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> = ({ isPart, isSideBySide, patch }) => {
     const { t } = useLingui();
     const keysId = useId();
     const lineTokens = useDiffHighlight(patch);
     const lines = useMemo(() => classifyPatch(patch), [patch]);
-    const files = useMemo(
-        () =>
-            splitPatchFiles(lines).map((file) => {
-                const pairs = pairPatchLines(file.lines);
-
-                return { ...file, changed: changedWordsOfLines(file.lines, pairs), pairs };
-            }),
-        [lines],
-    );
+    const files = useMemo(() => splitPatchFiles(lines), [lines]);
     const tokens = useMemo(() => new Map(lines.map((line, index) => [line.id, lineTokens[index]])), [lines, lineTokens]);
     const pressed = useRef<Element | null>(null);
-
-    const drawLine = ({ id, kind, text }: PatchLine, changed: ReadonlyArray<TextRange> | undefined, side?: SplitSide) => (
-        <span
-            className={cn(
-                "px-1",
-                LINE_CLASS[kind],
-                kind === "hunk" && "focus-visible:ring-ring scroll-mt-4 outline-none focus-visible:ring-2 focus-visible:ring-inset",
-            )}
-            data-side={side}
-            key={id}
-            {...(kind === "hunk" && {
-                "aria-label": t`Change: ${text}`,
-                "data-review-hunk": "",
-                role: "group",
-                tabIndex: -1,
-            })}
-        >
-            <DiffLineContent changed={changed} text={text} tokens={tokens.get(id)} />
-            {"\n"}
-        </span>
-    );
-    const drawFile = ({ changed, lines: own, pairs }: (typeof files)[number]) =>
-        drawRows({
-            as: "span",
-            copy: (index) => {
-                const { id, text } = own[index] as PatchLine;
-
-                return (
-                    <span aria-hidden className="px-1" data-side="old">
-                        <DiffLineContent text={text} tokens={tokens.get(id)} />
-                        {"\n"}
-                    </span>
-                );
-            },
-            line: (index, side) => drawLine(own[index] as PatchLine, changed.get(index), side),
-            rows: diffRows(own, isSideBySide ? pairs : undefined),
-        });
 
     return (
         <div
             onKeyDown={(event) => {
                 handleReviewKey(event, {
                     count: files.length,
-                    hunksOf: (index) => files[index]?.lines.filter((line) => line.kind === "hunk").length ?? 0,
+                    hunksOf: drawnHunksOf(event.currentTarget),
                     isPart,
                     pressed: pressed.current,
                 });
@@ -526,7 +626,7 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
             role="presentation"
         >
             {!isPart && <ReviewKeysHint id={keysId} />}
-            {!isPart && <SideBySideToggle />}
+            {!isPart && <DiffViewToggles />}
             <pre
                 aria-describedby={isPart ? undefined : keysId}
                 aria-label={t`Changed files`}
@@ -551,9 +651,7 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
                         role="group"
                         tabIndex={-1}
                     >
-                        <DiffBlocks as="span" className="grid" gutter={0.5} lines={file.lines} total={lines.length}>
-                            {drawFile(file)}
-                        </DiffBlocks>
+                        <PlainFile file={file} isSideBySide={isSideBySide} tokens={tokens} total={lines.length} />
                     </span>
                 ))}
             </pre>
@@ -601,7 +699,7 @@ const CommentableDiff: FC<{ isPart: boolean; isSideBySide: boolean; messageId: s
             onKeyDown={(event) =>
                 handleReviewKey(event, {
                     count: files.length,
-                    hunksOf: (index) => files[index]?.lines.filter((_, line) => isHunkStart(files[index] as DiffFile, line)).length ?? 0,
+                    hunksOf: drawnHunksOf(event.currentTarget),
                     isPart,
                 })
             }
@@ -615,7 +713,7 @@ const CommentableDiff: FC<{ isPart: boolean; isSideBySide: boolean; messageId: s
                 role="group"
             >
                 {!isPart && <ReviewKeysHint id={keysId} />}
-                {!isPart && <SideBySideToggle />}
+                {!isPart && <DiffViewToggles />}
                 {files.map((file, index) => (
                     <DiffFileView
                         commented={commented}

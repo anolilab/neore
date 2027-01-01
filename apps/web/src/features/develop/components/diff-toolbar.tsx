@@ -27,7 +27,18 @@ const DiffToolbar = ({
     onCollapseAll: () => void;
 }) => {
     const { t } = useLingui();
-    const { groupByKind, hideViewed, setGroupByKind, setHideViewed, setSideBySide, setWrapLines, sideBySide, wrapLines } = useDiffViewStore();
+    const {
+        groupByKind,
+        hideViewed,
+        hideWhitespace,
+        setGroupByKind,
+        setHideViewed,
+        setHideWhitespace,
+        setSideBySide,
+        setWrapLines,
+        sideBySide,
+        wrapLines,
+    } = useDiffViewStore();
 
     return (
         <ButtonGroup aria-label={t`Diff view`}>
@@ -56,6 +67,9 @@ const DiffToolbar = ({
                     </DropdownMenuCheckboxItem>
                     <DropdownMenuCheckboxItem checked={wrapLines || isSideBySide} disabled={isSideBySide} onCheckedChange={setWrapLines}>
                         {t`Wrap long lines`}
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={hideWhitespace} onCheckedChange={setHideWhitespace}>
+                        {t`Hide whitespace changes`}
                     </DropdownMenuCheckboxItem>
                     <DropdownMenuCheckboxItem checked={groupByKind} onCheckedChange={setGroupByKind}>
                         {t`Group files by kind`}
