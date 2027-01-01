@@ -98,7 +98,7 @@ const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
 const MASKED = /^[•●◦■]+$/u;
 
 /** One line of the page's own words. */
-const wordsOf = (value: unknown, limit = MAX_NAME): string => {
+export const wordsOf = (value: unknown, limit = MAX_NAME): string => {
     const text = pageText(typeof value === "string" || typeof value === "number" ? String(value) : "")
         .replaceAll(INVISIBLE, "")
         .replaceAll(SPACES, " ")

@@ -20,6 +20,7 @@ const now = {
     clock: 0,
     detail: new Map<number, string>(),
     document: 1,
+    errors: undefined as string | undefined,
     hasPage: true,
     mayGoOn: (): void => {},
     names: new Map(NAMES),
@@ -47,6 +48,7 @@ const driver = {
         return now.document;
     },
     end: vi.fn(),
+    errors: () => now.errors,
     look: async ({ detail, node, origin, role }: ElementRef) => {
         const name = now.names.get(node);
 
@@ -126,7 +128,7 @@ const opened = async (): Promise<AgentBrowser> => {
 beforeEach(() => {
     done.length = 0;
     shown.length = 0;
-    Object.assign(now, { asking: false, clock: 0, detail: new Map(), document: 1, hasPage: true, names: new Map(NAMES), refused: false, url: "", wantsFile: false });
+    Object.assign(now, { asking: false, clock: 0, detail: new Map(), document: 1, errors: undefined, hasPage: true, names: new Map(NAMES), refused: false, url: "", wantsFile: false });
     vi.clearAllMocks();
 });
 
@@ -153,6 +155,20 @@ describe("opening a page", () => {
         await expect(run(browser, ok?.token)).resolves.toEqual({ ok: { output: "page at https://shop.example/cart?a=1" } });
         expect(shown).toEqual([[undefined, "agent-bot1"]]);
         await expect(run(browser, ok?.token)).resolves.toHaveProperty("error");
+    });
+
+    it("says that errors are read too, and gives them after the page", async () => {
+        const browser = createBrowser();
+        const { ok } = await describeCall(browser, "browser_open", { url: "http://localhost:5173/" });
+
+        expect(ok?.detail).toContain("console errors and failed requests are read too");
+        now.errors = "- console: \"boom\"";
+
+        await expect(run(browser, ok?.token)).resolves.toEqual({ ok: { output: 'page at http://localhost:5173/\n\n- console: "boom"' } });
+
+        const read = await describeCall(browser, "browser_read", {});
+
+        expect(read.ok?.detail).toContain("console errors and failed requests are read too");
     });
 
     it("points out a local address and refuses a debugger's or database's port", async () => {

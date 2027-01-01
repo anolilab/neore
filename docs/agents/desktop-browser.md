@@ -132,6 +132,21 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
 - **Local addresses.** An agent may open one itself (the person sees that it is local), but never a debugger's, a database's or another
   service's port, and a page from the internet cannot send it there.
 
+### What failed in the page
+
+The agent gets the page's console errors and the requests that failed (a status of 400 or more, or no answer) after the page itself.
+
+- **Electron's events, not the protocol's `Runtime`, `Log` or `Network` domains.** The protocol is attached only while a call runs, so what went
+  wrong while a page loaded or between two calls would be lost, and a page can tell that its console is read once `Runtime` is on. The events
+  are there from the page's first load, and a page sees nothing of them.
+- **A new document** is `did-navigate` or `did-fail-provisional-load` (measured in Electron 45.8.2). The answer for a document comes before
+  `did-navigate`, so its own failure is held until then. A server that is not there never navigates. `did-fail-load` also comes for a page
+  that is there and broke off, which would drop its errors.
+- **What is left out:** warnings and logs; a load that was given up; the browser's own "Failed to load resource" lines, which never reach the
+  event. Values of addresses are cut out, but only of full addresses: a relative one in a message stays as the page wrote it.
+  A dedicated worker's errors and requests come through like the page's own.
+- **Once the person worked in the page** neither is given: both can repeat what they typed. Like fields, until the next document.
+
 ## Recordings
 
 - **Pictures after each step, not a film of the page.** A film would hold every moment between two looks at where the secret fields are. One picture can be
