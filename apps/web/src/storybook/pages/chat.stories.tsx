@@ -36,7 +36,7 @@ import { uploadHandlers } from "@/storybook/fixtures/uploads";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { animationsEnded, pressable } from "@/storybook/play";
+import { animationsEnded, expectInPage, PHONE, pressable } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 5000 } as const;
@@ -375,6 +375,59 @@ export const StatusLineSearchFullAccess: Story = {
         await expect(await canvas.findByRole("button", { name: "Until done" }, STATE_WAIT)).toHaveAttribute("aria-pressed", "false");
         // The search suggestions fade in after the strip: axe reads them settled.
         await settle(canvas);
+    },
+};
+
+/** 82% of the fixture model's 200k window: the level from which the meter stands in the tray. */
+const FILLING_TOKENS = 164_000;
+
+/** Every control of the tray stands on one line: none was pushed under the others. */
+const expectOneRow = async (meter: HTMLElement) => {
+    // The meter stands in a slot of its own in the tray.
+    const strip = meter.closest("[data-tray-meter]")?.parentElement;
+    const middles = [...(strip?.children ?? [])]
+        .map((child) => child.getBoundingClientRect())
+        .filter((box) => box.width > 0 && box.height > 0)
+        .map((box) => Math.round(box.top + box.height / 2));
+
+    await expect(middles.length).toBeGreaterThan(2);
+    await expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(2);
+};
+
+/** The context is filling up: its meter stands in the tray beside More options, which no longer says it. */
+export const ContextFilling: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ usedTokens: FILLING_TOKENS })),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const meter = await canvas.findByRole("button", { name: /tokens used \(82\.0%\)$/u }, STATE_WAIT);
+
+        await expect(meter).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "More options" })).toBeVisible();
+        await expectOneRow(meter);
+    },
+};
+
+/** The same on a phone: the ring alone, the model's name cut a little shorter, and the tray still on one row. */
+export const ContextFillingPhone: Story = {
+    ...PHONE,
+    parameters: ContextFilling.parameters,
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const meter = await canvas.findByRole("button", { name: /tokens used \(82\.0%\)$/u }, STATE_WAIT);
+
+        await expectInPage(meter);
+        // The ring alone: the numbers are in the accessible name, not drawn.
+        await expect(within(meter).getByText(/^164K\/200K$/u)).not.toBeVisible();
+        await expectOneRow(meter);
     },
 };
 

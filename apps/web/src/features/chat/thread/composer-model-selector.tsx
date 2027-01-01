@@ -19,6 +19,13 @@ import useModelCombobox from "@/features/chat/model-settings/use-model-combobox"
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+/**
+ * No box of its own until the context meter stands in the tray (`data-tray-meter`). Then the model's name gives room first: the
+ * row counts the control as 5rem when it breaks lines, and it takes what is left over up to its full width before anything else.
+ */
+const MODEL_SLOT =
+    "contents group-has-data-[tray-meter]/strip:flex group-has-data-[tray-meter]/strip:max-w-max group-has-data-[tray-meter]/strip:min-w-20 group-has-data-[tray-meter]/strip:grow-[9999] group-has-data-[tray-meter]/strip:basis-0";
+
 interface ComposerModelSelectorProps {
     className?: string;
     composerModel: ComposerModel;
@@ -158,23 +165,26 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className, comp
         className ||
         cn(
             "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px]",
+            "group-has-data-[tray-meter]/strip:min-w-0 group-has-data-[tray-meter]/strip:shrink group-has-data-[tray-meter]/strip:overflow-hidden",
             !isComparing && "max-sm:@max-[26rem]/strip:max-w-[130px]",
         );
 
     return (
         <>
-            <ModelPickerButton
-                className={baseClassName}
-                disabled={isBotThread || (Boolean(threadId) && isRunning)}
-                includeCustomModels
-                listenForShortcut
-                modelId={effectiveModelId}
-                onSelect={handleSelect}
-                onSelectMultiple={handleSelectMultiple}
-                selectedModelIds={isComparing ? selectedModelsForComparison : undefined}
-                size="sm"
-                variant="ghost"
-            />
+            <div className={MODEL_SLOT}>
+                <ModelPickerButton
+                    className={baseClassName}
+                    disabled={isBotThread || (Boolean(threadId) && isRunning)}
+                    includeCustomModels
+                    listenForShortcut
+                    modelId={effectiveModelId}
+                    onSelect={handleSelect}
+                    onSelectMultiple={handleSelectMultiple}
+                    selectedModelIds={isComparing ? selectedModelsForComparison : undefined}
+                    size="sm"
+                    variant="ghost"
+                />
+            </div>
             {canRouteAuto && autoModel && (
                 // On, it decides per message, so the model beside it is only what it falls back to.
                 <span className="text-muted-foreground pe-1 text-xs">{t`Auto`}</span>

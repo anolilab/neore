@@ -46574,18 +46574,6 @@ msgstr "A conexão não foi concluída: {reason}"
 msgid "The connection was not completed."
 msgstr "A conexão não foi concluída."
 
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is filling up"
-msgstr "o contexto está enchendo"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is full"
-msgstr "o contexto está cheio"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is nearly full"
-msgstr "o contexto está quase cheio"
-
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "A conversa está sendo condensada. Tente novamente em instantes."
