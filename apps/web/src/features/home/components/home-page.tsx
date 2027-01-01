@@ -11,6 +11,7 @@ import type { FC, FormEvent, ReactNode } from "react";
 import { useId, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { handOffLandingMessage } from "@/features/marketing/stores/landing-store";
 import NotificationList from "@/features/notifications/components/notification-list";
 import useNotificationInbox from "@/features/notifications/hooks/use-notification-inbox";
@@ -172,7 +173,9 @@ const HomePage: FC = () => {
                             <ul className="divide-border/50 divide-y">
                                 {overview.approvals.map((approval) => (
                                     <Row key={approval.approvalId} meta={ago(approval.createdAt)} to={`/chat/${approval.threadId}`}>
-                                        {approval.threadTitle ? t`Waiting for your answer in ${approval.threadTitle}` : t`A chat is waiting for your answer`}
+                                        {approval.threadTitle
+                                            ? t`Waiting for your answer in ${shownChatTitle(approval.threadTitle, t`New chat`)}`
+                                            : t`A chat is waiting for your answer`}
                                     </Row>
                                 ))}
                                 {overview.reviews.map((task) => (
@@ -255,7 +258,7 @@ const HomePage: FC = () => {
                             <ul className="divide-border/50 divide-y">
                                 {overview.recentThreads.map((thread) => (
                                     <Row key={thread._id} meta={ago(thread.updatedAt)} to={`/chat/${thread._id}`}>
-                                        {thread.title ?? t`Untitled chat`}
+                                        {shownChatTitle(thread.title, t`New chat`) ?? t`Untitled chat`}
                                     </Row>
                                 ))}
                             </ul>

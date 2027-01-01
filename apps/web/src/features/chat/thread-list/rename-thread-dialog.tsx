@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { beginTitleSave, queueTitleWrite, settleTitleSave } from "@/features/chat/core/lib/thread-title-saves";
 import { useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -36,8 +37,8 @@ const RenameThreadDialog = ({ onOpenChange, open, restoreFocus, storedTitle, thr
     const helpId = useId();
     const { setThreadMetadata } = useThreadActions();
     // The title the dialog opened with. A live update while it is open must not be overwritten by a Save that changed nothing.
-    const [initialTitle] = useState(storedTitle);
-    const [title, setTitle] = useState(storedTitle);
+    const [initialTitle] = useState(shownChatTitle(storedTitle, t`New chat`) ?? "");
+    const [title, setTitle] = useState(initialTitle);
     const [saveError, setSaveError] = useState<string | null>(null);
     // The input takes focus when the dialog opens: the dialog's own default would give it to the close button.
     const titleInput = useRef<HTMLInputElement>(null);

@@ -605,7 +605,7 @@ const KeyboardShortcutsHandler: React.FC<{
         convertedShortcuts.sidebarLeft,
         handleSidebarLeft,
         {
-            description: "Toggle left sidebar",
+            description: "Toggle chat list",
             enabled: !!shortcuts.sidebarLeft && typeof shortcuts.sidebarLeft === "string",
             enableOnContentEditable: false,
             enableOnFormTags: false,
@@ -618,7 +618,7 @@ const KeyboardShortcutsHandler: React.FC<{
         convertedShortcuts.sidebarRight,
         handleSidebarRight,
         {
-            description: "Toggle right sidebar",
+            description: "Toggle chat details",
             enabled: !!shortcuts.sidebarRight && typeof shortcuts.sidebarRight === "string",
             enableOnContentEditable: false,
             enableOnFormTags: false,

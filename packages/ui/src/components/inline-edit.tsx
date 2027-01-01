@@ -12,7 +12,8 @@ interface InlineEditProps extends React.HTMLAttributes<HTMLDivElement> {
     defaultValue?: string;
     disabled?: boolean;
     onCancel?: () => void;
-    onSave?: (value: string) => void;
+    /** `openedWith` is the value the editor opened with: a controlled one can change while it is open. */
+    onSave?: (value: string, openedWith: string) => void;
     ref?: React.Ref<HTMLDivElement>;
     renderInput?: (props: any) => React.ReactNode;
     showControls?: boolean;
@@ -41,6 +42,7 @@ const InlineEdit = ({
     const [isEditing, setIsEditing] = React.useState(false);
     const [value, setValue] = React.useState(defaultValue);
     const [tempValue, setTempValue] = React.useState(defaultValue);
+    const [openedWith, setOpenedWith] = React.useState(defaultValue);
     const inputRef = React.useRef<HTMLInputElement>(null);
 
     const isControlled = controlledValue !== undefined;
@@ -58,6 +60,7 @@ const InlineEdit = ({
         }
 
         setTempValue(currentValue);
+        setOpenedWith(currentValue);
         setIsEditing(true);
     };
 
@@ -66,7 +69,7 @@ const InlineEdit = ({
             setValue(tempValue);
         }
 
-        onSave?.(tempValue);
+        onSave?.(tempValue, openedWith);
         setIsEditing(false);
     };
 

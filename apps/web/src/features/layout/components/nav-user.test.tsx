@@ -1,10 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hasLastAccountHint, writeLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import { draftGeneration } from "@/features/chat/split/composer-drafts";
 import { releaseThreadListWrites, writeThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
+import FeedbackHost from "@/features/feedback/components/feedback-host";
 
 import NavUser from "./nav-user";
 
@@ -115,6 +118,52 @@ vi.mock("@/lib/intl/client", () => {
 });
 vi.mock("@/lib/native/bridge", () => {
     return { setNativeBadge: vi.fn() };
+});
+
+// It holds its text itself, as the real form does, and shows only while it is open.
+vi.mock("@/features/feedback/components/send-feedback-dialog", () => {
+    const FeedbackForm = ({ onOpenChange, open }: { onOpenChange: (open: boolean) => void; open: boolean }) => {
+        const [text, setText] = useState("");
+
+        return open ? (
+            <div>
+                <textarea aria-label="Your feedback" id="feedback-text" onChange={(event) => setText(event.target.value)} value={text} />
+                <button onClick={() => onOpenChange(false)} type="button">
+                    Close feedback
+                </button>
+            </div>
+        ) : null;
+    };
+
+    return { default: FeedbackForm };
+});
+
+describe("NavUser feedback", () => {
+    it("keeps one draft for the two account menus of a chat", async () => {
+        const user = userEvent.setup();
+
+        render(
+            <>
+                <NavUser trigger={<button type="button">Account</button>} />
+                <NavUser />
+                <FeedbackHost />
+            </>,
+        );
+
+        const [fromRail, fromList] = screen.getAllByText("Send feedback") as [HTMLElement, HTMLElement];
+
+        await user.click(fromRail);
+        await user.type(await screen.findByLabelText("Your feedback"), "The list jumps");
+        await user.click(screen.getByText("Close feedback"));
+
+        expect(screen.queryByLabelText("Your feedback")).toBeNull();
+
+        await user.click(fromList);
+
+        const reopened = await screen.findByLabelText<HTMLTextAreaElement>("Your feedback");
+
+        expect(reopened.value).toBe("The list jumps");
+    });
 });
 
 describe("NavUser sign-out", () => {

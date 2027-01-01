@@ -29,6 +29,7 @@ import { createPortal } from "react-dom";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { SpeakerAvatar } from "@/features/chat/group/speaker-label";
 import { useGroupChat } from "@/features/chat/group/use-group-chat";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -119,12 +120,16 @@ const FileRow: FC<{ file: VaultFileRef }> = ({ file }) => {
     );
 };
 
-const ChatRow: FC<{ chat: ChatReference }> = ({ chat }) => (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-        <ChatCircleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
-        <span className="block truncate text-sm font-medium">{chat.title}</span>
-    </div>
-);
+const ChatRow: FC<{ chat: ChatReference }> = ({ chat }) => {
+    const { t } = useLingui();
+
+    return (
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+            <ChatCircleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+            <span className="block truncate text-sm font-medium">{shownChatTitle(chat.title, t`New chat`)}</span>
+        </div>
+    );
+};
 
 // ============================================================================
 // Main Component

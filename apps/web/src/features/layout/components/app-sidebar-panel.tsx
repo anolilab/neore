@@ -48,6 +48,7 @@ const AppSidebarPanel: FC<{
                         // Centred in the room under the bar.
                         isUnderBar && "top-[calc((100%+var(--shell-top))/2)]",
                     )}
+                    label={t`Toggle chat list`}
                     name="left"
                     side="left"
                 />
