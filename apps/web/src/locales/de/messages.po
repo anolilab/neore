@@ -33219,21 +33219,29 @@ msgstr "Deckkraft"
 #: src/components/command-palette.tsx
 #: src/features/chat/host/host-fork.tsx
 #: src/features/chat/link-preview/link-preview-card.tsx
-#: src/features/develop/components/findings-tab.tsx
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-parts.tsx
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
-#: src/features/develop/components/pull-request-view.tsx
 #: src/features/tasks/components/thread-tasks.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
 msgid "Open"
 msgstr "Öffnen"
 
+#: src/features/develop/components/findings-tab.tsx
+msgctxt "findings that are open"
+msgid "Open"
+msgstr "Offen"
+
 #: src/features/chat/thread/widgets/places-widget.tsx
 msgctxt "place opening hours"
 msgid "Open"
 msgstr "Geöffnet"
+
+#: src/features/develop/components/pull-request-view.tsx
+msgctxt "state of a pull request"
+msgid "Open"
+msgstr "Offen"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgctxt "stock opening price"

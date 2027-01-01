@@ -292,7 +292,7 @@ const PullRequestView = ({
         findings: t`Findings`,
         guide: t`Guide`,
     };
-    const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t`Open` };
+    const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t({ context: "state of a pull request", message: "Open" }) };
     const href = safeExternalUrl(detail.url);
     const labels = detail.labels ?? [];
     const reviewers = (detail.reviewers ?? []).map((login) => shownLogin(login)).join(", ");

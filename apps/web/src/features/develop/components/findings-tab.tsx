@@ -489,7 +489,7 @@ const FindingsTab = ({
                     )}
                     <section aria-labelledby={`${headingId}-open`} className="space-y-2" ref={setColumn}>
                         <ShelfHeader count={openText} id={`${headingId}-open`}>
-                            {t`Open`}
+                            {t({ context: "findings that are open", message: "Open" })}
                         </ShelfHeader>
                         {open.state === "loading" && shelves.open.length === 0 && (
                             // repo-rule-disable-next-line live-region-mounted-with-its-message -- a placeholder named by its label, not a message that arrives later
