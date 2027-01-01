@@ -54,6 +54,30 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+/** On the sheet too, the trigger keeps the text and the state given beside `render`. */
+export const PhoneTextAsChildren: Story = {
+    args: { open: undefined },
+    globals: { viewport: { isRotated: false, value: "mobile" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Team actions" })).toBeDisabled();
+        await userEvent.click(canvas.getByRole("button", { name: "Chat actions" }));
+        await expect(await screen.findByText("Rename")).toBeInTheDocument();
+    },
+    render: (args) => (
+        <>
+            <DropdownMenu {...args}>
+                <DropdownMenuTrigger render={<Button variant="outline" />}>Chat actions</DropdownMenuTrigger>
+                <DropdownMenuContent>
+                    <DropdownMenuItem>Rename</DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+                <DropdownMenuTrigger disabled render={<Button variant="outline">Team actions</Button>} />
+            </DropdownMenu>
+        </>
+    ),
+};
+
 export const OpensFromTrigger: Story = {
     args: { open: undefined },
     play: async ({ canvas }) => {
