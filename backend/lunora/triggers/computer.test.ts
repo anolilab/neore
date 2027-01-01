@@ -88,6 +88,32 @@ const looks = async (executionId: string, more: Row = {}): Promise<void> => {
         await internally(refuseDelivery, { ...delivery, code: startCodeOf(error), error: (error as Error).message });
     }
 };
+/** A claim as the webhook route takes it, and whether it is still held. */
+const claimed = async (triggerId: string): Promise<{ claim: Row; isHeld: () => Promise<boolean> }> => {
+    const claim = { key: `${triggerId}:k`, scope: TRIGGER_DELIVERY_SCOPE };
+    const claimedAt = (await internally(claimKeyFenced, { ...claim, ttlMs: MINUTE, userId: state.ownerId })) as number;
+
+    return {
+        claim: { ...claim, claimedAt },
+        isHeld: async () => {
+            const held = await rows("idempotencyClaims", { key: claim.key });
+
+            return held.length > 0;
+        },
+    };
+};
+/** The computer takes every call that waits for it. */
+const taken = async (): Promise<(string | undefined)[]> => {
+    const calls = [...(await callsOf("acp_start")), ...(await callsOf("acp_send"))].filter(({ status }) => status === "pending");
+
+    for (const [nth, { _id }] of calls.entries()) {
+        await own().mutation(devices.claimDeviceCall as never, { callId: _id, claimId: `c${String(nth)}`, deviceId: state.deviceId } as never);
+    }
+
+    const after = await Promise.all(calls.map(async ({ _id }) => await rows("deviceCalls", { _id })));
+
+    return after.map(([call]) => call!.error as string | undefined);
+};
 /** A delivery arrives. */
 const arrives = async (triggerId: string, payload = DELIVERY, more: Row = {}): Promise<string> => {
     const executionId = (await internally(triggers.createExecution, { payload, triggerId })) as string;
@@ -341,7 +367,11 @@ describe("a delivery", () => {
 
                 return trigger;
             },
-            scheduler: { runAfter: async (_delay: number, _reference: unknown, args: Row) => jobs.push(args) },
+            scheduler: {
+                runAfter: async (_delay: number, _reference: unknown, args: Row) => {
+                    jobs.push(args);
+                },
+            },
         };
         const answer = handleTriggerWebhook(
             context as never,
@@ -414,6 +444,66 @@ describe("a delivery", () => {
         await expect(callsOf("acp_start")).resolves.toHaveLength(0);
         await arrives(triggerId);
         await expect(callsOf("acp_start")).resolves.toHaveLength(1);
+    });
+
+    it("does not start behind a burst of others once the secret was replaced, and no more than five wait", async () => {
+        const triggerId = await create();
+        const ids: string[] = [];
+
+        await enable(triggerId);
+
+        for (let nth = 0; nth < 30; nth += 1) {
+            vi.setSystemTime(Date.now() + 1);
+            ids.push((await internally(triggers.createExecution, { payload: DELIVERY, triggerId })) as string);
+        }
+
+        for (const id of ids) {
+            await looks(id);
+        }
+
+        const running = await rows("triggerExecutions", { status: "running", triggerId });
+
+        expect(running.filter(({ computer }) => computer.wait !== undefined)).toHaveLength(5);
+
+        const { computer } = running.find((row) => row.computer.streamId !== undefined)!;
+
+        // Those a burst left are not in the way of finding the one that was sent.
+        for (let nth = 0; nth < 30; nth += 1) {
+            vi.setSystemTime(Date.now() + 1);
+            await internally(triggers.createExecution, { payload: DELIVERY, triggerId });
+        }
+
+        await own().mutation(triggers.rotateWebhookSecret as never, { triggerId } as never);
+        await expect(rows("persistentStreams", { _id: computer.streamId })).resolves.toMatchObject([{ hostState: "ended" }]);
+    });
+
+    it("does not start once everything was paused, however short, waiting or sent already", async () => {
+        const { executionId, triggerId } = await atWork();
+        const waiting = await arrives(triggerId, DELIVERY, await acceptedNow(triggerId));
+        const before = await acceptedNow(triggerId);
+
+        await own().mutation(setEverythingPaused as never, { paused: true } as never);
+
+        const [{ pausedAllAt }] = (await rows("aiUserPreferences", { userId: state.ownerId })) as [Row];
+
+        await own().mutation(setEverythingPaused as never, { paused: false, since: pausedAllAt } as never);
+        await expect(taken()).resolves.toContain("unattended_called_off");
+        await expect(execution(executionId)).resolves.toBeUndefined();
+        vi.setSystemTime(Date.now() + 2 * MINUTE);
+        await patch("devices", state.deviceId, { lastSeenAt: Date.now() });
+        await looks(waiting, before);
+        await expect(callsOf("acp_start")).resolves.toHaveLength(1);
+        await expect(history(triggerId)).resolves.toMatchObject([{ error: expect.stringContaining("came before"), status: "filtered" }]);
+    });
+
+    it("goes back to its sender when it waited and the trigger was changed", async () => {
+        const { triggerId } = await atWork();
+        const { claim, isHeld } = await claimed(triggerId);
+
+        await arrives(triggerId, DELIVERY, { claim, releaseUnlessRun: true });
+        await expect(isHeld()).resolves.toBe(true);
+        await enable(triggerId, false);
+        await expect(isHeld()).resolves.toBe(false);
     });
 
     it("is told once for one reason, whatever the filters miss in between, and again once a run had started", async () => {
@@ -531,6 +621,17 @@ describe("a delivery", () => {
         await expect(callsOf("acp_start")).resolves.toHaveLength(1);
     });
 
+    it("does not start once a second secret ends the day of the one it is signed with", async () => {
+        const { triggerId } = await atWork();
+        const waiting = await arrives(triggerId);
+
+        for (let nth = 0; nth < 2; nth += 1) {
+            await own().mutation(triggers.rotateWebhookSecret as never, { keepOldFor24h: true, triggerId } as never);
+        }
+
+        await expect(execution(waiting)).resolves.toBeUndefined();
+    });
+
     it("goes on waiting where the old secret still counts for a day", async () => {
         const { triggerId } = await atWork();
         const waiting = await arrives(triggerId);
@@ -586,6 +687,70 @@ describe("how a delivery's run ends", () => {
         const told = await notices();
 
         expect(told.toSorted((a, b) => a._creationTime - b._creationTime).map(({ outcome }) => outcome as string)).toEqual(["failure", "success"]);
+    });
+
+    it.each<[string, (ids: Row, triggerId: string) => Promise<unknown>, Row]>([
+        [
+            "after it was stopped here",
+            async (_ids, triggerId) =>
+                await own().mutation(triggers.updateTrigger as never, { filters: [{ op: "equals", path: "a", value: "b" }], triggerId } as never),
+            { status: "stopped" },
+        ],
+        [
+            "after nothing was heard of it",
+            async (ids) => {
+                await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
+                vi.setSystemTime(Date.now() + MINUTE);
+            },
+            { status: "failed" },
+        ],
+        [
+            "after it had slept with the run behind another",
+            async (ids) => {
+                await post(ids, [{ kind: "turn_start", text: "x" }]);
+                await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
+                vi.setSystemTime(Date.now() + MINUTE);
+            },
+            {},
+        ],
+    ])("may be delivered again when the computer says %s that the agent never had it", async (_when, ended, left) => {
+        const triggerId = await create();
+
+        await enable(triggerId);
+
+        const { claim, isHeld } = await claimed(triggerId);
+        const executionId = await arrives(triggerId, DELIVERY, { claim, releaseUnlessRun: true });
+        const row = await execution(executionId);
+        const ids = { streamId: row!.computer.streamId, threadId: row!.threadId };
+
+        await expect(taken()).resolves.toEqual([undefined, undefined]);
+        await ended(ids, triggerId);
+        await expect(isHeld()).resolves.toBe(true);
+        await post(ids, [
+            { kind: "turn_start", text: "x" },
+            { kind: "turn_end", reason: "failed", stop: "unattended_late" },
+        ]);
+        await expect(isHeld()).resolves.toBe(false);
+
+        const [after] = await rows("triggerExecutions", { _id: executionId });
+
+        // Left out is no failure: its row is the one of the skips.
+        expect(after ?? {}).toMatchObject(left);
+    });
+
+    it("names the webhooks' own switch when that one is off on the computer", async () => {
+        const { triggerId } = await atWork();
+        const [send] = await callsOf("acp_send");
+
+        await run(async (ctx) => {
+            await onAcpCallEnded(
+                ctx,
+                await ctx.db.get("deviceCalls", send!._id),
+                { error: "unattended_off", signed: true, status: "failed" } as never,
+                Date.now(),
+            );
+        });
+        await expect(history(triggerId)).resolves.toMatchObject([{ error: DELIVERY_REFUSALS.others_off.text, status: "filtered" }]);
     });
 
     it("may be delivered again when the computer refused it before the agent had it", async () => {

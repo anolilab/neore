@@ -133,8 +133,8 @@ A webhook's delivery holds words anybody who can send to it wrote (`RunSource::b
   computer can still leave out what was sent (`left_out`): the claim is kept with the run (`computer.claim`) and goes back then too, as it does for every end of which the agent never had the prompt (`RunEnd.neverSent`), but the charge stays, so such a run counts toward the 8 (`runsOfDay`,
   `withUnreached`), or a sender could spend the person's daily limit with runs that never happen.
 - **The last places of a folder** (`PLACES_KEPT_FROM_OTHERS`) are the person's: a run's worktree stays while anything is in it, so senders could fill the folder.
-- **What ends what waits:** the trigger switched off or on, deleted, its secret replaced without the day's overlap, other filters, another pair (`endUnsent`). A delivery that is still in a queue has no row to end, so the
-  trigger has a mark that each of these changes (`computerFrom`), and a delivery carries the one it was accepted under. It is compared as it is and never by time: the webhook route reads the trigger before the
+- **What ends what waits:** the trigger switched off or on, deleted, its secret replaced without the day's overlap, other filters, another pair (`endUnsent`), and a pause of everything (`endUnsentOfPerson`). A delivery that is still in a queue has no row to end, so the
+  trigger has a mark that each of these changes (`computerFrom`), and a delivery carries the one it was accepted under, also once it was sent (`computer.computerFrom`, compared as the computer takes the call). It is compared as it is and never by time: the webhook route reads the trigger before the
   body, and a sender can hold the body back. That also stops deliveries that were meant for an agent of ours, or kept through a pause.
 - **Who.** Making, changing, switching on, a new secret, "Run now": the person's own sign-in alone (`requireMayUse`). Switching off and deleting stay open. An update of a plugin leaves such a trigger as it is (`entry-hash.ts`).
 - **A pause** keeps none: what starts on the computer belongs to its moment. It is asked at every look, and once more as the computer takes the call (`placeOf`).

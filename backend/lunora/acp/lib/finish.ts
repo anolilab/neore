@@ -25,7 +25,7 @@ import { newestHostStream } from "./host-streams";
 import { ORIGIN_REFUSALS, type OriginRefusal, takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
 import { runEndOf } from "./run-end";
-import { settleRun } from "./run-origin";
+import { noteRunUnreached, settleRun } from "./run-origin";
 import {
     addMediaToTranscript,
     addSteerToTranscript,
@@ -418,6 +418,11 @@ export const finishHostTurn = async (ctx: MutationCtx, stream: Stream, end: Host
  */
 export const noteLateReceipt = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
     const newest = await newestHostStream(ctx, stream.threadId as Id<"threads">, ["pending", "streaming", "done", "error", "timeout"]);
+
+    // However it ended here. One that timed out is taken up again by this very post (`revive.ts`), and ends with that word.
+    if (stream.hostEndReason !== "timeout") {
+        await noteRunUnreached(ctx, stream);
+    }
 
     if (stream.hostEndReason !== "stopped" || newest?._id !== stream._id) {
         return;

@@ -2,6 +2,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { stopHostTurn } from "../acp/lib/finish";
+import { liveHostTurns } from "../acp/lib/origin";
 import type { RunEnd } from "../acp/lib/run-origin";
 import { standingOfTurn } from "../acp/lib/run-standing";
 import { pauseScopeOf } from "../chat/lib/pause-scope";
@@ -54,6 +55,9 @@ const notifyOf = async (ctx: MutationCtx, trigger: Trigger, { body, isPaused = f
 /** What the history says of a delivery that a pause left out (`held-runs.ts` too). */
 export const PAUSED_DELIVERY = "Skipped: paused. A delivery for an agent on your computer is not kept.";
 
+/** And of one that was accepted before something changed. */
+export const STALE_DELIVERY = "Skipped: it came before the trigger was changed or switched off, or before everything was paused.";
+
 interface Unsent {
     claim?: { claimedAt: number; key: string; scope: string };
     execution: Execution;
@@ -94,6 +98,14 @@ export const skipDelivery = async (ctx: MutationCtx, delivery: Unsent, refusal: 
     }
 };
 
+/** The delivery whose first message this turn answers. A later message in the same chat is the person's own and belongs to none. */
+const deliveryOfTurn = async (ctx: Pick<MutationCtx, "db">, stream: Stream): Promise<Execution | null> => {
+    const id = stream.hostOrigin === undefined ? null : ctx.db.normalizeId("triggerExecutions", stream.hostOrigin.id);
+    const execution = id === null ? null : await ctx.db.get("triggerExecutions", id);
+
+    return execution?.computer?.streamId === stream._id ? execution : null;
+};
+
 /**
  * Ends what has not reached an agent yet: the trigger was switched off or on, given another secret or other filters, or taken from the computer, so nothing that came before may
  * start any more. What is still on its way in a queue has no row to end: it carries the `computerFrom` it was accepted under, which is another from here on. A run at work goes on, until somebody stops it in
@@ -106,32 +118,53 @@ export const endUnsent = async (ctx: MutationCtx, trigger: Trigger, reason: stri
 
     await ctx.db.patch("triggers", trigger._id, { computerFrom: nextComputerFrom(trigger, ctx.now) });
 
+    // Its turns by themselves: behind a burst of deliveries the one that was sent is not among the newest rows.
+    const turns = await liveHostTurns(ctx, trigger.userId);
+
+    for (const stream of turns) {
+        const execution = stream.status === "pending" && stream.hostOrigin?.source === "webhook" ? await deliveryOfTurn(ctx, stream) : null;
+
+        if (execution?.triggerId === trigger._id) {
+            await stopHostTurn(ctx, stream, ctx.now);
+        }
+    }
+
     const running = await ctx.db
         .query("triggerExecutions")
         .withIndex("by_triggerId_status", (q) => q.eq("triggerId", trigger._id).eq("status", "running"))
         .order("desc")
         .take(UNSENT_READ);
-    const onComputer = running.filter(({ computer }) => computer !== undefined);
 
-    for (const execution of onComputer) {
-        const stream = execution.computer?.streamId === undefined ? null : await ctx.db.get("persistentStreams", execution.computer.streamId);
+    for (const execution of running) {
+        if (execution.computer === undefined || execution.computer.streamId !== undefined) {
+            continue;
+        }
 
-        if (stream === null) {
-            await ctx.db.delete("triggerExecutions", execution._id);
-            await recordFiltered(ctx, trigger._id, reason, undefined);
-        } else if (stream.status === "pending") {
-            await stopHostTurn(ctx, stream, ctx.now);
+        const { claim } = execution.computer;
+
+        await dropDelivery(ctx, { claim, execution, releaseUnlessRun: claim?.releaseUnlessRun, trigger }, reason);
+    }
+};
+
+/**
+ * Everything of a person's is paused: what came before it starts nothing on their computer, also when the pause is over before the next look. By the mark alone, which the
+ * look and the computer's taking of the call compare, as a person can have many triggers.
+ */
+export const endUnsentOfPerson = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const triggers = await ctx.db
+        .query("triggers")
+        .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "webhook"))
+        .collect();
+
+    for (const trigger of triggers) {
+        if (trigger.computerAgent !== undefined) {
+            await ctx.db.patch("triggers", trigger._id, { computerFrom: nextComputerFrom(trigger, ctx.now) });
         }
     }
 };
 
-/** The delivery whose first message this turn answers. A later message in the same chat is the person's own and belongs to none. */
-const deliveryOfTurn = async (ctx: Pick<MutationCtx, "db">, stream: Stream): Promise<Execution | null> => {
-    const id = stream.hostOrigin === undefined ? null : ctx.db.normalizeId("triggerExecutions", stream.hostOrigin.id);
-    const execution = id === null ? null : await ctx.db.get("triggerExecutions", id);
-
-    return execution?.computer?.streamId === stream._id ? execution : null;
-};
+/** A turn taken up again after its computer slept was told as failed before: what it ends with now is news, each time. */
+const newsOf = ({ hostRevivedAt }: Stream): string | undefined => (hostRevivedAt === undefined ? undefined : `resumed-${String(hostRevivedAt)}`);
 
 const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<void> => {
     const execution = await deliveryOfTurn(ctx, stream);
@@ -141,17 +174,11 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
         return;
     }
 
-    const executionId = execution._id;
-    const { claim } = execution.computer;
-    // A turn taken up again after its computer slept was told as failed before: what it ends with now is news, each time.
-    const news = stream.hostRevivedAt === undefined ? undefined : `resumed-${String(stream.hostRevivedAt)}`;
-    const unsent: Unsent = { claim, execution, releaseUnlessRun: claim?.releaseUnlessRun, trigger };
-
     if (end.kind === "done") {
         await settleExecution(ctx, {
             detail: finishedText(end.counts, "Nothing checked the result. Look at it in the chat before you build or run anything there."),
-            executionId,
-            news,
+            executionId: execution._id,
+            news: newsOf(stream),
             status: "completed",
             threadId: execution.threadId,
         });
@@ -159,15 +186,19 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
         return;
     }
 
+    const { claim } = execution.computer;
+    const unsent: Unsent = { claim, execution, releaseUnlessRun: claim?.releaseUnlessRun, trigger };
+
     if (end.kind === "left_out") {
-        await skipDelivery(ctx, unsent, end.reason);
+        // The second switch is never on without the first, and its words name both.
+        await skipDelivery(ctx, unsent, end.reason === "switch_off" ? "others_off" : end.reason);
 
         return;
     }
 
-    // A pause began before the computer took it (`placeOf`). Whatever else calls a delivery off has settled it by then.
+    // A pause began, or the trigger was changed, before the computer took it (`placeOf`).
     if (end.kind === "failed" && end.code === "unattended_called_off") {
-        await dropDelivery(ctx, unsent, PAUSED_DELIVERY);
+        await dropDelivery(ctx, unsent, (await pauseScopeOf(ctx, { userId: trigger.userId })) === undefined ? STALE_DELIVERY : PAUSED_DELIVERY);
 
         return;
     }
@@ -188,7 +219,7 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
         if (end.kind !== "stopped") {
             await notifyOf(ctx, trigger, {
                 body: end.message,
-                key: [`trigger:${executionId}`, news].filter(Boolean).join(":"),
+                key: [`trigger:${execution._id}`, newsOf(stream)].filter(Boolean).join(":"),
                 outcome: "stopped",
                 threadId: execution.threadId,
             });
@@ -199,8 +230,8 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
 
     await settleExecution(ctx, {
         error: end.message,
-        executionId,
-        news,
+        executionId: execution._id,
+        news: newsOf(stream),
         permanent: end.outcome === "permanent",
         status: "failed",
         threadId: execution.threadId,
@@ -208,13 +239,17 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
     });
 };
 
-/** Where a delivery on its way is to go, or null once the trigger is off, gone, or names another place, or the person paused everything. */
+/** Where a delivery on its way is to go, or null once the trigger is off, gone, was changed since, or the person paused everything. */
 const placeOf = async (ctx: Pick<QueryCtx, "db">, userId: string, id: string): Promise<AgentPlace | null> => {
     const executionId = ctx.db.normalizeId("triggerExecutions", id);
     const execution = executionId === null ? null : await ctx.db.get("triggerExecutions", executionId);
     const trigger = execution?.status === "running" ? await ctx.db.get("triggers", execution.triggerId) : null;
 
-    if (trigger?.userId !== userId || trigger.computerAgent?.deviceId !== execution?.computer?.deviceId) {
+    if (
+        trigger?.userId !== userId ||
+        trigger.computerAgent?.deviceId !== execution?.computer?.deviceId ||
+        trigger.computerFrom !== execution?.computer?.computerFrom
+    ) {
         return null;
     }
 
@@ -254,5 +289,15 @@ export const deliveryStanding = async (ctx: Pick<QueryCtx, "db">, { computer, st
     return standingOfTurn(turn !== null && isLiveStream(turn) ? turn : undefined);
 };
 
+/** The computer says only after the delivery was ended here that its agent never had it. */
+const unreached = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
+    const execution = await deliveryOfTurn(ctx, stream);
+    const claim = execution?.computer?.claim;
+
+    if (execution && claim) {
+        await giveBackClaim(ctx, claim, execution.triggerId, claim.releaseUnlessRun);
+    }
+};
+
 /** What the run layer asks of a delivery (`acp/lib/run-origin.ts`). */
-export const deliveryOwner = { mayReopen, placeOf, reopen, settle };
+export const deliveryOwner = { mayReopen, placeOf, reopen, settle, unreached };

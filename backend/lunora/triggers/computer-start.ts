@@ -14,7 +14,7 @@ import { enqueueJob } from "../lib/job-queue";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { deliveryPrompt } from "./computer-target";
-import { dropDelivery, PAUSED_DELIVERY, skipDelivery } from "./computer";
+import { dropDelivery, PAUSED_DELIVERY, skipDelivery, STALE_DELIVERY } from "./computer";
 import { isLeftOrganizationRefusal } from "./failure-streak";
 import { admitRun, giveBackClaim, settleExecution } from "./functions";
 
@@ -63,6 +63,14 @@ const unsentOf = async (ctx: MutationCtx, executionId: Id<"triggerExecutions">):
     return execution && trigger ? { execution, trigger } : undefined;
 };
 
+/** What the row keeps of the delivery itself, for whoever ends it. */
+const keptOf = ({ claim, computerFrom, releaseUnlessRun }: Delivery) => {
+    return {
+        ...(claim && { claim: { ...claim, releaseUnlessRun: releaseUnlessRun === true } }),
+        ...(computerFrom !== undefined && { computerFrom }),
+    };
+};
+
 /** It looks again in a minute, until {@link RUN_WAIT_MS} after its first look. Then it is left out, and not made up for. */
 const waitForComputer = async (
     ctx: MutationCtx,
@@ -81,7 +89,15 @@ const waitForComputer = async (
               .take(MAX_WAITING + 2)
         : [];
 
-    if (now >= until || trigger.computerAgent === undefined || waiting.filter((other) => (other.computer?.wait?.until ?? 0) > now).length >= MAX_WAITING) {
+    // One that came in the same moment and was not looked at yet waits as well, or a burst would go past the limit.
+    const isWaiting = ({ computer, startedAt }: Execution): boolean =>
+        computer === undefined ? startedAt > now - RUN_WAIT_MS : computer.streamId === undefined && (computer.wait?.until ?? 0) > now;
+
+    if (
+        now >= until ||
+        trigger.computerAgent === undefined ||
+        waiting.filter((other) => other._id !== execution._id && isWaiting(other)).length >= MAX_WAITING
+    ) {
         await skipDelivery(ctx, { ...delivery, execution, trigger }, reason);
 
         return;
@@ -90,7 +106,14 @@ const waitForComputer = async (
     const { agentLabel, deviceId, deviceName, folderLabel } = trigger.computerAgent;
 
     await ctx.db.patch("triggerExecutions", execution._id, {
-        computer: { agentLabel, deviceId, deviceName, folderLabel, wait: { lookAt: now + RUN_LOOK_MS, reason: `computer_${reason}`, until } },
+        computer: {
+            agentLabel,
+            deviceId,
+            deviceName,
+            folderLabel,
+            ...keptOf(delivery),
+            wait: { lookAt: now + RUN_LOOK_MS, reason: `computer_${reason}`, until },
+        },
     });
     await enqueueJob(
         internal.triggers.computer_start.sendWaiting,
@@ -122,17 +145,17 @@ export const startDelivery = internalMutation
         const { execution, trigger } = found;
         const at = trigger.computerAgent;
 
-        if (at === undefined || args.computerFrom !== trigger.computerFrom) {
-            // Accepted before the trigger was switched, given another secret or changed, and read from the queue after it. Compared with the mark it was accepted under and
-            // not by time: when a delivery came is known only once all of it is there, and its sender decides when that is.
-            await dropDelivery(ctx, { ...args, execution, trigger }, "Skipped: it came before the trigger was changed or switched off.");
+        // Asked at every look: the pause can have begun while it waited. One that is over by now has changed the mark below.
+        if ((await pauseScopeOf(ctx, { userId: trigger.userId })) !== undefined) {
+            await dropDelivery(ctx, { ...args, execution, trigger }, PAUSED_DELIVERY);
 
             return null;
         }
 
-        // Asked at every look: the pause can have begun while it waited.
-        if ((await pauseScopeOf(ctx, { userId: trigger.userId })) !== undefined) {
-            await dropDelivery(ctx, { ...args, execution, trigger }, PAUSED_DELIVERY);
+        if (at === undefined || args.computerFrom !== trigger.computerFrom) {
+            // Accepted before the trigger was switched, given another secret or changed, and read from the queue after it. Compared with the mark it was accepted under and
+            // not by time: when a delivery came is known only once all of it is there, and its sender decides when that is.
+            await dropDelivery(ctx, { ...args, execution, trigger }, STALE_DELIVERY);
 
             return null;
         }
@@ -194,7 +217,7 @@ export const startDelivery = internalMutation
                 deviceName,
                 folderLabel,
                 streamId,
-                ...(args.claim && { claim: { ...args.claim, releaseUnlessRun: args.releaseUnlessRun === true } }),
+                ...keptOf(args),
                 ...(args.manual === true && { isManual: true as const }),
             },
             threadId,

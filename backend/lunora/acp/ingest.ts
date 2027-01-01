@@ -746,7 +746,7 @@ const applyTurnPost = async (
 
         // A computer that slept past the window posts the same turn again, from where the backend stopped (`lib/revive.ts`): the agent
         // never stopped, so the reply goes on. A post that starts beyond what is stored (a restart's probe) is not that.
-        const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { now, stream, thread });
+        const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { next, now, stream, thread });
 
         if (revived === undefined) {
             // Not in a worker's thread: a Stop there keeps what is queued on the computer, so nothing beside the turn is to end.

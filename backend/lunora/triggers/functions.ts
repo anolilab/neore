@@ -1304,7 +1304,8 @@ export const rotateWebhookSecret = authMutation
         });
 
         // A secret that is replaced at once may have been in the wrong hands: what came with it does not start any more.
-        if (!keepOld) {
+        // So may one whose overlap this ends.
+        if (!keepOld || (trigger.webhookPreviousSecretExpiresAt ?? 0) > context.now) {
             await endUnsent(context, trigger, "Skipped: the webhook's secret was replaced.");
         }
 

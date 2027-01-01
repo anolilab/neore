@@ -38,6 +38,8 @@ interface RunOwner {
     /** A turn that was given up because its computer was silent goes on (`revive.ts`). Only after {@link RunOwner.mayReopen}. */
     reopen: (ctx: MutationCtx, stream: Stream) => Promise<void>;
     settle: (ctx: MutationCtx, stream: Stream, end: RunEnd) => Promise<void>;
+    /** The computer said after the run was settled that its agent never had the prompt (`finish.ts#noteLateReceipt`). */
+    unreached?: (ctx: MutationCtx, stream: Stream) => Promise<void>;
 }
 
 const loadTasks = async (): Promise<RunOwner> => {
@@ -69,6 +71,12 @@ export const settleRun = async (ctx: MutationCtx, stream: Stream, end: RunEnd): 
     const owner = await ownerOf(stream.hostOrigin);
 
     await owner?.settle(ctx, stream, end);
+};
+
+export const noteRunUnreached = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
+    const owner = await ownerOf(stream.hostOrigin);
+
+    await owner?.unreached?.(ctx, stream);
 };
 
 /** Whether a turn that was given up may go on, as far as the run it was is concerned. One that is no run's always may. */

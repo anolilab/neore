@@ -38,8 +38,11 @@ const wasReportedElsewhere = async (ctx: MutationCtx, stream: Stream): Promise<b
 };
 
 /** The stream live again, or undefined when it stays ended. Writes nothing in that case. */
-export const reviveTimedOutStream = async (ctx: MutationCtx, args: { now: number; stream: Stream; thread: Doc<"threads"> }): Promise<Stream | undefined> => {
-    const { now, stream, thread } = args;
+export const reviveTimedOutStream = async (
+    ctx: MutationCtx,
+    args: { next: number; now: number; stream: Stream; thread: Doc<"threads"> },
+): Promise<Stream | undefined> => {
+    const { next, now, stream, thread } = args;
 
     if (stream.hostEndReason !== "timeout" || stream.status !== "timeout" || now >= stream._creationTime + HOST_TURN_MAX_MS || isThreadLocked(thread)) {
         return undefined;
@@ -72,7 +75,9 @@ export const reviveTimedOutStream = async (ctx: MutationCtx, args: { now: number
     }
 
     const expiresAt = Math.min(now + HOST_STREAM_IDLE_MS, stream._creationTime + HOST_TURN_MAX_MS);
-    const revived = { expiresAt, hostRevivedAt: now, hostState: "running" as const, status: "streaming" as const };
+    // Nothing was heard of it but its start: whether the agent has the prompt is still for the computer to say.
+    const hostState = next > 1 ? ("running" as const) : ("received" as const);
+    const revived = { expiresAt, hostRevivedAt: now, hostState, status: "streaming" as const };
 
     await patchRow(ctx.db, "persistentStreams", stream, { ...revived, hostEndReason: undefined, hostReplyId: undefined });
     // The saved reply was the thread's newest row: its end writes the real one, and the leaf must not point at the row that is gone.

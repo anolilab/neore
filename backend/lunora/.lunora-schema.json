@@ -46306,6 +46306,12 @@
                 }
               }
             },
+            "computerFrom": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "deviceId": {
               "kind": "id",
               "nullable": false,

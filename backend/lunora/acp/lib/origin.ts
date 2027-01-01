@@ -174,6 +174,17 @@ export const refusalText = (refusal: OriginRefusal, kind: OriginKind): string =>
 /** Live turns of one person's computers read to count those of one kind among them: far more than run at once. */
 const LIVE_TURNS_READ = 100;
 
+/** The newest live turns of a person's computers, whatever began them. */
+export const liveHostTurns = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Doc<"persistentStreams">[]> => {
+    const { page } = await ctx.db.persistentStreams.findMany({
+        limit: LIVE_TURNS_READ,
+        orderBy: [{ _creationTime: "desc" }],
+        where: { producer: "host", status: { in: ["pending", "streaming"] }, userId },
+    });
+
+    return page;
+};
+
 /** The live turns of this kind on one computer: those that run, and those that wait to be taken there. `isMeant`: only those of them. */
 export const originTurnsOn = async (
     ctx: Pick<QueryCtx, "db">,
@@ -182,11 +193,7 @@ export const originTurnsOn = async (
     deviceId: Id<"devices">,
     isMeant: (origin: PromptOrigin) => boolean = () => true,
 ): Promise<number> => {
-    const { page } = await ctx.db.persistentStreams.findMany({
-        limit: LIVE_TURNS_READ,
-        orderBy: [{ _creationTime: "desc" }],
-        where: { producer: "host", status: { in: ["pending", "streaming"] }, userId },
-    });
+    const page = await liveHostTurns(ctx, userId);
     const ofKind = page.filter(({ hostOrigin }) => hostOrigin?.kind === kind && isMeant(hostOrigin));
 
     // More live turns than are read cannot be counted: as many as may run are taken to.
