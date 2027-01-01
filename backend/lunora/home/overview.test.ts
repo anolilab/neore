@@ -320,6 +320,20 @@ describe("the one-time Daily Brief offer", () => {
         expect(await offered()).toBe(false);
     });
 
+    it('"Not now" is stamped with the clock of the request, not the wall clock', async () => {
+        const started = 1_700_000_000_000;
+
+        harness.close();
+        vi.useFakeTimers({ now: started + 10 * 60_000, toFake: ["Date"] });
+        harness = lunoraTest(schema as never, { now: started });
+
+        await asUser().mutation(dismissDailyBriefOffer as never, {} as never);
+
+        const row = await settings();
+
+        expect(row?.dailyBriefOfferDismissedAt).toBe(started);
+    });
+
     it('"Not now" is counted once, next to the "Turn it on" event', async () => {
         // The harness hands every function the same logger.
         const log = await harness.run(async (ctx: any) => ctx.log);

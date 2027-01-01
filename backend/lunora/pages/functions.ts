@@ -231,7 +231,7 @@ export const writeContent = async (
         assertFreshRevision(page, input.baseRevision);
     }
 
-    const now = Date.now();
+    const { now } = ctx;
     const comments = await ctx.db
         .query("pageComments")
         .withIndex("by_page_and_created", (q) => q.eq("pageId", page._id))

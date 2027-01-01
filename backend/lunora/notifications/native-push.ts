@@ -84,12 +84,12 @@ export const registerPushDevice = authMutation
             return refuse("deleting");
         }
 
-        const now = Date.now();
+        const { now } = ctx;
         const database = systemDb(ctx);
         // An expired session counts as gone: a phone tied to it would never be sent to. Checked before the write too, so
         // a request whose JWT outlived its session never takes a phone from a live registration.
         const isLive = async (row: { sessionId: string; userId: string }) =>
-            await isSignInLive({ db: database, now: Date.now() }, { signIn: row.sessionId, userId: row.userId });
+            await isSignInLive({ db: database, now }, { signIn: row.sessionId, userId: row.userId });
 
         if (!(await isLive({ sessionId, userId }))) {
             return refuse("session_ended");

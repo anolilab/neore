@@ -182,6 +182,7 @@ export const enableThreadLock = authMutation
         // the links of this stretch stay dead (`chat/snapshots.ts#threadStillShareable`), whether or not the job below has run. Taken
         // after the passcode hash (about 0.6 s, with the shard free to run other requests), not at the mutation's start: a link whose
         // review passed in that gap is made at a time after `now` and must still fall at or before the stamp.
+        // repo-rule-disable-next-line date-now-in-transaction -- read after the passcode hash on purpose, so it is later than `ctx.now`: a link whose review passed in that gap must fall at or before the stamp
         const endedAt = snapshotsEndedAtFor(thread, Math.max(now, Date.now()));
 
         await patchRow(context.db, "threads", thread, { lockedAt: now, snapshotsEndedAt: endedAt, updatedAt: now });
