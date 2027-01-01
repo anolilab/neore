@@ -12,7 +12,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isUnlockProofValid } from "../agent/thread-passcode";
-import { callerSessionNotOwn, refuseNotOwnSession } from "../auth/lib/caller-session";
+import { callerSignInStanding, refuseNotOwnSession } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { askedFields, prepareSecretAnswers } from "../chat/lib/request-secret-claim";
@@ -119,7 +119,7 @@ export const getHostSecretRequest = authQuery
     .output(v.union(v.object({ asked: vSecretAsked, id: v.string(), leftMs: v.number() }), v.null()))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const thread = (await callerSessionNotOwn(ctx)) ? null : await ownHostThread(ctx, args.threadId, userId);
+        const thread = (await callerSignInStanding(ctx)) === "own" ? await ownHostThread(ctx, args.threadId, userId) : null;
 
         if (!thread || (isThreadLocked(thread) && !(await isUnlockProofValid(ctx.db, thread, userId, args.unlockProof, ctx.now)))) {
             return null;
