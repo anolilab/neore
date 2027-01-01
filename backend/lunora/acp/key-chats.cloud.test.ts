@@ -384,6 +384,7 @@ describe("a cloud chat an API key wrote to, moved to a computer", () => {
                 });
             }
         });
+        await say(cloud, "Look around");
 
         const threadId = await moved(cloud);
 
