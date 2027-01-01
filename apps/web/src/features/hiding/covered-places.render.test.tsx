@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import UserView from "@/features/auth/components/user-view";
 import ChipsCombobox from "@/features/develop/components/chips-combobox";
+import FilterCombobox from "@/features/develop/components/filter-combobox";
 import MessengerPlatformCard from "@/features/settings/connectors/messenger/messenger-platform-card";
 
 import { setHiding } from "./lib/hiding";
@@ -129,5 +130,44 @@ describe("private details in places of their own", () => {
         expect(page()).not.toContain("@example.test");
         await user.click(screen.getAllByRole("option", { name: "Hidden email address" }).at(-1) as HTMLElement);
         expect(onChange).toHaveBeenLastCalledWith(["ada@example.test", "linus@example.test"]);
+    });
+
+    it.each(["linus@example.test", "new@example.test"])("still takes a person by their typed address in a picker: %s", async (address) => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+
+        render(
+            <ChipsCombobox
+                accepts={() => true}
+                describe={(login) => (login.includes("@") ? "Hidden email address" : login)}
+                emptyText=""
+                label="Reviewers"
+                onChange={onChange}
+                onOpen={vi.fn()}
+                options={["grace", "linus@example.test"]}
+                value={[]}
+            />,
+        );
+        await user.type(screen.getByRole("combobox", { name: "Reviewers" }), address);
+        await user.click(await screen.findByRole("option", { name: "Hidden email address" }));
+
+        expect(onChange).toHaveBeenLastCalledWith([address]);
+    });
+
+    it("keeps the chosen person's address out of a filter, its own hidden field included", () => {
+        render(
+            <FilterCombobox
+                accepts={() => true}
+                describe={(login) => (login.includes("@") ? "Hidden email address" : login)}
+                emptyText=""
+                label="Author"
+                onChange={vi.fn()}
+                options={["grace"]}
+                value="ada@example.test"
+            />,
+        );
+
+        expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Author" }).value).toBe("Hidden email address");
+        expect(page()).not.toContain("ada@example.test");
     });
 });

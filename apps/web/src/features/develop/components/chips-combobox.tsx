@@ -14,7 +14,7 @@ import {
 import cn from "@neore/ui/utils/cn";
 import { useState } from "react";
 
-import { stopsEscape, withTyped } from "./filter-combobox";
+import { stopsEscape, useFindsValue, withTyped } from "./filter-combobox";
 import { LabelDot } from "./issue-parts";
 
 /** Several names, each a chip that can be taken away: picked from the list, or typed when the list does not hold it. */
@@ -48,14 +48,17 @@ const ChipsCombobox = ({
     value: string[];
 }) => {
     const [typed, setTyped] = useState("");
+    const findsValue = useFindsValue(describe);
     const known = [...value.filter((name) => !options.includes(name)), ...options];
 
     return (
         <Combobox
             autoHighlight
             disabled={disabled}
+            filter={findsValue}
             items={withTyped(known, typed, accepts)}
             itemToStringLabel={describe}
+            itemToStringValue={describe}
             multiple
             onInputValueChange={(next: string, details) => {
                 if (!stopsEscape(details)) {

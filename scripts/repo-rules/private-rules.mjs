@@ -72,7 +72,7 @@ const isDrawn = (node, parents) => {
             return (
                 !inCover &&
                 !isBehindGuard(parents) &&
-                !describesValues(parents[index - 2]) &&
+                !(holder.name?.name === "value" && describesValues(parents[index - 2])) &&
                 (holder.type !== "JSXAttribute" || DRAWN_ATTRIBUTE.test(holder.name.name))
             );
         }

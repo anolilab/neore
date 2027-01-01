@@ -281,6 +281,7 @@ const cases = {
             `const a = <p>{issue.assignees.join(", ")}</p>;`,
             `const reviewers = (detail.reviewers ?? []).join(", "); const a = <p>{reviewers}</p>;`,
             `const a = <Chips value={edit.to.reviewers} />;`,
+            `const a = <Chips describe={shownLogin} title={issue.authorLogin} />;`,
             `const a = hidesPersonalInfo ? <span>{user.email}</span> : null;`,
         ],
         good: [
