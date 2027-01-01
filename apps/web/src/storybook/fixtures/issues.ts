@@ -37,7 +37,7 @@ const issue = (number: number, title: string, over: Partial<IssueSummary> = {}):
 };
 
 export const ISSUES: IssueSummary[] = [
-    issue(518, "Checkout button stays disabled after a declined card", { assignees: ["ada"], labels: [BUG], openPullRequests: 1 }),
+    issue(518, "Checkout button stays disabled after a declined card", { assignees: ["ada", "linus@acme.test"], labels: [BUG], openPullRequests: 1 }),
     issue(515, "Let shoppers save a cart and come back to it on another device", { authorLogin: "linus", labels: [FEATURE, FIRST] }),
     issue(511, "Prices flicker between currencies on the first load when the region cookie is missing and the visitor arrives from a shared link", {
         labels: [BUG, FEATURE, FIRST, REVIEW],
@@ -147,7 +147,7 @@ export const issueFixtures = ({
         };
     }),
     lunora(api.source_control.issue_functions.getIssueFilterOptions, (): ReturnOf<Procedures["getIssueFilterOptions"]> => {
-        return { labels: [BUG, FEATURE, FIRST, REVIEW], people: ["ada", "grace", "linus"], readAs: readAs(), status: "ok" };
+        return { labels: [BUG, FEATURE, FIRST, REVIEW], people: ["ada", "grace", "linus@acme.test"], readAs: readAs(), status: "ok" };
     }),
     lunora(api.source_control.issue_functions.listIssueRepositories, (): ReturnOf<Procedures["listIssueRepositories"]> => {
         return { readAs: readAs(), repositories, status: "ok" };

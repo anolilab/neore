@@ -39,29 +39,49 @@ export default mergeConfig(
     defineConfig({
         test: {
             ...localLimits(),
-            projects: MODES.map((project) => {
-                const { mode, name, reducedMotion, viewport } = project;
-                const tags = "tags" in project ? { include: [...project.tags] } : undefined;
+            projects: [
+                ...MODES.map((project) => {
+                    const { mode, name, reducedMotion, viewport } = project;
+                    const tags = "tags" in project ? { include: [...project.tags] } : undefined;
 
-                return {
-                    define: { "import.meta.env.VITE_STORYBOOK_MODE": JSON.stringify(JSON.stringify(mode)) },
+                    return {
+                        define: { "import.meta.env.VITE_STORYBOOK_MODE": JSON.stringify(JSON.stringify(mode)) },
+                        extends: true,
+                        plugins: [storybookTest({ configDir: join(import.meta.dirname, ".storybook"), tags })],
+                        test: {
+                            // A page story's `play` waits for several loaded queries (up to 5 s each, see `PAGE_WAIT`);
+                            // under a loaded machine the 15 s default is not enough for the chat pages.
+                            testTimeout: 30_000,
+                            browser: {
+                                enabled: true,
+                                headless: true,
+                                instances: [{ browser: "chromium" as const }],
+                                provider: playwright({ contextOptions: { locale: "en-US", reducedMotion, timezoneId: "UTC" } }),
+                                viewport,
+                            },
+                            name: `storybook:${name}`,
+                        },
+                    };
+                }),
+                // Every page story once more with private details covered (`src/storybook/hiding-leaks/`).
+                {
+                    define: { "import.meta.env.VITE_STORYBOOK_MODE": JSON.stringify("{}") },
                     extends: true,
-                    plugins: [storybookTest({ configDir: join(import.meta.dirname, ".storybook"), tags })],
+                    publicDir: join(import.meta.dirname, ".storybook/public"),
                     test: {
-                        // A page story's `play` waits for several loaded queries (up to 5 s each, see `PAGE_WAIT`);
-                        // under a loaded machine the 15 s default is not enough for the chat pages.
-                        testTimeout: 30_000,
                         browser: {
                             enabled: true,
                             headless: true,
-                            instances: [{ browser: "chromium" }],
-                            provider: playwright({ contextOptions: { locale: "en-US", reducedMotion, timezoneId: "UTC" } }),
-                            viewport,
+                            instances: [{ browser: "chromium" as const }],
+                            provider: playwright({ contextOptions: { locale: "en-US", timezoneId: "UTC" } }),
+                            viewport: DESKTOP,
                         },
-                        name: `storybook:${name}`,
+                        include: ["src/storybook/hiding-leaks/*.browser.ts"],
+                        name: "storybook:hiding",
+                        testTimeout: 30_000,
                     },
-                };
-            }),
+                },
+            ],
         },
     }),
 );

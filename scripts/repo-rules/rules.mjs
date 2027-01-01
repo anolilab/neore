@@ -18,6 +18,7 @@ import {
 } from "./general-rules.mjs";
 import { unpinnedBaseImage, unpinnedPipInstall } from "./image-rules.mjs";
 import { globalLinguiInstance } from "./lingui-rules.mjs";
+import { privateValueInMarkup } from "./private-rules.mjs";
 import { testTimeoutOverride, unrestoredStub } from "./test-rules.mjs";
 import { sliceSplitsPair } from "./text-rules.mjs";
 import {
@@ -61,6 +62,7 @@ export default [
     pipeToQuietGrep,
     pixelTextSize,
     privatePlanPath("neore"),
+    privateValueInMarkup,
     rawControlCharacter,
     rawPaletteClass,
     realDelayInTest,

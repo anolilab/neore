@@ -44,11 +44,12 @@ describe("what an audit event says", () => {
     });
 
     it("names people, support, the system and an erased account", () => {
-        expect(partyName({ type: "person", name: "Ada" }, translate)).toBe("Ada");
-        expect(partyName({ type: "person", email: "ada@example.com" }, translate)).toBe("ada@example.com");
-        expect(partyName({ type: "support" }, translate)).toBe("Neore support");
-        expect(partyName({ type: "system" }, translate)).toBe("Neore");
-        expect(partyName({ type: "deleted" }, translate)).toBe("Deleted account");
+        expect(partyName({ type: "person", name: "Ada" }, translate, (email) => email)).toBe("Ada");
+        expect(partyName({ type: "person", email: "ada@example.com" }, translate, (email) => email)).toBe("ada@example.com");
+        expect(partyName({ type: "person", email: "ada@example.com" }, translate, () => "Hidden")).toBe("Hidden");
+        expect(partyName({ type: "support" }, translate, (email) => email)).toBe("Neore support");
+        expect(partyName({ type: "system" }, translate, (email) => email)).toBe("Neore");
+        expect(partyName({ type: "deleted" }, translate, (email) => email)).toBe("Deleted account");
     });
 });
 

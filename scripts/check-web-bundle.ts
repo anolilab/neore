@@ -22,7 +22,9 @@ const MANIFEST = join(CLIENT_DIRECTORY, ".vite", "manifest.json");
 // first went down with it, from 597 to 590, and that is the number to watch.
 // 238 -> 239 with the phone menu on every page: it shares the chat's thread list, so the bundler splits 13 more shared chunks, and the entry holds
 // the names of all chunks for preloading (237.7 -> 238.1). None of the menu's code is in the entry, and what a page loads first stays at 592.
-const ENTRY_GZIP_BUDGET_KIB = 239;
+// 239 -> 240 with the covers of private details while a screen is shared: whether hiding is on must be known before the first value is drawn, so the
+// switch and the empty covers are in the entry (+0.6, 239.1 measured). The covers themselves, the sign and the shortcut load on demand.
+const ENTRY_GZIP_BUDGET_KIB = 240;
 // 600 -> 675 with the dependency refresh (#589): c15t 3 (@c15t/core + schema, ~+30),
 // posthog-js 1.447 (~+14), TanStack Start's createServerFn as its own chunk (+11), and
 // ~25 of small shared chunks the new chunk split hoists into the first load.
