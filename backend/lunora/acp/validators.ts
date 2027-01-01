@@ -308,6 +308,15 @@ export const readStoppedBy = (value: unknown): CloseReason | undefined => {
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));
 
+/** Another chat that changed the same files as this one (`lib/file-overlap.ts`), as its owner is shown it. A locked chat is not named. */
+export const vFileOverlapView = v.object({
+    files: v.array(v.string().max(1024)),
+    isLocked: v.optional(v.literal(true)),
+    threadId: v.string(),
+    title: v.optional(v.string()),
+    until: v.number(),
+});
+
 /**
  * Why a move of a chat into its own worktree was refused or did not finish: one closed list of codes, never text. The web words each in the person's
  * language. `moving` is the refusal every other action of the chat answers while a move is under way.

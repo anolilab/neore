@@ -52,6 +52,23 @@ describe("the sleep lock", () => {
         expect(live.size).toBe(0);
     });
 
+    it("tells what depends on it whether any turn runs, and that none does at quit", () => {
+        const heard: boolean[] = [];
+        const lock = new SleepLock(fakeBlocker().blocker, undefined, undefined, (running) => {
+            heard.push(running);
+        });
+        const local = {};
+        const server = {};
+
+        lock.report(local, true);
+        lock.report(server, true);
+        lock.report(local, false);
+        lock.report(server, false);
+        lock.release();
+
+        expect(heard).toStrictEqual([true, true, true, false, false]);
+    });
+
     it("does nothing for a report that repeats the state it already has", () => {
         const { blocker, live } = fakeBlocker();
         const lock = new SleepLock(blocker);

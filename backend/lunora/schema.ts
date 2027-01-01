@@ -381,7 +381,7 @@ export const schema = defineSchema({
         .index("by_userId", ["userId"]),
 
     // One coding-agent session on a paired device (`acp/`): the thread it runs
-    // in, which agent and folder (labels only; paths never leave the desktop) and
+    // in, which agent and folder (labels only; the folder's path never leaves the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
     // for the session, which makes `session_open` idempotent on redelivery.
     acpSessions: defineTable({
@@ -402,6 +402,12 @@ export const schema = defineSchema({
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The files this chat's turns changed in the folder itself, newest first, as short hashes of their paths, and when the latest did
+        // (`acp/lib/file-overlap.ts`): another chat's turn is compared with them. Apart from it for the index: only a session with a change carries it.
+        // Unset on a session in a worktree. `fileOverlaps` names the other chats that changed the same files, shown until `until`; a warning past that stays
+        // on the row until this session next records a change. Neither is in the data export.
+        changedAt: v.optional(v.number()),
+        changedFiles: v.optional(v.array(v.object({ at: v.number(), hash: v.string().max(16) }))),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
         // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
         // file checkpoint (`acpCheckpoints`).
@@ -420,6 +426,7 @@ export const schema = defineSchema({
         // The chats one send started together, each with an agent of its own (`acp/fan-out.ts`): the same random id on each. Every later session of such a chat
         // keeps it, and each of them runs in a worktree or not at all. Unset on every other session.
         fanOutId: v.optional(v.string()),
+        fileOverlaps: v.optional(v.array(v.object({ files: v.array(v.string().max(1024)), threadId: v.id("threads"), until: v.number() }))),
         folderId: v.string(),
         folderLabel: v.string(),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
@@ -526,6 +533,8 @@ export const schema = defineSchema({
         .index("by_userId_fanOutId", ["userId", "fanOutId"])
         // The sessions of one person that share a dev server now (`acp/preview.ts`).
         .index("by_userId_previewUntil", ["userId", "previewUntil"])
+        // The sessions of one person that changed a file lately (`acp/lib/file-overlap.ts`).
+        .index("by_userId_changedAt", ["userId", "changedAt"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
         // The sessions of one worktree on one computer, by the id the computer names (`acp/worktree-state.ts`): only rows that carry a worktree.

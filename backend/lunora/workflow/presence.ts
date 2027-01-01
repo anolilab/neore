@@ -29,6 +29,22 @@ const MAX_PRESENCE_PER_PROJECT = 20; // Max concurrent users per workflow
 // Predefined user colors for presence indicators
 const USER_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6", "#ec4899", "#f43f5e", "#14b8a6", "#6366f1", "#d946ef"];
 
+/** The live rows of a workflow's room, for a session about to enter it; throws when the room is full. */
+const assertRoomFor = async (context: Pick<QueryCtx, "db">, projectId: Id<"projects">, now: number) => {
+    const rows = await context.db
+        .query("workflowPresence")
+        .withIndex("by_project_and_user", (q) => q.eq("projectId", projectId))
+        .collect();
+
+    const activeUsers = rows.filter((u) => now - u.lastHeartbeat < STALE_THRESHOLD_MS);
+
+    if (activeUsers.length >= MAX_PRESENCE_PER_PROJECT) {
+        throw new LunoraError("TOO_MANY_REQUESTS", "Too many concurrent users in this workflow");
+    }
+
+    return activeUsers;
+};
+
 /**
  * Send a heartbeat to maintain presence in a workflow room.
  * Creates the presence record if it doesn't exist.
@@ -63,6 +79,11 @@ export const heartbeat = authMutation
         }
 
         if (existing) {
+            // A move enters another room. A beat in the same one reads no room, and a full room keeps who is in it.
+            if (existing.projectId !== projectId) {
+                await assertRoomFor(context, projectId as Id<"projects">, now);
+            }
+
             // `null` from the client means "deselected": `patchRow` removes the field
             // for an `undefined` value, which a plain patch would refuse.
             await patchRow(context.db, "workflowPresence", existing, {
@@ -81,16 +102,7 @@ export const heartbeat = authMutation
         }
 
         // Assign a color based on existing users in the room
-        const existingUsers = await context.db
-            .query("workflowPresence")
-            .withIndex("by_project_and_user", (q) => q.eq("projectId", projectId as Id<"projects">))
-            .collect();
-
-        const activeUsers = existingUsers.filter((u) => now - u.lastHeartbeat < STALE_THRESHOLD_MS);
-
-        if (activeUsers.length >= MAX_PRESENCE_PER_PROJECT) {
-            throw new LunoraError("TOO_MANY_REQUESTS", "Too many concurrent users in this workflow");
-        }
+        const activeUsers = await assertRoomFor(context, projectId as Id<"projects">, now);
 
         const usedColors = new Set(activeUsers.map((u) => u.userColor));
         const availableColor = USER_COLORS.find((c) => !usedColors.has(c)) ?? USER_COLORS[activeUsers.length % USER_COLORS.length];

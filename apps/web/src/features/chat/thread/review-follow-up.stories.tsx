@@ -96,9 +96,6 @@ const openDialog = async (): Promise<HTMLElement> => {
 
     const dialog = await screen.findByRole("dialog", { name: "Changes since this review" });
 
-    // The popup is mounted at `data-starting-style` (`opacity: 0`) and leaves it on a drawn frame, so no transition runs before that and
-    // `transitionsEnded` would return at once. A frame can trail by seconds on a loaded runner (`pressable` in `play.ts` waits as long).
-    await waitFor(() => expect(dialog).not.toHaveAttribute("data-starting-style"), { timeout: 5000 });
     await transitionsEnded(dialog);
 
     return dialog;
@@ -211,7 +208,7 @@ export const DialogSecondReplyOpened: Story = {
         await expect(second.getByRole("textbox")).toHaveValue("Add a case with a refund.");
 
         // Closing the whole dialog keeps it as well, beside a comment started in another reply.
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.keyboard("{Enter}Use the helper.");
         await userEvent.click(dialog.getByRole("button", { name: "Close" }));
         await exitAnimationEnded(popup);
@@ -485,7 +482,7 @@ export const DialogDraftedComment: Story = {
     play: async () => {
         const dialog = within(await openDialog());
 
-        await userEvent.click(dialog.getByRole("option", { name: /^Line 39, added:/u }));
+        await userEvent.click(await dialog.findByRole("option", { name: /^Line 39, added:/u }));
         await userEvent.click(dialog.getByRole("button", { name: "Comment on lines 39" }));
         await userEvent.type(dialog.getByRole("textbox"), "Good. Use the same helper for tax.");
         await userEvent.click(dialog.getByRole("button", { name: "Add comment" }));

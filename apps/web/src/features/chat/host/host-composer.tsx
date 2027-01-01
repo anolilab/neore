@@ -61,6 +61,7 @@ import DiffCommentsDraft from "./diff-comments-draft";
 import { caretAfterRemoval } from "./host-caret";
 import HostClone from "./host-clone";
 import HostContextRow from "./host-context-row";
+import HostFileOverlap from "./host-file-overlap";
 import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
@@ -1602,6 +1603,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 {computerOutdated && t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
             </StatusMessage>
             <DeviceLoadWarnings device={devices?.find((device) => device._id === session?.deviceId)} />
+            <HostFileOverlap overlaps={session?.fileOverlaps} threadId={threadId} />
             <div className={COMPOSER_TRAY}>
                 <div className="flex flex-col gap-2 not-empty:pb-2">
                     <RequestKeys>

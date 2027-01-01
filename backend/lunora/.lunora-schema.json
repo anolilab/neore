@@ -2,6 +2,7 @@
   "jurisdiction": "eu",
   "migrationIds": [
     "add-acp-session-estimated-cost",
+    "add-acp-session-file-overlap",
     "add-acp-session-limit-continue",
     "add-acp-session-retire",
     "add-acp-session-start-model",
@@ -4665,6 +4666,39 @@
             }
           }
         },
+        "changedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "changedFiles": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "at": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "hash": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "refined": true
+              }
+            }
+          }
+        },
         "checkpoint": {
           "kind": "object",
           "nullable": false,
@@ -4832,6 +4866,46 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "fileOverlaps": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "files": {
+                "kind": "array",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "of": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                }
+              },
+              "threadId": {
+                "kind": "id",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "ref": "threads"
+              },
+              "until": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
         },
         "folderId": {
           "kind": "string",
@@ -6224,6 +6298,13 @@
             "userId",
             "agentKey",
             "nativeSessionId"
+          ],
+          "unique": false
+        },
+        "by_userId_changedAt": {
+          "fields": [
+            "userId",
+            "changedAt"
           ],
           "unique": false
         },

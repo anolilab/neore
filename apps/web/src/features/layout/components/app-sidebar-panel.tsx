@@ -26,7 +26,9 @@ const AppSidebarPanel: FC<{
     header?: ReactNode;
     /** It sits under the chat shell's top bar: the list and its handle start below the bar. */
     isUnderBar?: boolean;
-}> = ({ content, footer, header, isUnderBar = false }) => {
+    /** The name of the handle that opens and closes this list. Without it, the chat list's. */
+    railLabel?: string;
+}> = ({ content, footer, header, isUnderBar = false, railLabel }) => {
     const { t } = useLingui();
     const { isAnonymous } = useIsAnonymous();
     const isMobile = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
@@ -48,7 +50,7 @@ const AppSidebarPanel: FC<{
                         // Centred in the room under the bar.
                         isUnderBar && "top-[calc((100%+var(--shell-top))/2)]",
                     )}
-                    label={t`Toggle chat list`}
+                    label={railLabel ?? t`Toggle chat list`}
                     name="left"
                     side="left"
                 />
