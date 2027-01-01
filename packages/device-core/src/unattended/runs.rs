@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 
 use super::clock::Clock;
-use super::DAY_FULL;
+use super::{DAY_FULL, OTHERS_FULL};
 use crate::acp_call::NOT_RECORDED;
 use crate::envelope::RunSource;
 use crate::request_rules::Change;
@@ -17,6 +17,8 @@ use crate::state_file::Ledger;
 
 /// The most runs that leave in 24 hours, of all agents and folders together. The device window says the number too (`device.html`).
 pub const MAX_A_DAY: usize = 24;
+/// Those of them whose text others wrote, which a sender could have start one after the other: the rest of the day stays the person's own.
+pub const MAX_OTHERS_A_DAY: usize = 8;
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 /// The most runs kept, the newest ones.
 const MAX_RUNS: usize = 500;
@@ -113,15 +115,15 @@ impl Runs {
         record
     }
 
-    /// Why no run may leave now, or `None` when one may.
-    pub fn refusal(&self, clock: Clock) -> Option<&'static str> {
+    /// Why no run may leave now, or `None` when one may. `of_others`: it brings what others wrote.
+    pub fn refusal(&self, of_others: bool, clock: Clock) -> Option<&'static str> {
         let record = self.record(clock);
 
         if record.is_unread() {
             return Some(NOT_RECORDED);
         }
 
-        record.record().is_full(clock).then_some(DAY_FULL)
+        record.record().fullness(of_others, clock)
     }
 
     /// Whether the run of this call may have been noted: not where the record says what it holds, and it is not among it.
@@ -139,8 +141,8 @@ impl Runs {
         let mut held = self.record(clock);
         let record = held.record();
 
-        if record.is_full(clock) {
-            return Err("the day is full".into());
+        if let Some(full) = record.fullness(run.source.brings_others_text(), clock) {
+            return Err(full.into());
         }
 
         let is_ours = record.device_id.as_deref() == Some(device_id);
@@ -253,10 +255,16 @@ impl Runs {
 }
 
 impl Record {
-    fn is_full(&self, clock: Clock) -> bool {
-        let today = self.runs.iter().filter(|run| run.left.is_today(clock));
+    fn fullness(&self, of_others: bool, clock: Clock) -> Option<&'static str> {
+        let today = || self.runs.iter().filter(|run| run.left.is_today(clock));
 
-        self.lost.is_some_and(|lost| lost.is_today(clock)) || today.count() >= MAX_A_DAY
+        if self.lost.is_some_and(|lost| lost.is_today(clock)) || today().count() >= MAX_A_DAY {
+            return Some(DAY_FULL);
+        }
+
+        let others = today().filter(|entry| entry.run.source.brings_others_text());
+
+        (of_others && others.count() >= MAX_OTHERS_A_DAY).then_some(OTHERS_FULL)
     }
 }
 

@@ -1,12 +1,16 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { ColumnsIcon, ParagraphIcon } from "@phosphor-icons/react";
-import type { FC } from "react";
+import { ColumnsIcon, MagnifyingGlassIcon, ParagraphIcon } from "@phosphor-icons/react";
+import type { FC, RefObject } from "react";
 
 import { useDiffViewStore } from "@/features/develop/lib/diff-view-store";
 
-/** How the diff is shown: the same choices as in Develop. Two columns are not offered on a screen too narrow for them. */
-const DiffViewToggles: FC = () => {
+/** How the diff is shown, the same choices as in Develop, and the button of its search. Two columns are not offered on a screen too narrow for them. */
+const DiffViewToggles: FC<{ isSearching: boolean; onSearch: () => void; searchButton: RefObject<HTMLButtonElement | null> }> = ({
+    isSearching,
+    onSearch,
+    searchButton,
+}) => {
     const { t } = useLingui();
     const { hideWhitespace, setHideWhitespace, setSideBySide, sideBySide } = useDiffViewStore();
 
@@ -33,6 +37,18 @@ const DiffViewToggles: FC = () => {
             >
                 <ParagraphIcon aria-hidden="true" className="size-3.5" />
                 {t`Hide whitespace changes`}
+            </Button>
+            <Button
+                aria-expanded={isSearching}
+                className="aria-expanded:bg-muted any-pointer-coarse:min-h-11"
+                onClick={onSearch}
+                ref={searchButton}
+                size="xs"
+                type="button"
+                variant="ghost"
+            >
+                <MagnifyingGlassIcon aria-hidden="true" className="size-3.5" />
+                {t`Search in the diffs`}
             </Button>
         </div>
     );

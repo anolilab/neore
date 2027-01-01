@@ -503,11 +503,7 @@ const BotsSettings = () => {
             </SettingsCard>
 
             <SettingsCard title={t`Your bots`}>
-                {isLoading && (
-                    <p className="text-muted-foreground py-3 text-sm" role="status">
-                        {t`Loading…`}
-                    </p>
-                )}
+                {isLoading && <p className="text-muted-foreground py-3 text-sm">{t`Loading…`}</p>}
                 {!isLoading && bots.length === 0 && <p className="text-muted-foreground py-3 text-sm">{t`No bots yet.`}</p>}
                 <ul>
                     {bots.map((bot) => (

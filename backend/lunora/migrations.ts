@@ -1159,3 +1159,28 @@ export const addTurnEndRunCounts = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A webhook can start an agent on the person's own computer: a computer reports the switch for what brings text of others beside the first one, and a call and a turn can
+ * have a webhook as their source. Every stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const addDeviceOthersSwitch = defineMigration({
+    id: "add-device-others-switch",
+    table: "devices",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenStreamOriginWebhook = defineMigration({
+    id: "widen-stream-origin-webhook",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenCallOriginWebhook = defineMigration({
+    id: "widen-device-call-origin-webhook",
+    table: "deviceCalls",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

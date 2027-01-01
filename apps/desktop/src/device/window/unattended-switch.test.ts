@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { switchUnattended } from "./unattended-switch";
+import { switchOthers, switchUnattended } from "./unattended-switch";
 
 const PAIR = { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore" };
 
@@ -50,5 +50,35 @@ describe("May be started without me", () => {
         expect(device.settingsUpdate.mock.invocationCallOrder[0]).toBeLessThan(device.confirm.mock.invocationCallOrder[0] ?? 0);
         expect(device.confirm.mock.lastCall?.[0]).toContain("2 runs that started without you");
         expect(device.stopUnattendedWork).toHaveBeenCalledTimes(answer ? 1 : 0);
+    });
+});
+
+describe("Also by webhooks", () => {
+    const UPDATE = { agentKey: "claude", allowed: true, folderId: "f1" };
+
+    it("goes on after a yes that says what happens unasked, with whose text, and that no rule answers", async () => {
+        const device = deviceWith();
+
+        await switchOthers(device, PAIR, true);
+
+        const question = device.confirm.mock.lastCall?.[0];
+
+        expect(question).toContain("Whoever can send to such a webhook writes part of what the agent reads");
+        expect(question).toContain("No rule you ticked answers in such a run");
+        expect(question).toContain("happens unasked: its “allow” rules, its hooks, and a mode that skips its questions");
+        expect(device.settingsUpdate).toHaveBeenCalledExactlyOnceWith({ expectPairingEpoch: 4, unattended: { ...UPDATE, fromOthers: true } });
+    });
+
+    it("stays off after a no, and goes off without a question", async () => {
+        const declined = deviceWith({ answer: false });
+
+        await switchOthers(declined, PAIR, true);
+        expect(declined.settingsUpdate).not.toHaveBeenCalled();
+
+        const device = deviceWith();
+
+        await switchOthers(device, PAIR, false);
+        expect(device.confirm).not.toHaveBeenCalled();
+        expect(device.settingsUpdate).toHaveBeenCalledExactlyOnceWith({ expectPairingEpoch: 4, unattended: { ...UPDATE, fromOthers: false } });
     });
 });

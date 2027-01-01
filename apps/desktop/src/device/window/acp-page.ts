@@ -38,7 +38,7 @@ import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 import { describeWith, scrollBox } from "./scroll-box";
 import { openSetupPanel } from "./setup-panel";
 import { rulesShown, switchRule, whyThingsWait } from "./unattended-rules";
-import { switchUnattended } from "./unattended-switch";
+import { OTHERS_SWITCH, switchOthers, switchUnattended } from "./unattended-switch";
 import { fillUnseen } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
@@ -691,6 +691,39 @@ const setUnattended = (consent: AcpConsent, on: boolean): void => {
     });
 };
 
+/** A row under that switch: one of its rules, or what waits all the same. */
+const ruleRow = (row: HTMLLIElement): HTMLElement => {
+    row.classList.add("rule");
+
+    return setup(row);
+};
+
+/** The switch for webhooks, under the first one and its rules. */
+const othersItem = (consent: AcpConsent): HTMLElement => {
+    const box = document.createElement("input");
+    const label = document.createElement("label");
+    const row = item("No rule answers in such a run.");
+
+    box.type = "checkbox";
+    box.checked = consent.startsFromOthers !== undefined;
+    box.setAttribute("aria-describedby", "acp-others-help");
+    box.addEventListener("change", () => {
+        guarded(async () => {
+            try {
+                await switchOthers(globalThis.neoreDevice, { ...consent, agentLabel: agentLabel(consent.agentKey) }, box.checked);
+            } finally {
+                state.view = await globalThis.neoreDevice.acpView();
+                renderAgents();
+            }
+        });
+    });
+    label.append(box, ` ${OTHERS_SWITCH}`);
+    label.setAttribute("aria-label", `${OTHERS_SWITCH}: ${agentLabel(consent.agentKey)} in ${consent.folderPath}`);
+    row.prepend(label);
+
+    return ruleRow(row);
+};
+
 /** What the rules of an agent are told by. How Neore's own asks is known before it starts. */
 const agentFacts = (agentKey: string) => {
     return { agentLabel: agentLabel(agentKey), isKnown: state.reports[agentKey] !== undefined || state.view.agents.some(({ firstParty, key }) => firstParty && key === agentKey), unavailable: state.unavailableRules[agentKey] };
@@ -704,13 +737,6 @@ const renderWhyThingsWait = (): void => {
 
     list.hidden = reasons.length === 0;
     list.replaceChildren(...reasons.map((reason) => item(reason)));
-};
-
-/** A row under that switch: one of its rules, or what waits all the same. */
-const ruleRow = (row: HTMLLIElement): HTMLElement => {
-    row.classList.add("rule");
-
-    return setup(row);
 };
 
 /** The rules below that switch, and a line on what waits all the same. */
@@ -745,7 +771,9 @@ const ruleItems = (consent: AcpConsent): HTMLElement[] => {
         return ruleRow(row);
     });
 
-    return waits === undefined ? items : [...items, ruleRow(item(waits))];
+    const waiting = waits === undefined ? [] : [ruleRow(item(waits))];
+
+    return consent.startsUnattended === undefined ? [] : [...items, ...waiting, othersItem(consent)];
 };
 
 /** The switch "May be started without me" beside one approved folder of an agent. */

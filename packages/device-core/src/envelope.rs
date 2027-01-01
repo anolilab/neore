@@ -132,6 +132,16 @@ pub enum RunSource {
     PullRequest,
 }
 
+impl RunSource {
+    /// Somebody else can have written what it brings. The person switches such runs on apart, fewer of them start, and no rule of the person's answers in one.
+    pub fn brings_others_text(self) -> bool {
+        match self {
+            RunSource::Dependency | RunSource::Manual | RunSource::Schedule => false,
+            RunSource::Webhook | RunSource::Event | RunSource::PullRequest => true,
+        }
+    }
+}
+
 /// The calls that can have an origin.
 const ORIGIN_TOOLS: [&str; 2] = ["acp_send", "acp_start"];
 const ORIGIN_NAME_MAX: usize = 200;
@@ -145,6 +155,10 @@ pub(crate) fn new_switch_id() -> Result<String, String> {
 }
 
 impl CallOrigin {
+    pub(crate) fn brings_others_text(&self) -> bool {
+        self.source.is_some_and(RunSource::brings_others_text)
+    }
+
     /// Whether the envelope's version, origin and tool belong together: `v: 1` names no origin, `v: 2` names one, and only on a start or a send.
     fn fits(call: &CallEnvelope) -> bool {
         match (call.v, &call.origin) {
@@ -361,7 +375,8 @@ impl NonceSet {
 /// 22: a call an API key made (`v: 2` with an `origin`) and the manifest's `keyStarts`, the backend's `MIN_KEY_START_PROTOCOL`.
 /// 23: a run nobody is there for (an `origin` of kind `unattended`) and the manifest's `unattended`. Nothing sent such a run to it.
 /// 24: a run says too that the person started it, or that it waited for another one (`RunSource`), the backend's `MIN_UNATTENDED_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 24;
+/// 25: a run a webhook started, under a switch of its own (the manifest's `othersSwitchId`), the backend's `MIN_WEBHOOK_RUN_PROTOCOL`. One of before would let a rule answer in it.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 25;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

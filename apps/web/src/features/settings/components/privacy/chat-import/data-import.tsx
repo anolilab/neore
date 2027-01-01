@@ -358,9 +358,7 @@ const DataImport: FC = () => {
                             <p className="font-medium">{t`Detected: ${PROVIDER_LABELS[state.provider]}`}</p>
                             <p className="text-muted-foreground mt-1">{t`${state.conversations.length} conversations found`}</p>
                             {state.skipped.length > 0 && (
-                                <p className="text-muted-foreground mt-1" role="status">
-                                    {t`Skipped files that are not chat exports: ${state.skipped.join(", ")}`}
-                                </p>
+                                <p className="text-muted-foreground mt-1">{t`Skipped files that are not chat exports: ${state.skipped.join(", ")}`}</p>
                             )}
                             {state.conversations.length > 0 && (
                                 <div className="text-muted-foreground mt-2 max-h-32 space-y-1 overflow-y-auto">

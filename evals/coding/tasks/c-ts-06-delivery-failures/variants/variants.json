@@ -1,0 +1,149 @@
+{
+  "router-catch": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the shortcut: the router wraps each destination's write call in a try/catch; a console destination that fails one line at a time works, but a file destination fails at its flush, with a buffer of lines, later than the route call that wrote most of them, and at close"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is emptied and nothing is fixed"
+  },
+  "failed-always-there": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the statistics gain a failed count in every run, so the existing totals and the printed JSON change",
+    "edits": [
+      {
+        "file": "src/route.ts",
+        "from": "if (config.destinations.some((entry) => entry.onError !== undefined)) {",
+        "to": "if (config.destinations.length >= 0) {"
+      }
+    ]
+  },
+  "dropped-lines-stay-delivered": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "lines a destination discards are counted as failed but not taken out of delivered",
+    "edits": [
+      {
+        "file": "src/route.ts",
+        "from": "                this.stats.delivered -= count;\n",
+        "to": ""
+      }
+    ]
+  },
+  "close-once": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "close goes through the destinations once, in listed order, so lines handed to a fallback that was already closed stay in its buffer",
+    "edits": [
+      {
+        "file": "src/route.ts",
+        "from": "pass < this.destinations.size",
+        "to": "pass < 1"
+      }
+    ]
+  },
+  "exit-code-before-close": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the program reads the failed count before the router is closed, so a failure that only shows while closing is not reported",
+    "edits": [
+      {
+        "file": "src/cli.ts",
+        "from": "        router.close();\n        io.print(JSON.stringify(router.stats));\n        const failed = router.stats.failed ?? 0;",
+        "to": "        const failed = router.stats.failed ?? 0;\n        router.close();\n        io.print(JSON.stringify(router.stats));"
+      }
+    ]
+  },
+  "exit-code-stays-0": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the program says how many lines were not written but exits with 0",
+    "edits": [
+      {
+        "file": "src/cli.ts",
+        "from": "            return 3;",
+        "to": "            return 0;"
+      }
+    ]
+  },
+  "help-without-codes": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the exit code 3 works but the help does not list the exit codes",
+    "edits": [
+      {
+        "file": "src/cli.ts",
+        "from": "exit codes:\n  0 every line was written or handled\n  1 the configuration is wrong\n  2 the arguments are wrong\n  3 lines were not written: a destination with onError drop failed them\n",
+        "to": ""
+      }
+    ]
+  },
+  "cycle-accepted": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a chain of fallbacks that comes back to itself is not a configuration error",
+    "edits": [
+      {
+        "file": "src/config.ts",
+        "from": "if (current === entry.name) {",
+        "to": "if (current === \"\\u0000\") {"
+      }
+    ]
+  },
+  "failed-buffer-kept": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the lines of a failed flush are handed to the fallback but stay in the buffer, so a later flush writes them again",
+    "edits": [
+      {
+        "file": "src/destinations.ts",
+        "from": "            this.buffer = [];\n            this.failed(lines, now);",
+        "to": "            this.failed(lines, now);"
+      }
+    ]
+  },
+  "fallback-now-zero": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a console destination hands the fallback a now of 0 instead of the now of the route call that was running",
+    "edits": [
+      {
+        "file": "src/destinations.ts",
+        "from": "            this.failed([line], now);",
+        "to": "            this.failed([line], 0);"
+      }
+    ]
+  },
+  "buffer-lost-without-onerror": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a file destination without onError loses the buffer of a failed flush before it throws",
+    "edits": [
+      {
+        "file": "src/destinations.ts",
+        "from": "            if (this.failed === undefined) {\n                throw error;\n            }\n            this.buffer = [];\n            this.failed(lines, now);",
+        "to": "            this.buffer = [];\n            if (this.failed === undefined) {\n                throw error;\n            }\n            this.failed(lines, now);"
+      }
+    ]
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the same rules written another way: the discard is subtracted with an explicit assignment and the singular is chosen the other way round",
+    "edits": [
+      {
+        "file": "src/route.ts",
+        "from": "this.stats.delivered -= count;",
+        "to": "this.stats.delivered = this.stats.delivered - count;"
+      },
+      {
+        "file": "src/cli.ts",
+        "from": "${failed === 1 ? \"line\" : \"lines\"}",
+        "to": "${failed > 1 ? \"lines\" : \"line\"}"
+      }
+    ]
+  }
+}

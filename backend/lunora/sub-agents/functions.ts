@@ -384,6 +384,7 @@ export const admitSubAgentRun = async (
         return { error: DAILY_LIMIT_MESSAGE };
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
 
     return {
@@ -588,6 +589,7 @@ const startHostRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">): Promis
         return;
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const sent = await sendHostRunTurn(ctx, claimed, Date.now());
 
     if (!("error" in sent)) {
@@ -612,6 +614,7 @@ const startHostRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">): Promis
  * the run started, cancelled or ended is a no-op: the claim decides, so a duplicate retry is harmless.
  */
 const putHostRunBack = async (ctx: MutationCtx, run: RunDoc, attempts: number, delayMs: number): Promise<void> => {
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
 
     await patchById(ctx.db, "subAgentRuns", run._id, { hostStartAttempts: attempts, startedAt: undefined, status: "queued", updatedAt: now });
@@ -718,6 +721,7 @@ const resolveHostRunner = async (
         return { error: HOST_NOT_APPROVED };
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     if (!isDeviceOnline(device, Date.now())) {
         return { error: "That computer is not online." };
     }
@@ -871,6 +875,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
 
     const hourlyCap = parent.workerPolicy?.maxDispatchesPerHour;
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     if (hourlyCap !== undefined && (await dispatchesInLastHour(ctx, args.userId, parent._id, Date.now())) >= hourlyCap) {
         return await refuse({ error: "This conversation has reached its hourly limit for worker messages.", kind: "limit" });
     }
@@ -943,6 +948,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         return await refuse({ error: TOO_MANY_HOST_STARTS, kind: "limit" });
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
     let childThreadId = child?._id;
 
@@ -1278,6 +1284,7 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
         }
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
 
     await patchById(ctx.db, "subAgentRuns", run._id, { startedAt: now, status: "running", updatedAt: now });
@@ -1340,6 +1347,7 @@ export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Pro
     for (const run of held) {
         // The wait was not the run's: the reaper scheduled before the pause finds it not yet due.
         if (run.mode !== "worker") {
+            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
             await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
         }
 
@@ -1359,6 +1367,7 @@ export const releaseQueuedRun = async (ctx: MutationCtx, run: RunDoc): Promise<v
     }
 
     if (run.mode !== "worker") {
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
         await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
     }
 
@@ -1452,6 +1461,7 @@ export const linkChildThread = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
         return false;
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
 
     await patchById(ctx.db, "subAgentRuns", run._id, { childThreadId, updatedAt: now });
@@ -1518,6 +1528,7 @@ const isGoneParent = (thread: Doc<"threads"> | null, run: RunDoc, now: number): 
 const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promise<{ reason: string; retry: boolean } | undefined> => {
     const thread = await ctx.db.get("threads", run.parentThreadId as Id<"threads">);
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     if (!thread || isGoneParent(thread, run, Date.now())) {
         return { reason: GONE_PARENT_REASON, retry: false };
     }
@@ -1551,6 +1562,7 @@ const postToParent = async (ctx: MutationCtx, run: RunDoc, text: string): Promis
         userId: run.userId,
     });
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     await patchById(ctx.db, "threads", thread._id, { updatedAt: Date.now() });
 
     return undefined;
@@ -1591,6 +1603,7 @@ const resumeLineAfterStoppedRun = async (ctx: MutationCtx, runId: Id<"subAgentRu
     const run = await ctx.db.get("subAgentRuns", runId);
 
     if (run?.mode === "worker" && isWorkerLoopLive(run) && run.status === "cancelled" && run.childThreadId !== undefined) {
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
         const now = Date.now();
 
         await patchById(ctx.db, "subAgentRuns", run._id, { loopExitedAt: now, updatedAt: now });
@@ -1794,6 +1807,7 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
         }
 
         if (reply === "kept") {
+            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
             await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: Date.now() });
 
             return false;
@@ -1823,6 +1837,7 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
     );
 
     if (refusal === undefined) {
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
         await patchById(ctx.db, "subAgentRuns", run._id, { resultPostedAt: Date.now() });
 
         return true;
@@ -1890,6 +1905,7 @@ export const finishRun = async (
         run.mode === "worker" &&
         run.childThreadId !== undefined &&
         (wasRunning || nextQueuedWorkerRun(await latestWorkerRuns(ctx, run.childThreadId))?._id === run._id);
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
     const result = outcome.kind === "cancelled" || outcome.result === undefined ? undefined : truncateResult(outcome.result);
     const error = outcome.kind === "failed" ? outcome.error.slice(0, 1000) : undefined;
@@ -2189,6 +2205,7 @@ export const markRunAwaiting = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
     // Ended while its step was recording the requests (a stop, a reap): the end closed what was open then, not what the step
     // recorded after it. Those requests are closed here, so none stays answerable and the child does not show as waiting.
     if (!isActiveSubAgentStatus(run.status)) {
+        // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
         await closeChildApprovals(ctx, run.childThreadId, run._id, Date.now());
 
         return false;
@@ -2237,6 +2254,7 @@ export const markRunAwaiting = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
         return false;
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
     // The wait ends when the first open request expires: a request created before admission must not hold a slot longer.
     const earliest = Math.min(...pending.map((row) => row.createdAt));
@@ -2260,6 +2278,7 @@ export const resumeRunForAnswer = async (ctx: MutationCtx, runId: Id<"subAgentRu
         return false;
     }
 
+    // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
     const now = Date.now();
     const reapAt = now + SUB_AGENT_STALE_MS;
 
@@ -3227,6 +3246,7 @@ export const dispatchToWorker = authMutation
         // The worker's report reaches every chat above it: a message from an admin acting as the owner or an extension's grant, or one quoting
         // someone else (`>` lines, which arrive unmarked), is not the owner's words there.
         if (carriesQuotedLines(args.message) || isNotOwn) {
+            // repo-rule-disable-next-line date-now-in-transaction -- a mutation or query called from an action inherits the action's start time in `ctx.now`: a stamp or an age check here reads the clock
             await markLeadChain(ctx, args.workerId, Date.now());
         }
 

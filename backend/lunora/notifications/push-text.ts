@@ -26,7 +26,7 @@ const HEADLINES: Record<string, Partial<Record<NotificationOutcome, string>> & {
     task_stuck: { success: "A task is stuck" },
     teammate_message: { success: "Someone wants to add to your reply" },
     tool_approval: { success: "A tool call needs your approval" },
-    trigger: { failure: "Trigger run failed", success: "Trigger run finished" },
+    trigger: { failure: "Trigger run failed", skipped: "Trigger run skipped", stopped: "Trigger run stopped", success: "Trigger run finished" },
     usage_alert: { success: "A usage alert was triggered" },
 };
 
