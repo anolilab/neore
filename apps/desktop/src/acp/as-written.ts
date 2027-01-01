@@ -62,6 +62,18 @@ export class AsWritten {
         return beginsWithCommand(text) ? `This is a text, and no command:\n\n${text}` : text;
     }
 
+    /**
+     * The guidance beside a prompt as the agent is given it, in any turn: no name in it is the person's word in this message, whoever wrote it. A skill a model wrote is saved
+     * like one of theirs, so nothing tells the two apart. Unlike in text of others, the agent is told how to read the names, which can be a script's.
+     */
+    public guidanceOf(context: string): string {
+        if (this.agent?.agentId !== CODEX || !namesCodexSkill(context)) {
+            return context;
+        }
+
+        return `In this guidance a name that stood behind a dollar sign is written in braces, as in \`\${name}\`, so that it calls no skill. The braces are no part of it.\n\n${withoutCodexNames(context)}`;
+    }
+
     /** The change that has to be made before a prompt that is to be taken as written, or one that is not. Undefined where there is none to make. */
     public changeFor(wanted: boolean): Change | undefined {
         if (this.agent?.agentId !== CLAUDE.agentId || this.isTooOld || this.isOn === wanted) {
