@@ -12,19 +12,20 @@ import { vProjectPatchFields } from "../agent/validators";
 
 const LUNORA = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const NAMES_COLUMN: Readonly<Record<string, string>> = {
-    "agent/gdpr.ts": "an erasure empties the graph, and moves the revision",
-    "agent/projects.ts": "a new project starts with a graph and no revs; the image count of every write",
-    "agent/table-writes.ts": "the guarded write, called by `writeGraph` only",
-    "agent/validators.ts": "the shape of the column's input",
-    "lib/stored-url-fields.ts": "a comment",
-    "projects/machine-location.ts": "hides the graph from an organization's members",
-    "schema.ts": "the column",
-    "workflow/fork.ts": "a copy is a new project: `createProject`",
-    "workflow/functions.ts": "reads, and creates a workflow; the saves call `writeGraph`",
-    "workflow/gallery.ts": "reads",
-    "workflow/launch.ts": "reads",
-    "workflow/write-graph.ts": "the save",
+/** Each file that names the column: how many times, and what it does with it. A new mention, in a listed file too, is a decision. */
+const NAMES_COLUMN: Readonly<Record<string, readonly [number, string]>> = {
+    "agent/gdpr.ts": [2, "an erasure reads the graph to release its files and empties it, and moves the revision"],
+    "agent/projects.ts": [6, "a new project starts with a graph and no revs; the image count of a delete"],
+    "agent/table-writes.ts": [2, "the guarded write, called by `writeGraph` only"],
+    "agent/validators.ts": [1, "the shape of the column's input"],
+    "lib/stored-url-fields.ts": [1, "a comment"],
+    "projects/machine-location.ts": [4, "hides the graph from an organization's members"],
+    "schema.ts": [1, "the column"],
+    "workflow/fork.ts": [8, "a copy is a new project: `createProject`"],
+    "workflow/functions.ts": [11, "reads, and creates a workflow; the saves call `writeGraph`"],
+    "workflow/gallery.ts": [7, "reads"],
+    "workflow/launch.ts": [1, "reads"],
+    "workflow/write-graph.ts": [2, "the save"],
 };
 
 const sourceFiles = (directory: string): string[] =>
@@ -39,13 +40,16 @@ const sourceFiles = (directory: string): string[] =>
     });
 
 describe("who names the graph column", () => {
-    it("is only the files that are listed", () => {
-        const found = sourceFiles(LUNORA)
-            .filter((file) => readFileSync(file, "utf8").includes("workflowContent"))
-            .map((file) => relative(LUNORA, file).split(sep).join("/"))
-            .toSorted((a, b) => a.localeCompare(b));
+    it("is only the files that are listed, as often as listed", () => {
+        const found = Object.fromEntries(
+            sourceFiles(LUNORA)
+                .map((file) => [relative(LUNORA, file).split(sep).join("/"), readFileSync(file, "utf8").split("workflowContent").length - 1] as const)
+                .filter(([, count]) => count > 0)
+                .toSorted(([a], [b]) => a.localeCompare(b)),
+        );
+        const listed = Object.fromEntries(Object.entries(NAMES_COLUMN).map(([file, [count]]) => [file, count]));
 
-        expect(found).toEqual(Object.keys(NAMES_COLUMN).toSorted((a, b) => a.localeCompare(b)));
+        expect(found, "A write of the graph goes through `writeGraph`; list the new mention with what it does").toEqual(listed);
     });
 
     it("is not among what `updateProject` may patch", () => {

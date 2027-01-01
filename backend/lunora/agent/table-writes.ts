@@ -606,7 +606,7 @@ export const patchProjectGraphIf = async (
     try {
         const { applied } = await db.patchIf("projects", project._id, {
             maxAttempts: 1,
-            // The column's own validator has no `null` handle on a wire; what it holds already, and what the editor writes, does (`vWorkflowEdge`).
+            // The column's validator takes no `null` handle on a wire, and the content has none (`workflow/graph-patch.ts` leaves them out); only the type says so.
             patch: { updatedAt: graph.updatedAt, workflowContent: graph.content as Doc<"projects">["workflowContent"], workflowRevision: graph.revision },
             where: { workflowRevision: project.workflowRevision ?? null },
         });

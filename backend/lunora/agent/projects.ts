@@ -50,6 +50,24 @@ export const recountWorkflowImages = async (ctx: MutationCtx, ownerId: string | 
     await changeRefcount(ctx, previous, next);
 };
 
+/**
+ * What writing `nextContent` over `previousContent` does to the files the workflow counts: those it newly names, and those it no longer
+ * names. A save counts the first before it writes and releases the second after (`workflow/write-graph.ts`), so a failure between the two
+ * can leave a file counted too long, never a file in use uncounted.
+ */
+export const workflowImageChanges = async (
+    ctx: MutationCtx,
+    ownerId: string,
+    previousContent: unknown,
+    nextContent: unknown,
+): Promise<{ added: Id<"chatFiles">[]; released: Id<"chatFiles">[] }> => {
+    const { next, previous } = await countedWorkflowFileIds(ctx.db, ownerId, previousContent, nextContent);
+    const before = new Set(previous);
+    const after = new Set(next);
+
+    return { added: [...after.difference(before)], released: [...before.difference(after)] };
+};
+
 export const publicProject = (project: Doc<"projects">): ProjectDocument =>
     // Safe cast: optional fields are never null at runtime (only undefined).
     // The column builders generate null|T types in TypeScript only.

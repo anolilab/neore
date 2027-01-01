@@ -4,7 +4,7 @@ import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../li
 import { bytesOf, stepsOf } from "./engine";
 import { MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH } from "./wait-shape";
 import { inputSchemaOf, resultNamesOf, type RunGraph, runGraphOf } from "./graph";
-import { isRevision } from "./graph-patch";
+import { isRevision, withoutRevs } from "./graph-patch";
 import { signWorkflowImages } from "./images";
 import { launchRun, repeatRun } from "./launch";
 import { resolveRunAccount } from "./run-setup";
@@ -28,8 +28,11 @@ const STARTABLE_WORKFLOWS_PAGE = 50;
 export const getWorkflow = authQuery
     .input({
         projectId: v.id("projects"),
+        // The revisions the merge keeps (`graph-patch.ts`): a tab that sends what it changed asks for them. Without them the answer is what
+        // a tab saved, so a tab that sends whole graphs does not take its own save for somebody else's change and load it again.
+        withRevisions: v.optional(v.boolean()),
     })
-    .query(async ({ args: { projectId }, ctx: context }) => {
+    .query(async ({ args: { projectId, withRevisions }, ctx: context }) => {
         const { userId } = context.user;
 
         const project = await context.db.projects.findFirst({ where: { _id: projectId as Id<"projects"> } });
@@ -48,13 +51,12 @@ export const getWorkflow = authQuery
             return null;
         }
 
+        const content = withRevisions === true || project.workflowContent === undefined ? project.workflowContent : withoutRevs(project.workflowContent);
+
         return {
             ...project,
-            workflowContent: await signWorkflowImages(
-                context,
-                project.userId,
-                await signOwnedUrlFieldsForDisplay(context, project.userId, project.workflowContent),
-            ),
+            workflowContent: await signWorkflowImages(context, project.userId, await signOwnedUrlFieldsForDisplay(context, project.userId, content)),
+            workflowRevision: withRevisions === true ? project.workflowRevision : undefined,
         };
     });
 

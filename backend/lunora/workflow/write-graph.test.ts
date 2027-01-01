@@ -13,14 +13,18 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { getProject, listProjects } from "../agent/projects";
 import type { WorkflowNode, WorkflowPatch, WorkflowPatchResult } from "../agent/validators";
 import schema from "../schema";
-import { createWorkflow, saveWorkflowPatch, updateWorkflowContent } from "./functions";
+import { createWorkflow, getWorkflow, saveWorkflowPatch, updateWorkflowContent } from "./functions";
+import { readPublicWorkflow } from "./gallery";
 import { restoreVersion, saveVersion } from "./presence";
 import { MAX_PATCH_ITEMS, MAX_PATCH_LAG, mergePatch } from "./graph-patch";
 import { MAX_SAVE_ROUNDS } from "./write-graph";
 
 const { hooks, sessionFrom } = vi.hoisted(() => {
     return {
-        hooks: { beforeWrite: undefined as ((db: any, project: { _id: string }) => Promise<void>) | undefined },
+        hooks: {
+            beforeWrite: undefined as ((db: any, project: { _id: string }) => Promise<void>) | undefined,
+            onRefcount: undefined as ((previous: string[], next: string[]) => Promise<void>) | undefined,
+        },
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId ? { activeOrganization: null, id: context.auth.userId, userId: context.auth.userId } : null,
     };
@@ -58,6 +62,18 @@ vi.mock("../lib/audit-triggers", async (importOriginal) => {
         ...(await importOriginal<typeof import("../lib/audit-triggers")>()),
         auditTriggersFor: () => {
             return {};
+        },
+    };
+});
+vi.mock("../agent/files", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../agent/files")>();
+
+    return {
+        ...actual,
+        changeRefcount: async (...args: Parameters<typeof actual.changeRefcount>) => {
+            await hooks.onRefcount?.(args[1], args[2]);
+
+            return await actual.changeRefcount(...args);
         },
     };
 });
@@ -134,6 +150,7 @@ describe("saving a graph from several tabs", () => {
 
     beforeEach(() => {
         hooks.beforeWrite = undefined;
+        hooks.onRefcount = undefined;
         harness = lunoraTest(schema as never);
     });
 
@@ -178,6 +195,20 @@ describe("saving a graph from several tabs", () => {
     };
 
     const labelsOf = (nodes: WorkflowNode[]) => nodes.map((node) => labelOf(node));
+
+    /**
+     * What another save does in the gap between this one's read and its write: its own guarded write lands first. The harness runs
+     * one mutation at a time, so the other save cannot be a second call; it is its write, made here with the merge it would have made.
+     */
+    const land = async (db: any, projectId: string, patch: WorkflowPatch) => {
+        const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
+        const revision = (project.workflowRevision ?? 0) + 1;
+
+        await db.patch("projects", projectId, {
+            workflowContent: mergePatch(project.workflowContent, patch, revision).content,
+            workflowRevision: revision,
+        });
+    };
 
     it("keeps the work of two tabs that change different steps", async () => {
         const projectId = await seed();
@@ -348,20 +379,6 @@ describe("saving a graph from several tabs", () => {
     });
 
     describe("two saves at the same time", () => {
-        /**
-         * What another save does in the gap between this one's read and its write: its own guarded write lands first. The harness runs
-         * one mutation at a time, so the other save cannot be a second call; it is its write, made here with the merge it would have made.
-         */
-        const land = async (db: any, projectId: string, patch: WorkflowPatch) => {
-            const project = await db.projects.findFirst({ consistency: "primary", where: { _id: projectId } });
-            const revision = (project.workflowRevision ?? 0) + 1;
-
-            await db.patch("projects", projectId, {
-                workflowContent: mergePatch(project.workflowContent, patch, revision).content,
-                workflowRevision: revision,
-            });
-        };
-
         it("reads and merges again when another save landed between the read and the write, and both survive", async () => {
             const projectId = await seed();
 
@@ -604,15 +621,13 @@ describe("saving a graph from several tabs", () => {
             expect(first.cost.global).toBeLessThanOrEqual(10);
         });
 
-        it("counts a save sent again as done when its parent is no group", async () => {
+        it("refuses a step put into a group that is gone, and stores nothing of it", async () => {
             const projectId = await seed();
-            const changes = { putNodes: [step("m", "member", { parentId: "nothing" })] };
+            const result = await save(projectId, 0, { putNodes: [step("m", "member", { parentId: "nothing" })] });
 
-            await save(projectId, 0, changes);
-
-            const again = await save(projectId, 0, changes);
-
-            expect(again).toMatchObject({ refused: [], revision: 1 });
+            expect(result.refused.map(({ id, reason }) => [id, reason])).toEqual([["m", "group"]]);
+            expect(result.revision).toBe(0);
+            expect(await nodesOf(projectId)).toHaveLength(3);
         });
     });
 
@@ -629,6 +644,171 @@ describe("saving a graph from several tabs", () => {
             const restored = (await as().query(restoreVersion as never, { versionId } as never)) as { nodes: WorkflowNode[] };
 
             expect(restored.nodes.map((node) => node.rev)).toEqual([undefined]);
+        });
+    });
+
+    describe("what a save may claim", () => {
+        it("refuses a step whose rev is newer than the revision the save started from", async () => {
+            const projectId = await seed();
+
+            await save(projectId, 0, { putNodes: [step("a", "other", { rev: 0 })] });
+
+            await expect(save(projectId, 0, { putNodes: [step("a", "skips the check", { rev: 999_999 })] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+            await expect(save(projectId, 0, { removeNodes: [{ id: "a", rev: 1 }] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["other", "b", "c"]);
+            const current = await save(projectId, 1, { putNodes: [step("a", "from the current rev", { rev: 1 })] });
+
+            expect(current.refused).toEqual([]);
+        });
+
+        it("takes a move made under the parent the step has, and a wire with no handle", async () => {
+            const projectId = await seed({ workflowContent: { ...graph(), nodes: [step("g", "g", { type: "group" }), step("a", "a", { parentId: "g" })] } });
+            const result = await save(projectId, 0, {
+                moveNodes: [{ id: "a", parentId: "g", position: { x: 70, y: 80 } }],
+                putEdges: [{ id: "ax", source: "a", sourceHandle: null, target: "g", targetHandle: null }],
+            });
+            const { workflowContent } = await row(projectId);
+
+            expect(result.refused).toEqual([]);
+            expect(workflowContent.nodes.find((node) => node.id === "a")?.position).toEqual({ x: 70, y: 80 });
+            expect(workflowContent.edges.find((edge) => edge.id === "ax")).toEqual({ id: "ax", source: "a", target: "g" });
+        });
+
+        it("saves a whole graph whose wires carry a null handle, as the editor writes them", async () => {
+            const projectId = await seed();
+            const whole = { edges: [{ id: "ab", source: "a", sourceHandle: null, target: "b", targetHandle: null }], nodes: graph().nodes };
+
+            await as().mutation(updateWorkflowContent as never, { projectId, workflowContent: whole } as never);
+
+            const { workflowContent } = await row(projectId);
+
+            expect(workflowContent.edges).toEqual([{ id: "ab", source: "a", target: "b" }]);
+        });
+    });
+
+    describe("what a tab already open reads back", () => {
+        const sent = () => {
+            return { edges: [{ id: "ab", source: "a", target: "b" }], nodes: [step("a", "a"), step("b", "b")], viewport: { x: 0, y: 0, zoom: 1 } };
+        };
+        const read = async (projectId: string, args: Record<string, unknown> = {}) =>
+            (await as().query(getWorkflow as never, { projectId, ...args } as never)) as { workflowContent: unknown; workflowRevision?: number };
+
+        it("is what it sent, whole and in its order, after a save of each kind", async () => {
+            const projectId = await seed({ workflowContent: undefined });
+
+            await as().mutation(updateWorkflowContent as never, { projectId, workflowContent: sent() } as never);
+            const first = await read(projectId);
+
+            expect(first.workflowContent).toEqual(sent());
+            expect(JSON.stringify(first.workflowContent)).toBe(JSON.stringify(sent()));
+
+            await save(projectId, 1, { putNodes: [step("b", "edited", { rev: 1 })] });
+
+            const { workflowContent, workflowRevision } = await read(projectId);
+
+            expect(JSON.stringify(workflowContent)).toBe(JSON.stringify({ ...sent(), nodes: [step("a", "a"), step("b", "edited")] }));
+            expect(workflowRevision).toBeUndefined();
+        });
+
+        it("carries the revisions for a caller that asks for them", async () => {
+            const projectId = await seed();
+
+            await save(projectId, 0, { putNodes: [step("a", "edited", { rev: 0 })] });
+
+            const asked = await read(projectId, { withRevisions: true });
+
+            expect(asked.workflowRevision).toBe(1);
+            expect((asked.workflowContent as { nodes: WorkflowNode[] }).nodes.map((node) => node.rev)).toEqual([1, undefined, undefined]);
+        });
+
+        it("shows a public workflow with no revs", async () => {
+            const projectId = await seed();
+
+            await save(projectId, 0, { putNodes: [step("a", "edited", { rev: 0 })] });
+            await harness.run(async (ctx: any) => await ctx.db.patch("projects", projectId, { isPublic: true, publicAccessToken: "token" }));
+
+            const shown = (await harness.run(async (ctx: any) => await ctx.runQuery(readPublicWorkflow, { publicAccessToken: "token" }))) as {
+                workflowContent: { nodes: WorkflowNode[] };
+            };
+
+            expect(shown.workflowContent.nodes.map((node) => node.rev)).toEqual([undefined, undefined, undefined]);
+        });
+    });
+
+    describe("the files a graph names", () => {
+        const seedPicture = async () =>
+            (await harness.run(async (ctx: any) => {
+                const id = await ctx.db.insert("chatFiles", {
+                    hash: "img1",
+                    lastTouchedAt: 0,
+                    mediaType: "image/png",
+                    refcount: 0,
+                    storageId: "agent-files/img1",
+                });
+
+                await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId: id, userId: "owner" });
+
+                return id as string;
+            })) as string;
+        const refcountOf = async (fileId: string) =>
+            ((await harness.run(async (ctx: any) => await ctx.db.chatFiles.findFirst({ where: { _id: fileId } }))) as { refcount: number }).refcount;
+        const picture = (fileId: string, rev = 0) => step("a", "picture", { data: { imageFileId: fileId, label: "picture" }, rev });
+
+        it("counts a picture before the graph that names it is written", async () => {
+            const projectId = await seed();
+            const fileId = await seedPicture();
+            let atWrite: number | undefined;
+
+            hooks.beforeWrite = async (db) => {
+                atWrite = ((await db.chatFiles.findFirst({ where: { _id: fileId } })) as { refcount: number }).refcount;
+            };
+            await save(projectId, 0, { putNodes: [picture(fileId)] });
+
+            expect([atWrite, await refcountOf(fileId)]).toEqual([1, 1]);
+        });
+
+        it("writes nothing when counting its pictures fails", async () => {
+            const projectId = await seed();
+            const fileId = await seedPicture();
+
+            hooks.onRefcount = async (_previous, next) => {
+                if (next.length > 0) {
+                    throw new Error("counting failed");
+                }
+            };
+
+            await expect(save(projectId, 0, { putNodes: [picture(fileId)] })).rejects.toThrow("counting failed");
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["a", "b", "c"]);
+            expect(await revisionOf(projectId)).toBeUndefined();
+        });
+
+        it("gives back the count of a round that lost, so it is counted once", async () => {
+            const projectId = await seed();
+            const fileId = await seedPicture();
+
+            hooks.beforeWrite = async (db) => {
+                hooks.beforeWrite = undefined;
+                await land(db, projectId, { putNodes: [step("rival", "rival")] });
+            };
+            await save(projectId, 0, { putNodes: [picture(fileId)] });
+
+            expect(await refcountOf(fileId)).toBe(1);
+        });
+
+        it("leaves a picture counted too long, never too short, when releasing it fails after the write", async () => {
+            const fileId = await seedPicture();
+            const projectId = await seed({ workflowContent: { ...graph(), nodes: [picture(fileId, 0), step("b"), step("c")] } });
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("chatFiles", fileId, { refcount: 1 }));
+            hooks.onRefcount = async (previous) => {
+                if (previous.length > 0) {
+                    throw new Error("release failed");
+                }
+            };
+
+            await expect(save(projectId, 0, { putNodes: [step("a", "no picture", { rev: 0 })] })).rejects.toThrow("release failed");
+            expect(labelsOf(await nodesOf(projectId))).toEqual(["no picture", "b", "c"]);
+            expect(await refcountOf(fileId)).toBe(1);
         });
     });
 });

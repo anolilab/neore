@@ -13,6 +13,7 @@ import {
     type WorkflowEdge,
     type WorkflowNode,
 } from "./core";
+import { withoutRev } from "./graph-patch";
 import { withoutGroupFields } from "./group-shape";
 import { executeTextNode } from "./mention-targets";
 import { type Checked, checkValue, jsonInAnswer, type ObjectSchema, parseObjectSchema, parseValueSchema } from "./value-schema";
@@ -28,7 +29,7 @@ const CANVAS_ONLY_TYPES = new Set(["comment", "group"]);
 
 /** The graph as it runs: no canvas-only nodes, none of what places a step on the canvas, and only edges between steps that are there. */
 export const runGraphOf = (content: RunGraph): RunGraph => {
-    const nodes = content.nodes.filter((node) => !CANVAS_ONLY_TYPES.has(node.type)).map((node) => withoutGroupFields(node));
+    const nodes = content.nodes.filter((node) => !CANVAS_ONLY_TYPES.has(node.type)).map((node) => withoutRev(withoutGroupFields(node)));
     const ids = new Set(nodes.map((node) => node.id));
 
     return { edges: content.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)), nodes };

@@ -3,7 +3,8 @@
  *
  * A graph has a revision that moves each time its steps or wires change, and a step has a `rev`: the revision at which its content
  * last changed. A save says which `rev` of a step it started from. A step that has since moved on is refused, with the step as it stands;
- * everything else in the save is kept. Moves, and wires, have no `rev`: the last one wins.
+ * everything else in the save is kept. Where a step is on the canvas is not its content: a put never moves a step (only a move does,
+ * and the last one wins), except into another group, whose place it names. Wires have no `rev`: the last one wins.
  */
 import type { WorkflowContent, WorkflowEdge, WorkflowNode, WorkflowPatch, WorkflowRefusal } from "../agent/validators";
 import { normalizeGroups } from "./group-shape";
@@ -28,20 +29,33 @@ const without = <N extends object>(node: N, keys: ReadonlySet<string>): N => Obj
 
 const REV: ReadonlySet<string> = new Set(["rev"]);
 const REV_AND_POSITION: ReadonlySet<string> = new Set(["position", "rev"]);
+const PARENT: ReadonlySet<string> = new Set(["parentId"]);
 
-/** The same step, wherever it sits. */
-const sameStep = (a: WorkflowNode, b: WorkflowNode): boolean => canonical(without(a, REV)) === canonical(without(b, REV));
-/** The same step's content: a move is not a change to it. */
+/** The same step's content: where it is on the canvas is not part of it. */
 const sameContent = (a: WorkflowNode, b: WorkflowNode): boolean => canonical(without(a, REV_AND_POSITION)) === canonical(without(b, REV_AND_POSITION));
 
 const revOf = (node: { rev?: number }): number => node.rev ?? 0;
+
+/** A step without the `rev` it carried. */
+export const withoutRev = <N extends object>(node: N): N => without(node, REV);
+
+/** A graph without the `rev`s its steps carried: a copy starts again from none. */
+export const withoutRevs = <C extends { nodes: ReadonlyArray<object> }>(content: C): C => {
+    return { ...content, nodes: content.nodes.map((node) => withoutRev(node)) };
+};
+
+/** Steps are stored with the handles a wire has, never with an empty one: the column takes a string or none. */
+const cleanEdge = (edge: WorkflowEdge): WorkflowEdge =>
+    edge.sourceHandle === null || edge.targetHandle === null
+        ? (Object.fromEntries(Object.entries(edge).filter(([, value]) => value !== null)) as WorkflowEdge)
+        : edge;
 
 export interface GraphMerge {
     /** Whether the steps or wires differ from what was stored; a view that only moved is not one. */
     changed: boolean;
     /** The graph to store: groups before their members, and no wire to a step that is gone. */
     content: WorkflowContent;
-    /** Ids of the wires left out because a step they join is gone. */
+    /** Ids of the wires left out: one that joins a step that is gone, or repeats the id of another. */
     droppedEdges: string[];
     refused: WorkflowRefusal[];
 }
@@ -51,39 +65,84 @@ const finish = (
     nodes: ReadonlyArray<WorkflowNode>,
     edges: ReadonlyArray<WorkflowEdge>,
     viewport: WorkflowContent["viewport"],
+    repeated: ReadonlyArray<string> = [],
 ): Omit<GraphMerge, "refused"> => {
     const ordered = normalizeGroups(nodes);
     const ids = new Set(ordered.map((node) => node.id));
     const joined = (edge: WorkflowEdge): boolean => ids.has(edge.source) && ids.has(edge.target);
-    const kept = edges.filter((edge) => joined(edge));
-    const droppedEdges = edges.filter((edge) => !joined(edge)).map((edge) => edge.id);
+    const kept = edges.filter((edge) => joined(edge)).map((edge) => cleanEdge(edge));
 
     return {
         changed: canonical({ edges: kept, nodes: ordered }) !== canonical({ edges: stored.edges, nodes: stored.nodes }),
         content: { edges: kept, nodes: ordered, ...(viewport && { viewport }) },
-        droppedEdges,
+        droppedEdges: [...repeated, ...edges.filter((edge) => !joined(edge)).map((edge) => edge.id)],
     };
 };
 
-/** Whether the put is the stored step once its group is settled: a parent that is no group is dropped on a save, so the same save sent again still says it. */
-const sameAfterGroups = (nodes: ReadonlyMap<string, WorkflowNode>, held: WorkflowNode, put: WorkflowNode): boolean => {
-    const settled = normalizeGroups([...nodes.values()].map((node) => (node.id === put.id ? put : node))).find((node) => node.id === put.id);
+/** Where a step is on the canvas, not relative to its group: its own place and those of the groups above it, as far as they are known. */
+const absolutePosition = (node: WorkflowNode, known: (id: string) => WorkflowNode | undefined): { x: number; y: number } => {
+    const seen = new Set([node.id]);
+    let { x, y } = node.position;
+    let parent = node.parentId;
 
-    return settled !== undefined && sameStep(held, settled);
+    while (parent !== undefined && !seen.has(parent)) {
+        const group = known(parent);
+
+        if (group === undefined) {
+            break;
+        }
+
+        seen.add(parent);
+        x += group.position.x;
+        y += group.position.y;
+        parent = group.parentId;
+    }
+
+    return { x, y };
 };
 
 /**
  * The graph with a patch's changes taken in, as of `revision`, the one this write will have. A step taken in carries it as its `rev`.
  * A step put with a `rev` that is not newer than the stored one is taken; one the stored graph has already, just so, is done; a new step
- * (no `rev`) is added; a step put or removed against a newer one, or put against one that is gone, is refused.
+ * (no `rev`) is added; a step put or removed against a newer one, or put against one that is gone, is refused. So is a step put into a group
+ * that is gone or is none, and a move made under another parent than the step has. A step whose group is removed stays where it is drawn.
  */
 export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revision: number): GraphMerge => {
-    const nodes = new Map(stored.nodes.map((node) => [node.id, node] as const));
-    const edges = new Map(stored.edges.map((edge) => [edge.id, edge] as const));
+    const was = new Map(stored.nodes.map((node) => [node.id, node] as const));
+    const nodes = new Map(was);
+    const edges = new Map<string, WorkflowEdge>();
+    const repeated: string[] = [];
     const refused: WorkflowRefusal[] = [];
+    const refusedIds = new Set<string>();
     const { moveNodes = [], putEdges = [], putNodes = [], removeEdges = [], removeNodes = [] } = patch;
+    const putsById = new Map<string, WorkflowNode>();
 
-    // A step named twice in one save is taken, or refused, once: the answer carries each refused step once.
+    for (const edge of stored.edges) {
+        if (edges.has(edge.id)) {
+            repeated.push(edge.id);
+        } else {
+            edges.set(edge.id, edge);
+        }
+    }
+
+    for (const put of putNodes) {
+        if (!putsById.has(put.id)) {
+            putsById.set(put.id, put);
+        }
+    }
+
+    // The answer carries each refused step once, however often the save names it.
+    const refuse = (id: string, reason: WorkflowRefusal["reason"], current: WorkflowNode | null): void => {
+        if (refusedIds.has(id)) {
+            return;
+        }
+
+        refusedIds.add(id);
+        refused.push({ current, id, reason });
+    };
+    const isGroup = (id: string): boolean => (nodes.get(id) ?? putsById.get(id))?.type === "group";
+    const intoNoGroup = (put: WorkflowNode, held: WorkflowNode | undefined): boolean =>
+        put.parentId !== undefined && put.parentId !== held?.parentId && !isGroup(put.parentId);
     const handled = new Set<string>();
 
     for (const put of putNodes) {
@@ -95,25 +154,29 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
 
         const held = nodes.get(put.id);
 
-        if (held === undefined) {
-            if (put.rev === undefined) {
-                nodes.set(put.id, { ...put, rev: revision });
-            } else {
-                refused.push({ current: null, id: put.id, reason: "removed" });
-            }
-        } else if (!sameStep(held, put) && !sameAfterGroups(nodes, held, put)) {
-            if (revOf(held) > (put.rev ?? 0)) {
-                refused.push({ current: held, id: put.id, reason: "changed" });
-            } else {
-                nodes.set(put.id, { ...put, rev: revision });
-            }
+        if (held !== undefined && sameContent(held, put)) {
+            continue;
+        }
+
+        if (held === undefined ? put.rev !== undefined : revOf(held) > (put.rev ?? 0)) {
+            refuse(put.id, held === undefined ? "removed" : "changed", held ?? null);
+        } else if (intoNoGroup(put, held)) {
+            refuse(put.id, "group", held ?? null);
+        } else {
+            nodes.set(put.id, { ...put, position: held !== undefined && put.parentId === held.parentId ? held.position : put.position, rev: revision });
         }
     }
 
-    for (const { id, position } of moveNodes) {
+    for (const { id, parentId, position } of moveNodes) {
         const held = nodes.get(id);
 
-        if (held !== undefined && (held.position.x !== position.x || held.position.y !== position.y)) {
+        if (held === undefined) {
+            continue;
+        }
+
+        if (held.parentId !== parentId) {
+            refuse(id, "changed", held);
+        } else if (held.position.x !== position.x || held.position.y !== position.y) {
             nodes.set(id, { ...held, position });
         }
     }
@@ -128,9 +191,17 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         handled.add(id);
 
         if (revOf(held) > (rev ?? 0)) {
-            refused.push({ current: held, id, reason: "changed" });
+            refuse(id, "changed", held);
         } else {
             nodes.delete(id);
+        }
+    }
+
+    const known = (id: string): WorkflowNode | undefined => nodes.get(id) ?? was.get(id);
+
+    for (const [id, node] of nodes) {
+        if (node.parentId !== undefined && !nodes.has(node.parentId) && was.has(node.parentId)) {
+            nodes.set(id, { ...without(node, PARENT), position: absolutePosition(node, known), rev: revision });
         }
     }
 
@@ -142,7 +213,7 @@ export const mergePatch = (stored: WorkflowContent, patch: WorkflowPatch, revisi
         edges.set(edge.id, edge);
     }
 
-    return { ...finish(stored, [...nodes.values()], [...edges.values()], stored.viewport), refused };
+    return { ...finish(stored, [...nodes.values()], [...edges.values()], stored.viewport, repeated), refused };
 };
 
 /**
@@ -153,7 +224,7 @@ export const replaceGraph = (stored: WorkflowContent, incoming: WorkflowContent,
     const held = new Map(stored.nodes.map((node) => [node.id, node] as const));
     const nodes = incoming.nodes.map((node) => {
         const before = held.get(node.id);
-        const bare = without(node, REV);
+        const bare = withoutRev(node);
 
         if (before === undefined || !sameContent(before, node)) {
             return { ...bare, rev: revision };
@@ -166,13 +237,5 @@ export const replaceGraph = (stored: WorkflowContent, incoming: WorkflowContent,
         ...finish(stored, nodes, incoming.edges, incoming.viewport),
         refused: [],
         viewportChanged: canonical(incoming.viewport) !== canonical(stored.viewport),
-    };
-};
-
-/** A graph without the `rev`s its steps carried: a copy starts again from none. */
-export const withoutRevs = <C extends { nodes: ReadonlyArray<object> }>(content: C): C => {
-    return {
-        ...content,
-        nodes: content.nodes.map((node) => without(node, REV)),
     };
 };

@@ -1,7 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { WorkflowContent, WorkflowNode } from "../agent/validators";
 import { mergePatch, replaceGraph, withoutRevs } from "./graph-patch";
+import { runGraphOf } from "./graph";
+import { normalizeGroups } from "./group-shape";
+
+vi.mock("./group-shape", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("./group-shape")>();
+
+    return { ...actual, normalizeGroups: vi.fn(actual.normalizeGroups) };
+});
 
 const step = (id: string, extra: Partial<WorkflowNode> = {}): WorkflowNode => {
     return { data: { label: id }, id, position: { x: 0, y: 0 }, type: "text", ...extra };
@@ -137,5 +145,139 @@ describe("replaceGraph", () => {
 describe("withoutRevs", () => {
     it("leaves the steps as they are, with no rev", () => {
         expect(withoutRevs({ nodes: [step("a", { rev: 3 })] }).nodes).toEqual([step("a")]);
+    });
+});
+
+const at = (node: WorkflowNode | undefined) => node?.position;
+
+describe("mergePatch: where a step is", () => {
+    it("keeps the place a step was moved to when another tab edits its text from the old place", () => {
+        const moved = mergePatch(stored(), { moveNodes: [{ id: "a", position: { x: 5, y: 6 } }] }, 1);
+        const edited = mergePatch(moved.content, { putNodes: [step("a", { data: { label: "A1" }, position: { x: 0, y: 0 }, rev: 0 })] }, 2);
+
+        expect(edited.refused).toEqual([]);
+        expect(label(edited.content.nodes[0])).toBe("A1");
+        expect(at(edited.content.nodes[0])).toEqual({ x: 5, y: 6 });
+    });
+
+    it("counts a step put again, with the place it had then, as done", () => {
+        const put = step("a", { data: { label: "A1" }, rev: 0 });
+        const first = mergePatch(stored(), { putNodes: [put] }, 1);
+        const moved = mergePatch(first.content, { moveNodes: [{ id: "a", position: { x: 5, y: 6 } }] }, 2);
+        const again = mergePatch(moved.content, { putNodes: [put] }, 3);
+
+        expect(again.refused).toEqual([]);
+        expect(again.changed).toBe(false);
+    });
+
+    it("does not raise the rev of a step that is put only in another place", () => {
+        const merged = mergePatch(stored(), { putNodes: [step("a", { position: { x: 9, y: 9 }, rev: 0 })] }, 1);
+
+        expect(merged.changed).toBe(false);
+        expect(at(merged.content.nodes[0])).toEqual({ x: 0, y: 0 });
+    });
+
+    it("takes the place of a step put into another group, which is relative to it", () => {
+        const withGroup = { ...stored(), nodes: [step("g", { type: "group" }), ...stored().nodes] };
+        const merged = mergePatch(withGroup, { putNodes: [step("a", { parentId: "g", position: { x: 7, y: 8 }, rev: 0 })] }, 1);
+        const a = merged.content.nodes.find((node) => node.id === "a");
+
+        expect([a?.parentId, at(a), a?.rev]).toEqual(["g", { x: 7, y: 8 }, 1]);
+    });
+
+    it("refuses a move made in the place of another parent, and takes one made under the parent it has", () => {
+        const grouped = mergePatch(
+            { ...stored(), nodes: [step("g", { type: "group" }), ...stored().nodes] },
+            { putNodes: [step("a", { parentId: "g", rev: 0 })] },
+            1,
+        ).content;
+        const stale = mergePatch(grouped, { moveNodes: [{ id: "a", position: { x: 50, y: 50 } }] }, 2);
+        const right = mergePatch(grouped, { moveNodes: [{ id: "a", parentId: "g", position: { x: 50, y: 50 } }] }, 2);
+
+        expect(stale.refused.map(({ id, reason }) => [id, reason])).toEqual([["a", "changed"]]);
+        expect(at(stale.content.nodes.find((node) => node.id === "a"))).toEqual({ x: 0, y: 0 });
+        expect(right.refused).toEqual([]);
+        expect(at(right.content.nodes.find((node) => node.id === "a"))).toEqual({ x: 50, y: 50 });
+    });
+
+    it("keeps where members are on the canvas when their group is removed, also through a nested group", () => {
+        const nodes = [
+            step("outer", { position: { x: 100, y: 100 }, type: "group" }),
+            step("inner", { parentId: "outer", position: { x: 10, y: 20 }, type: "group" }),
+            step("m", { parentId: "inner", position: { x: 1, y: 2 } }),
+            step("k", { parentId: "outer", position: { x: 5, y: 5 } }),
+        ];
+        const merged = mergePatch({ edges: [], nodes }, { removeNodes: [{ id: "inner" }, { id: "outer" }] }, 1);
+
+        expect(merged.content.nodes.map((node) => [node.id, node.parentId, at(node), node.rev])).toEqual([
+            ["m", undefined, { x: 111, y: 122 }, 1],
+            ["k", undefined, { x: 105, y: 105 }, 1],
+        ]);
+    });
+
+    it("keeps where a member another tab added is, when the group is removed in the same save", () => {
+        const group = step("g", { position: { x: 100, y: 100 }, type: "group" });
+        const merged = mergePatch(
+            { edges: [], nodes: [group] },
+            { putNodes: [step("m", { parentId: "g", position: { x: 3, y: 4 } })], removeNodes: [{ id: "g" }] },
+            1,
+        );
+
+        expect(merged.content.nodes.map((node) => [node.id, node.parentId, at(node)])).toEqual([["m", undefined, { x: 103, y: 104 }]]);
+    });
+
+    it("refuses a step put into a group that is gone or is no group, and takes one listed before its new group", () => {
+        const merged = mergePatch(
+            stored(),
+            { putNodes: [step("late", { parentId: "gone" }), step("odd", { parentId: "b" }), step("m", { parentId: "g" }), step("g", { type: "group" })] },
+            1,
+        );
+
+        expect(merged.refused.map(({ id, reason }) => [id, reason])).toEqual([
+            ["late", "group"],
+            ["odd", "group"],
+        ]);
+        expect(merged.content.nodes.map((node) => [node.id, node.parentId])).toEqual([
+            ["a", undefined],
+            ["b", undefined],
+            ["c", undefined],
+            ["g", undefined],
+            ["m", "g"],
+        ]);
+    });
+});
+
+describe("mergePatch: the graph as stored", () => {
+    it("names a wire dropped because another with its id is stored, instead of collapsing it", () => {
+        const twice = { ...stored(), edges: [...stored().edges, { id: "ab", source: "a", target: "c" }] };
+        const merged = mergePatch(twice, {}, 1);
+
+        expect(merged.droppedEdges).toEqual(["ab"]);
+        expect(merged.content.edges.map((edge) => edge.id)).toEqual(["ab", "bc"]);
+        expect(merged.changed).toBe(true);
+    });
+
+    it("stores a wire with no handle where the editor sent none", () => {
+        const merged = mergePatch(stored(), { putEdges: [{ id: "ac", source: "a", sourceHandle: null, target: "c", targetHandle: null }] }, 1);
+
+        expect(merged.content.edges.at(-1)).toEqual({ id: "ac", source: "a", target: "c" });
+    });
+
+    it("puts the groups in order once for a save, however many steps it puts", () => {
+        vi.mocked(normalizeGroups).mockClear();
+
+        const many = Array.from({ length: 300 }, (_, index) => step(`n${String(index)}`));
+
+        mergePatch({ edges: [], nodes: many }, { putNodes: many.map((node) => step(node.id, { data: { label: "edited" }, rev: 0 })) }, 1);
+
+        expect(normalizeGroups).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("runGraphOf", () => {
+    it("leaves the rev of a step out of the graph a run takes", () => {
+        const { nodes } = runGraphOf({ edges: [], nodes: [step("a", { rev: 4 })] } as never);
+
+        expect(nodes.map((node) => "rev" in node)).toEqual([false]);
     });
 });

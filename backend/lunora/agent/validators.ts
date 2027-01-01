@@ -977,7 +977,18 @@ export type WorkflowContent = Infer<typeof vWorkflowContent>;
  * change started from; one with none is new. A removal carries the `rev` it started from the same way.
  */
 export const vWorkflowPatch = v.object({
-    moveNodes: v.optional(v.array(v.object({ id: v.string(), position: v.object({ x: v.number(), y: v.number() }) })).max(MAX_PATCH_ITEMS)),
+    moveNodes: v.optional(
+        v
+            .array(
+                v.object({
+                    id: v.string(),
+                    // The group the position is relative to: a move made before the step was grouped, or ungrouped, is refused.
+                    parentId: v.optional(v.string().max(MAX_PARENT_ID_LENGTH)),
+                    position: v.object({ x: v.number(), y: v.number() }),
+                }),
+            )
+            .max(MAX_PATCH_ITEMS),
+    ),
     putEdges: v.optional(v.array(vWorkflowEdge).max(MAX_PATCH_ITEMS)),
     putNodes: v.optional(v.array(vWorkflowNode).max(MAX_PATCH_ITEMS)),
     removeEdges: v.optional(v.array(v.string()).max(MAX_PATCH_ITEMS)),
@@ -985,11 +996,14 @@ export const vWorkflowPatch = v.object({
 });
 export type WorkflowPatch = Infer<typeof vWorkflowPatch>;
 
-/** A step of a save the server did not take: `changed` since the save began, or `removed`. `current` is the step as it stands, or `null` once gone. */
+/**
+ * A step of a save the server did not take: `changed` since the save began, `removed`, or put into a `group` that is gone or is none.
+ * `current` is the step as it stands, or `null` once gone.
+ */
 export const vWorkflowRefusal = v.object({
     current: v.union(vWorkflowNode, v.null()),
     id: v.string(),
-    reason: v.union(v.literal("changed"), v.literal("removed")),
+    reason: v.union(v.literal("changed"), v.literal("removed"), v.literal("group")),
 });
 export type WorkflowRefusal = Infer<typeof vWorkflowRefusal>;
 

@@ -9,7 +9,8 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { recountWorkflowImages } from "../agent/projects";
+import { changeRefcount } from "../agent/files";
+import { workflowImageChanges } from "../agent/projects";
 import { patchProjectGraphIf } from "../agent/table-writes";
 import type { WorkflowContent, WorkflowPatch, WorkflowPatchResult } from "../agent/validators";
 import { throwNotFound } from "../lib/error-helpers";
@@ -20,6 +21,10 @@ import { MAX_PATCH_LAG, mergePatch, replaceGraph } from "./graph-patch";
 
 /** Reads and writes of one save: the graph is read again only when another save landed between them. */
 export const MAX_SAVE_ROUNDS = 3;
+
+/** Whether a step claims to start from a revision later than the save itself does: no tab has seen such a step, and the claim would skip the check. */
+const claimsNewerThanBase = ({ putNodes = [], removeNodes = [] }: WorkflowPatch, base: number): boolean =>
+    [...putNodes, ...removeNodes].some((step) => step.rev !== undefined && step.rev > base);
 
 const NO_GRAPH: WorkflowContent = { edges: [], nodes: [] };
 
@@ -51,6 +56,10 @@ export const writeGraph = async (
 
     if (change.kind === "patch") {
         assertJsonWithinLimit(change.patch, "The changes");
+
+        if (claimsNewerThanBase(change.patch, change.baseRevision)) {
+            throw new LunoraError("BAD_REQUEST", "A step starts from a later revision than the save does");
+        }
     }
 
     const incoming = await withOwnedFiles(ctx, callerId, change);
@@ -90,11 +99,20 @@ export const writeGraph = async (
 
         assertJsonWithinLimit(merge.content, "The workflow");
 
+        // A file the graph newly names is counted before the graph is written and one it drops is released after, so a failure in between
+        // leaves a file counted too long and never one in use uncounted, which the unused-file sweep would delete.
+        const { added, released } = merge.changed ? await workflowImageChanges(ctx, callerId, stored, merge.content) : { added: [], released: [] };
+
+        await changeRefcount(ctx, [], added);
+
         if (await patchProjectGraphIf(db, project, { content: merge.content, revision: result.revision, updatedAt: ctx.now })) {
-            await recountWorkflowImages(ctx, project.userId, stored, merge.content);
+            await changeRefcount(ctx, released, []);
 
             return result;
         }
+
+        // Another save got there first: what this round counted is given back, and the next round counts its own.
+        await changeRefcount(ctx, added, []);
     }
 
     throw new LunoraError("CONFLICT", "The workflow changed while it was being saved; try again.");
