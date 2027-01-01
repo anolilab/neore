@@ -45,7 +45,7 @@ const address = { number: 7, repository: "octo/hello" };
 const deferred = <Value,>() => {
     let finish: (value: Value) => void = () => {};
     let fail: (reason: unknown) => void = () => {};
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
     const promise = new Promise<Value>((resolve, reject) => {
         finish = resolve;
         fail = reject;

@@ -344,7 +344,7 @@ describe("LearnedProceduresSettings", () => {
         let release: () => void = () => {};
 
         // The project's TypeScript lib has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.readGate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -477,7 +477,7 @@ describe("LearnedProceduresSettings", () => {
         let release: () => void = () => {};
 
         // The project's TypeScript lib has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.gate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -666,7 +666,7 @@ describe("LearnedProceduresSettings", () => {
             let release: () => void = () => {};
 
             // The project's TypeScript lib has no `Promise.withResolvers` yet.
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             harness.readGate = new Promise<void>((resolve) => {
                 release = resolve;
             });
@@ -742,7 +742,7 @@ describe("LearnedProceduresSettings", () => {
             let release: () => void = () => {};
 
             // The project's TypeScript lib has no `Promise.withResolvers` yet.
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             harness.gate = new Promise<void>((resolve) => {
                 release = resolve;
             });

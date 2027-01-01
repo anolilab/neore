@@ -69,7 +69,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
 // `Promise.withResolvers` is not in this project's `lib` target.
 const deferred = () => {
     let finish: (value: unknown) => void = () => undefined;
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
     const promise = new Promise<unknown>((resolve) => {
         finish = resolve;
     });

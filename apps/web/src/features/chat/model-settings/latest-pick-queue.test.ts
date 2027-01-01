@@ -7,7 +7,7 @@ describe("createLatestPickQueue", () => {
         const queue = createLatestPickQueue();
         let finishFirst: (value: string) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const first = new Promise<string>((resolve) => {
             finishFirst = resolve;
         });

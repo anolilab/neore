@@ -325,7 +325,7 @@ describe("the Needs you card's answer", () => {
         backend.browser = running();
         backend.check = openCheck();
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         backend.answerHeld = new Promise<void>((resolve: () => void) => {
             release = resolve;
         });
@@ -1037,7 +1037,7 @@ describe("the Needs you card once a grantee's grant ends", () => {
             let release = (): void => undefined;
 
             // The tsconfig lib predates `Promise.withResolvers`.
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
             backend.sampledHeld = new Promise<void>((resolve: () => void) => {
                 release = resolve;
             });
@@ -1371,7 +1371,7 @@ describe("the Needs you card", () => {
         backend.check = openCheck();
         // Both reads stay out: the card is on screen before the server has said whether the caller reads the chat. The
         // tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         backend.readsHeld = new Promise<void>((resolve: () => void) => {
             release = resolve;
         });
@@ -1802,7 +1802,7 @@ describe("the Needs you card's focus", () => {
         let release = (): void => {};
 
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         backend.answerHeld = new Promise<void>((resolve: () => void) => {
             release = resolve;
         });

@@ -240,7 +240,7 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
         const onSendNote = vi.fn(started);
         let answer: (value: { status: "ready"; text: string; threadId: string }) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const review = new Promise<{ status: "ready"; text: string; threadId: string }>((resolve) => {
             answer = resolve;
         });
@@ -317,7 +317,7 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
         const onSendNote = vi.fn(started);
         let answer: (value: { status: "ready"; text: string; threadId: string }) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const review = new Promise<{ status: "ready"; text: string; threadId: string }>((resolve) => {
             answer = resolve;
         });
@@ -412,7 +412,7 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
         const second = { createdAt: 1, id: "note-2", status: "held", text: "and the invoice" };
         let answer: (value: unknown) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const read = new Promise((resolve) => {
             answer = resolve;
         });

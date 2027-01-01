@@ -421,7 +421,7 @@ describe("memory file import", () => {
         // The retry's answer is held back: until it shows the job, the cancel error still stands.
         let open: () => void = () => undefined;
 
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.gate = new Promise<void>((resolve) => {
             open = resolve;
         });
@@ -521,7 +521,7 @@ describe("memory file import", () => {
         let open: () => void = () => undefined;
 
         // The project's TypeScript lib has no `Promise.withResolvers` yet.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.gate = new Promise<void>((resolve) => {
             open = resolve;
         });
@@ -603,7 +603,7 @@ describe("memory file import", () => {
         let open: () => void = () => undefined;
 
         harness.progress = job({ done: 40, jobId: "job-2", status: "running" });
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.gate = new Promise<void>((resolve) => {
             open = resolve;
         });

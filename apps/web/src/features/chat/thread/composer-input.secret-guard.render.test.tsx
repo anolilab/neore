@@ -350,7 +350,7 @@ const deferred = () => {
     let resolve: () => void = () => undefined;
 
     // The web `lib` target predates `Promise.withResolvers`.
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
     const promise = new Promise<void>((_resolve) => {
         resolve = _resolve;
     });
@@ -708,7 +708,7 @@ describe("ComposerInput with the attach flag on", () => {
         let release: () => void = () => undefined;
 
         // The web `lib` target predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         harness.hold = new Promise<void>((resolve) => {
             release = resolve;
         });

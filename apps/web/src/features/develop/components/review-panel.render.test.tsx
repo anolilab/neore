@@ -95,7 +95,7 @@ describe("ReviewPanel", () => {
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -390,7 +390,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -436,7 +436,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -480,7 +480,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -520,7 +520,7 @@ describe("ReviewPanel", () => {
 
     const queueSummaryBehindVerdict = async () => {
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -606,7 +606,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -650,7 +650,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -714,7 +714,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -752,7 +752,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let storeVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
@@ -795,7 +795,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerOlder: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const older = new Promise<{ status: string }>((resolve) => {
             answerOlder = resolve;
         });
@@ -897,7 +897,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerEarlier: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
             answerEarlier = resolve;
         });
@@ -942,7 +942,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerEarlier: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
             answerEarlier = resolve;
         });
@@ -998,7 +998,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerEarlier: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
             answerEarlier = resolve;
         });
@@ -1054,7 +1054,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
             answerVerdict = resolve;
         });
@@ -1102,7 +1102,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerSummary: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const summarySave = new Promise<{ status: string }>((resolve) => {
             answerSummary = resolve;
         });
@@ -1254,7 +1254,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let finishDiscard: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const discarding = new Promise<{ status: string }>((resolve) => {
             finishDiscard = resolve;
         });
@@ -1335,7 +1335,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let finishDiscard: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const discarding = new Promise<{ status: string }>((resolve) => {
             finishDiscard = resolve;
         });
@@ -1383,7 +1383,7 @@ describe("ReviewPanel", () => {
         const user = userEvent.setup();
 
         let answerVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
             answerVerdict = resolve;
         });
