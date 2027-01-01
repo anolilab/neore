@@ -15,6 +15,10 @@ export interface TokenCounts {
     reasoningTokens: number;
 }
 
+/** Whether the provider reported token counts at all (zero counts reported are usage; none reported is not). */
+export const hasReportedUsage = (usage: Partial<LanguageModelUsage> | undefined): boolean =>
+    usage !== undefined && (usage.inputTokens !== undefined || usage.outputTokens !== undefined);
+
 /**
  * Extract token counts from AI SDK v6 usage metadata.
  */

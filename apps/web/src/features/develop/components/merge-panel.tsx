@@ -12,6 +12,7 @@ import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
 import { useEffect, useId, useRef, useState } from "react";
@@ -295,11 +296,7 @@ const MergePanel = ({
                 {t`Merge`}
             </h4>
             {stateHints[state] !== "" && <p className="text-muted-foreground text-xs">{stateHints[state]}</p>}
-            {stale && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`Merging waits for the latest state of this ${requestNoun}.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-xs">{stale && t`Merging waits for the latest state of this ${requestNoun}.`}</StatusMessage>
             {allowedMethod === null && (
                 <p className="text-muted-foreground text-xs">{t`${hostLabel} does not show which ways of merging this repository allows to your account.`}</p>
             )}

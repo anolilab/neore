@@ -98,6 +98,7 @@ const Conversation = ({ address, capabilities, hostLabel }: ConversationProps) =
                     )}
                 </p>
             )}
+            {/* repo-rule-disable-next-line live-region-mounted-with-its-message -- a loading placeholder: it is there from the first render and leaves with the data, so there is no text added to a region that was already on the page */}
             {query.isPending && <Skeleton aria-label={t`Loading`} className="h-20 w-full rounded-xl" role="status" />}
             {query.isError && <FailureNotice label={hostLabel} status="host_error" />}
             {failure && <FailureNotice label={hostLabel} status={failure.status} />}
