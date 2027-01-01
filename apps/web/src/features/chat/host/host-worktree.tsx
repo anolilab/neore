@@ -63,11 +63,15 @@ export const useWorktreeWords = (worktree: HostWorktreeInfo, ended: boolean): { 
     }
 };
 
+/** The branch there is to show: none before the computer has reported, and none of a worktree that failed. */
+export const branchOf = ({ branch, state }: HostWorktreeInfo): string | undefined => (state === undefined || state === "failed" ? undefined : branch);
+
 /** The popup behind a worktree's name: what its state means, the whole branch, and where to turn worktrees on. */
 export const WorktreeDetail: FC<{ ended: boolean; worktree: HostWorktreeInfo }> = ({ ended, worktree }) => {
     const { t } = useLingui();
     const { detail, title } = useWorktreeWords(worktree, ended);
-    const { branch, reason, state } = worktree;
+    const { reason, state } = worktree;
+    const branch = branchOf(worktree);
     // The desktop app's window is reachable from a page that runs inside it; elsewhere the person is told where the switch is.
     const canOpenWindow = hasNativeCapability("device");
 
@@ -77,7 +81,7 @@ export const WorktreeDetail: FC<{ ended: boolean; worktree: HostWorktreeInfo }> 
                 <PopoverTitle>{title}</PopoverTitle>
                 <PopoverDescription>{detail}</PopoverDescription>
                 {/* A kept or removed worktree still has its branch, and a place that cuts a long name sends the person here for the rest. */}
-                {state !== undefined && state !== "failed" && branch !== undefined && (
+                {branch !== undefined && (
                     <p className="text-foreground font-mono break-all" data-testid="worktree-branch">
                         {branch}
                     </p>

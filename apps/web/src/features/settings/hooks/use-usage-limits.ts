@@ -3,9 +3,10 @@ import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
+import useAgentQuotas from "@/features/usage/hooks/use-agent-quotas";
 import { useCRPC } from "@/lib/lunora/crpc";
-import { agentLimitKey, leftOfMeter, readAgentQuotas } from "@/lib/native/agent-quotas";
+import { agentLimitKey, leftOfMeter } from "@/lib/native/agent-quotas";
 import { useNativeCapability } from "@/lib/native/use-native-capability";
 import { referenceNow } from "@/lib/reference-time";
 
@@ -58,7 +59,6 @@ export const useUsageLimits = ({ enabled = true }: { enabled?: boolean } = {}) =
     const [now, setNow] = useState(referenceNow);
     const hasAgentQuotas = useNativeCapability("agent-quotas");
     const { data: organization } = useAuthActiveOrganization();
-    const { data: session } = useAuthSession();
 
     useEffect(() => {
         const timer = setInterval(() => setNow(referenceNow()), REFRESH_MS);
@@ -72,14 +72,7 @@ export const useUsageLimits = ({ enabled = true }: { enabled?: boolean } = {}) =
     const creditsQuery = crpc.auth.billing.getMemberCredits.queryOptions({}, { live: false });
     // The server answers for the active organization, which the arguments do not name: another one's balance must not show under this name.
     const credits = useQuery({ ...creditsQuery, enabled: enabled && Boolean(organization), queryKey: [...creditsQuery.queryKey, organization?.id ?? null] });
-    const agents = useQuery({
-        enabled: enabled && hasAgentQuotas,
-        queryFn: readAgentQuotas,
-        // By account: what one person read here is not shown to the next one before the shell answers.
-        queryKey: ["usage", "agent-quotas", session?.user.id ?? null],
-        refetchInterval: REFRESH_MS,
-        staleTime: 0,
-    });
+    const agents = useAgentQuotas({ enabled });
 
     const states = { exceeded: t`Limit reached`, ok: t`Within the limit`, warning: t`Almost reached` };
     const resetOf = (resetsAt: number | null | undefined): Pick<LimitRow, "resets" | "resetsAt"> => {
