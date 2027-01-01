@@ -986,7 +986,6 @@ describe("project rule files", () => {
 
         // A save that answers when the test lets it, as one over a slow connection does at its own time.
         let answerSave: () => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web lib target has no Promise.withResolvers
         const answered = new Promise<void>((resolve) => {
             answerSave = resolve;
         });
