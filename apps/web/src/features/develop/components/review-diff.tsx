@@ -22,6 +22,7 @@ import {
 import { Button } from "@neore/ui/components/button";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
@@ -802,11 +803,9 @@ const ReviewDiff = ({
                 </p>
             )}
             <CopyLinkStatus outcome={outcome} />
-            {openRefused && session !== undefined && (
-                <p className="text-muted-foreground px-4 py-1 font-sans text-xs" role="status">
-                    {t`Save or discard your earlier comment on this file before you start another.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground px-4 py-1 font-sans text-xs">
+                {openRefused && session !== undefined && t`Save or discard your earlier comment on this file before you start another.`}
+            </StatusMessage>
             <WhitespaceNote className="sticky left-0 w-[100cqw]" hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
