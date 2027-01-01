@@ -24,6 +24,7 @@ export const RECORD_SECTIONS = [
     "skillInvocations",
     "auditLog",
     "projectNotesAccess",
+    "unsentDrafts",
     // Last: a long history takes only what the others leave.
     "agentUsage",
 ] as const;

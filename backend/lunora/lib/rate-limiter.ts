@@ -289,6 +289,10 @@ export const RATE_LIMIT_CONFIGS = {
     "devices/usage:premium": Ratelimit.fixedWindow(90, MINUTE),
     "documents/update:free": Ratelimit.fixedWindow(60, MINUTE),
     "documents/update:premium": Ratelimit.fixedWindow(180, MINUTE),
+    // Unsent text for the person's other devices (`drafts/`). A client saves after a pause and at most every 20 s while typing, and at once on
+    // leaving a box, so a person never comes near it.
+    "drafts/save:free": Ratelimit.fixedWindow(60, MINUTE),
+    "drafts/save:premium": Ratelimit.fixedWindow(60, MINUTE),
     // Evals (`evals/functions.ts`). `run` starts a whole dataset of headless agent
     // runs; each case is also charged to the daily chat and task limits
     // (`tasks/account.ts:chargeRound`), so this only paces the starts.

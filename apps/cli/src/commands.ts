@@ -1137,6 +1137,7 @@ const policyLines = (entry: PolicyEntry): string[] => {
         `maxThreadMode: ${policy.maxThreadMode ?? "none"}`,
         `retention:     ${policy.retention ? `archived chats are deleted after ${String(policy.retention.archivedDays)} days` : "none"}`,
         `telemetry:     ${policy.telemetry === "off" ? "off for every member" : "each member's own choice"}`,
+        `unsentText:    ${policy.unsentText === "off" ? "stays on each member's devices" : "each member's own choice"}`,
     ];
 
     const settings = Object.entries(policy.settings ?? {});

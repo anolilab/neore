@@ -26,7 +26,7 @@ export { REMOVED_SERVER_LABEL, REMOVED_SERVER_PREFIX, REMOVED_SERVER_TOOL_NAME }
 /**
  * The one secret detector, shared by the backend and the clients. The import-only helpers stay on `./secret-redaction`.
  */
-export { containsSecret, REDACTED, redactMultilineSecrets, redactSecrets } from "./secret-redaction";
+export { containsSecret, mayBecomeSecret, REDACTED, redactMultilineSecrets, redactSecrets } from "./secret-redaction";
 export type { SecretSpan } from "./secret-spans";
 export { removeSecretSpans, secretSpans } from "./secret-spans";
 export type { InputText, UnseenKind, UnseenPatterns, UnseenPiece, UnseenText } from "./unseen-text";

@@ -178,7 +178,8 @@ Users can request a complete export of all their personal data in JSON format. T
    person's id, address or request address, and not the details),
    `projectNotesAccess` (the level, project, organization and time of what the person set as a project's owner and was given as a member,
    with a `role`; never the other person's id, and no grant of `hidden` that was set for them, since hiding a project's notes includes
-   hiding that it has any) and `agentUsage` (what coding agents used on the person's computers, by day, with the computer's name; newest first)
+   hiding that it has any), `unsentDrafts` (what the person typed and did not send, with its text, while it is kept for their other devices)
+   and `agentUsage` (what coding agents used on the person's computers, by day, with the computer's name; newest first)
 
 The invitations to organizations and to sign up (`records` sections `organizationInvitations` and `signUpInvitations`) are matched on the
 account's address only while that address is confirmed: a server without mail does not require it, and an unconfirmed address may be

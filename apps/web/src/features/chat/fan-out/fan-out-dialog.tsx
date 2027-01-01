@@ -7,6 +7,7 @@ import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { Fragment, useId, useState } from "react";
@@ -127,9 +128,7 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
                     </DialogDescription>
                 </DialogHeader>
                 <DialogPanel className="space-y-4 text-sm">
-                    <p className="text-muted-foreground empty:hidden" role="status">
-                        {empty}
-                    </p>
+                    <StatusMessage className="text-muted-foreground">{empty}</StatusMessage>
                     {places.length > 0 && (
                         <div className="space-y-2">
                             <p className="font-medium" id={`${id}-place`}>{t`Folder`}</p>
@@ -193,14 +192,12 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
                                     </Fragment>
                                 );
                             })}
-                            <p className="text-muted-foreground text-xs empty:hidden" role="status">
+                            <StatusMessage className="text-muted-foreground text-xs">
                                 {models.isError && t`Could not load the models of these agents. Each of them runs on its own default model.`}
-                            </p>
+                            </StatusMessage>
                         </div>
                     )}
-                    <p className="text-destructive empty:hidden" role="status">
-                        {problem}
-                    </p>
+                    <StatusMessage className="text-destructive">{problem}</StatusMessage>
                     {canStart && (
                         <ul className="text-muted-foreground list-disc space-y-1 ps-4">
                             <li>{t`Each agent uses its own account or plan, so each of them counts this message and its work.`}</li>

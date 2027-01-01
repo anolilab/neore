@@ -187,9 +187,11 @@ const NOT_MOVED = new Set(["cronRuns", "idempotencyClaims", "rateLimits"]);
  * scan position: its rows are made by the `threads` triggers as the guest's threads are imported, and the guest's "complete" mark
  * says nothing about the new account's own threads, so it is never carried over. An OAuth client for one of the guest's own MCP
  * servers belongs to a server list the merge drops (`aiUserPreferences` keeps the new account's), so a copy would be a client
- * for no saved server, or a second one beside the new account's for the same server.
+ * for no saved server, or a second one beside the new account's for the same server. Unsent text (`drafts/`) is kept on the server only
+ * where its person turned that on, and the new account's choice is its own: the device that typed it keeps its copy.
  */
 const NOT_COPIED = new Set([
+    "composerDrafts",
     "eventWebhookDeliveries",
     "eventWebhookRevocations",
     "eventWebhookSubscriptions",

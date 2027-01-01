@@ -69,6 +69,7 @@ import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { recordSharingEvent } from "../sharing-history/record";
 import { deleteThreadSummaries } from "./thread-summaries";
+import { deleteDraftsOfThread } from "../drafts/store";
 import { CLEANUP_RETRY } from "./thread-search-triggers";
 import { isInOrganizationScope, SEARCH_INTERNAL_FIELDS } from "./thread-search-plan";
 
@@ -413,6 +414,11 @@ export const updateThread = internalMutation
             }
         }
 
+        // Text typed in its box was kept under the rules of where it was (`drafts/`); the device that typed it keeps its copy.
+        if (args.patch.isTemporary === true || refiled) {
+            await deleteDraftsOfThread(ctx, args.threadId);
+        }
+
         const newThread = (await ctx.db.get("threads", args.threadId))!;
 
         // Update aggregates
@@ -743,6 +749,8 @@ async function deleteThreadPass(ctx: MutationContext, args: DeletePassArgs): Pro
         }
 
         await deleteThreadSummaries(ctx, args.threadId);
+        // What was typed in its box and never sent (`drafts/`).
+        await deleteDraftsOfThread(ctx, args.threadId);
         await deleteRetentionRow(ctx, args.threadId);
 
         // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
@@ -1885,6 +1893,8 @@ export const insertTemporaryThread = async (
         await revokeOrgShare(ctx, args.threadId);
     }
 
+    // What is typed in a temporary chat stays on the device (`drafts/functions.ts`), what was kept before included.
+    await deleteDraftsOfThread(ctx, args.threadId);
     // A temporary chat takes no guest posts: a link already given out is withdrawn with its notes, as archiving does.
     await withdrawGuestLinksForThread(ctx, args.threadId);
     await scheduleEndSnapshotsForThread(ctx, args.threadId, snapshotsEndedAt);

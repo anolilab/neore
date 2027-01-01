@@ -7,6 +7,7 @@ import { CardContent } from "@neore/ui/components/card";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
@@ -97,10 +98,10 @@ const DomainRow = ({ domain, onChanged, organizationId }: { domain: Domain; onCh
                         <CopyField label={t`Name`} value={domain.recordName} />
                         <CopyField label={t`Value`} value={domain.recordValue} />
                     </dl>
-                    <p aria-live="polite" className="text-destructive text-sm empty:hidden">
+                    <StatusMessage className="text-destructive text-sm">
                         {result === "missing" && t`The record is not there yet. DNS changes can take a while: try again later.`}
                         {result === "unknown" && t`The domain's DNS did not answer. Try again in a few minutes.`}
-                    </p>
+                    </StatusMessage>
                 </div>
             )}
             <ConfirmDialog
