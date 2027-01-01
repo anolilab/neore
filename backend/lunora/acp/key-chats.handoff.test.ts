@@ -196,6 +196,31 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
         expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
     });
 
+    it("holds it for what the agent was handed, whichever version of the chat the person went back to since", async () => {
+        const CONTINUE = { own: true, text: "Continue where you left off." };
+        const { threadId } = await start();
+
+        // The first prompt is the person's own, and has two versions. The key's stands under the second.
+        await settle();
+
+        const first = await typed(threadId);
+
+        await answered(first);
+        await answered(await typed(threadId, { fromMessageId: first.messageId, text: "Now lint it well" }));
+        await answered(await send(threadId));
+        await switchTo(threadId, agent(CODEX));
+        await settle();
+        await answered(await typed(threadId, CONTINUE));
+        await patch("threads", threadId, { activeLeafMessageId: first.messageId });
+        await typed(threadId, CONTINUE);
+        expect(envelopeOf(await firstCall("acp_send")).input).toMatchObject({ holdToAsking: true });
+
+        await settle();
+        await answered(await typed(threadId));
+        await typed(threadId, CONTINUE);
+        expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+    });
+
     it("has a fork held where nothing says what the session it came from worked on last, until the person wrote in it", async () => {
         const { threadId } = await start();
 
