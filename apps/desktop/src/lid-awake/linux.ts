@@ -48,6 +48,7 @@ on_mains() {
 }
 while on_mains; do sleep "$pause"; done
 kill "$watcher" 2>/dev/null
+exit 0
 `;
 
 export interface LinuxSystem {
@@ -136,14 +137,15 @@ export const createLinuxLid = (system: LinuxSystem = realSystem, supplies = SUPP
             const seconds = Math.ceil((until - Date.now()) / 1000);
             const limit = String(Math.max(1, seconds));
             const started = system.spawn("systemd-inhibit", [...LOCK, "timeout", limit, "sh", "-c", HOLDER, "neore-lid", supplies, lookSeconds]);
-            // A child that ends while it is still wanted did not hold the lid; the next tick tries again.
-            const lost = (): void => {
+            // A child that ends while it is still wanted is started again at the next tick. One that ends with 0 saw the laptop off
+            // mains; anything else did not hold the lid.
+            const lost = (code: unknown): void => {
                 if (child !== started) {
                     return;
                 }
 
                 child = undefined;
-                failure = REFUSED;
+                failure = code === 0 ? undefined : REFUSED;
             };
 
             child = started;

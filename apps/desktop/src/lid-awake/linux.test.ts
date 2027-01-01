@@ -46,6 +46,34 @@ const fakeSystem = (inhibitors = holders(), refuses = false) => {
 
 const soon = (): number => Date.now() + 60_000;
 
+const charger = { online: "1", type: "Mains" };
+
+/** What the kernel lists, and whether that is mains: for the app's rule and for its copy in the command under the lock. */
+const SUPPLY_CASES: [name: string, list: Record<string, string>[], isOnMains: boolean][] = [
+    ["a charger is online and the battery charges", [charger, { status: "Charging", type: "Battery" }], true],
+    ["the charger is off", [{ online: "0", type: "Mains" }, { status: "Discharging", type: "Battery" }], false],
+    ["the battery drains although a port is online", [{ online: "1", type: "USB" }, { status: "Discharging", type: "Battery" }], false],
+    ["only a mouse's battery drains", [charger, { scope: "Device", status: "Discharging", type: "Battery" }], true],
+    ["the kernel lists no charger", [{ status: "Full", type: "Battery" }], false],
+];
+
+/** A folder like `/sys/class/power_supply` that says `list`. */
+const listSupplies = (list: Record<string, string>[]): string => {
+    const folder = mkdtempSync(path.join(tmpdir(), "neore-power-"));
+
+    for (const [index, files] of list.entries()) {
+        const supply = path.join(folder, `supply${String(index)}`);
+
+        mkdirSync(supply);
+
+        for (const [name, value] of Object.entries(files)) {
+            writeFileSync(path.join(supply, name), `${value}\n`);
+        }
+    }
+
+    return folder;
+};
+
 describe(createLinuxLid, () => {
     it("holds the lid lock through a child that reads our pipe, watches the power and ends at the limit", async () => {
         const { children, system } = fakeSystem();
@@ -93,6 +121,17 @@ describe(createLinuxLid, () => {
         children[1]?.emit("exit", 0);
 
         expect(lid.hold(true, soon())).toBeUndefined();
+    });
+
+    it("reports no failure for a child that ends because the laptop left mains", () => {
+        const { children, system } = fakeSystem();
+        const lid = createLinuxLid(system);
+
+        lid.hold(true, soon());
+        children[0]?.emit("exit", 0);
+
+        expect(lid.hold(true, soon())).toBeUndefined();
+        expect(system.spawn).toHaveBeenCalledTimes(2);
     });
 
     it("does not offer itself where another program decides what the lid does", async () => {
@@ -178,6 +217,18 @@ describe(createLinuxLid, () => {
             await exited;
         });
 
+        it.each(SUPPLY_CASES)("keeps the lock only on mains when %s, as the app's rule does", async (_name, list, expected) => {
+            rmSync(folder, { force: true, recursive: true });
+            folder = listSupplies(list);
+
+            const exited = start();
+
+            await expect(isRunning()).resolves.toBe(expected);
+
+            started?.stdin?.destroy();
+            await exited;
+        });
+
         it.each([
             ["the charger is unplugged", "ac", "online", "0"],
             ["the battery drains", "battery", "status", "Discharging"],
@@ -202,32 +253,10 @@ describe(linuxIsOnMains, () => {
         }
     });
 
-    const supplies = (...list: Record<string, string>[]): string => {
-        folder = mkdtempSync(path.join(tmpdir(), "neore-power-"));
+    it.each(SUPPLY_CASES)("answers when %s", (_name, list, expected) => {
+        folder = listSupplies(list);
 
-        for (const [index, files] of list.entries()) {
-            const supply = path.join(folder, `supply${String(index)}`);
-
-            mkdirSync(supply);
-
-            for (const [name, value] of Object.entries(files)) {
-                writeFileSync(path.join(supply, name), `${value}\n`);
-            }
-        }
-
-        return folder;
-    };
-
-    const charger = { online: "1", type: "Mains" };
-
-    it.each([
-        ["a charger is online and the battery charges", [charger, { status: "Charging", type: "Battery" }], true],
-        ["the charger is off", [{ online: "0", type: "Mains" }, { status: "Discharging", type: "Battery" }], false],
-        ["the battery drains although a port is online", [{ online: "1", type: "USB" }, { status: "Discharging", type: "Battery" }], false],
-        ["only a mouse's battery drains", [charger, { scope: "Device", status: "Discharging", type: "Battery" }], true],
-        ["the kernel lists no charger", [{ status: "Full", type: "Battery" }], false],
-    ])("answers when %s", (_name, list, expected) => {
-        expect(linuxIsOnMains(supplies(...list))).toBe(expected);
+        expect(linuxIsOnMains(folder)).toBe(expected);
     });
 
     it("throws where there is no list, which reads as the battery", () => {

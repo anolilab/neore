@@ -125,7 +125,7 @@ const WAITING = "Waiting for macOS to switch system sleep off.";
 const NOT_OFF = "macOS did not switch system sleep off, so closing the lid puts this Mac to sleep.";
 const GONE = "What held the lid has ended. Switch this off and on again.";
 
-/** How long the script may take to act on a change: a look and a half-look to spare. */
+/** How long the script may take to act on a change: two of its looks. */
 const SETTLE_MS = POLL_SECONDS * 2000;
 
 export interface MacSystem {
