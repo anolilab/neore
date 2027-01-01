@@ -7,6 +7,15 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import schema from "../schema";
+import { dropQueuedSteersForThread } from "./lib/steer-cleanup";
+import { deliverSteers, steerRun, withdrawSteer } from "./steering";
+import { getActiveStreamForThread } from "./streaming";
+import { declareTeammateState } from "./teammate-steering";
+import { eraseStartClaimsOfUser } from "./start-claim";
+import { recordPendingToolApprovals } from "./tool-permissions";
+import { holdRunForPerson, setStreamStatus, stopActiveForThread } from "./streaming/persistent/library";
+import { acceptHeldSteer, ackHeldSteer, proposeSteer, vetoHeldSteer, withdrawHeldSteer } from "./teammate-steering";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -87,25 +96,6 @@ vi.mock("./lib/owner-run-guard", async (importOriginal) => {
 vi.mock("../lib/job-queue", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/job-queue")>()), enqueueJob: async () => "job" };
 });
-
-// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
-import schema from "../schema";
-// eslint-disable-next-line import/first
-import { dropQueuedSteersForThread } from "./lib/steer-cleanup";
-// eslint-disable-next-line import/first
-import { deliverSteers, steerRun, withdrawSteer } from "./steering";
-// eslint-disable-next-line import/first
-import { getActiveStreamForThread } from "./streaming";
-// eslint-disable-next-line import/first
-import { declareTeammateState } from "./teammate-steering";
-// eslint-disable-next-line import/first
-import { eraseStartClaimsOfUser } from "./start-claim";
-// eslint-disable-next-line import/first
-import { recordPendingToolApprovals } from "./tool-permissions";
-// eslint-disable-next-line import/first
-import { holdRunForPerson, setStreamStatus, stopActiveForThread } from "./streaming/persistent/library";
-// eslint-disable-next-line import/first
-import { acceptHeldSteer, ackHeldSteer, proposeSteer, vetoHeldSteer, withdrawHeldSteer } from "./teammate-steering";
 
 beforeAll(async () => {
     registerModule(registry, "chat_teammate_steering", await import("./teammate-steering"));

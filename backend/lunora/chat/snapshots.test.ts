@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * Snapshot links, end to end on the harness: who may make one, that it is FROZEN and redacted, that expiry and revocation are decided
  * on every read with one answer for every refusal, that a chat locked or trashed afterwards stops serving it, and that erasure and the

@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * `/chat/start` refuses a media request whose `msg:` reference the server will refuse at `/chat/media`, before the prompt is saved:
  * the person would otherwise be left with a saved prompt and no reply. The same resolver answers both, with the same 404 and no

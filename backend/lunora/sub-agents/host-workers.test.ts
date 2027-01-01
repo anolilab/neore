@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * Workers that run on a paired computer's coding agent (agent-orchestrator.md S5), against the in-memory
  * harness: a dispatch becomes the existing `acp_send` device call, the host's `turn_end` finishes the run, a

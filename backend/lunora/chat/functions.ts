@@ -6446,7 +6446,7 @@ export const generateImage = internalAction
 
                     for (const url of referenceImages) {
                         try {
-                            // eslint-disable-next-line no-new
+                            // eslint-disable-next-line no-new -- constructing the URL is the check: `new URL` throws on a malformed one
                             new URL(url);
                         } catch {
                             throw new LunoraError("BAD_REQUEST", "referenceImages contains a malformed URL");

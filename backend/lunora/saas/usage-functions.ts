@@ -62,10 +62,6 @@ const vUserUsageSummary = v.object({
 
 // ── Usage ─────────────────────────────────────────────────────────────────────
 
-/**
- * Fetch the authenticated user's LLM usage summary from the gateway.
- * Returns token counts, cost per model, and daily breakdown.
- */
 /** Default window of both reads. */
 const DEFAULT_USAGE_DAYS = 30;
 

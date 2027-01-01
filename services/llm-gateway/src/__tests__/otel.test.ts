@@ -91,7 +91,7 @@ describe("otel/tracer", () => {
         let fetchSpy: ReturnType<typeof vi.spyOn>;
 
         beforeEach(() => {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the fetch spy does not fit `ReturnType<typeof vi.spyOn>`; the test reads only `mock.calls`
             fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 })) as any;
         });
 
@@ -325,7 +325,7 @@ describe("middleware/telemetry", () => {
     let fetchSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the fetch spy does not fit `ReturnType<typeof vi.spyOn>`; the test reads only `mock.calls`
         fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 })) as any;
     });
 
@@ -337,7 +337,7 @@ describe("middleware/telemetry", () => {
         const app = new Hono<HonoEnv>();
 
         app.use("*", telemetryMiddleware);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test route takes the context the handler under test expects, whatever its type
         app.get("/test", (c: any) => handler(c) as any);
 
         return app;
@@ -350,12 +350,12 @@ describe("middleware/telemetry", () => {
 
         return await app.fetch(
             new Request("https://gateway.test/test", { ...init, headers }),
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a partial Worker env and execution context stand in for the real ones
             baseEnvVariables as any,
             {
                 passThroughOnException: () => {},
                 waitUntil: (_p: Promise<unknown>) => {},
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a partial Worker env and execution context stand in for the real ones
             } as any,
         );
     };
@@ -454,7 +454,7 @@ describe("middleware/telemetry", () => {
         const app = new Hono<HonoEnv>();
 
         app.use("*", telemetryMiddleware);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test route that only answers needs no typed context
         app.get("/users/:id", (c: any) => c.text("ok"));
 
         await app.fetch(
@@ -463,7 +463,7 @@ describe("middleware/telemetry", () => {
             {
                 passThroughOnException: () => {},
                 waitUntil: (_p: Promise<unknown>) => {},
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a partial Worker env and execution context stand in for the real ones
             } as any,
         );
 

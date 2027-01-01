@@ -101,9 +101,7 @@ const secretValues = (plan: Masked): string[] => {
  * would be garbled. Longest first: a shorter value that is a prefix of a longer one would otherwise leave the longer one's tail.
  */
 export const scrub = (text: string, plan: Masked): string => {
-    // `sort` on the list this call built: the desktop's tsconfig `lib` predates `toSorted`.
-    // eslint-disable-next-line unicorn/no-array-sort
-    const longestFirst = secretValues(plan).sort((a, b) => b.length - a.length);
+    const longestFirst = secretValues(plan).toSorted((a, b) => b.length - a.length);
     let result = text;
 
     for (const value of longestFirst) {

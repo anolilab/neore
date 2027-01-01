@@ -797,10 +797,6 @@ export const countUsageRowsPage = internalQuery
         };
     });
 
-/**
- * The projects of `ids` the user still owns, read from the primary, with the bytes of the documents read: the usage action's
- * re-check, made just before the file is written.
- */
 /** The payloads of one kind of a run's pieces for `pass`, in `seq` order, a few at a time, from the primary. */
 export const readUsageExportPieces = internalQuery
     .input({

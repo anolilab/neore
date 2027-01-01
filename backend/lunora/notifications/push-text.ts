@@ -40,11 +40,6 @@ export const pushTitle = (type: string, outcome: NotificationOutcome | undefined
     return (outcome && headline[outcome]) ?? headline.success;
 };
 
-/**
- * A run blocked on the user (a tool call to approve, a question to answer, a secret to give) is
- * pushed `high`, so a dozing phone wakes for it; everything else waits for the
- * device's next convenient moment.
- */
 /** Push body cap, well inside the 4 KiB a push service accepts after encryption. */
 const PUSH_BODY_MAX = 300;
 
@@ -71,6 +66,11 @@ export const pushHeadline = (notification: { body?: string; outcome?: Notificati
 
 const WAITING_ON_A_PERSON: ReadonlySet<string> = new Set(["ask_user", "input_needed", "secret_request", "tool_approval"]);
 
+/**
+ * A run blocked on the user (a tool call to approve, a question to answer, a secret to give) is
+ * pushed `high`, so a dozing phone wakes for it; everything else waits for the
+ * device's next convenient moment.
+ */
 export const pushUrgency = (type: string): "high" | "normal" => (WAITING_ON_A_PERSON.has(type) ? "high" : "normal");
 
 /**
