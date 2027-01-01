@@ -41,6 +41,7 @@ const useWorkflowPresence = (projectId: string | null) => {
     const [sessionId] = useState(() => nanoid(12));
     const lastCursorRef = useRef<{ x: number; y: number } | null>(null);
     const cursorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const hasOtherSessionRef = useRef(false);
 
     // Refs, not state: the selection/edit markers are only ever read back by the
     // heartbeat, never rendered, so mirroring them into state bought a re-render
@@ -132,7 +133,8 @@ const useWorkflowPresence = (projectId: string | null) => {
         [sessionId],
     );
 
-    // Update cursor position (debounced)
+    // Update cursor position (debounced). Only another session can see it, so a pause is sent
+    // only if one is present when the timer fires; otherwise the 15 s beat carries the latest position.
     const updateCursor = useCallback(
         (position: { x: number; y: number } | null) => {
             lastCursorRef.current = position;
@@ -142,7 +144,9 @@ const useWorkflowPresence = (projectId: string | null) => {
             }
 
             cursorTimerRef.current = setTimeout(() => {
-                sendHeartbeat({ cursorPosition: position });
+                if (hasOtherSessionRef.current) {
+                    sendHeartbeat({ cursorPosition: position });
+                }
             }, CURSOR_DEBOUNCE);
         },
         [sendHeartbeat],
@@ -174,6 +178,11 @@ const useWorkflowPresence = (projectId: string | null) => {
 
     // Filter out current session from presence list (memoized for stable reference)
     const otherUsers = useMemo(() => presenceList.filter((p: PresenceUser) => p.sessionId !== sessionId), [presenceList, sessionId]);
+
+    // A ref, not a dependency of the beat: the list changes with every beat, and two sessions would answer each other for ever.
+    useEffect(() => {
+        hasOtherSessionRef.current = otherUsers.length > 0;
+    }, [otherUsers]);
 
     // Check if a node is locked by someone else
     const isNodeLockedByOther = useCallback(
