@@ -11,3 +11,22 @@ export const inBatches = <T>(ids: ReadonlyArray<T>): T[][] => {
 
     return batches;
 };
+
+/** The rows `readBatch` returns for the distinct `ids`, by `_id`: one read per {@link IDS_PER_READ} ids, none for no ids. */
+export const rowsByIds = async <Id extends string, Row extends { _id: string }>(
+    ids: ReadonlyArray<Id>,
+    readBatch: (batch: Id[]) => Promise<{ page: ReadonlyArray<Row> }>,
+): Promise<Map<string, Row>> => {
+    const rows = new Map<string, Row>();
+    const distinct = [...new Set(ids)];
+
+    for (const batch of inBatches(distinct)) {
+        const { page } = await readBatch(batch);
+
+        for (const row of page) {
+            rows.set(row._id, row);
+        }
+    }
+
+    return rows;
+};
