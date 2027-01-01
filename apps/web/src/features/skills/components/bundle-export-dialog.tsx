@@ -163,7 +163,7 @@ const BundleExportDialogBody: FC<Omit<BundleExportDialogProps, "open">> = ({ onC
                     </div>
                 </div>
                 {isLoading && (
-                    <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
+                    <p className="text-muted-foreground flex items-center gap-2 text-sm">
                         <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                         {t`Loading your items…`}
                     </p>
@@ -210,6 +210,7 @@ const BundleExportDialogBody: FC<Omit<BundleExportDialogProps, "open">> = ({ onC
                     </>
                 )}
                 {limits && (
+                    // repo-rule-disable-next-line live-region-mounted-with-its-message -- it appears once with the lists and every change after that is announced; kept empty as the last child of this `divide-y` panel it would add a divider
                     <p aria-live="polite" className={overLimit ? "text-destructive text-sm" : "text-muted-foreground text-xs"} role="status">
                         {t`In the file: ${skillCount} of ${limits.skills} skills, ${triggers.size} of ${limits.triggers} schedules and webhooks, ${groups.size} of ${limits.groupChats} group chats.`}
                     </p>
