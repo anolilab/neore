@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { AsWritten } from "./as-written";
 import type { Examined } from "./context-frame";
 import { frameContext, FrameFilter, withoutFramedContext } from "./context-frame";
 import { promptParams } from "./protocol";
@@ -160,8 +161,19 @@ describe("a frame an agent replays as the person's words", () => {
         expect(filtered(pieces)).toBe("typed  after");
     });
 
+    it("takes out the largest guidance a send carries when it was written without names for Codex, which makes it longer", () => {
+        const codex = new AsWritten(undefined);
+
+        codex.identify({ agentId: "@agentclientprotocol/codex-acp", agentVersion: "2.18.0" });
+
+        const guidance = codex.textOf("$a".repeat(32 * 1024));
+
+        expect(Buffer.byteLength(guidance)).toBeGreaterThan(2 * 64 * 1024);
+        expect(withoutFramedContext(`before ${frameContext(guidance)} after`)).toBe("before  after");
+    });
+
     it("gives the same text for a quoted block too large to be a frame, in one piece or in many, and still finds a real frame after it", () => {
-        const quoted = frameContext("x".repeat(66 * 1024), () => TOKEN);
+        const quoted = frameContext("x".repeat(130 * 1024), () => TOKEN);
         const real = frameContext("rule", () => OTHER_TOKEN);
         const text = `before ${quoted} between ${real} after`;
         const expected = `before ${quoted} between  after`;
@@ -171,7 +183,7 @@ describe("a frame an agent replays as the person's words", () => {
         const pieces = Array.from({ length: Math.ceil(text.length / 997) }, (_, index) => text.slice(index * 997, (index + 1) * 997));
 
         expect(filtered(pieces)).toBe(expected);
-        expect(filtered([text.slice(0, 40_000), text.slice(40_000, 80_000), text.slice(80_000)])).toBe(expected);
+        expect(filtered([text.slice(0, 70_000), text.slice(70_000, 140_000), text.slice(140_000)])).toBe(expected);
     });
 
     it("keeps the text of a candidate that has no closing line and still takes out a real frame after it", () => {
@@ -219,8 +231,8 @@ describe("a frame an agent replays as the person's words", () => {
                 total += characters;
             }),
         ).toBe(text);
-        // Each candidate looked through at most the guidance a send carries (64 KiB) and its own fence, not through all the text after it.
-        expect(total).toBeLessThan(candidates * (64 * 1024 + 2000));
+        // Each candidate looked through at most the guidance a frame holds (129 KiB) and its own fence, not through all the text after it.
+        expect(total).toBeLessThan(candidates * (129 * 1024 + 2000));
         expect(text.length * candidates).toBeGreaterThan(total * 2);
     });
 
@@ -245,9 +257,9 @@ describe("a frame an agent replays as the person's words", () => {
     });
 
     it("bounds the guidance in bytes, as the sender does, not in UTF-16 units", () => {
-        // 😀 is four bytes and two units: 15,000 of them are 60,000 bytes, 20,000 are 80,000 (over the cap, though under it in units).
-        const within = frameContext("😀".repeat(15_000), () => TOKEN);
-        const over = frameContext("😀".repeat(20_000), () => TOKEN);
+        // 😀 is four bytes and two units: 30,000 of them are 120,000 bytes, 40,000 are 160,000 (over the cap, though under it in units).
+        const within = frameContext("😀".repeat(30_000), () => TOKEN);
+        const over = frameContext("😀".repeat(40_000), () => TOKEN);
         const pieces = (text: string): string[] => Array.from({ length: Math.ceil(text.length / 4001) }, (_, index) => text.slice(index * 4001, (index + 1) * 4001));
 
         expect(withoutFramedContext(within)).toBe("");
@@ -259,7 +271,7 @@ describe("a frame an agent replays as the person's words", () => {
     it("gives back a frame that is never closed once it is longer than a frame can be", () => {
         const opened = frameContext("x", () => TOKEN).replace(CLOSING_LINE, "");
         const filter = new FrameFilter();
-        const text = `${opened}\n${"y".repeat(70 * 1024)}`;
+        const text = `${opened}\n${"y".repeat(135 * 1024)}`;
         const kept = filter.feed(text.slice(0, 1000)) + filter.feed(text.slice(1000)) + filter.end();
 
         expect(kept).toBe(text);

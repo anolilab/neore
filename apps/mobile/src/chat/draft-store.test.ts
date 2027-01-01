@@ -36,6 +36,8 @@ describe("whether the person typed all of the message box", () => {
         ["the first word of several", "@agent-writer go on", ["@agent-writer"]],
         ["a name beside what was typed since", "$deploy", ["o", "ok", "ok $deploy"]],
         ["a name right behind what was typed since", "@agent-writer", ["@", "@agent-writer@"]],
+        ["a part of a name behind a typed bracket", "@src/secret/keys", ["(", "(@src/secret"]],
+        ["a word behind a sign the person typed", "loop", ["/", "/loop"]],
         ["a name the person had begun to delete", "@agent-writer", ["@agent-wri"]],
     ])("ends when an undo brings a single word of the app's back after a send: %s", (_name, shared, edits) => {
         const draft = createDraftStore(shared, "shellLink");
@@ -60,7 +62,23 @@ describe("whether the person typed all of the message box", () => {
         expect(draft.isTyped()).toBe(false);
     });
 
-    it("stays for a word the keyboard puts in at once, which the app never did, and for one typed letter by letter", () => {
+    it.each([
+        ["Please check the build and deploy it", "Please"],
+        ["- one\n- two", "self-hosted"],
+        ["3 ideas for lunch", "2023"],
+        ["https://github.com/acme/website/issues/12", "website"],
+        ["It's about time", "It's"],
+    ])("stays for an ordinary word the keyboard puts in at once after %j was sent: %s", (putBack, word) => {
+        const draft = createDraftStore();
+
+        draft.put(putBack);
+        draft.restart("");
+        draft.edit(word);
+
+        expect(draft.isTyped()).toBe(true);
+    });
+
+    it("stays for words put in one by one, and for one typed letter by letter", () => {
         const draft = createDraftStore("Plan the trip", "suggestion");
 
         draft.restart("");

@@ -29,11 +29,18 @@ export interface DraftStore {
 }
 
 const SEVERAL_WORDS = /\S\s+\S/u;
-/** A word like "the", which the keyboard puts in at once as well, whoever wrote it before. No name that an agent reads is one: those are longer, or have a sign. */
-const SHORT_WORD = /^\p{L}{1,4}[!,.:;?]*$/u;
 const SPACE = /\s+/u;
+const CLOSING_MARKS = /[!,.:;?]+$/u;
+/** A word with no sign in it. The keyboard puts those in at once as well, so one that the app's text held too says little. */
+const PLAIN_WORD = /^[\p{L}\p{M}\p{N}'’]+$/u;
+/** The longest plain word that is let through: what an agent reads in a plain word is longer (`ultracode`, `docs/agents/acp-key-chats.md`). */
+const MAX_PLAIN_LENGTH = 8;
 
-const tellingWordsOf = (text: string): string[] => text.split(SPACE).filter((word) => word !== "" && !SHORT_WORD.test(word));
+const wordsOf = (text: string): string[] =>
+    text
+        .split(SPACE)
+        .map((word) => word.replace(CLOSING_MARKS, ""))
+        .filter(Boolean);
 
 /** What an edit put in at once. */
 const addedBy = (before: string, after: string): string => {
@@ -52,7 +59,7 @@ const addedBy = (before: string, after: string): string => {
     return after.slice(start, after.length - end).trim();
 };
 
-/** Whether an edit looks like an undo that brought text back: several words at once, or one of `filled` (the app's), or a part of one. */
+/** Whether an edit looks like an undo that brought text back: several words at once, or one that could be a name out of `filled`, the words the app put in. */
 const hasBroughtBack = (before: string, after: string, filled: ReadonlySet<string>): boolean => {
     const added = addedBy(before, after);
 
@@ -60,14 +67,21 @@ const hasBroughtBack = (before: string, after: string, filled: ReadonlySet<strin
         return true;
     }
 
+    const piece = added.replace(CLOSING_MARKS, "");
+
     // One character at a time is how a person types.
-    if (added.length < 2 || filled.size === 0) {
+    if (piece.length < 2 || filled.size === 0) {
         return false;
     }
 
-    const known = new Set(tellingWordsOf(before));
+    const known = new Set(wordsOf(before));
 
-    return tellingWordsOf(after).some((word) => !known.has(word) && [...filled].some((own) => own.includes(word) || word.includes(own)));
+    // The sign of a name can be the person's own, typed before the undo, and the piece only a part of the app's word.
+    if (wordsOf(after).some((word) => !known.has(word) && !PLAIN_WORD.test(word))) {
+        return [...filled].some((word) => word.includes(piece));
+    }
+
+    return piece.length > MAX_PLAIN_LENGTH && filled.has(piece);
 };
 
 export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => {
@@ -75,7 +89,7 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
     let origin = from;
     let box = initial === "" ? typedBox.empty : typedBox.filled();
     // Every word the app ever put in. Kept over a send: an undo reaches behind it.
-    const filled = new Set(tellingWordsOf(initial));
+    const filled = new Set(wordsOf(initial));
     const listeners = new Set<() => void>();
     const write = (next: string) => {
         value = next;
@@ -88,7 +102,7 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
     const markFilled = (text: string) => {
         box = typedBox.filled();
 
-        for (const word of tellingWordsOf(text)) {
+        for (const word of wordsOf(text)) {
             filled.add(word);
         }
     };
