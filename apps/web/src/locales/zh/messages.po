@@ -46590,18 +46590,6 @@ msgstr "连接未完成：{reason}"
 msgid "The connection was not completed."
 msgstr "连接未完成。"
 
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is filling up"
-msgstr "上下文正在占满"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is full"
-msgstr "上下文已满"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is nearly full"
-msgstr "上下文快满了"
-
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "正在压缩对话，请稍后再试。"

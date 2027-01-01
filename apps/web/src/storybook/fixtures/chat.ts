@@ -176,6 +176,8 @@ interface ChatFixtureOptions {
     collections?: ThreadList["threadCollections"];
     thread?: Thread;
     threads?: Thread[];
+    /** The tokens the chat's replies have used so far, which the composer's context meter shows. None by default. */
+    usedTokens?: number;
 }
 
 /**
@@ -202,6 +204,16 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
                 permission: options.permission ?? "admin",
                 suggestions: { suggestions: options.suggestions ?? [] },
                 thread: ownedBy(current),
+                usage:
+                    options.usedTokens === undefined
+                        ? undefined
+                        : {
+                              cachedInputTokens: 0,
+                              inputTokens: options.usedTokens,
+                              outputTokens: 0,
+                              reasoningTokens: 0,
+                              totalTokens: options.usedTokens,
+                          },
             } as unknown as ReturnOf<typeof api.chat.composite.getThreadWithData>;
         }),
         lunora(api.chat.functions.getThreadUIMessages, () => pageOf(messages.map(ownedBy)) as ReturnOf<typeof api.chat.functions.getThreadUIMessages>),

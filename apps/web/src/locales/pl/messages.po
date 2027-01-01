@@ -46590,18 +46590,6 @@ msgstr "Nie dokończono łączenia: {reason}"
 msgid "The connection was not completed."
 msgstr "Nie dokończono łączenia."
 
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is filling up"
-msgstr "kontekst się zapełnia"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is full"
-msgstr "kontekst jest pełny"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is nearly full"
-msgstr "kontekst jest prawie pełny"
-
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "Rozmowa jest właśnie skracana. Spróbuj ponownie za chwilę."
