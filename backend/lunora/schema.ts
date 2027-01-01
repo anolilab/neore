@@ -6295,6 +6295,8 @@ export const schema = defineSchema({
         computerAgent: v.optional(vTaskComputerAgent),
         // Another with each change that takes the trust from what came before (`triggers/computer.ts#endUnsent`): what was accepted under an earlier one starts nothing there any more.
         computerFrom: v.optional(v.number()),
+        // Why the computer was last said to take no delivery, until one starts there: all in a row for one reason are told once.
+        computerSkipTold: v.optional(v.string()),
         createdAt: v.number(),
         // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),

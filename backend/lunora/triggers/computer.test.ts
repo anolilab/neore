@@ -31,11 +31,12 @@ const { collectTriggerRunsForExport, collectTriggersForExport } = await import("
 const { holdTriggerRun } = await import("./held-runs");
 const { fitsRunCall, RUN_WAIT_MS } = await import("../acp/lib/run-place");
 const { MAX_OTHERS_RUNS_A_DAY, PLACES_KEPT_FROM_OTHERS } = await import("../acp/lib/run-facts");
-const { startCodeOf } = await import("../acp/lib/start");
+const { expireHostStream } = await import("../acp/lib/reap");
+const { HOST_START_CODES, startCodeOf } = await import("../acp/lib/start");
 const { namesCommand } = await import("../acp/lib/origin");
 const { onAcpCallEnded } = await import("../acp/lib/calls");
 const { setEverythingPaused } = await import("../chat/pause-scope");
-const { TRIGGER_DELIVERY_SCOPE } = await import("../lib/claim-once");
+const { claimKeyFenced, TRIGGER_DELIVERY_SCOPE } = await import("../lib/claim-once");
 const { encryptKey } = await import("../lib/encryption");
 const { default: handleTriggerWebhook } = await import("./http");
 
@@ -294,7 +295,11 @@ describe("a delivery", () => {
     it("is not kept through a pause", async () => {
         const triggerId = await create();
 
-        await expect(internally(holdTriggerRun, { args: { payload: DELIVERY }, triggerId })).resolves.toBe("dropped");
+        const claim = { claimedAt: Date.now(), key: "k", scope: "trigger-webhook" };
+
+        await internally(claimKeyFenced, { key: claim.key, scope: claim.scope, ttlMs: MINUTE, userId: state.ownerId });
+        await expect(internally(holdTriggerRun, { args: { claim, payload: DELIVERY }, triggerId })).resolves.toBe("dropped");
+        await expect(rows("idempotencyClaims", { key: "k" })).resolves.toHaveLength(0);
         await expect(rows("heldTriggerRuns")).resolves.toHaveLength(0);
         await expect(history(triggerId)).resolves.toMatchObject([{ error: expect.stringContaining("paused"), status: "filtered" }]);
     });
@@ -411,6 +416,47 @@ describe("a delivery", () => {
         await expect(callsOf("acp_start")).resolves.toHaveLength(1);
     });
 
+    it("is told once for one reason, whatever the filters miss in between, and again once a run had started", async () => {
+        const triggerId = await create({ filters: [{ op: "equals", path: "action", value: "opened" }] });
+        const noPlaces = async (worktreesLeft: number) =>
+            await reportOn({
+                acpOffers: OFFERS.map((offer) => {
+                    return { ...offer, worktrees: true, worktreesLeft };
+                }),
+            });
+
+        await enable(triggerId);
+        await noPlaces(0);
+
+        for (const body of [DELIVERY, '{"action":"closed"}', DELIVERY]) {
+            await arrives(triggerId, body, { filterPayload: body });
+        }
+
+        await expect(notices()).resolves.toHaveLength(1);
+        await noPlaces(10);
+        await arrives(triggerId);
+        await noPlaces(0);
+        await arrives(triggerId);
+        await expect(notices()).resolves.toHaveLength(2);
+    });
+
+    it("counts toward the pause of the trigger when a rule refuses its start, and may be delivered again", async () => {
+        const triggerId = await create();
+        const claim = { claimedAt: Date.now(), key: `${triggerId}:k`, scope: TRIGGER_DELIVERY_SCOPE };
+
+        await enable(triggerId);
+
+        for (let nth = 0; nth < 3; nth += 1) {
+            const executionId = (await internally(triggers.createExecution, { payload: DELIVERY, triggerId })) as string;
+
+            await internally(claimKeyFenced, { key: claim.key, scope: claim.scope, ttlMs: MINUTE, userId: state.ownerId });
+            await internally(refuseDelivery, { claim, code: HOST_START_CODES.not_allowed, error: "Not here.", executionId, releaseUnlessRun: true });
+            await expect(rows("idempotencyClaims", { key: claim.key })).resolves.toHaveLength(0);
+        }
+
+        await expect(rows("triggers")).resolves.toMatchObject([{ enabled: false }]);
+    });
+
     it("leaves the last places of the folder to the person's own runs", async () => {
         const triggerId = await create();
 
@@ -454,6 +500,7 @@ describe("a delivery", () => {
 
     const ENDS: [string, (triggerId: string) => Promise<unknown>][] = [
         ["is switched off", async (triggerId) => await enable(triggerId, false)],
+        ["is deleted", async (triggerId) => await own().mutation(triggers.deleteTrigger as never, { triggerId } as never)],
         ["gets another secret", async (triggerId) => await own().mutation(triggers.rotateWebhookSecret as never, { triggerId } as never)],
         [
             "goes back to an agent of ours",
@@ -474,7 +521,11 @@ describe("a delivery", () => {
 
         await expect(execution(waiting)).resolves.toBeUndefined();
         await expect(rows("persistentStreams", { _id: ids.streamId })).resolves.toMatchObject([{ hostState: "ended" }]);
-        await expect(execution(executionId)).resolves.toMatchObject({ status: "stopped" });
+
+        const sent = await execution(executionId);
+
+        // A deleted trigger leaves no row.
+        expect(sent?.status ?? "stopped").toBe("stopped");
         vi.setSystemTime(Date.now() + 2 * MINUTE);
         await looks(waiting);
         await expect(callsOf("acp_start")).resolves.toHaveLength(1);
@@ -513,6 +564,49 @@ describe("how a delivery's run ends", () => {
         await expect(notices()).resolves.toMatchObject([
             { body: expect.stringContaining("Finished. Nothing checked the result."), link: `/chat/${ids.threadId as string}`, title: "Issues" },
         ]);
+    });
+
+    it("is told as finished too when the computer had slept, and it was told as failed", async () => {
+        const { executionId, ids } = await atWork();
+
+        await post(ids, [{ kind: "turn_start", text: "x" }]);
+        await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
+        await expect(execution(executionId)).resolves.toMatchObject({ status: "failed" });
+        vi.setSystemTime(Date.now() + MINUTE);
+        await post(
+            ids,
+            [
+                { kind: "text", text: "Back." },
+                { kind: "turn_end", reason: "finished" },
+            ],
+            1,
+        );
+        await expect(execution(executionId)).resolves.toMatchObject({ status: "completed" });
+
+        const told = await notices();
+
+        expect(told.toSorted((a, b) => a._creationTime - b._creationTime).map(({ outcome }) => outcome as string)).toEqual(["failure", "success"]);
+    });
+
+    it("may be delivered again when the computer refused it before the agent had it", async () => {
+        const triggerId = await create();
+        const claim = { claimedAt: Date.now(), key: `${triggerId}:k`, scope: TRIGGER_DELIVERY_SCOPE };
+
+        await enable(triggerId);
+
+        const executionId = await arrives(triggerId, DELIVERY, { claim, releaseUnlessRun: true });
+        const [send] = await callsOf("acp_send");
+
+        await run(async (ctx) => {
+            await onAcpCallEnded(
+                ctx,
+                await ctx.db.get("deviceCalls", send!._id),
+                { error: "project_untrusted", signed: true, status: "failed" } as never,
+                Date.now(),
+            );
+        });
+        await expect(execution(executionId)).resolves.toMatchObject({ status: "failed" });
+        await expect(rows("idempotencyClaims", { key: claim.key })).resolves.toHaveLength(0);
     });
 
     it("is stopped and no failure when nobody answers", async () => {

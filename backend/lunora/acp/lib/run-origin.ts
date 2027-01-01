@@ -16,6 +16,8 @@ type Stream = Doc<"persistentStreams">;
 export type RunEnd = {
     /** What the computer counted in its own record of the run. */
     counts?: RunCounts;
+    /** The agent never had the prompt, for certain. */
+    neverSent?: boolean;
     /** What the agent said. */
     text: string;
 } & (

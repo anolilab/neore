@@ -46625,6 +46625,12 @@
           "optional": true,
           "unique": false
         },
+        "computerSkipTold": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,

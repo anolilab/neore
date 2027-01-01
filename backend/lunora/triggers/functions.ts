@@ -1360,6 +1360,13 @@ export const deleteTriggerRows = async (
     // route to a job (`dropTriggerRoute`) that runs only once the shard's writes commit; the others delete it inline.
     options: { routeInJob?: boolean } = {},
 ): Promise<number> => {
+    const trigger = await context.db.get("triggers", triggerId);
+
+    // As switching it off: what its computer has and did not begin yet is stopped there.
+    if (trigger) {
+        await endUnsent(context, trigger, "Skipped: the trigger was deleted.");
+    }
+
     const { deleted, more } = await deleteRunBatch(context, triggerId);
 
     // Delete the trigger
@@ -2146,6 +2153,7 @@ export const settleExecution = async (
         detail,
         error,
         executionId,
+        news,
         permanent,
         prompt,
         quotesThread,
@@ -2157,6 +2165,8 @@ export const settleExecution = async (
         detail?: string;
         error?: string;
         executionId: Id<"triggerExecutions">;
+        /** Another end than the one that was told before, of a run that went on: a notice of its own. */
+        news?: string;
         permanent?: boolean;
         prompt?: string;
         quotesThread?: boolean;
@@ -2241,7 +2251,7 @@ export const settleExecution = async (
     await notifyQuietly(ctx, {
         // One pause per streak: the execution that tipped it names the episode, so a later run of the same
         // (already paused) trigger cannot send a second one.
-        dedupeKey: paused ? `trigger-paused:${trigger._id}:${executionId}` : `trigger:${executionId}`,
+        dedupeKey: [paused ? `trigger-paused:${trigger._id}:${executionId}` : `trigger:${executionId}`, news].filter(Boolean).join(":"),
         emailOutcome: Boolean(settled.threadId),
         link: settled.threadId ? `/chat/${settled.threadId}` : "/dashboard/settings/chat/triggers",
         outcome: settled.status === "completed" ? "success" : "failure",

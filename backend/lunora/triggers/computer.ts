@@ -26,8 +26,8 @@ const TRIGGERS_PAGE = "/dashboard/settings/chat/triggers";
 /** Another mark than the one before, also within one millisecond. */
 export const nextComputerFrom = ({ computerFrom = 0 }: Pick<Trigger, "computerFrom">, now: number): number => Math.max(now, computerFrom + 1);
 
-/** Rows of a trigger read to end what waits: far more than wait at a time. */
-const UNSENT_READ = 50;
+/** Rows of a trigger read to end what waits, the newest: more than wait at a time, and few enough that their bodies (up to 1 MiB each) fit one transaction. */
+const UNSENT_READ = 20;
 
 interface Notice {
     body: string;
@@ -73,24 +73,18 @@ export const dropDelivery = async (ctx: MutationCtx, { claim, execution, release
 
 /**
  * A delivery the computer could not take. It is not made up for, and its claim goes back, so the sender can deliver it again. All in a row for one reason are the trigger's one
- * row of skips and one notice. A reason only the person can cure counts toward the pause of the trigger.
+ * row of skips and one notice: until a run starts, whatever is delivered in between (a sender can have the filters miss). A reason only the person can cure counts toward the pause of the trigger.
  */
 export const skipDelivery = async (ctx: MutationCtx, delivery: Unsent, refusal: DeliveryRefusal): Promise<void> => {
     const { execution, trigger } = delivery;
     const { outcome, text } = DELIVERY_REFUSALS[refusal];
-    const [newest] = await ctx.db
-        .query("triggerExecutions")
-        .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", trigger._id))
-        .order("desc")
-        .filter((row) => row._id !== execution._id && row.status !== "running")
-        .take(1);
-    const isTold = newest?.status === "filtered" && newest.error === text;
 
     await dropDelivery(ctx, delivery, text);
+    await ctx.db.patch("triggers", trigger._id, { computerSkipTold: refusal });
 
     const isPaused = await settleFailureStreak(ctx, trigger, execution.startedAt, outcome);
 
-    if (isPaused || !isTold) {
+    if (isPaused || trigger.computerSkipTold !== refusal) {
         await notifyOf(ctx, trigger, {
             body: isPaused ? pausedNoticeBody(text, outcome === "permanent") : text,
             isPaused,
@@ -115,6 +109,7 @@ export const endUnsent = async (ctx: MutationCtx, trigger: Trigger, reason: stri
     const running = await ctx.db
         .query("triggerExecutions")
         .withIndex("by_triggerId_status", (q) => q.eq("triggerId", trigger._id).eq("status", "running"))
+        .order("desc")
         .take(UNSENT_READ);
     const onComputer = running.filter(({ computer }) => computer !== undefined);
 
@@ -148,12 +143,15 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
 
     const executionId = execution._id;
     const { claim } = execution.computer;
+    // A turn taken up again after its computer slept was told as failed before: what it ends with now is news, each time.
+    const news = stream.hostRevivedAt === undefined ? undefined : `resumed-${String(stream.hostRevivedAt)}`;
     const unsent: Unsent = { claim, execution, releaseUnlessRun: claim?.releaseUnlessRun, trigger };
 
     if (end.kind === "done") {
         await settleExecution(ctx, {
             detail: finishedText(end.counts, "Nothing checked the result. Look at it in the chat before you build or run anything there."),
             executionId,
+            news,
             status: "completed",
             threadId: execution.threadId,
         });
@@ -174,6 +172,11 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
         return;
     }
 
+    // The agent never had it, so the sender can deliver it again: once the person has cured what was in the way, or changed the trigger.
+    if (claim && end.neverSent === true) {
+        await giveBackClaim(ctx, claim, trigger._id, claim.releaseUnlessRun);
+    }
+
     // Ended before it was done, and nothing is broken: by the person, who is told nothing, or since nobody answered.
     if (end.kind === "stopped" || end.code === "unattended_unanswered") {
         await patchRow(ctx.db, "triggerExecutions", execution, {
@@ -185,7 +188,7 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
         if (end.kind !== "stopped") {
             await notifyOf(ctx, trigger, {
                 body: end.message,
-                key: `trigger:${executionId}`,
+                key: [`trigger:${executionId}`, news].filter(Boolean).join(":"),
                 outcome: "stopped",
                 threadId: execution.threadId,
             });
@@ -197,6 +200,7 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
     await settleExecution(ctx, {
         error: end.message,
         executionId,
+        news,
         permanent: end.outcome === "permanent",
         status: "failed",
         threadId: execution.threadId,

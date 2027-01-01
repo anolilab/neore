@@ -76,7 +76,12 @@ export const holdTriggerRun = internalMutation
 
             await recordFiltered(ctx, triggerId, PAUSED_DELIVERY, firing);
 
-            return await drop();
+            // One that would lapse by itself too: the sender can deliver it again as soon as the pause is over.
+            if (claim) {
+                await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt);
+            }
+
+            return "dropped" as const;
         }
 
         // The delivery as it arrived, before any cut; the replay claim tells two bodiless deliveries apart. The rendered prompt

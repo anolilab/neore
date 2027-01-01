@@ -47,7 +47,7 @@ export const runEndOf = async (
     end: { counts?: RunCounts; failure: Failure | undefined; isStopped: boolean; neverSent: boolean; text: string },
 ): Promise<RunEnd> => {
     const { counts, failure, isStopped, neverSent, text } = end;
-    const said = { text, ...(counts && { counts }) };
+    const said = { neverSent, text, ...(counts && { counts }) };
 
     if (isStopped) {
         return { ...said, kind: "stopped" };

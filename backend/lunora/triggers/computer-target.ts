@@ -7,8 +7,16 @@ import { LunoraError } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { ANSWER_MINUTES } from "../acp/lib/constants";
-import { namesCommand } from "../acp/lib/origin";
-import { AGENTS_PLACE, MAX_OTHERS_RUNS_A_DAY, MAX_RUNS_A_DAY, OTHERS_SWITCH_NAME, PLACES_KEPT_FROM_OTHERS, SWITCH_NAME } from "../acp/lib/run-facts";
+import { namesCommand, ORIGINS } from "../acp/lib/origin";
+import {
+    AGENTS_PLACE,
+    MAX_OTHERS_RUNS_A_DAY,
+    MAX_OTHERS_TURNS,
+    MAX_RUNS_A_DAY,
+    OTHERS_SWITCH_NAME,
+    PLACES_KEPT_FROM_OTHERS,
+    SWITCH_NAME,
+} from "../acp/lib/run-facts";
 import type { RunRefusal } from "../acp/lib/run-place";
 import { CLEAN_UP, fitsRunCall, othersPlaceRefusal, RUN_REFUSALS } from "../acp/lib/run-place";
 import { offerOf } from "../acp/lib/start";
@@ -33,6 +41,10 @@ export type DeliveryRefusal = RunRefusal | "others_off";
 /** Why a delivery does not go to the computer, as the person reads it. A webhook has a switch and a part of the day of its own. */
 export const DELIVERY_REFUSALS: Readonly<Record<DeliveryRefusal, { outcome: RunOutcome; text: string }>> = {
     ...RUN_REFUSALS,
+    busy: {
+        outcome: "transient",
+        text: `Another run was at work on the computer. It takes ${String(MAX_OTHERS_TURNS)} from webhooks at once, and ${String(ORIGINS.unattended.maxTurns)} in all.`,
+    },
     day_full: {
         outcome: "transient",
         text: `As many runs as may start on this computer within 24 hours have started: ${String(MAX_RUNS_A_DAY)} in all, ${String(MAX_OTHERS_RUNS_A_DAY)} of them from webhooks.`,

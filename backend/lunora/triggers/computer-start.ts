@@ -11,11 +11,12 @@ import { HOST_START_CODES } from "../acp/lib/start";
 import { startRun } from "../acp/run-start";
 import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { enqueueJob } from "../lib/job-queue";
+import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { deliveryPrompt } from "./computer-target";
 import { dropDelivery, PAUSED_DELIVERY, skipDelivery } from "./computer";
 import { isLeftOrganizationRefusal } from "./failure-streak";
-import { admitRun, settleExecution } from "./functions";
+import { admitRun, giveBackClaim, settleExecution } from "./functions";
 
 type Execution = Doc<"triggerExecutions">;
 
@@ -76,6 +77,7 @@ const waitForComputer = async (
         ? await ctx.db
               .query("triggerExecutions")
               .withIndex("by_triggerId_status", (q) => q.eq("triggerId", trigger._id).eq("status", "running"))
+              .order("desc")
               .take(MAX_WAITING + 2)
         : [];
 
@@ -197,7 +199,7 @@ export const startDelivery = internalMutation
             },
             threadId,
         });
-        await ctx.db.patch("triggers", trigger._id, { lastTriggeredAt: ctx.now, triggerCount: trigger.triggerCount + 1 });
+        await patchRow(ctx.db, "triggers", trigger, { computerSkipTold: undefined, lastTriggeredAt: ctx.now, triggerCount: trigger.triggerCount + 1 });
         ctx.log.event("triggers.start_on_computer", { executionId: execution._id });
 
         return null;
@@ -216,9 +218,26 @@ export const refuseDelivery = internalMutation
 
         const passing = code === undefined ? undefined : PASSING[code];
 
-        await (passing === undefined
-            ? settleExecution(ctx, { error, executionId: delivery.executionId, status: "failed" })
-            : waitForComputer(ctx, found, delivery, passing));
+        if (passing !== undefined) {
+            await waitForComputer(ctx, found, delivery, passing);
+
+            return null;
+        }
+
+        const hasLeft = code === HOST_START_CODES.left_organization;
+
+        // One with a code is a rule of the person's or of their organization, or something of the computer's: it stands until they change it.
+        await settleExecution(ctx, {
+            error,
+            executionId: delivery.executionId,
+            permanent: hasLeft,
+            status: "failed",
+            userFixable: code !== undefined && code !== HOST_START_CODES.failed,
+        });
+
+        if (delivery.claim) {
+            await giveBackClaim(ctx, delivery.claim, found.trigger._id, delivery.releaseUnlessRun === true);
+        }
 
         return null;
     });
