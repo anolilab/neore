@@ -109,14 +109,12 @@ interface MessageListProps {
     className?: string;
     editComposerComponent?: FC<{ message: UIMessage }>;
     emptyComponent?: ReactNode;
-    maxWidth?: string;
 }
 
 /**
  * Main MessageList component
  */
-const MessageList: FC<MessageListProps> = memo(({ className, editComposerComponent: EditComposer, emptyComponent, maxWidth: maxWidthProp }) => {
-    const maxWidth = maxWidthProp ?? "65ch";
+const MessageList: FC<MessageListProps> = memo(({ className, editComposerComponent: EditComposer, emptyComponent }) => {
     const { t } = useLingui();
     const { loadMore, messages: threadMessages, messagesReady, messagesStatus } = useChatMessages();
     const { thread, threadId } = useChatThread();
@@ -357,7 +355,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
         const isLastMessage = index === messages.length - 1;
         const messageIsStreaming = isStreaming && isLastMessage && message.role === "assistant";
 
-        return <MessageItem index={index} isLast={isLastMessage && !showPlaceholder} isStreaming={messageIsStreaming} maxWidth={maxWidth} message={message} />;
+        return <MessageItem index={index} isLast={isLastMessage && !showPlaceholder} isStreaming={messageIsStreaming} message={message} />;
     };
 
     const renderRow: RenderRow = (message, index) => {
@@ -388,16 +386,13 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                 role="listitem"
                 tabIndex={-1}
             >
-                {goal && threadId && goal.startMessageId === message.id && <GoalBanner goal={goal} maxWidth={maxWidth} threadId={threadId} />}
+                {goal && threadId && goal.startMessageId === message.id && <GoalBanner goal={goal} threadId={threadId} />}
                 {message.role === "user" && <RestoreDivider messageId={message.id} />}
                 {renderMessage(message, index)}
                 {reviewNotes.get(message.id)?.map((reason, noteIndex) => (
-                    <GoalReviewNote key={`${message.id}-review-${String(noteIndex)}`} maxWidth={maxWidth} reason={reason} />
+                    <GoalReviewNote key={`${message.id}-review-${String(noteIndex)}`} reason={reason} />
                 ))}
-                {goal &&
-                    verdictAnchors
-                        ?.get(message.id)
-                        ?.map((verdict) => <GoalVerdictNote goal={goal} key={verdict.round} maxWidth={maxWidth} verdict={verdict} />)}
+                {goal && verdictAnchors?.get(message.id)?.map((verdict) => <GoalVerdictNote goal={goal} key={verdict.round} verdict={verdict} />)}
             </div>
         );
     };
@@ -407,12 +402,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
             {/* Loading indicator — trigger lives in ThreadViewport's scroll handler */}
             <LoadMoreTrigger status={messagesStatus} />
 
-            <div
-                className={cn("message-list flex flex-col", className)}
-                ref={listRef}
-                role="list"
-                style={{ "--thread-max-width": maxWidth } as React.CSSProperties}
-            >
+            <div className={cn("message-list flex flex-col", className)} ref={listRef} role="list">
                 {messages.map((message, index) => (
                     <Fragment key={message.id}>{renderRow(message, index)}</Fragment>
                 ))}
@@ -433,7 +423,6 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                             <StreamingPlaceholder
                                 {...(gatewayUrl && streamTokenToShow && { gatewayUrl, streamToken: streamTokenToShow })}
                                 key={streamIdToShow}
-                                maxWidth={maxWidth}
                                 onText={announceStreamedText}
                                 streamId={streamIdToShow}
                             />
@@ -457,7 +446,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                             />
                         )}
                         {/* Simple "Thinking..." placeholder when regenerating but no stream yet */}
-                        {!streamIdToShow && <ThinkingPlaceholder maxWidth={maxWidth} />}
+                        {!streamIdToShow && <ThinkingPlaceholder />}
                     </div>
                 )}
             </div>

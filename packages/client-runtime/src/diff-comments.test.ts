@@ -2,7 +2,16 @@ import { stripHiddenText } from "@neore/ai/utils";
 import { describe, expect, it } from "vitest";
 
 import type { DiffComment } from "./diff-comments";
-import { composeDiffComments, describeRange, MAX_COMMENT_MESSAGE_BYTES, MAX_COMMENT_MESSAGE_CHARS, parsePatchFiles, rangeOf, sameHunk } from "./diff-comments";
+import {
+    composeDiffComments,
+    describeRange,
+    MAX_COMMENT_MESSAGE_BYTES,
+    MAX_COMMENT_MESSAGE_CHARS,
+    parsePatchFiles,
+    quoteDiffLines,
+    rangeOf,
+    sameHunk,
+} from "./diff-comments";
 
 const PATCH = [
     "--- a/src/a.ts",
@@ -151,6 +160,20 @@ describe("sameHunk", () => {
         expect(sameHunk(file as never, one, two)).toBe(true);
         expect(sameHunk(file as never, two, twenty)).toBe(false);
         expect(sameHunk(file as never, twenty, one)).toBe(false);
+    });
+});
+
+describe("quoteDiffLines", () => {
+    it("names the file and the lines, and fences them as the diff has them", () => {
+        expect(quoteDiffLines("src/a.ts", { from: 5, hunk: "@@ -5,2 +5,2 @@", lineIds: [], quoted: [" five", "-old", "+new"], side: "new", to: 6 })).toBe(
+            "From the diff of your changes, src/a.ts, lines 5-6:\n```diff\n@@ -5,2 +5,2 @@\n five\n-old\n+new\n```",
+        );
+    });
+
+    it("says that removed lines are removed, and cannot be closed early by a line with a fence", () => {
+        expect(quoteDiffLines("README.md", { from: 3, hunk: "", lineIds: [], quoted: ["-````", "-x"], side: "old", to: 4 })).toBe(
+            "From the diff of your changes, README.md, lines 3-4 (removed):\n`````diff\n-````\n-x\n`````",
+        );
     });
 });
 
