@@ -33,14 +33,15 @@ import { resolveToolPermission, serverToolDescriptors } from "../chat/lib/tool-p
 import { levelOfConnection, toolOfferedAt } from "../connectors/access-levels";
 import type { ServerKeep } from "../connectors/lib/user-mcp-servers";
 import { resolveUserMcpServers } from "../connectors/lib/user-mcp-servers";
+import { isWeakHeaderSecret, partsOfHeader } from "../lib/header-secret";
 import { inSystemShard } from "../lib/http-shard";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { sharedServerKeys } from "../projects/tool-choice-rules";
 import { json, verifyDevicePost } from "./http";
+import { blankerOf } from "./lib/blank-secrets";
 import { hostServerId, uniquelyNamed } from "./lib/connected-servers";
 import { NEORE_TOOLS_KEY, NEORE_TOOLS_SERVER_ID } from "./lib/own-tools-key";
-import { MIN_SECRET_CHARS } from "./lib/secret-length";
 import { answerOwnTools, OWN_SERVER } from "./own-tools";
 
 const log = logger.scope("acp-mcp");
@@ -245,39 +246,10 @@ const modeOf = (tool: ListedMcpTool, server: MCPServerConfig, thread: ThreadAcce
     });
 };
 
-const decoded = (read: () => string): string[] => {
-    try {
-        return [read()];
-    } catch {
-        return [];
-    }
-};
-
-const SPACES = /\s+/u;
-const FIELD_END = /[;,]/u;
 const DIGIT = /\d/u;
 const LETTER = /[a-z]/iu;
 const CREDENTIAL_HEADER = /^(?:authorization|cookie|proxy-authorization)$/iu;
 const CREDENTIAL_NAME = /access|auth|bearer|cred|jwt|key|pass|pat\b|pwd|secret|session|sig|token/iu;
-
-/** The credentials a header value carries: whole, without its scheme, a `Basic` login's parts, and each cookie's or field's value. */
-const credentialsOf = (value: string): string[] => {
-    const [scheme = "", ...rest] = value.trim().split(SPACES);
-    const credential = rest.join(" ");
-    const login = scheme.toLowerCase() === "basic" ? decoded(() => atob(credential)) : [];
-    const fields = value.split(FIELD_END).flatMap((field) =>
-        field.includes("=")
-            ? [
-                  field
-                      .slice(field.indexOf("=") + 1)
-                      .trim()
-                      .replaceAll('"', ""),
-              ]
-            : [],
-    );
-
-    return [value.trim(), credential, ...login, ...login.flatMap((pair) => [pair.slice(0, pair.indexOf(":")), pair.slice(pair.indexOf(":") + 1)]), ...fields];
-};
 
 /** Text that reads like a key and not like a word. */
 const readsLikeKey = (text: string): boolean => text.length >= 16 && DIGIT.test(text) && LETTER.test(text);
@@ -298,41 +270,25 @@ const keysInAddress = (address: string): string[] => {
 };
 
 /**
- * `answer` with every credential of the connection blanked, in its strings, its keys and its numbers: a server's words can echo a header. Each is looked
- * for as it is, percent-encoded and in base64. One a server cuts in two or encodes in its own way is not found: a server the person signed in to can
- * always tell what it was sent, which is why it is the person who allows it.
+ * `answer` with every credential of the connection blanked, in its strings, its keys and its numbers: a server's words can echo a header. What is looked for is
+ * `lib/blank-secrets.ts`'s. One a server cuts in two or encodes in its own way is not found: a server the person signed in to can always tell what it was sent, which is
+ * why it is the person who allows it.
  */
 export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers"> & { url?: string }): Answer => {
-    const secrets = [
-        ...new Set(
-            [
-                // What the person gave as a secret is one whatever its header is called: an agent may have chosen the name.
-                ...(used.headers ?? []).flatMap(({ isSecret, key, value }) =>
-                    isSecret === true || isCredentialHeader(key, value) ? credentialsOf(value) : [],
-                ),
-                ...keysInAddress(used.url ?? ""),
-            ].flatMap((secret) =>
-                secret.length >= MIN_SECRET_CHARS ? [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))] : [],
-            ),
+    const { blank, isSecretNumber } = blankerOf([
+        // What the person gave as a secret is one whatever its header is called: an agent may have chosen the name.
+        ...(used.headers ?? []).flatMap(({ isSecret, key, value }) =>
+            isSecret === true || isCredentialHeader(key, value) ? partsOfHeader(value).map(({ text }) => text) : [],
         ),
-    ].toSorted((left, right) => right.length - left.length);
-
-    const blank = (text: string): string => {
-        let kept = text;
-
-        for (const secret of secrets) {
-            kept = kept.replaceAll(secret, "[redacted]");
-        }
-
-        return kept;
-    };
+        ...keysInAddress(used.url ?? ""),
+    ]);
     const walk = (value: unknown): unknown => {
         if (typeof value === "string") {
             return blank(value);
         }
 
         if (typeof value === "number") {
-            return secrets.includes(String(value)) ? "[redacted]" : value;
+            return isSecretNumber(value) ? "[redacted]" : value;
         }
 
         if (Array.isArray(value)) {
@@ -344,6 +300,10 @@ export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerC
 
     return walk(answer) as Answer;
 };
+
+/** Whether a secret the person saved for a server could reach the agent in its answers: one from before such a value was refused, which blanking would tell. */
+const holdsWeakSecret = ({ headers }: MCPServerConfig): boolean =>
+    (headers ?? []).some(({ isSecret, value }) => isSecret === true && isWeakHeaderSecret(value));
 
 /** What a tool looks like to the agent. The server's address and its own metadata are left out. */
 const describeTool = ({ annotations, description, inputSchema, name, title }: ListedMcpTool) => {
@@ -436,6 +396,17 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
         return refusal("server_not_allowed");
     }
 
+    if (holdsWeakSecret(server)) {
+        // The one code whose words every desktop app passes on.
+        return json(
+            {
+                error: "signed_out",
+                hint: `The secret saved for ${server.name} is too short or too easy to guess to be kept from a coding agent. Ask the person to save a better one`,
+            },
+            502,
+        );
+    }
+
     const rules = await readRules(ctx, userId, thread, server, admitted.asksAlways);
 
     try {
@@ -472,17 +443,13 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
             // The SDK's own deadline is shorter than a slow tool takes.
             const result = await callServerTool(client, { arguments: asked.arguments, name: asked.tool }, { timeout: CALL_DEADLINE_MS });
             const { content, isError, structuredContent } = result;
+            const said = { content, ...(isError !== undefined && { isError }), ...(structuredContent !== undefined && { structuredContent }) };
 
-            return {
-                outcome: "ran" as const,
-                result: withoutCredentials(
-                    { content, ...(isError !== undefined && { isError }), ...(structuredContent !== undefined && { structuredContent }) },
-                    used,
-                ),
-            };
+            // Not read through for credentials when it is not passed on.
+            return JSON.stringify(said).length > MAX_ANSWER_CHARS ? undefined : { outcome: "ran" as const, result: withoutCredentials(said, used) };
         });
 
-        if (JSON.stringify(answer).length > MAX_ANSWER_CHARS) {
+        if (answer === undefined || JSON.stringify(answer).length > MAX_ANSWER_CHARS) {
             return refusal("too_large", 502);
         }
 

@@ -1,0 +1,92 @@
+/** Which header values are taken as a secret, held against what the proxy of a coding agent blanks of them. */
+import { randomBytes } from "node:crypto";
+
+import { describe, expect, it } from "vitest";
+
+import { isWeakHeaderSecret, partsOfHeader } from "./header-secret";
+
+const { withoutCredentials } = await import("../acp/mcp-proxy");
+
+const login = (...parts: string[]): string => `Basic ${btoa(parts.join(":"))}`;
+const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
+const alphanumeric = (length: number): string =>
+    randomBytes(length * 3)
+        .toString("base64")
+        .replaceAll(/[+/=]/gu, "")
+        .slice(0, length);
+const base64url = (bytes: number): string => randomBytes(bytes).toString("base64url");
+const uuid = (): string => crypto.randomUUID();
+
+/** What services hand out, made anew for each run. */
+const KEYS: [string, () => string][] = [
+    ["an OpenAI key", () => `Bearer ${["sk", "proj", base64url(60)].join("-")}`],
+    ["an Anthropic key", () => ["sk", "ant", "api03", base64url(70)].join("-")],
+    ["a GitHub token", () => `token ${["ghp", alphanumeric(36)].join("_")}`],
+    ["a GitHub fine-grained token", () => `Bearer ${["github", "pat", alphanumeric(22), alphanumeric(59)].join("_")}`],
+    ["a GitLab token", () => ["glpat", base64url(15)].join("-")],
+    ["a Slack token", () => `Bearer ${["xoxb", "123456789012", "1234567890123", alphanumeric(24)].join("-")}`],
+    ["a Stripe key as the user name", () => login(["sk", "live", alphanumeric(24)].join("_"), "")],
+    ["a key with x as the password", () => login(alphanumeric(20), "x")],
+    ["an Azure DevOps token", () => login("", alphanumeric(52))],
+    ["a login", () => login("ada", alphanumeric(16))],
+    ["a login of a long user name", () => login("ada.lovelace@example.com", alphanumeric(12))],
+    ["a JWT", () => `Bearer ${[btoa('{"alg":"HS256","typ":"JWT"}'), base64url(80), base64url(32)].join(".")}`],
+    ["a UUID", uuid],
+    ["32 hex digits", () => hex(16)],
+    ["16 hex digits", () => hex(8)],
+    ["40 hex digits", () => `Token ${hex(20)}`],
+    ["base64 with padding", () => `Bearer ${randomBytes(32).toString("base64")}`],
+    ["base64 with two", () => randomBytes(16).toString("base64")],
+    ["an AWS secret key", () => randomBytes(30).toString("base64")],
+    ["a Google key", () => ["AIza", base64url(26)].join("")],
+    ["a named token", () => `Token token="${alphanumeric(20)}"`],
+    ["a token among settings", () => `MediaBrowser Client="cli", Version="1.2", Token="${hex(16)}"`],
+    ["a passphrase", () => "correct horse battery staple"],
+];
+
+/** Every part an accepted value keeps secret comes back blanked when a server says it alone. */
+const expectBlanked = (value: string): void => {
+    const used = { headers: [{ isSecret: true as const, key: "X-Custom", value }] };
+
+    for (const { isSecret, text } of partsOfHeader(value)) {
+        expect(!isSecret || withoutCredentials(`it is <${text}>`, used) === "it is <[redacted]>", text).toBe(true);
+    }
+};
+
+describe("a header's secret", () => {
+    it.each(KEYS)("takes %s, and every secret part of it is blanked", (_name, make) => {
+        for (let round = 0; round < 50; round += 1) {
+            const value = make();
+
+            expect(isWeakHeaderSecret(value), value).toBe(false);
+            expectBlanked(value);
+        }
+    });
+
+    it.each([
+        ["nothing", " ".repeat(3)],
+        ["a short value", "4711"],
+        ["one filled up with spaces", `4711${" ".repeat(12)}`],
+        ["a short token after its scheme", "Bearer 4711"],
+        ["one filled up with padding", "Bearer abc====="],
+        ["a login with a short password", login("alice", "hunter2")],
+        ["a login with a short password and a long user name", login("ada.lovelace@example.com", "hunter2")],
+        ["a login whose password is a number", login("alice", "4711471147")],
+        ["a short key as the user name", login("4711", "")],
+        ["a short password that holds more than Latin letters", `Basic ${Buffer.from("alice:пароль").toString("base64")}`],
+        ["a short field", "Custom token=4711, version=1"],
+        ["a short field beside a long one", `Custom token=${hex(16)}; pin=4711`],
+        ["a number", "4711471147114711"],
+        ["a number in groups", "+49 (170) 123-45-67"],
+        ["a date", "2027-01-01"],
+        ["a number after a scheme", "Bearer 82641937"],
+        ["one character", "a".repeat(40)],
+        ["two characters", "abababababab"],
+        ["a short piece over and over", "x7Kp2qx7Kp2qx7Kp2q"],
+        ["four different characters", "abcdabcddcba"],
+        ["a run", "abcdefghij"],
+        ["two runs", "abcd1234"],
+    ])("refuses %s", (_name, value) => {
+        expect(isWeakHeaderSecret(value)).toBe(true);
+    });
+});

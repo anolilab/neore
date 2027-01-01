@@ -185,14 +185,24 @@ stand-in for it.** A value in a tool's answer would be in the agent's own transc
 - It is not there in a session or turn that an API key, a webhook or a schedule began, nor in a worker's chat. A cloud chat an API key writes to may ask; here the
   card would outlive that turn. In any other turn that is not the person's own words, a hook's or the agent's own, they are asked as always.
 - The agent may name the header, so the proxy blanks such a value in every answer of the server, whatever the header is called (`isSecret`, `withoutCredentials`).
-  One under eight characters is not blanked, since that would tell it to an agent that tries every value, so the card takes none.
+  Blanking tells a value an agent can guess: it has a tool repeat guesses and sees which one is gone, and a hundred answers hold every number of eight digits. So a
+  header's secret is judged when it is given (`lib/header-secret.ts#isWeakHeaderSecret`), on **the very parts that are blanked** (`partsOfHeader`: whole, without its scheme, a
+  `Basic` password, each named field), each at least eight characters, not only digits, not a few that repeat and no run. Not on the whole value: `Bearer 4711` is eleven characters
+  long. A user name and settings such as `version=` are no secret; a key given as the user name (`<key>:`, `<key>:x`) is. It knows no dictionary: `password` passes.
+  The cloud chat's card and the composer hold a header to the same rule, since a coding agent uses what is saved there too. A new way to save such a secret calls `assertStrongHeaderSecret`.
+- **A weak one saved before the rule stays saved, but no agent on a computer reaches that server** until it is replaced (`mcp-proxy.ts#holdsWeakSecret`): it gets the code
+  `signed_out` with a hint, the one code whose words every desktop app passes on. Nothing connects, so there is nothing to guess from. Headers typed in Settings are no such
+  secrets and are blanked as before, where their name or look says that they hold one.
+- What is looked for (`lib/blank-secrets.ts`): any letter case; escapes of JSON, a URL and HTML, in any mix up to three deep; base64 and base64url, also within a longer text, and a file
+  that is base64 as a whole stays readable; a number without the zeros before it. **Left:** a value cut in two or spread over items, hex, other encodings, base64 within base64 or with
+  line breaks inside other text, UTF-16. A server that means to tell can always find one.
 
 ## Threat model
 
 | Who | What they could try | What stops it |
 | --- | --- | --- |
 | The agent, steered by text in a repository | Read or send with the person's accounts | Only allowed servers; a tool that is not read-only asks with its whole input shown; `off` and the cap hold whatever it says |
-| The agent | Get hold of a token | It has none: we send none, and the credentials of the connection are blanked in every result (headers that carry one, logins, cookies, and what reads like a key in the address; also percent-encoded and in base64). A server that cuts or encodes one in its own way can still tell it: it is one the person signed in to and allowed |
+| The agent | Get hold of a token | It has none: we send none, and the credentials of the connection are blanked in every result (headers that carry one, logins, cookies, and what reads like a key in the address; also escaped and in base64, see above). A server that cuts or encodes one in its own way can still tell it: it is one the person signed in to and allowed |
 | The agent | Keep using the servers after the chat | The local secret dies with the session; the backend asks again for the open, newest session of an unlocked chat at every call |
 | Another program of the same account | Use the local server | It needs the session's secret from a 0600 file. A program that can read the person's files can also drive the agent itself: no boundary is claimed there |
 | Another account on the computer | Read the secret off a command line | Agents may put a server's settings there, so only the file's path is in them |

@@ -92,6 +92,7 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
     begin no work (`/compact`), a hook's prompt and prompts that never reached the agent (`providerMetadata.neore.neverSent`). One of these that left the agent with such work
     says so on its row (`neore.untypedWork`), since an agent is handed work on a path the person can leave later. A worker gets no such sentence: its lead's text has words in front, and a key cannot write to it. Three things are read: the chat's path, the path the prompt joins, and what the agent's own session holds (`nativeSessionId`). An
     agent remembers what came after the prompt the person went back to, and one the chat comes back to loads its own session, which ends where it left. Where one cannot say, as in a fork, the session's mark does.
+    Only the newest 50 sessions of a chat are read. Older ones may have been the agent's own, with a key's prompt in them, so above the oldest one known to be its own "Continue" is held.
     A prompt of the person's that was cut off before the agent's first word is looked through too: it may not have had it.
   - **A cloud chat that goes on with an agent on a computer.** What a key sent in the cloud is marked as an outside agent's text and names no key, so `promptOriginOf` says nothing of it, on
     purpose: it is what a resend, a start and the note under the prompt go by. `isStrangersPrompt` says it, and marks the session with what is handed over (`collectHandoffSource`). A copy of a shared
@@ -99,7 +100,8 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
     version of its prompts from before then, so it also holds in a chat moved before this was so, and after an edit in the cloud, which keeps no mark of a key's. A prompt the app wrote there
     (a task's, a webhook's, a pull request's) holds it too, though it marks no session: a key can make a task. So does a source that was deleted for good, which a key can do, one too long to read through, and a key's prompt above a `/clear`. A
     fork whose agent did not fork loses its link (`dropBranchLinks`): its rows still say that they were copied, and that holds it.
-    **Not held:** a chat that was exported and imported, and a chat whose link to the one it was made from is missing though its rows do not say they were copied (nothing takes such a link back).
+    An imported chat holds it as well (`threads.createdBy`, `import:`): its file names no key, and may be the export of a chat a key wrote in.
+    **Not held:** a chat whose link to the one it was made from is missing though its rows do not say they were copied (nothing takes such a link back).
   - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
     sentence typed by hand in the window where the session was just opened (the app was started again, the agent switched), or behind a command or a hook's prompt. No button there sends it, and the mode stands beside the box.
   - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.

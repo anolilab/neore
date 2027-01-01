@@ -701,6 +701,22 @@ describe("ComposerInput with the attach flag on", () => {
         harness.fail = null;
     });
 
+    it("says plainly why a header that is too easy to guess was not saved", async () => {
+        const user = userEvent.setup();
+
+        harness.fail = Object.assign(new Error("weak"), { data: { code: "SECRET_HEADER_WEAK" } });
+        renderComposer();
+        await user.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: SECRET } });
+        await user.selectOptions(screen.getByLabelText("Where it goes"), "openai");
+        await user.click(screen.getByRole("button", { name: "Save secret" }));
+
+        const alert = await screen.findByRole("alert", undefined, { timeout: SLOW });
+
+        expect(alert.textContent).toContain("too easy to guess, so nothing was saved");
+        harness.fail = null;
+    });
+
     it("keeps the dialog open while a save is in flight, so its success can still clean the draft", async () => {
         const user = userEvent.setup();
 

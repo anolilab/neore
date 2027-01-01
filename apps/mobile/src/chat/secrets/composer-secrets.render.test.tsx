@@ -215,6 +215,22 @@ describe("a secret in the message box", () => {
         expect(sent).toStrictEqual(["Use for this"]);
     });
 
+    it("says why a secret that is too easy to guess was not saved", async () => {
+        mutation.mockRejectedValue(Object.assign(new Error("Refused"), { code: "BAD_REQUEST", data: { code: "SECRET_HEADER_WEAK" } }));
+        type("Message", `Use ${KEY} for this`);
+        await press("Send");
+        await press(words.continueAndSend);
+
+        expect(sent).toStrictEqual([]);
+        expect(content()).toContain(words.weak);
+        expect(wiring.draft?.get()).toMatch(TOKEN);
+
+        await press(words.leaveOut);
+        await press(words.continueAndSend);
+
+        expect(sent).toStrictEqual(["Use for this"]);
+    });
+
     it("sends it as typed only when the person says so", async () => {
         type("Message", `Use ${KEY} for this`);
         await press("Send");

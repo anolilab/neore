@@ -16,7 +16,7 @@ type Row = Doc<"messages">;
 type Session = Doc<"acpSessions">;
 type Message = Parameters<typeof extractText>[0] & Parameters<typeof promptOriginOf>[0];
 
-/** A chat's sessions read to tell which prompts an agent's own session holds. */
+/** A chat's sessions read, newest first, to tell which prompts an agent's own session holds. What one before them was sent is not known. */
 const MAX_SESSIONS = 50;
 /** Commands of the agents' own that begin no work: they make room or tell something, and the work before them goes on. */
 const NO_WORK = /^\s*\/(?:compact|context|cost|status|usage)(?:\s|$)/iu;
@@ -69,10 +69,13 @@ const judge = (row: Row, { isSentToAgent = false }: { isSentToAgent?: boolean } 
 /**
  * What the agent's own session holds of the chat's prompts: those sent to it, in any of the chat's sessions that loaded it. An agent the chat comes back to loads the one
  * it had, and never saw what another did meanwhile as its own work. `isWhole`: nothing was in it before this chat, as there is in a fork of another chat's that was not
- * given up for a handoff. `opensChat`: it is the one the chat began with, so what the chat was made from went to it.
+ * given up for a handoff. `isCut`: the chat has older sessions than were read, and one of them may have been it. `opensChat`: it is the one the chat began with, so what the chat was made from went to it.
  */
-const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row: Row) => boolean; isWhole: boolean; opensChat: boolean; since: number }> => {
-    const { page: sessions } = await ctx.db.acpSessions.findMany({
+const memoryOf = async (
+    ctx: QueryCtx,
+    session: Session,
+): Promise<{ holds: (row: Row) => boolean; isCut: boolean; isWhole: boolean; opensChat: boolean; since: number }> => {
+    const { isDone, page: sessions } = await ctx.db.acpSessions.findMany({
         limit: MAX_SESSIONS,
         orderBy: [{ _creationTime: "desc" }],
         where: { threadId: session.threadId },
@@ -89,6 +92,7 @@ const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row:
 
             return sentTo !== undefined && ownIds.has(sentTo._id);
         },
+        isCut: !isDone,
         isWhole: first?._id !== sessions.at(-1)?._id || first?.restored !== true || first.forkFallbackAt !== undefined,
         opensChat: first?._id === sessions.at(-1)?._id && first?.restored !== true,
         since: first?._creationTime ?? session._creationTime,
@@ -156,8 +160,8 @@ export const goesOnWithUntypedWork = async (
         return true;
     }
 
-    const { holds, isWhole, opensChat, since } = await memoryOf(ctx, session);
-    const wasBefore = async (): Promise<boolean> => (opensChat ? await isFromUntypedChat() : isMarked && !isWhole);
+    const { holds, isCut, isWhole, opensChat, since } = await memoryOf(ctx, session);
+    const wasBefore = async (): Promise<boolean> => isCut || (opensChat ? await isFromUntypedChat() : isMarked && !isWhole);
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
     return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {
