@@ -4,6 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { CalendarDotsIcon, EyeIcon, GitBranchIcon, LightningIcon, PencilSimpleIcon, PlayIcon, SquareIcon, TrashIcon } from "@phosphor-icons/react";
 
+import { TOUCH_TARGET } from "@/lib/touch-target";
+
 import { useScheduleLabel } from "../hooks/use-schedule-label";
 import { useWaitLabel } from "../hooks/use-wait-label";
 import type { BoardTask } from "../lib/task-board";
@@ -130,10 +132,26 @@ const TaskCard = ({
                     </Button>
                 )}
                 <div className="ml-auto flex items-center gap-1">
-                    <Button aria-label={t`Edit ${title}`} disabled={inFlight} onClick={onEdit} size="icon-sm" title={t`Edit`} variant="ghost">
+                    <Button
+                        aria-label={t`Edit ${title}`}
+                        className={TOUCH_TARGET}
+                        disabled={inFlight}
+                        onClick={onEdit}
+                        size="icon-sm"
+                        title={t`Edit`}
+                        variant="ghost"
+                    >
                         <PencilSimpleIcon aria-hidden />
                     </Button>
-                    <Button aria-label={t`Delete ${title}`} disabled={isBusy} onClick={onDelete} size="icon-sm" title={t`Delete`} variant="ghost">
+                    <Button
+                        aria-label={t`Delete ${title}`}
+                        className={TOUCH_TARGET}
+                        disabled={isBusy}
+                        onClick={onDelete}
+                        size="icon-sm"
+                        title={t`Delete`}
+                        variant="ghost"
+                    >
                         <TrashIcon aria-hidden />
                     </Button>
                 </div>

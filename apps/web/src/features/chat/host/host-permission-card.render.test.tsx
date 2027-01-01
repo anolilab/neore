@@ -3,6 +3,7 @@
 /** A request's command is shown with every hidden character written out where it stands, and the card says so. */
 import { requestHidesText } from "@neore/ai/utils/unseen-text";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PendingRequest } from "./host-permission-card";
@@ -11,7 +12,11 @@ import PermissionRequestCard from "./host-permission-card";
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                // A message with a context comes as a descriptor, not as a template.
+                t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
+            };
         },
     };
 });
@@ -40,6 +45,47 @@ const cardOf = (request: Omit<PendingRequest, "hidesText">, hidesText = requestH
     );
 
 const card = (command: string) => cardOf({ command, options: OPTIONS, requestId: "r1", tool: "Run" });
+
+describe("a plan", () => {
+    const answerOf = async (options: PendingRequest["options"], name: string) => {
+        const onAnswer = vi.fn();
+
+        render(
+            <ul>
+                <PermissionRequestCard
+                    busy={false}
+                    changes={{ onClose: vi.fn(), onOpen: vi.fn(), onSend: vi.fn(), onText: vi.fn() }}
+                    onAnswer={onAnswer}
+                    request={{ options, plan: "1. Do it", requestId: "r1", tool: "Ready to code?" }}
+                />
+            </ul>,
+        );
+        await userEvent.click(screen.getByRole("button", { name }));
+
+        return onAnswer.mock.calls;
+    };
+
+    it("offers Decline, Ask for changes and Start, in that order, and Start sends the one-time allow", async () => {
+        await expect(answerOf(OPTIONS, "Start")).resolves.toStrictEqual([[{ optionId: "allow" }]]);
+        expect(screen.getAllByRole("button").map((button) => button.textContent)).toStrictEqual(["Decline", "Ask for changes", "Start"]);
+    });
+
+    it("takes Enter for Start and Escape for Decline, and no key for Ask for changes", async () => {
+        await answerOf(OPTIONS, "Start");
+
+        expect(screen.getByRole("button", { name: "Start" }).dataset).toHaveProperty("requestPrimary");
+        expect(screen.getByRole("button", { name: "Decline" }).dataset).toHaveProperty("requestRefuse");
+        expect(Object.keys(screen.getByRole("button", { name: "Ask for changes" }).dataset).filter((key) => key.startsWith("request"))).toStrictEqual([]);
+    });
+
+    it("never offers an option that ends the agent's permission checks: with no one-time allow there is no Start", async () => {
+        const bypass = { kind: "allow_always", name: "Yes, and bypass permissions", optionId: "bypassPermissions" };
+
+        await answerOf([bypass, { kind: "reject_once", name: "No", optionId: "reject" }], "Decline");
+
+        expect(screen.getAllByRole("button").map((button) => button.textContent)).toStrictEqual(["Decline", "Ask for changes"]);
+    });
+});
 
 describe("a coding agent's request", () => {
     it("offers Decline first and Allow once last, and only Allow once is filled and takes Enter", () => {

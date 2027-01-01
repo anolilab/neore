@@ -258,6 +258,12 @@ dialog. A selection and a comment you are writing stay as they are. It says how
 many replies and files have no diff to search. In the diff of one turn that
 changed ten files or more, **Find a file** goes to one by a part of its path.
 
+**Ask about lines** stands beside **Comment on lines** once you have selected
+some. It closes the diff and puts the lines beside what is in your message box,
+so you can write your question and send it yourself. It takes up to 60 lines or
+8 KiB at a time, and says so before you press it when there are more. Your draft
+comments stay.
+
 Select a comment to open the latest change to its file. A file with no recorded
 change is marked, since that comment may need a follow-up.
 
@@ -293,6 +299,23 @@ the server refuses anyone else. The agent must have finished its turn, and the
 computer must be online and up to date; if not, the dialog or sheet says why. The phone
 keeps what you typed and the file list on the screen only, and drops them when you leave
 the chat.
+
+### When an agent proposes a plan
+
+An agent that finished planning asks to start, and the request shows the plan.
+On the web you answer it with **Decline**, **Ask for changes** or **Start**.
+**Start** accepts the plan once. It is there only when the plan can be accepted
+once from where you are: not when the agent offers no safe one-time approval, or
+when the request can be allowed only on the computer. **Decline** and **Ask for
+changes** stay.
+
+**Ask for changes** opens a field for what should be different; **Send** declines
+the plan and gives the agent your words. An agent that takes messages while it
+works gets them at once, else they are the next queued message. With some agents
+declining a plan stops the turn: the message then waits, and you press **Send
+next**. The same happens after **Stop**, on the web or on the computer.
+
+In the phone app and on the computer the answers are **Decline** and **Start**.
 
 ### Requests of an agent that was resumed
 

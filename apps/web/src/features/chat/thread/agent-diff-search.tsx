@@ -71,11 +71,20 @@ export interface DialogSearch {
 }
 
 /** The search of a dialog of diffs, and the dialog's own `onOpenChange`: Escape closes the search first, wherever the focus is, and only then the dialog. */
-export const useDialogSearch = (setOpen: (open: boolean) => void): { onOpenChange: DialogProps["onOpenChangeWithDetails"]; search: DialogSearch } => {
+export const useDialogSearch = (
+    setOpen: (open: boolean) => void,
+): { closeDialog: () => void; onOpenChange: DialogProps["onOpenChangeWithDetails"]; search: DialogSearch } => {
     const [isSearching, setIsSearching] = useState(false);
     const [found, setFound] = useState<FoundLine | undefined>();
 
+    const change = (open: boolean): void => {
+        setIsSearching(false);
+        setFound(undefined);
+        setOpen(open);
+    };
+
     return {
+        closeDialog: () => change(false),
         onOpenChange: (open, details) => {
             if (!open && isSearching && details.reason === "escape-key") {
                 details.cancel();
@@ -84,9 +93,7 @@ export const useDialogSearch = (setOpen: (open: boolean) => void): { onOpenChang
                 return;
             }
 
-            setIsSearching(false);
-            setFound(undefined);
-            setOpen(open);
+            change(open);
         },
         search: { found, isSearching, setFound, setIsSearching },
     };

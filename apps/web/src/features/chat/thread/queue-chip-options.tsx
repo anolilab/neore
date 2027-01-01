@@ -12,6 +12,7 @@ import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf, staticUnsupportedModels } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
 import { StatusMessage } from "@neore/ui/components/status-message";
+import cn from "@neore/ui/utils/cn";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId } from "react";
@@ -21,6 +22,7 @@ import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { selectSearchMode, useModelStore } from "@/features/chat/core/stores/model-store";
 import type { QueuedOverrides } from "@/features/chat/core/utils/prompt-queue";
 import { showError } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import ComposerSearchMode from "./composer-search-mode";
 import useQueuedModelChoice from "./use-queued-model-choice";
@@ -104,7 +106,7 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
             {(model !== undefined || searchMode !== undefined) && (
                 <Button
                     aria-label={t`Follow the chat's model and the composer's search mode`}
-                    className="size-6"
+                    className={cn("size-6", TOUCH_TARGET)}
                     onClick={() => {
                         onChange({});
                     }}

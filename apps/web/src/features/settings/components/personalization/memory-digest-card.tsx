@@ -10,6 +10,7 @@ import type { FC } from "react";
 import { toast } from "sonner";
 
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { isMemoryType, useMemoryTypeLabels } from "./memory-types";
 
@@ -51,7 +52,14 @@ const MemoryDigestCard: FC = () => {
                     <SparkleIcon aria-hidden="true" className="text-muted-foreground size-4" />
                     {t`What I learned (${digest.localDay})`}
                 </Heading>
-                <Button aria-label={t`Dismiss digest`} disabled={isPending} onClick={() => dismiss({ digestId: digest._id })} size="icon-sm" variant="ghost">
+                <Button
+                    aria-label={t`Dismiss digest`}
+                    className={TOUCH_TARGET}
+                    disabled={isPending}
+                    onClick={() => dismiss({ digestId: digest._id })}
+                    size="icon-sm"
+                    variant="ghost"
+                >
                     <XIcon aria-hidden="true" className="size-3.5" />
                 </Button>
             </div>
