@@ -1,7 +1,7 @@
 /**
  * A `gitlab-token` delivery is claimed for years, so every way it can end WITHOUT a
  * run must give the claim back: GitLab's retry of a delivery that never ran has to run.
- * A run that did execute keeps its claim, and the other schemes' claims lapse as before.
+ * A run that did execute keeps its claim. A timestamped claim lapses after minutes, and goes back in the same cases.
  */
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { lunoraTest } from "@lunora/testing";
@@ -13,11 +13,19 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { internalMutation } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import schema from "../schema";
-import { releaseClaim, retryReleaseKey, TRIGGER_CLAIM_TTL_MS, TRIGGER_DELIVERY_CLAIM_TTL_MS, TRIGGER_DELIVERY_SCOPE } from "../lib/claim-once";
-import { hmacSha256Hex } from "../lib/crypto";
+import {
+    releaseClaim,
+    retryReleaseKey,
+    TRIGGER_CLAIM_TTL_MS,
+    TRIGGER_DELIVERY_CLAIM_TTL_MS,
+    TRIGGER_DELIVERY_SCOPE,
+    TRIGGER_RUN_CLAIM_TTL_MS,
+} from "../lib/claim-once";
+import { hmacSha256Hex, SIGNED_REQUEST_WINDOW_MS } from "../lib/crypto";
 import { DAILY_LIMIT_MESSAGE } from "../tasks/account";
 import { executeTrigger } from "./execute";
-import { admitTriggerRun, TRIGGER_ADMISSION_SCOPE } from "./functions";
+import { admitTriggerRun, createExecution, TRIGGER_ADMISSION_SCOPE } from "./functions";
+import { holdTriggerRun, MAX_HELD_RUNS_PER_TRIGGER } from "./held-runs";
 import handleTriggerWebhook from "./http";
 
 const world = vi.hoisted(() => {
@@ -25,8 +33,10 @@ const world = vi.hoisted(() => {
         agentRuns: 0,
         chargeOk: true,
         charges: 0,
+        createFails: false,
         failAt: undefined as "generate" | "keys" | "thread" | undefined,
         headlessCalls: 0,
+        onSchedule: undefined as ((args: Record<string, unknown>) => Promise<void>) | undefined,
         registry: new Map<string, unknown>(),
         releaseFailures: 0,
         retriesUnschedulable: false,
@@ -121,20 +131,34 @@ beforeAll(async () => {
     registerModule(world.registry, "chat_pause_scope", await import("../chat/pause-scope"));
     registerModule(world.registry, "triggers_functions", await import("./functions"));
     registerModule(world.registry, "lib_claim_once", await import("../lib/claim-once"));
+    // The real one, failing while `world.createFails` stands.
+    world.registry.set(
+        "triggers_functions:createExecution",
+        internalMutation
+            .input({ payload: v.optional(v.string()), triggerId: v.id("triggers") })
+            .output(v.any())
+            .mutation(async ({ args, ctx }) => {
+                if (world.createFails) {
+                    throw new Error("database unavailable");
+                }
+
+                return await ctx.runMutation(createExecution as never, args as never);
+            }),
+    );
     // The real release, failing while `world.releaseFailures` lasts.
     world.registry.set(
         "lib_claim_once:releaseKey",
         internalMutation
-            .input({ claimedAt: v.optional(v.number()), key: v.string(), scope: v.string() })
+            .input({ claimedAt: v.optional(v.number()), key: v.string(), runOf: v.optional(v.string()), scope: v.string() })
             .output(v.null())
-            .mutation(async ({ args: { claimedAt, key, scope }, ctx }) => {
+            .mutation(async ({ args: { claimedAt, key, runOf, scope }, ctx }) => {
                 if (world.releaseFailures > 0) {
                     world.releaseFailures -= 1;
 
                     throw new Error("database unavailable");
                 }
 
-                await releaseClaim(ctx, scope, key, claimedAt);
+                await releaseClaim(ctx, scope, key, claimedAt, runOf);
 
                 return null;
             }),
@@ -150,9 +174,11 @@ beforeEach(() => {
     world.failAt = undefined;
     world.releaseFailures = 0;
     world.charges = 0;
+    world.createFails = false;
     world.headlessCalls = 0;
     world.threadsCreated = 0;
     world.userLookupFailures = 0;
+    world.onSchedule = undefined;
     world.retriesUnschedulable = false;
     harness = lunoraTest(schema as never);
 });
@@ -192,7 +218,7 @@ const lastDelivery: { jobs: Job[]; status: number } = { jobs: [], status: 0 };
  */
 const deliver = async (
     triggerId: string,
-    scheme: "gitlab-token" | "native" = "gitlab-token",
+    scheme: "gitlab-token" | "native" | "timestamped" = "gitlab-token",
     { body = BODY, filters, status = 200 }: { body?: string; filters?: unknown[]; status?: number } = {},
 ): Promise<Scheduled | undefined> => {
     const scheduled: Scheduled[] = [];
@@ -209,6 +235,7 @@ const deliver = async (
                 }
 
                 if (reference === internal.triggers.execute.executeTrigger) {
+                    await world.onSchedule?.(args);
                     scheduled.push(args as Scheduled);
                 } else {
                     jobs.push({ args, delay, reference });
@@ -216,10 +243,13 @@ const deliver = async (
             },
         },
     };
-    const headers: Record<string, string> =
-        scheme === "gitlab-token"
-            ? { "x-gitlab-event-uuid": UUID, "x-gitlab-token": SECRET }
-            : { "x-hub-signature-256": `sha256=${await hmacSha256Hex(SECRET, body)}` };
+    const timestamp = String(NOW / 1000);
+    const headers: Record<string, string> = {
+        "gitlab-token": { "x-gitlab-event-uuid": UUID, "x-gitlab-token": SECRET },
+        native: { "x-hub-signature-256": `sha256=${await hmacSha256Hex(SECRET, body)}` },
+        // The same bytes each time: what somebody who captured the request can send.
+        timestamped: { "x-neore-timestamp": timestamp, "x-signature-256": `sha256=${await hmacSha256Hex(SECRET, `${timestamp}.${body}`)}` },
+    }[scheme];
     const response = await handleTriggerWebhook(context as never, new Request("https://x/triggers/webhook/t", { body, headers, method: "POST" }), triggerId);
 
     lastDelivery.jobs = jobs;
@@ -564,6 +594,381 @@ describe("a gitlab-token claim is kept only for a run that reached the model", (
 
         expect(await claims()).toEqual([expect.objectContaining({ scope: TRIGGER_DELIVERY_SCOPE })]);
         expect(await deliver(triggerId)).toBeUndefined();
+    });
+});
+
+describe("a delivery with a permanent claim that a pause keeps", () => {
+    it.each(["native", "gitlab-token"] as const)("does not run again after its redelivery ran, when a try of that one meets it there (%s)", async (scheme) => {
+        const triggerId = await insertTrigger({ webhookSignatureScheme: scheme });
+        const first = (await deliver(triggerId, scheme))!;
+
+        world.createFails = true;
+        await expect(execute(first)).rejects.toThrow("database unavailable");
+        world.createFails = false;
+        vi.setSystemTime(NOW + 1000);
+
+        const redelivery = (await deliver(triggerId, scheme))!;
+
+        await execute(redelivery);
+
+        // The scheduler tries both again, in a pause.
+        const [kept] = await harness.run(async (ctx: any) => {
+            for (const args of [first, redelivery]) {
+                expect(await ctx.runMutation(holdTriggerRun, { args, triggerId })).toBe("held");
+            }
+
+            return await ctx.db.query("heldTriggerRuns").collect();
+        });
+
+        await execute(kept.args);
+        expect(world.agentRuns).toBe(1);
+        expect(world.charges).toBe(1);
+    });
+});
+
+describe("a timestamped delivery", () => {
+    const signed = async (patch: Record<string, unknown> = {}) => {
+        const triggerId = await insertTrigger({ webhookSignatureScheme: "timestamped", ...patch });
+        const first = (await deliver(triggerId, "timestamped"))!;
+
+        expect(first.releaseUnlessRun).toBeUndefined();
+
+        return { first, triggerId };
+    };
+    let ran: Awaited<ReturnType<typeof signed>>;
+    /** Its job fails before the run, so its claim goes back, and the scheduler tries the job again. */
+    const failsBeforeRun = async (delivery: Scheduled) => {
+        world.createFails = true;
+        await expect(execute(delivery)).rejects.toThrow("database unavailable");
+        world.createFails = false;
+    };
+    const held = async (count: number) => await expect(claims()).resolves.toHaveLength(count);
+
+    it.each<[string, Record<string, unknown>, Partial<typeof world>]>([
+        ["the daily limit", {}, { chargeOk: false }],
+        ["the lack of its model", { model: "retired-model" }, {}],
+        ["the lack of its account", {}, { userExists: false }],
+    ])("writes one failed run when %s refuses it, however often it is sent", async (_what, patch, circumstances) => {
+        const { first, triggerId } = await signed(patch);
+
+        Object.assign(world, circumstances);
+        await execute(first);
+
+        for (let nth = 1; nth <= 5; nth += 1) {
+            vi.setSystemTime(NOW + nth * 1000);
+            expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+        }
+
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect())).toHaveLength(1);
+        expect(await harness.run(async (ctx: any) => await ctx.db.get("triggers", triggerId))).toMatchObject({ enabled: true });
+        // No longer than its signature could count.
+
+        const all = await claims();
+
+        // Past the scheduler's tries, and not for weeks.
+        expect(all.filter(({ scope }) => scope === "trigger-webhook")).toEqual([expect.objectContaining({ expiresAt: NOW + 60 * 60 * 1000 })]);
+    });
+
+    it("is refused once, however many tries of the same bytes a failure of the database left behind", async () => {
+        const { first, triggerId } = await signed({ model: "retired-model" });
+        const tries = [first];
+
+        await failsBeforeRun(first);
+
+        for (let nth = 1; nth <= 3; nth += 1) {
+            vi.setSystemTime(NOW + nth * 1000);
+
+            const again = (await deliver(triggerId, "timestamped"))!;
+
+            tries.push(again);
+
+            if (nth < 3) {
+                await failsBeforeRun(again);
+            }
+        }
+
+        // The database is back, and the scheduler tries each again, the last one 15.5 minutes after its first try.
+        for (const [nth, delivery] of tries.entries()) {
+            vi.setSystemTime(NOW + (nth + 1) * 5 * 60 * 1000);
+            await execute(delivery);
+        }
+
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect())).toHaveLength(1);
+        expect(await harness.run(async (ctx: any) => await ctx.db.get("triggers", triggerId))).toMatchObject({ enabled: true, failureStreak: 1 });
+    });
+
+    it("writes one failed run when its admission fails, however often it is sent", async () => {
+        const { first, triggerId } = await signed();
+
+        world.userLookupThrows = true;
+        await execute(first);
+        vi.setSystemTime(NOW + 1000);
+        expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect())).toHaveLength(1);
+    });
+
+    it("stays refused when another try of its job finds the trigger off", async () => {
+        const { first, triggerId } = await signed({ model: "retired-model" });
+
+        await execute(first);
+        await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { enabled: false }));
+        await execute(first);
+        expect(await claims()).toHaveLength(1);
+    });
+
+    it("does not run when pauses kept it for longer than the claim of a redelivery lives", async () => {
+        const { first } = await signed();
+
+        vi.setSystemTime(NOW + TRIGGER_RUN_CLAIM_TTL_MS);
+        await execute(first);
+        expect(world.agentRuns).toBe(0);
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect())).toMatchObject([
+            { error: expect.stringContaining("too long"), status: "filtered" },
+        ]);
+    });
+
+    it("keeps its claim when it runs and only the scheduler's answer to the route was lost", async () => {
+        const triggerId = await insertTrigger({ webhookSignatureScheme: "timestamped" });
+
+        world.onSchedule = async (args) => {
+            await execute(args as never);
+
+            throw new Error("connection lost");
+        };
+        await deliver(triggerId, "timestamped", { status: 500 });
+        world.onSchedule = undefined;
+        expect(world.agentRuns).toBe(1);
+        expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+    });
+
+    it("may be delivered again at once when its job failed before the run", async () => {
+        const { first, triggerId } = await signed();
+
+        world.createFails = true;
+        await expect(execute(first)).rejects.toThrow("database unavailable");
+        expect(await deliver(triggerId, "timestamped")).toBeDefined();
+    });
+
+    it("spends one run of the day, however often it is sent, when its run fails after the charge", async () => {
+        const { first, triggerId } = await signed();
+
+        world.failAt = "keys";
+        await execute(first);
+
+        for (let nth = 1; nth <= 5; nth += 1) {
+            vi.setSystemTime(NOW + nth * 1000);
+            expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+        }
+
+        expect(world.charges).toBe(1);
+    });
+
+    it.each<[string, () => Promise<unknown> | void]>([
+        [
+            "fails",
+            () => {
+                world.createFails = true;
+            },
+        ],
+        [
+            "finds the day used up",
+            () => {
+                world.chargeOk = false;
+            },
+        ],
+        ["finds the trigger off", async () => await harness.run(async (ctx: any) => await ctx.db.patch("triggers", ran.triggerId, { enabled: false }))],
+        [
+            "finds other filters",
+            async () =>
+                await harness.run(
+                    async (ctx: any) => await ctx.db.patch("triggers", ran.triggerId, { filters: [{ op: "equals", path: "object_kind", value: "push" }] }),
+                ),
+        ],
+    ])("stays a duplicate when it ran and another try of its job %s", async (_what, act) => {
+        ran = await signed();
+
+        await execute(ran.first);
+        expect(world.agentRuns).toBe(1);
+        // The scheduler tries the job again, as its last write had failed.
+        vi.setSystemTime(NOW + 30_000);
+        await act();
+        await execute(ran.first).catch(() => undefined);
+        expect(await deliver(ran.triggerId, "timestamped")).toBeUndefined();
+        expect(world.agentRuns).toBe(1);
+    });
+
+    it("stays a duplicate when it ran and a pause has no place to keep another try of its job", async () => {
+        const { first, triggerId } = await signed();
+
+        await execute(first);
+        await harness.run(async (ctx: any) => {
+            for (let nth = 0; nth < MAX_HELD_RUNS_PER_TRIGGER; nth += 1) {
+                await ctx.db.insert("heldTriggerRuns", { args: {}, createdAt: NOW, key: String(nth), triggerId, userId: "u" });
+            }
+
+            expect(await ctx.runMutation(holdTriggerRun, { args: first, triggerId })).toBe("dropped");
+        });
+        expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+    });
+
+    it("is told once a day when the daily limit refuses it, and each time the person ran it", async () => {
+        const { triggerId } = await signed();
+        const told = async () => await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
+
+        world.chargeOk = false;
+
+        for (const payload of ["1", "2", "3"]) {
+            await execute({ payload, triggerId });
+        }
+
+        expect(await told()).toEqual([expect.objectContaining({ body: expect.stringContaining("once a day"), outcome: "failure" })]);
+        await execute({ ignoreDisabled: true, manual: true, payload: "4", triggerId } as never);
+        expect(await told()).toHaveLength(2);
+        // The next day.
+        vi.setSystemTime(NOW + 24 * 60 * 60 * 1000);
+        await execute({ payload: "5", triggerId });
+        expect(await told()).toHaveLength(3);
+    });
+
+    it("may be delivered again at once when a pause had no place left to keep it", async () => {
+        const { first, triggerId } = await signed();
+
+        await harness.run(async (ctx: any) => {
+            for (let nth = 0; nth < MAX_HELD_RUNS_PER_TRIGGER; nth += 1) {
+                await ctx.db.insert("heldTriggerRuns", { args: {}, createdAt: NOW, key: String(nth), triggerId, userId: "u" });
+            }
+
+            expect(await ctx.runMutation(holdTriggerRun, { args: first, triggerId })).toBe("dropped");
+        });
+        await held(0);
+    });
+
+    it("may be delivered again at once when its trigger was off by the time it ran", async () => {
+        const { first, triggerId } = await signed();
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { enabled: false }));
+        await execute(first);
+        expect(await claims()).toEqual([]);
+    });
+
+    it.each(["generate", undefined] as const)(
+        "is a duplicate once the model was asked, for longer than any try of it can be kept (failed at: %s)",
+        async (stage) => {
+            const { first, triggerId } = await signed();
+
+            world.failAt = stage;
+            await execute(first);
+            expect(await claims()).toEqual([expect.objectContaining({ expiresAt: NOW + TRIGGER_RUN_CLAIM_TTL_MS })]);
+            // The last moment its timestamp is taken.
+            vi.setSystemTime(NOW + SIGNED_REQUEST_WINDOW_MS);
+            expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+            expect(world.headlessCalls).toBe(1);
+        },
+    );
+
+    it("does not run beside its redelivery when its claim was given back and it goes on after all", async () => {
+        const { first, triggerId } = await signed();
+
+        await failsBeforeRun(first);
+        vi.setSystemTime(NOW + 1000);
+
+        const redelivery = (await deliver(triggerId, "timestamped"))!;
+
+        await execute(first);
+        expect(world.agentRuns).toBe(0);
+        await execute(redelivery);
+        expect(world.agentRuns).toBe(1);
+        // Nor after it.
+        await execute(first);
+        expect(world.agentRuns).toBe(1);
+    });
+
+    it("does not run after its redelivery when a pause kept it for longer than the retry window", async () => {
+        const { first, triggerId } = await signed();
+
+        await failsBeforeRun(first);
+        await held(0);
+        vi.setSystemTime(NOW + 1000);
+
+        const redelivery = (await deliver(triggerId, "timestamped"))!;
+
+        await execute(redelivery);
+        expect(world.agentRuns).toBe(1);
+
+        // That try falls into a pause, which lasts for as long as a held run is kept.
+        await harness.run(async (ctx: any) => expect(await ctx.runMutation(holdTriggerRun, { args: first, triggerId })).toBe("held"));
+        vi.setSystemTime(NOW + 28 * 24 * 60 * 60 * 1000);
+
+        const [kept] = await harness.run(async (ctx: any) => await ctx.db.query("heldTriggerRuns").collect());
+
+        await execute(kept.args);
+        expect(world.agentRuns).toBe(1);
+    });
+
+    it("runs once when a pause keeps it and then meets its redelivery", async () => {
+        const { first, triggerId } = await signed();
+
+        await failsBeforeRun(first);
+        vi.setSystemTime(NOW + 1000);
+
+        const redelivery = (await deliver(triggerId, "timestamped"))!;
+        const hold = async (args: Scheduled) => await harness.run(async (ctx: any) => await ctx.runMutation(holdTriggerRun, { args, triggerId }));
+
+        // The second try of the first is kept, then the redelivery is found to be the same. Its own third try changes nothing.
+        for (const args of [first, redelivery, first]) {
+            expect(await hold(args)).toBe("held");
+        }
+
+        const kept = await harness.run(async (ctx: any) => await ctx.db.query("heldTriggerRuns").collect());
+
+        expect(kept).toHaveLength(1);
+        await execute(kept[0].args);
+        expect(world.agentRuns).toBe(1);
+        expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+        // The answer that the redelivery was kept had been lost, so the scheduler tries it again, after the pause.
+        await execute(redelivery);
+        expect(world.agentRuns).toBe(1);
+        expect(world.charges).toBe(1);
+    });
+
+    it("runs once when its redelivery is tried again before the one that the pause kept", async () => {
+        const { first, triggerId } = await signed();
+
+        await failsBeforeRun(first);
+        vi.setSystemTime(NOW + 1000);
+
+        const redelivery = (await deliver(triggerId, "timestamped"))!;
+        const [kept] = await harness.run(async (ctx: any) => {
+            for (const args of [first, redelivery]) {
+                expect(await ctx.runMutation(holdTriggerRun, { args, triggerId })).toBe("held");
+            }
+
+            return await ctx.db.query("heldTriggerRuns").collect();
+        });
+
+        await execute(redelivery);
+        await execute(kept.args);
+        expect(world.agentRuns).toBe(1);
+        expect(world.charges).toBe(1);
+    });
+
+    it("keeps its redelivery out when it goes on first", async () => {
+        const { first, triggerId } = await signed();
+
+        await failsBeforeRun(first);
+        await execute(first);
+        expect(world.agentRuns).toBe(1);
+        expect(await deliver(triggerId, "timestamped")).toBeUndefined();
+    });
+
+    it("is not failed by a release that fails: its claim lapses by itself", async () => {
+        const { first, triggerId } = await signed();
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { enabled: false }));
+        world.releaseFailures = 1;
+        await execute(first);
+        expect(await claims()).toEqual([expect.objectContaining({ expiresAt: NOW + TRIGGER_CLAIM_TTL_MS })]);
+        expect(harness.scheduler.list()).toHaveLength(0);
     });
 });
 

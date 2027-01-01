@@ -408,6 +408,69 @@ fn what_brings_text_of_others_needs_a_switch_of_its_own() {
 }
 
 #[test]
+fn what_brings_text_of_others_leaves_the_last_places_of_the_folder() {
+    let world = world("others-places");
+    let own = world.switch_on("claude");
+
+    world.others("claude", true).unwrap();
+
+    let others = world.others_id_of("claude").unwrap();
+    let id = folder_id(&world.folder);
+    let fill = |taken: usize| {
+        world
+            .state
+            .change_settings(|settings| {
+                settings
+                    .folder_features
+                    .entry(id.clone())
+                    .or_default()
+                    .worktrees = true;
+                settings.acp_worktrees = (0..taken)
+                    .map(|n| crate::acp_worktree::AcpWorktree {
+                        branch: format!("neore/{n:08x}"),
+                        container_dev: "1".into(),
+                        container_ino: "2".into(),
+                        created_at: 1,
+                        folder_id: id.clone(),
+                        id: format!("{n:08x}"),
+                        path: format!("/code/project.neore-worktrees/{n:08x}"),
+                        removing: false,
+                        run_id: None,
+                        thread_id: format!("earlier-{n}"),
+                        unattended: None,
+                        work: None,
+                    })
+                    .collect();
+
+                Ok(())
+            })
+            .unwrap();
+    };
+    let start = |source: &str, switch_id: &str| {
+        world.refusal_of(&world.call("acp_start", "claude", switch_id, |call| {
+            call["origin"]["source"] = json!(source);
+            call["input"]["worktree"] = json!({ "id": "ffffffff", "only": true });
+        }))
+    };
+    let full = Some(crate::acp_worktree::START_TOO_MANY.to_owned());
+
+    fill(7);
+    assert_eq!(start("webhook", &others), None);
+
+    // The backend's last report can still say that there is more.
+    fill(8);
+
+    for source in ["webhook", "event", "pull_request"] {
+        assert_eq!(start(source, &others), full, "{source}");
+    }
+
+    fill(9);
+    assert_eq!(start("schedule", &own), None);
+    fill(10);
+    assert_eq!(start("schedule", &own), full);
+}
+
+#[test]
 fn what_brings_text_of_others_has_a_part_of_the_day() {
     let world = world("others-day");
     let own = world.switch_on("claude");
