@@ -1010,7 +1010,7 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        // Only a first hand-out is judged again: a commit whose lease lapsed while git ran is claimed again and its result is still wanted.
+        // A commit's chat is judged at its first hand-out only: one whose lease lapsed while git ran is claimed again and its result is still wanted.
         const commitRefusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call) : undefined;
 
         if (commitRefusal !== undefined) {
