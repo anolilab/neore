@@ -71,6 +71,7 @@
         "./connectors/return-to": "./lunora/connectors/lib/return-to.ts",
         "./dataModel": "./lunora/_generated/dataModel.ts",
         "./document-limits": "./lunora/lib/document-limits.ts",
+        "./drafts/rules": "./lunora/drafts/rules.ts",
         "./extraction-reason": "./lunora/lib/extraction-reason.ts",
         "./feedback-limits": "./lunora/feedback/limits.ts",
         "./chat/arrange-chats-input": "./lunora/chat/lib/arrange-chats-input.ts",

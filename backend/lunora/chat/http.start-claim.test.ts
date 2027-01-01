@@ -81,6 +81,9 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
             state.erasedUsers.has(userId) ? null : { _id: userId, isAnonymous: state.goalAccountAnonymous },
     };
 });
+vi.mock("../env", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../env")>()), DRAFT_SYNC: true };
+});
 vi.mock("../auth/lib/helper", () => {
     return {
         getCurrentUserInternal: async () => {
@@ -340,6 +343,60 @@ afterEach(() => {
 });
 
 const LOCKED_ERROR = /locked/iu;
+
+describe("a send written as a draft that other devices show", () => {
+    const draftOf = async (draftId: string): Promise<Record<string, unknown> | null> =>
+        await run(async (ctx) => await ctx.db.composerDrafts.findFirst({ where: { draftId } }));
+    const insertDraft = async (slot: string, userId = OWNER): Promise<void> => {
+        await run(async (ctx) => {
+            await ctx.db.insert("userSettings", { draftSyncEnabled: true, userId });
+            await ctx.db.insert("composerDrafts", {
+                draftId: "the-draft",
+                expiresOn: Date.now() + 1e9,
+                revision: 7,
+                saveId: "save-seven",
+                slot,
+                state: "open",
+                text: "v1:ciphertext",
+                updatedAt: 1,
+                userId,
+            });
+        });
+    };
+
+    it.each([
+        ["an existing chat, without a client id too", async () => await send({ draft: { id: "the-draft", revision: 7 }, threadId })],
+        ["a new chat", async () => await send({ clientMessageId: "with-draft", draft: { id: "the-draft", revision: 7 } })],
+    ])("ends it with the save in %s", async (_name, sendIt) => {
+        await insertDraft(threadId);
+
+        await expect(sendIt()).resolves.toMatchObject({ status: 200 });
+        await expect(draftOf("the-draft")).resolves.toMatchObject({ endedAs: "sent", state: "ended" });
+        expect(await draftOf("the-draft")).not.toHaveProperty("text");
+    });
+
+    it("leaves it when the save fails, and ends it with the resend, whatever that knows of it by then", async () => {
+        await insertDraft(threadId);
+        state.saveFails = true;
+
+        await expect(send({ clientMessageId: "fails-once", draft: { id: "the-draft", revision: 6 }, threadId })).rejects.toThrow("could not be saved");
+        await expect(draftOf("the-draft")).resolves.toMatchObject({ state: "open", text: "v1:ciphertext" });
+
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS + 1);
+        await expect(send({ clientMessageId: "fails-once", draft: { id: "the-draft", revision: 7 }, threadId })).resolves.toMatchObject({ status: 200 });
+        await expect(draftOf("the-draft")).resolves.toMatchObject({ state: "ended" });
+    });
+
+    it("goes out all the same when what it says of the draft cannot be read", async () => {
+        await insertDraft(threadId);
+
+        for (const draft of ["the-draft", { id: 7 }, { id: "a b" }, null]) {
+            await expect(send({ draft, threadId })).resolves.toMatchObject({ status: 200 });
+        }
+
+        await expect(draftOf("the-draft")).resolves.toMatchObject({ state: "open" });
+    });
+});
 
 describe("/chat/start with clientMessageId", () => {
     it("saves a resend into an existing thread once and answers it with the first send's ids and a token for its stream", async () => {

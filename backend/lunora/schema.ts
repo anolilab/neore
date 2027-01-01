@@ -81,7 +81,8 @@ import {
 } from "./evals/validators";
 import { AUDIT_TABLES, auditTriggersFor } from "./lib/audit-triggers";
 import { vExtractionReason } from "./lib/extraction-reason-validator";
-import { vNotTypedMarks } from "./lib/not-typed-text-validator";
+import { vDevice, vDraftEnd, vLeft } from "./drafts/validators";
+import { vDraftFrom, vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
 import { vTimeZoneMode } from "./lib/schedule-zone";
@@ -1352,6 +1353,42 @@ export const schema = defineSchema({
         .index("by_user_and_toolCallId", ["userId", "toolCallId"])
         .index("by_task_and_createdAt", ["taskId", "createdAt"])
         .index("by_threadId", ["threadId"]),
+
+    // Text a person typed and did not send, for their other devices (`drafts/`): one row a draft, on the shard of the person who typed it. No
+    // audit trigger, no search or vector index, no model, tool or log reads it. An ended row holds no text: it tells a device that was away
+    // that its copy is over.
+    composerDrafts: defineTable({
+        // The device that wrote it last. Absent on a row a send made for a draft that had not arrived yet.
+        device: v.optional(vDevice),
+        // Where words in it came from that the person did not type (`lib/not-typed-text.ts`).
+        draftFrom: v.optional(vDraftFrom),
+        // Made up by the device that began it, one a message.
+        draftId: v.string(),
+        endedAs: v.optional(vDraftEnd),
+        // A UTC day's start (`drafts/rules.ts#draftExpiry`).
+        expiresOn: v.number(),
+        // It holds a secret: the text stays on the device, and what was stored of it is gone.
+        held: v.optional(v.literal(true)),
+        left: v.optional(vLeft),
+        // The space it was typed in, for the organization's switch (`drafts/policy.ts`).
+        organizationId: v.optional(v.string()),
+        revision: v.number(),
+        // The save that wrote this revision: a device whose answer was lost knows its own.
+        saveId: v.string(),
+        // `new`, or the id of the chat whose box it is.
+        slot: v.string(),
+        state: v.union(v.literal("open"), v.literal("ended")),
+        // Ciphertext (`lib/encryption.ts`, purpose `drafts`).
+        text: v.optional(v.string()),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        // As few as can be: the row is one JSON document, so each save writes every index again, changed or not, and each is a billed row. The
+        // shard holds one person's drafts, a few hundred at most, so what is asked rarely (an organization's) reads them all.
+        .index("by_user_draft", ["userId", "draftId"], { unique: true })
+        .index("by_slot_state", ["slot", "state"])
+        .index("by_state_expires", ["state", "expiresOn"]),
 
     connectorDefinitions: defineTable({
         availabilityNote: v.optional(v.string()),
@@ -6698,6 +6735,11 @@ export const schema = defineSchema({
         density: v.optional(v.string()),
         dictationLanguage: v.optional(v.string()),
         disableExternalLinkWarning: v.optional(v.boolean()),
+        // The person's organization turned unsent text off and drafts of theirs were deleted: told once, then cleared
+        // (`auth/lib/draft-notice.ts`). Server-written only; `auth/fields.ts` deliberately omits it.
+        draftsRemovedByOrganizationAt: v.optional(v.number()),
+        // Text typed and not sent is kept on the server for the person's other devices (`drafts/`). Absent = `DRAFT_SYNC_DEFAULT`.
+        draftSyncEnabled: v.optional(v.boolean()),
         enableFollowupSuggestions: v.optional(v.boolean()),
         favoriteModels: v.optional(v.array(v.string())),
         // Opt-in: the agent may propose a reminder or a recurring task from a chat, created only after the person approves it

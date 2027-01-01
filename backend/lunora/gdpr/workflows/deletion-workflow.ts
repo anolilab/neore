@@ -794,6 +794,12 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
         async (round) =>
             await context.run(internal.devices.gdpr.deleteUserDevices, { userId: args.userId }, { dedupId: stepDedupId(scope, "delete-user-devices", round) }),
     );
+    // What they typed and never sent (`drafts/`).
+    await drain(
+        "delete-user-drafts",
+        async (round) =>
+            await context.run(internal.drafts.gdpr.deleteUserDrafts, { userId: args.userId }, { dedupId: stepDedupId(scope, "delete-user-drafts", round) }),
+    );
     // What the coding agents on their computers used. A computer that still posts writes nothing once the deletion has begun (`agent-usage/ingest.ts`).
     await drain(
         "delete-user-agent-usage",

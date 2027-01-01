@@ -38,6 +38,9 @@ import { patchRow } from "../lib/patch";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { MAX_LENGTH } from "../lib/validators";
+import { onOwnShard } from "../lib/own-shard";
+import { endSentDraft } from "../drafts/store";
+import { vSentDraft } from "../drafts/validators";
 import { withoutSender } from "./lib/held-steer";
 import { clearContextRowHandler } from "./lib/clear-context-row";
 import { savePromptInTransaction } from "./lib/save-prompt";
@@ -815,12 +818,14 @@ export const saveStartPrompt = internalMutation
         messageContent: v.array(v.record(v.string(), v.any())),
         model: v.string().max(MAX_LENGTH.short),
         parentId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The draft the message was written from (`drafts/store.ts#endSentDraft`): ended with the save, or not at all. */
+        sentDraft: v.optional(vSentDraft),
         threadId: v.string().max(MAX_LENGTH.id),
         /** The signed-in sender, from the HTTP action's session: in a shared chat, not the thread's owner. */
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ messageId: v.string() }))
-    .mutation(async ({ args: { claim, clearContext, fileIds, maskOwner, messageContent, model, parentId, threadId, userId }, ctx }) => {
+    .mutation(async ({ args: { claim, clearContext, fileIds, maskOwner, messageContent, model, parentId, sentDraft, threadId, userId }, ctx }) => {
         if (claim !== undefined) {
             await assertStartClaimHeld(ctx, claim);
         }
@@ -843,6 +848,11 @@ export const saveStartPrompt = internalMutation
 
         if (claim !== undefined) {
             await recordStartSaved(ctx, claim, { messageId, model, threadId });
+        }
+
+        // The sender's drafts are on their own shard: in a chat shared with them this is the owner's, which holds none of them.
+        if (sentDraft !== undefined && onOwnShard(userId)) {
+            await endSentDraft(ctx, userId, threadId, sentDraft);
         }
 
         return { messageId };
