@@ -149,6 +149,25 @@ describe(useWorkflowPresence, () => {
         expect(heartbeat).not.toHaveBeenCalled();
     });
 
+    it("drops a waiting pause and the old position when the workflow changes", () => {
+        const { rerender, result } = renderHook(({ projectId }) => useWorkflowPresence(projectId), { initialProps: { projectId: PROJECT_ID } });
+
+        state.presence = [session(result.current.sessionId), session("other")];
+        rerender({ projectId: PROJECT_ID });
+
+        act(() => {
+            result.current.updateCursor({ x: 1, y: 1 });
+        });
+        heartbeat.mockClear();
+        rerender({ projectId: "workflow-2" });
+
+        act(() => {
+            vi.advanceTimersByTime(100);
+        });
+
+        expect(heartbeat.mock.calls.map(([beat]) => [beat.projectId, beat.cursorPosition])).toStrictEqual([["workflow-2", null]]);
+    });
+
     it("sends selection and editing beats at once while alone", () => {
         const { result } = renderHook(() => useWorkflowPresence(PROJECT_ID));
 

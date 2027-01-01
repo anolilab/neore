@@ -115,6 +115,13 @@ const useWorkflowPresence = (projectId: string | null) => {
         return () => {
             clearInterval(interval);
             document.removeEventListener("visibilitychange", onVisible);
+
+            // A pause still waiting would move this session back to the workflow it left, and its position is of that canvas.
+            if (cursorTimerRef.current) {
+                clearTimeout(cursorTimerRef.current);
+            }
+
+            lastCursorRef.current = null;
         };
     }, [projectId, sendHeartbeat]);
 
