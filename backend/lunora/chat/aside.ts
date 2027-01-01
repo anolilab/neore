@@ -497,6 +497,7 @@ export const addAsideToThread = authMutation
         question: v.string().max(MAX_LENGTH.text),
         threadId: v.id("threads"),
         /** What `askAside` returned with the answer. */
+        // repo-rule-disable-next-line unmasked-token-argument -- a signature over the answer, question, chat and caller the caller already holds; it proves that one answer and opens nothing else
         token: v.string().max(MAX_LENGTH.short),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
     })

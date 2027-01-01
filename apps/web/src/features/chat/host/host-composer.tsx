@@ -1607,10 +1607,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         loaded: loaded && !running,
         onSent: () => {
             // The card took the focus with it. Whoever works somewhere else by now, in another pane perhaps, keeps theirs.
-            const active = document.activeElement;
-            const wasInCard = active !== null && active.closest("[data-request-card]") !== null && rootRef.current?.contains(active) === true;
+            const holder = document.activeElement;
+            const wasInCard = holder !== null && holder.closest("[data-request-card]") !== null && rootRef.current?.contains(holder) === true;
 
-            if (active === null || active === document.body || wasInCard) {
+            if (holder === null || holder === document.body || wasInCard) {
                 boxRef.current?.focus();
             }
         },

@@ -6,6 +6,9 @@
 /** One signed post, body and all. The route refuses more before parsing it. */
 export const MAX_INGEST_BYTES = 256 * 1024;
 
+/** The longest prompt of a send, in characters. The signed call carries it whole and caps its input at 32 KiB, which refuses many a shorter one. */
+export const MAX_SEND_CHARS = 30_000;
+
 /** Events in one post: the host batches a quarter second of output, so this is far above any real batch. */
 export const MAX_EVENTS_PER_POST = 500;
 

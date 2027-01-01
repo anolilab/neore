@@ -1,7 +1,7 @@
 import type { RawOptions } from "./agent-options";
 import { AskingMode } from "./asking-mode";
 import type { OriginPlace, OriginPrompt, OriginRefusal } from "./origin-prompts";
-import { ORIGINS, refusalWords } from "./origin-prompts";
+import { notContinuedWords, ORIGINS, refusalWords } from "./origin-prompts";
 import type { Turn } from "./turn";
 import type { UnacceptedStanding } from "./untrusted-project";
 import { unaccepted, wordsAfter } from "./untrusted-project";
@@ -46,11 +46,29 @@ export interface GuardedSession {
 export class OriginGuard {
     public readonly mode: AskingMode;
 
+    /** An agent asked for the session (`SessionOptions.hasToAsk`): all its agent does is held to asking, whoever sends the prompt, unless the person chose another mode in the device window. */
+    private readonly hasToAsk: boolean;
+
+    /** The turns of such a session that were cut because its agent left the mode, with what the person is told. */
+    private readonly cut = new WeakMap<Turn, string>();
+
     public constructor(
         private readonly session: GuardedSession,
-        options: { firstParty: boolean },
+        { firstParty, hasToAsk }: { firstParty: boolean; hasToAsk: boolean },
     ) {
-        this.mode = new AskingMode(options);
+        this.mode = new AskingMode({ firstParty });
+        this.hasToAsk = hasToAsk;
+    }
+
+    /** Whether the agent gets a prompt of the person's, or one an agent asked for: any, but in a session that has to ask. Nothing may be awaited between this and the request. */
+    public takesTyped(turn: Turn): boolean {
+        if (!this.hasToAsk || (this.mode.isPermitted && !this.mode.needsChoice)) {
+            return true;
+        }
+
+        this.session.failTurn(turn, `${this.session.agentLabel} is in a mode in which it does not ask you first, so the message was not sent. Choose its mode in the Neore window on the computer, then send again.`);
+
+        return false;
     }
 
     /** What the project is found to be before such a prompt, when that keeps it here. Reads files, so it comes before {@link takesPrompt}. */
@@ -104,6 +122,43 @@ export class OriginGuard {
         return true;
     }
 
+    /**
+     * Whether a prompt of the person's goes on with work nobody typed: the backend says so, which knows the chat (`isSaid`), or it is the app's "Continue" and the agent
+     * worked on such a thing last. Either is enough, since a backend from before it says nothing.
+     */
+    public goesOnWithUntyped({ isContinue, isSaid }: { isContinue: boolean; isSaid: boolean }): boolean {
+        return isSaid || (isContinue && this.session.lastAtWork()?.heldTo !== undefined);
+    }
+
+    /**
+     * Whether the agent goes on with work nobody typed: only in a mode in which it asks the person, who may have sent this from another room, and it is stopped when it
+     * leaves that mode. A mode they chose before does not count, as for the prompt that began the work. Nothing may be awaited between this and the request.
+     */
+    public takesContinued(turn: Turn): boolean {
+        if (this.keepsContinuedBack(turn)) {
+            return false;
+        }
+
+        this.mode.promptLeaves();
+        turn.holdToAsking("continued");
+
+        return true;
+    }
+
+    /** Whether such a prompt is refused as things stand, and its turn ended for it. Asked by itself before the session is changed for the prompt, as {@link keepsBack} is. */
+    public keepsContinuedBack(turn: Turn): boolean {
+        if (this.mode.asks) {
+            return false;
+        }
+
+        const { label } = this.mode;
+
+        turn.refuse("agent_mode", label);
+        this.session.failTurn(turn, notContinuedWords({ agentLabel: this.session.agentLabel, askingMode: label }));
+
+        return true;
+    }
+
     /** What the agent goes on with by itself is still the doing of what it worked on last. */
     public beginOwnTurn(turn: Turn): void {
         const kind = this.session.lastAtWork()?.heldTo;
@@ -148,9 +203,18 @@ export class OriginGuard {
 
         // The prompt of this turn has not left yet: what the agent does meanwhile, it does for the turn before. The prompt itself is judged as it leaves.
         if (!turn.isAtWork) {
-            if (this.session.lastAtWork()?.heldTo !== undefined) {
+            const last = this.session.lastAtWork();
+
+            if (last !== undefined && (this.hasToAsk || last.heldTo !== undefined)) {
                 this.session.stopAgent();
             }
+
+            return;
+        }
+
+        if (this.hasToAsk && turn.heldTo === undefined) {
+            this.cut.set(turn, `${this.session.agentLabel} left the mode in which it asks you first, so it was stopped. What it did until then stays.`);
+            this.session.stopTurn();
 
             return;
         }
@@ -174,6 +238,11 @@ export class OriginGuard {
     /** Why a turn was cut here (its agent left the mode, or nobody answered), which is a failure and no Stop of the person's; undefined for any other. */
     public cutReasonOf(turn: Turn): string | undefined {
         const { originRefusal } = turn;
+        const reason = this.cut.get(turn);
+
+        if (reason !== undefined) {
+            return reason;
+        }
 
         return originRefusal === "agent_mode_left" || originRefusal === "unattended_unanswered" ? this.wordsOf(turn, originRefusal) : undefined;
     }
@@ -198,7 +267,7 @@ export class OriginGuard {
     }
 
     private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {
-        const kind = turn.origin?.kind ?? turn.heldTo;
+        const kind = turn.origin?.kind ?? (turn.heldTo === "continued" ? undefined : turn.heldTo);
 
         return refusalWords(refusal, {
             agentLabel: this.session.agentLabel,

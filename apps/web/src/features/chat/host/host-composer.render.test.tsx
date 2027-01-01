@@ -6711,7 +6711,9 @@ describe("asking for changes to a plan", () => {
         try {
             await ask(user, "Keep the old cookie");
 
-            expect((await screen.findByRole("alert")).textContent).toBe("Could not send your answer.");
+            const refusal = await screen.findByRole("alert");
+
+            expect(refusal.textContent).toBe("Could not send your answer.");
             expect(field().value).toBe("Keep the old cookie");
             expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(false);
         } finally {

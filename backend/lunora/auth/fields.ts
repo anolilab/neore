@@ -141,6 +141,7 @@ export const userSettingsFieldsWithoutUserId = {
             newTemporaryChat: v.optional(v.string().max(MAX_LENGTH.short)),
             nextItem: v.optional(v.string().max(MAX_LENGTH.short)),
             nextTurn: v.optional(v.string().max(MAX_LENGTH.short)),
+            nextWaitingChat: v.optional(v.string().max(MAX_LENGTH.short)),
             openModelPicker: v.optional(v.string().max(MAX_LENGTH.short)),
             pinThread: v.optional(v.string().max(MAX_LENGTH.short)),
             previousTurn: v.optional(v.string().max(MAX_LENGTH.short)),

@@ -4,6 +4,7 @@ import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { clearAnswers } from "@/features/chat/thread-list/lib/pending-answers";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import useFeedbackStore from "@/features/feedback/stores/feedback-store";
@@ -19,7 +20,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { expectInPage, PHONE } from "@/storybook/play";
+import { animationsEnded, expectInPage, PHONE } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -580,6 +581,39 @@ export const WaitingChats: Story = {
         await expect(root.getAllByText("Waiting for your approval")).toHaveLength(2);
         await expect(root.getAllByText(LONG_QUESTION).length).toBeGreaterThan(0);
         await expect(root.getAllByText("Waiting for your answer").length).toBeGreaterThanOrEqual(3);
+    },
+};
+
+/** With chats waiting, the command palette offers to go to the next one and shows its key. */
+export const PaletteNextWaitingChat: Story = {
+    // The chat rows hold buttons inside their option (axe `nested-interactive`), as in `Pages/Chat` › Command Palette Open.
+    parameters: { ...WaitingChats.parameters, a11y: { test: "todo" } },
+    // The palette lives in a store: left open it would cover the next story.
+    beforeEach: () => () => useCommandDialogStore.getState().close(),
+    play: async ({ canvasElement }) => {
+        await sidebar(canvasElement);
+        useCommandDialogStore.getState().openCommandPalette();
+
+        const entry = await screen.findByRole("option", { name: /^Go to the next chat that needs you/ }, PAGE_WAIT);
+
+        await animationsEnded(await screen.findByRole("dialog", { name: "Command palette" }));
+        await expect(entry).toBeVisible();
+    },
+};
+
+/** The key with no chat waiting says so and goes nowhere. */
+export const NextWaitingChatNone: Story = {
+    // The plain chat list: nothing in it waits.
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()) } } },
+    play: async ({ canvasElement }) => {
+        await sidebar(canvasElement);
+        await lunoraIdle();
+        await userEvent.keyboard("{Control>}j{/Control}");
+
+        const said = await screen.findByText("No chat needs you right now.", undefined, PAGE_WAIT);
+
+        // The toast slides and fades in.
+        await waitFor(() => expect(said).toBeVisible(), PAGE_WAIT);
     },
 };
 

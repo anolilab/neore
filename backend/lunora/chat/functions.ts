@@ -655,14 +655,8 @@ export const createThread = authMutation
             });
 
             if (startMode) {
-                try {
-                    await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, { mode: startMode, threadId });
-                } catch (error) {
-                    // Nothing else is written yet. Without this the chat would stay as an empty chat the user never asked for (as a branch does).
-                    await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
-
-                    throw error;
-                }
+                // A failure here fails the whole call, and the new chat goes with it: it is a row of this shard, written in the same transaction.
+                await context.runMutation(internal.chat.thread_state.copyThreadPermissionMode, { mode: startMode, threadId });
             }
 
             await context.runMutation(internal.agent.threads.updateThread, {
@@ -3047,6 +3041,7 @@ const deleteThreadInBatch = async (context: MutationCtx, thread: DeletedThread, 
 
     // The delete first, then its link and audit: a refused delete leaves the branch link in place.
     try {
+        // repo-rule-disable-next-line run-inside-transaction -- a failed delete keeps what it wrote (no savepoint); the catch below marks the chat `deletingAt` and goes on as a job, so the half-done state is closed and finished
         await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId });
     } catch (error) {
         if (error instanceof LunoraError && error.code === "CONFLICT") {

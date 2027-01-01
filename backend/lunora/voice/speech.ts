@@ -30,6 +30,7 @@ import { bytesToBase64 } from "../lib/crypto";
 import { assertOk, fetchWithDeadline } from "../lib/fetch-timeout";
 import { getRateLimitKey, getUserTier } from "../lib/rate-limiter";
 import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
+import { MAX_LENGTH } from "../lib/validators";
 
 /** Longest text one call synthesises. A few sentences: the client splits a reply so playback starts early. */
 export const MAX_SPEECH_CHARS = 1000;
@@ -53,7 +54,7 @@ export const synthesizeSpeech = authAction
         /** Plain text to speak — the client strips Markdown first. Trimmed, then checked against `MAX_SPEECH_CHARS`. */
         text: v.string().check((value) => value.length <= MAX_SPEECH_CHARS * 2, { message: "Text is too long to speak" }),
         /** The chat the reply is read in, so its organization's media policy applies. The text-masking policy honours only a chat the caller owns. */
-        threadId: v.optional(v.string()),
+        threadId: v.optional(v.string().max(MAX_LENGTH.id)),
         /** A preset voice id of the speech model (a skill's `voice`, or the user's default). */
         voice: v.optional(v.string().check((value) => value.length <= MAX_SPEECH_VOICE_LENGTH, { message: "Invalid voice" })),
     })

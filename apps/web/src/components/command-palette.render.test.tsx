@@ -52,12 +52,29 @@ const harness = vi.hoisted(() => {
         linkedArgs: [] as unknown[],
         /** The signed-in account; a test may switch it. */
         userId: "user-1",
+        /** The chats under "Needs you"; a test may replace them. */
+        waiting: [] as string[],
     };
 });
 
 // An admin impersonating the owner hides the chat's archive and delete; these tests act as the owner themselves.
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => false };
+});
+
+// The list's grouping has tests of its own: here only its answer matters.
+vi.mock("@/features/chat/thread-list/components/waiting-chats-read", async () => {
+    const { useEffect } = await import("react");
+
+    const WaitingChatsRead = ({ onRead }: { onRead: (ids: string[]) => void }) => {
+        useEffect(() => {
+            onRead(harness.waiting);
+        }, [onRead]);
+
+        return null;
+    };
+
+    return { default: WaitingChatsRead };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -1261,5 +1278,32 @@ describe("command palette pull request references", () => {
         await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
 
         expect(lookups()).toHaveLength(0);
+    });
+});
+
+const NEXT_WAITING = /Go to the next chat that needs you/;
+
+describe("command palette: the next chat that needs you", () => {
+    beforeEach(() => {
+        Element.prototype.getAnimations = () => [];
+        stubResizeObserver();
+        harness.waiting = [];
+        useCommandDialogStore.getState().close();
+    });
+
+    it("lists the entry only while a chat waits", async () => {
+        harness.waiting = ["0193c1b2-7d1e-7a3c-9f00-000000000001"];
+        renderPalette();
+        await openPalette();
+
+        expect(await screen.findByRole("option", { name: NEXT_WAITING })).toBeTruthy();
+    });
+
+    it("leaves the entry out when none waits", async () => {
+        renderPalette();
+        await openPalette();
+
+        expect(await screen.findByRole("option", { name: "Go to chat" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: NEXT_WAITING })).toBeNull();
     });
 });
