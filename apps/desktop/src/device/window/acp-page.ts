@@ -1357,7 +1357,7 @@ const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HT
     const isBypassOnly = request.detailsComplete && request.options.length === 0;
 
     if (isBypassOnly) {
-        unsaid.textContent = "This agent offers no safe way to allow this once, so it can only be denied.";
+        unsaid.textContent = "This agent offers no safe way to allow this once, so you can only decline it.";
     }
 
     box.append(line, ...(request.hidesText ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan, allows)]), details, actions);
