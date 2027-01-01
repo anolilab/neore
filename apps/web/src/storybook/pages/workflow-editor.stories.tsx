@@ -11,6 +11,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { NEW_WORKFLOW, RUNNING_EXECUTIONS, WORKFLOW_ID, workflowEditorFixtures } from "@/storybook/fixtures/workflow";
 import { lunoraHandlers, lunoraPending } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { expectInPage, PHONE } from "@/storybook/play";
 
 // The editor loads its route chunk, the canvas library, then the workflow; with four browser projects running at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 20_000 } as const;
@@ -187,18 +188,6 @@ export const Loading: Story = {
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Loading workflow...", undefined, PAGE_WAIT)).toBeVisible();
     },
-};
-
-/** The viewport is set on the story, so it holds in every Vitest project. */
-const PHONE = { globals: { viewport: { isRotated: false, value: "mobile" } } } as const;
-
-/** In the page, not only in the DOM: nothing scrolls to what stands left of it. */
-const expectInPage = async (element: HTMLElement) => {
-    const { left, right } = element.getBoundingClientRect();
-
-    await expect(element).toBeVisible();
-    await expect(left).toBeGreaterThanOrEqual(0);
-    await expect(right).toBeLessThanOrEqual(globalThis.innerWidth);
 };
 
 /** On a phone Save, Run and Publish are in view; the other actions unfold below them, each with its name. */

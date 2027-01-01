@@ -25,6 +25,7 @@ import { userFixtures } from "@/storybook/fixtures/user";
 import { codeFixtures, developFixtures, DEVICES, DEVICES_WITH_AGENT, pagesFixtures, workflowFixtures } from "@/storybook/fixtures/workspace";
 import { lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { expectInPage, PHONE } from "@/storybook/play";
 
 // A page loads its route chunk, then its data; with four browser projects running at once that can outlast a few seconds.
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -49,17 +50,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const SHORTCUT = { id: "/_shortcut", route: ShortcutRoute } as const;
-
-const PHONE = { globals: { viewport: { isRotated: false, value: "mobile" } } } as const;
-
-/** In view from edge to edge: nobody has to push the page sideways to reach it. */
-const expectInPage = async (element: HTMLElement) => {
-    const { left, right } = element.getBoundingClientRect();
-
-    await expect(element).toBeVisible();
-    await expect(left).toBeGreaterThanOrEqual(0);
-    await expect(right).toBeLessThanOrEqual(globalThis.innerWidth);
-};
 
 const HOME_LEVELS = [
     { path: "dashboard", route: DashboardRoute },
@@ -148,6 +138,9 @@ export const PromptsPhone: Story = {
         for (const name of ["New Prompt", "Cancel Selection", "Delete Selected", "Clear Selection"]) {
             await expectInPage(await canvas.findByRole("button", { name }));
         }
+
+        await userEvent.click(canvas.getByRole("button", { name: "Clear Selection" }));
+        await expect(canvas.queryByRole("button", { name: "Delete Selected" })).toBeNull();
     },
 };
 
