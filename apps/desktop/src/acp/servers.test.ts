@@ -47,12 +47,18 @@ let ownAgent: boolean;
 /** Why the check of the server's host binary is refused, when it is. */
 let checkRefusal: string | undefined;
 
+/** What the server finds in the project that tells agents to run something. */
+let projectFiles: string[] = [];
+/** The name the server's agent gives itself. */
+let agentName: string | undefined;
+
 const SERVER = "srv-1";
 
 const record = (): ServerRecord => {
     return {
         acpAgents: [{ args: [], command: "/opt/agent", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake", program: null }],
         acpConsents: [{ agentKey: "fake", folderId: "f1", folderLabel: "work", folderPath: scratch.work }],
+        acpTrustedProjects: [],
         deviceId: SERVER,
         name: "build-box",
     };
@@ -88,7 +94,7 @@ const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents
             events.push("start");
 
             // The "server": the scripted agent, with its bytes handed back the way the core hands them.
-            const child = spawnAgent(scratch.plan({}, folder), agentKey);
+            const child = spawnAgent(scratch.plan(agentName === undefined ? {} : { FAKE_AGENT_NAME: agentName }, folder), agentKey);
 
             children.set(handle, child);
             child.stdout.on("data", (chunk: Buffer) => remote.dispatch({ data: chunk.toString("base64"), handle, stream: "stdout", type: "hostAgent" }));
@@ -141,6 +147,13 @@ const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents
 
                 return "";
             },
+            hostProjectSettings: async (deviceId, folderId) => {
+                if (deviceId !== SERVER || folderId !== "f1") {
+                    throw new Error("that folder is not approved");
+                }
+
+                return JSON.stringify(projectFiles);
+            },
             removalNoticeHolds: (deviceId, payload, signature) => deviceId === SERVER && payload === "notice" && signature === "signed as srv-1",
             signTurn: (payload) => {
                 if (secretGone) {
@@ -173,6 +186,8 @@ beforeEach(() => {
     scratch = new Scratch();
     started = [];
     stopped = [];
+    projectFiles = [];
+    agentName = undefined;
     posts = [];
     signed = [];
     children = new Map();
@@ -235,6 +250,38 @@ describe("Neore's own agent on a server", () => {
 });
 
 describe("coding agents on a server", () => {
+    it("start their own program again only in a project that is trusted, or has nothing to trust", async () => {
+        agentName = "@agentclientprotocol/claude-agent-acp";
+
+        const { servers } = setup();
+        const { acp } = servers.get(SERVER);
+        const sessionId = await acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
+        const ends = () => posts.flatMap(({ post }) => post.events).filter((event) => event.kind === "turn_end");
+        const send = async (turnId: string, asWritten: boolean): Promise<void> => {
+            const before = ends().length;
+
+            acp.send(sessionId, "hello", { asWritten, origin: undefined, turnId });
+            await expect.poll(() => ends().length, { timeout: 8000 }).toBe(before + 1);
+        };
+
+        projectFiles = [".mcp.json"];
+        await send("turn-1", true);
+
+        expect(ends()[0]).toMatchObject({ error: expect.stringContaining("not trusted yet"), reason: "failed" });
+        expect(JSON.stringify(ends()[0])).not.toContain(".mcp.json");
+        expect(scratch.methods()).not.toContain("session/resume");
+        expect(scratch.methods()).not.toContain("session/prompt");
+
+        records = [{ ...record(), acpTrustedProjects: ["f1"] }];
+        await send("turn-2", true);
+        expect(scratch.methods().filter((method) => method === "session/resume")).toHaveLength(1);
+
+        records = undefined;
+        projectFiles = [];
+        await send("turn-3", false);
+        expect(scratch.methods().filter((method) => method === "session/resume")).toHaveLength(2);
+    });
+
     it("runs the turn through the server's host and posts it to the ingest signed as that server", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);

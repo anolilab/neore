@@ -1,3 +1,4 @@
+import { beginsWithCommand } from "@neore/ai/utils";
 import { LunoraError } from "lunorash/server";
 
 import { taintOfSession } from "./session-taint";
@@ -56,6 +57,8 @@ export const queueHostTurn = async (
         marks?: NotTypedMarks;
         /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
         origin: TurnOrigin | undefined;
+        /** Nothing but what the owner typed, and commands they picked, is in the text: what `typed` says, or a little less. Saved as `messages.ownHere`. */
+        own?: boolean;
         /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
         parentMessageId?: string;
         /** The one fixed notice that files were restored (`restore-notice.ts`), sent with the call after any handoff and never saved as the user's message. */
@@ -75,7 +78,18 @@ export const queueHostTurn = async (
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
     const { appWritten, handoff, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
-    let carried = args.context !== undefined && args.context.text !== "" ? args.context : undefined;
+    const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
+    // What nobody typed stays so, also when the person sends it again.
+    const hasOrigin = origin !== undefined || args.sentAgainFrom !== undefined;
+    const mayBeOwn = appWritten !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
+    const isTyped = args.typed === true && mayBeOwn;
+    const isOwn = isTyped || (args.own === true && mayBeOwn);
+    // Whatever no client vouches for may hold words of others, so the computer has the agent take it as it is written: no name in it calls a command, an agent or a
+    // file (`apps/desktop/src/acp/as-written.ts`, `docs/agents/acp-key-chats.md`). Looking for what others wrote would be a list of every way text gets into a box.
+    const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0;
+    // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
+    const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
+    let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
     const send = async (guidance: HostContextForTurn | undefined) => {
         // What the agent took over from another thread, or was sent with an earlier turn, is in its context for as long as the session lasts.
         // Guidance with an imported skill in it marks the call too, so the computer asks before every action.
@@ -88,6 +102,8 @@ export const queueHostTurn = async (
                     sessionId: session.hostSessionId,
                     text: [handoff, restoreNotice, text].filter((part) => part !== undefined && part !== "").join("\n\n"),
                     turnId,
+                    // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
+                    ...(origin === undefined && (isAsWritten || guidance?.tainted === true) && { asWritten: true }),
                     ...(guidance && { context: guidance.text }),
                 },
                 kind: "acp_send",
@@ -119,11 +135,6 @@ export const queueHostTurn = async (
         await ctx.db.patch("acpSessions", session._id, { taintedBy: sessionTaint });
     }
 
-    const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
-    // What nobody typed stays so, also when the person sends it again.
-    const hasOrigin = origin !== undefined || args.sentAgainFrom !== undefined;
-    const isTyped = args.typed === true && appWritten !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
-
     // Before the call can leave: the agent may act on the prompt before its first word is heard here. Taken back when it never got it (`takeBackUnreached`).
     const marksSession = origin !== undefined && session.originPrompted !== true;
 
@@ -141,6 +152,7 @@ export const queueHostTurn = async (
         ],
         ...(parentMessageId !== undefined && { parentMessageId }),
         threadId,
+        ...(isOwn && !isTyped && { ownHere: true as const }),
         ...(isTyped && { typedHere: true as const }),
         userId,
     });

@@ -2886,6 +2886,9 @@ export const schema = defineSchema({
         message: v.optional(v.any()),
         model: v.optional(v.string()),
         order: v.number(),
+        // As `typedHere`, of a prompt that holds a command its owner picked from the agent's list besides: the agent names those, so it is not typed text, but sending it
+        // is the owner's own word all the same (`acp/lib/send-turn.ts`).
+        ownHere: v.optional(v.boolean()),
         // In-thread branching (regenerate / edit alternatives). Set only on a row
         // whose parent is NOT the row just before it in (order, stepOrder) —
         // `"root"` for a top-level sibling. Unset means "the previous row", which
@@ -5127,6 +5130,8 @@ export const schema = defineSchema({
         // dispatch is one more row on it; the worker is the thread, not a table.
         mode: v.optional(vSubAgentRunMode),
         organizationId: v.optional(v.string()),
+        // Set on such a run when nothing but what the user typed, in their own sign-in, is in its message.
+        ownWords: v.optional(v.boolean()),
         // The delegating run's model, inherited when still allowed.
         parentModel: v.optional(v.string()),
         parentThreadId: v.string(),
