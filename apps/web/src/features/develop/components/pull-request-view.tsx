@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/t
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
 import type { KeptText } from "../lib/kept-text";
@@ -70,6 +72,7 @@ const PullRequestView = ({
     tab: DevelopTab | undefined;
 }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const requestNoun = useRequestNoun(host.requestNoun);
     const address = useMemo(() => {
         return { number, repository };
@@ -263,7 +266,7 @@ const PullRequestView = ({
     const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t`Open` };
     const href = safeExternalUrl(detail.url);
     const labels = detail.labels ?? [];
-    const reviewers = (detail.reviewers ?? []).join(", ");
+    const reviewers = (detail.reviewers ?? []).map((login) => shownLogin(login)).join(", ");
     const openTab = (target: DevelopTab) => {
         goingTo.current = target;
         onTabChange(target);
@@ -317,7 +320,7 @@ const PullRequestView = ({
                     {detail.title}
                 </h2>
                 <p className="text-muted-foreground text-sm">
-                    {t`${detail.authorLogin} wants to merge ${plural(detail.commitCount, { one: "# commit", other: "# commits" })} into ${detail.baseBranch} from ${detail.headBranch}`}
+                    {t`${shownLogin(detail.authorLogin)} wants to merge ${plural(detail.commitCount, { one: "# commit", other: "# commits" })} into ${detail.baseBranch} from ${detail.headBranch}`}
                 </p>
                 <p className="text-sm">
                     {/* A host that gives no totals leaves only the number of files. */}

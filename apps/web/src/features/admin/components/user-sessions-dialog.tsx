@@ -11,6 +11,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { CircleNotchIcon, DeviceMobileIcon, GlobeIcon, MonitorIcon, TrashIcon } from "@phosphor-icons/react";
 
+import { Private } from "@/features/hiding/components/private";
 import { showError, showSuccess } from "@/lib/toast";
 
 import { useRevokeAllUserSessions, useUserSessions } from "../hooks/use-admin";
@@ -94,7 +95,7 @@ const UserSessionsDialog = ({ onOpenChange, open, userId, userName }: UserSessio
                                                         {session.ipAddress && (
                                                             <span className="flex items-center gap-1">
                                                                 <GlobeIcon className="size-3" />
-                                                                {session.ipAddress}
+                                                                <Private label={t`IP address`}>{session.ipAddress}</Private>
                                                             </span>
                                                         )}
                                                     </div>
