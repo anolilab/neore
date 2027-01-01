@@ -203,6 +203,13 @@ describe("the permission requests of a coding agent", () => {
         expect(mounted.container.querySelectorAll("span").length).toBeLessThan(MAX_UNSEEN_PIECES * 3);
     });
 
+    it("offers Decline first and Allow once last", () => {
+        render();
+        show(request());
+
+        expect([...mounted.container.querySelectorAll("button")].map((entry) => entry.textContent)).toStrictEqual([text.decline, text.allow]);
+    });
+
     it("shows the whole request, says it, and allows it once with the agent's own option, online only", async () => {
         render();
         show(request());

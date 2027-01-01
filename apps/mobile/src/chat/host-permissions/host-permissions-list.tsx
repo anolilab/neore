@@ -59,7 +59,17 @@ const UnseenText = ({ bold, folded, kind, mono, text }: { bold?: boolean; folded
     return <UnseenPieces bold={bold} folded={folded} mono={mono} pieces={pieces} />;
 };
 
-const AnswerButton = ({ hint, isDisabled, label, onPress, tool }: { hint?: string; isDisabled: boolean; label: string; onPress: () => void; tool: string }) => (
+interface AnswerButtonProps {
+    hint?: string;
+    isDisabled: boolean;
+    /** The answer that allows: the one filled button of a card. */
+    isFilled?: boolean;
+    label: string;
+    onPress: () => void;
+    tool: string;
+}
+
+const AnswerButton = ({ hint, isDisabled, isFilled, label, onPress, tool }: AnswerButtonProps) => (
     <Pressable
         accessibilityHint={hint}
         accessibilityLabel={`${label}: ${tool}`}
@@ -69,7 +79,8 @@ const AnswerButton = ({ hint, isDisabled, label, onPress, tool }: { hint?: strin
         onPress={onPress}
         style={{
             alignItems: "center",
-            borderColor: COLORS.edge,
+            backgroundColor: isFilled === true ? COLORS.ink : undefined,
+            borderColor: isFilled === true ? COLORS.ink : COLORS.edge,
             borderRadius: 8,
             borderWidth: 1,
             justifyContent: "center",
@@ -78,7 +89,7 @@ const AnswerButton = ({ hint, isDisabled, label, onPress, tool }: { hint?: strin
             paddingHorizontal: 16,
         }}
     >
-        <Text style={{ fontWeight: "600" }}>{label}</Text>
+        <Text style={{ color: isFilled === true ? COLORS.paper : undefined, fontWeight: "600" }}>{label}</Text>
     </Pressable>
 );
 
@@ -174,8 +185,8 @@ const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardPro
             {card.failure === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{card.failure}</Text>}
             {card.send === "sent" ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12 }}>{text.sent}</Text> : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {allow === undefined ? null : <AnswerButton hint={allowHint(request, hasHidden, text)} isDisabled={isDisabled} label={text.allow} onPress={() => onAnswer(allow)} tool={toolName} />}
                 <AnswerButton isDisabled={isDisabled} label={text.decline} onPress={() => onAnswer(declineChoice(request))} tool={toolName} />
+                {allow === undefined ? null : <AnswerButton hint={allowHint(request, hasHidden, text)} isDisabled={isDisabled} isFilled label={text.allow} onPress={() => onAnswer(allow)} tool={toolName} />}
             </View>
         </View>
     );

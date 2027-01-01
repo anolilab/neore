@@ -526,14 +526,14 @@ test("a coding agent's requests are answered one at a time or together, never wi
         // A second request later in the same session still reaches the prompt; decline ends that call as declined.
         await sendPrompt(local, "perm 2");
         await expect(bar).toContainText("Run command 2");
-        await expect(bar.locator("button", { hasText: "Deny" })).toBeEnabled();
-        await bar.locator("button", { hasText: "Deny" }).click();
+        await expect(bar.locator("button", { hasText: "Decline" })).toBeEnabled();
+        await bar.locator("button", { hasText: "Decline" }).click();
         await expect(transcript).toContainText("declined 2: reject");
 
-        // Several requests from one session: one bar, one line each, and Approve all answers each once.
+        // Several requests from one session: one bar, one line each, and Allow all once answers each once.
         await sendPrompt(local, "permmany 3");
         await expect(bar.locator(".request")).toHaveCount(3);
-        const all = bar.locator("button", { hasText: "Approve all (3)" });
+        const all = bar.locator("button", { hasText: "Allow all once (3)" });
 
         await expect(all).toBeEnabled();
         await all.click();
