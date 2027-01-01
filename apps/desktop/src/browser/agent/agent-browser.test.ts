@@ -157,14 +157,14 @@ describe("opening a page", () => {
         await expect(run(browser, ok?.token)).resolves.toHaveProperty("error");
     });
 
-    it("says that errors are read too, and gives them after the page", async () => {
+    it("says that errors are read too, and gives them before the page", async () => {
         const browser = createBrowser();
         const { ok } = await describeCall(browser, "browser_open", { url: "http://localhost:5173/" });
 
         expect(ok?.detail).toContain("console errors and failed requests are read too");
         now.errors = "- console: \"boom\"";
 
-        await expect(run(browser, ok?.token)).resolves.toEqual({ ok: { output: 'page at http://localhost:5173/\n\n- console: "boom"' } });
+        await expect(run(browser, ok?.token)).resolves.toEqual({ ok: { output: '- console: "boom"\n\npage at http://localhost:5173/' } });
 
         const read = await describeCall(browser, "browser_read", {});
 

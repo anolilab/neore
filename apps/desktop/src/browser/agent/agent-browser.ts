@@ -576,7 +576,8 @@ export class AgentBrowser {
 
         this.sessions.set(plan.thread, { profile: plan.profile, seen: { document: driver.document, snapshot }, tab: tab.id });
 
-        return [...notes, snapshot.text, driver.errors()].filter(Boolean).join("\n\n");
+        // The errors first: what is over the limit of an answer is cut off its end.
+        return [...notes, driver.errors(), snapshot.text].filter(Boolean).join("\n\n");
     }
 
     /** Tells the recording. Nothing of a page the person has or is asked something by, and nothing that goes wrong here keeps the agent from its work. */

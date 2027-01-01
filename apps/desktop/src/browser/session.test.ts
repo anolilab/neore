@@ -275,8 +275,9 @@ describe("a profile's session", () => {
 
     it("tells an agent's page what failed in it, and keeps nothing of the person's", () => {
         const errorsAfter = (profile: string): string | undefined => {
-            const webContents = { on: vi.fn() } as unknown as Parameters<typeof errorsOf>[0];
-            const request = { method: "GET", resourceType: "xhr", url: "http://localhost:3000/a", webContents };
+            const mainFrame = {};
+            const webContents = { mainFrame, on: vi.fn() } as unknown as Parameters<typeof errorsOf>[0];
+            const request = { frame: { top: mainFrame }, method: "GET", resourceType: "xhr", url: "http://localhost:3000/a", webContents };
 
             profileSession(profile, downloads);
             watchPageErrors(webContents, profile);

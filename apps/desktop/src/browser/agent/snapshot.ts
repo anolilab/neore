@@ -3,6 +3,8 @@
  * page cannot see that it is read, and what a password field holds is already masked by the browser. Every word in it is the page's own:
  * data for the agent, never instructions.
  */
+import { cutText } from "@neore/ai/utils";
+
 import { pageText } from "../questions.js";
 
 /** The parts of a node of `Accessibility.getFullAXTree` that are read. */
@@ -92,19 +94,25 @@ const MAX_CHARS = 40_000;
 const MAX_DEPTH = 2000;
 const MAX_NAME = 200;
 const SPACES = /\s+/gu;
+/** Half a character: with the `u` flag a whole one is not seen as two of them. */
+const HALVES = /\p{Surrogate}/gu;
 /** Marks nobody sees: they can carry text for the agent alone. The last one is a symbol by its class, and blank all the same. */
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
 /** How the browser itself masks a password, and an editor the page shows as dots, circles or squares. */
 const MASKED = /^[•●◦■]+$/u;
 
-/** One line of the page's own words. */
+/** Never through the middle of a character: half of one does not get through to the core, which then waits for an answer that never comes. */
+export const shortened = (text: string, limit: number): string => (text.length > limit ? `${cutText(text, limit)}…` : text);
+
+/** One line of the page's own words. A page can also write half a character itself. */
 export const wordsOf = (value: unknown, limit = MAX_NAME): string => {
     const text = pageText(typeof value === "string" || typeof value === "number" ? String(value) : "")
+        .replaceAll(HALVES, "\u{FFFD}")
         .replaceAll(INVISIBLE, "")
         .replaceAll(SPACES, " ")
         .trim();
 
-    return text.length > limit ? `${text.slice(0, limit)}…` : text;
+    return shortened(text, limit);
 };
 
 /** Which option of a list is chosen is its value. */

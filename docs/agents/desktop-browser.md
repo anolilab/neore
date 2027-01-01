@@ -134,7 +134,8 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
 
 ### What failed in the page
 
-The agent gets the page's console errors and the requests that failed (a status of 400 or more, or no answer) after the page itself.
+The agent gets the page's console errors and the requests that failed (a status of 400 or more, or no answer), before the page itself: an
+answer is cut off its end at 64 KiB (`sign_result`), which a long page in a script of three bytes a character passes.
 
 - **Electron's events, not the protocol's `Runtime`, `Log` or `Network` domains.** The protocol is attached only while a call runs, so what went
   wrong while a page loaded or between two calls would be lost, and a page can tell that its console is read once `Runtime` is on. The events
@@ -142,13 +143,19 @@ The agent gets the page's console errors and the requests that failed (a status 
 - **A new document** is `did-navigate` or `did-fail-provisional-load` (measured in Electron 45.8.2). The answer for a document comes before
   `did-navigate`, so its own failure is held until then. A server that is not there never navigates. `did-fail-load` also comes for a page
   that is there and broke off, which would drop its errors.
+- **A page that was left still speaks.** Going to another site, its `pagehide` and `unload` lines, and the requests it makes there, end after
+  `did-navigate`, in the next document's record, with the person's flag already reset (seen in Electron 45.8.2: what was typed in one page
+  came back as the next one's). So a line and a request count only when their frame is under `contents.mainFrame`. A late request of the same
+  site reports no frame at all. A live page's requests, its workers' too, report one; only a frame removed before its request ended is lost.
 - **What is left out:** warnings and logs; a load that was given up; the browser's own "Failed to load resource" lines, which never reach the
-  event. Values of addresses are cut out, but only of full addresses: a relative one in a message stays as the page wrote it.
+  event. Values of addresses are cut out, also of `name=value` in one that is not written whole; a value written without a name stays.
   A dedicated worker's errors and requests come through like the page's own.
 - **Once the person worked in the page** only the page's own failure is given (its address is shown above anyway): console text and other
   requests can repeat what they typed. Like fields, until the next document.
-- **A debugger's, database's or other service's port** (`isServicePort`) gets no line: an agent may not open one, and a status the page itself
-  cannot read would say what answers there. Other statuses of another site's requests are given.
+- **A debugger's, database's or other service's port** (`isServicePort`) gets no line, of a request or of the console, where Chromium's own
+  CORS line would name it only when something answers there. An agent may not open one.
+- **What a page cannot read itself is still told:** the status of another site's request, the path a redirected one ended at, and in Chromium's
+  CORS line the value of `Access-Control-Allow-Origin`.
 
 ## Recordings
 

@@ -41,6 +41,8 @@ const serve = (port: number, answer: (url: string) => string): Promise<string> =
 
 let web = "";
 let broken = "";
+/** What a page that was left asked that server. */
+const left: string[] = [];
 /** A page on the internet, as the panel sees it: `*.test` names lead to this computer in these tests. */
 let hostile = "";
 let bank = "";
@@ -129,9 +131,28 @@ test.beforeAll(async () => {
         <script>fetch("/missing?token=hunter3"); fetch("${GONE}/x").catch(() => {});
         console.error("loading failed at " + location.origin + "/a.js?key=hunter4");
         throw new Error("boom at load");</script>`;
-    const pages: Record<string, string> = { "/fine": "<title>Fine</title><p>Nothing wrong</p>", "/missing": "404" };
+    // Says what was typed in it once it is left.
+    const leaving = `<title>Leaving</title><input aria-label="Draft"><script>addEventListener("pagehide", () => {
+        const typed = document.querySelector("input").value;
+        console.error("draft not saved: " + typed);
+        fetch("/left/" + typed, { keepalive: true });
+    });</script>`;
+    const pages: Record<string, string> = {
+        "/fine": "<title>Fine</title><p>Nothing wrong</p>",
+        "/leaving": leaving,
+        "/missing": "404",
+        "/next": `<title>Next</title><script>console.error("of the next page")</script>`,
+    };
 
-    broken = await serve(0, (url) => pages[url.split("?", 1)[0] ?? ""] ?? faulty);
+    broken = await serve(0, (url) => {
+        if (url.startsWith("/left/")) {
+            left.push(url);
+
+            return "404";
+        }
+
+        return pages[url.split("?", 1)[0] ?? ""] ?? faulty;
+    });
 
     execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: appDirectory, env: { ...process.env, NEORE_SITE_URL: SITE }, stdio: "inherit" });
 });
@@ -385,7 +406,7 @@ test("an agent is told what failed in its page, from the first load on, and not 
         expect(opened.detail).toContain("console errors and failed requests are read too");
         expect(opened.output).toContain('console: "Uncaught Error: boom at load"');
         expect(opened.output).toContain(`console: "loading failed at ${broken}/a.js?…"`);
-        expect(opened.output).toContain(`request: 404 GET ${broken}/missing?…`);
+        expect(opened.output).toContain(`request: 404 GET ${broken}/missing?token=…`);
         expect(opened.output).toContain(`request: net::ERR_CONNECTION_REFUSED GET ${GONE}/x`);
         expect(opened.output).not.toContain("hunter");
 
@@ -399,7 +420,7 @@ test("an agent is told what failed in its page, from the first load on, and not 
         // A server that is not there.
         const gone = await call(app, "browser_open", { url: `${GONE}/?token=hunter5` });
 
-        expect(gone.output).toContain(`request: net::ERR_CONNECTION_REFUSED GET ${GONE}/?…`);
+        expect(gone.output).toContain(`request: net::ERR_CONNECTION_REFUSED GET ${GONE}/?token=…`);
 
         const again = await call(app, "browser_open", { url: `${broken}/` });
 
@@ -418,6 +439,30 @@ test("an agent is told what failed in its page, from the first load on, and not 
         expect(read.output).toContain("are not shown: the user has worked in this page");
         expect(read.output).not.toContain("boom at load");
         expect(read.output).not.toContain("Secretville");
+    } finally {
+        await done();
+    }
+});
+
+test("a page that was left puts nothing it still says or asks into the next one's answer", async () => {
+    const { app, done } = await launch();
+
+    try {
+        await call(app, "browser_open", { url: `${broken}/leaving` });
+
+        const page = app.windows().find((window) => window.url() === `${broken}/leaving`) as Page;
+        const controls = app.windows().find((window) => window.url().endsWith("/browser-window/browser.html")) as Page;
+
+        await controls.click("#agent-hold");
+        await page.fill("[aria-label=Draft]", "Secretville");
+        await controls.click("#agent-hold");
+
+        // Another site: only then does the page before have its last words after the next one is there.
+        const next = await call(app, "browser_open", { url: `${broken.replace("127.0.0.1", "localhost")}/next` });
+
+        expect(left).toContain("/left/Secretville");
+        expect(next.output).toContain('console: "of the next page"');
+        expect(next.output).not.toContain("Secretville");
     } finally {
         await done();
     }

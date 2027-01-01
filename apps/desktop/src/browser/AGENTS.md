@@ -66,6 +66,8 @@ A web browser docked in the main window. Off until the person switches it on in 
     - **What failed in the page** (`page-errors.ts`; agents' tabs only): console errors and failed requests of the shown document, from Electron's
       events, never the protocol's console or network domains. One bounded line each, no query values, none for a service port; once the person worked in the page, only why the page itself failed.
       A session has one listener per event: `noteRequest` is called from `session.ts`'s, never registered beside them.
+      A page that was left still logs and asks after the next is there: only what comes from a frame under `contents.mainFrame` counts.
+      Text that goes back to the core is never cut through a character (`shortened`): the core cannot read half of one, and the call hangs.
 - **Recordings of what agents do** (`recording/`): off by default, on this computer only, for the person alone (0700, 0600). A picture is painted over
   (`develop.ts`) before anything else holds it: every field that is or was a secret in this document, and all fields once the person worked in the page
   (`agent/covers.ts`: from the document itself, never the accessibility tree, which a page can keep a field out of; a frame that is scaled, turned or cannot be

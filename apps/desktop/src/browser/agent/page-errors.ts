@@ -7,17 +7,19 @@
  * Every word is the page's own: one line each, bounded, without the values in addresses. Once the person worked in the page, only why the page
  * itself failed is given: the rest can repeat what they typed.
  */
-import type { WebContents } from "electron";
+import { cutText } from "@neore/ai/utils";
+import type { WebContents, WebFrameMain } from "electron";
 
 import { isServicePort } from "../address.js";
 import { PERSON_PROFILE } from "../profile.js";
-import { wordsOf } from "./snapshot.js";
+import { plainAddress, shortened, wordsOf } from "./snapshot.js";
 
 const MAX_ENTRIES = 20;
+/** Of the lines of one kind together: they stand before the page, in an answer that is cut at 64 KiB. */
+const MAX_LIST = 6000;
 const MAX_MESSAGE = 500;
-const MAX_ADDRESS = 300;
-/** How much of a message is looked at at all. */
-const MAX_RAW = 4000;
+/** How much of a message is worked on at all: `pageText` takes characters out of the whole of it before it cuts. */
+const MAX_SCANNED = 4000;
 const WEB: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:"]);
 /** A load the page or the next one gave up: nothing went wrong. Electron's number for it and Chromium's name. */
 const ABORTED = -3;
@@ -25,12 +27,18 @@ const ABORTED_ERROR = "net::ERR_ABORTED";
 /** What the session's own hook refused (`session.ts`): said so, or it reads as a fault of the server. */
 const BLOCKED_ERROR = "net::ERR_BLOCKED_BY_CLIENT";
 
-/** What an address stands in: a message is cut into these, and each is looked at by itself. */
-const WORD = /[^\s"'<>]+/gu;
+/** What an address stands in: a message is cut into these, and each is looked at by itself. A browser encodes `"`, `<` and `>` in one, not `'`. */
+const WORD = /[^\s"<>]+/gu;
 const WEB_ADDRESS = /(?:https?|wss?):\/\//iu;
 const QUERY = /[#?]/u;
 /** The line and column a stack trace puts after an address, which a query would otherwise take with it. */
-const PLACE = /(?::\d{1,7}){1,2}\)?$/u;
+const PLACE = /(?::\d{1,7}){2}$/u;
+/** What closes around an address, and is not its own either. */
+const CLOSING: ReadonlySet<string> = new Set(["'", ")", ",", ".", ":", ";", "]"]);
+/** A value in a query or fragment, of an address that is not written whole too. */
+const VALUE = /([?&#][^\s=&#?]+=)[^\s&#]*/gu;
+/** The host and port of each address in a message. */
+const HOSTS = /(?:https?|wss?):\/\/(?:[^\s"#'/<>?@]*@)?(\[[\da-f:.]*\]|[^\s"#'(),/:;<>?[\]]+):(\d{1,5})/giu;
 
 interface Log {
     console: Map<string, number>;
@@ -45,24 +53,42 @@ interface Log {
 /** Only agents' pages are in here. */
 const logs = new WeakMap<WebContents, Log>();
 
-const cut = (text: string, limit: number): string => (text.length > limit ? `${text.slice(0, limit)}…` : text);
+const addressOf = (raw: string): string | undefined => (WEB.has(URL.parse(raw)?.protocol ?? "") ? plainAddress(raw) : undefined);
 
-const addressOf = (raw: string): string | undefined => {
+const isService = (raw: string): boolean => {
     const url = URL.parse(raw);
 
-    if (url === null || !WEB.has(url.protocol)) {
-        return undefined;
-    }
-
-    return cut(`${url.origin}${url.pathname}`, MAX_ADDRESS) + (url.search === "" ? "" : "?…");
+    return url !== null && isServicePort(url);
 };
 
-/** A word of a message without the name and password, the query and the fragment of an address in it. */
+/** What stands at the end of a word with an address in it and is not the address's own. */
+const afterOf = (word: string): string => {
+    let end = word.length;
+
+    while (end > 0 && CLOSING.has(word.charAt(end - 1))) {
+        end -= 1;
+    }
+
+    return `${PLACE.exec(word.slice(0, end))?.[0] ?? ""}${word.slice(end)}`;
+};
+
+/** Whether a message names a service, as Chromium's own lines about a request do. */
+const namesService = (words: string): boolean => {
+    for (const [, host = "", port = ""] of words.matchAll(HOSTS)) {
+        if (isService(`http://${host}:${port}`)) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+/** A word of a message without the name and password of an address in it, and without the values of its query and fragment. */
 const withoutValues = (word: string): string => {
     const start = word.search(WEB_ADDRESS);
 
     if (start === -1) {
-        return word;
+        return word.replaceAll(VALUE, "$1…");
     }
 
     const host = word.indexOf("//", start) + 2;
@@ -70,9 +96,33 @@ const withoutValues = (word: string): string => {
     const end = found === -1 ? word.length : host + found;
     const address = word.slice(host, end);
     const [authority = ""] = address.split("/", 1);
-    const query = found === -1 ? "" : `?…${PLACE.exec(word.slice(end))?.[0] ?? ""}`;
+    const query = found === -1 ? "" : `?…${afterOf(word.slice(end))}`;
 
-    return `${word.slice(0, host)}${address.slice(authority.lastIndexOf("@") + 1)}${query}`;
+    // What stands before the address can have a query of its own.
+    return `${word.slice(0, start).replaceAll(VALUE, "$1…")}${word.slice(start, host)}${address.slice(authority.lastIndexOf("@") + 1)}${query}`;
+};
+
+/**
+ * Whether something comes from the document that is shown, or a frame in it. A page that was left still logs and asks after the next one is there,
+ * and the next one's answer must not carry what was typed into the last.
+ */
+const isOfShown = (frame: WebFrameMain | null | undefined, contents: WebContents): boolean => {
+    try {
+        return frame?.top === contents.mainFrame;
+    } catch {
+        // The frame is gone.
+        return false;
+    }
+};
+
+const lengthOf = (lines: Map<string, number>): number => {
+    let length = 0;
+
+    for (const line of lines.keys()) {
+        length += line.length;
+    }
+
+    return length;
 };
 
 /** Counts a line, the newest last. The oldest goes when there are too many. */
@@ -82,7 +132,7 @@ const add = (log: Log, lines: Map<string, number>, line: string): void => {
     lines.delete(line);
     lines.set(line, times + 1);
 
-    if (lines.size > MAX_ENTRIES) {
+    while (lines.size > MAX_ENTRIES || lengthOf(lines) > MAX_LIST) {
         lines.delete(lines.keys().next().value as string);
         // eslint-disable-next-line no-param-reassign -- the page's one record
         log.dropped += 1;
@@ -105,13 +155,20 @@ export const watchPageErrors = (contents: WebContents, profile: string): void =>
     };
 
     logs.set(contents, log);
-    contents.on("console-message", ({ level, lineNumber, message, sourceId }) => {
-        if (level !== "error") {
+    contents.on("console-message", ({ frame, level, lineNumber, message, sourceId }) => {
+        if (level !== "error" || !isOfShown(frame, contents)) {
             return;
         }
 
-        const words = wordsOf(message.slice(0, MAX_RAW), MAX_RAW);
-        const text = cut(words.replaceAll(WORD, (word) => withoutValues(word)), MAX_MESSAGE);
+        // `pageText` has its own limit, so the one here is none.
+        const words = wordsOf(cutText(message, MAX_SCANNED), Infinity);
+
+        // Chromium names the address in what it says of a request, also of one that an agent is not told of.
+        if (isService(sourceId) || namesService(words)) {
+            return;
+        }
+
+        const text = shortened(words.replaceAll(WORD, (word) => withoutValues(word)), MAX_MESSAGE);
         const source = addressOf(sourceId);
         const line = lineNumber > 0 ? `:${String(lineNumber)}` : "";
         const at = source === undefined ? "" : ` at ${source}${line}`;
@@ -135,6 +192,7 @@ export const watchPageErrors = (contents: WebContents, profile: string): void =>
 /** A request that ended, from the session's hooks. A session has one listener of a kind, so `session.ts` calls this from its own. */
 export const noteRequest = ({
     error,
+    frame,
     method,
     resourceType,
     statusCode,
@@ -142,6 +200,7 @@ export const noteRequest = ({
     webContents,
 }: {
     error: string;
+    frame?: WebFrameMain | null;
     method: string;
     resourceType: string;
     statusCode?: number;
@@ -152,7 +211,12 @@ export const noteRequest = ({
     const address = addressOf(url);
 
     // A debugger or a database, which an agent may not open: nor is it told how one answered a request of the page.
-    if (log === undefined || address === undefined || error === ABORTED_ERROR || isServicePort(new URL(url))) {
+    if (webContents === undefined || log === undefined || address === undefined || error === ABORTED_ERROR || isService(url)) {
+        return;
+    }
+
+    // The request for a document is made by the one before it.
+    if (resourceType !== "mainFrame" && !isOfShown(frame, webContents)) {
         return;
     }
 
