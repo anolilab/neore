@@ -43,8 +43,11 @@ export const frameContext = (context: string, tokens: () => string = newToken): 
     throw new Error("the guidance could not be fenced");
 };
 
-/** The most guidance a send carries, in UTF-8 bytes: the cap the backend and the core enforce (`HOST_CONTEXT_MAX_BYTES`). */
-const HOST_CONTEXT_MAX_BYTES = 64 * 1024;
+/**
+ * The most guidance a frame holds, in UTF-8 bytes: what a send carries (64 KiB, `HOST_CONTEXT_MAX_BYTES` of the backend and the core), written for Codex without names
+ * (`as-written.ts`), which makes `$a` into `${a}` and puts a line in front.
+ */
+const MAX_FRAMED_BYTES = 2 * 64 * 1024 + 1024;
 const TOKEN_LENGTH = 24;
 /** Stands for the token while the header's fixed layout is worked out: it is in no line of the preamble. */
 const MARK = "\u{1}".repeat(TOKEN_LENGTH);
@@ -117,7 +120,7 @@ const headerOf = (text: string, examined: Examined | undefined): "maybe" | "no" 
  * within that), `"wait"` while the closing line may still come. The search covers no more than a frame can be long, whatever follows.
  */
 const closing = (buffer: string, open: OpenFrame, examined: Examined | undefined): "reject" | "wait" | number => {
-    const limit = open.floor + HOST_CONTEXT_MAX_BYTES + open.close.length;
+    const limit = open.floor + MAX_FRAMED_BYTES + open.close.length;
     const window = buffer.length > limit ? buffer.slice(0, limit) : buffer;
     const end = window.indexOf(open.close, open.from);
 
@@ -131,7 +134,7 @@ const closing = (buffer: string, open: OpenFrame, examined: Examined | undefined
 
     examined?.(guidance.length);
 
-    return guidance.includes(open.token) || Buffer.byteLength(guidance) > HOST_CONTEXT_MAX_BYTES ? "reject" : end + open.close.length;
+    return guidance.includes(open.token) || Buffer.byteLength(guidance) > MAX_FRAMED_BYTES ? "reject" : end + open.close.length;
 };
 
 /**

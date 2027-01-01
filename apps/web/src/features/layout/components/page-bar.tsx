@@ -11,6 +11,8 @@ import { useEffect, useRef } from "react";
 
 import TabRow, { tabRowItem } from "@/components/tab-row";
 import { useNavPlaces } from "@/features/layout/hooks/use-nav-places";
+import UnreadBadge from "@/features/notifications/components/unread-badge";
+import useUnreadNotifications from "@/features/notifications/hooks/use-unread-notifications";
 
 /**
  * The row on top of a page outside the chat: on a phone the button that opens the menu, and in a place with more than one page
@@ -19,6 +21,7 @@ import { useNavPlaces } from "@/features/layout/hooks/use-nav-places";
 const PageBar: FC<{ hasMenu?: boolean; hasTabs?: boolean }> = ({ hasMenu = true, hasTabs = true }) => {
     const { t } = useLingui();
     const { isMobileOpen, setState } = useSidebar("left");
+    const { badge, label } = useUnreadNotifications();
     const place = useNavPlaces().find((candidate) => candidate.currentPage);
     const currentPage = place?.currentPage;
     const pages = hasTabs && place && place.pages.length > 1 ? place.pages : [];
@@ -47,8 +50,9 @@ const PageBar: FC<{ hasMenu?: boolean; hasTabs?: boolean }> = ({ hasMenu = true,
                 <Button
                     aria-expanded={isMobileOpen}
                     aria-haspopup="dialog"
-                    aria-label={t`Open menu`}
-                    className="size-11 shrink-0 md:hidden"
+                    aria-label={badge === undefined ? t`Open menu` : `${t`Open menu`}. ${label}`}
+                    className="relative size-11 shrink-0 md:hidden"
+                    data-menu-button=""
                     onClick={() => {
                         setState({ isMobileOpen: true });
                     }}
@@ -56,6 +60,7 @@ const PageBar: FC<{ hasMenu?: boolean; hasTabs?: boolean }> = ({ hasMenu = true,
                     variant="ghost"
                 >
                     <ListIcon aria-hidden="true" className="size-5" />
+                    <UnreadBadge badge={badge} className="absolute end-0 top-1" />
                 </Button>
             )}
             {place && pages.length > 0 && (

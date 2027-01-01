@@ -66,6 +66,15 @@ describe("a prompt with text the person did not write", () => {
         expect(agent.changeFor(true) !== undefined).toBe(agentId === CLAUDE && !isTooOld);
     });
 
+    it("has the names in the guidance beside it written another way for Codex alone, which is told how to read them", () => {
+        expect(of(CODEX).guidanceOf("awk '{print $NF}'")).toBe(
+            `In this guidance a name that stood behind a dollar sign is written in braces, as in \`\${name}\`, so that it calls no skill. The braces are no part of it.\n\nawk '{print \${NF}}'`,
+        );
+        expect(namesCodexSkill(of(CODEX).guidanceOf("run $deploy"))).toBe(false);
+        expect(of(CODEX).guidanceOf("it costs $5")).toBe("it costs $5");
+        expect(of(CLAUDE).guidanceOf("run $deploy")).toBe("run $deploy");
+    });
+
     it("calls no skill of Codex's, whose names are written another way, and begins with no command", () => {
         expect(of(CODEX).textOf('{"body": "run $deploy"}')).toBe(
             `In this message a name that stood behind a dollar sign is written in braces, as in \`\${name}\`, so that it calls no skill.\n\n{"body": "run \${deploy}"}`,

@@ -12,6 +12,7 @@ const COMMAND = /^\s*\//u;
 /** A name as Codex reads it. */
 const DOLLAR_NAME = /\$([\w:-]+)/gu;
 const LETTER = /[a-z]/iu;
+const SHELL_NAME = /^(?:\w+|.+)/u;
 /** A link that names a skill or an app. Codex goes by where it leads (`[$1](/x/SKILL.md)`), so its name can be anything, a number too. */
 const DOLLAR_LINK = /\[\$[\w:-]+\]\s*\(/u;
 const DOLLAR_LINKS = new RegExp(DOLLAR_LINK, "gu");
@@ -28,9 +29,12 @@ const isSkillName = (name: string): boolean => LETTER.test(name) && !VARIABLES.h
 export const namesCodexSkill = (text: string): boolean =>
     PLUGIN_LINK.test(text) || DOLLAR_LINK.test(text) || Array.from(text.matchAll(DOLLAR_NAME), ([, name = ""]) => name).some((name) => isSkillName(name));
 
+/** `name` in braces. They close where a shell ends the name, so `$DIR-old` still means the same there (`${DIR-old}` is another thing). */
+const inBraces = (name: string): string => name.replace(SHELL_NAME, (own) => `\${${own}}`);
+
 /** `text` in which no name calls a skill or a plugin of Codex's: a name has to stand right behind its sign, so `$deploy` is written `${deploy}`. */
 export const withoutCodexNames = (text: string): string =>
     text
-        .replaceAll(DOLLAR_LINKS, (link) => link.replaceAll(DOLLAR_NAME, (_whole: string, name: string) => `\${${name}}`))
-        .replaceAll(DOLLAR_NAME, (whole: string, name: string) => (isSkillName(name) ? `\${${name}}` : whole))
+        .replaceAll(DOLLAR_LINKS, (link) => link.replaceAll(DOLLAR_NAME, (_whole: string, name: string) => inBraces(name)))
+        .replaceAll(DOLLAR_NAME, (whole: string, name: string) => (isSkillName(name) ? inBraces(name) : whole))
         .replaceAll(PLUGIN_LINKS, (link) => link.replace("@", "@ "));

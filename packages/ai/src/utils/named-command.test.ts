@@ -18,10 +18,11 @@ describe("a message that names a command", () => {
 describe("a text that is to call no skill of Codex", () => {
     it.each([
         ["use $deploy now", `use \${deploy} now`],
-        ['{"body": "$team:deploy, $a"}', `{"body": "\${team:deploy}, \${a}"}`],
+        ['{"body": "$team:deploy, $a"}', `{"body": "\${team}:deploy, \${a}"}`],
         ["[$deploy](skill://x)", `[\${deploy}](skill://x)`],
         ["[@x](plugin://x@y) and [@z] (plugin:z)", "[@ x](plugin://x@y) and [@ z] (plugin:z)"],
         ["[$1](/x/SKILL.md), [$5] (app://x) and [$_](mcp://x)", `[\${1}](/x/SKILL.md), [\${5}] (app://x) and [\${_}](mcp://x)`],
+        ["ls $DIR-old; docker run $IMAGE:$TAG; $-x", `ls \${DIR}-old; docker run \${IMAGE}:\${TAG}; \${-x}`],
         ["$5, $HOME, $(date) and @x", "$5, $HOME, $(date) and @x"],
     ])("has no name left in it: %j", (text, expected) => {
         expect(withoutCodexNames(text)).toBe(expected);
