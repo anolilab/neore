@@ -19862,7 +19862,7 @@ msgstr "Envio de arquivo recusado."
 
 #: src/features/chat/thread/agent-diff-search.tsx
 msgid "File without a name"
-msgstr "Ficheiro sem nome"
+msgstr "Arquivo sem nome"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."

@@ -152,6 +152,17 @@ describe("searching an agent's diffs", () => {
             await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         });
 
+        it("leaves the list at the line also when its own button closes it", async () => {
+            const user = userEvent.setup();
+
+            await openTurn(user);
+            await openSearch(user, "const total = 2");
+            await user.keyboard("{Enter}");
+            await user.click(screen.getByRole("button", SEARCH));
+            expect(screen.queryByRole("search")).toBeNull();
+            expect(line(TOTAL).tabIndex).toBe(0);
+        });
+
         it("closes before the dialog for Escape on a line as well, and the focus stays there", async () => {
             const user = userEvent.setup();
 

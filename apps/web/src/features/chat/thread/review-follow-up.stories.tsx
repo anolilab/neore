@@ -429,6 +429,13 @@ export const DialogSearch: Story = {
         await expect(element).toBeVisible();
         await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
         await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal");
+        // From a line as well, the search is the first to close.
+        dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u }).focus();
+        await userEvent.keyboard("{Escape}");
+        await expect(dialog.queryByRole("search")).toBeNull();
+        await expect(element).toBeVisible();
+        await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
+        await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal");
         await userEvent.keyboard("{Enter}");
     },
 };

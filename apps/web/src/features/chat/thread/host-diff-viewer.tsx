@@ -144,6 +144,14 @@ const DiffFileView = memo(({ commented, file, fileIndex, foundAt, isSideBySide, 
     const order = useMemo(() => readingOrder(file, rows), [file, rows]);
     const starts = useMemo(() => hunkStarts(rows), [rows]);
     const [lastStop, setStop] = useState(() => order[0] ?? 0);
+    const [lastFound, setLastFound] = useState(foundAt);
+
+    // The list goes on from the line a search went to, however the search is closed.
+    if (foundAt !== lastFound) {
+        setLastFound(foundAt);
+        setStop(foundAt ?? lastStop);
+    }
+
     // The line can be hidden since.
     const stop = order.includes(lastStop) ? lastStop : (order[0] ?? 0);
     const foldedText = useFoldedText();
