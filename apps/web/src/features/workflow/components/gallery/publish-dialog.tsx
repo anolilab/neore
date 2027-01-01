@@ -146,7 +146,7 @@ const PublishDialogComponent = ({
             <DialogTrigger
                 render={
                     trigger ?? (
-                        <Button size="sm" variant={isPublished ? "outline" : "default"}>
+                        <Button className="max-md:pointer-coarse:min-h-11" size="sm" variant={isPublished ? "outline" : "default"}>
                             {isPublished ? (
                                 <>
                                     <GlobeIcon className="mr-1.5 size-4" />
@@ -175,7 +175,7 @@ const PublishDialogComponent = ({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="border-border/50 divide-border/50 divide-y rounded-xl border">
+                <div className="border-border/50 divide-border/50 divide-y rounded-xl border max-md:mx-4 max-md:min-h-0 max-md:overflow-y-auto">
                     <div className="space-y-2 p-3">
                         <Label>
                             <Trans>Description</Trans>
@@ -200,7 +200,7 @@ const PublishDialogComponent = ({
                             onValueChange={(v) => setCategory(v as GalleryCategory)}
                             value={category}
                         >
-                            <SelectTrigger id={categoryId}>
+                            <SelectTrigger className="max-md:pointer-coarse:min-h-11" id={categoryId}>
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -227,7 +227,14 @@ const PublishDialogComponent = ({
                                 placeholder={t`Add a tag...`}
                                 value={tagInput}
                             />
-                            <Button disabled={!tagInput.trim() || tags.length >= 10} onClick={handleAddTag} size="sm" type="button" variant="outline">
+                            <Button
+                                className="max-md:pointer-coarse:min-h-11"
+                                disabled={!tagInput.trim() || tags.length >= 10}
+                                onClick={handleAddTag}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                            >
                                 <Trans>Add</Trans>
                             </Button>
                         </div>
@@ -251,7 +258,7 @@ const PublishDialogComponent = ({
                     </div>
                 </div>
 
-                <DialogFooter className="flex gap-2">
+                <DialogFooter className="flex gap-2 max-md:pointer-coarse:[&_button]:min-h-11">
                     {isPublished ? (
                         <>
                             <DialogAction disabled={isPending} onClick={handleUnpublish} shortcut="none" size="sm" variant="destructive">
