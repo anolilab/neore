@@ -13,6 +13,8 @@ const DEPLOY_FILES = [
     "scripts/worker-bundle.ts",
     "scripts/check-web-size.ts",
     "scripts/check-web-bundle.ts",
+    "scripts/check-mobile-bundle.ts",
+    "scripts/vitest/check-mobile-bundle.test.ts",
     "scripts/data-migrations.ts",
     "scripts/run-data-migrations.ts",
     "scripts/memory-scope-check.ts",
