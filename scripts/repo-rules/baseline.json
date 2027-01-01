@@ -47,18 +47,13 @@
         "backend/lunora/chat/open-approvals.ts": 1,
         "backend/lunora/chat/streaming/index.ts": 1,
         "backend/lunora/connectors/store.ts": 1,
-        "backend/lunora/evals/functions.ts": 1,
-        "backend/lunora/evals/internal.ts": 3,
         "backend/lunora/file.ts": 1,
-        "backend/lunora/memory/import-job.ts": 5,
         "backend/lunora/notifications/daily-brief.ts": 2,
         "backend/lunora/notifications/native-push.ts": 2,
         "backend/lunora/notifications/notify.ts": 2,
         "backend/lunora/notifications/phone-delivery.ts": 1,
         "backend/lunora/pages/functions.ts": 1,
-        "backend/lunora/skills/learned-run.ts": 2,
-        "backend/lunora/sub-agents/functions.ts": 19,
-        "backend/lunora/tasks/account.ts": 1
+        "backend/lunora/sub-agents/functions.ts": 19
     },
     "detached-jsdoc": {
         "alchemy.run.ts": 1,
@@ -529,9 +524,6 @@
         "packages/device-core/AGENTS.md": 5,
         "services/llm-gateway/AGENTS.md": 1
     },
-    "loose-timestamp-bound": {
-        "backend/lunora/acp/ingest.test.ts": 1
-    },
     "pixel-text-size": {
         "apps/web/src/features/chat/thread/composer-mcp-selector.tsx": 5
     },
@@ -543,7 +535,6 @@
         "apps/desktop/src/acp/process.secrets.test.ts": 1,
         "apps/desktop/src/acp/session.changes.test.ts": 1,
         "apps/desktop/src/acp/session.checkpoints.test.ts": 1,
-        "apps/desktop/src/acp/session.terminals.test.ts": 1,
         "apps/desktop/src/acp/sign-in.test.ts": 2,
         "apps/desktop/src/dictation/model-store.test.ts": 3,
         "apps/desktop/src/inference/door.test.ts": 2,
@@ -641,12 +632,6 @@
         "apps/web/src/features/sub-agents/components/worker-list.tsx": 2,
         "apps/web/src/features/tasks/components/goal-list.tsx": 2,
         "apps/web/src/features/tasks/components/task-card.tsx": 2
-    },
-    "test-accepts-any-rejection": {
-        "apps/desktop/src/device/index.test.ts": 5
-    },
-    "test-timeout-override": {
-        "apps/desktop/src/acp/manager.test.ts": 1
     },
     "unmasked-token-argument": {
         "backend/lunora/acp/checkpoints.ts": 1,

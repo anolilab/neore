@@ -59,7 +59,7 @@ const dropBatches = async (ctx: MutationCtx, jobId: Id<"memoryImportJobs">): Pro
 
 /** Ends an active job as failed and deletes its stored entries. */
 const failJob = async (ctx: MutationCtx, job: Doc<"memoryImportJobs">, error: string): Promise<void> => {
-    await ctx.db.patch("memoryImportJobs", job._id, { error, status: "failed", updatedAt: Date.now() });
+    await ctx.db.patch("memoryImportJobs", job._id, { error, status: "failed", updatedAt: ctx.now });
     await dropBatches(ctx, job._id);
 };
 
@@ -119,7 +119,7 @@ export const prepareImportJob = internalMutation
             await ctx.db.delete("memoryImportJobs", old._id);
         }
 
-        const now = Date.now();
+        const { now } = ctx;
         const jobId = await ctx.db.insert("memoryImportJobs", {
             batchCount: args.batchCount,
             createdAt: now,
@@ -190,7 +190,7 @@ export const beginImportJob = internalMutation
             return false;
         }
 
-        await ctx.db.patch("memoryImportJobs", job._id, { status: "queued", updatedAt: Date.now() });
+        await ctx.db.patch("memoryImportJobs", job._id, { status: "queued", updatedAt: ctx.now });
         await armQueuedReaper(ctx, job, 0);
 
         return true;
@@ -242,7 +242,7 @@ export const claimImportBatch = internalMutation
             return null;
         }
 
-        await ctx.db.patch("memoryImportJobs", job._id, { claimedBatch: args.index, status: "running", updatedAt: Date.now() });
+        await ctx.db.patch("memoryImportJobs", job._id, { claimedBatch: args.index, status: "running", updatedAt: ctx.now });
         // Timed from now, not from the enqueue: the message may have waited in the queue.
         await runAfterOnShard(
             ctx.scheduler,
@@ -287,7 +287,7 @@ export const completeImportBatch = internalMutation
             imported: job.imported + args.imported,
             invalid: job.invalid + args.invalid,
             updated: job.updated + args.updated,
-            updatedAt: Date.now(),
+            updatedAt: ctx.now,
         };
 
         if (job.status === "failed") {

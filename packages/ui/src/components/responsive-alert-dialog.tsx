@@ -53,16 +53,20 @@ const AlertDialog = ({ children, onOpenChange, open, ...props }: React.PropsWith
 // Trigger
 // ---------------------------------------------------------------------------
 
-const AlertDialogTrigger = (props: React.ComponentProps<typeof BaseAlertDialogTrigger>) => {
+const AlertDialogTrigger = ({ render, ...props }: React.ComponentProps<typeof BaseAlertDialogTrigger>) => {
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
+        if (React.isValidElement(render)) {
+            return <DrawerTrigger asChild>{render}</DrawerTrigger>;
+        }
+
         const { className, ...rest } = props;
 
         return <DrawerTrigger className={typeof className === "function" ? undefined : className} {...(rest as React.ComponentProps<typeof DrawerTrigger>)} />;
     }
 
-    return <BaseAlertDialogTrigger {...props} />;
+    return <BaseAlertDialogTrigger render={render} {...props} />;
 };
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@
  * once (never "always", only in this window), run by the core, read back by the id this session minted, and killed on
  * cancel and released when the session ends. A tool call that shows a terminal reports its output and exit once it ended.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import type { PermissionGate, PermissionRequest } from "./permission";
@@ -684,6 +684,12 @@ describe("a session's terminals", () => {
             },
             turnStarted: () => {},
         };
+
+        // The grace period is the session's own timer: the fake clock runs it out, with no real wait.
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
         const { finish, host } = fakeHost();
         const { agent, session } = await open({ cancelGraceMs: 400, gate: allow([]), host, observer });
         const first = await busy(agent, session);
@@ -694,11 +700,7 @@ describe("a session's terminals", () => {
         session.cancel();
         // The agent stops right away. The grace period runs on, while the killed command's exit is still to come.
         agent.say({ id: first.id, result: { stopReason: "cancelled" } });
-        await new Promise((resolve) => {
-            setTimeout(() => {
-                resolve(undefined);
-            }, 1000);
-        });
+        await vi.advanceTimersByTimeAsync(1000);
         finish({ exitCode: null, signal: "SIGKILL" });
 
         await expect.poll(() => events.some((event) => event.kind === "turnEnded")).toBe(true);

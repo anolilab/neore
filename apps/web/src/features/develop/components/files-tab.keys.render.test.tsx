@@ -143,6 +143,7 @@ const focused = () => document.activeElement;
 const FILE_ROW = /(?:docs|src)\/a\.(?:md|test\.ts|ts)|pnpm-lock\.yaml/u;
 const LOGO = /logo\.png/u;
 const CHANGE = /^Change: /u;
+const NOTHING_ELSE = /Only whitespace has changed in this file/u;
 const FIRST = "@@ -1,1 +1,2 @@";
 const SECOND = "@@ -9,1 +10,2 @@";
 const LAST = "@@ -5,1 +5,2 @@";
@@ -150,7 +151,7 @@ const LAST = "@@ -5,1 +5,2 @@";
 describe("the review keys in the files of a change", () => {
     beforeEach(() => {
         Element.prototype.scrollIntoView = vi.fn();
-        useDiffViewStore.setState({ hideViewed: false, wrapLines: false });
+        useDiffViewStore.setState({ hideViewed: false, hideWhitespace: false, wrapLines: false });
         setViewed.mockClear();
         Object.assign(host, { files: [file("src/a.ts", TWO_CHANGES), file("logo.png", null), file("src/c.ts", ONE_CHANGE)], loading: false, viewed: {} });
     });
@@ -178,6 +179,37 @@ describe("the review keys in the files of a change", () => {
         expect(focused()).toBe(change(SECOND));
         await user.keyboard("kk");
         expect(focused()).toBe(change(FIRST));
+    });
+
+    it("does not stop at a change that is only whitespace, and stops at a file with nothing else, while those are hidden", async () => {
+        const user = userEvent.setup();
+
+        useDiffViewStore.setState({ hideWhitespace: true });
+        Object.assign(host, {
+            files: [
+                file("src/a.ts", `@@ -1,1 +1,1 @@\n-one\n+ one\n${SECOND}\n nine\n+ten`),
+                file("src/b.ts", "@@ -3,1 +3,1 @@\n-x\n+ x"),
+                file("src/c.ts", ONE_CHANGE),
+            ],
+        });
+        render(tab());
+        act(() => row("src/a.ts").focus());
+
+        await user.keyboard("j");
+        expect(focused()).toBe(change(SECOND));
+        await user.keyboard("j");
+        expect(focused()).toBe(row("src/b.ts"));
+        expect(screen.getByText(NOTHING_ELSE)).toBeTruthy();
+        await user.keyboard("j");
+        expect(focused()).toBe(change(LAST));
+        await user.keyboard("kk");
+        expect(focused()).toBe(change(SECOND));
+
+        // Once it is shown it is a change like the others.
+        await user.click(screen.getByRole("button", { name: "Show" }));
+        expect(focused()).toBe(change("@@ -1,1 +1,1 @@"));
+        await user.keyboard("j");
+        expect(focused()).toBe(change(SECOND));
     });
 
     it("goes on from a line that was clicked, or that a text selection started on", async () => {
