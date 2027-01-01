@@ -5,6 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -237,9 +238,9 @@ const ProjectRepoPicker: FC<ProjectRepoPickerProps> = ({ branch, onPick, paging,
                 </div>
             )}
             {/* Outside the repository field and always mounted, so the text appearing is announced. */}
-            <p className="text-muted-foreground text-xs empty:hidden sm:col-span-2" role="status">
+            <StatusMessage className="text-muted-foreground text-xs sm:col-span-2">
                 {projectId !== NO_PROJECT && reposLoading ? t`Loading repositories…` : ""}
-            </p>
+            </StatusMessage>
         </div>
     );
 };

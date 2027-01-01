@@ -33,7 +33,7 @@ import schema from "../schema";
 import { getThreadListData, getThreadWithData } from "./composite";
 import { getChildThreads, getThreadUIMessages } from "./functions";
 import { withholdOwnerOnlyParts } from "./lib/private-tool-results";
-import { loadNsfwStatuses } from "./lib/public-thread";
+import { loadChatFiles } from "./lib/message-reference-ids";
 import { getActiveStreamForThread } from "./streaming";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -462,23 +462,27 @@ describe("thread list and thread page cost", () => {
 
                 return ids;
             });
-            const messages = fileIds.map((fileId) => {
-                return { metadata: { fileIds: [fileId, "missing-file"] } };
-            });
             const docs = fileIds.map((fileId) => {
                 return { fileIds: [fileId], message: { content: "no media", role: "user" } };
             });
+            const wanted = [...fileIds, "missing-file"];
 
-            const nsfw = await measureDb(async () => await harness.run(async (context: any) => await loadNsfwStatuses(context, messages as never)));
+            const loaded = await measureDb(async () => await harness.run(async (context: any) => await loadChatFiles(context, wanted)));
             const signed = await measureDb(async () => await harness.run(async (context: any) => await signDocsForDisplay(context, docs as never)));
+            const signedFromLoaded = await measureDb(
+                async () => await harness.run(async (context: any) => await signDocsForDisplay(context, docs as never, { chatFiles: loaded.result })),
+            );
 
-            expect(nsfw.result.get(fileIds[3]!)).toBe("blocked");
-            expect(nsfw.result.get(fileIds[0]!)).toBe("safe");
-            expect(nsfw.result.has("missing-file")).toBe(false);
+            expect(loaded.result.get(fileIds[3]!)?.nsfwStatus).toBe("blocked");
+            expect(loaded.result.get(fileIds[0]!)?.nsfwStatus).toBe("safe");
+            expect(loaded.result.has("missing-file")).toBe(false);
             expect(signed.result).toEqual(docs);
+            expect(signedFromLoaded.result).toEqual(docs);
             // Each was 8 statements, every one a D1 round trip deployed.
-            expect(nsfw.cost.byTable).toEqual({ chatFiles: 1 });
+            expect(loaded.cost.byTable).toEqual({ chatFiles: 1 });
             expect(signed.cost.byTable).toEqual({ chatFiles: 1 });
+            // Given the rows already read, signing reads none.
+            expect(signedFromLoaded.cost.byTable).toEqual({});
         } finally {
             harness.close();
         }

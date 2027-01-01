@@ -25,8 +25,6 @@
 import { v } from "lunorash/server";
 import type { Infer } from "lunorash/server";
 
-import type { Id } from "../../_generated/dataModel";
-import type { QueryCtx as QueryContext } from "../../_generated/server";
 import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
 import { MEDIA_GENERATING_MARKERS } from "./media-run-stamp";
 
@@ -66,7 +64,8 @@ export interface PublicThreadSourceMessage {
     _creationTime: number;
     /** Read for a group-chat reply (`speakerSkillId` set), and to drop a goal's instruction row. */
     agentName?: string;
-    metadata?: unknown;
+    /** The chat files of all the rows merged into an assistant message (`withTurnFileIds`); unset means unknown, not none. */
+    fileIds?: ReadonlyArray<string>;
     parts: ReadonlyArray<unknown>;
     role: string;
     speakerSkillId?: string;
@@ -75,19 +74,6 @@ export interface PublicThreadSourceMessage {
 /** The participant name of a group-chat reply, or `undefined` for any other message. */
 export const publicSpeakerName = (message: Pick<PublicThreadSourceMessage, "agentName" | "role" | "speakerSkillId">): string | undefined =>
     message.role === "assistant" && message.speakerSkillId && message.agentName ? message.agentName : undefined;
-
-/** Reads `metadata.fileIds`, the chatFiles ids the send path records per message. */
-export const getMessageFileIds = (message: Pick<PublicThreadSourceMessage, "metadata">): string[] => {
-    const { metadata } = message;
-
-    if (!metadata || typeof metadata !== "object" || !("fileIds" in metadata)) {
-        return [];
-    }
-
-    const { fileIds } = metadata as { fileIds?: unknown };
-
-    return Array.isArray(fileIds) ? fileIds.filter((id): id is string => typeof id === "string") : [];
-};
 
 export const isSafeUrl = (value: unknown): value is string => {
     if (typeof value !== "string") {
@@ -156,11 +142,13 @@ const projectPart = (raw: unknown, role: "assistant" | "user", isMediaCleared: b
 /**
  * Whether every file a message references has cleared the NSFW check. A file id
  * with NO entry — no `chatFiles` row, or a map that never loaded it — is unknown
- * media and counts as not cleared. That is the one missing-row rule; callers
- * pass what `loadNsfwStatuses` read and add no default of their own.
+ * media and counts as not cleared, and so is a message whose files are unknown
+ * (`fileIds` unset). That is the one missing-row rule; callers pass what
+ * `nsfwStatusesOf` read and add no default of their own.
  */
-const isMessageMediaCleared = (message: Pick<PublicThreadSourceMessage, "metadata">, nsfwStatusByFileId: ReadonlyMap<string, string | undefined>): boolean =>
-    getMessageFileIds(message).every((fileId) => nsfwStatusByFileId.has(fileId) && !UNCLEARED_NSFW_STATUSES.has(nsfwStatusByFileId.get(fileId) ?? ""));
+const isMessageMediaCleared = (message: Pick<PublicThreadSourceMessage, "fileIds">, nsfwStatusByFileId: ReadonlyMap<string, string | undefined>): boolean =>
+    message.fileIds !== undefined &&
+    message.fileIds.every((fileId) => nsfwStatusByFileId.has(fileId) && !UNCLEARED_NSFW_STATUSES.has(nsfwStatusByFileId.get(fileId) ?? ""));
 
 /**
  * Whether a message is shown to a non-member at all: a user or an assistant row, and not a goal's instruction row, which holds the
@@ -333,28 +321,9 @@ export const redactUIMessagesForPublicViewer = (
 };
 
 /**
- * NSFW status of every chatFiles row the messages reference, keyed by id. Only
- * rows that EXIST get an entry (their status may itself be unset); a missing row
- * is left out, which the projections above read as "not cleared".
+ * NSFW status of every chat file read, keyed by id. Only files that EXIST have an
+ * entry (their status may itself be unset); a missing row is left out, which the
+ * projections above read as "not cleared".
  */
-export const loadNsfwStatuses = async (
-    context: Pick<QueryContext, "db">,
-    messages: ReadonlyArray<Pick<PublicThreadSourceMessage, "metadata">>,
-): Promise<Map<string, string | undefined>> => {
-    const fileIds = [...new Set(messages.flatMap((message) => getMessageFileIds(message)))];
-    const statuses = new Map<string, string | undefined>();
-
-    if (fileIds.length === 0) {
-        return statuses;
-    }
-
-    // One read for the page, not one per file: `chatFiles` is `.global()`, so
-    // each read is a D1 round trip.
-    const { page: files } = await context.db.chatFiles.findMany({ where: { _id: { in: fileIds as Id<"chatFiles">[] } } });
-
-    for (const file of files) {
-        statuses.set(file._id as string, file.nsfwStatus ?? undefined);
-    }
-
-    return statuses;
-};
+export const nsfwStatusesOf = (files: ReadonlyMap<string, { nsfwStatus?: string | null }>): Map<string, string | undefined> =>
+    new Map(Array.from(files, ([fileId, file]) => [fileId, file.nsfwStatus ?? undefined] as const));

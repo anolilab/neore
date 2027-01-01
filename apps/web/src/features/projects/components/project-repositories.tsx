@@ -6,6 +6,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { GitBranchIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC, KeyboardEvent } from "react";
@@ -295,9 +296,7 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
             )}
 
             {/* Always mounted, so its text changing is announced. */}
-            <p className="text-muted-foreground text-xs empty:hidden" role="status">
-                {loading ? t`Loading repositories…` : ""}
-            </p>
+            <StatusMessage className="text-muted-foreground text-xs">{loading ? t`Loading repositories…` : ""}</StatusMessage>
 
             {/* A failed refresh keeps the list it had: only a list that never loaded is an error. */}
             {loadFailed && !repositories && (

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { PublicThreadSourceMessage } from "./public-thread";
-import { getMessageFileIds, redactUIMessagesForPublicViewer, toPublicThreadMessages } from "./public-thread";
+import { redactUIMessagesForPublicViewer, toPublicThreadMessages } from "./public-thread";
 
 const IMAGE_URL = "https://files.example.com/generated.png";
 
-const message = (role: string, parts: unknown[], metadata?: unknown): PublicThreadSourceMessage => {
-    return { _creationTime: 1_700_000_000_000, metadata, parts, role };
+const message = (role: string, parts: unknown[], fileIds?: string[]): PublicThreadSourceMessage => {
+    return { _creationTime: 1_700_000_000_000, fileIds, parts, role };
 };
 
 describe("toPublicThreadMessages", () => {
@@ -94,9 +94,21 @@ describe("toPublicThreadMessages", () => {
     });
 
     it("keeps assistant-generated media with an http(s) URL", () => {
-        const [result] = toPublicThreadMessages([message("assistant", [{ filename: "out.png", mediaType: "image/png", type: "file", url: IMAGE_URL }])]);
+        const [result] = toPublicThreadMessages([message("assistant", [{ filename: "out.png", mediaType: "image/png", type: "file", url: IMAGE_URL }], [])]);
 
         expect(result?.parts).toEqual([{ filename: "out.png", mediaType: "image/png", type: "file", url: IMAGE_URL }]);
+    });
+
+    it("drops the media of a message whose files are not known", () => {
+        const parts = [
+            { mediaType: "image/png", type: "file", url: IMAGE_URL },
+            { text: "Here you go", type: "text" },
+        ];
+        const [unknown] = toPublicThreadMessages([message("assistant", parts)]);
+        const [redacted] = redactUIMessagesForPublicViewer([message("assistant", parts)]);
+
+        expect(unknown?.parts).toEqual([{ text: "Here you go", type: "text" }]);
+        expect(redacted?.parts).toEqual([{ text: "Here you go", type: "text" }]);
     });
 
     it("drops assistant media with a non-http URL", () => {
@@ -121,8 +133,8 @@ describe("toPublicThreadMessages", () => {
             ["f2", "blocked"],
         ]);
 
-        const [blocked] = toPublicThreadMessages([message("assistant", parts, { fileIds: ["f1", "f2"] })], statuses);
-        const [cleared] = toPublicThreadMessages([message("assistant", parts, { fileIds: ["f1"] })], statuses);
+        const [blocked] = toPublicThreadMessages([message("assistant", parts, ["f1", "f2"])], statuses);
+        const [cleared] = toPublicThreadMessages([message("assistant", parts, ["f1"])], statuses);
 
         expect(blocked?.parts).toEqual([{ text: "Here you go", type: "text" }]);
         expect(cleared?.parts).toHaveLength(2);
@@ -135,9 +147,9 @@ describe("toPublicThreadMessages", () => {
         ];
         const statuses = new Map([["f1", undefined]]);
 
-        const [missing] = toPublicThreadMessages([message("assistant", parts, { fileIds: ["f1", "gone"] })], statuses);
-        const [unset] = toPublicThreadMessages([message("assistant", parts, { fileIds: ["f1"] })], statuses);
-        const [redacted] = redactUIMessagesForPublicViewer([message("assistant", parts, { fileIds: ["gone"] })], statuses);
+        const [missing] = toPublicThreadMessages([message("assistant", parts, ["f1", "gone"])], statuses);
+        const [unset] = toPublicThreadMessages([message("assistant", parts, ["f1"])], statuses);
+        const [redacted] = redactUIMessagesForPublicViewer([message("assistant", parts, ["gone"])], statuses);
 
         expect(missing?.parts).toEqual([{ text: "Here you go", type: "text" }]);
         expect(unset?.parts).toHaveLength(2);
@@ -159,25 +171,21 @@ describe("toPublicThreadMessages", () => {
     });
 });
 
-describe("getMessageFileIds", () => {
-    it("reads string ids and ignores malformed metadata", () => {
-        expect(getMessageFileIds({ metadata: { fileIds: ["a", 1, "b"] } })).toEqual(["a", "b"]);
-        expect(getMessageFileIds({ metadata: { fileIds: "a" } })).toEqual([]);
-        expect(getMessageFileIds({ metadata: undefined })).toEqual([]);
-    });
-});
-
 describe("redactUIMessagesForPublicViewer", () => {
     it("keeps text, sources and cleared assistant media in UIMessage shape, and nothing else", () => {
         const [redacted, ...rest] = redactUIMessagesForPublicViewer([
             {
-                ...message("assistant", [
-                    { text: "private reasoning", type: "reasoning" },
-                    { input: { q: "secret" }, output: "secret", toolCallId: "c1", type: "tool-search_memory" },
-                    { text: "Answer", type: "text" },
-                    { sourceId: "x", type: "source-url", url: "https://example.com" },
-                    { mediaType: "image/png", type: "file", url: IMAGE_URL },
-                ]),
+                ...message(
+                    "assistant",
+                    [
+                        { text: "private reasoning", type: "reasoning" },
+                        { input: { q: "secret" }, output: "secret", toolCallId: "c1", type: "tool-search_memory" },
+                        { text: "Answer", type: "text" },
+                        { sourceId: "x", type: "source-url", url: "https://example.com" },
+                        { mediaType: "image/png", type: "file", url: IMAGE_URL },
+                    ],
+                    [],
+                ),
                 order: 3,
                 status: "success",
                 stepOrder: 1,
