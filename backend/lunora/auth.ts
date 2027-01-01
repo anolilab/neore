@@ -212,13 +212,6 @@ const passkeyRelyingParty = (): { origin: string | null; rpID: string } => {
 // Better Auth Options Factory
 // =============================================================================
 
-/**
- * Build the better-auth options. Called once per isolate by `buildAuth` below.
- *
- * Exported for `auth.plugins.test.ts`: which plugins are installed is a security
- * property (invite-only registration lives in this list), and nothing else can
- * observe it without a live worker — `buildAuth` needs real D1 and shard bindings.
- */
 /** Callbacks `buildAuthOptions` wires into plugins; `buildAuth` supplies them from the Worker env. */
 interface AuthOptionHooks {
     /** Whether a session may use its account, by the rules of the organizations the person is in (`organization-security/`). */
@@ -334,6 +327,13 @@ export const AUTH_RATE_LIMIT_CUSTOM_RULES: Record<string, false | { max: number;
 };
 /* eslint-enable perfectionist/sort-objects */
 
+/**
+ * Build the better-auth options. Called once per isolate by `buildAuth` below.
+ *
+ * Exported for `auth.plugins.test.ts`: which plugins are installed is a security
+ * property (invite-only registration lives in this list), and nothing else can
+ * observe it without a live worker — `buildAuth` needs real D1 and shard bindings.
+ */
 export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions => {
     const oidcDiscovery = resolveOidcDiscoveryUrl();
 

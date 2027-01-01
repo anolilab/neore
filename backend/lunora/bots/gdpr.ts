@@ -34,10 +34,10 @@ export const eraseBotsForUser = async (ctx: MutationCtx, userId: string): Promis
     return { hasMore: full(bots) || full(owners.page) };
 };
 
-/** The user's bots for the GDPR export (`gdpr/workflows/export-workflow.ts`). */
 /** Owner records read per page for the export. */
 const OWNER_EXPORT_PAGE = 500;
 
+/** The user's bots for the GDPR export (`gdpr/workflows/export-workflow.ts`). */
 export const collectBotsForExport = internalQuery
     .input({ userId: v.string() })
     .output(v.object({ botOwners: v.array(v.any()), bots: v.array(v.any()) }))

@@ -346,7 +346,7 @@ const savedSessionFields = (remote: {
     };
 };
 
-/** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
+// What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked).
 export { FORK_HELD_MESSAGE } from "./fork-held";
 
 /** What a session of `root` records its turns with: the one `Checkpoints` of the computer, bound to the root. */

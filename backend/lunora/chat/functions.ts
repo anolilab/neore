@@ -460,16 +460,6 @@ const storeGeneratedImage = async (
     return { ...stored, mediaType };
 };
 
-/**
- * `CinemaSettings` from `@neore/ai`, as a Lunora validator.
- *
- * It was `v.optional(v.any())`, so `cinemaSettings` reached
- * `buildCinemaPrompt(prompt, cinemaSettings)` as `unknown` — the argument the
- * function exists to read. Spelled out here rather than imported because the
- * validator has to be a runtime value in this module and `@neore/ai` ships the
- * TYPE only; the two are pinned together by the compile error that appears here
- * the moment they diverge.
- */
 /** Flux Pro Redux mode per reference mode; anything else composes. */
 const REDUX_MODE_BY_REFERENCE_MODE: Record<string, "composition" | "high_fidelity" | "style_transfer"> = {
     face: "high_fidelity",
@@ -488,6 +478,16 @@ const REDUX_MODE_BY_REFERENCE_MODE: Record<string, "composition" | "high_fidelit
  */
 type FalRequestInput = Record<string, JSONValue | undefined>;
 
+/**
+ * `CinemaSettings` from `@neore/ai`, as a Lunora validator.
+ *
+ * It was `v.optional(v.any())`, so `cinemaSettings` reached
+ * `buildCinemaPrompt(prompt, cinemaSettings)` as `unknown` — the argument the
+ * function exists to read. Spelled out here rather than imported because the
+ * validator has to be a runtime value in this module and `@neore/ai` ships the
+ * TYPE only; the two are pinned together by the compile error that appears here
+ * the moment they diverge.
+ */
 const vCinemaSettings = v.object({
     aperture: v.optional(v.union(v.literal(1.4), v.literal(2), v.literal(2.8), v.literal(4), v.literal(5.6), v.literal(8), v.literal(11), v.literal(16))),
     camera: v.optional(
@@ -5231,10 +5231,6 @@ export const getCachedFollowupSuggestions = authQuery
         };
     });
 
-/**
- * The generator is the only thing that pays for a follow-up suggestion: the run that finished a reply schedules it once, and the
- * composer reads the cache (`getCachedFollowupSuggestions`) live. There is no client-triggered generation to race it.
- */
 /** Pages of messages read for one reply's turn, so a very long tool turn cannot make the job read without end. */
 const MAX_TURN_PAGES = 20;
 
@@ -5396,6 +5392,10 @@ export const retryFollowupCache = internalAction
         }
     });
 
+/**
+ * The generator is the only thing that pays for a follow-up suggestion: the run that finished a reply schedules it once, and the
+ * composer reads the cache (`getCachedFollowupSuggestions`) live. There is no client-triggered generation to race it.
+ */
 export const generateFollowupSuggestionsForThread = internalAction
     .input({
         // The author the newest reply's row carries, when it is not `userId`: an approved reply's final row is saved by the owner's
