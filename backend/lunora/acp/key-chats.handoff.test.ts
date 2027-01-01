@@ -300,6 +300,21 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
                 { kind: "turn_end", reason: "interrupted" },
             ]);
 
+            // A long chat: more rows than are read for one answer.
+            await run(async (ctx) => {
+                for (let step = 0; step < 220; step += 1) {
+                    await ctx.db.insert("messages", {
+                        message: { content: "More.", role: "assistant" },
+                        order: 0,
+                        status: "success",
+                        stepOrder: 10 + step,
+                        text: "More.",
+                        threadId,
+                        tool: false,
+                        userId: state.ownerId,
+                    });
+                }
+            });
             await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "session_starting" });
 
             const { hostSessionId } = await newestSession(threadId);

@@ -50,7 +50,7 @@ const judge = (row: Row): boolean | undefined => {
  * it had, and never saw what another did meanwhile as its own work. `isWhole`: nothing was in it before this chat, as there is in a fork of another chat's. One that
  * could not be loaded or forked holds what it was handed alone, which is the chat's path.
  */
-const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row: Row) => boolean; isWhole: boolean }> => {
+const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row: Row) => boolean; isWhole: boolean; since: number }> => {
     const { page: sessions } = await ctx.db.acpSessions.findMany({
         limit: MAX_SESSIONS,
         orderBy: [{ _creationTime: "desc" }],
@@ -69,6 +69,7 @@ const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row:
             return sentTo !== undefined && ownIds.has(sentTo._id);
         },
         isWhole: first?._id !== sessions.at(-1)?._id || first?.restored !== true || first.forkFallbackAt !== undefined,
+        since: first?._creationTime ?? session._creationTime,
     };
 };
 
@@ -116,11 +117,19 @@ export const goesOnWithUntypedWork = async (
         return true;
     }
 
-    const { holds, isWhole } = await memoryOf(ctx, session);
+    const { holds, isWhole, since } = await memoryOf(ctx, session);
+    const isBefore = isMarked && !isWhole;
 
     // A `/clear` says nothing here: it can stand on another branch than the one on which the agent's session was loaded again, and the one it opened holds nothing older.
     return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, {
-        answerOf: (row) => (holds(row) ? judge(row) : undefined),
-        atTop: isMarked && !isWhole,
+        answerOf: (row) => {
+            // Nothing older than its first session here is in it, so a long chat is not read to its top for it.
+            if (row._creationTime < since) {
+                return isBefore;
+            }
+
+            return holds(row) ? judge(row) : undefined;
+        },
+        atTop: isBefore,
     });
 };
