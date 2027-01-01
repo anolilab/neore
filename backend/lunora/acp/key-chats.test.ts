@@ -746,9 +746,13 @@ describe("going on with what nobody typed", () => {
         const { threadId } = await stopped();
 
         await answered(await typed(threadId, fields));
-        await goOn(threadId);
+
+        const { streamId } = await goOn(threadId);
+        const [turn] = await rows("persistentStreams", { _id: streamId });
 
         expect(await signed()).toMatchObject({ holdToAsking: true });
+        // Nor do the tools that change something take it for the person's own words.
+        expect(turn).not.toHaveProperty("hostOwnWords");
     });
 
     it("is not held for a key's prompt that no agent got", async () => {
