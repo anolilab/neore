@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadModeForApp } from "../chat/tool-permissions";
 import { getThreadBrowser } from "../browser/live-view";
 import { canWriteThread } from "../chat/lib/tool-approval-claim";
-import { gateThreadActionHandler } from "../chat/functions";
+import { gateThreadActionHandler, getThreadUIMessages } from "../chat/functions";
 import { threadGateOutcome } from "../chat/lib/thread-gate";
 import { getThreadAccess, resolveThreadShard, setThreadOrgShare } from "../chat/sharing";
 import { getThreadCollections } from "../knowledge/collections";
@@ -24,7 +24,6 @@ import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import schema from "../schema";
 import { addFile, getFileForUser } from "./files";
 import { eraseOrganizationShares, pruneOrganizationShares } from "./org-share-jobs";
-import { listMessagesByThreadId } from "./messages";
 import { grantOwnerForThread } from "./sharing";
 import { insertThread } from "./table-writes";
 import { getThread, softDeleteThread } from "./threads";
@@ -113,7 +112,7 @@ const pageOf = async (result: Promise<any>): Promise<any[]> => {
 
 const read = async (threadId: string, userId: string): Promise<any> => await as(userId).query(getThread as never, { threadId } as never);
 const messages = async (threadId: string, userId: string): Promise<any> =>
-    await as(userId).query(listMessagesByThreadId as never, { order: "asc", threadId } as never);
+    await as(userId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 10 }, threadId } as never);
 const gate = async (threadId: string, userId: string, level: "read" | "write") =>
     await run(async (ctx) => await threadGateOutcome(ctx, { level, primary: true, threadId: threadId as never, unlockProof: undefined, userId }));
 
@@ -138,14 +137,23 @@ describe("who reads an organization-shared chat", () => {
         const threadId = await newThread();
 
         await run(async (ctx) => {
-            await ctx.db.insert("messages", { order: 0, status: "success", stepOrder: 0, text: "hello", threadId, tool: false, userId: OWNER });
+            await ctx.db.insert("messages", {
+                message: { content: "hello", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                text: "hello",
+                threadId,
+                tool: false,
+                userId: OWNER,
+            });
         });
         await share(threadId);
 
         expect(await read(threadId, MEMBER)).toMatchObject({ _id: threadId, title: "T" });
         expect(await pageOf(messages(threadId, MEMBER))).toHaveLength(1);
         expect(await read(threadId, OUTSIDER)).toBeNull();
-        expect(await pageOf(messages(threadId, OUTSIDER))).toHaveLength(0);
+        await expect(messages(threadId, OUTSIDER)).rejects.toMatchObject({ message: "Access denied to this thread" });
     });
 
     it("lets a member read an attached file, and refuses an outsider", async () => {
@@ -197,7 +205,7 @@ describe("who reads an organization-shared chat", () => {
         });
 
         expect(await read(threadId, MEMBER)).toBeNull();
-        expect(await pageOf(messages(threadId, MEMBER))).toHaveLength(0);
+        await expect(messages(threadId, MEMBER)).rejects.toMatchObject({ message: "Access denied to this thread" });
     });
 
     it("refuses everyone once the owner has left the organization", async () => {
@@ -732,6 +740,7 @@ describe("an organization reader is not sent a collaborator's id or the provider
     const seed = async (threadId: string) =>
         await run(async (ctx) => {
             await ctx.db.insert("messages", {
+                message: { content: "hello", role: "user" },
                 order: 0,
                 providerOptions,
                 status: "success",
@@ -769,7 +778,7 @@ describe("an organization reader is not sent a collaborator's id or the provider
 
         const [row] = await pageOf(messages(threadId, MEMBER));
 
-        expect(row).toMatchObject({ text: "hello" });
+        expect(JSON.stringify(row)).toContain("hello");
         expect(row).not.toHaveProperty("userId");
         expect(row).not.toHaveProperty("providerOptions");
     });
@@ -784,7 +793,7 @@ describe("an organization reader is not sent a collaborator's id or the provider
         const [row] = await pageOf(messages(threadId, OWNER));
 
         expect(stream).toMatchObject({ providerOptions, userId: OWNER });
-        expect(row).toMatchObject({ providerOptions, userId: OWNER });
+        expect(row).toMatchObject({ userId: OWNER });
     });
 });
 

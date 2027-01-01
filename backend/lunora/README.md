@@ -78,7 +78,6 @@ AI-powered chat functionality with thread management and message handling.
 **Key Functions:**
 
 - `createThread` - Create a new chat thread
-- `getThreadMessages` - Get paginated messages for a thread
 - `pinThread` - Pin a thread to the top
 - `createTitleChat` - Generate thread title from first message (internal action)
 - `createSummarizeChat` - Generate thread summary (internal action)

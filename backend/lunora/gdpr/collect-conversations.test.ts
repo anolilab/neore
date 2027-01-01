@@ -2,7 +2,7 @@
  * The GDPR export must contain EVERY message of every thread the user owns.
  *
  * It runs inside a workflow with no user identity. It used to read through the
- * public `listThreadsByUserId` / `listMessagesByThreadId`, which answer an
+ * public thread and message readers, which answer an
  * identity-less caller with an empty page — so exports shipped with no
  * conversations at all, and nothing noticed.
  *

@@ -202,6 +202,7 @@
         "@cloudflare/workers-types": "catalog:build",
         "@lunora/cli": "catalog:lunora",
         "@lunora/seed": "catalog:lunora",
+        "@lunora/shard-engine": "catalog:lunora",
         "@lunora/studio": "catalog:lunora",
         "@lunora/testing": "catalog:lunora",
         "@types/node": "catalog:types",
