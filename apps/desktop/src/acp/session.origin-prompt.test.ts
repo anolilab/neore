@@ -50,6 +50,7 @@ const open = async ({
     before = [],
     behind = [],
     cancelGraceMs,
+    cancelSettleMs,
     firstParty,
     fork,
     gate = { outcome: "cancelled" },
@@ -69,6 +70,8 @@ const open = async ({
     /** What it says of the session right behind its answer, in one piece with it. */
     behind?: Frame[];
     cancelGraceMs?: number;
+    /** How long what waits stands back after a stop. */
+    cancelSettleMs?: number;
     firstParty?: boolean;
     /** The agent's saved session to fork. */
     fork?: string;
@@ -219,6 +222,7 @@ const open = async ({
         ...resume !== undefined && { resumeSessionId: resume },
         ...startModel !== undefined && { startModel },
         ...cancelGraceMs !== undefined && { cancelGraceMs },
+        ...cancelSettleMs !== undefined && { cancelSettleMs },
         ...withoutProject !== undefined && { withoutProject },
     });
 
@@ -966,6 +970,203 @@ describe("an agent that leaves the mode in which it asks", () => {
         await settle();
         expect(rig.session.originOwnTurns("api_key")).toStrictEqual([]);
         expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
+    });
+});
+
+describe("going on with what nobody typed", () => {
+    const CONTINUE = "Continue where you left off.";
+    const option = { configOptions: [modeOption(CLAUDE, "default")] };
+    const asking = { agent: CLAUDE, cancelSettleMs: 0, hold: true, open: option };
+    const leave = { currentModeId: "acceptEdits", sessionUpdate: "current_mode_update" };
+    const back = { currentModeId: "default", sessionUpdate: "current_mode_update" };
+    const goOn = (session: AgentSession, turnId: string, options?: Partial<Parameters<AgentSession["send"]>[1]>, text = CONTINUE) =>
+        session.send(text, { origin: undefined, turnId, ...options ?? { keepStanding: true } });
+
+    /** An agent that was stopped because it left the mode in which it asks while it worked on `prompt`. */
+    const stopped = async (prompt: OriginPrompt) => {
+        const rig = await opened(asking);
+
+        send(rig.session, "u1", prompt);
+        await settle();
+        rig.say(leave);
+        await expect.poll(() => rig.ended.length).toBe(1);
+
+        return rig;
+    };
+
+    const kinds: [string, OriginPrompt][] = [
+        ["an API key", key()],
+        ["a webhook", key({ kind: "unattended", name: "Issues", source: "webhook" })],
+        ["a schedule", key({ kind: "unattended", name: "Nightly", source: "schedule" })],
+    ];
+
+    it.each(kinds)("stays here once the agent left the mode in which it asks: %s", async (_name, prompt) => {
+        const rig = await stopped(prompt);
+        const before = rig.sent.length;
+
+        goOn(rig.session, "u2");
+        await settle();
+
+        // Nothing was asked of the agent, so what it left running goes on.
+        expect(rig.sent).toHaveLength(before);
+        expect(rig.ended[1]).toMatchObject({ askingMode: "Manual", neverSent: true, originRefusal: "agent_mode", reason: "failed", turnId: "u2" });
+        expect(rig.ended[1]?.error).toContain("does not go on with work that a message nobody typed began. Choose the mode Manual");
+    });
+
+    it.each<[string, Parameters<typeof goOn>[2]]>([
+        ["taken as written, as a backend from before this signs it where no client vouches for it", { asWritten: true }],
+        ["with the word of the backend", { asWritten: true, holdToAsking: true }],
+        ["typed in the window of this computer", { typed: true }],
+    ])("stays here however it comes: %s", async (_name, options) => {
+        const rig = await stopped(key());
+        const before = rig.sent.length;
+
+        goOn(rig.session, "u2", options);
+        await settle();
+
+        expect(rig.sent).toHaveLength(before);
+        expect(rig.ended[1]).toMatchObject({ originRefusal: "agent_mode", turnId: "u2" });
+    });
+
+    it("stays here in a session that was loaded, which the backend alone can tell, and so does the prompt itself when it is run again", async () => {
+        const rig = await opened({ ...asking, open: { configOptions: [modeOption(CLAUDE, "acceptEdits")] }, resume: "saved" });
+
+        goOn(rig.session, "u1", { asWritten: true, holdToAsking: true });
+        await settle();
+        goOn(rig.session, "u2", { asWritten: true, holdToAsking: true }, "Fix the build");
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.sent.map(({ method }) => method)).not.toContain("session/resume");
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }, { originRefusal: "agent_mode" }]);
+    });
+
+    it("stays from an agent of which nobody knows in which mode it asks, and says what the person can do", async () => {
+        const rig = await opened({ agent: "gemini-cli", open: {} });
+
+        goOn(rig.session, "u1", { holdToAsking: true });
+        await settle();
+
+        expect(rig.prompts()).toBe(0);
+        expect(rig.ended[0]?.error).toContain("Write what it is to do instead.");
+    });
+
+    it.each(kinds)("is stopped again when the agent leaves the mode, however often the person goes on: %s", async (_name, prompt) => {
+        const rig = await stopped(prompt);
+
+        const goOnAndLeave = async (turn: number): Promise<void> => {
+            rig.say(back);
+            await settle();
+            goOn(rig.session, `u${String(turn)}`);
+            await expect.poll(rig.prompts).toBe(turn);
+            rig.say(leave);
+            await expect.poll(() => rig.ended.length).toBe(turn);
+            expect(rig.ended[turn - 1]).toMatchObject({ originRefusal: "agent_mode_left", reason: "failed" });
+            expect(rig.ended[turn - 1]?.error).toContain("while it worked on a message nobody typed");
+        };
+
+        await goOnAndLeave(2);
+        await goOnAndLeave(3);
+    });
+
+    it("takes a mode the person chose before it for no word on it, and one they choose while it is worked on for theirs", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "u1", key());
+        await settle();
+        await rig.session.pickMode("acceptEdits");
+        rig.finish();
+        await expect.poll(() => rig.ended.length).toBe(1);
+        goOn(rig.session, "u2");
+        await settle();
+        expect(rig.ended[1]).toMatchObject({ originRefusal: "agent_mode", turnId: "u2" });
+
+        await rig.session.pickMode("default");
+        goOn(rig.session, "u3");
+        await expect.poll(rig.prompts).toBe(2);
+        rig.say(leave);
+        await expect.poll(() => rig.ended.length).toBe(3);
+        expect(rig.ended[2]).toMatchObject({ originRefusal: "agent_mode_left", turnId: "u3" });
+
+        rig.say(back);
+        await settle();
+        goOn(rig.session, "u4");
+        await expect.poll(rig.prompts).toBe(3);
+        await rig.session.pickMode("acceptEdits");
+        await settle();
+        expect(rig.ended).toHaveLength(3);
+    });
+
+    it("holds after a turn the agent began itself, and that one is no work of the key's to count or to stop", async () => {
+        const rig = await opened({ ...asking, hold: false });
+        const act = (toolCallId: string) => rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId });
+
+        send(rig.session, "u1", key());
+        await settle();
+        act("c1");
+        await settle();
+        goOn(rig.session, "u2");
+        await expect.poll(rig.prompts).toBe(2);
+        await settle();
+        act("c2");
+        await settle();
+
+        expect(rig.session.originOwnTurns("api_key")).toStrictEqual([]);
+        rig.say(leave);
+        await expect.poll(() => rig.ended.at(-1)?.originRefusal).toBe("agent_mode_left");
+    });
+
+    it("is judged when its turn comes, behind a turn that runs", async () => {
+        const rig = await opened(asking);
+
+        send(rig.session, "u1", key());
+        await settle();
+        goOn(rig.session, "u2");
+        rig.say(leave);
+        await expect.poll(() => rig.ended.length).toBe(2);
+
+        expect(rig.prompts()).toBe(1);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left", turnId: "u1" }, { originRefusal: "agent_mode", turnId: "u2" }]);
+    });
+
+    it("is not stopped for a request nobody answered in time, as a run is: the person sent it", async () => {
+        const rig = await opened({ ...asking, gate: { outcome: "expired" } });
+
+        send(rig.session, "u1", key({ kind: "unattended", name: "Issues", source: "webhook" }));
+        await settle();
+        rig.finish();
+        await expect.poll(() => rig.ended.length).toBe(1);
+        goOn(rig.session, "u2");
+        await expect.poll(rig.prompts).toBe(2);
+        rig.asks(70, { kind: "edit", title: "Write", toolCallId: "c1" });
+        await expect.poll(() => rig.answered.has(70)).toBe(true);
+        await settle();
+
+        expect(rig.ended).toHaveLength(1);
+    });
+
+    it.each([
+        ["goes on with the person's own work in any mode", "u2", undefined],
+        ["and with what they wrote since", "u3", key()],
+    ])("%s", async (_name, last, first) => {
+        const rig = await opened({ ...asking, hold: false });
+
+        if (first !== undefined) {
+            send(rig.session, "u1", first);
+            await settle();
+        }
+
+        send(rig.session, "u2", undefined, "Now lint it");
+        await settle();
+        rig.say(leave);
+        await settle();
+
+        const before = rig.ended.length;
+
+        goOn(rig.session, last);
+        await expect.poll(() => rig.ended.length).toBe(before + 1);
+
+        expect(rig.ended.at(-1)).toMatchObject({ originRefusal: undefined, reason: "end_turn" });
     });
 });
 

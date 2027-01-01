@@ -370,11 +370,13 @@ const cases = {
             `const a = <Button aria-label="Edit" onClick={edit} size="icon-sm" variant="ghost" />;`,
             `const a = <Button className="size-6 shrink-0" size="icon-xs" />;`,
             `const a = <Button className={cn("opacity-0", open && "bg-accent")} size="icon-sm" />;`,
+            `const a = <Button className="[@media(hover:hover)]:min-h-11" size="icon-sm" />;`,
         ],
         good: [
             `const a = <Button className="pointer-coarse:size-11" size="icon-sm" />;`,
             `const a = <Button className={cn("any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11", open && "bg-accent")} size="icon-xs" />;`,
             `const a = <Button className={TOUCH_TARGET} size="icon-sm" />;`,
+            `const a = <Button className="[@media(hover:none)]:min-h-11 [@media(hover:none)]:min-w-11" size="icon-sm" />;`,
             `const a = <Button size="icon" />; const b = <button size="icon-sm" />;`,
         ],
         path: "apps/web/src/a.tsx",
@@ -429,9 +431,14 @@ const cases = {
         ],
     },
     "unmasked-token-argument": {
-        bad: [`q.input({ token: v.string().max(5) }).query(() => 1);`, `q.input({ linkToken: v.optional(v.string()) }).query(() => 1);`],
+        bad: [
+            `q.input({ token: v.string().max(5) }).query(() => 1);`,
+            `q.input({ linkToken: v.optional(v.string()) }).query(() => 1);`,
+            `q.input({ answer: v.object({ replyToken: v.optional(v.string()) }) }).query(() => 1);`,
+        ],
         good: [
             `q.input({ token: v.sensitive(v.string().max(5)) }).query(() => 1);`,
+            `q.input({ answer: v.sensitive(v.object({ replyToken: v.optional(v.string()) })) }).query(() => 1);`,
             `q.input({ maxTokens: v.number() }).query(() => 1);`,
             `q.output(v.object({ token: v.string() }));`,
         ],

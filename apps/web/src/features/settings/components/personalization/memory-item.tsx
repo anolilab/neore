@@ -13,6 +13,7 @@ import { useId, useState } from "react";
 
 import { messageHash } from "@/features/chat/thread/message-windowing";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { ImportApp } from "./memory-import-apps";
 import { useImportAppLabels } from "./memory-import-apps";
@@ -307,6 +308,7 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
                     <Button
                         aria-label={memory.pinned ? t`Unpin memory` : t`Pin memory`}
                         aria-pressed={memory.pinned}
+                        className={TOUCH_TARGET}
                         disabled={busy}
                         onClick={() => onTogglePin(memory._id, !memory.pinned)}
                         size="icon-xs"
@@ -315,11 +317,18 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
                         {memory.pinned ? <PushPinSlashIcon aria-hidden="true" className="size-3" /> : <PushPinIcon aria-hidden="true" className="size-3" />}
                     </Button>
                     {!isEditing && (
-                        <Button aria-label={t`Edit memory`} disabled={busy} onClick={startEditing} size="icon-xs" variant="ghost">
+                        <Button aria-label={t`Edit memory`} className={TOUCH_TARGET} disabled={busy} onClick={startEditing} size="icon-xs" variant="ghost">
                             <PencilSimpleIcon aria-hidden="true" className="size-3" />
                         </Button>
                     )}
-                    <Button aria-label={t`Delete memory`} disabled={busy} onClick={() => onDelete(memory._id)} size="icon-xs" variant="ghost">
+                    <Button
+                        aria-label={t`Delete memory`}
+                        className={TOUCH_TARGET}
+                        disabled={busy}
+                        onClick={() => onDelete(memory._id)}
+                        size="icon-xs"
+                        variant="ghost"
+                    >
                         <TrashIcon aria-hidden="true" className="size-3" />
                     </Button>
                 </div>

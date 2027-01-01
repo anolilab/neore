@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
+import cn from "@neore/ui/utils/cn";
 import { ArrowUpIcon, ChatCircleIcon, FlowArrowIcon, ListChecksIcon, RobotIcon, ShieldWarningIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -17,6 +18,7 @@ import NotificationList from "@/features/notifications/components/notification-l
 import useNotificationInbox from "@/features/notifications/hooks/use-notification-inbox";
 import { formatRelativeTime } from "@/features/notifications/lib/relative-time";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import DailyBriefOffer from "./daily-brief-offer";
 
@@ -87,7 +89,7 @@ const HomeComposer: FC = () => {
                 {t`Start a new chat`}
             </label>
             <Textarea
-                className="max-h-48 min-h-20 resize-none border-0 bg-transparent pr-12 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                className="max-h-48 min-h-20 resize-none border-0 bg-transparent pr-12 shadow-none focus-visible:ring-0 dark:bg-transparent any-pointer-coarse:pr-16"
                 id={inputId}
                 onChange={(event) => setPrompt(event.target.value)}
                 onKeyDown={(event) => {
@@ -98,7 +100,7 @@ const HomeComposer: FC = () => {
                 placeholder={t`Ask anything to start a new chat…`}
                 value={prompt}
             />
-            <Button aria-label={t`Start chat`} className="absolute right-3 bottom-3" disabled={!prompt.trim()} size="icon-sm" type="submit">
+            <Button aria-label={t`Start chat`} className={cn("absolute right-3 bottom-3", TOUCH_TARGET)} disabled={!prompt.trim()} size="icon-sm" type="submit">
                 <ArrowUpIcon aria-hidden="true" className="size-4" />
             </Button>
         </form>

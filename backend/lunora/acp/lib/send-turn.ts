@@ -15,6 +15,7 @@ import type { HostContextForTurn } from "./host-context-send";
 import type { PromptOrigin } from "../validators";
 import type { TurnOrigin } from "./origin";
 import { touchSession } from "./sessions";
+import { beginsNoWork, goesOnWithUntypedWork, UNTYPED_WORK } from "./untyped-work";
 
 /** The saved prompt, marked by who wrote it. */
 const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotTypedMarks; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin }) => {
@@ -53,6 +54,8 @@ export const queueHostTurn = async (
         handoff?: string;
         /** An admin acting as the person began the turn. A prompt the app wrote carries no mark that says so. */
         impersonated?: boolean;
+        /** A job sends it, with nobody there. */
+        isUnwatched?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
         /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
@@ -90,6 +93,10 @@ export const queueHostTurn = async (
     // left running: the computer takes it as the prompt before. An agent that is still starting has had none, so there it is taken as written, the narrower of the two.
     const isContinue = isContinuePrompt(text);
     const isAsWritten = !isOwn || handoff !== undefined || (taintedBy?.length ?? 0) > 0 || (isContinue && session.status === "starting");
+    // What nobody typed, sent again by the person, and "Continue" after it go on with work the agent had to ask about, so it is to ask about them too. That only narrows,
+    // so it is asked of every such text, whoever sends it and whatever their client says of it.
+    const leavesUntypedWork = !hasOrigin && beginsNoWork(text, args.marks ?? {}) && (await goesOnWithUntypedWork(ctx, { parentMessageId, session, threadId }));
+    const isHeldToAsking = args.sentAgainFrom !== undefined || (isContinue && leavesUntypedWork);
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
     const isHeldBack = args.context?.tainted === true && !isAsWritten && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
@@ -108,6 +115,7 @@ export const queueHostTurn = async (
                     turnId,
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
                     ...(origin === undefined && takesAsWritten && { asWritten: true }),
+                    ...(isHeldToAsking && { holdToAsking: true }),
                     // Only ever in place of the person's own standing, for which their client vouched, and which an app that does not know the key goes by.
                     ...(isContinue && !takesAsWritten && { keepStanding: true }),
                     ...(guidance && { context: guidance.text }),
@@ -153,6 +161,8 @@ export const queueHostTurn = async (
         messages: [
             {
                 message: { content: promptContent(text, { appWritten, marks: args.marks, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
+                // A command is no work, and it says something new only where it brought the agent the conversation.
+                ...(leavesUntypedWork && (isContinue || handoff !== undefined) && { providerMetadata: UNTYPED_WORK }),
                 status: "success",
             },
         ],
@@ -183,6 +193,8 @@ export const queueHostTurn = async (
             impersonated: isImpersonated,
             messageId: prompt._id,
             origin: origin && { marksSession, of: origin },
+            // A "Continue" counts here unless it goes on with what nobody typed: whose work else it goes on with is known on the computer alone, which says so at each call.
+            ownWords: isOwn && !isAsWritten && !isHeldToAsking && carried?.tainted !== true && args.isUnwatched !== true,
             threadId,
             turnId,
             userId,

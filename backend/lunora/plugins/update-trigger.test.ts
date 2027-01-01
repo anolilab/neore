@@ -483,6 +483,25 @@ describe("rewriting a trigger of any type", () => {
         expect(await link()).toBeNull();
     });
 
+    it("ends what a detached trigger with an agent on the person's computer has not begun there", async () => {
+        const { installId } = await installedWith(HOOK);
+        const read = async () => await run(async (context) => await context.db.triggers.findFirst({ where: { pluginInstallId: installId } }));
+        const { _id: triggerId } = await read();
+
+        await run(async (context) => {
+            const deviceId = await context.db.insert("devices", { createdAt: 1, name: "Laptop", userId: OWNER });
+            const computerAgent = { agentKey: "claude", agentLabel: "Claude Code", deviceId, deviceName: "Laptop", folderId: "f1", folderLabel: "neore" };
+
+            await context.db.patch("triggers", triggerId, { computerAgent, enabled: true });
+        });
+        await run(async (context) => await context.runMutation(detachChild, { entryKey: INSTALL_KEY, generation: 1, installId, userId: OWNER }));
+
+        const detached = await run(async (context) => await context.db.get("triggers", triggerId));
+
+        expect(detached).toMatchObject({ enabled: false, pluginMarker: "" });
+        expect(detached.computerFrom).toBeGreaterThan(0);
+    });
+
     it("drops the link of a removed trigger when the update fails before the link's own step, and keeps a remaining trigger's", async () => {
         const link = async (installId: string) =>
             await run(async (context) => await context.db.pluginItems.findFirst({ where: { entryKey: INSTALL_KEY, installId } }));

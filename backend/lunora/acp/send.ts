@@ -52,7 +52,7 @@ import { queueHostTurn } from "./lib/send-turn";
 import { queueHostSteer } from "./lib/steer-turn";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
-import { FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { FORK_CLAIM_TTL_MS, MAX_SEND_CHARS } from "./lib/constants";
 import { settleForkFallback } from "./lib/fork-fallback";
 import { reopenEndedSession } from "./lib/session-reopen";
 
@@ -61,9 +61,7 @@ const DUPLICATE_SCAN_STREAMS = 50;
 /** A year, as a saved cloud send keeps its claim (`CHAT_START_SAVED_TTL_MS`): the phone holds a message whose answer was lost until its person resends it, however late. */
 const SEND_CLAIM_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
-/** The prompt on the wire. The signed call carries it whole and caps its input at 32 KiB, which is what refuses a longer one. */
-export const MAX_SEND_CHARS = 30_000;
-/** A prompt of that many characters is at most four bytes each; the rest of the body is three short fields. */
+/** A prompt of {@link MAX_SEND_CHARS} characters is at most four bytes each; the rest of the body is three short fields. */
 const MAX_SEND_BODY_BYTES = 130_000;
 
 /** What a send says when the prompt it goes back to may not be: a chat being copied is told as `busy`, which is what it is until the copy ends. */
@@ -111,6 +109,8 @@ export interface SendToHostInput {
     impersonated?: boolean;
     /** The marks of text the person did not type, saved on the prompt. */
     notTyped?: NotTypedMarks;
+    /** A job sends the person's prompt again, with nobody there: still their words, but their Auto lifts nothing in its turn. */
+    isUnwatched?: boolean;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
     organizationId?: string;
     /** The API key that sends it, if one does (`lib/origin.ts`): said by every caller, since a key's prompt sent without it would be the person's. */
@@ -444,6 +444,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
                     ? { draft: "assistantText" }
                     : {},
             ),
+            isUnwatched: args.isUnwatched,
             origin: args.origin,
             own,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,

@@ -18,6 +18,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import type { ChangeCommit } from "@neore/ui/components/tiptap-canvas-editor";
 import { ZoomableImage } from "@neore/ui/components/zoomable-image";
 import useFocusTrap from "@neore/ui/hooks/use-focus-trap";
+import useKeyboardInset from "@neore/ui/hooks/use-keyboard-inset";
+import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
 import {
     CheckIcon,
@@ -25,6 +27,7 @@ import {
     CopyIcon,
     CornersInIcon,
     CornersOutIcon,
+    DotsThreeIcon,
     DownloadSimpleIcon,
     EyeIcon,
     FileArrowDownIcon,
@@ -39,6 +42,7 @@ import DOMPurify from "dompurify";
 import { useTheme } from "next-themes";
 import type { ChangeEvent, ComponentProps, FC } from "react";
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMediaMatch } from "rooks";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
@@ -403,6 +407,9 @@ const CanvasContent: FC<{
 
 CanvasContent.displayName = "CanvasContent";
 
+/** On a phone, buttons a finger can hit. */
+const TOUCH_BUTTONS = "max-md:pointer-coarse:[&_button]:min-h-11 max-md:pointer-coarse:[&_button]:min-w-11";
+
 const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
     const { t } = useLingui();
     const { data: sessionData } = useAuthSession();
@@ -424,12 +431,19 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
     const [isFullscreen, setIsFullscreen] = useState(false);
     const panelRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
+    const moreId = useId();
+    // Half a phone's width is no room for a document: there it always covers the page, and leaving it closes it.
+    const isPhone = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+    const isOpen = isCanvasOpen && Boolean(activeDocumentId);
+    const isModal = isFullscreen || isPhone;
+    const keyboardInset = useKeyboardInset(isPhone && isOpen);
+    const [areMoreShown, setAreMoreShown] = useState(false);
 
     // Fullscreen covers the page, so it behaves as a modal: focus moves in, Tab wraps, Escape and closing hand focus back.
     const exitFullscreen = useCallback(() => setIsFullscreen(false), []);
 
     // Same condition as the early return below: the panel stays mounted while hidden, and `isFullscreen` outlives it.
-    useFocusTrap(panelRef, { active: isFullscreen && isCanvasOpen && Boolean(activeDocumentId), onEscape: exitFullscreen });
+    useFocusTrap(panelRef, { active: isModal && isOpen, onEscape: isPhone ? closeCanvas : exitFullscreen });
     const [showAiDiffBanner, setShowAiDiffBanner] = useState(false);
     const [codeView, setCodeView] = useState<"code" | "preview">("code");
 
@@ -746,21 +760,86 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
     const canPreviewCode = document?.kind === "code" && getPreviewLanguage(document.language) !== undefined;
     const showCodePreview = canPreviewCode && codeView === "preview" && canvasViewMode !== "history";
 
+    const codeViews = canPreviewCode && (
+        <div aria-label={t`Code view`} className="surface-well mr-1 flex rounded-lg p-0.5" role="group">
+            <Button aria-pressed={codeView === "code"} onClick={() => setCodeView("code")} size="sm" variant={codeView === "code" ? "secondary" : "ghost"}>
+                {t`Code`}
+            </Button>
+            <Button
+                aria-pressed={codeView === "preview"}
+                onClick={() => setCodeView("preview")}
+                size="sm"
+                variant={codeView === "preview" ? "secondary" : "ghost"}
+            >
+                {t`Preview`}
+            </Button>
+        </div>
+    );
+    // What a document offers besides editing and closing it: in the header, or on a phone under it.
+    const actions = (
+        <>
+            {isOpenableKind && !isStreaming && document && document.version > 1 && (
+                <TooltipIconButton onClick={toggleHistory} tooltip={canvasViewMode === "history" ? t`Close history` : t`Version history`}>
+                    <ClockCounterClockwiseIcon className="size-4" />
+                </TooltipIconButton>
+            )}
+            {/* XLSX import (sheets only) */}
+            {document?.kind === "sheet" && canEdit && !isStreaming && (
+                <>
+                    <input accept=".xlsx,.xls" className="hidden" onChange={handleXlsxImport} ref={xlsxInputRef} type="file" />
+                    <TooltipIconButton onClick={() => xlsxInputRef.current?.click()} tooltip={t`Import XLSX`}>
+                        <UploadSimpleIcon className="size-4" />
+                    </TooltipIconButton>
+                </>
+            )}
+            {/* A page is made on the caller's own shard, so the button shows only where the document is stored there: the author's own thread. */}
+            {document?.kind === "text" && isAuthor && document.ownsThread === true && !isStreaming && <OpenAsPageButton documentId={document._id} />}
+            {document && <DocumentPinButton documentId={document._id} documentKind={document.kind} isStreaming={isStreaming} threadId={document.threadId} />}
+            <TooltipIconButton onClick={handleCopy} tooltip={t`Copy content`}>
+                {isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+            </TooltipIconButton>
+            {/* Download — dropdown for sheets (CSV vs XLSX), plain button otherwise */}
+            {document?.kind === "sheet" ? (
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={
+                            <TooltipIconButton tooltip={t`Download`}>
+                                <DownloadSimpleIcon className="size-4" />
+                            </TooltipIconButton>
+                        }
+                    />
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={handleDownload}>
+                            <FileArrowDownIcon className="mr-2 size-4" />
+                            {t`Download as CSV`}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleDownloadXlsx}>
+                            <TableIcon className="mr-2 size-4" />
+                            {t`Download as XLSX`}
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            ) : (
+                <TooltipIconButton onClick={handleDownload} tooltip={t`Download`}>
+                    <DownloadSimpleIcon className="size-4" />
+                </TooltipIconButton>
+            )}
+        </>
+    );
+
     return (
         <div
-            aria-labelledby={isFullscreen ? titleId : undefined}
-            aria-modal={isFullscreen ? "true" : undefined}
-            className={cn(
-                "bg-surface-main border-border/50 flex h-full flex-col border-l",
-                isFullscreen && "fixed inset-0 z-50 border-l-0 outline-none",
-                className,
-            )}
+            aria-labelledby={isModal ? titleId : undefined}
+            aria-modal={isModal ? "true" : undefined}
+            className={cn("bg-surface-main border-border/50 flex h-full flex-col border-l", isModal && "fixed inset-0 z-50 border-l-0 outline-none", className)}
+            data-keyboard={keyboardInset > 0 ? "open" : undefined}
             ref={panelRef}
-            role={isFullscreen ? "dialog" : undefined}
-            tabIndex={isFullscreen ? -1 : undefined}
+            role={isModal ? "dialog" : undefined}
+            style={{ paddingBottom: keyboardInset }}
+            tabIndex={isModal ? -1 : undefined}
         >
             {/* Header */}
-            <div className="border-border/50 flex items-center justify-between border-b px-4 py-3">
+            <div className="border-border/50 flex items-center justify-between border-b px-4 py-3 max-md:py-1.5">
                 <div className="flex items-center gap-2 overflow-hidden">
                     <div className="flex flex-col gap-0.5 overflow-hidden">
                         <div className="flex items-center gap-1.5">
@@ -779,94 +858,51 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                         )}
                     </div>
                 </div>
-                <div className="flex items-center gap-1">
-                    {canPreviewCode && (
-                        <div aria-label={t`Code view`} className="surface-well mr-1 flex rounded-lg p-0.5" role="group">
-                            <Button
-                                aria-pressed={codeView === "code"}
-                                onClick={() => setCodeView("code")}
-                                size="sm"
-                                variant={codeView === "code" ? "secondary" : "ghost"}
-                            >
-                                {t`Code`}
-                            </Button>
-                            <Button
-                                aria-pressed={codeView === "preview"}
-                                onClick={() => setCodeView("preview")}
-                                size="sm"
-                                variant={codeView === "preview" ? "secondary" : "ghost"}
-                            >
-                                {t`Preview`}
-                            </Button>
-                        </div>
-                    )}
+                <div className={cn("flex items-center gap-1", TOUCH_BUTTONS)}>
+                    {!isPhone && codeViews}
                     {isEditable && !isStreaming && !showCodePreview && (
                         <TooltipIconButton onClick={toggleEditMode} tooltip={canvasEditMode === "edit" ? t`Preview` : t`Edit`}>
                             {canvasEditMode === "edit" ? <EyeIcon className="size-4" /> : <PencilSimpleIcon className="size-4" />}
                         </TooltipIconButton>
                     )}
-                    {isOpenableKind && !isStreaming && document && document.version > 1 && (
-                        <TooltipIconButton onClick={toggleHistory} tooltip={canvasViewMode === "history" ? t`Close history` : t`Version history`}>
-                            <ClockCounterClockwiseIcon className="size-4" />
+                    {isPhone ? (
+                        <TooltipIconButton
+                            aria-controls={moreId}
+                            aria-expanded={areMoreShown}
+                            onClick={() => setAreMoreShown((isShown) => !isShown)}
+                            tooltip={t`More actions`}
+                        >
+                            <DotsThreeIcon className="size-5" />
                         </TooltipIconButton>
-                    )}
-                    {/* XLSX import (sheets only) */}
-                    {document?.kind === "sheet" && canEdit && !isStreaming && (
+                    ) : (
                         <>
-                            <input accept=".xlsx,.xls" className="hidden" onChange={handleXlsxImport} ref={xlsxInputRef} type="file" />
-                            <TooltipIconButton onClick={() => xlsxInputRef.current?.click()} tooltip={t`Import XLSX`}>
-                                <UploadSimpleIcon className="size-4" />
+                            {actions}
+                            <TooltipIconButton onClick={() => setIsFullscreen((v) => !v)} tooltip={isFullscreen ? t`Exit fullscreen` : t`Fullscreen`}>
+                                {isFullscreen ? <CornersInIcon className="size-4" /> : <CornersOutIcon className="size-4" />}
                             </TooltipIconButton>
                         </>
                     )}
-                    {/* A page is made on the caller's own shard, so the button shows only where the document is stored there: the author's own thread. */}
-                    {document?.kind === "text" && isAuthor && document.ownsThread === true && !isStreaming && <OpenAsPageButton documentId={document._id} />}
-                    {document && (
-                        <DocumentPinButton documentId={document._id} documentKind={document.kind} isStreaming={isStreaming} threadId={document.threadId} />
-                    )}
-                    <TooltipIconButton onClick={handleCopy} tooltip={t`Copy content`}>
-                        {isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
-                    </TooltipIconButton>
-                    {/* Download — dropdown for sheets (CSV vs XLSX), plain button otherwise */}
-                    {document?.kind === "sheet" ? (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger
-                                render={
-                                    <TooltipIconButton tooltip={t`Download`}>
-                                        <DownloadSimpleIcon className="size-4" />
-                                    </TooltipIconButton>
-                                }
-                            />
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={handleDownload}>
-                                    <FileArrowDownIcon className="mr-2 size-4" />
-                                    {t`Download as CSV`}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={handleDownloadXlsx}>
-                                    <TableIcon className="mr-2 size-4" />
-                                    {t`Download as XLSX`}
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    ) : (
-                        <TooltipIconButton onClick={handleDownload} tooltip={t`Download`}>
-                            <DownloadSimpleIcon className="size-4" />
-                        </TooltipIconButton>
-                    )}
-                    <TooltipIconButton onClick={() => setIsFullscreen((v) => !v)} tooltip={isFullscreen ? t`Exit fullscreen` : t`Fullscreen`}>
-                        {isFullscreen ? <CornersInIcon className="size-4" /> : <CornersOutIcon className="size-4" />}
-                    </TooltipIconButton>
                     <TooltipIconButton onClick={closeCanvas} tooltip={t`Close`}>
                         <XIcon className="size-4" />
                     </TooltipIconButton>
                 </div>
             </div>
 
+            {isPhone && areMoreShown && (
+                <div className={cn("border-border/50 flex flex-wrap items-center gap-1 border-b px-4 py-1", TOUCH_BUTTONS)} id={moreId}>
+                    {codeViews}
+                    {actions}
+                </div>
+            )}
+
             {/* AI update diff banner */}
             <CanvasAiDiffBanner onDismiss={handleBannerDismiss} onUndo={handleBannerUndo} onViewChanges={handleBannerViewChanges} visible={showAiDiffBanner} />
 
             {/* Quick action toolbar */}
-            {document && isEditable && canvasEditMode === "edit" && !isStreaming && !showCodePreview && <CanvasToolbar documentKind={document.kind} />}
+            {document && isEditable && canvasEditMode === "edit" && !isStreaming && !showCodePreview && (!isPhone || areMoreShown) && (
+                // The request is written into the chat's message box, which a phone shows once the document is closed.
+                <CanvasToolbar documentKind={document.kind} onAction={isPhone ? closeCanvas : undefined} />
+            )}
 
             {/* Content */}
             <div className="flex-1 overflow-auto">

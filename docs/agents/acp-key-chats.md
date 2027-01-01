@@ -82,6 +82,22 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
 - An agent that leaves the asking mode while it works on a key's prompt, or in a turn of its own right after, is stopped and the turn says why (`agent_mode_left`), unless
   the person picked that mode in the window. That holds for an approved plan too. "Right after" goes by the last turn the agent worked on: one whose prompt was refused, or
   still waits to go out, changes nothing (`OriginGuard`, `lastAtWork`).
+- **Going on with such work is held to the mode too**, though the person sends it: "Continue where you left off." after it, and the prompt itself when they run it again after a
+  usage limit, send it again or edit it. They may send it from another room, and the work is still a stranger's. The agent gets it only in a mode in which it asks (a mode the person
+  chose before does not count, as for a key's prompt), is stopped when it leaves the mode, and the turn says what to choose or to write instead (`OriginGuard.takesContinued`). Only the mode
+  is judged: not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
+  Two know it, and either is enough, since both only narrow:
+  - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
+    (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent and for the job that continues at a reset. "Continue" looks through other ones, commands that
+    begin no work (`/compact`), a hook's prompt and prompts that never reached the agent (`providerMetadata.neore.neverSent`). One of these that left the agent with such work
+    says so on its row (`neore.untypedWork`), since an agent is handed work on a path the person can leave later. A worker gets no such sentence: its lead's text has words in front, and a key cannot write to it. Three things are read: the chat's path, the path the prompt joins, and what the agent's own session holds (`nativeSessionId`). An
+    agent remembers what came after the prompt the person went back to, and one the chat comes back to loads its own session, which ends where it left. Where one cannot say, as in a fork, the session's mark does.
+    A prompt of the person's that was cut off before the agent's first word is looked through too: it may not have had it.
+  - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
+    sentence typed by hand in the window where the session was just opened (the app was started again, the agent switched), or behind a command or a hook's prompt. No button there sends it, and the mode stands beside the box.
+  - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.
+  - An app from before the key drops it and behaves as it did, so no protocol number was needed and nothing is refused that was not. Its own open session is not held either. A new app with a
+    backend from before it holds only in the session that is open.
 - codex-acp tells of a change of mode before it answers the request for it. What it said meanwhile counts as the answer only where all of it names the mode asked for.
 
 In such a session every call to a server of the person's asks, a read-only tool and Neore's own reads included (`asksAlways`).
@@ -132,7 +148,7 @@ text the person did not write, not a key's alone:
   continues work that may have come from words of others, so it does not raise that work to the person's own. The backend says it only of exactly that sentence (the fixed notice of restored files may stand in front of it in the call)
   (`packages/ai/src/utils/continue-prompt.ts`, every language of the web and the phone; new words of either belong there), claimed as the person's own by their client (now, or when a prompt that is run again was first sent: `ownHere`),
   and only where the prompt would otherwise be their own: never beside `asWritten`, which wins in the core and the desktop too. The backend cannot know the standing (a prompt
-  typed in the device window, a failed switch), so it names none: the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
+  typed in the device window, a failed switch), so it names none (the desktop says it itself of the sentence typed in its window): the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
   opened here, such as a loaded one, counts as having words of others, and so does one that is still `starting` (the backend signs `asWritten`). After a switch that failed, the
   sentence needs a switch like any prompt, with the trust check and the mode check. A core from before the key drops it and takes the prompt as the person's own, as it did:
   the program starts again, behind the same checks. So no protocol number was needed.
@@ -161,8 +177,12 @@ both. An edit, and a prompt run again word for word, go by what the row says of 
 - **The phone's box** is not told of an undo, only of the new text (`draft-store.ts`). What brings several words back at once counts as one. So does a whole text the box held with
   the app's words in it, and a name of the app's (a word with `@`, `/` or `$`) that comes back whole or in part. Other single words do not, and neither does a name the person began to
   type: the keyboard puts those in at once too, and a draft of the person's own that was put back would end the claim for each one it shares with the next message.
-- **The device window** says `asWritten` of a draft it does not call typed (`device/index.ts`, `acpSend`): one that words from the web or the phone were given back into. An undo ends the claim there for
+- **The device window**'s draft that it does not call typed is taken as written, like every prompt handed over on the computer without that word (`manager.ts#sendLocal`): one that words from the web or the phone were given back into. An undo ends the claim there for
   good once any draft held such words: the window has one undo history.
+
+- **Words added to a running turn** (steering) carry no such claim, and need none: only Neore's own agent in a folder on that computer is ever given them
+  (`apps/desktop/src/acp/capabilities.ts`, `steers`), and it reads no names. The backend asks for the same report (`/hosts/send`, `followUp: steer`), so the phone and an old
+  tab are held to it too. Whoever lets another agent take such words has to say of them what a prompt says. Read from the source, not measured.
 
 **A slash exempts nothing.** Claude Code reads the other names in a prompt that begins with one too, whether there is such a command or not (measured; the lines of a `>` quote it
 leaves alone). So a command with words behind it that the app put there is a text like any other, and so is one of an app that does not say whose it is. A command of the person's
@@ -274,7 +294,7 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
 
 - **Never typed.** The prompt is saved with the outside agent's mark, the not-typed mark and its origin (`originTextPart`): it is in no prompt search and no
   memory, and it marks the chat for good (`agent/others-words.ts`). An edit, a resend or a "Run it again" by the person is their own act (version 1, no origin), but keeps the
-  not-typed mark and the key's name, on a cloud model too (`/chat/start`, `/chat/edit`), and its call is signed tainted: the words are still a stranger's.
+  not-typed mark and the key's name, on a cloud model too (`/chat/start`, `/chat/edit`), and its call is signed tainted and held to asking: the words are still a stranger's.
 - **Said by every caller.** `origin` is a required field from the public API to the signed call, and on the computer from the call to the session: whoever starts or sends
   without one says `undefined`. A caller that forgot it would have a key's prompt run as the person's.
 - **Never sent again by itself.** "Continue when the limit resets" is not offered for a prompt a key wrote, and its job refuses one (`stopped-turn.ts`).

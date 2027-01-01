@@ -243,6 +243,25 @@ describe("continuing a chat when its usage limit resets", () => {
         await expect(offer(far.threadId)).resolves.not.toHaveProperty("autoContinue");
     });
 
+    it("sends the person's own words, and notes no turn of theirs: nobody is there for what an agent would do unasked", async () => {
+        const { threadId } = await stoppedThread();
+
+        await optIn(threadId);
+
+        const waiting = await session(threadId);
+        const prompt = (await rows("messages", { threadId })).find((row) => row.message?.role === "user") as Row;
+
+        await run(async (ctx) => await ctx.db.patch("messages", prompt._id, { ownHere: true }));
+        await runJob(waiting as never);
+
+        const [first, again] = await acpSends();
+
+        expect(first).toBeDefined();
+        // Theirs to the agent, or it would be taken as written.
+        expect(JSON.parse(again?.input as string)).not.toHaveProperty("asWritten");
+        expect((await rows("persistentStreams", { threadId })).map((stream) => stream.hostOwnWords)).toEqual([undefined, undefined]);
+    });
+
     it("never sends what an API key wrote by itself: it is not offered, cannot be asked for, and a job that finds it sends nothing", async () => {
         const { threadId } = await stoppedThread();
 
@@ -266,6 +285,27 @@ describe("continuing a chat when its usage limit resets", () => {
         await expect(optIn(threadId)).rejects.toThrow(CANNOT_CONTINUE);
 
         await expect(offer(threadId)).resolves.not.toHaveProperty("autoContinue");
+    });
+
+    it("has the computer hold a Continue it sends again to the mode in which the agent asks, when that goes on with what an API key wrote", async () => {
+        const { device, threadId } = await stoppedThread();
+        const prompt = (await rows("messages", { threadId })).find((row) => row.message?.role === "user") as Row;
+
+        await run(
+            async (ctx) =>
+                await ctx.db.patch("messages", prompt._id, {
+                    message: { content: [originTextPart("fix the build", { id: "k1", kind: "api_key", name: "CI" })], role: "user" },
+                }),
+        );
+        await fixtures.sendText(threadId, "Continue where you left off.");
+        await stopOnLimit(device.deviceId, threadId, Date.now() + HOUR);
+        await optIn(threadId);
+        await runJob((await session(threadId)) as never);
+
+        const sends = await acpSends();
+
+        expect(sends).toHaveLength(3);
+        expect(JSON.parse(sends[2]?.input as string)).toMatchObject({ holdToAsking: true, text: "Continue where you left off." });
     });
 
     it("is the owner's own, on a chat that takes their messages", async () => {

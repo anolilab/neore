@@ -10,6 +10,8 @@ import type { FC, ReactNode } from "react";
 import { createContext, use, useCallback, useMemo, useRef, useState } from "react";
 import { useMediaMatch } from "rooks";
 
+import { TOUCH_TARGET } from "@/lib/touch-target";
+
 import type { PagesTreeView } from "./pages-sidebar";
 import PagesSidebar from "./pages-sidebar";
 
@@ -43,7 +45,7 @@ export const PagesSidebarToggle: FC<{ className?: string }> = ({ className }) =>
             aria-expanded={open}
             aria-haspopup="dialog"
             aria-label={t`Pages`}
-            className={cn("lg:hidden", className)}
+            className={cn("lg:hidden", className, TOUCH_TARGET)}
             onClick={() => setOpen(true)}
             ref={registerToggle}
             size="icon-sm"

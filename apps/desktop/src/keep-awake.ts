@@ -57,6 +57,8 @@ export class SleepLock {
         private readonly blocker: SleepBlocker,
         private readonly log?: (message: string) => void,
         private readonly retryMs: number = RETRY_MS,
+        /** Told on every report whether any turn runs, for what else depends on it (`lid-awake/`). */
+        private readonly onRunning?: (running: boolean) => void,
     ) {}
 
     /** Records whether `source` has a turn running, and holds or releases the inhibitor to match. */
@@ -72,6 +74,8 @@ export class SleepLock {
         }
 
         const wanted = this.running.size > 0;
+
+        this.onRunning?.(wanted);
 
         // During the pause after a failed call, the same state is not asked of the platform again: the retry timer does
         // that. A reversed state goes through at once, so a turn that ends is never kept awake by a pending start.
@@ -101,6 +105,7 @@ export class SleepLock {
     /** Forgets every source and releases the inhibitor. Called at quit, when the turns are being killed. */
     public release(): void {
         this.running.clear();
+        this.onRunning?.(false);
         this.sync();
     }
 
@@ -181,6 +186,7 @@ export const createSleepLock = (
     blocker: { isStarted: (id: number) => boolean; start: (type: SleepBlockerType) => number; stop: (id: number) => unknown },
     type: SleepBlockerType,
     log: (message: string) => void,
+    onRunning?: (running: boolean) => void,
 ): SleepLock =>
     new SleepLock(
         {
@@ -191,4 +197,6 @@ export const createSleepLock = (
             },
         },
         log,
+        undefined,
+        onRunning,
     );

@@ -163,6 +163,13 @@ const lastCall = async (): Promise<Row> => {
 
 const inputOf = (call: Row): Row => JSON.parse(call.input) as Row;
 
+/** Whether the newest turn is noted as begun by the person's own words alone. */
+const isOwnWords = async (): Promise<boolean> => {
+    const turns = await rows("persistentStreams", {});
+
+    return turns.toSorted((a, b) => a._creationTime - b._creationTime).at(-1)?.hostOwnWords === true;
+};
+
 /** What the newest `acp_send` carried as account guidance, or `undefined` for a send without the key. */
 const lastContext = async (): Promise<string | undefined> => inputOf(await lastCall()).context as string | undefined;
 
@@ -287,6 +294,7 @@ describe("the first send and the ones after", () => {
 
         await sendText(threadId, "go on", { typed: true });
         expect(inputOf(await lastCall())).toMatchObject({ asWritten: true, context: expect.stringContaining("## Skill: /review") });
+        await expect(isOwnWords()).resolves.toBe(false);
         await deliverTurn(device, threadId);
 
         await sendText(threadId, "and on", { typed: true });
@@ -311,6 +319,29 @@ describe("the first send and the ones after", () => {
         expect((await sendText(threadId, text, fields)).outcome).toBe("sent");
 
         expect(inputOf(await lastCall()).asWritten).toBe((expected as { asWritten?: boolean }).asWritten);
+        await expect(isOwnWords()).resolves.toBe((expected as { asWritten?: boolean }).asWritten !== true);
+    });
+
+    it.each([
+        ["an API key's", { origin: { id: "k1", kind: "api_key", name: "CI", switchId: "s" } }],
+        ["a webhook's", { origin: { id: "e1", kind: "unattended", name: "Issues", source: "webhook", switchId: "s" } }],
+        ["one sent again that an API key sent first", { origin: undefined, sentAgainFrom: { id: "k1", kind: "api_key", name: "CI" } }],
+        ["one that carries words of others", { origin: undefined, taintedBy: ["web"] }],
+        ["one that brings an earlier conversation along", { handoff: "Earlier: a question", origin: undefined }],
+        ["one the app wrote", { appWritten: true, origin: undefined }],
+        ["one of an admin acting as the person", { impersonated: true, origin: undefined }],
+    ])("notes no turn as begun by the person's own words alone for %s, whatever it claims", async (_name, fields) => {
+        const threadId = await hostThread(await pairedDevice(ownerId));
+        const session = await sessionOf(threadId);
+
+        vi.spyOn(acpCalls, "createAcpCall").mockResolvedValue({ callId: "c1" } as never);
+
+        const queued = await run(
+            async (ctx) => await queueHostTurn(ctx, { session, text: "go on", threadId, typed: true, userId: ownerId, ...fields } as never, Date.now()),
+        );
+
+        expect(queued).toHaveProperty("turnId");
+        await expect(isOwnWords()).resolves.toBe(false);
     });
 
     describe("Continue", () => {
@@ -327,6 +358,8 @@ describe("the first send and the ones after", () => {
             await sendText(threadId, CONTINUE, { own: true });
             // To an app that does not know the key this is a prompt of the person's own, as before.
             expect(inputOf(await lastCall())).toEqual({ keepStanding: true, sessionId: "host-s1", text: CONTINUE, turnId: expect.any(String) });
+            // As far as can be told here: whose work it goes on with, the computer says at each call.
+            await expect(isOwnWords()).resolves.toBe(true);
         });
 
         it.each([
@@ -414,6 +447,7 @@ describe("the first send and the ones after", () => {
 
             expect(input.asWritten).toBe(true);
             expect(input).not.toHaveProperty("keepStanding");
+            await expect(isOwnWords()).resolves.toBe(false);
         });
     });
 

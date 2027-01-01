@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/chat/thread/ask-about-lines.tsx
+msgid "Ask about lines {lines}"
+msgstr "询问第 {lines} 行"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -139,6 +143,10 @@ msgstr "“{truncatedName}”及另外 {moreCount} 个被拒绝"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "“{truncatedName}”已被拒绝"
+
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "“<0>{chat}</0>” changed the same files in this folder. Check that no work was overwritten."
+msgstr "“<0>{chat}</0>”修改了此文件夹中的相同文件。请检查是否有工作被覆盖。"
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
@@ -420,9 +428,11 @@ msgstr "{0, plural, other {# 个文件没有可搜索的差异。}}"
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, other {本次有 # 个文件未读取}}：请重新导入以添加其余文件。"
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 个文件}}"
@@ -2406,6 +2416,7 @@ msgstr "{path}，第 {0} 行"
 msgid "{path}, old file, line {0}"
 msgstr "{path}，旧文件，第 {0} 行"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -6102,6 +6113,10 @@ msgstr "分析"
 msgid "Analytics"
 msgstr "分析"
 
+#: src/features/chat/host/host-file-overlap.tsx
+msgid "and {more} more"
+msgstr "另外 {more} 个"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Angle"
 msgstr "角度"
@@ -7056,6 +7071,10 @@ msgstr "要求所有人使用第二重验证"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "ask first"
 msgstr "先询问"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "请求更改"
 
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
@@ -8249,6 +8268,7 @@ msgstr "头脑风暴"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -8834,6 +8854,7 @@ msgstr "加拿大"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -9470,10 +9491,13 @@ msgid "Chat link copied"
 msgstr "已复制聊天链接"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "聊天列表"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat list or admin menu"
+msgstr "聊天列表或管理菜单"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -9592,6 +9616,15 @@ msgstr "已取消暂时搁置聊天"
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Chat Variables"
 msgstr "聊天变量"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat width"
+msgstr "聊天宽度"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Chat width updated"
+msgstr "聊天宽度已更新"
 
 #. placeholder {0}: formatHours(result.retentionHours)
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -10186,8 +10219,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "桌面应用中的 Claude Code、Codex 等代理可以调用它的工具。你的登录信息保留在 Neore。任何非只读操作都会先征求你的同意。更改会在新聊天中生效。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（包括你与自己电脑上编程智能体的聊天），以及链接到其聊天的{requestNouns}。在从未包含他人话语的云端聊天中，它们还可以读取助手的回复，但从不读取电脑上代理的回复。它们只能更改一件事：对链接到其聊天的{requestNouns}之一启动监视。每次都会询问你，有变化时监视通知的是你，而不是它们。它们看不到与他人共享的聊天、群聊、公开聊天或已锁定的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, chats with a coding agent on one of your computers included, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can also read the assistant's replies in cloud chats that never held anyone else's words, but never the replies of an agent on a computer. They can also change the {requestNouns} linked to their chat, as you: reply to a comment, resolve a thread, re-run checks, edit the title and description, and start a watch that tells you when something changes. You are asked each time, unless you set that tool to Auto and the message they work on is your own. A watch always asks, and they can never merge. They never see chats shared with others, or group, public or locked chats. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（包括你与自己电脑上编程智能体的聊天），以及链接到其聊天的{requestNouns}。在从未包含他人话语的云端聊天中，它们还可以读取助手的回复，但从不读取电脑上代理的回复。它们还可以以你的身份更改链接到其聊天的{requestNouns}：回复评论、解决讨论串、重新运行检查、编辑标题和描述，以及启动在有变化时通知你的监视。每次都会询问你，除非你已将该工具设为“自动”，并且它们正在处理的消息是你自己写的。启动监视始终会询问，而且它们永远不能合并。它们看不到与他人共享的聊天、群聊、公开聊天或已锁定的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -10928,6 +10961,10 @@ msgstr "着色"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Colour days by"
 msgstr "日期着色依据"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "column"
+msgstr "栏"
 
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
@@ -15419,6 +15456,7 @@ msgid "Deselect image"
 msgstr "取消选择图片"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21552,6 +21590,12 @@ msgstr "转到第 {slideNumber} 张幻灯片"
 msgid "Go to step {0}"
 msgstr "前往第 {0} 步"
 
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "前往下一个待你处理的聊天"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
 msgstr "跳转到下一条提示"
@@ -22749,6 +22793,10 @@ msgstr "如何切换"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How triggers work"
 msgstr "触发器的工作原理"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "How wide messages and the message box are on a large screen. A small screen is always filled."
+msgstr "大屏幕上消息和输入框的宽度。小屏幕始终占满。"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -24564,6 +24612,10 @@ msgstr "无法使用其字段：{problem}"
 msgid "Its folder was not removed."
 msgstr "其文件夹未被删除。"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "独立的文件夹副本"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
@@ -25268,6 +25320,10 @@ msgstr "最新"
 msgid "Latest and most capable from Kling"
 msgstr "Kling 最新、最强大的模型"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "最新更改"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "能力更强的最新一代 Codex"
@@ -25544,6 +25600,10 @@ msgstr "左"
 msgid "Left empty, it is today."
 msgstr "留空表示今天。"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "你的智能体套餐剩余额度"
+
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
 msgstr "已离开组织"
@@ -25636,8 +25696,8 @@ msgid "Let Codex find out why the login test fails once in a while."
 msgstr "让 Codex 查明登录测试为什么偶尔会失败。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Let coding agents read my chats and {requestNouns}"
-msgstr "允许编程代理读取我的聊天和{requestNouns}"
+msgid "Let coding agents read my chats and work on {requestNouns}"
+msgstr "允许编程代理读取我的聊天并处理{requestNouns}"
 
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run"
@@ -25823,6 +25883,10 @@ msgstr "LINE Channel Access Token"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "LINE Channel Secret"
 msgstr "LINE Channel Secret"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "line length"
+msgstr "行长"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Line numbers hidden"
@@ -26620,6 +26684,7 @@ msgid "Locked"
 msgstr "已锁定"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -28707,9 +28772,12 @@ msgstr "多"
 msgid "More about you"
 msgstr "关于你的更多信息"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -28932,6 +29000,10 @@ msgstr "移到最后一列（同一行）"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last row (same column)"
 msgstr "移到最后一行（同一列）"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "移到消息框"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
@@ -30218,6 +30290,10 @@ msgstr "还没有聊天处理过此 Issue。"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "目前没有待你处理的聊天。"
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32642,6 +32718,7 @@ msgstr "打开当前 URL"
 msgid "Open device settings"
 msgstr "打开设备设置"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "打开差异"
@@ -32876,6 +32953,11 @@ msgstr "在新聊天中打开模型列表，从“单个”切换到“并行”
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "在输入框中打开模型选择器（{0}）"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "按聊天列表顺序打开下一个等待你批准或回答的聊天（{0}）"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
@@ -40536,6 +40618,7 @@ msgstr "半写实视觉风格"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -40903,6 +40986,10 @@ msgstr "SSH 服务器"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Service"
 msgstr "服务"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "会话"
 
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
@@ -41380,6 +41467,10 @@ msgstr "显示所选文本的操作"
 msgid "Show all"
 msgstr "显示全部"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "显示全部（{count}）"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "显示全部 {changes} 项"
@@ -41667,6 +41758,10 @@ msgstr "侧边面板"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side question"
+msgstr "旁支问题"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
 msgstr "旁支问题"
 
 #: src/features/chat/aside/aside-panel.tsx
@@ -43208,6 +43303,10 @@ msgstr "标准"
 msgid "Standard — fast & efficient"
 msgstr "标准——快速高效"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Standard (default)"
+msgstr "标准（默认）"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Standard card"
 msgstr "标准卡片"
@@ -43255,6 +43354,11 @@ msgstr "星标"
 
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
+msgid "Start"
+msgstr "开始"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
 msgid "Start"
 msgstr "开始"
 
@@ -43492,6 +43596,10 @@ msgstr "正在开始拉取 {0}…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "正在开始导入..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "开始的含义（代理的原话）：{allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -45787,6 +45895,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "无法在此读取该仓库的地址。分支已推送。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "该请求已不再等待处理。"
 
@@ -47612,6 +47721,10 @@ msgstr "图片为绘制的示例。"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "在图片、视频和音乐提示词以及文字转语音中，占位符会代替你的敏感词。负责绘制、拍摄、作曲或配音的模型永远看不到这些词，因此图片、视频片段、曲目或语音可能无法呈现或读出它们。默认关闭。"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "计划已拒绝，但你的消息未发送。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -50559,17 +50672,20 @@ msgid "Toggle chat details ({0})"
 msgstr "切换聊天详情 ({0})"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/layout/components/menu-trigger.tsx
 #: src/features/layout/components/shell-rail-top.tsx
 msgid "Toggle chat list"
 msgstr "切换聊天列表"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat list or admin menu"
+msgstr "切换聊天列表或管理菜单"
+
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle chat list ({0})"
-msgstr "切换聊天列表 ({0})"
+msgid "Toggle chat list or admin menu ({0})"
+msgstr "切换聊天列表或管理菜单 ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -52117,6 +52233,7 @@ msgstr "无标题"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/host/host-file-overlap.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
@@ -54036,6 +54153,10 @@ msgstr "WeChat Token"
 msgid "Wed"
 msgstr "周三"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "每周"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"
 msgstr "工作日 {time}（{zone}）"
@@ -54253,6 +54374,7 @@ msgstr "Neore 的价格：免费方案每天 20 条消息；Pro 每月 $20，1,0
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "读者将看到的内容。机密信息已隐藏，文件不包含在内。"
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
@@ -54725,6 +54847,14 @@ msgstr "原因：{why}"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why?"
 msgstr "为什么？"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "wide"
+msgstr "宽屏"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Wide"
+msgstr "宽"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Wide Angle"

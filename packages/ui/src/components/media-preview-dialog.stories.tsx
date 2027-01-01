@@ -81,7 +81,10 @@ export const NoMedia: Story = {
 
 export const CloseCallsBack: Story = {
     play: async ({ args }) => {
-        await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+        // A phone has the button over the image alone.
+        const name = globalThis.matchMedia("(max-width: 767px)").matches ? "Close" : "Cancel";
+
+        await userEvent.click(await screen.findByRole("button", { name }));
         await expect(args.onOpenChange).toHaveBeenCalledWith(false);
     },
 };

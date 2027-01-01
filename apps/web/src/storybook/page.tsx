@@ -5,6 +5,7 @@ import { createMemoryHistory, createRootRouteWithContext, createRoute, createRou
 import { useMemo } from "react";
 
 import OfflineBanner from "@/features/connection/components/offline-banner";
+import FeedbackHost from "@/features/feedback/components/feedback-host";
 import { useLunora } from "@/lib/lunora/crpc";
 
 import { getActivePersona, sessionFor } from "./session";
@@ -51,6 +52,8 @@ const PageRoot = () => (
     <>
         <OfflineBanner />
         <Outlet />
+        {/* The one "Send feedback" dialog, which every account menu opens. */}
+        <FeedbackHost />
     </>
 );
 

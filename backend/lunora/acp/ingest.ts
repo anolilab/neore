@@ -70,6 +70,7 @@ import { settleFailedMove } from "./lib/move-end";
 import { chatOfGoneSession, isSessionOver } from "./lib/session-over";
 import { taintOfHandedOver } from "./lib/session-taint";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
+import { beginsNoWork, goesOnWithUntypedWork, UNTYPED_WORK } from "./lib/untyped-work";
 import { recordWorkCheckpoint } from "./lib/work-checkpoint";
 import { isDesktopApp, recordFirstSignedUse } from "../devices/lib/state";
 import { TAINT_VERSION } from "../devices/lib/taint-version";
@@ -626,10 +627,23 @@ export const pauseAfter = (pending: string[], event: Event, seq: number): PauseS
 };
 
 /** The prompt of a turn that began on the computer, as the person's message. Not `typed`, it is saved with the `computer` not-typed mark. */
-const savePrompt = async (ctx: MutationCtx, prompt: { text: string; threadId: Id<"threads">; typed: boolean; userId: string }): Promise<string | undefined> => {
+const savePrompt = async (
+    ctx: MutationCtx,
+    prompt: { carriesHandoff: boolean; session: Doc<"acpSessions">; text: string; threadId: Id<"threads">; typed: boolean; userId: string },
+): Promise<string | undefined> => {
+    const marks = prompt.typed ? {} : COMPUTER_MARKS;
+    // What goes with it can be work nobody typed, and no later row would say that the agent has it (`lib/untyped-work.ts`).
+    const leavesUntypedWork =
+        prompt.carriesHandoff && beginsNoWork(prompt.text, marks) && (await goesOnWithUntypedWork(ctx, { session: prompt.session, threadId: prompt.threadId }));
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
-        messages: [{ message: { content: userTextContent(prompt.text, prompt.typed ? {} : COMPUTER_MARKS), role: "user" }, status: "success" }],
+        messages: [
+            {
+                message: { content: userTextContent(prompt.text, marks), role: "user" },
+                ...(leavesUntypedWork && { providerMetadata: UNTYPED_WORK }),
+                status: "success",
+            },
+        ],
         threadId: prompt.threadId,
         ...(prompt.typed && { typedHere: true as const }),
         userId: prompt.userId,
@@ -712,9 +726,10 @@ const applyTurnPost = async (
         // read BEFORE the prompt is saved, since a saved prompt ends the wait (`pendingHandoffOf`). Only a turn the backend did not queue gets here, so
         // a replay of this post finds the stream and neither saves the prompt again nor marks anything twice.
         const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
+        const isTyped = !args.ownTurn && args.typed && isDesktopApp(device);
         const openerId = args.ownTurn
             ? await appendOwnTurnRow(ctx, thread, session)
-            : await savePrompt(ctx, { text: first.text, threadId, typed: args.typed && isDesktopApp(device), userId: device.userId });
+            : await savePrompt(ctx, { carriesHandoff, session, text: first.text, threadId, typed: isTyped, userId: device.userId });
 
         if (!openerId) {
             return REFUSED;
@@ -728,6 +743,7 @@ const applyTurnPost = async (
                 impersonated: args.ownTurn && (await followsImpersonatedTurn(ctx, threadId)),
                 keepArchived: args.ownTurn,
                 messageId: openerId,
+                ownWords: isTyped && !args.carriesHandoff,
                 threadId,
                 turnId,
                 userId: device.userId,

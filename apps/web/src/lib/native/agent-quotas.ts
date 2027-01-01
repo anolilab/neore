@@ -33,6 +33,14 @@ const quotaSchema = z.object({
 
 export type NativeAgentQuota = z.infer<typeof quotaSchema>;
 
+/** The share of a limit that is left, 0 to 1; undefined when the agent only said whether the limit is reached. */
+export const leftOfMeter = (meter: NativeAgentQuota["pools"][number]["meters"][number]): number | undefined => {
+    // The agent knows best when its limit is reached, whatever the share it rounds to.
+    const usedPercent = meter.status === "exceeded" ? 100 : meter.usedPercent;
+
+    return usedPercent === undefined ? undefined : 1 - usedPercent / 100;
+};
+
 /** One name for a limit of an agent's plan: by the agent's own ids, or by its place in the report where there are none. */
 export const agentLimitKey = (pool: string, meter: string): string => `${pool}:${meter}`;
 
