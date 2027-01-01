@@ -170,4 +170,24 @@ describe("private details in places of their own", () => {
         expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Author" }).value).toBe("Hidden email address");
         expect(page()).not.toContain("ada@example.test");
     });
+
+    it("finds a word of the app's own in a filter by what it reads, not by what it is stored as", async () => {
+        const user = userEvent.setup();
+
+        render(
+            <FilterCombobox
+                accepts={() => false}
+                describe={(value) => (value === "@me" ? "Ich" : value)}
+                emptyText=""
+                label="Author"
+                onChange={vi.fn()}
+                options={["@me", "mehmet"]}
+                value={undefined}
+            />,
+        );
+        await user.type(screen.getByRole("combobox", { name: "Author" }), "me");
+
+        expect(await screen.findByRole("option", { name: "mehmet" })).toBeDefined();
+        expect(screen.queryByRole("option", { name: "Ich" })).toBeNull();
+    });
 });

@@ -17,7 +17,8 @@ export const withTyped = (options: ReadonlyArray<string>, typed: string, accepts
 export const useFindsValue = (describe: (value: string) => string): ((value: string, query: string) => boolean) => {
     const { contains } = ComboboxPrimitive.useFilter();
 
-    return (value, query) => contains(describe(value), query) || contains(value, query);
+    // `@me` and `@none` are no logins: they are found by their words alone.
+    return (value, query) => contains(describe(value), query) || (!value.startsWith("@") && contains(value, query));
 };
 
 /** Escape in a closed box empties it by default, which here would drop filters. Whether this change was that, and was stopped. */
