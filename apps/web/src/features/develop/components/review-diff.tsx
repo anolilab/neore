@@ -13,6 +13,7 @@ import {
     groupByLine,
     isInCommentRange,
     lineKey,
+    linesOfRow,
     numberDiffLines,
     pairDiffLines,
     rangePositions,
@@ -50,7 +51,7 @@ import { createNewCommentStore, NewCommentsContext } from "./new-comment-session
 import ReviewThread from "./review-thread";
 import type { SplitSide } from "./split-rows";
 import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
-import { FoldedHunkRow, WhitespaceNote } from "./whitespace-notes";
+import { FoldedHunkRow, PartFoldedRow, WhitespaceNote } from "./whitespace-notes";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-success/10",
@@ -191,6 +192,19 @@ const rowKey = (line: NumberedDiffLine, index: number, sha: string, base: string
     return target === null ? `${comparison}#${String(index)}` : `${comparison}${target.side}:${String(target.line)}:${line.text}`;
 };
 
+/**
+ * One step of a guide shows only some of a file's hunks. The rest fold (the diff is still given the file's whole patch, so no comment looks stranded).
+ * `claimed` is every hunk some step shows: a comment on a hunk that no step shows is forced open in the first part only.
+ */
+export interface ReviewPart {
+    claimed?: ReadonlySet<number>;
+    /** The hunks shown open, by the position of their header in the patch. */
+    hunks: ReadonlySet<number>;
+    /** This part draws what hangs off the whole file: the comments on lines the patch does not show, and the ones kept apart. */
+    isFirst: boolean;
+}
+
+const NONE_HUNKS: ReadonlySet<number> = new Set();
 const NONE_DRAFTS: DraftCommentEntry[] = [];
 const NONE_ROWS: DiffRow[] = [];
 
@@ -451,6 +465,7 @@ const ReviewDiff = ({
     locked,
     onLinkFocusLost,
     onShownLines,
+    part,
     patch,
     patchBase,
     patchBaseSha,
@@ -489,6 +504,8 @@ const ReviewDiff = ({
     onLinkFocusLost?: () => void;
     /** Told which lines of the file are shown around its changes, and that none are once the diff goes. */
     onShownLines?: (lines: ReadonlyArray<FileLine>) => void;
+    /** Shows only some hunks of the patch (a step of a guide): the others fold. Without it the whole patch is drawn. */
+    part?: ReviewPart;
     patch: string;
     /** The base branch this patch was compared with. */
     patchBase: string;
@@ -668,9 +685,59 @@ const ReviewDiff = ({
     );
     const kept = useMemo(() => (foundAt === undefined ? commented : new Set([...commented, foundAt])), [commented, foundAt]);
     const quiet = useQuietDiff({ isSideBySide, kept, lines, pairs, path });
+    const [partShown, setPartShown] = useState<{ hunks: ReadonlySet<number>; lines: typeof lines } | null>(null);
+    const shownHunks = partShown?.lines === lines ? partShown.hunks : NONE_HUNKS;
+    const partFold = useMemo(() => {
+        if (part === undefined) {
+            return undefined;
+        }
+
+        // The header a line belongs to, by position; -1 before the first.
+        const hunkOf: number[] = [];
+        let current = -1;
+
+        for (const [at, line] of lines.entries()) {
+            current = line.kind === "hunk" ? at : current;
+            hunkOf.push(current);
+        }
+
+        // A comment on a hunk that no step shows is forced open where the file first appears, so it is never out of sight.
+        const forced = new Set(
+            part.isFirst ? [...commented].map((at) => hunkOf[at] ?? -1).filter((hunk) => hunk >= 0 && part.claimed?.has(hunk) !== true) : [],
+        );
+        const folded = new Set(hunkOf.filter((hunk, at) => lines[at]?.kind === "hunk" && !part.hunks.has(hunk) && !forced.has(hunk) && !shownHunks.has(hunk)));
+
+        return { folded, hunkOf };
+    }, [commented, lines, part, shownHunks]);
+    const shapedRows = useMemo(() => {
+        if (partFold === undefined || partFold.folded.size === 0) {
+            return quiet.rows;
+        }
+
+        const { folded, hunkOf } = partFold;
+        const shaped: DiffRow[] = [];
+
+        for (const row of quiet.rows) {
+            const at = row.kind === "hunk" || row.kind === "folded" ? row.at : linesOfRow(row)[0];
+            const hunk = at === undefined ? -1 : (hunkOf[at] ?? -1);
+
+            if (!folded.has(hunk)) {
+                shaped.push(row);
+            } else if (row.kind === "hunk" || row.kind === "folded") {
+                shaped.push({ at: row.at, kind: "folded" });
+            }
+        }
+
+        return shaped;
+    }, [partFold, quiet.rows]);
     const { setStop, stop } = useRowStop(
         lines.length,
-        (index) => fileLink !== undefined && quiet.isDrawn(index) && lines[index] !== undefined && diffLineTarget(lines[index]) !== null,
+        (index) =>
+            fileLink !== undefined &&
+            quiet.isDrawn(index) &&
+            partFold?.folded.has(partFold.hunkOf[index] ?? -1) !== true &&
+            lines[index] !== undefined &&
+            diffLineTarget(lines[index]) !== null,
     );
     const discussedRows = useMemo(() => rangePositions(lines, [...threads, ...placedDrafts]), [lines, placedDrafts, threads]);
     // Side by side, an unchanged line stands on both sides, and is marked on the one the comment is on.
@@ -680,6 +747,7 @@ const ReviewDiff = ({
             discussed: (on !== "old" && discussedRows.new.has(index)) || (on !== "new" && discussedRows.old.has(index)),
         };
     };
+    const isOnlyHere = part === undefined || part.isFirst;
     const earlierLabelId = useId();
     const root = useRef<HTMLDivElement>(null);
     // A backend from before it names no such capability, and nothing is offered.
@@ -696,7 +764,7 @@ const ReviewDiff = ({
         page: filesPage,
         path,
         reader,
-        rows: quiet.rows,
+        rows: shapedRows,
     });
     // Of the rows that are no line of the patch, only the file's lines are many.
     const rows = quiet.isAll ? NONE_ROWS : more.rows;
@@ -822,7 +890,16 @@ const ReviewDiff = ({
                                 tokens={tokens[index]}
                             />
                         ),
-                        folded: (at) => <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />,
+                        folded: (at) =>
+                            partFold?.folded.has(at) === true ? (
+                                <PartFoldedRow
+                                    header={lines[at]?.text ?? ""}
+                                    key={`folded:${String(at)}`}
+                                    onShow={() => setPartShown({ hunks: new Set([...shownHunks, at]), lines })}
+                                />
+                            ) : (
+                                <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />
+                            ),
                         fileLine: (line, side) => (
                             <FileLineRow gutter={gutter} key={`file:${String(line.new)}`} line={line} side={side} tokens={more.tokens.get(line.new)} />
                         ),
@@ -847,7 +924,7 @@ const ReviewDiff = ({
                     })}
                 </DiffBlocks>
             </div>
-            {strandedComposer !== undefined && (
+            {isOnlyHere && strandedComposer !== undefined && (
                 <section className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">
                         {strandedStart === null
@@ -875,13 +952,13 @@ const ReviewDiff = ({
                     </div>
                 </section>
             )}
-            {looseDrafts.length > 0 && (
+            {isOnlyHere && looseDrafts.length > 0 && (
                 <div className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">{t`Your comments on lines this diff does not show`}</p>
                     {looseDrafts.map((comment) => draftCard(comment))}
                 </div>
             )}
-            {!draftsFitPatch && apartDrafts.length > 0 && (
+            {isOnlyHere && !draftsFitPatch && apartDrafts.length > 0 && (
                 <section aria-labelledby={earlierLabelId} className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs" id={earlierLabelId}>
                         {t`Your comments from an earlier revision (${earlierCommit}); their line numbers refer to that revision, not to this diff`}
@@ -889,7 +966,7 @@ const ReviewDiff = ({
                     {apartDrafts.map((comment) => draftCard(comment))}
                 </section>
             )}
-            {otherBaseDrafts.length > 0 && (
+            {isOnlyHere && otherBaseDrafts.length > 0 && (
                 <section aria-labelledby={earlierLabelId} className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs" id={earlierLabelId}>
                         {t`Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff`}
@@ -897,7 +974,7 @@ const ReviewDiff = ({
                     {otherBaseDrafts.map((comment) => draftCard(comment))}
                 </section>
             )}
-            {unverifiedDrafts.length > 0 && (
+            {isOnlyHere && unverifiedDrafts.length > 0 && (
                 <section aria-label={t`Comments whose original comparison could not be verified`} className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">
                         {t`Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line`}
@@ -905,7 +982,7 @@ const ReviewDiff = ({
                     {unverifiedDrafts.map((comment) => draftCard(comment))}
                 </section>
             )}
-            {loose.length > 0 && (
+            {isOnlyHere && loose.length > 0 && (
                 <div className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">{t`Conversations on lines this diff no longer shows`}</p>
                     {loose.map((thread) => (

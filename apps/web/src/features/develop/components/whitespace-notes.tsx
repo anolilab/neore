@@ -57,10 +57,24 @@ export const useFoldedText = (): ((header: string) => string) => {
     };
 };
 
-/** In place of a hunk of which nothing is left. Once it is shown, the focus is on the hunk that stands there then. */
-export const FoldedHunkRow = ({ header, onShow }: { header: string; onShow: () => void }) => {
+/** Says where the hunk is that another step of the guide shows. */
+const usePartFoldedText = (): ((header: string) => string) => {
     const { t } = useLingui();
-    const text = useFoldedText()(header);
+
+    return (header) => {
+        const [, start = "1", count = "1"] = HUNK_LINES.exec(header) ?? [];
+        const from = Number(start);
+        const to = Math.max(from, from + Number(count) - 1);
+
+        return t`Lines ${from} to ${to} are not part of this step.`;
+    };
+};
+
+/** In place of a hunk of which nothing is left. Once it is shown, the focus is on the hunk that stands there then. */
+export const FoldedHunkRow = ({ header, onShow, text: own }: { header: string; onShow: () => void; text?: string }) => {
+    const { t } = useLingui();
+    const said = useFoldedText()(header);
+    const text = own ?? said;
 
     return (
         <span
@@ -91,4 +105,11 @@ export const FoldedHunkRow = ({ header, onShow }: { header: string; onShow: () =
             </Button>
         </span>
     );
+};
+
+/** In place of a hunk that the guide shows in another step. */
+export const PartFoldedRow = ({ header, onShow }: { header: string; onShow: () => void }) => {
+    const text = usePartFoldedText()(header);
+
+    return <FoldedHunkRow header={header} onShow={onShow} text={text} />;
 };
