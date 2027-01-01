@@ -1376,3 +1376,21 @@ systemd puts no variable there.
 
 **What it logs**: fixed sentences, and for a call its id, tool and outcome. Never a path, an input, an output or an address of a
 call. An error before it starts may name the pairing folder.
+
+## MCP servers from other agents' config files
+
+From `apps/desktop/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- A native dialog names every file whole before Rust opens any ("Allow for this session" is only the first accepted one's label; every question still asks).
+
+- **The files of an open thread** (`host-files/index.ts`, `hostLocal.hostFiles`, capability `host-files`) ride the same sender rule: a signed ticket and a relative path only, the core's checks (session open, folder's switch on in the local window) first, one native "Allow for this session" per folder per app run (Cancel sticks until restart), a rate limit, and a local audit line in `files-view.log`; bytes go back in the IPC reply and nowhere else.
+
+## MCP config files of other tools
+
+From `packages/device-core/AGENTS.md`, word for word (the sentences that lost a part or all of themselves there):
+
+- The engine gates the page's read (`engine.rs#mcp_import_plan` / `mcp_import_run`): the `mcpImport` setting is off by default, set only by the local window's `settings_update` (an enable names the `expectPairingEpoch`), off again by a pairing or unpair; one plan waits under an id, is consumed by one run, and a settings change since the plan voids it.
+
+- **MCP config files of other tools** (`src/mcp_import/`, desktop only): read by tool id and scope, never a path; user files through the same link walk and confined open as the global instruction files (`global_instructions.rs#reopen`), a project file is the fixed name at the top of a shared folder reached through no link; streamed through a closed parse (8 MiB, 100 servers, a repeated key refuses the file, no serde message is ever shown).
+
+- `${...}` and a bare `$VAR` are flagged, never expanded.
