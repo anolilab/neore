@@ -62,3 +62,50 @@ export const estimateCancelledUsage = ({
         reasoningTokens: toTokens(reasoningChars),
     };
 };
+
+/** A streamed part, as far as a {@link StreamMeter} reads it. */
+export interface StreamedPart {
+    input?: unknown;
+    text?: string;
+    type: string;
+}
+
+export interface StreamMeter {
+    /** The estimate for the prompt and everything noted so far. */
+    estimate: () => ReturnType<typeof estimateCancelledUsage>;
+    /** Counts what a stream has sent. Call it on every part. */
+    note: (part: StreamedPart) => void;
+}
+
+/** Keeps what {@link estimateCancelledUsage} needs while a stream runs, in case it ends without usage. */
+export const createStreamMeter = (messages: unknown, tools?: unknown): StreamMeter => {
+    const promptChars = countPromptTextChars(messages, tools === undefined ? undefined : JSON.stringify(tools));
+    let emittedChars = 0;
+    let reasoningChars = 0;
+
+    return {
+        estimate: () => estimateCancelledUsage({ emittedChars, promptChars, reasoningChars }),
+        note: (part) => {
+            switch (part.type) {
+                case "reasoning-delta": {
+                    reasoningChars += part.text?.length ?? 0;
+                    break;
+                }
+
+                case "text-delta": {
+                    emittedChars += part.text?.length ?? 0;
+                    break;
+                }
+
+                case "tool-call": {
+                    emittedChars += JSON.stringify(part.input ?? {}).length;
+                    break;
+                }
+
+                default: {
+                    break;
+                }
+            }
+        },
+    };
+};

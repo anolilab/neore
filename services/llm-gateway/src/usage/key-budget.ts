@@ -25,7 +25,8 @@
 import type { LanguageModelUsage } from "ai";
 
 import type { AppEnv } from "../env.js";
-import { countPromptTextChars, estimateCancelledUsage } from "../lib/cancelled-usage.js";
+import type { StreamedPart } from "../lib/cancelled-usage.js";
+import { createStreamMeter } from "../lib/cancelled-usage.js";
 import { logger } from "../lib/logger.js";
 import { sqliteTime } from "../lib/sqlite-time.js";
 import type { TokenCounts } from "../lib/token-counter.js";
@@ -192,13 +193,6 @@ export interface CallEnd {
     usage: Partial<LanguageModelUsage> | undefined;
 }
 
-/** A streamed part, as far as `noteOutput` reads it. */
-export interface StreamedPart {
-    input?: unknown;
-    text?: string;
-    type: string;
-}
-
 /** One metered call: the output cap to call the provider with, and the one place each way out of the call is charged. */
 export interface BudgetedCall {
     /** Charges a call that ended: the provider's usage, else an estimate for a stream cancelled or failed, else the whole hold. */
@@ -261,11 +255,8 @@ export const startBudgetedCall = async (database: D1Database, options: StartOpti
     }
 
     const { reservation } = reserved;
-    const toolsText = options.tools === undefined ? undefined : JSON.stringify(options.tools);
-    const promptChars = countPromptTextChars(options.messages, toolsText);
+    const meter = createStreamMeter(options.messages, options.tools);
     const { promise: done, resolve } = Promise.withResolvers<undefined>();
-    let emittedChars = 0;
-    let reasoningChars = 0;
 
     options.waitUntil(done);
 
@@ -279,7 +270,7 @@ export const startBudgetedCall = async (database: D1Database, options: StartOpti
             finish: ({ hasFailed = false, isCancelled = false, usage }) => {
                 const isReported = hasReportedUsage(usage);
                 const isEstimated = !isReported && (isCancelled || hasFailed);
-                const tokens = isEstimated ? estimateCancelledUsage({ emittedChars, promptChars, reasoningChars }) : extractTokenCounts(usage);
+                const tokens = isEstimated ? meter.estimate() : extractTokenCounts(usage);
                 let { costMicrodollars } = priceCall({ pricing, provider, tokens, usage: isEstimated ? undefined : usage });
 
                 if (isEstimated) {
@@ -292,28 +283,7 @@ export const startBudgetedCall = async (database: D1Database, options: StartOpti
                 return { costMicrodollars, settled: settle(costMicrodollars), tokens };
             },
             maxOutputTokens,
-            noteOutput: (part) => {
-                switch (part.type) {
-                    case "reasoning-delta": {
-                        reasoningChars += part.text?.length ?? 0;
-                        break;
-                    }
-
-                    case "text-delta": {
-                        emittedChars += part.text?.length ?? 0;
-                        break;
-                    }
-
-                    case "tool-call": {
-                        emittedChars += JSON.stringify(part.input ?? {}).length;
-                        break;
-                    }
-
-                    default: {
-                        break;
-                    }
-                }
-            },
+            noteOutput: meter.note,
             release: async () => settle(0),
         },
         ok: true,

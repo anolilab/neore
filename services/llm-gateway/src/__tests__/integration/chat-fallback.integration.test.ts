@@ -170,9 +170,11 @@ describe("chat fallback: cost", () => {
     it.each([
         ["the first model", false],
         ["the fallback", true],
-    ])("stops %s and charges nothing when the client leaves before the usage is known", async (_name, isFallback) => {
+    ])("stops %s and charges an estimate when the client leaves before the usage is known", async (_name, isFallback) => {
         const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
         const fixture = await env();
+
+        vi.spyOn(PricingService.prototype, "getPricing").mockResolvedValue({ inputPerMillion: 30, outputPerMillion: 70 });
 
         state.failNextModel = isFallback;
         state.hangNextStream = true;
@@ -185,11 +187,13 @@ describe("chat fallback: cost", () => {
 
         expect(res.headers.has("X-Gateway-Fallback-Model")).toBe(isFallback);
         expect(state.abortSignal?.aborted).toBe(true);
-
-        // A whole call after it: by its report, anything the cancelled one had to say was said.
-        const next = await fetchApp(chat({ messages: [{ content: "ping", role: "user" }] }), fixture);
-
-        expect(report.mock.calls.map(([sent]) => sent.requestId)).toEqual([next.headers.get("X-Request-Id")]);
+        await vi.waitFor(() => {
+            expect(report).toHaveBeenCalled();
+        });
+        // "ping" is 1 input token, and the "partial" already sent is 2 output tokens.
+        expect(report.mock.calls.map(([sent]) => sent)).toEqual([
+            expect.objectContaining({ completionTokens: 2, costMicrodollars: 30 + 2 * 70, promptTokens: 1, requestId: res.headers.get("X-Request-Id") }),
+        ]);
     });
 });
 
