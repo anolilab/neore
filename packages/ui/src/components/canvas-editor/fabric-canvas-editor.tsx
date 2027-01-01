@@ -31,6 +31,7 @@ import {
     ArrowUUpRightIcon,
     CircleIcon,
     CursorIcon,
+    DotsThreeIcon,
     MinusIcon,
     PencilSimpleIcon,
     PlusIcon,
@@ -39,11 +40,13 @@ import {
     TextTIcon,
     TrashIcon,
 } from "@phosphor-icons/react";
+import MOBILE_BREAKPOINT_QUERY from "@ui/utils/breakpoints";
 import cn from "@ui/utils/cn";
 import type { Canvas, CanvasEvents, FabricObject, TOptions } from "fabric";
 import { ActiveSelection, Circle, IText, Line, PencilBrush, Rect } from "fabric";
 import type { FC, ReactNode } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { useMediaMatch } from "rooks";
 
 import CanvasElementPalette from "./canvas-element-palette";
 import CanvasPropertyPanel from "./canvas-property-panel";
@@ -150,15 +153,23 @@ const createHistoryManager = (maxSize = 50) => {
 const ToolButton: FC<{
     active?: boolean;
     children: ReactNode;
+    className?: string;
     disabled?: boolean;
+    /** For a button that unfolds others. */
+    expanded?: boolean;
     label: string;
     onClick: () => void;
-}> = ({ active, children, disabled, label, onClick }) => (
+}> = ({ active, children, className, disabled, expanded, label, onClick }) => (
     <button
+        aria-expanded={expanded}
         aria-label={label}
-        className={`flex size-8 items-center justify-center rounded-md transition-colors ${
-            active ? "bg-primary text-primary-foreground" : "hover:bg-accent text-foreground"
-        } ${disabled ? "cursor-not-allowed opacity-30" : "cursor-pointer"}`}
+        aria-pressed={active}
+        className={cn(
+            "flex size-8 items-center justify-center rounded-md transition-colors max-md:pointer-coarse:size-11",
+            active ? "bg-primary text-primary-foreground" : "hover:bg-accent text-foreground",
+            disabled ? "cursor-not-allowed opacity-30" : "cursor-pointer",
+            className,
+        )}
         disabled={disabled}
         onClick={onClick}
         title={label}
@@ -167,6 +178,20 @@ const ToolButton: FC<{
         {children}
     </button>
 );
+
+/** A group of tools: set apart by a line, or on a phone part of the one row they share. */
+const GROUP = "mr-1 flex items-center gap-0.5 border-r pr-2 max-md:contents";
+/** On a phone, a side panel lies under the canvas. Over the keyboard the one being typed in has the room to itself. */
+const PHONE_PANEL =
+    "h-[45%] w-full shrink-0 border-x-0 border-t in-data-[keyboard=open]:focus-within:h-full pointer-coarse:[&_button]:min-h-11 [&_input]:text-base pointer-coarse:[&_input]:min-h-11 [&_input[type=color]]:w-11 [&_input[type=number]]:w-24 [&_select]:text-base pointer-coarse:[&_select]:min-h-11";
+/** Room around a design that is fitted into the editor, in pixels. */
+const FIT_GAP = 16;
+
+/**
+ * The area of a selection's corner that a finger can take, in pixels on the screen: 44, and less on a small shape, whose corners would
+ * otherwise leave nothing to drag it by.
+ */
+const touchCornerSize = (side: number): number => Math.round(Math.min(44, Math.max(24, side / 3)));
 
 // ---------------------------------------------------------------------------
 // Component
@@ -204,6 +229,13 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const [zoom, setZoom] = useState(1);
         const [showPalette, setShowPalette] = useState(true);
         const [showProperties, setShowProperties] = useState(true);
+        // On a phone the panels lie under the canvas, one at a time, and the canvas has the room to itself at first.
+        const isPhone = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+        const [phonePanel, setPhonePanel] = useState<"palette" | "properties" | undefined>(undefined);
+        const [areMoreShown, setAreMoreShown] = useState(false);
+        const containerRef = useRef<HTMLDivElement>(null);
+        // A phone shows the whole design, whatever room there is, until the person zooms.
+        const fitRef = useRef<"fitted" | "off" | "on">("on");
         // Force re-render of panels when canvas initializes
         const [canvasReady, setCanvasReady] = useState(false);
         // The canvas for the side panels, as state: `fabricRef` is for handlers,
@@ -315,6 +347,21 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     scheduleSave();
                 };
 
+                const sizeTouchCorners = () => {
+                    const active = canvas.getActiveObject();
+
+                    if (!active) {
+                        return;
+                    }
+
+                    const side = Math.min(active.getScaledWidth(), active.getScaledHeight()) * canvas.getZoom();
+
+                    active.set({ touchCornerSize: touchCornerSize(side) });
+                    active.setCoords();
+                };
+
+                canvas.on("selection:created", sizeTouchCorners);
+                canvas.on("selection:updated", sizeTouchCorners);
                 canvas.on("object:modified" as keyof CanvasEvents, trackChange);
                 canvas.on("object:added" as keyof CanvasEvents, trackChange);
                 canvas.on("object:removed" as keyof CanvasEvents, trackChange);
@@ -592,6 +639,37 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             [height, width],
         );
 
+        useEffect(() => {
+            const container = containerRef.current;
+
+            if (!panelCanvas || !container) {
+                return undefined;
+            }
+
+            if (!isPhone) {
+                // Turned or widened from a phone: back to the size a computer starts with.
+                if (fitRef.current === "fitted") {
+                    fitRef.current = "on";
+                    applyZoom(panelCanvas, 1);
+                }
+
+                return undefined;
+            }
+
+            const observer = new ResizeObserver(() => {
+                const room = Math.min((container.clientWidth - FIT_GAP) / width, (container.clientHeight - FIT_GAP) / height);
+
+                if (fitRef.current !== "off" && room > 0) {
+                    fitRef.current = "fitted";
+                    applyZoom(panelCanvas, Math.max(0.1, Math.min(1, room)));
+                }
+            });
+
+            observer.observe(container);
+
+            return () => observer.disconnect();
+        }, [applyZoom, height, isPhone, panelCanvas, width]);
+
         const handleZoom = useCallback(
             (delta: number) => {
                 const canvas = fabricRef.current;
@@ -600,6 +678,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     return;
                 }
 
+                fitRef.current = "off";
                 applyZoom(canvas, Math.max(0.1, Math.min(5, zoom + delta)));
             },
             [applyZoom, zoom],
@@ -656,33 +735,57 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             return () => document.removeEventListener("keydown", handleKeyDown);
         }, [readOnly, handleDeleteSelected, handleUndo, handleRedo]);
 
+        const isPaletteShown = isPhone ? phonePanel === "palette" : showPalette;
+        const arePropertiesShown = isPhone ? phonePanel === "properties" : showProperties;
+        const togglePhonePanel = (panel: "palette" | "properties") => setPhonePanel((shown) => (shown === panel ? undefined : panel));
+        /** A tool that a phone keeps behind "More actions", in a row of its own. */
+        const folded = cn("max-md:order-2", !areMoreShown && "max-md:hidden");
+        const panelClass = isPhone ? PHONE_PANEL : undefined;
+        const palette = !readOnly && isPaletteShown && canvasReady && <CanvasElementPalette canvas={panelCanvas} className={panelClass} darkMode={darkMode} />;
+        const properties = !readOnly && arePropertiesShown && canvasReady && (
+            <CanvasPropertyPanel canvas={panelCanvas} className={panelClass} darkMode={darkMode} />
+        );
+
         return (
             <div className="flex h-full flex-col">
                 {/* Toolbar */}
                 {!readOnly && (
-                    <div className={cn("border-border bg-card text-card-foreground flex items-center gap-1 border-b px-3 py-1.5", darkMode && "dark")}>
+                    <div
+                        className={cn(
+                            "border-border bg-card text-card-foreground flex items-center gap-1 border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-0 max-md:px-1.5",
+                            darkMode && "dark",
+                        )}
+                    >
                         {/* Panel toggles */}
-                        <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
-                            <ToolButton active={showPalette} label={t`Toggle element palette`} onClick={() => setShowPalette((v) => !v)}>
+                        <div className={GROUP}>
+                            <ToolButton
+                                active={isPaletteShown}
+                                label={t`Toggle element palette`}
+                                onClick={() => (isPhone ? togglePhonePanel("palette") : setShowPalette((v) => !v))}
+                            >
                                 <SidebarSimpleIcon className="size-4" />
                             </ToolButton>
-                            <ToolButton active={showProperties} label={t`Toggle property panel`} onClick={() => setShowProperties((v) => !v)}>
+                            <ToolButton
+                                active={arePropertiesShown}
+                                label={t`Toggle property panel`}
+                                onClick={() => (isPhone ? togglePhonePanel("properties") : setShowProperties((v) => !v))}
+                            >
                                 <SidebarSimpleIcon className="size-4" mirrored />
                             </ToolButton>
                         </div>
 
                         {/* Tool selection */}
-                        <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
+                        <div className={GROUP}>
                             <ToolButton active={activeTool === "select"} label={t`Select`} onClick={() => handleSelectTool("select")}>
                                 <CursorIcon className="size-4" />
                             </ToolButton>
-                            <ToolButton label={t`Add Text`} onClick={() => handleAddShape("text")}>
+                            <ToolButton className={folded} label={t`Add Text`} onClick={() => handleAddShape("text")}>
                                 <TextTIcon className="size-4" />
                             </ToolButton>
-                            <ToolButton label={t`Add Rectangle`} onClick={() => handleAddShape("rect")}>
+                            <ToolButton className={folded} label={t`Add Rectangle`} onClick={() => handleAddShape("rect")}>
                                 <SquareIcon className="size-4" />
                             </ToolButton>
-                            <ToolButton label={t`Add Circle`} onClick={() => handleAddShape("circle")}>
+                            <ToolButton className={folded} label={t`Add Circle`} onClick={() => handleAddShape("circle")}>
                                 <CircleIcon className="size-4" />
                             </ToolButton>
                             <ToolButton active={activeTool === "pencil"} label={t`Freehand Draw`} onClick={() => handleSelectTool("pencil")}>
@@ -691,7 +794,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                         </div>
 
                         {/* Undo / Redo */}
-                        <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
+                        <div className={GROUP}>
                             <ToolButton disabled={!canUndo} label={t`Undo`} onClick={handleUndo}>
                                 <ArrowUUpLeftIcon className="size-4" />
                             </ToolButton>
@@ -701,24 +804,34 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                         </div>
 
                         {/* Layer controls */}
-                        <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
-                            <ToolButton label={t`Bring Forward`} onClick={handleBringForward}>
+                        <div className={GROUP}>
+                            <ToolButton className={folded} label={t`Bring Forward`} onClick={handleBringForward}>
                                 <ArrowRightIcon className="size-4" />
                             </ToolButton>
-                            <ToolButton label={t`Send Backward`} onClick={handleSendBackward}>
+                            <ToolButton className={folded} label={t`Send Backward`} onClick={handleSendBackward}>
                                 <ArrowLeftIcon className="size-4" />
                             </ToolButton>
                         </div>
 
                         {/* Delete */}
-                        <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
-                            <ToolButton label={t`Delete Selected`} onClick={handleDeleteSelected}>
+                        <div className={GROUP}>
+                            <ToolButton className={folded} label={t`Delete Selected`} onClick={handleDeleteSelected}>
                                 <TrashIcon className="size-4" />
                             </ToolButton>
                         </div>
 
+                        <ToolButton
+                            className="ms-auto md:hidden"
+                            expanded={areMoreShown}
+                            label={t`More actions`}
+                            onClick={() => setAreMoreShown((isShown) => !isShown)}
+                        >
+                            <DotsThreeIcon aria-hidden="true" className="size-5" />
+                        </ToolButton>
+                        {areMoreShown && <span aria-hidden="true" className="order-1 h-0 basis-full md:hidden" />}
+
                         {/* Zoom */}
-                        <div className="flex items-center gap-0.5">
+                        <div className={cn("flex items-center gap-0.5", folded)}>
                             <ToolButton label={t`Zoom Out`} onClick={() => handleZoom(-0.1)}>
                                 <MinusIcon className="size-4" />
                             </ToolButton>
@@ -731,19 +844,32 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 )}
 
                 {/* Main content area with optional sidebars */}
-                <div className="flex flex-1" style={{ minHeight: 0 }}>
+                <div className="flex flex-1 max-md:flex-col" style={{ minHeight: 0 }}>
                     {/* Element palette (left sidebar) */}
-                    {!readOnly && showPalette && canvasReady && <CanvasElementPalette canvas={panelCanvas} darkMode={darkMode} />}
+                    {!isPhone && palette}
 
                     {/* Canvas container */}
-                    <div className={cn("bg-muted flex flex-1 items-center justify-center overflow-auto", darkMode && "dark")} style={{ minHeight: 0 }}>
+                    <div
+                        aria-label={t`Design`}
+                        className={cn(
+                            "focus-visible:ring-ring bg-muted flex flex-1 items-center justify-center overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset max-md:items-center-safe max-md:justify-center-safe",
+                            darkMode && "dark",
+                        )}
+                        ref={containerRef}
+                        role="region"
+                        style={{ minHeight: 0 }}
+                        // A design larger than the editor scrolls, by the arrow keys too.
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll area has to take the focus to be scrolled by keys
+                        tabIndex={0}
+                    >
                         <div className="shadow-lg">
                             <canvas ref={canvasElementRef} />
                         </div>
                     </div>
 
                     {/* Property panel (right sidebar) */}
-                    {!readOnly && showProperties && canvasReady && <CanvasPropertyPanel canvas={panelCanvas} darkMode={darkMode} />}
+                    {isPhone && palette}
+                    {properties}
                 </div>
             </div>
         );

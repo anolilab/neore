@@ -16,6 +16,7 @@ import { memo, useCallback, useRef, useState } from "react";
 
 interface CanvasElementPaletteProps {
     canvas: Canvas | null;
+    className?: string;
     darkMode?: boolean;
 }
 
@@ -193,7 +194,7 @@ const TEXT_PRESETS: TextPreset[] = [
 // Main Component
 // ---------------------------------------------------------------------------
 
-const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, darkMode }) => {
+const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, className, darkMode }) => {
     const { i18n, t } = useLingui();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [imageUrl, setImageUrl] = useState("");
@@ -285,7 +286,7 @@ const CanvasElementPalette: FC<CanvasElementPaletteProps> = memo(({ canvas, dark
     const itemClass = "text-foreground hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5 text-xs cursor-pointer transition-colors";
 
     return (
-        <div className={cn("border-border bg-card text-card-foreground flex w-48 flex-col gap-4 overflow-y-auto border-r p-3", darkMode && "dark")}>
+        <div className={cn("border-border bg-card text-card-foreground flex w-48 flex-col gap-4 overflow-y-auto border-r p-3", darkMode && "dark", className)}>
             {/* Shapes */}
             <div>
                 <p className={sectionClass}>{t`Shapes`}</p>
