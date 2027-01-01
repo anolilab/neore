@@ -429,6 +429,7 @@ const BundleImportDialogBody: FC<Omit<BundleImportDialogProps, "open">> = ({ onB
                             })}
                         </ul>
                         {!fitsSlots && (
+                            // repo-rule-disable-next-line live-region-mounted-with-its-message -- it appears when the person ticks past the plan's limit and says why Import is off, so it is announced as it comes; kept empty as the last child of this `space-y-3` section it would add a gap above itself
                             <p className="text-destructive text-sm" role="status">
                                 {t`You can add ${review.skillSlotsLeft ?? 0} more skills on this plan. Untick some skills or upgrade.`}
                             </p>
