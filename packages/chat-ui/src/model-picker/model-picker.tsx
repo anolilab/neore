@@ -659,7 +659,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
             <Command filter={() => true} items={groupedItems} onValueChange={setSearchQuery} value={searchQuery}>
                 {/* Anonymous banner */}
                 {isAnonymous ? (
-                    <div className="bg-attention/10 flex items-center gap-2.5 border-b px-3 py-2.5" role="status">
+                    <div className="bg-attention/10 flex items-center gap-2.5 border-b px-3 py-2.5">
                         <LockIcon aria-hidden="true" className="text-attention size-3.5 shrink-0" />
                         <p className="text-attention text-[12px] leading-snug">{t`Guest accounts use free models only. Sign up to unlock all models.`}</p>
                     </div>

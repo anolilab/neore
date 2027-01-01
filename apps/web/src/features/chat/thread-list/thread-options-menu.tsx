@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import { DotsThreeIcon } from "@phosphor-icons/react";
@@ -199,11 +200,9 @@ const ThreadOptionsMenu = ({
                     )}
                 </DropdownMenuContent>
             </DropdownMenu>
-            {isPending && (
-                <span className="sr-only" role="status">
-                    {t`Regenerating the title`}
-                </span>
-            )}
+            <StatusMessage as="span" className="sr-only">
+                {isPending && t`Regenerating the title`}
+            </StatusMessage>
         </span>
     );
 };

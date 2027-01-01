@@ -165,7 +165,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                 ))}
             </ul>
             {typeof patch === "object" && (
-                <p className="text-muted-foreground border-border border-t px-3 py-2 text-xs" role="status">
+                <p className="text-muted-foreground border-border border-t px-3 py-2 text-xs">
                     <Trans>The diff is too large to keep. The files and their line counts are shown.</Trans>
                 </p>
             )}

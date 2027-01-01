@@ -206,9 +206,7 @@ const Pane: FC<PaneProps> = ({
                 )}
                 {!shardReady && (
                     // A shared chat's shard is still being resolved: say so, since the pane has nothing else to show yet.
-                    <p className="text-muted-foreground p-3 text-sm" role="status">
-                        {t`Loading...`}
-                    </p>
+                    <p className="text-muted-foreground p-3 text-sm">{t`Loading...`}</p>
                 )}
                 {shardReady && !isLive && <p className="text-muted-foreground p-3 text-sm">{t`This chat loads when it is in view.`}</p>}
                 {shardReady && isLive && (

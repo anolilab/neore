@@ -1,6 +1,7 @@
 "use client";
 
 import { Trans, useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
 import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -308,16 +309,18 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
             </div>
 
             {/* Keyboard focus hint */}
-            {isFocused && (
-                <div aria-live="polite" className="mt-1.5 flex items-center gap-1 px-0.5" role="status">
-                    <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1 py-0.5 font-mono text-[9px] leading-none">
-                        ↑↓
-                    </kbd>
-                    <span className="text-muted-foreground/50 text-[9px]">
-                        <Trans>navigate</Trans>
-                    </span>
-                </div>
-            )}
+            <StatusMessage as="div" className="mt-1.5 flex items-center gap-1 px-0.5">
+                {isFocused && (
+                    <>
+                        <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1 py-0.5 font-mono text-[9px] leading-none">
+                            ↑↓
+                        </kbd>
+                        <span className="text-muted-foreground/50 text-[9px]">
+                            <Trans>navigate</Trans>
+                        </span>
+                    </>
+                )}
+            </StatusMessage>
         </div>
     );
 };

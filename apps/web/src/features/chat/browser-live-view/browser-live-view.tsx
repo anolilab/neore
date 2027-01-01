@@ -12,6 +12,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { isTakenOverByOwnView } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon, GlobeIcon } from "@phosphor-icons/react";
 import { hashKey, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChangeEvent, FC, FormEvent } from "react";
@@ -1032,11 +1033,7 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
                 <div className="min-w-0 flex-1">
                     <h3 className="text-xs font-medium text-gray-700 dark:text-gray-300" id={headingId}>{t`Browser`}</h3>
                     <p className="text-muted-foreground truncate text-xs">{openedUrl ?? currentUrl ?? t`The agent is using a browser`}</p>
-                    {controlledByOther && (
-                        <p className="text-muted-foreground text-xs" role="status">
-                            {t`Someone else has control of this browser.`}
-                        </p>
-                    )}
+                    <StatusMessage className="text-muted-foreground text-xs">{controlledByOther && t`Someone else has control of this browser.`}</StatusMessage>
                 </div>
                 <Button
                     aria-controls={viewId}
@@ -1062,11 +1059,7 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
                     </Button>
                 )}
             </div>
-            {notice !== undefined && (
-                <p className="text-muted-foreground mt-2 text-xs" role="status">
-                    {notice}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground mt-2 text-xs">{notice}</StatusMessage>
             {youControl && warn && !handingBack && (
                 <div className="mt-2 flex items-center gap-2">
                     <p className="flex-1 text-xs" role="status">
@@ -1078,24 +1071,20 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
                 </div>
             )}
             <div hidden={!expanded} id={viewId}>
-                {(view.kind === "opening" || (view.kind === "open" && framed === undefined)) && (
-                    <p className="text-muted-foreground mt-2 flex items-center gap-2 text-xs" role="status">
-                        <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
-                        {t`Opening the live view…`}
-                    </p>
-                )}
-                {view.kind === "unavailable" && (
-                    <p className="text-muted-foreground mt-2 text-xs" role="status">
-                        {t`The live view is not available right now.`}
-                    </p>
-                )}
-                {view.kind === "refused" && (
-                    <p className="text-muted-foreground mt-2 text-xs" role="status">
-                        {view.reason === "busy"
+                {/* One region for the three states, so a view that goes from opening to unavailable is announced. */}
+                <StatusMessage className="text-muted-foreground mt-2 flex items-center gap-2 text-xs">
+                    {(view.kind === "opening" || (view.kind === "open" && framed === undefined)) && (
+                        <>
+                            <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                            {t`Opening the live view…`}
+                        </>
+                    )}
+                    {view.kind === "unavailable" && t`The live view is not available right now.`}
+                    {view.kind === "refused" &&
+                        (view.reason === "busy"
                             ? t`The agent is finishing a browser action, which can take over a minute. Try again shortly.`
-                            : t`Someone else has control of this browser.`}
-                    </p>
-                )}
+                            : t`Someone else has control of this browser.`)}
+                </StatusMessage>
                 {view.kind === "failed" && (
                     <div className="mt-2 flex items-center gap-2">
                         <p className="text-destructive flex-1 text-xs" role="alert">
@@ -1134,16 +1123,12 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
                         </Button>
                     </form>
                 )}
-                {inControlView && navigating && (
-                    <p className="text-muted-foreground mt-1 text-xs" role="status">
-                        {t`Opening the page. This can take up to a minute.`}
-                    </p>
-                )}
-                {inControlView && showStillLoading && (
-                    <p className="text-muted-foreground mt-1 text-xs" role="status">
-                        {t`The page you opened is still loading.`}
-                    </p>
-                )}
+                <StatusMessage className="text-muted-foreground mt-1 text-xs">
+                    {inControlView && navigating && t`Opening the page. This can take up to a minute.`}
+                </StatusMessage>
+                <StatusMessage className="text-muted-foreground mt-1 text-xs">
+                    {inControlView && showStillLoading && t`The page you opened is still loading.`}
+                </StatusMessage>
                 {inControlView && addressError !== undefined && (
                     <p className="text-destructive mt-1 text-xs" id={addressErrorId} role="alert">
                         {addressError}

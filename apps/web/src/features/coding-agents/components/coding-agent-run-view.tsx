@@ -19,6 +19,7 @@ import { Button, buttonVariants } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import { ArrowSquareOutIcon, CaretRightIcon, CircleNotchIcon, GitPullRequestIcon, StopCircleIcon, TerminalWindowIcon } from "@phosphor-icons/react";
@@ -248,12 +249,14 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
                         {t`Cancel`}
                     </Button>
                 )}
-                {run.prPending && (
-                    <span className="text-muted-foreground inline-flex items-center gap-1 text-xs" role="status">
-                        <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
-                        {t`Opening ${requestNoun}…`}
-                    </span>
-                )}
+                <StatusMessage as="span" className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+                    {run.prPending && (
+                        <>
+                            <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                            {t`Opening ${requestNoun}…`}
+                        </>
+                    )}
+                </StatusMessage>
                 {run.canOpenPr && (
                     <Button disabled={createPr.isPending} onClick={openPullRequest} size="sm">
                         {createPr.isPending ? (

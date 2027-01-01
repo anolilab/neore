@@ -548,6 +548,7 @@ const AttachmentPreviewInner: FC<{
             )}
             {/* Mounted before anything is said in it: a live region that appears together with its text is often skipped. */}
             {readsDocument && (
+                // repo-rule-disable-next-line live-region-mounted-with-its-message -- it is mounted as soon as a document is attached, before the reading starts
                 <div role="status">
                     {isReading && <AttachmentReadingAnnouncement name={attachmentName} progress={extractionState?.progress} />}
                     {hasReadFailed && !isError && (

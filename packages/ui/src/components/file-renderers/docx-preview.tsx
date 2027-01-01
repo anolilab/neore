@@ -130,7 +130,7 @@ const DocxPreview: FC<DocxPreviewProps> = memo(({ className, filename, url }) =>
             {/* Content */}
             <div className="overflow-auto p-4" style={{ maxHeight: "500px" }}>
                 {isLoading && (
-                    <div aria-live="polite" role="status">
+                    <div>
                         <span className="sr-only">{t`Loading document…`}</span>
                         <div aria-hidden="true" className="space-y-3">
                             <div className="bg-muted h-4 w-3/4 animate-pulse rounded" />

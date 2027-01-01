@@ -113,11 +113,7 @@ const PdfThumbnail: FC<PdfThumbnailProps> = ({ className, filename, onOpen, url 
             type="button"
         >
             {snapshot && !unavailable && <img alt="" className="rounded" src={snapshot} width={THUMBNAIL_WIDTH} />}
-            {unavailable && (
-                <span className="text-muted-foreground w-[200px] p-6 text-sm" role="status">
-                    {t`This preview could not be loaded.`}
-                </span>
-            )}
+            {unavailable && <span className="text-muted-foreground w-[200px] p-6 text-sm">{t`This preview could not be loaded.`}</span>}
             {!unavailable && !snapshot && !pdfOptions && placeholder}
             {!unavailable && !snapshot && pdfOptions && (
                 <Document

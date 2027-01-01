@@ -17,6 +17,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import type { Editor } from "@tiptap/core";
 import PlaceholderExtension from "@tiptap/extension-placeholder";
 import type { EditorState } from "@tiptap/pm/state";
@@ -1060,18 +1061,14 @@ const ComposerTiptapEditor = ({
                 />
             </div>
 
-            {isVimEnabled && (
-                <span aria-live="polite" className="text-muted-foreground pointer-events-none absolute right-1 bottom-0 font-mono text-[10px]" role="status">
-                    {vimMode === "normal" ? t`-- NORMAL --` : t`-- INSERT --`}
-                </span>
-            )}
+            <StatusMessage as="span" className="text-muted-foreground pointer-events-none absolute right-1 bottom-0 font-mono text-[10px]">
+                {isVimEnabled && (vimMode === "normal" ? t`-- NORMAL --` : t`-- INSERT --`)}
+            </StatusMessage>
 
             {/* The ghost itself is aria-hidden; this says once in a while that a ghost is there to accept. */}
-            {(hasCompletionSource || Boolean(nextPromptSuggestion)) && (
-                <span aria-live="polite" className="sr-only" role="status">
-                    {ghostAnnouncement}
-                </span>
-            )}
+            <StatusMessage as="span" className="sr-only">
+                {(hasCompletionSource || Boolean(nextPromptSuggestion)) && ghostAnnouncement}
+            </StatusMessage>
 
             {/* Slash command popup */}
             <SlashCommandPopup
@@ -1114,11 +1111,9 @@ const ComposerTiptapEditor = ({
             />
 
             {/* Emoji shortcode list. The announcement is always mounted, so a screen reader hears each count change. */}
-            {suggestions && (
-                <span aria-live="polite" className="sr-only" role="status">
-                    {emoji.announcement}
-                </span>
-            )}
+            <StatusMessage as="span" className="sr-only">
+                {suggestions && emoji.announcement}
+            </StatusMessage>
             <EmojiShortcodePopup
                 editorRect={editorRect}
                 listboxId={emoji.listboxId}

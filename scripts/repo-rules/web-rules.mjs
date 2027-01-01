@@ -169,7 +169,8 @@ const NOTHING = (node) => (node?.type === "Literal" && node.value === null) || (
 const isLive = (opening) => {
     const live = attributeText(opening, "aria-live");
 
-    return attributeText(opening, "role") === "status" || (live !== undefined && live !== "off");
+    // `StatusMessage` (`@neore/ui/components/status-message`) is a `role="status"` element.
+    return opening.name.name === "StatusMessage" || attributeText(opening, "role") === "status" || (live !== undefined && live !== "off");
 };
 
 /** A live region that is added to the page together with its first message is not announced. */

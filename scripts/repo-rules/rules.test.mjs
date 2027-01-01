@@ -165,9 +165,11 @@ const cases = {
             `const a = <div>{failed && <p role="status">Could not load.</p>}</div>;`,
             `const a = <div>{ready && stale && <p aria-live="polite">Out of date.</p>}</div>;`,
             `const a = <div>{failed ? <p role="status">Could not load.</p> : null}</div>;`,
+            `const a = <div>{failed && <StatusMessage>Could not load.</StatusMessage>}</div>;`,
         ],
         good: [
             `const a = <p role="status">{failed ? "Could not load." : null}</p>;`,
+            `const a = <StatusMessage>{failed && "Could not load."}</StatusMessage>;`,
             `const a = <div>{failed && <p role="alert">Could not load.</p>}</div>;`,
             `const a = <div role="status">{failed && <p>Could not load.</p>}</div>;`,
             `const a = <div aria-live="polite">{failed && <p role="status">Could not load.</p>}</div>;`,
