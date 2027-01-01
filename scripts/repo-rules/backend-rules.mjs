@@ -64,38 +64,45 @@ export const unmaskedToken = {
     message: "The request log records this value. Wrap it: v.sensitive(v.string()…).",
 };
 
-/** The names of the arguments this file declares as plain strings. */
-const stringArguments = (program) => {
-    const names = new Set();
-    const visit = (value) => {
-        let current = value;
+/** Whether `value` is a `v.string()` (optional or not) with no `.max()` or `.length()` on it. */
+const isUnboundedString = (value) => {
+    let current = value;
 
-        while (isCall(current) && isCall(unwrap(current.callee)?.object)) {
-            current = unwrap(current.callee).object;
+    while (isCall(current) && isCall(unwrap(current.callee)?.object)) {
+        if (/^(?:length|max)$/u.test(memberName(unwrap(current.callee)) ?? "")) {
+            return false;
         }
 
-        return isValidator(current, "optional") ? visit(current.arguments[0]) : isValidator(current, "string");
-    };
+        current = unwrap(current.callee).object;
+    }
 
-    contains(program, (node) => {
-        if (isCall(node) && /^(?:args|input)$/u.test(memberName(unwrap(node.callee)) ?? "") && node.arguments[0]?.type === "ObjectExpression") {
-            for (const entry of node.arguments[0].properties) {
-                if (keyName(entry) && visit(entry.value)) {
-                    names.add(keyName(entry));
-                }
-            }
-        }
-
-        return false;
-    });
-
-    return names;
+    return isValidator(current, "optional") ? isUnboundedString(current.arguments[0]) : isValidator(current, "string");
 };
 
-const namesByProgram = new WeakMap();
+/** The builder and the `.input({ … })` object of the procedure whose handler holds the node, when it can be read. */
+const procedureOf = (parents) => {
+    const handler = parents.findLast((parent) => isCall(parent) && /^(?:action|mutation|query)$/u.test(memberName(unwrap(parent.callee)) ?? ""));
+    let input;
+    let current = unwrap(handler?.callee)?.object;
 
+    while (isCall(current)) {
+        if (/^(?:args|input)$/u.test(memberName(unwrap(current.callee)) ?? "")) {
+            input = current.arguments[0];
+        }
+
+        current = unwrap(current.callee)?.object;
+    }
+
+    return { builder: current?.type === "Identifier" ? current.name : undefined, input };
+};
+
+/**
+ * A cast to an id type on an argument that a client can send and that has no length bound. The cast is a claim to the type
+ * checker; `v.id` would change only the type, and no runtime check follows from either. Procedures built from an `internal*`
+ * builder are not reachable by a client, and a cast outside a procedure's own handler is not judged.
+ */
 export const castToId = {
-    enter: (node, _parents, file) => {
+    enter: (node, parents, file) => {
         if (node.type !== "TSAsExpression" || node.typeAnnotation.typeName?.name !== "Id") {
             return;
         }
@@ -106,17 +113,22 @@ export const castToId = {
             return;
         }
 
-        if (!namesByProgram.has(file.program)) {
-            namesByProgram.set(file.program, stringArguments(file.program));
+        const { builder, input } = procedureOf(parents);
+
+        if (!builder || /^internal/u.test(builder) || input?.type !== "ObjectExpression") {
+            return;
         }
 
-        if (namesByProgram.get(file.program).has(name)) {
+        const declared = input.properties.find((entry) => keyName(entry) === name);
+
+        if (declared && isUnboundedString(declared.value)) {
             file.report(node);
         }
     },
     files: isBackend,
     id: "argument-cast-to-id",
-    message: 'A cast checks nothing, so a malformed value reaches the database. Declare the argument as v.id("<table>").',
+    message:
+        "A cast to an id type is a claim to the type checker and checks nothing at run time (v.id would change only the type, and has no bound either). Bound the argument: v.string().max(MAX_LENGTH.id). What protects the row is the owner check after the read.",
     needs: " as Id<",
 };
 
