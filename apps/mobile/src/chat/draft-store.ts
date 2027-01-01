@@ -80,10 +80,12 @@ const hasBroughtBack = (before: string, after: string, filled: Filled): boolean 
         return false;
     }
 
-    const known = new Set(wordsOf(before));
-    const words = new Set(wordsOf(after));
-    const changed = [...words].filter((word) => !known.has(word));
-    const replaced = [...known].filter((word) => !words.has(word));
+    const known = wordsOf(before);
+    const words = wordsOf(after);
+    const knownSet = new Set(known);
+    const wordSet = new Set(words);
+    const changed = words.filter((word) => !knownSet.has(word));
+    const replaced = known.filter((word) => !wordSet.has(word));
 
     if (added.length < 2) {
         return changed.some((word) => word.length > 1 && word.startsWith(added) && filled.words.has(word));
