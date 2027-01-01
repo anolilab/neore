@@ -96,6 +96,9 @@ const openDialog = async (): Promise<HTMLElement> => {
 
     const dialog = await screen.findByRole("dialog", { name: "Changes since this review" });
 
+    // The popup is mounted at `data-starting-style` (`opacity: 0`) and leaves it on a drawn frame, so no transition runs before that and
+    // `transitionsEnded` would return at once. A frame can trail by seconds on a loaded runner (`pressable` in `play.ts` waits as long).
+    await waitFor(() => expect(dialog).not.toHaveAttribute("data-starting-style"), { timeout: 5000 });
     await transitionsEnded(dialog);
 
     return dialog;
