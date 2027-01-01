@@ -1,5 +1,6 @@
 /** Several commits from one set of changes, on a real repository: a plan, then one `commitAndPush` for each commit of it. */
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -91,7 +92,8 @@ const commit = async (folder: string, planToken: string, message: string, paths:
     await commitAndPush({ ...at(folder, paths), message, planToken }, noPush);
 
 const subjects = (folder: string): string[] => git(folder, "log", "--format=%s", "main..HEAD").split("\n").filter(Boolean).toReversed();
-const filesOf = (folder: string, revision: string): string[] => git(folder, "show", "--no-renames", "--name-status", "--format=", revision).split("\n").filter(Boolean);
+const filesOf = (folder: string, revision: string): string[] =>
+    git(folder, "show", "--no-renames", "--name-status", "--format=", revision).split("\n").filter(Boolean);
 
 const hook = async (folder: string, name: string, script: string): Promise<void> => {
     await writeFile(path.join(folder, ".git", "hooks", name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
@@ -457,5 +459,161 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
 
         await expect(commit(copy, token, "feat: a", ["a.txt"])).rejects.toThrow(TREE_CHANGED);
         expect(git(copy, "rev-list", "--count", "main..HEAD").trim()).toBe("0");
+    });
+
+    /** The real git, with something done right before the first step whose arguments hold `step`: what a person does while a commit runs. */
+    const meanwhile = (step: string, act: () => Promise<void>): Git => {
+        let isDone = false;
+
+        return async (args, options) => {
+            if (!isDone && args.includes(step)) {
+                isDone = true;
+                await act();
+            }
+
+            return await noPush(args, options);
+        };
+    };
+
+    const commitWhile = async (folder: string, planToken: string, paths: string[], runGit: Git) =>
+        await commitAndPush({ ...at(folder, paths), message: "feat: a", planToken }, runGit);
+
+    it("commits what was shown when a file is saved after it was checked and before git commits", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "as shown\n");
+
+        const { token } = await plan(folder, ["a.txt"]);
+
+        await commitWhile(
+            folder,
+            token,
+            ["a.txt"],
+            meanwhile("commit", async () => await write(folder, "a.txt", "saved since\n")),
+        );
+
+        expect(git(folder, "show", "HEAD:a.txt")).toBe("as shown\n");
+        expect(await readFile(path.join(folder, "a.txt"), "utf8")).toBe("saved since\n");
+        expect(git(folder, "status", "--porcelain")).toBe(" M a.txt\n");
+    });
+
+    it("commits nothing when a file is saved after the comparison and before git stages it", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "as shown\n");
+
+        const { token } = await plan(folder, ["a.txt"]);
+        const saving = meanwhile("add", async () => await write(folder, "a.txt", "saved since\n"));
+
+        await expect(commitWhile(folder, token, ["a.txt"], saving)).rejects.toThrow(TREE_CHANGED);
+        expect(git(folder, "rev-list", "--count", "main..HEAD").trim()).toBe("0");
+        expect(git(folder, "status", "--porcelain")).toBe(" M a.txt\n");
+    });
+
+    it("commits nothing when a staged file is staged anew after the comparison", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "b.txt", "as shown\n");
+        git(folder, "add", "b.txt");
+
+        const { token } = await plan(folder, ["b.txt"]);
+        // Between the commit's status read and its read of the index entries (the second `ls-files`; the first is the comparison's), where
+        // nothing else would tell: the working copy still holds what was shown.
+        let listings = 0;
+        const restaging: Git = async (args, options) => {
+            listings += args.includes("ls-files") && args.includes("--stage") ? 1 : 0;
+
+            if (listings === 2) {
+                listings += 1;
+                await write(folder, "b.txt", "staged since\n");
+                git(folder, "add", "b.txt");
+                await write(folder, "b.txt", "as shown\n");
+            }
+
+            return await noPush(args, options);
+        };
+
+        await expect(commitWhile(folder, token, ["b.txt"], restaging)).rejects.toThrow(TREE_CHANGED);
+        expect(git(folder, "rev-list", "--count", "main..HEAD").trim()).toBe("0");
+    });
+
+    it("signs a commit of a plan as any other", async () => {
+        const folder = await makeRepo();
+        const signer = path.join(home, "signer");
+
+        // Stands in for the person's signing program: git asks it for a detached signature and reads the status line.
+        await writeFile(
+            signer,
+            '#!/bin/sh\ncat > /dev/null\nprintf -- "-----BEGIN PGP SIGNATURE-----\\n\\nstand-in\\n-----END PGP SIGNATURE-----\\n"\nprintf "\\n[GNUPG:] SIG_CREATED D 1 8 00 1 X\\n" >&2\n',
+            { mode: 0o755 },
+        );
+        await writeFile(path.join(home, ".gitconfig"), `[gpg]\n\tprogram = ${signer}\n[user]\n\tsigningkey = test\n`);
+        git(folder, "config", "commit.gpgsign", "true");
+
+        try {
+            await write(folder, "a.txt", "one changed\n");
+
+            const { token } = await plan(folder, ["a.txt"]);
+
+            await commit(folder, token, "feat: a", ["a.txt"]);
+
+            expect(git(folder, "cat-file", "commit", "HEAD")).toContain("gpgsig -----BEGIN PGP SIGNATURE-----");
+        } finally {
+            await rm(path.join(home, ".gitconfig"), { force: true });
+        }
+    });
+
+    it("lets nothing be staged between the read and the write of the index after a commit", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+
+        const { token } = await plan(folder, ["a.txt"]);
+        let staging = "";
+
+        await commitWhile(
+            folder,
+            token,
+            ["a.txt"],
+            meanwhile("reset", async () => {
+                await write(folder, "a.txt", "staged since\n");
+
+                try {
+                    git(folder, "add", "a.txt");
+                } catch (error) {
+                    staging = String(error);
+                }
+            }),
+        );
+
+        // The person's `git add` is told the index is busy, rather than having what it staged taken out again.
+        expect(staging).toContain("index.lock");
+        expect(existsSync(path.join(folder, ".git", "index.lock"))).toBe(false);
+    });
+
+    it("names a file added by intent as new", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "c.txt", "three\n");
+        git(folder, "add", "-N", "c.txt");
+
+        await expect(plan(folder, ["c.txt"])).resolves.toMatchObject({ states: ["A"] });
+    });
+
+    it("concludes no merge that began after the plan, even one that changed no file", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "checkout", "-q", "-b", "other");
+        git(folder, "commit", "-q", "--allow-empty", "-m", "other");
+        git(folder, "update-ref", "refs/remotes/origin/other", "HEAD");
+        git(folder, "checkout", "-q", "feature");
+        await write(folder, "a.txt", "one changed\n");
+
+        const { token } = await plan(folder, ["a.txt"]);
+
+        git(folder, "merge", "-q", "--no-ff", "--no-commit", "-s", "ours", "other");
+
+        await expect(commit(folder, token, "feat: a", ["a.txt"])).rejects.toThrow(MERGE_IN_PROGRESS);
+        expect(git(folder, "rev-list", "--count", "main..HEAD").trim()).toBe("0");
     });
 });

@@ -15,16 +15,17 @@
  * branch to the address that was checked. Never a force, never tags.
  *
  * Several commits from one set of changes are this same function, once each. `planCommit` runs the same checks first and keeps how
- * the files stand (`commit-plan.ts`); each commit then names that plan and is made only while they still stand so. A commit that was
- * made is never taken back when a later one fails.
+ * the files stand (`commit-plan.ts`); each commit then names that plan and is made only while they still stand so, from an index of
+ * its own that holds exactly what was checked (`commitEntries`). A commit that was made is never taken back when a later one fails.
  */
 import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
-import { access, lstat, readFile, realpath } from "node:fs/promises";
+import { access, copyFile, lstat, mkdtemp, open, readFile, realpath, rename, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { SIGN_MARGIN_MS } from "./clone";
-import type { HeldPlan } from "./commit-plan";
+import type { HeldPlan, StatusEntry } from "./commit-plan";
 import { holdPlan, printOf, statesOf, statusEntries, takePlan, treeOf } from "./commit-plan";
 import { gitEnvironment, settingsArePlain } from "./git-env";
 import { runInGroup } from "./git-group";
@@ -473,10 +474,16 @@ export const pushAddress = (raw: string): string | undefined => {
  * `untilDeadline`: a step that runs hooks or sends data gets all the time left, since cutting it off can leave a lock or a half push, and may print as much as it
  * likes, for the same reason. Its output is not read.
  */
-type Run = (args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }) => Promise<GitResult>;
+type Run = (args: ReadonlyArray<string>, options?: RunOptions) => Promise<GitResult>;
+
+interface RunOptions {
+    /** The index the step reads and writes, in place of the repository's own. */
+    indexFile?: string;
+    untilDeadline?: boolean;
+}
 
 /** The exit code of one git step. */
-const exitOf = async (run: Run, args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }): Promise<number> => {
+const exitOf = async (run: Run, args: ReadonlyArray<string>, options?: RunOptions): Promise<number> => {
     const result = await run(args, options);
 
     return result.code;
@@ -790,6 +797,15 @@ const isDirectory = async (folder: string, name: string): Promise<boolean> => {
 };
 
 /**
+ * The paths of one entry that the index does not hold as the working copy does. The old path of a rename git sees in the working copy alone
+ * (`git add -N`) is still in the index: its removal is staged too.
+ */
+const unstagedOf = ({ isUnstaged, name, source, xy }: StatusEntry): string[] => [
+    ...(isUnstaged ? [name] : []),
+    ...(source !== undefined && xy[1] === "R" ? [source] : []),
+];
+
+/**
  * The chat's files that git sees a change in: modified, added, deleted, renamed or untracked. A file that was made and removed again, one
  * that is ignored and one that did not change are left out, so they do not fail the whole `add`. Nothing the chat did not name is taken,
  * and a named path that is now a directory is refused: git would take what is under it.
@@ -825,13 +841,89 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
         }
 
         changes.all.push(entry.name, ...(entry.source === undefined ? [] : [entry.source]));
-
-        if (entry.isUnstaged) {
-            changes.toAdd.push(entry.name);
-        }
+        changes.toAdd.push(...unstagedOf(entry));
     }
 
     return changes;
+};
+
+/** What one file holds now ({@link printOf}), or the fixed phrase: the system's words name it by its path on this computer, and a refusal is stored. */
+const bytesOf = async (folder: string, name: string): Promise<string> => {
+    try {
+        return await printOf(folder, name);
+    } catch (error) {
+        throw new Error(STAGE_FAILED, { cause: error });
+    }
+};
+
+/**
+ * Refuses unless what is about to be committed under a plan is what the person was shown: asked after `add`, so a file saved since the plan was
+ * last compared is either still as shown or ends the series. A file `add` did not touch must have the index entry the plan found.
+ */
+const requireShown = async (
+    folder: string,
+    plan: HeldPlan,
+    changes: Changes,
+    entries: ReadonlyMap<string, string>,
+): Promise<void> => {
+    for (const name of changes.all) {
+        // eslint-disable-next-line no-await-in-loop -- one file at a time
+        if ((await bytesOf(folder, name)) !== plan.prints.get(name) || (!changes.toAdd.includes(name) && entries.get(name) !== plan.staged.get(name))) {
+            throw new Error(TREE_CHANGED);
+        }
+    }
+};
+
+/**
+ * Commits exactly these index entries on `parent`, from an index of its own: git reads no file of the working tree for the commit, so one saved
+ * after it was checked is not taken. A name without an entry is removed. The person's index, with whatever else is staged in it, is not touched.
+ * Hooks and signing run as for any commit.
+ */
+const commitEntries = async (
+    run: Run,
+    commit: { entries: ReadonlyMap<string, string>; message: string; names: ReadonlyArray<string>; parent: string },
+): Promise<number> => {
+    let directory: string;
+
+    try {
+        directory = await mkdtemp(path.join(tmpdir(), "neore-index-"));
+    } catch (error) {
+        throw new Error(STAGE_FAILED, { cause: error });
+    }
+
+    const indexFile = path.join(directory, "index");
+
+    try {
+        const names = [...new Set(commit.names)];
+        const kept = names.flatMap((name) => {
+            const [mode, object] = commit.entries.get(name)?.split(" ") ?? [];
+
+            return mode === undefined || object === undefined ? [] : ["--cacheinfo", `${mode},${object},${name}`];
+        });
+        const removed = names.filter((name) => !commit.entries.has(name));
+
+        // `--replace`: a file that became a folder, or the other way round, takes the place of what was there.
+        if (
+            (await exitOf(run, ["read-tree", commit.parent], { indexFile })) !== 0 ||
+            (await exitOf(run, ["update-index", "--add", "--replace", ...kept, ...(removed.length > 0 ? ["--force-remove", "--", ...removed] : [])], { indexFile })) !== 0
+        ) {
+            throw new Error(STAGE_FAILED);
+        }
+
+        return await exitOf(run, ["commit", "-m", commit.message], { indexFile, untilDeadline: true });
+    } finally {
+        await rm(directory, { force: true, recursive: true });
+    }
+};
+
+/** Git makes no commit of chosen files while one of these is under way, and a plain commit would conclude it. */
+const requireNoMerge = async (run: Run): Promise<void> => {
+    for (const ref of ["MERGE_HEAD", "CHERRY_PICK_HEAD"]) {
+        // eslint-disable-next-line no-await-in-loop -- two refs
+        if ((await exitOf(run, ["rev-parse", "--verify", "-q", ref])) === 0) {
+            throw new Error(MERGE_IN_PROGRESS);
+        }
+    }
 };
 
 /** Stages the chat's files that changed and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
@@ -840,6 +932,7 @@ const stageAndCommit = async (
     folder: string,
     request: CommitRequest & { checkedHead: string },
     unstage: (paths: ReadonlyArray<string>, staged: ReadonlyMap<string, string> | undefined) => Promise<void>,
+    plan?: HeldPlan,
 ): Promise<string> => {
     const changes = await changedAmong(run, folder, request.paths);
 
@@ -866,8 +959,18 @@ const stageAndCommit = async (
             throw new Error(LOCAL_COMMITS);
         }
 
-        // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
-        if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
+        if (plan !== undefined) {
+            await requireShown(folder, plan, changes, staged);
+        }
+
+        // Nothing is skipped (`--no-verify` is never passed), and any other staged change stays. Under a plan the person was shown what the files
+        // hold, so exactly that is committed; otherwise `--only` takes these paths as they are when git reads them.
+        const committed =
+            plan === undefined
+                ? await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })
+                : await commitEntries(run, { entries: staged, message: request.message, names: changes.all, parent: request.checkedHead });
+
+        if (committed !== 0) {
             throw new Error(COMMIT_FAILED);
         }
 
@@ -930,8 +1033,9 @@ const indexEntries = async (read: (args: ReadonlyArray<string>) => Promise<GitRe
 };
 
 /**
- * Takes these paths out of the index again, outside the deadline and the cancel: it runs when one of them has ended the commit. Only an
- * entry that is still what `add` put there goes: one the person staged since is theirs. A failure changes nothing that was signed.
+ * Takes these paths out of the index again, outside the deadline and the cancel: it runs when one of them has ended the commit, and after a
+ * commit for what a hook left staged. Only an entry that is still what `add` put there goes: one the person staged since is theirs. Git's own
+ * index lock is held from the read to the write, so nothing can be staged in between. A failure changes nothing that was signed.
  */
 const unstagePaths = async (
     git: Git,
@@ -943,12 +1047,40 @@ const unstagePaths = async (
         return;
     }
 
-    try {
-        const now = staged === undefined ? undefined : await indexEntries(async (args) => await git([...SAFE_FLAGS, ...args], { ...where, timeoutMs: RECORD_TIMEOUT_MS }), paths);
-        const ours = paths.filter((name) => staged === undefined || now?.get(name) === staged.get(name));
+    const step = async (args: ReadonlyArray<string>, env: NodeJS.ProcessEnv = where.env) =>
+        await git([...SAFE_FLAGS, ...args], { cwd: where.cwd, env, timeoutMs: RECORD_TIMEOUT_MS });
 
-        if (ours.length > 0) {
-            await git([...SAFE_FLAGS, "reset", "-q", "--", ...ours], { ...where, timeoutMs: RECORD_TIMEOUT_MS });
+    try {
+        const found = await step(["rev-parse", "--git-path", "index"]);
+
+        if (found.code !== 0) {
+            return;
+        }
+
+        const index = path.resolve(where.cwd, found.stdout.replace(TRAILING_NEWLINE, ""));
+        const lock = `${index}.lock`;
+        // Fails when another git holds it: the files then stay as they are.
+        const handle = await open(lock, "wx");
+        let isReplaced = false;
+
+        try {
+            await handle.close();
+            await copyFile(index, lock);
+
+            // The lock file is the copy the change is made in, and becomes the index in one rename.
+            const env = { ...where.env, GIT_INDEX_FILE: lock };
+            const now = staged === undefined ? undefined : await indexEntries(async (args) => await step(args, env), paths);
+            const ours = paths.filter((name) => staged === undefined || now?.get(name) === staged.get(name));
+            const reset = ours.length > 0 ? await step(["reset", "-q", "--", ...ours], env) : undefined;
+
+            if (reset?.code === 0) {
+                await rename(lock, index);
+                isReplaced = true;
+            }
+        } finally {
+            if (!isReplaced) {
+                await rm(lock, { force: true });
+            }
         }
     } catch {
         // The files stay staged; the next commit from another chat is refused as one with other files staged, and the person is told so.
@@ -997,7 +1129,7 @@ const openSession = async (
         throw new Error(NOT_A_REPOSITORY);
     }
 
-    const run: Run = async (args, { untilDeadline = false } = {}) => {
+    const run: Run = async (args, { indexFile, untilDeadline = false } = {}) => {
         const remaining = deadline - now();
 
         if (remaining <= 0) {
@@ -1010,7 +1142,7 @@ const openSession = async (
 
         return await git([...SAFE_FLAGS, ...args], {
             cwd: folder,
-            env,
+            env: indexFile === undefined ? env : { ...env, GIT_INDEX_FILE: indexFile },
             keepsEnd: untilDeadline,
             signal: request.signal,
             timeoutMs: untilDeadline ? remaining : Math.min(STEP_TIMEOUT_MS, remaining),
@@ -1033,21 +1165,16 @@ const readTree = async (run: Run) => {
 };
 
 /** The bytes and the index entry of each of these files. */
-const printsOf = async (run: Run, folder: string, paths: ReadonlyArray<string>): Promise<Map<string, string>> => {
-    const index = await indexEntries(async (args) => await run(args), paths);
+const printsOf = async (run: Run, folder: string, paths: ReadonlyArray<string>): Promise<Pick<HeldPlan, "prints" | "staged">> => {
+    const staged = await indexEntries(async (args) => await run(args), paths);
     const prints = new Map<string, string>();
 
-    try {
-        for (const name of paths) {
-            // eslint-disable-next-line no-await-in-loop -- one file at a time, so a large set does not open them all at once
-            prints.set(name, `${await printOf(folder, name)} ${index.get(name) ?? ""}`);
-        }
-    } catch (error) {
-        // The system's words name the file by its path on this computer, and a refusal is signed and stored: only the fixed phrase leaves.
-        throw new Error(STAGE_FAILED, { cause: error });
+    for (const name of paths) {
+        // eslint-disable-next-line no-await-in-loop -- one file at a time, so a large set does not open them all at once
+        prints.set(name, await bytesOf(folder, name));
     }
 
-    return prints;
+    return { prints, staged };
 };
 
 const isSameMap = (one: ReadonlyMap<string, string>, other: ReadonlyMap<string, string>): boolean =>
@@ -1059,6 +1186,8 @@ const requirePlanned = async (
     plan: HeldPlan,
     asked: { branch: string; head: string; paths: ReadonlyArray<string>; remote: string },
 ): Promise<void> => {
+    const now = await printsOf(session.run, session.folder, plan.paths);
+
     if (
         plan.folder !== session.folder ||
         plan.remote !== asked.remote ||
@@ -1066,7 +1195,8 @@ const requirePlanned = async (
         plan.head !== asked.head ||
         asked.paths.some((name) => !plan.paths.includes(name)) ||
         !isSameMap(plan.tree, treeOf(await readTree(session.run))) ||
-        !isSameMap(plan.prints, await printsOf(session.run, session.folder, plan.paths))
+        !isSameMap(plan.prints, now.prints) ||
+        !isSameMap(plan.staged, now.staged)
     ) {
         throw new Error(TREE_CHANGED);
     }
@@ -1082,6 +1212,7 @@ const planAfter = (plan: HeldPlan, taken: ReadonlyArray<string>, sha: string): H
         paths: plan.paths.filter((name) => !gone.has(name)),
         prints: new Map([...plan.prints].filter(([name]) => !gone.has(name))),
         pushed: true,
+        staged: new Map([...plan.staged].filter(([name]) => !gone.has(name))),
         tree: new Map([...plan.tree].filter(([name]) => !gone.has(name))),
     };
 };
@@ -1105,13 +1236,8 @@ export const planCommit = async (request: Omit<CommitRequest, "message" | "planT
     const branch = await requireBranch(run);
     const { remote } = await requireRemote(run);
 
-    // Git makes no commit of chosen files while one of these is under way, and would say so only after the person had written the messages.
-    for (const ref of ["MERGE_HEAD", "CHERRY_PICK_HEAD"]) {
-        // eslint-disable-next-line no-await-in-loop -- two refs
-        if ((await exitOf(run, ["rev-parse", "--verify", "-q", ref])) === 0) {
-            throw new Error(MERGE_IN_PROGRESS);
-        }
-    }
+    // Said now, not after the person has written the messages.
+    await requireNoMerge(run);
 
     const head = await requireOnlyThisChat(run, request.paths);
     const entries = await readTree(run);
@@ -1138,8 +1264,8 @@ export const planCommit = async (request: Omit<CommitRequest, "message" | "planT
         throw new Error(NOTHING_TO_COMMIT);
     }
 
-    const prints = await printsOf(run, folder, changed);
-    const token = holdPlan({ branch, folder, head, paths: changed, prints, pushed: false, remote, tree: treeOf(entries) }, now());
+    const { prints, staged } = await printsOf(run, folder, changed);
+    const token = holdPlan({ branch, folder, head, paths: changed, prints, pushed: false, remote, staged, tree: treeOf(entries) }, now());
 
     return { states, token };
 };
@@ -1161,14 +1287,22 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const branch = await requireBranch(run);
     const { remote, tracked } = await requireRemote(run);
 
-    // Under a plan a file another commit of it will take, or one left out, may be staged: `commit --only` leaves it as it is.
+    // Under a plan a file another commit of it will take, or one left out, may be staged: the commit leaves it as it is.
     const checkedHead = await requireOnlyThisChat(run, plan === undefined ? request.paths : [...plan.paths, ...request.paths], plan?.pushed ? plan.head : undefined);
 
     if (plan !== undefined) {
         await requirePlanned(session, plan, { branch, head: checkedHead, paths: request.paths, remote });
+        // A merge that changed no file leaves the tree as the plan found it, and a plain commit would conclude it.
+        await requireNoMerge(run);
     }
 
-    const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths, staged) => await unstagePaths(git, { cwd: folder, env }, paths, staged));
+    const sha = await stageAndCommit(
+        run,
+        folder,
+        { ...request, checkedHead },
+        async (paths, staged) => await unstagePaths(git, { cwd: folder, env }, paths, staged),
+        plan,
+    );
 
     const tracking = tracked ? await run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]) : undefined;
 

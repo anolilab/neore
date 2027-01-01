@@ -128,9 +128,12 @@ export const isSeriesReady = (commits: ReadonlyArray<ProposedCommit>): boolean =
 /** A list of files and messages for up to {@link SERIES_COMMITS_MAX} commits is far under this. */
 const ANSWER_CHARS_MAX = 100_000;
 
+/** A fence on a line of its own. Inside a json string there is no line break, so a message that quotes a fence has none. */
+const JSON_FENCE_LINE = /^[ \t]*```json[ \t\r]*$/mu;
+
 /** The json object of a reply: from the first brace to the last, in its last fenced json block when it has one. */
 const jsonOf = (answer: string): unknown => {
-    const fenced = answer.slice(0, ANSWER_CHARS_MAX).split("```json").at(-1) ?? "";
+    const fenced = answer.slice(0, ANSWER_CHARS_MAX).split(JSON_FENCE_LINE).at(-1) ?? "";
     const start = fenced.indexOf("{");
     const end = fenced.lastIndexOf("}");
 
@@ -208,6 +211,8 @@ const NOT_KNOWN: ReadonlySet<string> = new Set([
     "Git did not finish in time.",
     "The app restarted before the commit finished, so the commit or the push may or may not have been made.",
     "The commit was cancelled.",
+    // A finished call whose result cannot be read (`acp/commit.ts#getHostCommit`): it may have committed and pushed.
+    "The computer's answer was not one this app can read.",
     "The computer could not commit and push.",
     "The computer did not answer.",
 ]);

@@ -63,7 +63,8 @@ export const statesOf = (paths: ReadonlyArray<string>, entries: ReadonlyArray<St
             states[at] = "P";
         } else if (source !== undefined) {
             states[at] = `R${paths.indexOf(source)}`;
-        } else if (xy === "??" || xy.startsWith("A")) {
+        } else if (xy === "??" || xy.includes("A")) {
+            // Either column: `git add -N` leaves the new file as ` A`.
             states[at] = "A";
         } else {
             states[at] = xy.includes("D") ? "D" : "M";
@@ -119,12 +120,14 @@ export interface HeldPlan {
     head: string;
     /** The changed files of the plan that no commit has taken yet. */
     paths: string[];
-    /** Each of {@link HeldPlan.paths}: its bytes ({@link printOf}) and its index entry. */
+    /** Each of {@link HeldPlan.paths}: its bytes ({@link printOf}). */
     prints: Map<string, string>;
     /** Set once a commit of this plan was pushed: `head` is then on the remote, even where no tracking ref says so. */
     pushed: boolean;
     /** The address the person's commits are pushed to. */
     remote: string;
+    /** The index entry (`mode object stage`) of each of {@link HeldPlan.paths} that had one. */
+    staged: Map<string, string>;
     tree: Map<string, string>;
 }
 

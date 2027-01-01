@@ -94,6 +94,13 @@ describe(commitsFromAnswer, () => {
         expect(commitsFromAnswer(`{"commits":[{"message":"x","files":[0]}]}`, files)).toHaveLength(1);
     });
 
+    it("keeps a message that quotes a json fence whole", () => {
+        const message = 'docs: show the shape\n\n```json\n{ "a": 1 }\n```';
+
+        expect(commitsFromAnswer(answer([{ files: [0], message }]), files)).toStrictEqual([{ files: ["a.ts"], id: 1, message }]);
+        expect(commitsFromAnswer(JSON.stringify({ commits: [{ files: [0], message }] }), files)).toHaveLength(1);
+    });
+
     it.each([
         ["no json", "I would split it in two."],
         ["no commits", answer([])],
@@ -128,6 +135,7 @@ describe(outcomeOfFailedCommit, () => {
         expect(outcomeOfFailedCommit("Git could not make the commit (a hook or signing may have refused it).")).toBe("not_made");
         expect(outcomeOfFailedCommit("The commit was made here, but the push was refused or failed, and nothing was forced.")).toBe("not_pushed");
         expect(outcomeOfFailedCommit("Git did not finish in time.")).toBe("unknown");
+        expect(outcomeOfFailedCommit("The computer's answer was not one this app can read.")).toBe("unknown");
         expect(outcomeOfFailedCommit(undefined)).toBe("unknown");
     });
 });

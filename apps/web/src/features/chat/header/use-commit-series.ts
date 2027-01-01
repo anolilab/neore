@@ -2,7 +2,7 @@
 
 import type { Id } from "@neore/backend/dataModel";
 import type { CommitRefusal, MadeCommit, PlannedFile, ProposedCommit } from "@neore/client-runtime";
-import { COMMIT_POLL_MS, commitPathsOf, oneCommitOf, plannedFilesOf, refusalOf } from "@neore/client-runtime";
+import { COMMIT_POLL_MS, commitPathsOf, oneCommitOf, outcomeOfFailedCommit, plannedFilesOf, refusalOf } from "@neore/client-runtime";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -229,10 +229,13 @@ const useCommitSeries = (threadId: string, commit: ReturnType<typeof useHostComm
 
         announced.current = run.token;
 
+        const isUnknown =
+            state.kind === "unknown" || state.kind === "unreachable" || (state.kind === "failed" && outcomeOfFailedCommit(state.reason) === "unknown");
+
         if (run.made.length === run.commits.length) {
             notice("done");
         } else {
-            notice(state.kind === "unknown" || state.kind === "unreachable" ? "unknown" : "failed");
+            notice(isUnknown ? "unknown" : "failed");
         }
     });
 
@@ -240,7 +243,21 @@ const useCommitSeries = (threadId: string, commit: ReturnType<typeof useHostComm
         announce();
     }, [isRunning, run?.token]);
 
-    return { edit, halt, isOn: asked !== undefined, isRunning, leave, proposal, read, run, start, state };
+    // What was stored with a commit is the access as it was then: a host may have been connected since, so the last one made is asked again.
+    const last = run?.made.at(-1);
+    const { data: access } = useQuery({
+        ...crpc.acp.commit.getHostCommit.queryOptions(
+            !isRunning && last?.commit.connectHost !== undefined ? { callId: last.callId, threadId: threadId as Id<"threads"> } : skipToken,
+            { live: false },
+        ),
+        refetchOnWindowFocus: "always",
+    });
+    const lastMade =
+        last && access?.state === "done"
+            ? { ...last, commit: { ...last.commit, canOpenPullRequest: access.canOpenPullRequest === true, connectHost: access.connectHost } }
+            : last;
+
+    return { edit, halt, isOn: asked !== undefined, isRunning, lastMade, leave, proposal, read, run, start, state };
 };
 
 export default useCommitSeries;

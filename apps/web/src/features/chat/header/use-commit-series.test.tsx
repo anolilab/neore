@@ -4,7 +4,7 @@
  * The series over the real commit hook: the plan is read, and each commit is sent only once the computer said the one before it was made,
  * each exactly once and naming the plan's token. The dialog's own test stands in for the commit hook; this one does not.
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -239,5 +239,35 @@ describe(useCommitSeries, () => {
         await waitFor(() => expect(view.result.current.isRunning).toBe(false));
         expect(backend.sent).toHaveLength(1);
         expect(backend.cancels).toHaveLength(1);
+    });
+
+    it("offers the pull request once the host is connected, from the last commit made, though a later one failed", async () => {
+        const { end, view } = await setup();
+
+        await end("c1", { ...made("1"), canOpenPullRequest: false, connectHost: "gitlab.com" });
+        await end("c2", { reason: "Git could not make the commit (a hook or signing may have refused it).", state: "failed" });
+        await waitFor(() => expect(view.result.current.isRunning).toBe(false));
+        expect(view.result.current.lastMade?.commit.canOpenPullRequest).toBe(false);
+
+        // The person connects the host and comes back to the page.
+        backend.ends.set("c1", { ...made("1"), canOpenPullRequest: true });
+        act(() => {
+            focusManager.setFocused(false);
+            focusManager.setFocused(true);
+        });
+
+        await waitFor(() => expect(view.result.current.lastMade?.commit.canOpenPullRequest).toBe(true));
+        expect(view.result.current.lastMade?.commit.connectHost).toBeUndefined();
+        focusManager.setFocused(undefined);
+    });
+
+    it("treats an answer it cannot read as not known, and starts nothing after it", async () => {
+        const { end, view } = await setup();
+
+        await end("c1", { reason: "The computer's answer was not one this app can read.", state: "failed" });
+
+        await waitFor(() => expect(view.result.current.isRunning).toBe(false));
+        expect(backend.sent).toHaveLength(1);
+        expect(backend.notices).toStrictEqual([{ title: "Commit outcome not known" }]);
     });
 });

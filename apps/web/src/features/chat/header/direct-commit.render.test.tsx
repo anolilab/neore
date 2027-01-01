@@ -85,6 +85,11 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                 return { queryFn: args === skipToken ? skipToken : async () => plan.status, queryKey: ["plan", args === skipToken] };
                             },
                         },
+                        getHostCommit: {
+                            queryOptions: () => {
+                                return { queryFn: skipToken, queryKey: ["made"] };
+                            },
+                        },
                         planCommit: {
                             mutationOptions: () => {
                                 return { mutationFn: plan.send };

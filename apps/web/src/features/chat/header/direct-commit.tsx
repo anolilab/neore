@@ -276,7 +276,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
     const ready = proposal?.kind === "ready" ? proposal : undefined;
     const busy = state.kind === "sending" || state.kind === "running" || series.isRunning;
     // Of several commits the pull request opens from the last one made and pushed, once no more is coming.
-    const last = series.isRunning ? undefined : series.run?.made.at(-1);
+    const last = series.isRunning ? undefined : series.lastMade;
     const single = state.kind === "done" ? state.commit : undefined;
     const madeCommit = inSeries ? last?.commit : single;
     const made = madeCommit !== undefined;

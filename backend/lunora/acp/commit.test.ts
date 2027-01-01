@@ -495,6 +495,30 @@ describe("a queued commit at the claim", () => {
         await expect(status(threadId, callId)).resolves.toMatchObject({ state: "failed" });
     });
 
+    it.each([
+        ["after its lease lapsed", true],
+        ["to the window that asks again with its own claim", false],
+    ])("never hands a commit of a plan, %s, to an app that would drop the token", async (_name, hasLapsed) => {
+        const { device, threadId } = await readySession(MIN_COMMIT_PLAN_PROTOCOL);
+        const { callId } = (await start(threadId, { planToken: "0123456789abcdef".repeat(2) })) as { callId: string };
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: true });
+
+        if (hasLapsed) {
+            await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { status: "pending" }));
+        }
+
+        // The computer now runs an older app: it reads the commit and drops `planToken`.
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_COMMIT_PLAN_PROTOCOL - 1 }));
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: false });
+        // The app that had it before may have made the commit.
+        await expect(status(threadId, callId)).resolves.toMatchObject({
+            reason: "The app restarted before the commit finished, so the commit or the push may or may not have been made.",
+            state: "failed",
+        });
+    });
+
     it("is handed out again after its lease lapsed even if the chat was locked meanwhile, and keeps the result the computer signs", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
