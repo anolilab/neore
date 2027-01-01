@@ -7,13 +7,13 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import { CheckCircleIcon, CircleIcon, CircleNotchIcon, HardDrivesIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 
 import QuotePlanButton from "@/features/chat/host/quote-plan-button";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 export type HostPlanStatus = "completed" | "in_progress" | "pending";
 

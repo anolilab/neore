@@ -7,6 +7,7 @@ import { CardContent } from "@neore/ui/components/card";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
@@ -25,7 +26,6 @@ import { organizationSsoKey } from "../hooks/use-organization-sso";
 import CardReadError from "./card-read-error";
 import CopyField from "./copy-field";
 import DomainJoinRow from "./domain-join-row";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 type Domain = ReturnOf<typeof api.organization_security.domains.listDomains>[number];
 

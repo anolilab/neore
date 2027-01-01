@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon, FileArchiveIcon, FolderOpenIcon, LinkIcon } from "@phosphor-icons/react";
 import type { ChangeEvent, FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
@@ -10,7 +11,6 @@ import { useId, useRef, useState } from "react";
 import type { CollectionId } from "@/features/knowledge/hooks/use-knowledge-import";
 import useKnowledgeImport from "@/features/knowledge/hooks/use-knowledge-import";
 import { collectFolderDocuments } from "@/features/knowledge/lib/documents";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 interface KnowledgeImportActionsProps {
     /** The caller's own collection the imports go into; uncategorised when absent. */

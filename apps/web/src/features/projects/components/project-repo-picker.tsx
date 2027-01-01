@@ -5,6 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -12,7 +13,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { repoLabels, REPOSITORIES_REFRESH_MS, storedRepoUrl } from "../lib/repositories";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** The Select value for "no project": type any repository instead. */
 const NO_PROJECT = "__none__";

@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -11,7 +12,6 @@ import SettingsLink from "@/components/settings/settings-link";
 import type { ComputerPlaces } from "../hooks/use-computer-places";
 import type { ComputerChoice, ComputerPlace, ComputerRefusal } from "../lib/computer-places";
 import { computerKey } from "../lib/computer-places";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** What stands under one place: why it cannot be chosen, or what to know of it. */
 const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {

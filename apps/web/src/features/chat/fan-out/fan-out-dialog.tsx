@@ -7,6 +7,7 @@ import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { Fragment, useId, useState } from "react";
@@ -20,7 +21,6 @@ import FanOutModels from "./fan-out-models";
 import { placeKey, placesOf, shownPlace } from "./fan-out-places";
 import type { FanOutAgent } from "./fan-out-store";
 import { fanOutKey, MAX_FAN_OUT, MIN_FAN_OUT, useFanOutStore } from "./fan-out-store";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** How often the open dialog reads the computers again: whether one is online is told by its last heartbeat. */
 const REFRESH_MS = 15_000;

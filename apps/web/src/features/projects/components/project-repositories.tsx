@@ -6,6 +6,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { GitBranchIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC, KeyboardEvent } from "react";
@@ -17,7 +18,6 @@ import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { repoLabels, REPOSITORIES_REFRESH_MS } from "../lib/repositories";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Repositories one project lists, at most; mirrors the backend's limit. */
 const MAX_REPOSITORIES = 20;

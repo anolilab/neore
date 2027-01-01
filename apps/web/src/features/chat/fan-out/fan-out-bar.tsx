@@ -2,13 +2,13 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { MonitorIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { lazy, Suspense } from "react";
 
 import type { FanOutPick } from "./fan-out-store";
 import { dropFanOut, fanOutName, useFanOutStore } from "./fan-out-store";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 const FanOutDialog = lazy(() => import("./fan-out-dialog"));
 

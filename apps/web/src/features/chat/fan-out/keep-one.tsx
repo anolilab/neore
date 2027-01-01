@@ -6,6 +6,7 @@ import type { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useState } from "react";
@@ -17,7 +18,6 @@ import { showError, showSuccess, showWarning } from "@/lib/toast";
 
 import { useIsNews } from "./use-is-news";
 import { useRetireWords } from "./use-retire-words";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 type Fate = ReturnOf<typeof api.acp.keep_one.getKeepPlan>[number];
 

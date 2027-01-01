@@ -10,6 +10,7 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -21,7 +22,6 @@ import type { CallFailure } from "../hooks/use-computer-skills-call";
 import { useComputerSkillsCall } from "../hooks/use-computer-skills-call";
 import type { ComputerSkillState } from "../lib/computer-skills";
 import { copyOf, MAX_PICKED, placeKey, stateOf } from "../lib/computer-skills";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 interface ComputerSkillsDialogProps {
     onClose: () => void;

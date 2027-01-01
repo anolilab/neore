@@ -4,6 +4,7 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -14,7 +15,6 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { errorCode } from "./error-code";
 import type { GuestNoteSendOutcome } from "./use-guest-note-send";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Where a guest opens the link: the token rides in the fragment, which never reaches a server log. */
 export const guestLinkUrl = (linkToken: string): string => `${globalThis.location.origin}/guest#${linkToken}`;

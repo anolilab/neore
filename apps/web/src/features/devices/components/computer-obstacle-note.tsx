@@ -1,10 +1,10 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import type { FC } from "react";
 
 import type { ComputerObstacle } from "../lib/computer-places";
-import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Beside the button of a form that cannot be saved with the computer as it stands: what is missing. Describes the button by `id`. */
 const ComputerObstacleNote: FC<{ id: string; obstacle: ComputerObstacle | undefined }> = ({ id, obstacle }) => {
