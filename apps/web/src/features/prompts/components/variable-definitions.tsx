@@ -12,6 +12,7 @@ import { BracketsCurlyIcon, QuestionIcon, TrashIcon } from "@phosphor-icons/reac
 import { useCallback } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { PromptVariable } from "../lib/prompt-variables";
 
@@ -95,6 +96,7 @@ const VariableDefinitions = ({ onChange, variables }: VariableDefinitionsProps) 
                                 </div>
                                 <Button
                                     aria-label={t`Remove variable ${variable.name}`}
+                                    className={TOUCH_TARGET}
                                     onClick={() => handleRemoveVariable(index)}
                                     size="icon-sm"
                                     type="button"
