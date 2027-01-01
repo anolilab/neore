@@ -21,6 +21,7 @@ import type { CallFailure } from "../hooks/use-computer-skills-call";
 import { useComputerSkillsCall } from "../hooks/use-computer-skills-call";
 import type { ComputerSkillState } from "../lib/computer-skills";
 import { copyOf, MAX_PICKED, placeKey, stateOf } from "../lib/computer-skills";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 interface ComputerSkillsDialogProps {
     onClose: () => void;
@@ -246,9 +247,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                             </Button>
                         </div>
                     )}
-                    <p className="text-muted-foreground text-sm empty:hidden" role="status">
-                        {status()}
-                    </p>
+                    <StatusMessage className="text-muted-foreground text-sm">{status()}</StatusMessage>
                     {failure && !busy && (
                         <p className="text-destructive text-sm" role="alert">
                             {failureText[failure]}

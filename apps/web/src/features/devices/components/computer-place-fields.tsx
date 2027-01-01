@@ -11,6 +11,7 @@ import SettingsLink from "@/components/settings/settings-link";
 import type { ComputerPlaces } from "../hooks/use-computer-places";
 import type { ComputerChoice, ComputerPlace, ComputerRefusal } from "../lib/computer-places";
 import { computerKey } from "../lib/computer-places";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** What stands under one place: why it cannot be chosen, or what to know of it. */
 const usePlaceNote = (): ((place: ComputerPlace) => string | undefined) => {
@@ -57,9 +58,7 @@ const ComputerPlaceFields: FC<ComputerPlaceFieldsProps> = ({ error, listed: { ha
             <legend className="text-sm font-medium" id={baseId}>
                 {t`Agent, computer and folder`}
             </legend>
-            <p className="text-muted-foreground text-xs empty:hidden" role="status">
-                {isLoading && t`Loading your computers…`}
-            </p>
+            <StatusMessage className="text-muted-foreground text-xs">{isLoading && t`Loading your computers…`}</StatusMessage>
             {hasFailed && (
                 <p className="text-destructive text-xs" role="alert">
                     {t`Your computers could not be loaded. Close the form and open it again.`}

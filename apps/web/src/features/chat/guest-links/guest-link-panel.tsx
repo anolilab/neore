@@ -14,6 +14,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { errorCode } from "./error-code";
 import type { GuestNoteSendOutcome } from "./use-guest-note-send";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Where a guest opens the link: the token rides in the fragment, which never reaches a server log. */
 export const guestLinkUrl = (linkToken: string): string => `${globalThis.location.origin}/guest#${linkToken}`;
@@ -348,9 +349,7 @@ const GuestLinkPanel: FC<GuestLinkPanelProps> = ({ locked = false, revokeLink, s
                 {t`Anyone with a guest link can leave you a message here. Nothing they write runs until you send it.`}
             </p>
             {/* Mounted from the start, so the text that appears in it is announced. */}
-            <p className="text-muted-foreground text-sm empty:hidden" role="status">
-                {statusText}
-            </p>
+            <StatusMessage className="text-muted-foreground text-sm">{statusText}</StatusMessage>
             {turnRunning && live && waitingNotes.length > 0 && (
                 <p className="text-muted-foreground text-sm" id={hintId}>
                     {t`A reply is running. Send a message once it has finished.`}

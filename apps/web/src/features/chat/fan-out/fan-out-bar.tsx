@@ -8,6 +8,7 @@ import { lazy, Suspense } from "react";
 
 import type { FanOutPick } from "./fan-out-store";
 import { dropFanOut, fanOutName, useFanOutStore } from "./fan-out-store";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 const FanOutDialog = lazy(() => import("./fan-out-dialog"));
 
@@ -52,9 +53,9 @@ const FanOutBar: FC<{ onClosed: () => void; pick: FanOutPick | undefined; projec
                     </Button>
                 </div>
             )}
-            <p className="text-muted-foreground mx-5 text-xs empty:hidden" role="status">
+            <StatusMessage className="text-muted-foreground mx-5 text-xs">
                 {active !== undefined && t`Starting ${active.agentLabel}, ${active.at} of ${active.of}…`}
-            </p>
+            </StatusMessage>
             {isPicking && (
                 <Suspense fallback={null}>
                     <FanOutDialog

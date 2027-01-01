@@ -10,6 +10,7 @@ import { useId, useRef, useState } from "react";
 import type { CollectionId } from "@/features/knowledge/hooks/use-knowledge-import";
 import useKnowledgeImport from "@/features/knowledge/hooks/use-knowledge-import";
 import { collectFolderDocuments } from "@/features/knowledge/lib/documents";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 interface KnowledgeImportActionsProps {
     /** The caller's own collection the imports go into; uncategorised when absent. */
@@ -105,11 +106,11 @@ const KnowledgeImportActions: FC<KnowledgeImportActionsProps> = ({ collectionId,
             </form>
 
             {/* Always mounted, so a screen reader hears the text change rather than a region appearing. */}
-            <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-xs empty:hidden" role="status">
+            <StatusMessage className="text-muted-foreground flex items-center gap-2 text-xs">
                 {busy && <CircleNotchIcon aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />}
                 {progress && t`Adding documents… ${progress.done} of ${progress.total}`}
                 {busy && !progress && t`Preparing the import…`}
-            </p>
+            </StatusMessage>
         </div>
     );
 };

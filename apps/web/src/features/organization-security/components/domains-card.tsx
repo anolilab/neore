@@ -25,6 +25,7 @@ import { organizationSsoKey } from "../hooks/use-organization-sso";
 import CardReadError from "./card-read-error";
 import CopyField from "./copy-field";
 import DomainJoinRow from "./domain-join-row";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 type Domain = ReturnOf<typeof api.organization_security.domains.listDomains>[number];
 
@@ -97,10 +98,10 @@ const DomainRow = ({ domain, onChanged, organizationId }: { domain: Domain; onCh
                         <CopyField label={t`Name`} value={domain.recordName} />
                         <CopyField label={t`Value`} value={domain.recordValue} />
                     </dl>
-                    <p aria-live="polite" className="text-destructive text-sm empty:hidden">
+                    <StatusMessage className="text-destructive text-sm">
                         {result === "missing" && t`The record is not there yet. DNS changes can take a while: try again later.`}
                         {result === "unknown" && t`The domain's DNS did not answer. Try again in a few minutes.`}
-                    </p>
+                    </StatusMessage>
                 </div>
             )}
             <ConfirmDialog

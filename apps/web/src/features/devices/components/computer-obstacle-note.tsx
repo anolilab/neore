@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { FC } from "react";
 
 import type { ComputerObstacle } from "../lib/computer-places";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Beside the button of a form that cannot be saved with the computer as it stands: what is missing. Describes the button by `id`. */
 const ComputerObstacleNote: FC<{ id: string; obstacle: ComputerObstacle | undefined }> = ({ id, obstacle }) => {
@@ -15,9 +16,9 @@ const ComputerObstacleNote: FC<{ id: string; obstacle: ComputerObstacle | undefi
     };
 
     return (
-        <p className="text-muted-foreground text-xs empty:hidden sm:mr-auto sm:self-center" id={id} role="status">
+        <StatusMessage className="text-muted-foreground text-xs sm:mr-auto sm:self-center" id={id}>
             {obstacle && texts[obstacle]}
-        </p>
+        </StatusMessage>
     );
 };
 

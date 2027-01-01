@@ -17,6 +17,7 @@ import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { repoLabels, REPOSITORIES_REFRESH_MS } from "../lib/repositories";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Repositories one project lists, at most; mirrors the backend's limit. */
 const MAX_REPOSITORIES = 20;
@@ -295,9 +296,7 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
             )}
 
             {/* Always mounted, so its text changing is announced. */}
-            <p className="text-muted-foreground text-xs empty:hidden" role="status">
-                {loading ? t`Loading repositories…` : ""}
-            </p>
+            <StatusMessage className="text-muted-foreground text-xs">{loading ? t`Loading repositories…` : ""}</StatusMessage>
 
             {/* A failed refresh keeps the list it had: only a list that never loaded is an error. */}
             {loadFailed && !repositories && (

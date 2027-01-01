@@ -17,6 +17,7 @@ import { showError, showSuccess, showWarning } from "@/lib/toast";
 
 import { useIsNews } from "./use-is-news";
 import { useRetireWords } from "./use-retire-words";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 type Fate = ReturnOf<typeof api.acp.keep_one.getKeepPlan>[number];
 
@@ -131,9 +132,7 @@ export const KeepOne: FC<{ name: string; threadId: string }> = ({ name, threadId
                 title={t`Keep only ${name}?`}
             >
                 {/* There from the start, so what it says next is read out. */}
-                <p className={plan.isError ? "text-destructive text-sm empty:hidden" : "text-muted-foreground text-sm empty:hidden"} role="status">
-                    {stands}
-                </p>
+                <StatusMessage className={plan.isError ? "text-destructive text-sm" : "text-muted-foreground text-sm"}>{stands}</StatusMessage>
                 {others.length > 0 && (
                     <>
                         <ul className="max-h-64 space-y-3 overflow-y-auto text-sm">

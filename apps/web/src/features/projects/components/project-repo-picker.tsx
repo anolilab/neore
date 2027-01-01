@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { repoLabels, REPOSITORIES_REFRESH_MS, storedRepoUrl } from "../lib/repositories";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** The Select value for "no project": type any repository instead. */
 const NO_PROJECT = "__none__";
@@ -237,9 +238,9 @@ const ProjectRepoPicker: FC<ProjectRepoPickerProps> = ({ branch, onPick, paging,
                 </div>
             )}
             {/* Outside the repository field and always mounted, so the text appearing is announced. */}
-            <p className="text-muted-foreground text-xs empty:hidden sm:col-span-2" role="status">
+            <StatusMessage className="text-muted-foreground text-xs sm:col-span-2">
                 {projectId !== NO_PROJECT && reposLoading ? t`Loading repositories…` : ""}
-            </p>
+            </StatusMessage>
         </div>
     );
 };

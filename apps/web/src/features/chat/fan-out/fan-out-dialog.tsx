@@ -20,6 +20,7 @@ import FanOutModels from "./fan-out-models";
 import { placeKey, placesOf, shownPlace } from "./fan-out-places";
 import type { FanOutAgent } from "./fan-out-store";
 import { fanOutKey, MAX_FAN_OUT, MIN_FAN_OUT, useFanOutStore } from "./fan-out-store";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** How often the open dialog reads the computers again: whether one is online is told by its last heartbeat. */
 const REFRESH_MS = 15_000;
@@ -127,9 +128,7 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
                     </DialogDescription>
                 </DialogHeader>
                 <DialogPanel className="space-y-4 text-sm">
-                    <p className="text-muted-foreground empty:hidden" role="status">
-                        {empty}
-                    </p>
+                    <StatusMessage className="text-muted-foreground">{empty}</StatusMessage>
                     {places.length > 0 && (
                         <div className="space-y-2">
                             <p className="font-medium" id={`${id}-place`}>{t`Folder`}</p>
@@ -193,14 +192,12 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
                                     </Fragment>
                                 );
                             })}
-                            <p className="text-muted-foreground text-xs empty:hidden" role="status">
+                            <StatusMessage className="text-muted-foreground text-xs">
                                 {models.isError && t`Could not load the models of these agents. Each of them runs on its own default model.`}
-                            </p>
+                            </StatusMessage>
                         </div>
                     )}
-                    <p className="text-destructive empty:hidden" role="status">
-                        {problem}
-                    </p>
+                    <StatusMessage className="text-destructive">{problem}</StatusMessage>
                     {canStart && (
                         <ul className="text-muted-foreground list-disc space-y-1 ps-4">
                             <li>{t`Each agent uses its own account or plan, so each of them counts this message and its work.`}</li>
