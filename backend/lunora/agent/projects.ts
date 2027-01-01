@@ -62,10 +62,8 @@ export const workflowImageChanges = async (
     nextContent: unknown,
 ): Promise<{ added: Id<"chatFiles">[]; released: Id<"chatFiles">[] }> => {
     const { next, previous } = await countedWorkflowFileIds(ctx.db, ownerId, previousContent, nextContent);
-    const before = new Set(previous);
-    const after = new Set(next);
 
-    return { added: [...after.difference(before)], released: [...before.difference(after)] };
+    return { added: next.filter((id) => !previous.includes(id)), released: previous.filter((id) => !next.includes(id)) };
 };
 
 export const publicProject = (project: Doc<"projects">): ProjectDocument =>
