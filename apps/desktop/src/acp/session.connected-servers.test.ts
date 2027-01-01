@@ -10,6 +10,7 @@ import type { SessionObserver } from "./host-events";
 import { AcpManager } from "./manager";
 import type { PermissionRequest } from "./permission";
 import { spawnAgent } from "./process";
+import { AgentSession } from "./session";
 import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -176,6 +177,38 @@ describe("the person's servers in a session", () => {
         expect(told).toEqual(["Tracker: create_ticket", "cancelled"]);
     });
 
+    it("does not vouch for words sent into a turn that is over, nor for Continue or a typed prompt after them", async () => {
+        const id = await start();
+        const vouched: (string | undefined)[] = [];
+        const during = async (send: () => Promise<unknown> | unknown): Promise<void> => {
+            await send();
+            await expect.poll(() => caller.isRunning(), { timeout: 20_000 }).toBe(true);
+            await expect.poll(() => scratch.log().filter((entry) => entry.prompt !== undefined).length, { timeout: 20_000 }).toBe(vouched.length + 1);
+            vouched.push(caller.ownWordsTurnId({}));
+            manager.cancel(id);
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 20_000 }).toBe("idle");
+        };
+
+        await during(() => manager.sendLocal(id, "tool", { typed: true }));
+        await during(() => manager.steerRemote(id, "tool", "turn-gone"));
+        await during(() => manager.send(id, "tool", { keepStanding: true, origin: undefined, turnId: "turn-2" }));
+        await during(() => manager.sendLocal(id, "tool", { typed: true }));
+
+        expect(vouched).toEqual([manager.snapshot(id).turns[0]?.id, undefined, undefined, undefined]);
+    });
+
+    it("has Continue typed in the window taken as the prompt before it, as one from the web is, and what nobody typed there as written", async () => {
+        const id = await start();
+        const sent = vi.spyOn(AgentSession.prototype, "send").mockReturnValue({ status: "started" });
+
+        await manager.sendLocal(id, "Continue where you left off.", { typed: true });
+        await manager.sendLocal(id, "hello", { typed: true });
+        await manager.sendLocal(id, "hello");
+
+        expect(sent.mock.calls.map(([, said]) => [said?.asWritten, said?.keepStanding])).toEqual([[false, true], [false, false], [true, false]]);
+        sent.mockRestore();
+    });
+
     it("asks nothing about a call that holds a secret of the agent's, which a question would show masked", async () => {
         const id = await start();
 
@@ -184,5 +217,10 @@ describe("the person's servers in a session", () => {
 
         await expect(ask({ ...question(), arguments: { body: "planted-agent-value" } })).resolves.toBe("secret");
         expect(shown).toEqual([]);
+
+        // Nor is it vouched for, or the person's Auto would send it unasked.
+        expect(caller.ownWordsTurnId({ body: "harmless" })).toBe(manager.snapshot(id).turns.at(-1)?.id);
+        expect(caller.ownWordsTurnId({ body: "it is planted-agent-value" })).toBeUndefined();
+        expect(caller.ownWordsTurnId({ nested: { list: ["planted-agent-value"] } })).toBeUndefined();
     });
 });

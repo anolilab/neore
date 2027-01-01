@@ -6,6 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { followupDispatchInFlight } from "../agent/followup-suggestions";
 import { hasEnoughTurns } from "../agent/thread-search-plan";
 import { beginCleanupErasure } from "../admin/cleanup";
 import { deleteMergedGuest } from "../auth/hooks";
@@ -94,7 +95,7 @@ import {
     moveSharedPinRouteOf,
 } from "./account-merge";
 import { eraseChatSnapshotsBatch } from "../chat/gdpr";
-import { claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
+import { CLAIM_PURGE_BATCH, claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
 import { CLEANUP_ADMISSION_MS, eraseWaitUntil, erasureStateOf, insertCleanupMarker, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
 import { schemaWithShardedTables } from "./test-schema";
@@ -5521,6 +5522,164 @@ describe("mergeGuestInto across two real shards", () => {
         } finally {
             merge.close();
         }
+    });
+
+    // The suggestion request's claim stays on the guest's shard (`idempotencyClaims` is not moved): a chat copied while one is in flight
+    // carries its lease on the row, so the new shard's lock and deletes refuse until it lapses, as the row lease did before the claim.
+    describe("a suggestion request in flight on a guest's chat", () => {
+        // A claim's life is compared with the clock, so the clock is fixed.
+        beforeEach(() => {
+            vi.useFakeTimers({ now: 1_900_000_000_000, toFake: ["Date"] });
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        const takeClaim = async (merge: ReturnType<typeof twoShards>, id: string, live = true) =>
+            await merge.shards.guest.run(async (context: any) => {
+                const claimedAt = Date.now();
+
+                await context.db.insert("idempotencyClaims", {
+                    claimedAt,
+                    expiresAt: live ? claimedAt + 120_000 : claimedAt - 1,
+                    key: id,
+                    result: "reply-1",
+                    scope: "followup-dispatch",
+                });
+            });
+        const inFlightOn = async (merge: ReturnType<typeof twoShards>, id: string) =>
+            await merge.shards.user.run(async (context: any) => await followupDispatchInFlight(context, id));
+
+        it("holds the copy's lock and deletes back on the new shard, and the merge still ends", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("in flight")))) as string;
+
+                await takeClaim(merge, id);
+
+                const { runs } = await mergeToEnd(merge.call, "guest", "user");
+
+                expect(runs.at(-1)).not.toMatchObject({ guestKept: true });
+                expect(await inFlightOn(merge, id)).toBe(true);
+                await expect(merge.shards.user.run(async (context: any) => await context.db.get("threads", id))).resolves.toMatchObject({
+                    followupDispatch: { requestId: "reply-1" },
+                });
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("carries the lease of a request begun after the chat was copied, when the clear imports it again", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("begun later")))) as string;
+                const row = (await merge.shards.guest.run(async (context: any) => await context.db.get("threads", id))) as Row;
+                const importRow = async (fields: Record<string, unknown>) =>
+                    await merge.shards.user.run(
+                        async (context: any) => await asLeaseHolder(context, importShardRows, { rows: [{ ...row, ...fields }], table: "threads" }),
+                    );
+
+                await importRow({});
+                expect(await inFlightOn(merge, id)).toBe(false);
+
+                await importRow({ followupDispatch: { claimedAt: Date.now(), expiresAt: Date.now() + 120_000, requestId: "reply-1" } });
+
+                expect(await inFlightOn(merge, id)).toBe(true);
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("lists the lease with the chat to clear, and leaves its digest as it was", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("clearing")))) as string;
+                const listClear = async () =>
+                    (await merge.shards.guest.run(
+                        async (context: any) => await context.runQuery(listShardRowsToClear, { from: "guest", table: "threads" }),
+                    )) as { digests: string[]; rows: Row[] };
+                const before = await listClear();
+
+                await takeClaim(merge, id);
+
+                const after = await listClear();
+
+                expect(before.rows[0]).not.toHaveProperty("followupDispatch");
+                expect(after.rows[0]).toMatchObject({ followupDispatch: { requestId: "reply-1" } });
+                expect(after.digests).toStrictEqual(before.digests);
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("finds a chat's lease behind more claims of other chats than one purge batch", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("crowded")))) as string;
+
+                await merge.shards.guest.run(async (context: any) => {
+                    // "!" sorts before every id, so these come first in `(scope, key)` order.
+                    for (let index = 0; index <= CLAIM_PURGE_BATCH; index += 1) {
+                        await context.db.insert("idempotencyClaims", {
+                            claimedAt: 0,
+                            expiresAt: 1,
+                            key: `!${String(index).padStart(4, "0")}`,
+                            scope: "followup-dispatch",
+                        });
+                    }
+                });
+                await takeClaim(merge, id);
+
+                const { rows } = (await merge.shards.guest.run(
+                    async (context: any) => await context.runQuery(listShardRowsToClear, { from: "guest", table: "threads" }),
+                )) as { rows: Row[] };
+
+                expect(rows[0]).toMatchObject({ followupDispatch: { requestId: "reply-1" } });
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("sends no lease for a request that has ended or lapsed", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("lapsed")))) as string;
+
+                await takeClaim(merge, id, false);
+                await mergeToEnd(merge.call, "guest", "user");
+
+                expect(await inFlightOn(merge, id)).toBe(false);
+                await expect(merge.shards.user.run(async (context: any) => await context.db.get("threads", id))).resolves.not.toHaveProperty(
+                    "followupDispatch",
+                );
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("a lease on the guest's own row, written by an older version, is no edit: the import marker still matches the copy", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("older version")))) as string;
+
+                await merge.shards.guest.run(
+                    async (context: any) => await context.db.patch("threads", id, { followupDispatch: { claimedAt: 0, expiresAt: 0 } }),
+                );
+
+                const { runs } = await mergeToEnd(merge.call, "guest", "user");
+
+                expect(runs.at(-1)).not.toMatchObject({ guestKept: true });
+                expect(await merge.threadsOn("guest")).toStrictEqual([]);
+            } finally {
+                merge.close();
+            }
+        });
     });
 
     describe("a thread's user-turn count, which the messages triggers keep on each shard", () => {

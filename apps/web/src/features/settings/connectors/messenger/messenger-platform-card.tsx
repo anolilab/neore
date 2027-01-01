@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatDate, formatTime } from "@neore/ui/utils/locale-format";
 import { CaretDownIcon, ChatCircleIcon, CheckCircleIcon, CircleNotchIcon, CopyIcon, KeyIcon, PauseIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
@@ -14,6 +15,7 @@ import SettingsRow from "@/components/settings/settings-row";
 import { Private } from "@/features/hiding/components/private";
 import { useStandIn } from "@/features/hiding/lib/hiding";
 import env from "@/lib/env";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import {
     useCreateMessengerConnection,
@@ -163,7 +165,14 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                 )}
                                 {isPaused ? t`Resume` : t`Pause`}
                             </Button>
-                            <Button aria-label={t`Disconnect ${name}`} disabled={isAnyPending} onClick={handleDisconnect} size="icon-sm" variant="destructive">
+                            <Button
+                                aria-label={t`Disconnect ${name}`}
+                                className={TOUCH_TARGET}
+                                disabled={isAnyPending}
+                                onClick={handleDisconnect}
+                                size="icon-sm"
+                                variant="destructive"
+                            >
                                 {deleteConnection.isPending ? (
                                     <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                 ) : (
@@ -221,17 +230,19 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                                     <p className="text-muted-foreground text-xs font-medium" id={`pairing-${platform}`}>
                                         {isPaired ? t`Paired` : t`Not paired — the bot answers nobody yet`}
                                     </p>
-                                    {pairing && (
-                                        <p aria-live="polite" className="text-xs" role="status">
-                                            {t`Send this to the bot from your account:`}{" "}
-                                            <code className="bg-muted rounded px-1.5 py-0.5 font-mono">
-                                                /pair <Private label={t`Code`}>{pairing.code}</Private>
-                                            </code>{" "}
-                                            <span className="text-muted-foreground" suppressHydrationWarning>
-                                                {t`(valid until ${pairingValidUntil})`}
-                                            </span>
-                                        </p>
-                                    )}
+                                    <StatusMessage className="text-xs">
+                                        {pairing && (
+                                            <>
+                                                {t`Send this to the bot from your account:`}{" "}
+                                                <code className="bg-muted rounded px-1.5 py-0.5 font-mono">
+                                                    /pair <Private label={t`Code`}>{pairing.code}</Private>
+                                                </code>{" "}
+                                                <span className="text-muted-foreground" suppressHydrationWarning>
+                                                    {t`(valid until ${pairingValidUntil})`}
+                                                </span>
+                                            </>
+                                        )}
+                                    </StatusMessage>
                                     <Button className="h-7 px-2 text-xs" disabled={isAnyPending} onClick={handleRegenerateCode} size="sm" variant="outline">
                                         <KeyIcon aria-hidden="true" className="mr-1 size-3.5" />
                                         {isPaired ? t`Re-pair with a new code` : t`New pairing code`}

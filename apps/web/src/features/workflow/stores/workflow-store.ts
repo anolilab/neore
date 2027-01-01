@@ -1,3 +1,4 @@
+import { cleanGroupFields, normalizeGroups } from "@neore/backend/workflow/group-shape";
 import type { Connection, OnConnect, OnEdgesChange, OnNodesChange, Viewport } from "@xyflow/react";
 import { addEdge } from "@xyflow/react";
 import { nanoid } from "nanoid";
@@ -8,6 +9,9 @@ import type { NodeExecutionStatus, WorkflowContent, WorkflowEdge, WorkflowExecut
 import NODE_CONFIGS from "../types";
 import { lastUsedSettings } from "../utils/last-used-settings";
 import { stripResolvedImageUrl } from "../utils/resolved-image";
+
+/** Nodes from outside the editor (a saved graph, an imported file, an undo step): a group's fields cleaned, and every group before its members. */
+const groupsOf = (nodes: WorkflowNode[]): WorkflowNode[] => normalizeGroups(nodes.map((node) => cleanGroupFields(node)));
 
 // A dimension change is a measurement unless the user is resizing: only resizes carry `resizing`.
 const isPersistedChange = (changes: ReadonlyArray<{ resizing?: boolean; type: string }>): boolean =>
@@ -127,7 +131,7 @@ export const useWorkflowStore = create<WorkflowState>()(
 
                 return id;
             },
-            applySnapshot: ({ edges, nodes }) => set({ edges, isDirty: true, nodes }),
+            applySnapshot: ({ edges, nodes }) => set({ edges, isDirty: true, nodes: groupsOf(nodes) }),
             canvasMode: "select",
             copiedEdges: [],
             copiedNodes: [],
@@ -226,7 +230,7 @@ export const useWorkflowStore = create<WorkflowState>()(
                 return {
                     edges: edges.map(({ selected: _selected, ...edge }) => edge),
                     nodes: nodes.map(({ dragging: _dragging, measured: _measured, selected: _selected, ...node }) =>
-                        stripResolvedImageUrl(node as WorkflowNode),
+                        cleanGroupFields(stripResolvedImageUrl(node as WorkflowNode)),
                     ),
                     viewport,
                 };
@@ -299,7 +303,7 @@ export const useWorkflowStore = create<WorkflowState>()(
                     set({
                         edges: content.edges,
                         isDirty: false,
-                        nodes: content.nodes,
+                        nodes: groupsOf(content.nodes),
                         viewport: content.viewport ?? initialViewport,
                     });
                 } else {
@@ -355,7 +359,7 @@ export const useWorkflowStore = create<WorkflowState>()(
                 const idMapping = new Map<string, string>();
                 const offset = position ?? { x: 50, y: 50 };
 
-                const newNodes = copiedNodes.map((node) => {
+                const renamed = copiedNodes.map((node) => {
                     const newId = `node-${nanoid(8)}`;
 
                     idMapping.set(node.id, newId);
@@ -369,7 +373,10 @@ export const useWorkflowStore = create<WorkflowState>()(
                         },
                     };
                 });
-
+                // A member pasted with its group follows the group's new id; one pasted alone stays in the group it names, if that is still there.
+                const newNodes = renamed.map((node) =>
+                    node.parentId === undefined ? node : { ...node, parentId: idMapping.get(node.parentId) ?? node.parentId },
+                );
                 const newEdges = copiedEdges.map((edge) => {
                     return {
                         ...edge,
@@ -382,7 +389,7 @@ export const useWorkflowStore = create<WorkflowState>()(
                 set({
                     edges: [...get().edges, ...newEdges],
                     isDirty: true,
-                    nodes: [...nodes, ...newNodes],
+                    nodes: normalizeGroups([...nodes, ...newNodes]),
                     selectedNodeId: newNodes[0]?.id ?? null,
                 });
             },

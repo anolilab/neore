@@ -21,6 +21,7 @@ import { ipcMessage } from "./dom";
 import type { ConfirmedUnder } from "./guidance-switch";
 import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-switch";
 import { initInference } from "./inference-panel";
+import { initLidSwitch } from "./lid-switch";
 import { initLoadCard } from "./load-card";
 import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
@@ -174,7 +175,7 @@ const renderPrompt = (prompt: Prompt | null): void => {
     ($("prompt-save") as HTMLInputElement).checked = false;
     setHidden("always", true);
     setHidden("once", false);
-    setText("deny", "Deny");
+    setText("deny", "Decline");
     ($("prompt-secret") as HTMLInputElement).value = "";
 
     const identityLine = (identityFile: string | null): string =>
@@ -1917,4 +1918,5 @@ initMcpCommands();
 initBrowser(notePages);
 initPreviewDirect();
 initUsageSwitch();
+initLidSwitch();
 initInference();

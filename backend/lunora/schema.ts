@@ -381,7 +381,7 @@ export const schema = defineSchema({
         .index("by_userId", ["userId"]),
 
     // One coding-agent session on a paired device (`acp/`): the thread it runs
-    // in, which agent and folder (labels only; paths never leave the desktop) and
+    // in, which agent and folder (labels only; the folder's path never leaves the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
     // for the session, which makes `session_open` idempotent on redelivery.
     acpSessions: defineTable({
@@ -400,6 +400,12 @@ export const schema = defineSchema({
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The files this chat's turns changed in the folder itself, newest first, as short hashes of their paths, and when the latest did
+        // (`acp/lib/file-overlap.ts`): another chat's turn is compared with them. Apart from it for the index: only a session with a change carries it.
+        // Unset on a session in a worktree. `fileOverlaps` names the other chats that changed the same files, shown until `until`; a warning past that stays
+        // on the row until this session next records a change. Neither is in the data export.
+        changedAt: v.optional(v.number()),
+        changedFiles: v.optional(v.array(v.object({ at: v.number(), hash: v.string().max(16) }))),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
         // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
         // file checkpoint (`acpCheckpoints`).
@@ -418,6 +424,7 @@ export const schema = defineSchema({
         // The chats one send started together, each with an agent of its own (`acp/fan-out.ts`): the same random id on each. Every later session of such a chat
         // keeps it, and each of them runs in a worktree or not at all. Unset on every other session.
         fanOutId: v.optional(v.string()),
+        fileOverlaps: v.optional(v.array(v.object({ files: v.array(v.string().max(1024)), threadId: v.id("threads"), until: v.number() }))),
         folderId: v.string(),
         folderLabel: v.string(),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
@@ -524,6 +531,8 @@ export const schema = defineSchema({
         .index("by_userId_fanOutId", ["userId", "fanOutId"])
         // The sessions of one person that share a dev server now (`acp/preview.ts`).
         .index("by_userId_previewUntil", ["userId", "previewUntil"])
+        // The sessions of one person that changed a file lately (`acp/lib/file-overlap.ts`).
+        .index("by_userId_changedAt", ["userId", "changedAt"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
         // The sessions of one worktree on one computer, by the id the computer names (`acp/worktree-state.ts`): only rows that carry a worktree.
@@ -3527,6 +3536,9 @@ export const schema = defineSchema({
         hostOrigin: v.optional(vPromptOrigin),
         // This prompt is what marked its session (`acpSessions.originPrompted`), so the mark goes again when the agent never got it.
         hostOriginMarked: v.optional(v.literal(true)),
+        // The prompt is the person's own words as far as the backend can tell: their client vouched for it, and nothing of anybody else went with it. The computer
+        // says the rest (`acp/connected-servers.ts#admitHostMcpRequest`): only with both does their Auto count for a tool that changes something.
+        hostOwnWords: v.optional(v.literal(true)),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),
@@ -5232,6 +5244,8 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_task_and_startedAt", ["taskId", "startedAt"])
         .index("by_cycle_and_round", ["cycle", "round"])
+        // The owner's runs that wrote into one chat, for the chat to name their task (`getThreadTasks`).
+        .index("by_user_and_thread", ["userId", "threadId"])
         .index("by_user", ["userId"]),
 
     // Agent-run tasks with a verifier (`tasks/`). Sharded with `goals` and
@@ -5311,7 +5325,8 @@ export const schema = defineSchema({
         // The runs in a row that only the owner can cure, until one succeeds (`count`), and since a round last started, the causes that
         // have a row in the run history (`logged`) and the one the owner was last told of (`tasks/schedule-pause.ts`).
         runStreak: v.optional(v.object({ count: v.number(), logged: v.optional(v.array(vTaskStartRefusal)), told: v.optional(vTaskStartRefusal) })),
-        // Set while the schedule is off because its runs could not start or failed (`nextRunAt` is unset with it), until the owner turns it back on.
+        // Set while the schedule is off (`nextRunAt` is unset with it) until the owner turns it back on: they paused it, or its runs could not
+        // start or failed (`reason` says which).
         schedulePaused: v.optional(v.object({ at: v.number(), reason: v.string() })),
         // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
         scope: v.optional(vTaskScope),
@@ -5894,9 +5909,9 @@ export const schema = defineSchema({
         disabledConnectors: v.optional(v.array(v.string())),
         enabledFeatures: v.optional(v.array(v.string())),
         externalThreadId: v.optional(v.string()),
-        // The suggestion request in flight on this chat, and the grant removal holding requests back: a short lease on the chat's own
-        // row, so admission, the lock and the deletes read one shard's row in one transaction (`agent/followup-suggestions.ts`).
-        // `expiresAt` 0 (or in the past) is no lease.
+        // The grant removal holding suggestion requests back: a short lease on the chat's own row, read by the request's admission in
+        // one transaction (`agent/followup-suggestions.ts`). `expiresAt` 0 (or in the past) is no lease. A request in flight is a claim
+        // in `idempotencyClaims` now; `followupDispatch` is only what a version from before that wrote, still honoured while it lives.
         followupDispatch: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number(), requestId: v.optional(v.string()) })),
         followupRevoke: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number() })),
         // Multi-agent group chat: participants (skill ids) and who-speaks mode.
@@ -6714,6 +6729,8 @@ export const schema = defineSchema({
         chatFailedToastEnabled: v.optional(v.boolean()),
         chatFinishedToastEnabled: v.optional(v.boolean()),
         chatInputToastEnabled: v.optional(v.boolean()),
+        // Appearance: chat column width (accepted values: `auth/fields.ts`).
+        chatWidth: v.optional(v.string()),
         codeFont: v.optional(v.string()),
         codeHighlightTheme: v.optional(v.string()),
         codeLineNumbers: v.optional(v.boolean()),

@@ -47,6 +47,8 @@ export interface WorktreeStartRequest {
 export interface WorktreeStartDependencies {
     /** What the fetch before a new worktree came to ({@link fetchNewBase}). */
     baseFetch?: BaseFetch;
+    /** The start brings text others wrote: the core keeps the folder's last places from it. */
+    bringsOthersText?: boolean;
     create?: (request: CreateRequest) => Promise<CreateResult>;
     isFolder?: (path: string) => Promise<boolean>;
     /** The start is a run's that nobody is there for: a worktree it makes goes by itself once it holds nothing of its own. */
@@ -237,17 +239,18 @@ const tellMade = (note: string | undefined, { onNewCheckout, onStartNote }: Work
 const registrationOf = (
     { branch, container }: Extract<CreateResult, { status: "created" }>,
     { folderId, threadId, worktree }: WorktreeStartRequest,
-    isUnattended: boolean,
+    { bringsOthersText, isUnattended }: Pick<WorktreeStartDependencies, "bringsOthersText" | "isUnattended">,
 ): string =>
     JSON.stringify({
         branch,
+        ...(bringsOthersText === true && { bringsOthersText: true }),
         containerDev: container.dev,
         containerIno: container.ino,
         folderId,
         id: worktree.id,
         ...(worktree.run !== undefined && { runId: worktree.run }),
         threadId,
-        ...(isUnattended && { unattended: true }),
+        ...(isUnattended === true && { unattended: true }),
     });
 
 /**
@@ -308,7 +311,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     try {
-        core.acpWorktreeRegister(registrationOf(created, request, dependencies.isUnattended === true));
+        core.acpWorktreeRegister(registrationOf(created, request, dependencies));
     } catch (error) {
         // Made but not registered, so no session may run there: the clean folder is taken away again (best effort; the branch stays).
         try {

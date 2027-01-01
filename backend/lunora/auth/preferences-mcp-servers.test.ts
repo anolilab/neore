@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signedIn, signedInNotOwn } from "../../test/signed-in";
 import { serverToolDescriptors } from "../chat/lib/tool-permissions";
+import { setToolPermission } from "../chat/tool-permissions";
 import { updateAIUserPreferences } from "./functions";
 import { schemaWithShardedTables } from "../lib/test-schema";
 
@@ -151,6 +152,40 @@ describe("MCP servers saved from a sign-in not the person's own", () => {
         await saveServers([{ ...SERVER, enabled: false }, OTHER]);
 
         await expect(stored()).resolves.toStrictEqual([{ ...SERVER, enabled: false }, OTHER]);
+    });
+});
+
+describe("a tool that acts as the person, set to Auto", () => {
+    const REPLY = "builtin:replyToReviewComment";
+    const modes = async () =>
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.query("aiUserPreferences").first();
+
+            return row?.toolPermissions;
+        });
+
+    it.each(["extension", "impersonating"] as const)("is refused from a sign-in not the person's own (%s), by either way to save it", async (kind) => {
+        const caller = await signedInNotOwn(harness, USER, kind);
+
+        await expect(caller.mutation(setToolPermission as never, { key: REPLY, mode: "auto" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(caller.mutation(updateAIUserPreferences as never, { toolPermissions: { [REPLY]: "auto" } } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+        });
+        await expect(modes()).resolves.toBeFalsy();
+
+        // What asks more, and what such a tool is not, is saved as before.
+        await caller.mutation(setToolPermission as never, { key: REPLY, mode: "off" } as never);
+        await caller.mutation(setToolPermission as never, { key: "builtin:readPullRequest", mode: "auto" } as never);
+        await expect(modes()).resolves.toStrictEqual({ "builtin:readPullRequest": "auto", [REPLY]: "off" });
+    });
+
+    it("is the person's own to choose, and stays when somebody else saves the list as it is", async () => {
+        await asUser().mutation(setToolPermission as never, { key: REPLY, mode: "auto" } as never);
+
+        const caller = await signedInNotOwn(harness, USER, "impersonating");
+
+        await caller.mutation(updateAIUserPreferences as never, { toolPermissions: { [REPLY]: "auto" } } as never);
+        await expect(modes()).resolves.toStrictEqual({ [REPLY]: "auto" });
     });
 });
 

@@ -432,6 +432,7 @@ export const boardTask = (
         reviewNote: null,
         revision: "r1",
         runDestination: null,
+        schedulePausedByPerson: false,
         schedulePausedReason: null,
         scope: null,
         skillId: null,

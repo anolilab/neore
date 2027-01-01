@@ -43,6 +43,7 @@ import WorkerList from "@/features/sub-agents/components/worker-list";
 import WorkerRunLog from "@/features/sub-agents/components/worker-run-log";
 import WorkerStopBar from "@/features/sub-agents/components/worker-stop-bar";
 import useWorker from "@/features/sub-agents/hooks/use-worker";
+import ThreadTasks from "@/features/tasks/components/thread-tasks";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -82,7 +83,6 @@ interface ThreadProps {
      */
     composerActive?: boolean;
     initialMessage?: string;
-    maxWidth?: string;
 
     /** Asks the split view to focus this thread (the stub's click or Enter). */
     onActivateComposer?: () => void;
@@ -138,7 +138,7 @@ const ScrollToBottomButton: FC<{ canJumpToPrompt: boolean; className?: string; o
  * Main Thread component
  * Uses ThreadViewport with custom scroll management.
  */
-const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, initialMessage, maxWidth = "65ch", onActivateComposer, splitPane = false }) => {
+const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, initialMessage, onActivateComposer, splitPane = false }) => {
     const { t } = useLingui();
     const viewportRef = useRef<ThreadViewportRef>(null);
     const getViewport = useCallback(() => viewportRef.current?.getViewport() ?? null, []);
@@ -382,7 +382,6 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                 className={cn("@container relative h-[calc(100%-40px)]", className)}
                 // Only the focused pane hosts find: the find lookup takes the first host in the page, and the find bar is in this pane too.
                 data-find-in-thread-host={composerActive && composerMode === "text" && !isNewThread ? "" : undefined}
-                style={{ "--thread-max-width": maxWidth } as React.CSSProperties}
             >
                 {composerActive && composerMode === "text" && !isNewThread && <ThreadFindBar key={threadId} />}
                 <ThreadViewport
@@ -393,14 +392,15 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                     {!isNewThread && <ParentChatBreadcrumb className="w-full max-w-(--thread-max-width)" threadId={threadId} />}
                     <div
                         className={clsx("assistant-message flex min-h-full w-full flex-col", {
-                            "prose dark:prose-invert max-w-(--thread-max-width)": composerMode === "text" || isBlank,
+                            // `!`: `prose` brings a 65ch cap of its own, which would otherwise hold the column there whatever the chat width.
+                            "prose dark:prose-invert max-w-(--thread-max-width)!": composerMode === "text" || isBlank,
                             // The greeting and the composer sit together in the vertical centre (no phone, no touch screen: see `use-centred-composer.ts`).
                             "md:pointer-fine:justify-center": centredLayout,
                         })}
                     >
                         {composerMode !== "text" && !isBlank && (
                             <div className="flex w-full flex-1 flex-col">
-                                <MediaGalleryView className="flex-1 pb-6" composerActive={composerActive} maxWidth={maxWidth} />
+                                <MediaGalleryView className="flex-1 pb-6" composerActive={composerActive} />
                             </div>
                         )}
                         {composerMode === "text" && showMessageList && (
@@ -409,7 +409,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 <div className="flex max-w-(--thread-max-width) min-w-0 flex-1 flex-col">
                                     {/* Room for the suggestion panel above the composer, so it never covers the end of the newest reply. The panel opens for any
                                         viewer with a cached suggestion (the owner's setting decides that), so the room does not depend on the viewer's setting. */}
-                                    <MessageList className={isStreaming ? "pb-6" : "pb-[190px]"} editComposerComponent={EditComposer} maxWidth={maxWidth} />
+                                    <MessageList className={isStreaming ? "pb-6" : "pb-[190px]"} editComposerComponent={EditComposer} />
                                     <div className="flex-1" />
                                     {hasSubAgents && <SubAgentsPanel className="mb-2 w-full" key={threadId} threadId={threadId} />}
                                     {hasSubAgents && <WorkerList className="mb-4 w-full" threadId={threadId} />}
@@ -486,6 +486,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 {!worker && !isWorkerLoading && sessionData && (
                                     <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
                                 )}
+                                {isOwner && !isNewThread && threadId && <ThreadTasks className="mb-2 w-full" key={threadId} threadId={threadId} />}
                                 {isOwner && !isNewThread && threadId && !isThreadLocked(thread.lockedAt) && <LocalTitleWriter threadId={threadId} />}
                                 {!worker &&
                                     !isWorkerLoading &&

@@ -1198,6 +1198,13 @@ describe("the week of figures of what the agents used", () => {
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
     });
 
+    it("offers the closed-lid switch to the device window alone, off until somebody switches it on", async () => {
+        expect(invoke(LOCAL_CHANNEL.lidAwakeGet, localEvent())).toMatchObject({ isHolding: false, isOn: false });
+        expect(() => invoke(LOCAL_CHANNEL.lidAwakeGet, siteEvent())).toThrow("device: not the device window");
+        expect(() => invoke(LOCAL_CHANNEL.lidAwakeSet, siteEvent(), true)).toThrow("device: not the device window");
+        await expect(invoke(LOCAL_CHANNEL.lidAwakeSet, localEvent(), "yes")).rejects.toThrow("must be on or off");
+    });
+
     it("is kept unless it is switched off in the device window, which deletes it and is remembered", async () => {
         expect(invoke(LOCAL_CHANNEL.usageMeasuringGet, localEvent())).toBe(true);
         expect(() => invoke(LOCAL_CHANNEL.usageMeasuringSet, siteEvent(), false)).toThrow("device: not the device window");
@@ -1985,13 +1992,32 @@ describe("coding agents on a server", () => {
             const PAIR = ["claude", "0123456789abcdef"] as const;
             const nightly = { kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
 
-            const starts = async (id: string, plan: Promise<string> = new Promise(() => {}), origin: object = nightly): Promise<void> => {
-                const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}` };
+            const starts = async (id: string, plan: Promise<string> = new Promise(() => {}), origin: object = nightly, more: object = {}): Promise<void> => {
+                const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}`, ...more };
 
                 core.acpSpawnPlanAsync.mockReturnValue(plan);
                 core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin, refusal: null, server: null }));
                 await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_start" }), signature: ACP_SIGNATURE });
             };
+
+            it.each([
+                ["schedule", false],
+                ["webhook", true],
+            ])("started by a %s says whether others wrote its text as its worktree is made", async (source, bringsOthersText) => {
+                core.acpView.mockReturnValue(
+                    JSON.stringify({
+                        agents: [],
+                        consents: [{ agentKey: PAIR[0], folderId: PAIR[1], folderLabel: "neore", folderPath: "/work" }],
+                        envNames: [],
+                        folderFeatures: { [PAIR[1]]: { worktrees: true } },
+                    }),
+                );
+                vi.mocked(startFolderOf).mockClear();
+                vi.mocked(startFolderOf).mockResolvedValueOnce("/work.neore-worktrees/0a1b2c3d");
+                await starts(`r-${source}`, undefined, { ...nightly, source }, { worktree: { id: "0a1b2c3d", only: true } });
+                await vi.waitFor(() => expect(startFolderOf).toHaveBeenCalledOnce());
+                expect(vi.mocked(startFolderOf).mock.lastCall?.[2]).toMatchObject({ bringsOthersText, isUnattended: true });
+            });
 
             it("has what git says of its worktree handed to the core before the agent's process starts, where a rule is on", async () => {
                 const plan = JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} });
@@ -3526,7 +3552,7 @@ describe("coding-agent channels", () => {
         await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it", "true");
 
         // What it does not say that of, the agent takes as written: no name in it is the person's word.
-        expect(sent.mock.calls.map((args) => args[2])).toEqual([{ asWritten: false, typed: true }, { asWritten: true, typed: false }, { asWritten: true, typed: false }]);
+        expect(sent.mock.calls.map((args) => args[2])).toEqual([{ typed: true }, { typed: false }, { typed: false }]);
         sent.mockRestore();
     });
 

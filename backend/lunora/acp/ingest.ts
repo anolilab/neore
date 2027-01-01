@@ -712,9 +712,10 @@ const applyTurnPost = async (
         // read BEFORE the prompt is saved, since a saved prompt ends the wait (`pendingHandoffOf`). Only a turn the backend did not queue gets here, so
         // a replay of this post finds the stream and neither saves the prompt again nor marks anything twice.
         const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
+        const isTyped = !args.ownTurn && args.typed && isDesktopApp(device);
         const openerId = args.ownTurn
             ? await appendOwnTurnRow(ctx, thread, session)
-            : await savePrompt(ctx, { text: first.text, threadId, typed: args.typed && isDesktopApp(device), userId: device.userId });
+            : await savePrompt(ctx, { text: first.text, threadId, typed: isTyped, userId: device.userId });
 
         if (!openerId) {
             return REFUSED;
@@ -728,6 +729,7 @@ const applyTurnPost = async (
                 impersonated: args.ownTurn && (await followsImpersonatedTurn(ctx, threadId)),
                 keepArchived: args.ownTurn,
                 messageId: openerId,
+                ownWords: isTyped && !args.carriesHandoff,
                 threadId,
                 turnId,
                 userId: device.userId,
@@ -885,6 +887,7 @@ const applyTurnPost = async (
                     askingMode: end.askingMode,
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
+                    missedEvents: end.dropped,
                     neverSent: saysUnreached(end.stop),
                     reason: end.reason,
                     refusal: originRefusalOf(end.stop),

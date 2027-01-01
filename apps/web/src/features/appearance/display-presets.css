@@ -2,7 +2,7 @@
 /* eslint-disable css/use-layers */
 
 /*
- * UI density and font family (`data-density` / `data-font` on <html>, see
+ * UI density, chat width and font family (`data-density` / `data-chat-width` / `data-font` on <html>, see
  * features/appearance/lib/display-preferences.ts). Hand-written: components read
  * the `--density-*` tokens, never the attributes.
  *
@@ -14,6 +14,16 @@
  * Appearance preview sits inside whatever the page uses, and without it a
  * comfortable sample under a compact page would inherit compact tokens.
  */
+
+/*
+ * Wide chat. `--thread-max-width` (`styles.css`, 65ch) is the column of the messages, the message box and everything between
+ * them. Standard already runs to about 100 characters a line, so Wide stops at 80ch (about 880px with the default font, about
+ * 125 characters) instead of filling the window. A `ch` length, as Standard is, so it follows the chosen font. `:root` twice
+ * over, to win against the plain `:root` default.
+ */
+:root[data-chat-width="wide"] {
+    --thread-max-width: 80ch;
+}
 
 :root,
 [data-density="comfortable"] {

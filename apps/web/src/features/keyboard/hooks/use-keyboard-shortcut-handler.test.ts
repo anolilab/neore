@@ -35,6 +35,18 @@ describe("useKeyboardShortcutHandler", () => {
         mockQuerySelector.mockReturnValue(null);
     });
 
+    it("asks for the next waiting chat once for a press, not again while the key is held", () => {
+        const { result } = renderHook(() => useKeyboardShortcutHandler());
+        const asked = vi.fn();
+
+        globalThis.addEventListener("nextWaitingChat", asked);
+        result.current("nextWaitingChat", new KeyboardEvent("keydown", { key: "j" }));
+        result.current("nextWaitingChat", new KeyboardEvent("keydown", { key: "j", repeat: true }));
+        globalThis.removeEventListener("nextWaitingChat", asked);
+
+        expect(asked).toHaveBeenCalledOnce();
+    });
+
     it("should handle newChat action", () => {
         const { result } = renderHook(() => useKeyboardShortcutHandler());
         const handleShortcut = result.current;

@@ -1184,3 +1184,23 @@ export const widenCallOriginWebhook = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A stored host event's shape gained two optional keys: `exitOfTitle` on `tool_output` and `dropped` on `turn_end` (which the chunk never keeps). A row
+ * written before them has neither, and that reads as not known (`acp/lib/reply-check.ts`): nothing is rewritten, so the migration only records the added
+ * keys in the baseline.
+ */
+export const addCheckMarksToHostEventChunks = defineMigration({
+    id: "add-check-marks-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** A session gained the optional `changedAt`, `changedFiles` and `fileOverlaps` (`acp/lib/file-overlap.ts`). Every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline. */
+export const addSessionFileOverlap = defineMigration({
+    id: "add-acp-session-file-overlap",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
