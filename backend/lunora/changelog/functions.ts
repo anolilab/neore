@@ -11,17 +11,6 @@ const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const FEATUREBASE_API_URL = "https://do.featurebase.app/v2/changelogs";
 const FEATUREBASE_VERSION = "2026-01-01.nova";
 
-/**
- * Hard ceiling on the Featurebase call. This runs on the first-paint path, and
- * an unbounded outbound fetch here does not just make the changelog slow — every
- * other request on the `__root__` shard queues behind it. Measured on
- * 2026-09-04: one Featurebase call sat for 8.5s before returning 403, and the
- * five first-paint queries (`getUserSettings`, `getThreadListData`,
- * `listProjects`, x2 each) all blocked for 5.8s and completed within 90ms of
- * each other the moment it let go. The browser had already given up by then, so
- * `wrangler dev`'s ProxyWorker reported `Network connection lost.` and wrangler
- * escalated that to a fatal exit, taking the backend down with it.
- */
 /** How long to stop calling Featurebase after it fails. */
 const FAILURE_BACKOFF_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -126,6 +115,15 @@ export const refreshChangelogs = internalAction.input({}).action(async ({ ctx })
                 Authorization: `Bearer ${apiKey}`,
                 "Featurebase-Version": FEATUREBASE_VERSION,
             },
+            // Hard ceiling on the Featurebase call. This runs on the first-paint path, and
+            // an unbounded outbound fetch here does not just make the changelog slow — every
+            // other request on the `__root__` shard queues behind it. Measured on
+            // 2026-09-04: one Featurebase call sat for 8.5s before returning 403, and the
+            // five first-paint queries (`getUserSettings`, `getThreadListData`,
+            // `listProjects`, x2 each) all blocked for 5.8s and completed within 90ms of
+            // each other the moment it let go. The browser had already given up by then, so
+            // `wrangler dev`'s ProxyWorker reported `Network connection lost.` and wrangler
+            // escalated that to a fatal exit, taking the backend down with it.
             timeoutMs: FETCH_TIMEOUT_SHORT_MS,
         });
 

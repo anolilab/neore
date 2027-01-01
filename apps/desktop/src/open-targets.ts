@@ -167,8 +167,7 @@ export type XdgOpener = (target: string) => Promise<XdgOpenResult>;
  */
 export const xdgOpen = (target: string, command = "xdg-open", patience = XDG_OPEN_PATIENCE_MS): Promise<XdgOpenResult> =>
     new Promise((resolve) => {
-        // The person's own `xdg-open`, found on their PATH like the editors are.
-        // eslint-disable-next-line sonarjs/no-os-command-from-path
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own `xdg-open`, found on their PATH like the editors are
         const child = spawn(command, [target], { detached: true, env: { ...process.env, APPIMAGE: undefined }, shell: false, stdio: "ignore" });
         const timer = setTimeout(() => {
             child.unref();

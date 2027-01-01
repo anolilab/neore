@@ -56,11 +56,11 @@ export interface FirstPartyRoute {
     provider: Provider;
 }
 
-/** One entry of the agents file for the first-party agent (`live.ts`). */
 /** The reasoning efforts the agent offers as a setting (its `effort` option); the default sends none, and that is what an entry without one runs. */
 export const EFFORTS = ["low", "medium", "high"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
+/** One entry of the agents file for the first-party agent (`live.ts`). */
 export interface FirstPartySpec {
     /** Arms switched on for this agent (`arms.ts`); none by default. */
     arms?: ArmName[];

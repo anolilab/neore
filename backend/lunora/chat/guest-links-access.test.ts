@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * Guest links, who can reach them: a guest's message is HELD and nothing runs. The owner procedures run under row-level security as the
  * owner; the guest actions run their owner-shard half through the harness, since `callOnShard` needs a Durable Object

@@ -227,15 +227,6 @@ interface Takeable<T> {
 /** The reader methods that return another reader rather than a promise. */
 type Chainable = "filter" | "order" | "withGeoIndex" | "withIndex" | "withSearchIndex";
 
-/**
- * A Lunora table reader plus the two operations the Convex helper added.
- *
- * The chainable methods are re-typed to return `StreamableReader` again — their
- * PARAMETERS still come from `R`, so `withIndex` keeps validating the index name
- * and typing its range callback. Without this, `.query(t).withIndex(…).distinct(…)`
- * failed: `withIndex` returned the plain reader and the augmentation was gone
- * after one link.
- */
 /** The reader methods that hand back documents rather than another reader. */
 type Terminal = "collect" | "first" | "paginate" | "take" | "unique";
 
@@ -260,6 +251,15 @@ type Documents<T extends Row> = {
     unique: () => Promise<null | T>;
 };
 
+/**
+ * A Lunora table reader plus the two operations the Convex helper added.
+ *
+ * The chainable methods are re-typed to return `StreamableReader` again — their
+ * PARAMETERS still come from `R`, so `withIndex` keeps validating the index name
+ * and typing its range callback. Without this, `.query(t).withIndex(…).distinct(…)`
+ * failed: `withIndex` returned the plain reader and the augmentation was gone
+ * after one link.
+ */
 type StreamableReader<R, T extends Row | undefined = undefined> = Omit<R, Chainable | (T extends Row ? Terminal : never)> & {
     [K in Chainable & keyof R]: R[K] extends (...arguments_: infer P) => unknown ? (...arguments_: P) => StreamableReader<R, T> : R[K];
 } & (T extends Row ? Documents<T> : unknown) & {

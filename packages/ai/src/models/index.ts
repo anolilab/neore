@@ -92,9 +92,7 @@ export {
 } from "./prompt-cache";
 export { isReferenceId, MAX_REFERENCE_ID_LENGTH, MESSAGE_REFERENCE_PATTERN, ROW_REFERENCE_PATTERN } from "./reference-ids";
 
-/**
- * Model exports
- */
+// Model exports
 export {
     type AgentModel,
     ALL_CATALOG,

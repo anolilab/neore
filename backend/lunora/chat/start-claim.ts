@@ -206,11 +206,6 @@ const recordOf = (result: string | undefined): StartRecord | undefined => (resul
 const isSaved = (record: StartRecord | undefined): record is SavedRecord => record?.messageId !== undefined && record.threadId !== undefined;
 
 /**
- * Takes the send, or says why not: `mismatch` when the id was used for a different send, `duplicate` with what the first
- * send recorded, `in_progress` while the first send is within its lease and has not finished (saved, and for a text turn
- * `streams`, given its stream), or `resume` for a text turn whose sender died between its save and its stream.
- */
-/**
  * Whether a send under this client id has already saved its prompt (a resend). Read-only: `/chat/start` asks it before it checks a
  * resend's files, which the first send already checked; the send's own claim (`claimChatStart`) still decides the answer.
  */
@@ -224,18 +219,18 @@ export const peekChatStart = internalQuery
     });
 
 /**
- * Where a send whose answer the client never received ended up, for the caller's own `clientMessageId`: the chat its first try
- * saved the prompt into, and whether that chat still takes the caller's write. A client with a returned prompt of a new chat
- * (it never got a thread id) asks this before resending, so the prompt is linked to its chat and a lock or a delete on it is
- * applied to the item first. Read-only; `none` when nothing was saved under the id.
- */
-/**
  * `gone`: deleted for good or being deleted; `threadId` is empty once the claim no longer names the chat
  * ({@link tombstoneStartClaimsOfThread}). `trashed`: in the trash, which its owner can undo. `denied`: the caller may not write
  * to it now. `locked`: locked without a proof. `ok`: it takes the caller's write.
  */
 type SavedStart = { outcome: "none" } | { outcome: "denied" | "gone" | "locked" | "ok" | "trashed"; threadId: string };
 
+/**
+ * Where a send whose answer the client never received ended up, for the caller's own `clientMessageId`: the chat its first try
+ * saved the prompt into, and whether that chat still takes the caller's write. A client with a returned prompt of a new chat
+ * (it never got a thread id) asks this before resending, so the prompt is linked to its chat and a lock or a delete on it is
+ * applied to the item first. Read-only; `none` when nothing was saved under the id.
+ */
 export const savedStartOf = async (ctx: Pick<QueryCtx, "db">, userId: string, clientMessageId: string): Promise<SavedStart> => {
     const existing = await claimRow(ctx, CHAT_START_SCOPE, startKey(userId, clientMessageId));
     const record = recordOf(existing?.result);
@@ -284,6 +279,11 @@ export const lookupSavedStart = authQuery
         return saved;
     });
 
+/**
+ * Takes the send, or says why not: `mismatch` when the id was used for a different send, `duplicate` with what the first
+ * send recorded, `in_progress` while the first send is within its lease and has not finished (saved, and for a text turn
+ * `streams`, given its stream), or `resume` for a text turn whose sender died between its save and its stream.
+ */
 export const claimChatStart = internalMutation
     .input({
         clientMessageId: v.string().max(MAX_LENGTH.id),

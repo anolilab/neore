@@ -58,7 +58,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
     return (
         <section
             aria-label={t`Comments for the agent`}
-            className={count === 0 ? "sr-only" : "bg-muted flex flex-col gap-2 rounded-lg border p-3 text-sm"}
+            className={count === 0 ? "sr-only" : "ph-no-capture bg-muted flex flex-col gap-2 rounded-lg border p-3 text-sm"}
             ref={section}
             tabIndex={-1}
         >

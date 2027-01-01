@@ -121,8 +121,7 @@ export interface PrecheckPorts extends JudgePorts {
     claim: (args: { expectedRev: number | undefined; startedAt: number; token: string }) => Promise<boolean>;
     /** Counts, per source, the slots in a row it was unreadable for a reason the owner can fix, and clears a count that is over. Best effort. */
     reportReadability: (args: { at: number; readable: string[]; unreadable: string[] }) => Promise<void>;
-    /** Gives the cursors back, remembering what the model found nothing to do for. */
-    /** Resolves to whether the verdict was recorded: `false` when the routine was edited since the claim, which makes the verdict stale. */
+    /** Gives the cursors back, remembering what the model found nothing to do for. Resolves to whether the verdict was recorded: `false` when the routine was edited since the claim, which makes the verdict stale. */
     settleSkip: (args: {
         /** Cursors of threads that held no reply, moved past those rows in the same write as the verdict: a skip must not leave a scan stuck behind them. */
         advance: PrecheckCursor[];

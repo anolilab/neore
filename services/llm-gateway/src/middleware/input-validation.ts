@@ -49,7 +49,7 @@ const invalidReferenceUrls = (value: unknown, name: string, max: number): string
         }
 
         try {
-            // eslint-disable-next-line no-new
+            // eslint-disable-next-line no-new -- constructing the URL is the check: `new URL` throws on a malformed one
             new URL(url);
         } catch {
             return `${name} contains a malformed URL`;

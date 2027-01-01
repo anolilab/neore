@@ -149,7 +149,6 @@ export const updateHostStream = async (
     });
 };
 
-/** Moves a live host stream's reaper window on from `now`: it is waiting on a person, not on its host. */
 /** The latest a host stream may expire: no window moves it past `HOST_TURN_MAX_MS` from its creation. */
 const hardDeadlineOf = (stream: Pick<Stream, "_creationTime">): number => stream._creationTime + HOST_TURN_MAX_MS;
 
@@ -158,6 +157,7 @@ export const markHostStreamInterrupted = async (ctx: Pick<MutationCtx, "db">, st
     await ctx.db.patch("persistentStreams", streamId, { hostEndReason: "interrupted" });
 };
 
+/** Moves a live host stream's reaper window on from `now`: it is waiting on a person, not on its host. */
 export const extendHostStream = async (ctx: Pick<MutationCtx, "db">, stream: Stream, now: number): Promise<void> => {
     await ctx.db.patch("persistentStreams", stream._id, { expiresAt: Math.min(now + HOST_STREAM_IDLE_MS, hardDeadlineOf(stream)) });
 };

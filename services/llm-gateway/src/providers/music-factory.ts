@@ -42,6 +42,12 @@ export interface MusicRenderResult {
 // Polls in a row that may fail (network, 429, 5xx) before the render is given up.
 const MAX_CONSECUTIVE_POLL_FAILURES = 5;
 
+/** The FAL queue URLs a submitted job is polled and fetched through. */
+export interface FalQueueUrls {
+    responseUrl: string;
+    statusUrl: string;
+}
+
 /**
  * Run a single music generation against FAL via the queue API.
  *
@@ -49,12 +55,6 @@ const MAX_CONSECUTIVE_POLL_FAILURES = 5;
  * failures (network / 5xx / timeouts) so the render core's existing
  * `isTransient` heuristic can decide retry-vs-fail.
  */
-/** The FAL queue URLs a submitted job is polled and fetched through. */
-export interface FalQueueUrls {
-    responseUrl: string;
-    statusUrl: string;
-}
-
 export const runFalMusicGeneration = async (
     endpoint: string,
     apiKey: string,
@@ -213,11 +213,6 @@ export interface AudioPart {
     url: string;
 }
 
-/**
- * Normalise FAL's two audio output shapes — `{ audio: { url, content_type,
- * sample_rate } }` (stable-audio-25, lyria2) and `{ audio_file: { url,
- * content_type } }` (musicgen, cassetteai, legacy stable-audio).
- */
 /** The three output fields FAL music endpoints use for the rendered clip. */
 export interface FalAudioResponse {
     audio?: unknown;
@@ -225,6 +220,11 @@ export interface FalAudioResponse {
     audio_url?: unknown;
 }
 
+/**
+ * Normalise FAL's two audio output shapes — `{ audio: { url, content_type,
+ * sample_rate } }` (stable-audio-25, lyria2) and `{ audio_file: { url,
+ * content_type } }` (musicgen, cassetteai, legacy stable-audio).
+ */
 export const extractAudioPart = (result: FalAudioResponse): AudioPart | null => {
     const candidates = [result.audio, result.audio_file, result.audio_url];
 
