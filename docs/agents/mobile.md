@@ -92,6 +92,10 @@ alert over the open chat, since nothing else on the phone tells of them. A push 
   The text written is `DraftSecrets.forStorage`: every secret as a token, no value, so after a restart a token reads as a missing secret and Send
   asks first. Words that are already a returned prompt of the chat are not restored.
 
+### Launch reads
+
+`index.ts` imports `src/launch/start-launch-reads.ts` FIRST, so the keychain and SQLite work on the phone's own threads while the rest of the bundle (every route, since expo-router loads them all) is evaluated; a statement in the body of `index.ts` would run only after that. `launchReads` (`phone-launch-reads.ts`) reads the stored user, and only once that names an account opens the offline copy for it (`bindOwner`: the migration, the second file, the owner). `AuthProvider`'s first mount takes the user once (`takeStoredUser`); `OfflineProvider` is unchanged, since its own `bindOwner` queues behind the early one and is the fallback when that failed. No saved chat is read or held before its account is known or before the lock opens: the list still reads its rows itself, from a database that is already open, so a chat forgotten meanwhile (locked, refused, a sign-out) can never be drawn from an earlier read. A result is handed over ONCE: a failed, missing or spent early read is the normal read, so a sign-in after a sign-out never gets an earlier account's. An early read older than `EARLY_READ_MAX_AGE_MS` (10 s) is not used: an Android push starts the process with no screen, its work may clear a revoked sign-in, and the app may be opened minutes later. That start also opens the database, with no chat read.
+
 ### Messages that did not go out
 
 `chat/returned-prompts.ts` holds one record of each message: `sending` from before its first request, `settled` once that failed (an item above the message
