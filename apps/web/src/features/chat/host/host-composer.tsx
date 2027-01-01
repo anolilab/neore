@@ -69,7 +69,6 @@ import HostOptions from "./host-options";
 import type { PendingRequest, PermissionAnswer } from "./host-permission-card";
 import PermissionRequestCard from "./host-permission-card";
 import HostQuestions from "./host-questions";
-import HostSecretRequest from "./host-secret-request";
 import type { HostHold, HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
 import {
     canEditQueued,
@@ -86,6 +85,7 @@ import {
 import HostQuoteChips from "./host-quote-chips";
 import type { AddedQuote, HostQuote } from "./host-quotes";
 import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
+import HostSecretRequest from "./host-secret-request";
 import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
 import HostSignIn, { useHostSignIn } from "./host-sign-in";
