@@ -47,6 +47,7 @@ import { explainPullRequestOutcome, pullRequestChanges } from "../chat/tools/pul
 import { requestSecretInputSchema } from "../chat/tools/request-secret";
 import { SECRET_FIELDS_MAX } from "../chat/tools/request-secret-constants";
 import { FOLLOW_UP_NOTES, scheduleFollowUpInputSchema } from "../chat/tools/schedule-follow-up";
+import { inputHidesText } from "../chat/lib/input-hides-text";
 import { MAX_AGENT_AUTOMATIONS } from "../chat/lib/follow-up-input";
 import { fingerprint } from "../lib/fingerprint";
 import { logger } from "../lib/logger";
@@ -358,6 +359,11 @@ const problemWithChange = (tool: OwnTool, input: Record<string, unknown>): strin
 
     if (wanted !== undefined && (wanted?.repository === undefined || wanted.number === undefined)) {
         return 'repository must be "owner/name" and number a pull request number: name both.';
+    }
+
+    // The person types a secret on a card that shows these words.
+    if (tool.builtin === "requestSecret" && inputHidesText(input)) {
+        return "That holds hidden characters. Write it without them.";
     }
 
     const issues = tool.input?.safeParse(input).error?.issues;

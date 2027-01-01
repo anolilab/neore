@@ -24,7 +24,7 @@ import { aiUserPreferencesFields, userSettingsFieldsWithoutUserId } from "./fiel
 import { assertSettingsWritable } from "./lib/preference-writes";
 import { forgetGoneServers } from "../acp/lib/coding-agent-server-rows";
 import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
-import { mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
+import { type McpServerHeaders, mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
 import { addsOrChangesMcpServer } from "./lib/mcp-server-changes";
 import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
@@ -1519,12 +1519,11 @@ export const getMcpSecretHeadersQuery = internalQuery
                 .query("aiUserPreferences")
                 .withIndex("by_userId", (q) => q.eq("userId", userId))
                 .unique();
-            const [server] = await mcpServersWithSecretHeaders<{ headers?: { key: string; value: string }[]; name: string; url: string }>(
-                [{ name, url }],
-                aiPreferences?.mcpSecretHeaders,
-            );
+            const [server] = await mcpServersWithSecretHeaders<McpServerHeaders>([{ name, url }], aiPreferences?.mcpSecretHeaders);
 
-            return server?.headers ?? [];
+            return (server?.headers ?? []).map(({ key, value }) => {
+                return { key, value };
+            });
         } catch {
             return [];
         }
@@ -1536,7 +1535,7 @@ export const getMCPServersQuery = internalQuery
         v.array(
             v.object({
                 enabled: v.boolean(),
-                headers: v.optional(v.array(v.object({ key: v.string(), value: v.string() }))),
+                headers: v.optional(v.array(v.object({ isSecret: v.optional(v.literal(true)), key: v.string(), value: v.string() }))),
                 icon: v.optional(v.string()),
                 name: v.string(),
                 protocol: v.union(v.literal("sse"), v.literal("http")),

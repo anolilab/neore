@@ -305,14 +305,17 @@ const keysInAddress = (address: string): string[] => {
  * always tell what it was sent, which is why it is the person who allows it.
  */
 export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers"> & { url?: string }): Answer => {
+    const headers = used.headers ?? [];
     const secrets = [
         ...new Set(
             [
-                ...(used.headers ?? []).flatMap(({ key, value }) => (isCredentialHeader(key, value) ? credentialsOf(value) : [])),
-                ...keysInAddress(used.url ?? ""),
-            ].flatMap((secret) =>
-                secret.length >= MIN_SECRET_CHARS ? [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))] : [],
-            ),
+                // What the person gave as a secret is one, however short it is and whatever its header is called: an agent may have chosen the name.
+                ...headers.flatMap(({ isSecret, value }) => (isSecret === true && value.trim() !== "" ? [value.trim()] : [])),
+                ...[
+                    ...headers.flatMap(({ isSecret, key, value }) => (isSecret === true || isCredentialHeader(key, value) ? credentialsOf(value) : [])),
+                    ...keysInAddress(used.url ?? ""),
+                ].filter((secret) => secret.length >= MIN_SECRET_CHARS),
+            ].flatMap((secret) => [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))]),
         ),
     ].toSorted((left, right) => right.length - left.length);
 

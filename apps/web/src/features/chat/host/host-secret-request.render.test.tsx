@@ -68,8 +68,10 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
 const draw = () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.clear();
 
     return render(
         <QueryClientProvider client={client}>
@@ -80,7 +82,7 @@ const draw = () => {
 
 beforeEach(() => {
     answer.mockClear();
-    request.current = { asked: { label: "Tracker token", use: { header: "Authorization", kind: "mcp_header", server: "Tracker" } }, askedAt: 1, id: "r1" };
+    request.current = { asked: { label: "Tracker token", use: { header: "Authorization", kind: "mcp_header", server: "Tracker" } }, id: "r1", leftMs: 60_000 };
 });
 
 describe("a secret a coding agent asks for", () => {
@@ -101,6 +103,16 @@ describe("a secret a coding agent asks for", () => {
             unlockProof: undefined,
         });
         expect(screen.queryByDisplayValue(SECRET)).toBeNull();
+        expect(await screen.findByText("Saved")).toBeTruthy();
+        // No copy of it outlives the call, in the page or in the cache.
+        expect(
+            JSON.stringify(
+                client
+                    .getMutationCache()
+                    .getAll()
+                    .map((mutation) => mutation.state.variables),
+            ),
+        ).not.toContain(SECRET);
     });
 
     it("declines with no value, and says so when the request had run out", async () => {
@@ -109,11 +121,17 @@ describe("a secret a coding agent asks for", () => {
         await waitFor(() => expect(answer).toHaveBeenCalledWith(expect.objectContaining({ answers: null, id: "r1" }), expect.anything()));
 
         answer.mockResolvedValueOnce({ outcome: "closed" });
-        request.current = { asked: { label: "OpenAI key", use: { kind: "provider_key", provider: "openai" } }, askedAt: 1, id: "r2" };
+        request.current = { asked: { label: "OpenAI key", use: { kind: "provider_key", provider: "openai" } }, id: "r2", leftMs: 60_000 };
         draw();
         await userEvent.type(await screen.findByLabelText("OpenAI key", { selector: "input" }), SECRET);
         await userEvent.click(screen.getAllByRole("button", { name: "Save" }).at(-1)!);
         expect(await screen.findByText("nothing was saved", { exact: false })).toBeTruthy();
+    });
+
+    it("goes once it ran out, which the server does not tell", async () => {
+        request.current = { asked: { label: "OpenAI key", use: { kind: "provider_key", provider: "openai" } }, id: "r3", leftMs: 30 };
+        draw();
+        await waitFor(() => expect(screen.queryByText("OpenAI key")).toBeNull());
     });
 
     it("is not there when nothing is asked for", async () => {

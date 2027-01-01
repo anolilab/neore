@@ -12,10 +12,9 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isUnlockProofValid } from "../agent/thread-passcode";
-import { refuseNotOwnSession } from "../auth/lib/caller-session";
+import { callerSessionNotOwn, refuseNotOwnSession } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
-import { inputHidesText } from "../chat/lib/input-hides-text";
 import { askedFields, prepareSecretAnswers } from "../chat/lib/request-secret-claim";
 import { logProviderKeySave, mcpHeaderPatch, preferencesOf, providerKeyPatch } from "../chat/lib/secret-consumers";
 import { SECRET_FIELDS_MAX, SECRET_HEADER_VALUE_MAX } from "../chat/tools/request-secret-constants";
@@ -27,7 +26,7 @@ import { isLiveStream } from "../chat/streaming/persistent/host";
 import { ownHostThread } from "./lib/host-thread";
 import { newestHostTurn } from "./lib/own-words";
 import { sessionOfThread } from "./lib/sessions";
-import { vHostSecretRequest, vSecretAsked } from "./validators";
+import { vSecretAsked } from "./validators";
 
 /** The agent is told to go on without waiting, so the person has a while; a request nobody answered is not left open for a day. */
 const OPEN_MS = 60 * 60_000;
@@ -92,11 +91,6 @@ export const openSecretRequest = internalMutation
             return refused("A request of yours already waits for the person. Wait until they answered it.");
         }
 
-        // The card shows these words to the person, who types a secret on them.
-        if (inputHidesText(asked)) {
-            return refused("That holds hidden characters. Write it without them.");
-        }
-
         if (askedFields(asked) === undefined) {
             return refused("That names no place a secret can go to.");
         }
@@ -118,13 +112,14 @@ const readOpen = async (ctx: Pick<QueryCtx, "db" | "now">, threadId: Doc<"thread
     return session?.userId === userId ? { request: openRequestOf(session, ctx.now), session } : undefined;
 };
 
-/** What the agent of this chat waits for, for the owner alone; nothing in a locked chat without its proof, or for an admin acting as them. */
+/** What the agent of this chat waits for, for the owner alone; nothing in a locked chat without its proof, or in a sign-in that is not their own.
+ * `leftMs`: how long it still waits, by this server's clock. */
 export const getHostSecretRequest = authQuery
     .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
-    .output(v.union(vHostSecretRequest, v.null()))
+    .output(v.union(v.object({ asked: vSecretAsked, id: v.string(), leftMs: v.number() }), v.null()))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const thread = ctx.user.impersonatedBy ? null : await ownHostThread(ctx, args.threadId, userId);
+        const thread = (await callerSessionNotOwn(ctx)) ? null : await ownHostThread(ctx, args.threadId, userId);
 
         if (!thread || (isThreadLocked(thread) && !(await isUnlockProofValid(ctx.db, thread, userId, args.unlockProof, ctx.now)))) {
             return null;
@@ -132,7 +127,7 @@ export const getHostSecretRequest = authQuery
 
         const open = await readOpen(ctx, args.threadId, userId);
 
-        return open?.request ?? null;
+        return open?.request === undefined ? null : { asked: open.request.asked, id: open.request.id, leftMs: open.request.askedAt + OPEN_MS - ctx.now };
     });
 
 /**

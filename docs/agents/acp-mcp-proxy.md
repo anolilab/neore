@@ -182,7 +182,9 @@ stand-in for it.** A value in a tool's answer would be in the agent's own transc
 - What may be asked for, and the checks of a value, are the cloud's (`chat/lib/request-secret-claim.ts#askedFields`, `prepareSecretAnswers`). The value is saved at
   once where the card says, as from the composer (`chat/composer-secret.ts`), so no encrypted copy waits for an agent to use it.
 - Only the owner answers, in their own sign-in; the argument is `v.sensitive` and the result says only saved, declined or closed.
-- It is not there in a session or turn nobody typed, nor in a worker's chat. A cloud chat an API key writes to may ask; here the card would outlive that turn.
+- It is not there in a session or turn that an API key, a webhook or a schedule began, nor in a worker's chat. A cloud chat an API key writes to may ask; here the
+  card would outlive that turn. In any other turn that is not the person's own words, a hook's or the agent's own, they are asked as always.
+- The agent may name the header, so the proxy blanks such a value in every answer of the server, whatever the header is called (`isSecret`, `withoutCredentials`).
 
 ## Threat model
 

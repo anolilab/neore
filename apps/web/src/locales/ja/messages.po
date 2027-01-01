@@ -1204,8 +1204,8 @@ msgid "{address}/group/name"
 msgstr "{address}/group/name"
 
 #: src/features/chat/host/host-secret-request.tsx
-msgid "{agent} asks for this. It is saved in your account and never sent to your computer."
-msgstr "{agent} がこれを求めています。あなたのアカウントに保存され、コンピューターには送信されません。"
+msgid "{agent} asks for this. What you type is saved in your account, in place of what is there, and never sent to your computer."
+msgstr "{agent} がこれを求めています。入力した内容はあなたのアカウントに保存され、既存の値を置き換えます。コンピューターには送信されません。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -13144,6 +13144,10 @@ msgstr "この設定を読み込めませんでした。ページを再読み込
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "ツールを読み込めませんでした：{error}"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Could not load what the agent asks you for."
+msgstr "エージェントが求めている内容を読み込めませんでした。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
@@ -39543,6 +39547,7 @@ msgstr "新しいバージョンとして保存"
 msgid "Save workflow"
 msgstr "ワークフローを保存"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -51413,6 +51418,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/shared/shared-thread-list.tsx

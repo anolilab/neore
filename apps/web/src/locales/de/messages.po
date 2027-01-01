@@ -1204,8 +1204,8 @@ msgid "{address}/group/name"
 msgstr "{address}/gruppe/name"
 
 #: src/features/chat/host/host-secret-request.tsx
-msgid "{agent} asks for this. It is saved in your account and never sent to your computer."
-msgstr "{agent} bittet darum. Der Wert wird in deinem Konto gespeichert und nie an deinen Computer gesendet."
+msgid "{agent} asks for this. What you type is saved in your account, in place of what is there, and never sent to your computer."
+msgstr "{agent} bittet darum. Was du eingibst, wird in deinem Konto gespeichert, ersetzt, was dort steht, und wird nie an deinen Computer gesendet."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -13144,6 +13144,10 @@ msgstr "Diese Einstellung konnte nicht geladen werden. Lade die Seite neu, um es
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "Tools konnten nicht geladen werden: {error}"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Could not load what the agent asks you for."
+msgstr "Es konnte nicht geladen werden, worum der Agent dich bittet."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
@@ -39543,6 +39547,7 @@ msgstr "Version als neu speichern"
 msgid "Save workflow"
 msgstr "Workflow speichern"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -51413,6 +51418,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/shared/shared-thread-list.tsx

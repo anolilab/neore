@@ -1204,8 +1204,8 @@ msgid "{address}/group/name"
 msgstr "{address}/grupa/nazwa"
 
 #: src/features/chat/host/host-secret-request.tsx
-msgid "{agent} asks for this. It is saved in your account and never sent to your computer."
-msgstr "{agent} o to prosi. Wartość zostanie zapisana na twoim koncie i nigdy nie trafi na twój komputer."
+msgid "{agent} asks for this. What you type is saved in your account, in place of what is there, and never sent to your computer."
+msgstr "{agent} o to prosi. To, co wpiszesz, zostanie zapisane na twoim koncie, zastąpi obecną wartość i nigdy nie trafi na twój komputer."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -13144,6 +13144,10 @@ msgstr "Nie udało się wczytać tego ustawienia. Odśwież stronę, aby spróbo
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "Nie udało się wczytać narzędzi: {error}"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Could not load what the agent asks you for."
+msgstr "Nie udało się wczytać, o co prosi cię agent."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
@@ -39543,6 +39547,7 @@ msgstr "Zapisz wersję jako nową"
 msgid "Save workflow"
 msgstr "Zapisz przepływ pracy"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -51413,6 +51418,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/shared/shared-thread-list.tsx

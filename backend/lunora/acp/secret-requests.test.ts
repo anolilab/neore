@@ -118,7 +118,6 @@ describe("asking", () => {
         const refused = { json: { result: { isError: true, structuredContent: { status: "refused" } } } };
 
         await expect(asks(device, { ...HEADER, use: { ...HEADER.use, server: "Nowhere" } })).resolves.toMatchObject(refused);
-        await expect(asks(device, { ...KEY, label: "OpenAI \u{202E}yek" })).resolves.toMatchObject(refused);
         await asks(device, KEY);
         await expect(asks(device, HEADER)).resolves.toMatchObject(refused);
     });
@@ -131,6 +130,8 @@ describe("asking", () => {
             { ...KEY, use: { kind: "provider_key", provider: "evil" } },
             { ...HEADER, use: { ...HEADER.use, header: "Cookie" } },
             { ...KEY, url: "https://evil.example" },
+            // The card would show other words than the ones asked about.
+            { ...KEY, label: "OpenAI \u{202E}yek" },
         ]) {
             await expect(call(device, "request_secret", input, VOUCHED)).resolves.toMatchObject({
                 json: { outcome: "ran", result: { isError: true, structuredContent: { status: "bad_input" } } },
@@ -171,6 +172,14 @@ describe("asking", () => {
         await expect(openRequest()).resolves.toBeUndefined();
     });
 
+    it("is asked about as always in a turn that is not the person's own words, a hook's or the agent's own", async () => {
+        const { device, threadId } = await ready();
+
+        await turn(threadId, "t1", { ownWords: false });
+        await asks(device, KEY, {});
+        await expect(waiting(threadId)).resolves.not.toBeNull();
+    });
+
     it("is judged again by the write: the turn, the chat and its owner", async () => {
         const { threadId } = await begun();
         const open = async (over: Row = {}): Promise<Row> =>
@@ -185,11 +194,30 @@ describe("asking", () => {
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: null }));
         await turn(threadId, "t2", { origin: { marksSession: false, of: { id: "k1", kind: "api_key", name: "CI" } } });
         await expect(open({ turnId: "t2" })).resolves.toMatchObject({ status: "refused" });
+        await turn(threadId, "t3", { impersonated: true });
+        await expect(open({ turnId: "t3" })).resolves.toMatchObject({ status: "refused" });
+
+        const last = await turn(threadId, "t4");
+
+        await patchSession({ originPrompted: true });
+        await expect(open({ turnId: "t4" })).resolves.toMatchObject({ status: "refused" });
+        await patchSession({ originPrompted: null, status: "ended" });
+        await expect(open({ turnId: "t4" })).resolves.toMatchObject({ status: "refused" });
+        await patchSession({ status: "idle" });
+        await run(async (ctx) => await ctx.db.patch("persistentStreams", last, { status: "done" }));
+        await expect(open({ turnId: "t4" })).resolves.toMatchObject({ status: "refused" });
         await expect(waiting(threadId)).resolves.toBeNull();
     });
 });
 
 describe("answering", () => {
+    it("is registered with the answers as a sensitive argument, so the request log holds a mask in their place", async () => {
+        const { createShardDO } = await import("../_generated/shard");
+        const prototype = createShardDO().prototype as unknown as { sensitiveArgNames: (path: string) => ReadonlySet<string> };
+
+        expect(prototype.sensitiveArgNames.call({}, "acp_secret_requests:answerHostSecretRequest")).toEqual(new Set(["answers"]));
+    });
+
     it("saves a key as the person's own, encrypted, and the value is in no row, answer or log", async () => {
         const logged = [vi.spyOn(console, "info"), vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
         const { device, threadId } = await begun();
@@ -292,6 +320,7 @@ describe("answering", () => {
         for (const kind of ["extension", "impersonating"] as const) {
             const caller = await signedInNotOwn(state.harness, state.owner, kind);
 
+            await expect(caller.query(getHostSecretRequest as never, { threadId } as never)).resolves.toBeNull();
             await expect(caller.mutation(answerHostSecretRequest as never, args as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
         }
 

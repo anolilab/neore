@@ -1204,8 +1204,8 @@ msgid "{address}/group/name"
 msgstr "{address}/grupo/nome"
 
 #: src/features/chat/host/host-secret-request.tsx
-msgid "{agent} asks for this. It is saved in your account and never sent to your computer."
-msgstr "{agent} pede isto. Fica guardado na tua conta e nunca é enviado para o teu computador."
+msgid "{agent} asks for this. What you type is saved in your account, in place of what is there, and never sent to your computer."
+msgstr "{agent} pede isto. O que escreveres fica guardado na tua conta, substitui o que lá está e nunca é enviado para o teu computador."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -13144,6 +13144,10 @@ msgstr "Não foi possível carregar esta definição. Recarregue a página para 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "Não foi possível carregar as ferramentas: {error}"
+
+#: src/features/chat/host/host-secret-request.tsx
+msgid "Could not load what the agent asks you for."
+msgstr "Não foi possível carregar o que o agente te pede."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Could not load what the agent was told."
@@ -39543,6 +39547,7 @@ msgstr "Salvar versão como nova"
 msgid "Save workflow"
 msgstr "Salvar fluxo de trabalho"
 
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -51413,6 +51418,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/host/host-secret-request.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
