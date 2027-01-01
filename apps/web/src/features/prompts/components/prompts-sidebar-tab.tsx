@@ -732,7 +732,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 {prompt.content.length > 80 ? "..." : ""}
                                                             </p>
                                                         </div>
-                                                        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                                                        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 any-pointer-coarse:opacity-100">
                                                             <Tooltip>
                                                                 <TooltipTrigger
                                                                     render={
@@ -873,7 +873,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                                                                 {prompt.content.length > 80 ? "..." : ""}
                                                             </p>
                                                         </div>
-                                                        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                                                        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 any-pointer-coarse:opacity-100">
                                                             <Tooltip>
                                                                 <TooltipTrigger
                                                                     render={
