@@ -92,13 +92,14 @@ A run that left no whole answer ends in `error`, and its `code` says whether you
 | `agent_mode` | The agent never got it, because it is in a mode in which it does not ask you. The message names the mode to choose in the Neore window on that computer |
 | `project_untrusted` | The agent never got it, because files of the project that tell coding agents to run something are not as you trusted them, or could not all be looked at. Look at it under **Coding agents** in the Neore window on that computer, then send it again |
 | `names_command` | The agent never got it, because it names a slash command or a skill. Put it in other words |
+| `agent_outdated` | The agent never got it, because its version takes the names of agents and files in a message for your own word. Update the agent on that computer |
 | `agent_mode_left` | The agent left that mode while it worked, so it was stopped |
 | `already_sent` | The agent did get the message, but the Neore app on that computer stopped right then, so nobody knows how far the agent came. Do not send it again: look at the chat and the files first |
 | `refusal`, `max_tokens`, `max_turn_requests` | The agent declined, or stopped at a limit |
 | `lost` | The agent finished, but its answer did not arrive |
 | `usage_limit`, `failed`, `interrupted`, `timeout`, `revoked` | The run broke off |
 
-After any code but those of the first four rows the agent may have changed files. That goes for a message the computer took and never answered for, too: it ends in `failed`, never in `not_sent`. The message beside a code is a fixed sentence. What the computer itself said can name your folders, so only the chat shows it. A key you revoke starts nothing any more: a message the computer has not taken yet is refused when it asks for it, and a run that is under way goes on until you stop it.
+After any code but those of the first five rows the agent may have changed files. That goes for a message the computer took and never answered for, too: it ends in `failed`, never in `not_sent`. The message beside a code is a fixed sentence. What the computer itself said can name your folders, so only the chat shows it. A key you revoke starts nothing any more: a message the computer has not taken yet is refused when it asks for it, and a run that is under way goes on until you stop it.
 
 Starts and messages count against the same limits as those you make in the app, and against the key's own. What `threads:read` returns for a chat on a computer has not changed: its messages, like those of any chat.
 

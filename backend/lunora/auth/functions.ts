@@ -30,11 +30,11 @@ import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
 import { getMembersByUserId, getOrganization, getUser } from "./lib/better-auth-queries";
 import { getCurrentUserInternal } from "./lib/helper";
-import { resolveActiveMembership } from "./lib/organization-helpers";
-import { readUserRunPlan, resolveUserPlan } from "./lib/plan";
+import { readUserRunPlan } from "./lib/plan";
 import roleGuard from "./lib/role-guard";
 import { readRunPolicy, readThreadPolicy, type RunPolicy, runSetting } from "./lib/run-settings";
 import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refusesModeSave } from "./lib/thread-mode-ceiling";
+import { userAuthFlagsOf } from "./lib/user-auth-flags";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -355,6 +355,11 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         toStore.personalizationByImpersonator = true;
     }
 
+    // Unsent text leaves a person's device only because they said so: an admin acting as them, or an extension, may not say it for them.
+    if (tableName === "userSettings" && toStore.draftSyncEnabled === true && (await callerSessionNotOwn(context))) {
+        throw new LunoraError("FORBIDDEN", "Unsent text can only be turned on from your own sign-in");
+    }
+
     // Title instructions reach no run, only the titles the tools that list chats hand on: their own mark, which the personalization review
     // ("Keep as mine") never shows and so never clears.
     if (
@@ -380,6 +385,11 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
     // on the user's own shard, where they live.
     if (tableName === "userSettings" && toStore.threadSummariesEnabled !== undefined && toStore.threadSummariesEnabled !== true) {
         await runAfterOnShard(context.scheduler, 0, internal.agent.thread_summaries.eraseUserThreadSummaries, { before: now, userId }, userId);
+    }
+
+    // Unsent text on all devices, switched off: everything kept of it goes (`drafts/gdpr.ts`). A save that comes late finds the switch off.
+    if (tableName === "userSettings" && toStore.draftSyncEnabled === false) {
+        await runAfterOnShard(context.scheduler, 0, internal.drafts.gdpr.eraseDraftsBefore, { before: now, userId }, userId);
     }
 
     // Schedule ideas are opt-in too: switching them off, or memory off (the ideas need it), erases the suggestions waiting to be
@@ -1753,14 +1763,9 @@ export const getUserAuthFlagsQuery = internalQuery
     .output(v.object({ isAnonymous: v.boolean(), plan: v.union(v.literal("premium"), v.null()), role: v.union(v.string(), v.null()) }))
     .query(async ({ args: { sessionId, userId }, ctx: context }) => {
         const user = await getUser(context, userId);
-        // The user's own Pro, or the session's ACTIVE organization
-        // (`auth/lib/plan.ts`), re-checked for membership like every other org context.
-        const membership = sessionId
-            ? await resolveActiveMembership(context, await context.db.session.findFirst({ where: { _id: sessionId as Id<"session"> } }), userId)
-            : null;
-        const plan = resolveUserPlan(user, membership ? [await getOrganization(context, membership.organizationId)] : []);
+        const session = sessionId ? await context.db.session.findFirst({ where: { _id: sessionId as Id<"session"> } }) : null;
 
-        return { isAnonymous: user?.isAnonymous === true, plan, role: user?.role ?? null };
+        return await userAuthFlagsOf(context, user, session, userId);
     });
 
 /**

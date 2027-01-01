@@ -16,6 +16,7 @@ import useCaptcha from "@/features/auth/hooks/use-captcha";
 import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
+import { PrivateField } from "@/features/hiding/components/private";
 
 import Captcha from "../../captcha/captcha";
 import type { AuthFormClassNames } from "../auth-form";
@@ -99,20 +100,22 @@ const ForgotPasswordForm = ({ className, classNames, isSubmitting, setIsSubmitti
                         <field.FormItem>
                             <field.FormLabel className={classNames?.label}>{t`Email`}</field.FormLabel>
 
-                            <field.FormControl>
-                                <Input
-                                    autoComplete="email"
-                                    className={classNames?.input}
-                                    disabled={isSubmitting}
-                                    onBlur={field.handleBlur}
-                                    onChange={(e) => {
-                                        field.handleChange(e.target.value);
-                                    }}
-                                    placeholder={t`Enter your email`}
-                                    type="email"
-                                    value={field.state.value}
-                                />
-                            </field.FormControl>
+                            <PrivateField label={t`Email`} value={field.state.value}>
+                                <field.FormControl>
+                                    <Input
+                                        autoComplete="email"
+                                        className={classNames?.input}
+                                        disabled={isSubmitting}
+                                        onBlur={field.handleBlur}
+                                        onChange={(e) => {
+                                            field.handleChange(e.target.value);
+                                        }}
+                                        placeholder={t`Enter your email`}
+                                        type="email"
+                                        value={field.state.value}
+                                    />
+                                </field.FormControl>
+                            </PrivateField>
 
                             <field.FormMessage className={classNames?.error} />
                         </field.FormItem>
@@ -124,7 +127,7 @@ const ForgotPasswordForm = ({ className, classNames, isSubmitting, setIsSubmitti
                 <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                     {({ canSubmit, isSubmitting: isSubmittingState }) => (
                         <Button className={cn("w-full", classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Forgot Password`}
+                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Forgot password`}
                         </Button>
                     )}
                 </form.Subscribe>

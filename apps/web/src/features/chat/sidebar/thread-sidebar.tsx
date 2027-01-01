@@ -191,18 +191,18 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
                 <div className="divide-border/50 border-border/50 divide-y rounded-xl border *:p-3">
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex flex-col gap-1">
-                            <Label className="text-foreground text-sm font-medium">{t`Stateless Mode`}</Label>
+                            <Label className="text-foreground text-sm font-medium">{t`Stateless mode`}</Label>
                             <p className="text-muted-foreground text-xs">
                                 {t`Process each message independently with only the system prompt and current input. No chat history context.`}
                             </p>
                         </div>
-                        <Switch aria-label={t`Stateless Mode`} checked={statelessMode} onCheckedChange={handleStatelessModeChange} />
+                        <Switch aria-label={t`Stateless mode`} checked={statelessMode} onCheckedChange={handleStatelessModeChange} />
                     </div>
 
                     <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <Label className="text-foreground text-sm font-medium" htmlFor="custom-system-prompt">
-                                {t`Custom System Prompt`}
+                                {t`Custom system prompt`}
                             </Label>
                             <div className="flex items-center gap-2">
                                 <ApplyPresetMenu modelId={thread?.model} onApply={handleOptimizedSystemPrompt} />
@@ -215,7 +215,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
                         <Textarea
                             className="bg-surface-well dark:bg-surface-well rounded-[10px] border-transparent [box-shadow:var(--surface-well-shadow)]"
                             expandable
-                            expandableDialogTitle={t`Custom System Prompt`}
+                            expandableDialogTitle={t`Custom system prompt`}
                             id="custom-system-prompt"
                             onBlur={(e) => {
                                 if (promptTimeoutRef.current) {
@@ -262,7 +262,7 @@ export const LockedThreadSidebar: FC = () => {
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"
-            rail={<SidebarRail name="right" side="right" />}
+            rail={<SidebarRail label={t`Toggle chat details`} name="right" side="right" />}
             side="right"
             variant="inset"
         >
@@ -300,7 +300,7 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
             collapsible="offcanvas"
             data-focus-area="panel"
             name="right"
-            rail={<SidebarRail name="right" side="right" />}
+            rail={<SidebarRail label={t`Toggle chat details`} name="right" side="right" />}
             side="right"
             variant="inset"
         >

@@ -104,7 +104,7 @@ describe("CreateOrganizationDialog", () => {
 
         // The slug check is debounced (500 ms), then the create button stays disabled until the slug reports available.
         await screen.findByText("This slug is available");
-        await user.click(screen.getByRole("button", { name: "Create Organization" }));
+        await user.click(screen.getByRole("button", { name: "Create organization" }));
 
         await waitFor(() => {
             expect(harness.setActive).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org_new" }));
@@ -121,11 +121,11 @@ describe("CreateOrganizationDialog", () => {
             </QueryClientProvider>,
         );
 
-        await user.type(screen.getByRole("textbox", { name: "Organization Name" }), "B{Backspace}");
-        await user.type(screen.getByRole("textbox", { name: "Organization Slug" }), "beta co");
+        await user.type(screen.getByRole("textbox", { name: "Organization name" }), "B{Backspace}");
+        await user.type(screen.getByRole("textbox", { name: "Organization slug" }), "beta co");
 
-        expect(await screen.findByRole("textbox", { description: "Organization name is required", name: "Organization Name" })).toBeTruthy();
-        expect(await screen.findByRole("textbox", { description: "Organization slug is invalid", name: "Organization Slug" })).toBeTruthy();
+        expect(await screen.findByRole("textbox", { description: "Organization name is required", name: "Organization name" })).toBeTruthy();
+        expect(await screen.findByRole("textbox", { description: "Organization slug is invalid", name: "Organization slug" })).toBeTruthy();
         expect(harness.create).not.toHaveBeenCalled();
     });
 
@@ -136,11 +136,11 @@ describe("CreateOrganizationDialog", () => {
             </QueryClientProvider>,
         );
 
-        const slug = screen.getByRole("textbox", { name: "Organization Slug" });
+        const slug = screen.getByRole("textbox", { name: "Organization slug" });
 
         await userEvent.setup().type(slug, "taken");
 
-        expect(await screen.findByRole("textbox", { description: "This slug is already taken", name: "Organization Slug" })).toBe(slug);
+        expect(await screen.findByRole("textbox", { description: "This slug is already taken", name: "Organization slug" })).toBe(slug);
         expect(slug.getAttribute("aria-invalid")).toBe("true");
     });
 });

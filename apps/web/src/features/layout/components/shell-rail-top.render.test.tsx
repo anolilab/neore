@@ -80,7 +80,7 @@ describe("ShellRailTop", () => {
             const { unmount } = renderRail(isOpen);
             const buttons = screen.getAllByRole("button");
 
-            expect(buttons[0]).toBe(screen.getByRole("button", { name: "Toggle Sidebar" }));
+            expect(buttons[0]).toBe(screen.getByRole("button", { name: "Toggle chat list" }));
             expect(buttons[1]).toBe(screen.getByRole("button", { name: "New chat" }));
             unmount();
         }
@@ -97,7 +97,7 @@ describe("ShellRailTop", () => {
     it("says whether the list is open, and flips with each press", () => {
         renderRail(true);
 
-        const toggle = screen.getByRole("button", { name: "Toggle Sidebar" });
+        const toggle = screen.getByRole("button", { name: "Toggle chat list" });
 
         expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
@@ -119,7 +119,7 @@ describe("ShellRailTop", () => {
         fireEvent.click(screen.getByRole("button", { name: "fold from the shortcut" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Toggle Sidebar" }));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Toggle chat list" }));
     });
 
     it("leaves the focus in the right-hand details panel when the list folds", () => {
@@ -131,7 +131,7 @@ describe("ShellRailTop", () => {
         fireEvent.click(screen.getByRole("button", { name: "fold from the shortcut" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
-        expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Toggle Sidebar" }));
+        expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Toggle chat list" }));
     });
 
     it("leaves the focus alone when it was not in the list", () => {

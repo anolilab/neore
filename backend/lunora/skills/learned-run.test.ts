@@ -66,17 +66,24 @@ const note = async (procedureId: unknown, userId = OWNER) =>
 const row = async (id: unknown): Promise<any> => await run(async (ctx) => await ctx.db.get("learnedSkills", id));
 
 describe("noteRunProcedureUse", () => {
-    it("stamps the procedure with the transaction's time, years before the wall clock here", async () => {
-        const FIXED = 1_700_000_000_000;
+    it("stamps the use with the clock when an action that started long ago notes it", async () => {
+        // `ctx.now` of a mutation an action calls is the action's start; the agent read the procedure ten minutes after it.
+        const STARTED = 1_700_000_000_000;
+        const LATER = STARTED + 10 * 60_000;
 
         harness.close();
-        harness = lunoraTest(schema as never, { now: FIXED });
+        harness = lunoraTest(schema as never, { now: STARTED });
+        vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
 
-        const id = await procedure("Release");
+        try {
+            const id = await procedure("Release");
 
-        await note(id);
+            await note(id);
 
-        expect(await row(id)).toMatchObject({ lastUsedAt: FIXED, useCount: 1 });
+            expect(await row(id)).toMatchObject({ lastUsedAt: LATER, useCount: 1 });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

@@ -132,13 +132,14 @@ export const auditDetail = ({ from, kind, to }: Pick<AuditEntry, "from" | "kind"
     return from === undefined ? words(to, translate) : `${words(from, translate)} → ${words(to, translate)}`;
 };
 
-export const partyName = (party: AuditParty, translate: Translate): string => {
+/** `coverEmail` gives an address, or what stands for it while private details are covered. */
+export const partyName = (party: AuditParty, translate: Translate, coverEmail: (email: string) => string): string => {
     switch (party.type) {
         case "deleted": {
             return translate(msg`Deleted account`);
         }
         case "person": {
-            return party.name ?? party.email ?? translate(msg`Unknown person`);
+            return party.name ?? (party.email === undefined ? undefined : coverEmail(party.email)) ?? translate(msg`Unknown person`);
         }
         case "support": {
             return translate(msg`Neore support`);

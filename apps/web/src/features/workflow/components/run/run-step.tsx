@@ -158,7 +158,7 @@ const RunStep = ({
                     {step.question !== undefined && !isAsking && <ValueView heading="h3" label={t`Question`} value={step.question.text} />}
                     {step.prompt !== undefined && <ValueView heading="h3" label={t`Instructions sent`} value={step.prompt} />}
                     {step.outputOmitted && !hasResult && (
-                        <p className="text-muted-foreground text-xs" role="status">
+                        <p className="text-muted-foreground text-xs">
                             <Trans>Loading the result…</Trans>
                         </p>
                     )}

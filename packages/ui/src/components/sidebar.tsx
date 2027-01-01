@@ -372,14 +372,16 @@ const Sidebar = <T extends string>({
 const SidebarTrigger = <T extends string>({
     className,
     icon,
+    label,
     name,
     onClick,
     ...properties
 }: ComponentProps<typeof Button> & {
     icon?: ReactNode;
+    /** What the panel holds, such as "Toggle chat list": its side changes with the reading direction. */
+    label: string;
     name: T;
 }) => {
-    const { t } = useLingui();
     const { toggle } = useSidebar(name);
 
     return (
@@ -396,17 +398,20 @@ const SidebarTrigger = <T extends string>({
             {...properties}
         >
             {icon ?? <SidebarSimpleIcon />}
-            <span className="sr-only">{t`Toggle Sidebar`}</span>
+            <span className="sr-only">{label}</span>
         </Button>
     );
 };
 
 const SidebarRail = <T extends string>({
     className,
+    label,
     name,
-    side = "left",
+    side,
     ...properties
 }: ComponentProps<"button"> & {
+    /** As the trigger's. */
+    label: string;
     name: T;
     side: "left" | "right";
 }) => {
@@ -418,7 +423,8 @@ const SidebarRail = <T extends string>({
             <TooltipTrigger
                 render={
                     <button
-                        aria-label={t`Toggle Sidebar`}
+                        // For the mouse alone: the trigger does the same for the keyboard and a screen reader, under the same name.
+                        aria-hidden="true"
                         className={cn(
                             // Above the page: outside the sliding box it has no stacking context of its own, and the page beside it is positioned.
                             "fixed top-1/2 z-20 h-20 w-8 -translate-y-1/2 cursor-pointer transition-[left,right,translate] duration-300 ease-in-out in-data-[side=left]:start-(--sidebar-width) in-data-[side=left]:group-data-[collapsible=icon]:start-(--sidebar-width-icon) in-data-[side=left]:group-data-[collapsible=offcanvas]:start-(--rail-width,4rem) in-data-[side=right]:end-(--sidebar-width) in-data-[side=right]:group-data-[collapsible=icon]:end-(--sidebar-width-icon) in-data-[side=right]:group-data-[collapsible=offcanvas]:end-0 max-md:hidden",
@@ -434,7 +440,7 @@ const SidebarRail = <T extends string>({
                         data-slot="sidebar-rail"
                         onClick={toggle}
                         tabIndex={-1}
-                        title={t`Toggle Sidebar`}
+                        title={label}
                         type="button"
                         {...properties}
                     >

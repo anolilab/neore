@@ -5,6 +5,7 @@ import { vPinnedGoal } from "../chat/goals/validators";
 import { vSnoozeWake } from "../chat/snooze-validators";
 import { vGroupChat } from "../chat/group/validators";
 import { vSubAgentRoleName, vSubAgentRoles, vWorkerPolicy } from "../sub-agents/validators";
+import { isNodeSide, MAX_NODE_SIDE, MAX_PARENT_ID_LENGTH } from "../workflow/group-shape";
 import { vAgentRef } from "./agent-switch-validators";
 import { vVectorDimension } from "./vector/tables";
 
@@ -633,9 +634,9 @@ export const vMessageDoc = v.object(vMessageDocFields);
  * `vMessageDocFields` does not declare them. `typedText` is the prompt search's index column (`schema.ts`); the search
  * reads it through {@link vTypedPromptRow} only. `copiedFromMessageId` is the fork copy's link to its source row (`cloneMessageBatch`).
  * `maskOwner` names whose terms a shared row's placeholders stand for: the server restores them and no client reads it.
- * `typedHere` says the owner typed a prompt of a chat on a computer (`acp/own-tools-reads.ts` reads it).
+ * `typedHere` says the owner typed a prompt of a chat on a computer (`acp/own-tools-reads.ts` reads it); `ownHere` is the same of one with a command they picked.
  */
-export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "typedHere", "typedText"] as const;
+export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "ownHere", "typedHere", "typedText"] as const;
 
 /**
  * A row of the typed-words index as the composer's prompt search reads it (`agent/messages.ts#typedTextSearch`,
@@ -909,14 +910,27 @@ export const vThreadTag = v.object({
 export type ThreadTag = Infer<typeof vThreadTag>;
 
 // Workflow content validators
+
+/** A size on the canvas: finite and bounded, so it can be drawn as a number of pixels and as nothing else. */
+const vNodeSide = v.number().check(isNodeSide, {
+    message: `A size must be a number from 0 to ${String(MAX_NODE_SIDE)}`,
+    schema: { maximum: MAX_NODE_SIDE, minimum: 0, type: "number" },
+});
+
 export const vWorkflowNode = v.object({
     // Optional because a node may carry no data. (It was also the workaround for
     // codegen emitting a bare `v.any()` as REQUIRED, anolilab/lunora#688, since
     // fixed: both spellings now emit `data?: unknown`.)
     data: v.optional(v.any()),
+    // A group is drawn at `style` until it is resized; after that the editor writes its size as `width` and `height` too.
+    height: v.optional(vNodeSide),
     id: v.string(),
+    // The group a step belongs to (`workflow/group-shape.ts`).
+    parentId: v.optional(v.string().max(MAX_PARENT_ID_LENGTH)),
     position: v.object({ x: v.number(), y: v.number() }),
+    style: v.optional(v.object({ height: v.optional(vNodeSide), width: v.optional(vNodeSide) })),
     type: v.string(),
+    width: v.optional(vNodeSide),
 });
 export type WorkflowNode = Infer<typeof vWorkflowNode>;
 

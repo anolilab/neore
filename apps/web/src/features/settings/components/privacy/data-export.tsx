@@ -5,6 +5,7 @@ import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { CardContent } from "@neore/ui/components/card";
 import { Progress, ProgressValue } from "@neore/ui/components/progress";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatDate } from "@neore/ui/utils/locale-format";
 import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -230,7 +231,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
     return (
         <SettingsCard
             description={t`Download a copy of all your personal data in JSON format (GDPR Article 20 - Right to Data Portability)`}
-            title={t`Data Export`}
+            title={t`Data export`}
         >
             <CardContent className="space-y-4">
                 {isProcessing && (
@@ -243,7 +244,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                             <ProgressValue />
                         </Progress>
                         <Button className="text-muted-foreground" disabled={isCancelling} onClick={handleCancel} size="sm" variant="ghost">
-                            {isCancelling ? t`Cancelling...` : t`Cancel Export`}
+                            {isCancelling ? t`Cancelling...` : t`Cancel export`}
                         </Button>
                     </div>
                 )}
@@ -261,7 +262,7 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                         {exportStatus?.errorMessage && <p className="mt-1">{exportStatus.errorMessage}</p>}
                         {canExport && (
                             <Button className="mt-2" disabled={isRequesting} onClick={handleRequestExport} size="sm" variant="outline">
-                                {isRequesting ? t`Requesting...` : t`Retry Export`}
+                                {isRequesting ? t`Requesting...` : t`Retry export`}
                             </Button>
                         )}
                     </div>
@@ -283,13 +284,13 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                 <div className="flex flex-wrap gap-2">
                     {canRequestExport && (
                         <Button disabled={isRequesting || isLoading} onClick={handleRequestExport}>
-                            {isRequesting ? t`Requesting...` : t`Request Data Export`}
+                            {isRequesting ? t`Requesting...` : t`Request data export`}
                         </Button>
                     )}
 
                     {canDownload && (
                         <Button disabled={isDownloading} focusableWhenDisabled onClick={handleDownload} ref={downloadRef} variant="default">
-                            {isDownloading ? t`Preparing...` : t`Download Export`}
+                            {isDownloading ? t`Preparing...` : t`Download export`}
                         </Button>
                     )}
 
@@ -301,28 +302,30 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                             ref={revocationsRef}
                             variant="outline"
                         >
-                            {isDownloadingRevocations ? t`Preparing...` : t`Download Removed Hosts`}
+                            {isDownloadingRevocations ? t`Preparing...` : t`Download removed hosts`}
                         </Button>
                     )}
 
                     {canExport && isCompleted && (
                         <Button disabled={isRequesting} onClick={handleRequestExport} variant="outline">
-                            {t`New Export`}
+                            {t`New export`}
                         </Button>
                     )}
                 </div>
 
-                {readyLink && readyLink.account === userId ? (
-                    <p className="text-sm" role="status">
-                        {t`Your download is ready. If it did not open, use this link:`}{" "}
-                        <Button onClick={openReadyLink} size="sm" variant="link">
-                            {t`Open the download`}
-                        </Button>
-                    </p>
-                ) : null}
+                <StatusMessage className="text-sm">
+                    {readyLink && readyLink.account === userId ? (
+                        <>
+                            {t`Your download is ready. If it did not open, use this link:`}{" "}
+                            <Button onClick={openReadyLink} size="sm" variant="link">
+                                {t`Open the download`}
+                            </Button>
+                        </>
+                    ) : null}
+                </StatusMessage>
 
                 {impersonation === "impersonating" && (
-                    <p className="text-muted-foreground text-sm" role="status">{t`A data export can't be requested or downloaded while impersonating.`}</p>
+                    <p className="text-muted-foreground text-sm">{t`A data export can't be requested or downloaded while impersonating.`}</p>
                 )}
 
                 <p className="text-muted-foreground text-xs">

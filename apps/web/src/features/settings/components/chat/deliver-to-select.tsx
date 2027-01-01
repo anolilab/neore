@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId, useState } from "react";
@@ -102,11 +103,9 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
         <SettingsRow
             control={
                 <div className="flex items-center gap-2">
-                    {saving ? (
-                        <span className="text-muted-foreground text-xs" role="status">
-                            {t`Saving…`}
-                        </span>
-                    ) : null}
+                    <StatusMessage as="span" className="text-muted-foreground text-xs">
+                        {saving ? t`Saving…` : null}
+                    </StatusMessage>
                     <Select
                         disabled={saving}
                         items={[

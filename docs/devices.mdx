@@ -23,7 +23,7 @@ decide instead ([A machine without the desktop app](#a-machine-without-the-deskt
 
 ## Quick start
 
-1. Open Neore in the desktop app and go to **Settings → Chat →
+1. Open Neore in the desktop app and go to **Settings → Connections →
    Devices**
 2. Click **Use this computer for agent tools**
 3. A window titled **Pair this computer?** opens on your computer.
@@ -91,7 +91,7 @@ of these happens, it goes at the latest when the command's time is up. Only you 
 
 Pairing happens in two places, on purpose:
 
-1. In the web app, **Settings → Chat → Devices** registers the
+1. In the web app, **Settings → Connections → Devices** registers the
    computer with your account. The button is
    **Use this computer for agent tools** and only appears inside the
    desktop app. Guest accounts cannot pair a device.
@@ -111,7 +111,7 @@ a device, edit its name in the list.
 
 ## Coding agents on a computer
 
-A coding agent runs on a paired computer, not in the web app. Install one in the desktop app: its local device window lists the agents Neore can install, and an agent is installable only when its download publishes a checksum. Then approve the agent for a folder on that computer. The install itself happens only in the desktop app. Once a paired computer that is online offers an approved agent, Settings → Chat → Devices shows a Start button for it, which opens a session in that folder from the browser.
+A coding agent runs on a paired computer, not in the web app. Install one in the desktop app: its local device window lists the agents Neore can install, and an agent is installable only when its download publishes a checksum. Then approve the agent for a folder on that computer. The install itself happens only in the desktop app. Once a paired computer that is online offers an approved agent, Settings → Connections → Devices shows a Start button for it, which opens a session in that folder from the browser.
 
 While an agent works, the ring under the message box shows how full its context is. Point at it for the cost of the session. Claude Code names its cost itself. Codex does not, so Neore works out about what the session would cost at the model's list prices and calls it an estimate. It is not a bill: on a flat plan you do not pay it, and it leaves out faster speeds, the higher price of very long prompts, and the agent's own helpers.
 
@@ -249,6 +249,15 @@ stays on the side you start it on. Lines the agent removed between two lines
 you select on the new side are selected with them, and your comment quotes
 exactly the lines that are marked.
 
+**Search in the diffs** finds plain text in the lines of a diff, and under
+**Open later changes** in all of those replies, closed ones too. It works as in
+[Develop](/develop#find-a-file-and-search-in-the-diffs): `Enter` goes to the
+next match, opens the reply it is in, and the line under the box says which
+reply and file that is. `Escape` closes the search first, and only then the
+dialog. A selection and a comment you are writing stay as they are. It says how
+many replies and files have no diff to search. In the diff of one turn that
+changed ten files or more, **Find a file** goes to one by a part of its path.
+
 Select a comment to open the latest change to its file. A file with no recorded
 change is marked, since that comment may need a follow-up.
 
@@ -325,7 +334,7 @@ While a coding agent runs, the desktop app notes once a minute how much processo
 use. It keeps 7 days of that on the computer itself: numbers, and the names of the three heaviest programs of a time when the
 computer was slow, never what they do or which files they open. Measuring takes far less than a second of processor time an hour.
 
-**Settings → Chat → Diagnostics** shows it. **Now** lists each chat
+**Settings → Connections → Diagnostics** shows it. **Now** lists each chat
 with what its programs use, and what ended chats left running. **History** shows when this computer was slow in the last 7 days, and
 what ran then. "Other apps" is everything that Neore did not start. A chat you locked is listed without its title.
 
@@ -345,19 +354,19 @@ deletes what was kept, and so does unpairing the computer.
 
 A coding agent on your own computer can use the apps and MCP servers you are signed in to in Neore, such as your issue tracker or your wiki. No agent can use one until you allow it:
 
-1. Open **Settings → Connectors** for a connected app, or **Settings → Chat → MCP Servers** for a server you added
+1. Open **Settings → Connectors** for a connected app, or **Settings → Connections → MCP servers** for a server you added
 2. Switch on **Use in coding agents on my computers**
 3. Start a new chat with the agent. A chat that is already open keeps the list it started with, but a server you switch off stops at once
 
 Your sign-in stays with Neore: the agent asks, Neore makes the call, and the agent gets only the result.
 
-- A tool its server marks as read-only runs without a question. Everything else asks you first, in the desktop app and on your other devices, with the whole call shown. You can set a tool to **Ask** or **Off** under **Settings → Chat → Tool permissions**
+- A tool its server marks as read-only runs without a question. Everything else asks you first, in the desktop app and on your other devices, with the whole call shown. You can set a tool to **Ask** or **Off** under **Settings → Agents → Tool permissions**
 - A server you turned off for a chat, or left out of a project, is left out for coding agents too
 - Agents on an SSH server and in a cloud sandbox do not get your servers
 
 ### Let an agent read your chats and pull requests
 
-A coding agent on your own computer can also read what you typed in your Neore chats and the pull requests of its chat. This is off until you switch on **Let coding agents read my chats and pull requests** under **Settings → Chat → Devices**, then start a new chat with the agent.
+A coding agent on your own computer can also read what you typed in your Neore chats and the pull requests of its chat. This is off until you switch on **Let coding agents read my chats and pull requests** under **Settings → Connections → Devices**, then start a new chat with the agent.
 
 - It reads your own chats in the same space as its chat (the same organization, or your personal chats), within the projects the computer may use. It never sees a chat shared with others, a group chat, a public, locked or trashed chat, a chat a helper agent, a task or an automation works in, a pull request's chat, a copy of someone else's chat, or another person's chat
 - It reads only the pull requests linked to its own chat, with your source-control account, and their failing checks
@@ -376,7 +385,7 @@ stores it. What is left of the plan is on the **Limits** tab of the usage page. 
 agent runs for now.
 
 First install the agent. In the desktop app, open
-**Settings → Chat → Devices → Shared folders and local servers…** and
+**Settings → Connections → Devices → Shared folders and local servers…** and
 find **Agent registry** under **Coding agents** (in a small window, choose
 **Add or set up coding agents**). Search for `Claude` or
 `Codex` and click **Install…**. Codex also needs Node.js on the computer.
@@ -778,7 +787,7 @@ whenever the computer is paired again.
 ## Shared folders and local MCP servers
 
 Both are managed only in the desktop app's own settings window — never
-from the web page. Open it from **Settings → Chat → Devices** with
+from the web page. Open it from **Settings → Connections → Devices** with
 **Shared folders and local servers…**. It opens on the agents that run,
 with the other settings one click away. **Find a setting** searches all
 of them, and a wider window shows the list of pages beside the open one.
@@ -879,7 +888,7 @@ server has to have this switched on (`HEADLESS_HOST_SERVICE`).
    `neore-host pair --backend https://neore.ai`
 2. Say what may run there, for example reading one folder:
    `neore-host allow --folder ~/projects/site --tool fs_list --tool fs_read`
-3. In the web app, under **Settings → Chat → Devices**, choose the
+3. In the web app, under **Settings → Connections → Devices**, choose the
    projects whose chats may use it. A new machine starts with none.
 4. Start it: `neore-host run` in a terminal, or keep it running with
    `neore-host service install --now`
@@ -993,7 +1002,7 @@ An [API key](/docs/api#chats-on-your-computers) with the
 and send messages to your chats there. This is off until
 you turn on **Let my API keys start agents and write to them** in the
 desktop app's device window, on that computer. In the web app you can
-see it under **Settings → Chat → Devices** and turn it off, but not on.
+see it under **Settings → Connections → Devices** and turn it off, but not on.
 Pairing or unpairing the computer turns it off.
 
 Whoever holds the key decides what the agent is asked to do, so Neore
@@ -1074,7 +1083,7 @@ allow it, for each agent in each folder:
    my computer** under **Assigned to**. Pairs that cannot be chosen are
    listed too, each with what is missing.
 
-In the web app you can see the switch under **Settings → Chat →
+In the web app you can see the switch under **Settings → Connections →
 Devices** and turn it off, but not on. Pairing or unpairing the computer
 turns it off.
 
@@ -1101,6 +1110,21 @@ What a run is like:
   Neore app. An API key, the browser extension or an admin acting as you
   cannot. A task that waited for others starts by itself only when a
   schedule or you yourself began them.
+
+### Starts from your webhooks
+
+A [webhook trigger](/docs/triggers#starting-an-agent-on-your-computer) can start an agent
+the same way. Because others write part of what the agent reads then, this has a switch of
+its own, off by default: tick **Also by webhooks, with text others wrote** below **May be
+started without me**.
+
+- No rule you ticked answers in such a run: all it asks waits for you in the window.
+- What the agent's own settings allow still happens unasked: its "allow" rules, its hooks,
+  and a mode that skips its questions. Neore cannot see those, so look at them before you
+  tick the box.
+- At most 8 of the 24 runs a day are for webhooks, and one at a time, so a sender cannot
+  use up the runs of your tasks.
+- You can turn it off in the web app too, alone or together with the first switch.
 
 ### Let a run change files without asking
 
@@ -1159,7 +1183,7 @@ from your computer. The one exception is a coding agent that you allowed
 
 ## Activity
 
-**Settings → Chat → Devices → Device activity** lists what the
+**Settings → Connections → Devices → Device activity** lists what the
 assistant asked your devices to do in the last 30 days: the tool, the
 device, the status (**Sent**, **Waiting for approval**, **Done**,
 **Denied**, **Expired**, **Failed**), the input and the output.
@@ -1228,7 +1252,7 @@ in the desktop app's window.
 You can end a pairing from either side:
 
 - **From the web** — click **Remove** next to the device in
-  **Settings → Chat → Devices**. This works from any browser, so use
+  **Settings → Connections → Devices**. This works from any browser, so use
   it if you lose a laptop. Waiting requests are cancelled and nothing
   new can be sent to it. Coding agents that run on it, and on the
   servers it holds, are stopped within about a minute; the desktop
@@ -1292,7 +1316,7 @@ assistant does not use it
 - **Solution:** Run `neore-host rules` on it: at least one folder and
   one tool have to be allowed.
 - **Solution:** Choose the chat's project for that device in
-  **Settings → Chat → Devices**.
+  **Settings → Connections → Devices**.
 
 **Issue:** Shell commands are refused with "shell commands must run
 sandboxed"

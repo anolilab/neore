@@ -183,13 +183,13 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
             <DropdownMenuContent align="start" className="min-w-[260px]" sideOffset={6}>
                 {enabledServers.length > 0 && (
                     <>
-                        <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`MCP Servers`}</div>
+                        <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`MCP servers`}</div>
                         <DropdownMenuItem className="flex flex-row items-center gap-2.5 py-2" onClick={selectAll}>
                             <div className="bg-muted flex size-6 shrink-0 items-center justify-center rounded-full">
                                 <MCPIcon className="text-foreground size-3.5" />
                             </div>
                             <div className="flex grow flex-col items-start gap-0.5">
-                                <span className="font-medium">{t`All Servers`}</span>
+                                <span className="font-medium">{t`All servers`}</span>
                                 <span className="text-muted-foreground text-xs">{t`Use all enabled MCP servers`}</span>
                             </div>
                             {isAllSelected && <CheckIcon className="text-primary-text size-4 shrink-0" />}

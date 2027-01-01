@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
+import { PrivateBlock } from "@/features/hiding/components/private";
 
 interface BackupCodesDialogProperties extends ComponentProps<typeof Dialog> {
     backupCodes: string[];
@@ -57,7 +58,7 @@ const BackupCodesDialog = ({ backupCodes, classNames, onOpenChange, ...propertie
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={cn("max-w-md", classNames?.dialog?.content)}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Backup Codes`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Backup codes`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device.`}
@@ -65,15 +66,17 @@ const BackupCodesDialog = ({ backupCodes, classNames, onOpenChange, ...propertie
                 </DialogHeader>
 
                 <div className="space-y-4">
-                    <div className="bg-muted rounded-lg p-4">
-                        <div className="grid grid-cols-1 gap-2 font-mono text-sm">
-                            {backupCodes.map((code) => (
-                                <div className="text-center" key={code}>
-                                    {code}
-                                </div>
-                            ))}
+                    <PrivateBlock label={t`Backup codes`}>
+                        <div className="bg-muted w-full rounded-lg p-4">
+                            <div className="grid grid-cols-1 gap-2 font-mono text-sm">
+                                {backupCodes.map((code) => (
+                                    <div className="text-center" key={code}>
+                                        {code}
+                                    </div>
+                                ))}
+                            </div>
                         </div>
-                    </div>
+                    </PrivateBlock>
 
                     <div className="text-muted-foreground text-sm">{t`Each code can only be used once. Keep them secure and treat them like passwords.`}</div>
                 </div>

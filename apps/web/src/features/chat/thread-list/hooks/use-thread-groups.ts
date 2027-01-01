@@ -7,6 +7,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { titleOnScreen, useTitleSaveRevision } from "@/features/chat/core/lib/thread-title-saves";
 import { useOptimisticDeletions, useOptimisticPins, useOptimisticStatuses } from "@/features/chat/core/stores/thread-store-hooks";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { matchesThreadFilters, pruneSelectedTagIds, resolveThreadTags } from "@/features/chat/tags/thread-tag-logic";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -322,7 +323,7 @@ const useThreadGroups = (
                 tagIds: thread.tagIds,
                 tags: resolveThreadTags(thread.tagIds, userTags),
                 threadId: thread._id,
-                title: screenTitle || t`New Chat`,
+                title: shownChatTitle(screenTitle, t`New chat`) || t`New chat`,
                 updatedAt: thread.updatedAt,
             };
         };

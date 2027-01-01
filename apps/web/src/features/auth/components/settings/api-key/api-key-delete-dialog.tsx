@@ -14,6 +14,7 @@ import { use, useState } from "react";
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { AuthQueryContext } from "@/features/auth/lib/auth-query-provider";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { Private } from "@/features/hiding/components/private";
 import { DEFAULT_LOCALE } from "@/lib/intl/client";
 
 import { getLocalizedError } from "../../../lib/utilities";
@@ -75,7 +76,7 @@ const ApiKeyDeleteDialog = ({ apiKey, classNames, onOpenChange, refetch, ...prop
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete API Key`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete API key`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Are you sure you want to delete this API key? Anything using it, such as a script or an MCP client, is refused from its next request on. This action cannot be undone.`}
@@ -90,8 +91,10 @@ const ApiKeyDeleteDialog = ({ apiKey, classNames, onOpenChange, refetch, ...prop
                             <span className="text-sm font-semibold">{apiKey.name}</span>
 
                             <span className="text-muted-foreground text-sm">
-                                {apiKey.start}
-                                ******
+                                <Private label={t`API key`}>
+                                    {apiKey.start}
+                                    ******
+                                </Private>
                             </span>
                         </div>
 

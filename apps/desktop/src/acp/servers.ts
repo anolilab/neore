@@ -27,11 +27,14 @@ import type { QuotaPool, QuotaSource } from "./quota";
 import type { RemoteAgents } from "./remote-process";
 import type { RemovedDevices } from "./removed-devices";
 import type { AcpView, SpawnPlan } from "./types";
+import { UNTRUSTED_PROJECT } from "./untrusted-project";
 
 /** What the runtime needs to know of a server, read from the core when asked (the person edits it in the local window). */
 export interface ServerRecord {
     acpAgents: AcpView["agents"];
     acpConsents: AcpView["consents"];
+    /** The approved folders, by id, whose project's own agent settings the person trusts. */
+    acpTrustedProjects: string[];
     deviceId: string;
     name: string;
 }
@@ -46,6 +49,8 @@ export interface ServerAgentsOptions {
         acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
         /** Checks the server's host binary for Neore's own agent; it runs ssh, so it is awaited before the (synchronous) start. */
         hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
+        /** The files of an approved folder that tell coding agents to run something, as the server finds them now. */
+        hostProjectSettings: (deviceId: string, folderId: string) => Promise<string>;
         removalNoticeHolds: (deviceId: string, payload: string, signature: string) => boolean;
         signTurn: (payload: string) => string;
     };
@@ -387,6 +392,29 @@ export class ServerAgents {
         }
     }
 
+    private consentOf(deviceId: string, agentKey: string, folder: string): ServerRecord["acpConsents"][number] | undefined {
+        return this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
+    }
+
+    /** Throws, as the server would at a start, for a project that tells agents to run something and is not trusted. */
+    private async requireTrusted(deviceId: string, agentKey: string, folder: string): Promise<void> {
+        const consent = this.consentOf(deviceId, agentKey, folder);
+
+        if (consent === undefined) {
+            throw new Error("the agent is not approved for that folder");
+        }
+
+        if (this.record(deviceId).acpTrustedProjects.includes(consent.folderId)) {
+            return;
+        }
+
+        const found = JSON.parse(await this.options.core.hostProjectSettings(deviceId, consent.folderId)) as string[];
+
+        if (found.length > 0) {
+            throw new Error(`${UNTRUSTED_PROJECT}: ${found.join(", ")}`);
+        }
+    }
+
     private record(deviceId: string): ServerRecord {
         const server = this.options.servers().find((candidate) => candidate.deviceId === deviceId);
 
@@ -441,6 +469,8 @@ export class ServerAgents {
                   });
         const acp = new AcpManager({
             appVersion: options.appVersion,
+            // The server judges a start itself, as its process begins. Nothing begins there through this app when an agent starts its own program again, so it is asked.
+            checkProject: async (agentKey, folder) => await this.requireTrusted(deviceId, agentKey, folder),
             folderIsRemote: true,
             freePlaces: async () => await poster.checkSessions(),
             gate: options.gate,
@@ -448,7 +478,7 @@ export class ServerAgents {
             ...(options.questions !== undefined && { questions: options.questions }),
             estimateCost: async (source, turns) => await options.estimateCost?.({ ...source, placeId: deviceId }, turns),
             hostInfo: (agentKey, folder) => {
-                const consent = this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
+                const consent = this.consentOf(deviceId, agentKey, folder);
 
                 return consent === undefined ? undefined : { folderId: consent.folderId, folderLabel: consent.folderLabel };
             },
@@ -483,13 +513,13 @@ export class ServerAgents {
             isLost: (sessionId) => poster.isLost(sessionId),
             log: options.log,
             observer: poster,
-            send: (sessionId, text, { context, origin, turnId }) => {
+            send: (sessionId, text, { asWritten, context, keepStanding, origin, turnId }) => {
                 // The core refuses such a call for a server. One that came this far all the same must not run as the person's.
                 if (origin !== undefined) {
                     throw new Error(ORIGINS[origin.kind].notHere);
                 }
 
-                acp.send(sessionId, text, { context, origin, turnId });
+                acp.send(sessionId, text, { asWritten, context, keepStanding, origin, turnId });
             },
             statusOf: (sessionId) => acp.statusOf(sessionId),
         });

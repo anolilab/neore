@@ -8,6 +8,7 @@ import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
 import { focusIsLost, useReportFocusLoss } from "@/lib/focus-loss";
 
 import type { FixKind, PullRequestProblems } from "../lib/fix-prompts";
@@ -53,13 +54,14 @@ const UnresolvedComments = ({
     problems: OpenProblems;
 }) => {
     const { t } = useLingui();
+    const shownLogin = useShownLogin();
     const more = problems.unresolvedDiscussionsMore;
 
     return (
         <ul aria-label={t`Unresolved comments`} className="border-border/50 max-h-64 space-y-3 overflow-y-auto border-l pl-2">
             {problems.unresolvedDiscussions.map((comment) => (
                 <li className="space-y-1 text-xs" key={comment.id}>
-                    <p className="text-muted-foreground font-mono">{comment.authorLogin}</p>
+                    <p className="text-muted-foreground font-mono">{shownLogin(comment.authorLogin)}</p>
                     {/* Text from the host: shown as text, never parsed as markup. */}
                     <p className="line-clamp-3 wrap-anywhere whitespace-pre-wrap">{comment.body}</p>
                     <DiscussionActions
@@ -129,6 +131,7 @@ interface FixesListProps {
 /** The chip and its list. Its own component, so the open state goes when the chip goes and never reopens it later. */
 const FixesList = ({ address, chipRef, fixes, name, onFocusLost, onRead, problems, refreshing, threadId }: FixesListProps) => {
     const { i18n, t } = useLingui();
+    const shownLogin = useShownLogin();
     const { requestNoun } = useRequestWords(problems.requestNoun);
     const [open, setOpen] = useState(false);
     const popupRef = useRef<HTMLDivElement>(null);
@@ -151,10 +154,13 @@ const FixesList = ({ address, chipRef, fixes, name, onFocusLost, onRead, problem
     });
 
     const reviewers = namesOf(
-        problems.changeRequests.map((review) => review.authorLogin),
+        problems.changeRequests.map((review) => shownLogin(review.authorLogin)),
         problems.changeRequestsMore,
     );
-    const commenters = namesOf([...new Set(problems.unresolvedDiscussions.map((comment) => comment.authorLogin))], problems.unresolvedDiscussionsMore);
+    const commenters = namesOf(
+        [...new Set(problems.unresolvedDiscussions.map((comment) => shownLogin(comment.authorLogin)))],
+        problems.unresolvedDiscussionsMore,
+    );
     const checks = namesOf(problems.failingChecks, problems.failingChecksMore);
     const base = problems.baseBranch;
     const rows: Record<FixKind, { action: string; problems: string[] }> = {

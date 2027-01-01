@@ -10,6 +10,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import { useQuery } from "@tanstack/react-query";
@@ -252,7 +253,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             default: {
                 const keyProvider = assignee === "codex" ? "OpenAI" : "Anthropic";
 
-                return t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings.`;
+                return t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → Provider keys). A private repository needs its host connected in Settings.`;
             }
         }
     };
@@ -345,6 +346,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     const cronError = fieldError("cronExpression");
     const repoError = fieldError("repoUrl");
 
+    const pausedReason = base?.schedulePausedByPerson ? t`You paused this schedule.` : (base?.schedulePausedReason ?? undefined);
+
     return (
         <DialogContent className="max-w-2xl" finalFocus={finalFocus}>
             <DialogHeader>
@@ -369,7 +372,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                         changed={changed}
                         onShowNewer={showNewer}
                         onSwitch={switchVersion}
-                        pausedReason={preset === "none" ? undefined : (base?.schedulePausedReason ?? undefined)}
+                        pausedReason={preset === "none" ? undefined : pausedReason}
                         shown={shownVersion}
                         subject="task"
                     />
@@ -440,7 +443,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
 
                         {/* Outside the project block, which is hidden for a coding agent: the reason shows for every assignee while the prefill is in use. */}
                         {showNotice && (
-                            <p className="text-muted-foreground text-xs" id={ids.projectNotice} role="status">
+                            <p className="text-muted-foreground text-xs" id={ids.projectNotice}>
                                 {notice}
                             </p>
                         )}
@@ -643,11 +646,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                     ))}
                                 </SelectContent>
                             </Select>
-                            {isLoadingMoreProjects && (
-                                <p className="text-muted-foreground text-xs" role="status">
-                                    {t`Loading more projects…`}
-                                </p>
-                            )}
+                            {isLoadingMoreProjects && <p className="text-muted-foreground text-xs">{t`Loading more projects…`}</p>}
                             {projectsFailed && (
                                 <p className="text-destructive flex items-center gap-2 text-xs" role="alert">
                                     {t`Could not load more projects.`}
@@ -666,11 +665,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </p>
                         </div>
 
-                        {!takesRunSettings && limitsAnything(values.scope) && (
-                            <p className="text-muted-foreground text-xs" role="status">
-                                {t`A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them.`}
-                            </p>
-                        )}
+                        <StatusMessage className="text-muted-foreground text-xs">
+                            {!takesRunSettings &&
+                                limitsAnything(values.scope) &&
+                                t`A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them.`}
+                        </StatusMessage>
                         {takesRunSettings && (
                             <TaskScopeFields
                                 onChange={(scope) => set("scope", scope)}
@@ -877,11 +876,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </div>
                         </div>
 
-                        {preset !== "none" && !takesRunSettings && values.precheck.enabled && (
-                            <p className="text-muted-foreground text-xs" role="status">
-                                {t`A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check.`}
-                            </p>
-                        )}
+                        <StatusMessage className="text-muted-foreground text-xs">
+                            {preset !== "none" &&
+                                !takesRunSettings &&
+                                values.precheck.enabled &&
+                                t`A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check.`}
+                        </StatusMessage>
                         {preset !== "none" && takesRunSettings && (
                             <div>
                                 <PrecheckFields

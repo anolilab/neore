@@ -109,16 +109,15 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
     {
         items: [
             { icon: GearSixIcon, label: msg`Customization`, tab: "app-customization" },
-            { icon: KeyboardIcon, label: msg`Keyboard Shortcuts`, tab: "app-keyboard" },
+            { icon: KeyboardIcon, label: msg`Keyboard shortcuts`, tab: "app-keyboard" },
         ],
         label: msg`App`,
     },
     {
         items: [
             { icon: UserGearIcon, label: msg`Personalization`, tab: "chat-personalization" },
-            { icon: SparkleIcon, label: msg`System Prompts`, requiresAuth: true, tab: "chat-system-prompts" },
-            { icon: BookOpenIcon, label: msg`Knowledge Base`, requiresAuth: true, tab: "chat-knowledge" },
-            { icon: ArchiveIcon, label: msg`Archived chats`, requiresAuth: true, tab: "chat-archived" },
+            { icon: SparkleIcon, label: msg`System prompts`, requiresAuth: true, tab: "chat-system-prompts" },
+            { icon: BookOpenIcon, label: msg`Knowledge base`, requiresAuth: true, tab: "chat-knowledge" },
             { icon: BrainIcon, label: msg`Models`, part: { label: msg`Your models`, page: "chat-models" }, tab: "chat-models" },
             { icon: BrainIcon, label: msg`Default models`, part: { label: msg`Defaults`, page: "chat-models" }, tab: "chat-default-models" },
             {
@@ -128,34 +127,41 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
                 requiresAuth: true,
                 tab: "chat-model-filters",
             },
-            { icon: RobotIcon, label: msg`Agent`, requiresAuth: true, tab: "chat-agent" },
-            { icon: SparkleIcon, label: msg`Bots`, requiresAuth: true, tab: "chat-bots" },
-            { icon: LightningIcon, label: msg`Triggers`, requiresAuth: true, tab: "chat-triggers" },
-            { icon: PlugsIcon, label: msg`MCP Servers`, requiresAuth: true, tab: "chat-mcp" },
-            { icon: ShieldCheckIcon, label: msg`Tool Permissions`, requiresAuth: true, tab: "chat-tools" },
-            { icon: UsersIcon, label: msg`Sub-agent roles`, requiresAuth: true, tab: "chat-sub-agent-roles" },
-            { icon: KeyIcon, label: msg`API Keys`, requiresAuth: true, tab: "chat-api-keys" },
-            { icon: LaptopIcon, label: msg`Devices`, requiresAuth: true, tab: "chat-devices" },
-            { icon: PulseIcon, label: msg`Diagnostics`, requiresAuth: true, tab: "chat-diagnostics", when: "diagnostics" },
-            { icon: ChartBarIcon, label: msg`Usage`, requiresAuth: true, tab: "chat-usage" },
+            { icon: ArchiveIcon, label: msg`Archived chats`, requiresAuth: true, tab: "chat-archived" },
         ],
         label: msg`Chat`,
     },
     {
         items: [
+            { icon: RobotIcon, label: msg`Agent`, requiresAuth: true, tab: "chat-agent" },
+            { icon: UsersIcon, label: msg`Sub-agent roles`, requiresAuth: true, tab: "chat-sub-agent-roles" },
+            { icon: ShieldCheckIcon, label: msg`Tool permissions`, requiresAuth: true, tab: "chat-tools" },
+            { icon: SparkleIcon, label: msg`Bots`, requiresAuth: true, tab: "chat-bots" },
+            { icon: LightningIcon, label: msg`Triggers`, requiresAuth: true, tab: "chat-triggers" },
+        ],
+        label: msg`Agents`,
+    },
+    {
+        items: [
             { icon: PlugIcon, label: msg`Connectors`, requiresAuth: true, tab: "connectors" },
             { icon: ChatCircleIcon, label: msg`Messenger`, requiresAuth: true, tab: "connectors-messenger" },
+            { icon: PlugsIcon, label: msg`MCP servers`, requiresAuth: true, tab: "chat-mcp" },
+            // The keys to the makers of models and tools; `auth-api-keys` are the keys to Neore.
+            { icon: KeyIcon, label: msg`Provider keys`, requiresAuth: true, tab: "chat-api-keys" },
+            { icon: LaptopIcon, label: msg`Devices`, requiresAuth: true, tab: "chat-devices" },
+            { icon: PulseIcon, label: msg`Diagnostics`, requiresAuth: true, tab: "chat-diagnostics", when: "diagnostics" },
         ],
-        label: msg`Connectors`,
+        label: msg`Connections`,
     },
     {
         items: [
             { icon: UserIcon, label: msg`Account`, tab: "auth-account" },
             { icon: ShieldIcon, label: msg`Security`, tab: "auth-security" },
-            { icon: KeyIcon, label: msg`API Keys`, requiresAuth: true, tab: "auth-api-keys", when: "apiKey" },
-            { icon: BuildingIcon, label: msg`Organizations`, requiresAuth: true, tab: "auth-organizations", when: "organization" },
+            { icon: ChartBarIcon, label: msg`Usage`, requiresAuth: true, tab: "chat-usage" },
             // Billing for everyone signed in: Pro is a per-user plan.
             { icon: CreditCardIcon, label: msg`Billing`, requiresAuth: true, tab: "auth-billing" },
+            { icon: KeyIcon, label: msg`API keys`, requiresAuth: true, tab: "auth-api-keys", when: "apiKey" },
+            { icon: BuildingIcon, label: msg`Organizations`, requiresAuth: true, tab: "auth-organizations", when: "organization" },
             { icon: BuildingIcon, label: msg`Organization`, requiresAuth: true, tab: "auth-organization", when: "activeOrganization" },
             { icon: UsersIcon, label: msg`Members`, requiresAuth: true, tab: "auth-members", when: "activeOrganization" },
             { icon: UsersIcon, label: msg`Teams`, requiresAuth: true, tab: "auth-teams", when: "activeOrganization" },
@@ -164,7 +170,7 @@ export const SETTINGS_NAVIGATION: ReadonlyArray<SettingsNavGroupDefinition> = [
     },
     {
         items: [
-            { icon: LockIcon, label: msg`Privacy & Data`, tab: "privacy" },
+            { icon: LockIcon, label: msg`Privacy & data`, tab: "privacy" },
             { icon: ShareNetworkIcon, label: msg`Shared by you`, requiresAuth: true, tab: "privacy-shared" },
         ],
         label: msg`Privacy`,

@@ -5,6 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { measureDb } from "../../../../test/db-cost";
 import schema from "../../../schema";
 import { addChunk, createStream, getChunksAfter } from "./library";
 
@@ -110,5 +111,51 @@ describe("getChunksAfter pendingRequest", () => {
         });
 
         expect(await read(true)).not.toHaveProperty("pendingRequest");
+    });
+
+    describe("with several pending rows on the thread", () => {
+        const seedPause = async () => {
+            await message(0, { content: "hi", role: "user" });
+            await message(1, {
+                content: ["ap2", "ap4", "ap5"].flatMap((approvalId) => [
+                    {
+                        input: approvalId === "ap2" ? { question: "Which?" } : {},
+                        toolCallId: `call-${approvalId}`,
+                        toolName: approvalId === "ap2" ? "askUser" : "webSearch",
+                        type: "tool-call",
+                    },
+                    { approvalId, toolCallId: `call-${approvalId}`, type: "tool-approval-request" },
+                ]),
+                role: "assistant",
+            });
+            await message(2, { content: [{ approvalId: "ap2", approved: true, type: "tool-approval-response" }], role: "tool" });
+
+            // `ap1` and `ap3` name no request of the latest turn, `ap2` is answered there: the first live one is `ap4`.
+            const now = Date.now();
+
+            await harness.run(async (context: any) => {
+                for (const [index, approvalId] of ["ap1", "ap2", "ap3", "ap4", "ap5"].entries()) {
+                    await context.db.insert("toolApprovalRuns", { approvalId, config, createdAt: now + index + 1, status: "pending", threadId, userId: "u1" });
+                }
+            });
+        };
+
+        it("reports the first request the latest turn still holds, behind rows it has answered or never held", async () => {
+            await seedPause();
+            await finish();
+
+            expect(await read(true)).toMatchObject({ pendingRequest: { toolCallId: "call-ap4", toolName: "webSearch" } });
+        });
+
+        it("reads the thread and the latest turn once however many rows it looks through", async () => {
+            await seedPause();
+            await finish();
+
+            const { cost, result } = await measureDb(async () => await read(true));
+
+            expect(result).toMatchObject({ pendingRequest: { toolCallId: "call-ap4" } });
+            // `db.get("threads", …)` is a "get probe"; nothing else on this path reads by id.
+            expect({ messages: cost.byTable.messages, threads: cost.byTable["(get probe)"] }).toStrictEqual({ messages: 1, threads: 1 });
+        });
     });
 });

@@ -145,16 +145,16 @@ describe("the tasks of the harder tracks", () => {
         await expect(loadReal(["a"], root)).rejects.toThrow("a-py-gone-away: named by the marker");
     });
 
-    it("loads the first-party fixtures of track C from the repository: twenty-three (four to a language and three harder ones in Go and Python and one in TypeScript, plus the two earlier ones), each with a limit", async () => {
+    it("loads the first-party fixtures of track C from the repository: twenty-eight (four to a language, and harder ones: five in Go, five in Python and two in TypeScript, plus the two earlier ones), each with a limit", async () => {
         const { tasks } = await loadReal(["c"]);
 
-        expect(tasks).toHaveLength(23);
+        expect(tasks).toHaveLength(28);
 
-        for (const [tag, count] of [["go", 7], ["py", 7], ["rs", 4], ["ts", 5]] as const) {
+        for (const [tag, count] of [["go", 9], ["py", 9], ["rs", 4], ["ts", 6]] as const) {
             expect(tasks.filter((task) => task.tags.includes(tag))).toHaveLength(count);
         }
 
-        expect(tasks.filter((task) => task.tags.includes("hard")).map((task) => task.id)).toEqual(["c-go-05-request-id", "c-go-06-expiry-instant", "c-go-07-namespaces", "c-py-05-pipeline-kinds", "c-py-06-spreadsheet-export", "c-py-07-quarantine", "c-ts-05-suppress"]);
+        expect(tasks.filter((task) => task.tags.includes("hard")).map((task) => task.id)).toEqual(["c-go-05-request-id", "c-go-06-expiry-instant", "c-go-07-namespaces", "c-go-08-tombstones", "c-go-09-compaction", "c-py-05-pipeline-kinds", "c-py-06-spreadsheet-export", "c-py-07-quarantine", "c-py-08-checkpoint", "c-py-09-retry", "c-ts-05-suppress", "c-ts-06-delivery-failures"]);
 
         expect(tasks.every((task) => task.tags.includes("tc") && task.promptTimeoutMs === PROMPT_LIMITS_MS.c)).toBe(true);
     });

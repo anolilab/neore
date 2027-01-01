@@ -222,10 +222,18 @@ pub enum AcpCommand {
         worktree_id: String,
     },
     Send {
+        /// The text holds words the person did not write (`text`, or `context`): the agent is to take it as it is written, so a name in it
+        /// calls no command, no agent and no file (`apps/desktop/src/acp/as-written.ts`).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        as_written: bool,
         /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
         /// Never part of `text`, so the saved prompt stays what the person typed.
         #[serde(skip_serializing_if = "Option::is_none")]
         context: Option<String>,
+        /// The text is the app's own "Continue" and names nothing: it is taken as the prompt before it was, so the agent is not started again for it.
+        /// Never with `as_written`, which wins.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        keep_standing: bool,
         session_id: String,
         /// The running turn this send adds to (protocol 15): the words are a steer, applied at that turn's next safe point, and
         /// `turn_id` names the send itself, which owns no turn of its own. Absent: an ordinary prompt.
@@ -656,7 +664,7 @@ impl DeviceState {
         let marked = self.acp_permissions.mark_tainted(session_id);
 
         if origin.kind == OriginKind::Unattended {
-            self.unattended_grant(session, &origin.switch_id);
+            self.unattended_grant(session, origin);
         }
 
         drop(held);
@@ -850,7 +858,7 @@ impl DeviceState {
             return Err(reason.into());
         }
 
-        if ["context", "steer"]
+        if ["context", "keepStanding", "steer"]
             .iter()
             .any(|key| call.input.get(key).is_some())
         {
@@ -923,8 +931,14 @@ impl DeviceState {
                         let (steer_turn_id, steer_report) =
                             Self::send_steer(input, context.is_some())?;
 
+                        let as_written =
+                            input.get("asWritten").and_then(Value::as_bool) == Some(true);
+
                         Ok(AcpCommand::Send {
+                            as_written,
                             context,
+                            keep_standing: !as_written
+                                && input.get("keepStanding").and_then(Value::as_bool) == Some(true),
                             session_id,
                             steer_report,
                             steer_turn_id,
@@ -1385,6 +1399,7 @@ mod tests {
                 folder_id: "f1".into(),
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
+                starts_from_others: None,
                 starts_unattended: None,
                 unattended_rules: crate::request_rules::Rules::default(),
             }],
@@ -2617,7 +2632,9 @@ mod tests {
         assert_eq!(
             prepared.command,
             Some(AcpCommand::Send {
+                as_written: false,
                 context: Some(context),
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: None,
@@ -2636,7 +2653,9 @@ mod tests {
                 .unwrap()
                 .command,
             Some(AcpCommand::Send {
+                as_written: false,
                 context: Some(longest),
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: None,
@@ -2706,7 +2725,9 @@ mod tests {
                 assert_eq!(
                     state.acp_prepare(&call("acp_send", input)).unwrap().command,
                     Some(AcpCommand::Send {
+                        as_written: false,
                         context: None,
+                        keep_standing: false,
                         session_id: "s1".into(),
                         steer_report: false,
                         steer_turn_id: None,
@@ -2720,7 +2741,9 @@ mod tests {
         // Nothing is added to the command a main process reads.
         assert_eq!(
             serde_json::to_value(AcpCommand::Send {
+                as_written: false,
                 context: None,
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: None,
@@ -2730,6 +2753,80 @@ mod tests {
             .unwrap(),
             json!({ "kind": "send", "sessionId": "s1", "text": "hi", "turnId": "u1" })
         );
+    }
+
+    #[test]
+    fn a_send_says_that_its_text_is_to_be_taken_as_written() {
+        let (state, _dir, _) = state("as-written");
+
+        for (said, expected) in [
+            (json!(true), true),
+            (json!(false), false),
+            (json!(null), false),
+        ] {
+            let input =
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "asWritten": said });
+            let command = state.acp_prepare(&call("acp_send", input)).unwrap().command;
+
+            assert!(
+                matches!(command, Some(AcpCommand::Send { as_written, .. }) if as_written == expected)
+            );
+            assert_eq!(
+                serde_json::to_value(command).unwrap().get("asWritten"),
+                expected.then_some(&json!(true))
+            );
+        }
+    }
+
+    #[test]
+    fn a_send_says_that_it_is_taken_as_the_one_before_unless_its_text_is_to_be_taken_as_written() {
+        let (state, _dir, _) = state("keep-standing");
+
+        for (keep, as_written, expected) in [
+            (json!(true), json!(null), true),
+            (json!(true), json!(true), false),
+            (json!("true"), json!(null), false),
+            (json!(false), json!(null), false),
+        ] {
+            let input = json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "asWritten": as_written, "keepStanding": keep });
+            let command = state
+                .acp_prepare(&call("acp_send", input))
+                .unwrap()
+                .command
+                .unwrap();
+
+            assert_eq!(
+                serde_json::to_value(command).unwrap().get("keepStanding"),
+                expected.then_some(&json!(true))
+            );
+        }
+    }
+
+    #[test]
+    fn what_a_send_keeps_is_signed_with_its_text_and_its_chat() {
+        let (state, _dir, _) = state("keep-signed");
+        let signed = call(
+            "acp_send",
+            json!({ "sessionId": "s1", "turnId": "u1", "text": "Continue where you left off.", "keepStanding": true }),
+        );
+
+        assert!(state.acp_prepare(&signed).is_ok());
+
+        for (from, to) in [
+            ("Continue where you left off.", "@agent-x"),
+            ("\"s1\"", "\"s2\""),
+            ("keepStanding", "asWritten"),
+        ] {
+            let payload = signed.payload.replace(from, to);
+
+            assert_ne!(payload, signed.payload);
+            assert!(state
+                .acp_prepare(&Signed {
+                    payload,
+                    signature: signed.signature.clone(),
+                })
+                .is_err());
+        }
     }
 
     #[test]
@@ -2745,7 +2842,9 @@ mod tests {
         assert_eq!(
             prepared.command,
             Some(AcpCommand::Send {
+                as_written: false,
                 context: None,
+                keep_standing: false,
                 session_id: "s1".into(),
                 steer_report: false,
                 steer_turn_id: Some("u1".into()),
@@ -3538,7 +3637,10 @@ mod tests {
         steer["steer"] = json!({ "turnId": "u0" });
         let mut guided = send_to("s1");
         guided["context"] = json!("notes");
+        let mut keeping = send_to("s1");
+        keeping["keepStanding"] = json!(true);
 
+        assert!(refusal("acp_send", keeping).is_some());
         assert!(refusal("acp_send", steer).is_some());
         assert!(refusal("acp_send", guided).is_some());
         assert_eq!(

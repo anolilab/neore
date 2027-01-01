@@ -538,7 +538,7 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                 {machine === null && (
                     <>
                         {machines === null && getAddProjectBridge() !== undefined && error === "" && (
-                            <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
+                            <p className="text-muted-foreground flex items-center gap-2 text-sm">
                                 <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                 {t`Looking for machines…`}
                             </p>

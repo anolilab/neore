@@ -63,12 +63,16 @@ const ownFailureOf = ({ forOrigin }: StartFailure, origin: OriginCall | undefine
     (origin !== undefined && (forOrigin?.kind === undefined || forOrigin.kind === origin.kind) ? forOrigin : undefined);
 
 interface HeldSend {
+    /** It holds text the person did not write (`as-written.ts`). */
+    asWritten?: boolean;
     callId: string;
     /** The account guidance that came with the message, kept in memory beside it for the hold and handed over with it. */
     context?: string;
     expiresAt: number;
     /** The consent epoch of its target the call was accepted under (`AppliedCall.guidanceEpoch`). */
     guidanceEpoch?: number;
+    /** It is taken as the prompt before it was (`as-written.ts`). */
+    keepStanding?: boolean;
     /** What sent it, when nobody typed it. */
     origin: OriginCall | undefined;
     sessionId: string;
@@ -90,7 +94,7 @@ export interface EarlySendsOptions {
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
     /** Hands the message to an open session, with its account guidance when it came with some. Throws when it cannot take it. */
-    send: (sessionId: string, text: string, options: { context?: string; origin: OriginCall | undefined; turnId: string }) => void;
+    send: (sessionId: string, text: string, options: { asWritten?: boolean; context?: string; keepStanding?: boolean; origin: OriginCall | undefined; turnId: string }) => void;
     /** What the manager knows of the session. `undefined`: it has not heard of it (yet). */
     statusOf: (sessionId: string) => SessionStatus | undefined;
 }
@@ -112,8 +116,8 @@ export class EarlySends {
     }
 
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
-    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "origin" | "threadId">): Held | typeof ACCEPTED {
-        const { context, sessionId, text, turnId } = command;
+    public submit(command: { asWritten?: boolean; context?: string; keepStanding?: boolean; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "origin" | "threadId">): Held | typeof ACCEPTED {
+        const { asWritten, context, keepStanding, sessionId, text, turnId } = command;
         const status = this.options.statusOf(sessionId);
 
         if (status === "ended") {
@@ -121,7 +125,7 @@ export class EarlySends {
         }
 
         if (status === "idle" || status === "busy") {
-            this.options.send(sessionId, text, { context, origin: call.origin, turnId });
+            this.options.send(sessionId, text, { asWritten, context, keepStanding, origin: call.origin, turnId });
 
             return ACCEPTED;
         }
@@ -144,10 +148,12 @@ export class EarlySends {
         const expiresAt = Math.max(call.expiresAt, until ?? 0);
         const wait = Math.max(0, expiresAt - this.now());
         const entry: HeldSend = {
+            asWritten,
             callId: call.callId,
             ...context !== undefined && { context },
             expiresAt,
             ...call.guidanceEpoch !== undefined && { guidanceEpoch: call.guidanceEpoch },
+            keepStanding,
             origin: call.origin,
             sessionId,
             text,
@@ -210,7 +216,7 @@ export class EarlySends {
             }
 
             try {
-                this.options.send(entry.sessionId, entry.text, { context: entry.context, origin: entry.origin, turnId: entry.turnId });
+                this.options.send(entry.sessionId, entry.text, { asWritten: entry.asWritten, context: entry.context, keepStanding: entry.keepStanding, origin: entry.origin, turnId: entry.turnId });
                 void this.options.finished(entry.callId);
             } catch (error) {
                 void this.end(entry, `the agent could not take the message: ${(error as Error).message}`);

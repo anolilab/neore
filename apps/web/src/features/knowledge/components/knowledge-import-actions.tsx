@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { CircleNotchIcon, FileArchiveIcon, FolderOpenIcon, LinkIcon } from "@phosphor-icons/react";
 import type { ChangeEvent, FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
@@ -104,12 +105,11 @@ const KnowledgeImportActions: FC<KnowledgeImportActionsProps> = ({ collectionId,
                 </Button>
             </form>
 
-            {/* Always mounted, so a screen reader hears the text change rather than a region appearing. */}
-            <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-xs empty:hidden" role="status">
+            <StatusMessage className="text-muted-foreground flex items-center gap-2 text-xs">
                 {busy && <CircleNotchIcon aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />}
                 {progress && t`Adding documents… ${progress.done} of ${progress.total}`}
                 {busy && !progress && t`Preparing the import…`}
-            </p>
+            </StatusMessage>
         </div>
     );
 };

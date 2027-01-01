@@ -1,0 +1,53 @@
+{
+    "name": "@neore/desktop",
+    "$schema": "../../node_modules/@visulima/vis/schemas/project.schema.json",
+    "sourceRoot": "apps/desktop/src",
+    "projectType": "application",
+    "implicitDependencies": ["dictation-tinyasr"],
+    "targets": {
+        "test": {
+            "//": "The limits the app's dictation shares with its speech helper in Rust (`src/dictation/helper.limits.test.ts`): `implicitDependencies` runs the test when they change there, the last two inputs keep an old result out of the cache. The others are those of `vis.config.ts`, which this list replaces.",
+            "inputs": [
+                "default",
+                "^production",
+                "{projectRoot}/vite.config.ts",
+                "{projectRoot}/vitest.config.ts",
+                "{workspaceRoot}/scripts/vitest/time-sharding.ts",
+                "{workspaceRoot}/scripts/vitest/local-limits.ts",
+                "{workspaceRoot}/scripts/vitest/timings/*.json",
+                "{workspaceRoot}/evals/coding/**/*",
+                "{workspaceRoot}/packages/device-core/tests/common/*.json",
+                {
+                    "env": "VITEST_SHARD"
+                },
+                {
+                    "env": "VITEST_RECORD_TIMINGS"
+                },
+                "{workspaceRoot}/packages/dictation-tinyasr/src/*.rs",
+                "{workspaceRoot}/packages/dictation-tinyasr/upstream.json"
+            ]
+        },
+        "test:coverage": {
+            "//": "The limits the app's dictation shares with its speech helper in Rust (`src/dictation/helper.limits.test.ts`): `implicitDependencies` runs the test when they change there, the last two inputs keep an old result out of the cache. The others are those of `vis.config.ts`, which this list replaces.",
+            "inputs": [
+                "default",
+                "^production",
+                "{projectRoot}/vite.config.ts",
+                "{projectRoot}/vitest.config.ts",
+                "{workspaceRoot}/scripts/vitest/time-sharding.ts",
+                "{workspaceRoot}/scripts/vitest/local-limits.ts",
+                "{workspaceRoot}/scripts/vitest/timings/*.json",
+                "{workspaceRoot}/evals/coding/**/*",
+                "{workspaceRoot}/packages/device-core/tests/common/*.json",
+                {
+                    "env": "VITEST_SHARD"
+                },
+                {
+                    "env": "VITEST_RECORD_TIMINGS"
+                },
+                "{workspaceRoot}/packages/dictation-tinyasr/src/*.rs",
+                "{workspaceRoot}/packages/dictation-tinyasr/upstream.json"
+            ]
+        }
+    }
+}

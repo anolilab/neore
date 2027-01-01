@@ -9,6 +9,8 @@ import { ArrowSquareOutIcon, GitPullRequestIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 
+import { useShownLogin } from "@/features/hiding/lib/use-shown-login";
+
 import { formatWhen, safeExternalUrl } from "../lib/format";
 import { isPassing, issueFailure, useIssue, useMoreIssueComments } from "../lib/use-issues";
 import { HostTextContext } from "../lib/use-media";
@@ -19,11 +21,12 @@ import WorkOnIssue from "./work-on-issue";
 
 const Comment = ({ comment }: { comment: IssueComment }) => {
     const { i18n, t } = useLingui();
+    const shownLogin = useShownLogin();
 
     return (
         <li className="surface-raised space-y-2 rounded-xl p-4">
             <p className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 text-xs">
-                <span className="text-foreground text-sm font-medium">{comment.authorLogin}</span>
+                <span className="text-foreground text-sm font-medium">{shownLogin(comment.authorLogin)}</span>
                 <time dateTime={new Date(comment.createdAt).toISOString()}>{formatWhen(comment.createdAt, i18n.locale)}</time>
             </p>
             {comment.hidden ? <p className="text-muted-foreground text-sm">{t`A maintainer hid this comment.`}</p> : <HostMarkdown text={comment.body} />}
@@ -103,6 +106,7 @@ const Comments = ({
 /** One issue: what it says, what is already being done about it, and the conversation. */
 const IssueView = ({ address, hostLabel, requestNoun }: { address: IssueRef; hostLabel: string; requestNoun: string }) => {
     const { i18n, t } = useLingui();
+    const shownLogin = useShownLogin();
     const issue = useIssue(address);
     const failure = issue.isError ? issueFailure(issue.error) : undefined;
     const answer = failure === undefined || isPassing(failure.status) ? issue.data : undefined;
@@ -161,8 +165,10 @@ const IssueView = ({ address, hostLabel, requestNoun }: { address: IssueRef; hos
                         {detail.title}
                     </h2>
                     <p className="text-muted-foreground text-sm">
-                        {t`Opened by ${detail.authorLogin}, ${formatWhen(detail.createdAt, i18n.locale)}`}
-                        {detail.assignees.length > 0 && <span className="block">{t`Assigned to ${detail.assignees.join(", ")}`}</span>}
+                        {t`Opened by ${shownLogin(detail.authorLogin)}, ${formatWhen(detail.createdAt, i18n.locale)}`}
+                        {detail.assignees.length > 0 && (
+                            <span className="block">{t`Assigned to ${detail.assignees.map((login) => shownLogin(login)).join(", ")}`}</span>
+                        )}
                         {detail.milestone !== null && <span className="block">{t`Milestone: ${detail.milestone}`}</span>}
                     </p>
                     {detail.labels.length > 0 && <IssueLabels labels={detail.labels} />}

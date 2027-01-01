@@ -10,6 +10,7 @@ import { net, session as electronSession, systemPreferences } from "electron";
 
 import { guarded } from "../guarded.js";
 import { allowsRequest, isPdfViewer, parsePageUrl } from "./address.js";
+import { noteRequest } from "./agent/page-errors.js";
 import { secureAddress } from "./certificate.js";
 import type { DownloadIo } from "./downloads.js";
 import { runDownload } from "./downloads.js";
@@ -195,8 +196,15 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
         callback(requestHeaders === undefined ? { cancel: isStopped } : { requestHeaders });
     });
     ses.webRequest.onHeadersReceived((details, callback) => callback({ cancel: isLateAnswer(ses, details.id) }));
-    ses.webRequest.onCompleted(({ id }) => requestEnded(ses, id));
-    ses.webRequest.onErrorOccurred(({ id }) => requestEnded(ses, id));
+    // Both also tell an agent's page what failed in it (`agent/page-errors.ts`).
+    ses.webRequest.onCompleted((details) => {
+        requestEnded(ses, details.id);
+        noteRequest(details);
+    });
+    ses.webRequest.onErrorOccurred((details) => {
+        requestEnded(ses, details.id);
+        noteRequest(details);
+    });
     ses.setPermissionRequestHandler(
         guarded(
             async (contents, permission, callback, details) => {

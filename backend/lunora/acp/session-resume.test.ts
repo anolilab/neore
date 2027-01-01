@@ -51,6 +51,7 @@ const { agentSwitchOf } = await import("../agent/agent-switch-logic");
 const { CLAUDE, CODEX, hostChatFixtures, hostFixtures } = await import("../../test/acp-host-fixtures");
 const calls = await import("./calls");
 const remote = await import("./remote");
+const { sendToHost } = await import("./send");
 const { SESSION_LOAD_MAX_MS, SESSION_OPEN_MAX_MS, START_GRACE_MS } = await import("./lib/constants");
 const LOAD_MINUTES = /export const LOAD_MAX_MS = (\d+) \* 60_000;/u;
 const { HOST_HANDOFF_MAX_BYTES } = await import("./lib/pending-handoff");
@@ -696,6 +697,33 @@ describe("a stopped session whose agent can load its saved session", () => {
         expect(sent).toContain(NOTICES.app_stopped);
         expect(sent).not.toContain("question 0");
         expect(sent?.endsWith("carry on")).toBe(true);
+    });
+
+    it("has Continue taken as written by the agent that comes back: it goes with the note, and there is no standing to keep", async () => {
+        const { device, threadId } = await stoppedLoadable();
+        const sendContinue = async () =>
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(sendToHost, {
+                        own: true,
+                        plan: "free",
+                        requestId: crypto.randomUUID(),
+                        text: "Continue where you left off.",
+                        threadId,
+                        userId: ownerId,
+                    } as never),
+            );
+
+        expect(await sendContinue()).toMatchObject({ outcome: "session_starting" });
+        await post(device, (await newest(threadId)).hostSessionId, [
+            { ...CLAUDE, kind: "session_open", nativeSessionId: "native-1", reattach: { loaded: true } },
+        ]);
+        expect(await sendContinue()).toMatchObject({ outcome: "sent" });
+
+        const input = JSON.parse((await acpSends()).at(-1)?.input as string);
+
+        expect(input).toMatchObject({ asWritten: true, text: expect.stringContaining(NOTICES.app_stopped) });
+        expect(input).not.toHaveProperty("keepStanding");
     });
 
     it("sends nothing by itself once the session is open: the note waits for a message the person writes", async () => {

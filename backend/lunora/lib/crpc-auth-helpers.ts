@@ -10,9 +10,9 @@ import { LunoraError } from "lunorash/server";
 import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../_generated/server";
 import { resolveActiveMembership } from "../auth/lib/organization-helpers";
 import { resolveUserPlan } from "../auth/lib/plan";
-import { getAuthUserIdentity, getAuthUserWithIdentity, getSession } from "../auth/session";
+import { getAuthUserId, getAuthUserIdentity, getAuthUserWithIdentity, getSession } from "../auth/session";
 import { isSuspended } from "../organization-security/suspension";
-import type { SessionUser } from "./auth-types";
+import type { LiteSessionUser, SessionUser } from "./auth-types";
 import isBetterAuthUser from "./auth-types";
 
 /**
@@ -129,17 +129,18 @@ export const buildSessionUserFromIdentity = (
  * Enforces ban status - throws if user is banned.
  */
 export const getSessionUserForQuery = async (context: QueryContext, options?: { skipBanCheck?: boolean }): Promise<SessionUser | null> => {
-    // Resolve identity and the user row in one read; the row is reused for
-    // ban status, role and plan below.
-    const resolved = await getAuthUserWithIdentity(context);
+    if (!getAuthUserId(context)) {
+        return null;
+    }
+
+    // The session id comes from the token, not from the user row, so the two reads do not wait for each other.
+    const [resolved, session] = await Promise.all([getAuthUserWithIdentity(context), getSession(context)]);
 
     if (!resolved) {
         return null;
     }
 
     const { identity, user: userDocument } = resolved;
-
-    const session = await getSession(context, identity.sessionId);
 
     // Enforce ban status unless explicitly skipped (e.g., for admin operations)
     if (!options?.skipBanCheck) {
@@ -208,7 +209,7 @@ const identityCache = new WeakMap<QueryContext, Awaited<ReturnType<typeof getAut
  *
  * OPTIMIZATION: Caches JWT identity per-request to avoid repeated validation.
  */
-export const getSessionUserForQueryLite = async (context: QueryContext): Promise<SessionUser | null> => {
+export const getSessionUserForQueryLite = async (context: QueryContext): Promise<LiteSessionUser | null> => {
     // Check cache first to avoid repeated JWT validation (saves 50-100ms on cache hit)
     let identity = identityCache.get(context);
 
@@ -231,7 +232,6 @@ export const getSessionUserForQueryLite = async (context: QueryContext): Promise
         activeOrganization: null,
         email: identity.email || "",
         image: identity.pictureUrl || null,
-        impersonatedBy: null,
         isAdmin: false, // Assume not admin for read queries
         name: identity.name || "",
         role: null,

@@ -76,7 +76,7 @@ import { capSearchTerms } from "../chat/lib/search-terms";
  */
 export const publicMessage = (message: Doc<"messages">): MessageDoc => {
     // eslint-disable-next-line sonarjs/no-unused-vars -- the rest pattern is the point of this line
-    const { copiedFromMessageId: _copiedFrom, typedHere: _typedHere, typedText: _typedText, ...visible } = message;
+    const { copiedFromMessageId: _copiedFrom, ownHere: _ownHere, typedHere: _typedHere, typedText: _typedText, ...visible } = message;
 
     // Optional fields are never null at runtime (only undefined),
     // but the column builders generate null|T types in TypeScript.
@@ -200,6 +200,8 @@ const addMessagesArgs = {
     maskOwner: v.optional(v.string()),
     messages: v.array(vMessageWithMetadataInternal),
     overrideOrder: v.optional(v.number()),
+    /** Nothing but the owner's own words and commands they picked is in these (`messages.ownHere`). */
+    ownHere: v.optional(v.literal(true)),
     /** Explicit branch parent for the first row inserted — see `branch-tree.ts`. */
     parentMessageId: v.optional(v.string()),
     pendingMessageId: v.optional(v.id("messages")),
@@ -978,6 +980,7 @@ export const cloneMessageBatch = internalMutation
                         "embeddingId",
                         "parentMessageId",
                         "copiedFromMessageId",
+                        "ownHere",
                         "typedHere",
                     ]),
                     copiedFromMessageId: m._id,

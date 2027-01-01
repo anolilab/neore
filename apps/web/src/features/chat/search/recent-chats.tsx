@@ -5,6 +5,7 @@ import type { FC } from "react";
 import { useMemo } from "react";
 
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { useFormatElapsed } from "@/features/chat/thread-list/hooks/use-format-elapsed";
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
 import { describeElapsed, lastActivityAt } from "@/features/chat/thread-list/lib/elapsed";
@@ -53,7 +54,7 @@ const RecentChats: FC<{ onOpened: () => void }> = ({ onOpened }) => {
                             search={{}}
                             to="/chat/$threadId"
                         >
-                            <span className="min-w-0 flex-1 truncate">{title || t`New Chat`}</span>
+                            <span className="min-w-0 flex-1 truncate">{shownChatTitle(title, t`New chat`) || t`New chat`}</span>
                             <time className="text-muted-foreground shrink-0 text-xs tabular-nums" dateTime={new Date(at).toISOString()}>
                                 {formatElapsed(describeElapsed(at, clock))}
                             </time>

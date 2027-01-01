@@ -18,6 +18,7 @@ import * as z from "zod";
 
 import SettingsCard from "@/components/settings/settings-card";
 import { detectPlatform } from "@/features/download/lib/detect-platform";
+import { useHidingOffered } from "@/features/hiding/lib/use-hiding-offered";
 import useShortcutLabels from "@/features/keyboard/hooks/use-shortcut-labels";
 import useShortcutWhen from "@/features/keyboard/hooks/use-shortcut-when";
 import { findEffortConflicts, isListCommand } from "@/features/keyboard/lib/recorded-shortcut-converter";
@@ -53,7 +54,7 @@ const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAl
 
 // The thread actions also run on a chord a fixed binding already answers to (audio recording, list navigation), so both would fire.
 // Only these are checked: other defaults share a chord with a fixed binding (Escape) by design.
-const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "nextTurn", "previousTurn", "readAloud", "toggleThreadRead"] as const;
+const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "hideWhileSharing", "nextTurn", "previousTurn", "readAloud", "toggleThreadRead"] as const;
 
 const CTRL_MODIFIER = /\bctrl\b/u;
 
@@ -69,6 +70,7 @@ const keyboardShortcutSchema = z
         findInThread: shortcutValueSchema,
         focusSearch: shortcutValueSchema,
         help: shortcutValueSchema,
+        hideWhileSharing: shortcutValueSchema,
         increaseEffort: shortcutValueSchema,
         listNext: shortcutValueSchema,
         listPrevious: shortcutValueSchema,
@@ -267,29 +269,30 @@ const KeyboardShortcutsSettings: FC = () => {
     const { t } = useLingui();
 
     const shortcutLabels: Record<keyof KeyboardShortcutForm, string> = {
-        archiveThread: t`Archive Open Chat`,
-        askAside: t`Ask a Side Question`,
-        commandPalette: t`Command Palette`,
-        copyLastCodeBlock: t`Copy Last Code Block`,
-        decreaseEffort: t`Decrease Reasoning Effort`,
-        deleteThread: t`Delete Open Chat`,
+        archiveThread: t`Archive open chat`,
+        askAside: t`Ask a side question`,
+        commandPalette: t`Command palette`,
+        copyLastCodeBlock: t`Copy last code block`,
+        decreaseEffort: t`Decrease reasoning effort`,
+        deleteThread: t`Delete open chat`,
         escape: t`Escape`,
-        findInThread: t`Find in Chat`,
-        focusSearch: t`Focus Search`,
+        findInThread: t`Find in chat`,
+        focusSearch: t`Focus search`,
         help: t`Help`,
-        increaseEffort: t`Increase Reasoning Effort`,
-        listNext: t`Next Item in Menus`,
-        listPrevious: t`Previous Item in Menus`,
-        newChat: t`New Chat`,
-        newTemporaryChat: t`New Temporary Chat`,
-        nextTurn: t`Next Prompt`,
-        openModelPicker: t`Open Model Picker`,
-        previousTurn: t`Previous Prompt`,
-        readAloud: t`Read Latest Reply Aloud`,
-        sendAndNextThread: t`Send and Open Next Chat`,
-        sidebarLeft: t`Sidebar Left`,
-        sidebarRight: t`Sidebar Right`,
-        toggleThreadRead: t`Mark Open Chat as Unread or Read`,
+        hideWhileSharing: t`Hide private details`,
+        increaseEffort: t`Increase reasoning effort`,
+        listNext: t`Next item in menus`,
+        listPrevious: t`Previous item in menus`,
+        newChat: t`New chat`,
+        newTemporaryChat: t`New temporary chat`,
+        nextTurn: t`Next prompt`,
+        openModelPicker: t`Open model picker`,
+        previousTurn: t`Previous prompt`,
+        readAloud: t`Read latest reply aloud`,
+        sendAndNextThread: t`Send and open next chat`,
+        sidebarLeft: t`Chat list`,
+        sidebarRight: t`Chat details`,
+        toggleThreadRead: t`Mark open chat as unread or read`,
     };
 
     const shortcutDescriptions: Record<keyof KeyboardShortcutForm, string> = {
@@ -303,6 +306,7 @@ const KeyboardShortcutsSettings: FC = () => {
         findInThread: t`Search the open chat's messages and highlight the matches. Leave it unbound to keep the browser's find (${defaultShortcut("findInThread")})`,
         focusSearch: t`Open the chat list search and focus it (${defaultShortcut("focusSearch")})`,
         help: t`Show help dialog (${defaultShortcut("help")})`,
+        hideWhileSharing: t`Cover private details on this screen. The key only turns hiding on. Not bound by default.`,
         increaseEffort: t`Raise the composer's reasoning effort by one step. Not bound by default.`,
         listNext: t`Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default.`,
         listPrevious: t`Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default.`,
@@ -313,8 +317,8 @@ const KeyboardShortcutsSettings: FC = () => {
         previousTurn: t`Scroll the open chat to your previous prompt. Not bound by default.`,
         readAloud: t`Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default.`,
         sendAndNextThread: t`Send the message, then open the next chat in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the chat. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends.`,
-        sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
-        sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
+        sidebarLeft: t`Toggle chat list (${defaultShortcut("sidebarLeft")})`,
+        sidebarRight: t`Toggle chat details (${defaultShortcut("sidebarRight")})`,
         toggleThreadRead: t`Mark the open chat as unread, or as read when it is unread. Not bound by default.`,
     };
     const reservedChordNotes: Record<ReservedChordReason, string> = {
@@ -447,9 +451,10 @@ const KeyboardShortcutsSettings: FC = () => {
     const when = useShortcutWhen();
     const isMac = getPlatformModifierForEvents() === "cmd";
     const refused = new Set(duplicates.split(" "));
+    const isHidingOffered = useHidingOffered();
 
     const rows = [
-        ...SHORTCUT_ENTRIES.map((entry) => {
+        ...SHORTCUT_ENTRIES.filter(({ id }) => id !== "hideWhileSharing" || isHidingOffered).map((entry) => {
             const editable = "action" in entry && isEditableKey(entry.action) ? entry.action : undefined;
             const bound = "fixed" in entry ? entry.fixed : keyboardShortcuts[entry.action];
 
@@ -616,7 +621,7 @@ const KeyboardShortcutsSettings: FC = () => {
     return (
         <SettingsCard
             description={t`Customize keyboard shortcuts for common actions. Click "Record" and press your desired key combination.`}
-            title={t`Keyboard Shortcuts`}
+            title={t`Keyboard shortcuts`}
         >
             <form.AppForm>
                 <form
@@ -692,14 +697,14 @@ const KeyboardShortcutsSettings: FC = () => {
                         <form.Subscribe selector={(state) => state.isSubmitting}>
                             {(isSubmitting) => (
                                 <Button disabled={isSubmitting || isResetting} onClick={handleReset} type="button" variant="outline">
-                                    {t`Reset to Defaults`}
+                                    {t`Reset to defaults`}
                                 </Button>
                             )}
                         </form.Subscribe>
                         <form.Subscribe selector={saveStatus}>
                             {(status) => (
                                 <Button disabled={status !== "ready" || isResetting} type="submit">
-                                    {status === "saving" ? t`Saving...` : t`Save Shortcuts`}
+                                    {status === "saving" ? t`Saving...` : t`Save shortcuts`}
                                 </Button>
                             )}
                         </form.Subscribe>

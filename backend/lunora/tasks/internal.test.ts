@@ -15,7 +15,17 @@ import { patchById } from "../lib/patch";
 import schema from "../schema";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { ANONYMOUS_TASKS_MESSAGE, DAILY_LIMIT_MESSAGE, DAILY_LIMIT_SCHEDULE_MESSAGE } from "./account";
-import { checkDueTasks, claimRound, completeRound, getTaskToolProject, recordRunNotice, releaseHeldTasks, runProjectFor, runThreadProblem } from "./internal";
+import {
+    checkDueTasks,
+    claimRound,
+    completeRound,
+    getTaskToolProject,
+    recordRunNotice,
+    recordRunThread,
+    releaseHeldTasks,
+    runProjectFor,
+    runThreadProblem,
+} from "./internal";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { CLOSED_WHEN_DUE_MESSAGE, CODING_AGENT_CAPPED_MESSAGE } from "./claim";
 import { MAX_RECURRENCES_PER_USER_PER_SWEEP } from "./logic";
@@ -358,6 +368,16 @@ describe("completion", () => {
         expect(await statusOf(waiting)).toBe("blocked");
         expect(roundJobs().map((job) => job.args.taskId)).toStrictEqual([ready]);
         expect(await inbox()).toStrictEqual([{ outcome: "success", title: "Summary", type: "task" }]);
+    });
+
+    it("leaves the chat of a finished run as it is when it is named late", async () => {
+        const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
+        const claimed = await claim(taskId, 0);
+
+        await verified(claimed.runId, "The summary.", PASS, "thread-1");
+        await runInternal(recordRunThread, { runId: claimed.runId, threadId: "thread-2" });
+
+        expect(await getTask(claimed.runId)).toMatchObject({ threadId: "thread-1" });
     });
 
     it("discards a result that arrives after the cycle was cancelled", async () => {

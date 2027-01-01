@@ -21,6 +21,7 @@ import { createLanguageList } from "@/features/chat/core/utils/language-utilitie
 import { DEFAULT_SPEECH_VOICE, SPEECH_VOICES, speechVoiceLabel } from "@/features/chat/voice-mode/tts-availability";
 import { useLayoutState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationSettings from "@/features/notifications/components/notification-settings";
+import HideWhileSharingSetting from "@/features/settings/components/account/hide-while-sharing-setting";
 import ImageResizeSetting from "@/features/settings/components/account/image-resize-setting";
 import OpenAtLastMessageSetting from "@/features/settings/components/account/open-at-last-message-setting";
 import SelectionToolbarSetting from "@/features/settings/components/account/selection-toolbar-setting";
@@ -174,7 +175,7 @@ const AccountSettings: FC = () => {
                     <SettingsRow
                         control={
                             <Select
-                                items={{ ltr: t`Left to Right (LTR)`, rtl: t`Right to Left (RTL)` }}
+                                items={{ ltr: t`Left to right (LTR)`, rtl: t`Right to left (RTL)` }}
                                 onValueChange={(value) => {
                                     setDirection(value as typeof direction);
                                     toast.success(value === "rtl" ? t`Text direction set to RTL` : t`Text direction set to LTR`);
@@ -185,14 +186,14 @@ const AccountSettings: FC = () => {
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="ltr">{t`Left to Right (LTR)`}</SelectItem>
-                                    <SelectItem value="rtl">{t`Right to Left (RTL)`}</SelectItem>
+                                    <SelectItem value="ltr">{t`Left to right (LTR)`}</SelectItem>
+                                    <SelectItem value="rtl">{t`Right to left (RTL)`}</SelectItem>
                                 </SelectContent>
                             </Select>
                         }
                         description={t`Set the text direction for the application. RTL is used for languages like Arabic, Hebrew, and Persian.`}
                         htmlFor="direction"
-                        title={t`Text Direction`}
+                        title={t`Text direction`}
                     />
                 </CardContent>
             </SettingsCard>
@@ -212,8 +213,9 @@ const AccountSettings: FC = () => {
                         }
                         description={t`Hides your name and email from the UI.`}
                         htmlFor="hide-personal-info"
-                        title={t`Hide Personal Information`}
+                        title={t`Hide personal information`}
                     />
+                    <HideWhileSharingSetting />
                 </CardContent>
             </SettingsCard>
 
@@ -247,7 +249,7 @@ const AccountSettings: FC = () => {
                         }
                         description={t`Choose how to send messages in the chat. Cmd/Ctrl+Enter always sends.`}
                         htmlFor="send-behavior"
-                        title={t`Send Message Behavior`}
+                        title={t`Send message behavior`}
                     />
                     <TabAcceptSuggestionSetting />
                     <OpenAtLastMessageSetting />
@@ -256,7 +258,7 @@ const AccountSettings: FC = () => {
                 </CardContent>
             </SettingsCard>
 
-            <SettingsCard description={t`Configure language preferences and location settings.`} title={t`Language & Localization`}>
+            <SettingsCard description={t`Configure language preferences and location settings.`} title={t`Language & localization`}>
                 <CardContent className="space-y-4">
                     <SettingsRow
                         control={
@@ -282,7 +284,7 @@ const AccountSettings: FC = () => {
                         }
                         description={t`Default language for AI responses in new chats (BCP 47 code).`}
                         htmlFor="language"
-                        title={t`Default AI Response Language`}
+                        title={t`Default AI response language`}
                     />
                     <SettingsRow
                         control={
@@ -308,7 +310,7 @@ const AccountSettings: FC = () => {
                         }
                         description={t`Default dictation language for new chats (BCP 47 code).`}
                         htmlFor="dictation-language"
-                        title={t`Default Dictation Language`}
+                        title={t`Default dictation language`}
                     />
                     <SettingsRow description={t`Your location (e.g., "New York, USA", "Berlin, Germany").`} htmlFor="location" title={t`Location`}>
                         <Input
@@ -400,7 +402,7 @@ const AccountSettings: FC = () => {
                         }
                         description={t`Show follow-up suggestions after assistant messages.`}
                         htmlFor="enable-followup-suggestions"
-                        title={t`Enable Follow-up Suggestions`}
+                        title={t`Enable follow-up suggestions`}
                     />
                     <SettingsRow
                         control={
@@ -687,7 +689,7 @@ const AccountSettings: FC = () => {
                     <SettingsRow
                         description={t`How long temporary chats are kept before being automatically deleted. Default: 24 hours.`}
                         htmlFor="temporary-chat-retention"
-                        title={t`Temporary Chat Retention (hours)`}
+                        title={t`Temporary chat retention (hours)`}
                     >
                         <div className="flex items-center gap-4">
                             <Slider
@@ -703,7 +705,7 @@ const AccountSettings: FC = () => {
                                 }}
                                 step={1}
                                 // The row's title labels the number field; the slider beside it needs its own name.
-                                thumbLabel={t`Temporary Chat Retention (hours)`}
+                                thumbLabel={t`Temporary chat retention (hours)`}
                                 value={[retentionHours]}
                             />
                             <Input
@@ -740,7 +742,7 @@ const AccountSettings: FC = () => {
                 </CardContent>
             </SettingsCard>
 
-            <SettingsCard description={t`Configure UI preferences and display options.`} title={t`UI Preferences`}>
+            <SettingsCard description={t`Configure UI preferences and display options.`} title={t`UI preferences`}>
                 <CardContent className="space-y-4">
                     <SettingsRow
                         control={
@@ -755,7 +757,7 @@ const AccountSettings: FC = () => {
                         }
                         description={t`Display timestamps on messages.`}
                         htmlFor="show-timestamps"
-                        title={t`Show Timestamps`}
+                        title={t`Show timestamps`}
                     />
                     <SettingsRow
                         control={
@@ -770,7 +772,7 @@ const AccountSettings: FC = () => {
                         }
                         description={t`Play a short sound when a reply finishes. Applies to this browser only.`}
                         htmlFor="sound-effects"
-                        title={t`Sound Effects`}
+                        title={t`Sound effects`}
                     />
                     <SettingsRow
                         control={
@@ -787,7 +789,7 @@ const AccountSettings: FC = () => {
                         description={t`Open up to three chats side by side. Applies to this browser only.`}
                         descriptionId="split-view-description"
                         htmlFor="split-view"
-                        title={t`Split View`}
+                        title={t`Split view`}
                     />
                 </CardContent>
             </SettingsCard>
@@ -809,12 +811,12 @@ const AccountSettings: FC = () => {
                         }
                         description={
                             splitViewEnabled
-                                ? t`In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only.`
-                                : t`Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways.`
+                                ? t`In Split view, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only.`
+                                : t`Turn on Split view above to use this. Each chat then keeps its width and the row of chats scrolls sideways.`
                         }
                         descriptionId="scrolling-panes-description"
                         htmlFor="scrolling-panes"
-                        title={t`Scrolling Panes`}
+                        title={t`Scrolling panes`}
                     />
                 </CardContent>
             </SettingsCard>

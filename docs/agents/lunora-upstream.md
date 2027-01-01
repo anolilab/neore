@@ -60,10 +60,28 @@ them. A vector written with `ctx.vectors.upsert` still gets one attempt.
 keeps its direct read (`useProjectConfirm`, `apps/mobile/src/projects/use-projects.ts`): the write controls also wait
 after a network change that never dropped the socket, where no answer comes, and that read is what turns them back on.
 
+**Not public: the client's wake-up.** `LunoraClient` cuts short a socket's reconnect delay on a browser's `online` and
+`visibilitychange` only, through `globalThis.document`, so it does nothing in React Native. The method behind it,
+`wakeConnections`, is private, and the mobile app calls it by name on a return to the front and on a network change
+(`apps/mobile/src/lib/wake-client.ts`; its test fails if an update drops the method). A public `wake()` on the client, or an
+injectable wake source, would replace that call.
+
 **Fixed ([#2145](https://github.com/anolilab/lunora/issues/2145)): the identity store can be seeded from SSR** with
 `<LunoraProvider initialAuth>`. `apps/web/src/features/auth/components/optimistic-auth-gate.tsx` stays: a seed needs the
 user, which our SSR does not load, and it makes `useAuth` read as signed in before the server has confirmed it, which
 `AuthRecovery` (`__root.tsx`) takes as confirmed. The gate also covers a start where the server could not read the session.
+
+**Not public: replacing a socket that looks open.** `LunoraClient` reopens a socket when it closes, and finds a silent one
+only through its heartbeat (`heartbeatIntervalMs`, 30 s): at a tick more than 2.5 intervals (75 s) after its last frame, it
+closes the socket and reconnects. After a short sleep that is up to about a minute after the wake; after a long one, the first
+tick, up to 30 s after it. The method behind the browser's `online` and `visibilitychange`, `wakeConnections`, is private and
+only cuts short a reconnect delay; the desktop's wake event calls it by name (`packages/client-runtime/src/wake-check.ts`;
+its test fails if an update drops it). Nothing public probes a socket or replaces one that looks open. `setWsTicket` and the
+private `bounceShardSocket` only call `close()` and wait for the `close` event, which a dead peer can hold back, where the
+heartbeat does not wait; `bounceShardSockets` also closes supplementary sockets without asking. The private re-authentication
+(`reauthenticateShardSocket`) asks the server over HTTP whether it still knows the connection, not whether frames arrive, so
+it proves nothing about the socket. The client would need a public `wake()` that also pings each open socket and, if no
+frame comes within a few seconds, closes it as the heartbeat does, so it reconnects and resumes from its last `seq`.
 
 **Fixed upstream ([#1628](https://github.com/anolilab/lunora/issues/1628)): `.global()` writes and live queries.** Every
 `.global()` write re-runs the subscriptions on the writer's own shard since `@lunora/shard-engine@alpha.201`, and other
@@ -216,7 +234,7 @@ Conventions that keep new code clear of the advisor:
 
 - **Every public procedure logs one `ctx.log.event`** on each success return, written in the
   procedure itself: one in a helper does not count.
-- **Time comes from `ctx.now`**, never `Date.now()`, in a query or mutation.
+- **Time comes from `ctx.now`**, never `Date.now()`, in a query or mutation that a client, a cron or the scheduler starts. A mutation or query that an ACTION calls with `ctx.runMutation` / `ctx.runQuery` gets a copy of the action's context, `now` included (`_generated/shard.ts`), so `ctx.now` there is the start of the action, minutes old after a model call: stamps and age checks there read `Date.now()`, each with `// repo-rule-disable-next-line date-now-in-transaction -- <reason>`.
 - **Plain ids come from `ctx.newId()`**; only a token or secret takes `crypto`.
 
 `unbounded_string_arg` (now 26) is purely SYNTACTIC: it flags an

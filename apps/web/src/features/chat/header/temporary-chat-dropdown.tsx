@@ -215,14 +215,14 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
         }
 
         if (isTemporary) {
-            return t`Update Duration`;
+            return t`Update duration`;
         }
 
         if (isExistingThread) {
-            return t`Enable Auto-Delete`;
+            return t`Enable auto-delete`;
         }
 
-        return t`Enable for Next Chat`;
+        return t`Enable for next chat`;
     };
 
     const getTooltipText = () => {
@@ -293,7 +293,7 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
             <PopoverContent align="end" className="w-72">
                 <div className="flex flex-col gap-4">
                     <div className="space-y-1">
-                        <h4 className="leading-none font-medium">{isTemporary ? t`Auto-Delete Active` : t`Temporary Chat`}</h4>
+                        <h4 className="leading-none font-medium">{isTemporary ? t`Auto-delete active` : t`Temporary chat`}</h4>
                         <p className="text-muted-foreground text-sm">{getDescriptionText()}</p>
                     </div>
 
@@ -318,7 +318,7 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
 
                         {isTemporary && (
                             <Button className="w-full" disabled={isLoading} onClick={handleRemoveTemporary} variant="outline">
-                                {t`Keep Permanently`}
+                                {t`Keep permanently`}
                             </Button>
                         )}
                     </div>

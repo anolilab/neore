@@ -16,6 +16,7 @@ import { useActiveOrganization } from "@/features/auth/hooks/organization-manage
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { PrivateField } from "@/features/hiding/components/private";
 
 import { getLocalizedError } from "../../lib/utilities";
 
@@ -90,7 +91,7 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Invite Member`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Invite member`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Invite a new member to join your organization`}
@@ -111,19 +112,21 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
                                 <field.FormItem>
                                     <field.FormLabel className={classNames?.label}>{t`Email`}</field.FormLabel>
 
-                                    <field.FormControl>
-                                        <Input
-                                            autoComplete="email"
-                                            className={classNames?.input}
-                                            onBlur={field.handleBlur}
-                                            onChange={(e) => {
-                                                field.handleChange(e.target.value);
-                                            }}
-                                            placeholder={t`Enter email address`}
-                                            type="email"
-                                            value={field.state.value}
-                                        />
-                                    </field.FormControl>
+                                    <PrivateField label={t`Email`} value={field.state.value}>
+                                        <field.FormControl>
+                                            <Input
+                                                autoComplete="email"
+                                                className={classNames?.input}
+                                                onBlur={field.handleBlur}
+                                                onChange={(e) => {
+                                                    field.handleChange(e.target.value);
+                                                }}
+                                                placeholder={t`Enter email address`}
+                                                type="email"
+                                                value={field.state.value}
+                                            />
+                                        </field.FormControl>
+                                    </PrivateField>
 
                                     <field.FormMessage />
                                 </field.FormItem>
@@ -161,7 +164,7 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
                                 {({ canSubmit, isSubmitting }) => (
                                     <DialogAction className={classNames?.button} disabled={!canSubmit} type="submit">
                                         {isSubmitting && <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" />}
-                                        {t`Send Invitation`}
+                                        {t`Send invitation`}
                                     </DialogAction>
                                 )}
                             </form.Subscribe>

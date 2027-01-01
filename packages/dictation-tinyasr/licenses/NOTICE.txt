@@ -1,0 +1,30 @@
+Neore speech helper: third-party notices
+
+tinyasr
+    https://github.com/dkaraush/tinyasr
+    The recogniser and its model files (*.tzf, tinylid.bin). Apache License 2.0, see tinyasr-LICENSE.txt.
+    Neore changes the model files in no way but unpacking them.
+
+    The models were trained primarily on YODAS v3 (ESPnet, https://huggingface.co/datasets/espnet/yodas3), a corpus of Creative
+    Commons-licensed YouTube audio, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). The dataset card names the
+    individual sources.
+
+Whisper
+    https://github.com/openai/whisper
+    The language detection (tinylid.bin) contains a Whisper tiny encoder. MIT License, see openai-whisper-LICENSE.txt.
+
+Silero VAD
+    https://github.com/snakers4/silero-vad
+    The voice detection (silero_vad.onnx). MIT License, see silero-vad-LICENSE.txt.
+
+Rust standard library
+    https://github.com/rust-lang/rust
+    Part of every Rust program. MIT License or Apache License 2.0, with the notices of what it contains: rust-std-COPYRIGHT.html, as the
+    toolchain that built the program ships it.
+
+Rust crates
+    See rust-crates-LICENSE.txt.
+
+musl (Linux)
+    https://musl.libc.org
+    The C library inside the static Linux program. MIT License, see musl-COPYRIGHT.txt.

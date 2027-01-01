@@ -73,11 +73,7 @@ const ConnectorsPage: FC = () => {
                     ))}
                 </TabsList>
                 <TabsContent value={activeTab}>
-                    {isLoading && (
-                        <p className="text-muted-foreground py-6 text-center text-sm" role="status">
-                            {t`Loading connectors...`}
-                        </p>
-                    )}
+                    {isLoading && <p className="text-muted-foreground py-6 text-center text-sm">{t`Loading connectors...`}</p>}
                     {!isLoading && filtered.length > 0 && (
                         <div className="surface-raised overflow-hidden rounded-xl" data-slot="settings-card-body">
                             <div className="px-4 py-1">

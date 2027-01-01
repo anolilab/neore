@@ -14,6 +14,7 @@ import {
 } from "@neore/ui/components/alert-dialog";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { Switch } from "@neore/ui/components/switch";
 import { ArchiveIcon, ArrowCounterClockwiseIcon, CaretDownIcon, EyeIcon, LockIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -272,7 +273,7 @@ const ProcedureGroups: FC<GroupsProps> = ({ archived, botNames, focus, groups, p
                             {label}
                         </h4>
                         {!archived && group.stopped && (
-                            <p className="text-muted-foreground bg-muted rounded-md p-2 text-xs" role="status">
+                            <p className="text-muted-foreground bg-muted rounded-md p-2 text-xs">
                                 {t`Capture has stopped here: all ${count} procedures are ones you edited. Archive or delete one so new ones can be saved.`}
                             </p>
                         )}
@@ -493,13 +494,11 @@ const LearnedProceduresSettings: FC = () => {
                 <h3 className="sr-only" ref={activeHeadingRef} tabIndex={-1}>
                     {t`Saved procedures`}
                 </h3>
-                {captureOff && hasRows && (
-                    <p className="text-muted-foreground text-xs" role="status">
-                        {t`Capture is off; your saved procedures stay.`}
-                    </p>
-                )}
+                <StatusMessage className="text-muted-foreground text-xs">
+                    {captureOff && hasRows && t`Capture is off; your saved procedures stay.`}
+                </StatusMessage>
                 {accountStopped(active.data ?? []) && (
-                    <p className="text-muted-foreground bg-muted rounded-md p-2 text-xs" role="status">
+                    <p className="text-muted-foreground bg-muted rounded-md p-2 text-xs">
                         {t`Capture has stopped: all ${activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved.`}
                     </p>
                 )}

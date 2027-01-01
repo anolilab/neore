@@ -27,6 +27,13 @@ export type SessionUser = {
 };
 
 /**
+ * The caller of a `liteAuthQuery`: the user row and the token's claims, no session row. It has no `impersonatedBy`, so a
+ * procedure that needs to know whether an administrator is acting as the person cannot read a fixed answer. It asks
+ * `viewRowsForCaller` (`chat/sensitive-terms-store.ts`), or builds on `authQuery`, which reads the session.
+ */
+export type LiteSessionUser = Omit<SessionUser, "impersonatedBy">;
+
+/**
  * Type guard for Better Auth user objects.
  */
 const isBetterAuthUser = (

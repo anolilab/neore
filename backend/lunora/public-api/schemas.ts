@@ -189,7 +189,8 @@ export const zTaskSchema = z.object({
     precheckLookedAt: z.number().nullable().meta({ description: "When the task last looked at the sources in `precheck`." }),
     resultSummary: z.string().nullable(),
     schedulePausedReason: z.string().nullable().meta({
-        description: "Why the schedule is off: its runs could not start several times in a row, or never can. The owner turns it back on in the app.",
+        description:
+            "Why the schedule is off: the owner paused it, or its runs could not start several times in a row, or never can. The owner turns it back on in the app.",
     }),
     scope: zTaskScopeSchema.nullable(),
     skillId: z.string().nullable(),
@@ -275,6 +276,10 @@ const zTriggerFilterRequestSchema = z.object({
 export const zTriggerSchema = z.object({
     botComputer: z.boolean(),
     botId: z.string().nullable(),
+    computerAgent: z.object({ agent: z.string(), computer: z.string(), folder: z.string() }).nullable().meta({
+        description:
+            "The coding agent on one of the user's own computers that works on each delivery, by name. Such a trigger is set up, changed and switched on in the app alone: the API refuses it. It can be deleted here.",
+    }),
     createdAt: z.number(),
     cronExpression: z.string().nullable(),
     description: z.string().nullable(),
@@ -343,7 +348,10 @@ export const zTriggerExecutionSchema = z.object({
     error: z.string().nullable(),
     id: z.string(),
     startedAt: z.number(),
-    status: z.string(),
+    status: z.string().meta({
+        description:
+            "running | completed | failed | filtered (nothing ran; `error` says why) | stopped (a run on the user's computer was ended before it was done). What an agent on the user's computer completed was checked by nobody.",
+    }),
     threadId: z.string().nullable(),
     workflowRunId: z.string().nullable(),
 });

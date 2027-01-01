@@ -29,9 +29,27 @@ export interface DraftStore {
 }
 
 const SEVERAL_WORDS = /\S\s+\S/u;
+const SPACE = /\s+/u;
+/** What makes a word a name to an agent (`docs/agents/acp-key-chats.md`). */
+const NAME_SIGN = /[$/@]/u;
+/** A short word with no sign. The keyboard puts those in at once as well, and what an agent reads in a plain word is longer (`ultracode`). */
+const SHORT_PLAIN_TEXT = /^[\p{L}\p{M}\p{N}]{1,8}$/u;
+/** From how many characters on a piece without a sign is taken for a part of a name. */
+const MIN_PIECE_LENGTH = 4;
+/** A sign and two characters: who typed those is completing a name of their own. */
+const MIN_TYPED_NAME_LENGTH = 3;
 
-/** Whether an edit put more than one word in at once. */
-const hasAddedSeveralWords = (before: string, after: string): boolean => {
+const wordsOf = (text: string): string[] => text.split(SPACE).filter(Boolean);
+
+/** What the app put in a box, which an undo can bring back, also after a send. */
+interface Filled {
+    /** Whole texts: as they were put in, and as they left the box. */
+    texts: Set<string>;
+    words: Set<string>;
+}
+
+/** What an edit put in at once. */
+const addedBy = (before: string, after: string): string => {
     const most = Math.min(before.length, after.length);
     let start = 0;
     let end = 0;
@@ -44,19 +62,77 @@ const hasAddedSeveralWords = (before: string, after: string): boolean => {
         end += 1;
     }
 
-    return SEVERAL_WORDS.test(after.slice(start, after.length - end));
+    return after.slice(start, after.length - end).trim();
+};
+
+/** Whether an edit looks like an undo that brought text back: several words at once, a whole text the box held with the app's words, or a name out of those. */
+const hasBroughtBack = (before: string, after: string, filled: Filled): boolean => {
+    const added = addedBy(before, after);
+
+    if (SEVERAL_WORDS.test(added)) {
+        return true;
+    }
+
+    const isSigned = NAME_SIGN.test(added);
+
+    // One character at a time is how a person types. A sign that makes one of the app's names whole again is the exception.
+    if (!isSigned && added.length < 2) {
+        return false;
+    }
+
+    const known = wordsOf(before);
+    const words = wordsOf(after);
+    const knownSet = new Set(known);
+    const wordSet = new Set(words);
+    const changed = words.filter((word) => !knownSet.has(word));
+    const replaced = known.filter((word) => !wordSet.has(word));
+
+    if (added.length < 2) {
+        return changed.some((word) => word.length > 1 && word.startsWith(added) && filled.words.has(word));
+    }
+
+    if ([added, after.trim()].some((text) => filled.texts.has(text) && !SHORT_PLAIN_TEXT.test(text))) {
+        return true;
+    }
+
+    const names = [...filled.words].filter((word) => word.length > 1 && NAME_SIGN.test(word));
+    const isTellingPiece = isSigned || added.length >= MIN_PIECE_LENGTH;
+
+    return changed.some((word) => {
+        const isCompleted = replaced.some((start) => start.length >= MIN_TYPED_NAME_LENGTH && NAME_SIGN.test(start) && word.startsWith(start));
+
+        // Beside a sign the person typed, where the added piece begins is not known, so the whole word is looked at too.
+        return NAME_SIGN.test(word) && !isCompleted && names.some((name) => word.includes(name) || (isTellingPiece && name.includes(added)));
+    });
 };
 
 export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => {
     let value = initial;
     let origin = from;
     let box = initial === "" ? typedBox.empty : typedBox.filled();
+    const filled: Filled = { texts: new Set([initial.trim()]), words: new Set(wordsOf(initial)) };
     const listeners = new Set<() => void>();
     const write = (next: string) => {
         value = next;
 
         for (const listener of listeners) {
             listener();
+        }
+    };
+
+    const markFilled = (text: string) => {
+        box = typedBox.filled();
+        filled.texts.add(text.trim());
+
+        for (const word of wordsOf(text)) {
+            filled.words.add(word);
+        }
+    };
+
+    /** The text leaves the box. With words of the app's in it, it is one to know again, whatever the person made of them. */
+    const markLeft = () => {
+        if (!box.isTyped) {
+            filled.texts.add(value.trim());
         }
     };
 
@@ -68,6 +144,7 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
         }
 
         if (next === "") {
+            markLeft();
             origin = undefined;
         }
 
@@ -78,7 +155,7 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
         draftFrom: () => origin,
         edit: (text) => {
             // The field does not say that it was an undo. One brings a stretch of text back at once, as a paste does, so a paste counts as one too.
-            if (hasAddedSeveralWords(value, text)) {
+            if (hasBroughtBack(value, text, filled)) {
                 box = typedBox.undone(box);
             }
 
@@ -90,16 +167,17 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
             }
 
             origin = source;
-            box = typedBox.filled();
+            markFilled(text);
             write(text);
         },
         get: () => value,
         isTyped: () => box.isTyped,
         put: (text) => {
-            box = typedBox.filled();
+            markFilled(text);
             write(text);
         },
         restart: (text) => {
+            markLeft();
             origin = undefined;
             box = typedBox.sent(box, text === "");
 

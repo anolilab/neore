@@ -233,7 +233,7 @@ describe("ArchivedChatsSettings", () => {
 
         expect(await screen.findByText("Could not load archived chats.")).toBeTruthy();
 
-        await user.click(screen.getByRole("button", { name: "Try Again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         expect(await screen.findByRole("link", { name: "Chat a" })).toBeTruthy();
     });

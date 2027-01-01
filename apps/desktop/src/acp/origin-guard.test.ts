@@ -18,6 +18,7 @@ const guarded = (turns: { current: Turn; last?: Turn }) => {
         folder: "/work",
         isFirst: () => true,
         isStopping: () => false,
+        isTooOld: () => false,
         isWithoutProject: () => false,
         lastAtWork: () => turns.last,
         log: vi.fn(),

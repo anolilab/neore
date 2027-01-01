@@ -13,6 +13,7 @@ import type { FC } from "react";
 import { toast } from "sonner";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { ARCHIVED_CHATS_ROOT } from "@/features/settings/hooks/use-archived-chats";
 import { countOwnArchivedChats } from "@/features/settings/lib/archived-retention-preview";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
@@ -57,7 +58,7 @@ const ScheduledChats: FC = () => {
                 <AlertDescription className="flex items-center justify-between gap-3">
                     {t`Could not load the chats that will be deleted.`}
                     <Button onClick={retry} size="sm" variant="outline">
-                        {t`Try Again`}
+                        {t`Try again`}
                     </Button>
                 </AlertDescription>
             </Alert>
@@ -83,7 +84,7 @@ const ScheduledChats: FC = () => {
             </h3>
             <ul className="divide-border divide-y">
                 {rows.map((row) => {
-                    const title = row.isLocked ? t`Locked chat` : (row.title ?? t`Untitled chat`);
+                    const title = row.isLocked ? t`Locked chat` : (shownChatTitle(row.title, t`New chat`) ?? t`Untitled chat`);
                     const when = format.format(row.deletesAt);
 
                     return (

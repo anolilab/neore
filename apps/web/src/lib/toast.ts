@@ -245,7 +245,7 @@ export const authToast = {
     signInRequired: () =>
         showWarning(localized(msg`Please sign in to continue`), {
             action: {
-                label: localized(msg`Sign In`),
+                label: localized(msg`Sign in`),
                 onClick: () => {
                     // Navigate to sign in page
                     globalThis.location.assign("/auth/sign-in");

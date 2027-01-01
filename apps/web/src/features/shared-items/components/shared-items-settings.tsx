@@ -15,6 +15,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { errorCode } from "@/features/chat/guest-links/error-code";
+import { useStandIn } from "@/features/hiding/lib/hiding";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import { SHARING_HISTORY_ROOT } from "@/features/sharing-history/hooks/use-sharing-history";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
@@ -73,15 +74,22 @@ interface SharedItemRowProps {
 
 const SharedItemRow: FC<SharedItemRowProps> = ({ item, onEnd, onOpen, organizationName, registerButton }) => {
     const { i18n, t } = useLingui();
+    const standIn = useStandIn();
     const title = item.title || t`Untitled`;
     const kind = i18n._(KIND_LABELS[item.kind]);
     const permission = item.permission === undefined ? undefined : PERMISSION_LABELS[item.permission];
     // A person with no name (a sign-up by link sends none) is told apart by their address; an account that is gone has neither.
-    const person = item.person && (item.person.name || item.person.email || t`Deleted account`);
-    const address = item.person?.name ? item.person.email : undefined;
+    const person = item.person && (item.person.name || standIn(item.person.email, item.person.email && t`Hidden email address`) || t`Deleted account`);
+    const address = item.person?.name ? standIn(item.person.email, undefined) : undefined;
     const since = item.sharedAt === undefined ? undefined : formatDateTime(item.sharedAt, i18n.locale, { dateStyle: "medium" });
     const until = item.expiresAt === undefined ? undefined : formatDateTime(item.expiresAt, i18n.locale, { dateStyle: "medium", timeStyle: "short" });
-    const details = [person, address, item.invitedEmail, organizationName, permission && i18n._(permission)].filter(Boolean);
+    const details = [
+        person,
+        address,
+        standIn(item.invitedEmail, item.invitedEmail && t`Hidden email address`),
+        organizationName,
+        permission && i18n._(permission),
+    ].filter(Boolean);
 
     return (
         <li className="flex items-center gap-3 py-3">
@@ -252,7 +260,7 @@ const SharedItemsSettings: FC = () => {
                                 size="sm"
                                 variant="outline"
                             >
-                                {t`Try Again`}
+                                {t`Try again`}
                             </Button>
                         </AlertDescription>
                     </Alert>

@@ -140,6 +140,14 @@ msgstr "「{truncatedName}」ほか {moreCount} 件が拒否されました"
 msgid "\"{truncatedName}\" has been rejected"
 msgstr "「{truncatedName}」は拒否されました"
 
+#: src/features/devices/components/computer-place-fields.tsx
+msgid "“Also by webhooks, with text others wrote” is off. Turn it on in the Neore window on that computer, under Coding agents → Agents, below “May be started without me”."
+msgstr "“Also by webhooks, with text others wrote”はオフです。そのコンピューターのNeoreウィンドウの Coding agents → Agents で、“May be started without me”の下にあるこの項目をオンにしてください。"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "“Also by webhooks, with text others wrote” is on"
+msgstr "“Also by webhooks, with text others wrote”はオンです"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models."
 msgstr "「常に」はアシスタントへの指針であり、厳密なルールではありません。自分で行うよう頼めば、アシスタントは自分で行います。チャットは選んだモデルをそのまま使い、これらのモデルを使うのはサブエージェントだけです。"
@@ -387,8 +395,8 @@ msgstr "{0, plural, other {# 件のコメント}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, other {# 日}}"
 
-#. placeholder {0}: limits.cut
-#: src/features/develop/components/diff-search.tsx
+#. placeholder {0}: limits.cut ?? 0
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# diff is cut short: its end is not searched.} other {# diffs are cut short: their ends are not searched.}}"
 msgstr "{0, plural, other {# 件の差分は途中で切れているため、末尾は検索されません。}}"
 
@@ -403,7 +411,7 @@ msgid "{0, plural, one {# file changed} other {# files changed}}"
 msgstr "{0, plural, other {# 個のファイルが変更されました}}"
 
 #. placeholder {0}: limits.missing
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# file has no diff to search.} other {# files have no diff to search.}}"
 msgstr "{0, plural, other {# 個のファイルには検索できる差分がありません。}}"
 
@@ -448,7 +456,7 @@ msgstr "{0, plural, other {# 行}}"
 #~ msgstr "{0, plural, other {# 件一致}}"
 
 #. placeholder {0}: matches.length
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{0, plural, one {# match} other {# matches}} in {fileCount, plural, one {# file} other {# files}}"
 msgstr "{fileCount, plural, other {# 個のファイル}}に {0, plural, other {# 件}}"
 
@@ -841,7 +849,7 @@ msgstr "{1} 件の評価で {0}"
 msgid "{0} input, {1} output per 1M tokens"
 msgstr "入力 {0}、出力 {1}（100 万トークンあたり）"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{0} is no longer in the company directory of {organizationName}, so it cannot be used here. Ask the company's administrator if this is a mistake, or our support for a copy of your personal data or to delete it."
 msgstr "{0} は {organizationName} の会社ディレクトリに登録されていないため、ここでは使えません。誤りだと思われる場合は会社の管理者にお問い合わせください。個人データのコピーや削除をご希望の場合は、当社のサポートにご連絡ください。"
@@ -909,7 +917,7 @@ msgid "{0} more skills are on this computer and not listed."
 msgstr "このコンピューターには、一覧にないスキルがあと {0} 件あります。"
 
 #. placeholder {0}: arrivals.length
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-announcer.tsx
 msgid "{0} new notifications"
 msgstr "新しい通知 {0} 件"
 
@@ -1113,7 +1121,7 @@ msgstr "未読 {0} 件"
 msgid "{0} uses"
 msgstr "{0} 回使用"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: detail.commitCount
 #. placeholder {2}: detail.baseBranch
 #. placeholder {3}: detail.headBranch
@@ -1133,7 +1141,7 @@ msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}、参加者 {1} 人。参加者はスキルとして含まれます。"
 
 #. placeholder {0}: LABELS[server.kind]
-#. placeholder {1}: server.login
+#. placeholder {1}: shownLogin(server.login)
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}（{1} として）"
@@ -2003,6 +2011,18 @@ msgstr "{label} はトークンを受け付けましたが、このアカウン�
 msgid "{label}, {count}"
 msgstr "{label}、{count}"
 
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden"
+msgstr "{label}、非表示"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it for a moment"
+msgstr "{label}、非表示。しばらく表示"
+
+#: src/features/hiding/components/cover.tsx
+msgid "{label}, hidden. Show it to read or edit it"
+msgstr "{label}、非表示。表示して確認または編集"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "{LAST_SECONDS} seconds left"
 msgstr "残り{LAST_SECONDS}秒"
@@ -2109,7 +2129,7 @@ msgstr "{months} か月前"
 msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
 msgstr "{more, plural, other {ほかに未解決のコメントが # 件}}"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "{more, plural, one {# more file. Type more of its path.} other {# more files. Type more of the path.}}"
 msgstr "{more, plural, other {ほかに # 個のファイル。パスをさらに入力してください。}}"
 
@@ -2316,7 +2336,7 @@ msgstr "{namesText}、他 {more} 件"
 msgid "{nodeCount, plural, one {# node} other {# nodes}}"
 msgstr "{nodeCount, plural, other {# 個のノード}}"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{number} of {count}"
 msgstr "{count}中 {number} 件目"
 
@@ -2336,7 +2356,7 @@ msgstr "{open, plural, other {未解決のスレッド # 件以上。}}"
 msgid "{openCount} open comments"
 msgstr "未解決のコメント {openCount} 件"
 
-#. placeholder {0}: data.address
+#. placeholder {0}: standIn(data.address, t`Hidden IP address`)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} allows access only from its own network, and you are at {0}. Connect to it, for example with the company's VPN, and try again."
 msgstr "{organizationName} は自社ネットワークからのアクセスのみを許可していますが、現在の接続元は {0} です。会社の VPN などでそのネットワークに接続してから、もう一度お試しください。"
@@ -2353,17 +2373,17 @@ msgstr "{organizationName} はメンバーに定期的な再サインインを�
 msgid "{organizationName} has closed this account"
 msgstr "{organizationName} がこのアカウントを閉鎖しました"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires its own single sign-on. Sign in with it to continue as {0}."
 msgstr "{organizationName} では独自のシングルサインオンが必須です。{0} として続行するには、シングルサインオンでサインインしてください。"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
 msgstr "{organizationName} はすべてのメンバーに二要素サインインを必須としています。続行するには、{0} に認証アプリを追加してください。"
 
-#. placeholder {0}: data.email
+#. placeholder {0}: standIn(data.email, hiddenEmail)
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
 msgstr "{organizationName} では二要素サインインが必須です。{0} として続行するには、コードを入力してください。"
@@ -2377,12 +2397,12 @@ msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# ページ}}"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, line {0}"
 msgstr "{path}、{0} 行目"
 
 #. placeholder {0}: current.line
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "{path}, old file, line {0}"
 msgstr "{path}、変更前のファイル、{0} 行目"
 
@@ -2470,6 +2490,10 @@ msgstr "{refusedLabel} はこのリクエストの形式に合っていないた
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, other {# 件の名前が、ファイルを ID で指定する id: で始まっていたため、代わりに id- で始まるようにしました}}。"
+
+#: src/components/diff/diff-search.tsx
+msgid "{replies, plural, one {The diff of # reply is not available, so it is not searched.} other {The diffs of # replies are not available, so they are not searched.}}"
+msgstr "{replies, plural, other {# 件の返信は差分が利用できないため、検索されません。}}"
 
 #: src/features/develop/components/issue-list.tsx
 msgid "{repo} does not use issues on {hostLabel}."
@@ -2949,12 +2973,9 @@ msgid "1 {from} in other currencies"
 msgstr "1 {from} の他通貨での価格"
 
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/thread-share-button.tsx
 msgid "1 day"
 msgstr "1日"
-
-#: src/features/chat/sharing/thread-share-button.tsx
-msgid "1 Day"
-msgstr "1 日"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -3166,12 +3187,9 @@ msgstr "52 週レンジ"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
+#: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "7 days"
-msgstr "7 日"
-
-#: src/features/chat/sharing/thread-share-button.tsx
-msgid "7 Days"
 msgstr "7 日"
 
 #: src/routes/admin/gateway/index.tsx
@@ -3354,6 +3372,10 @@ msgstr "コンピューター側で Neore に共有を許可すると、その�
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "Claude Code や Codex など、プランを報告するコーディングエージェントは、次の返信のあとにここに表示されます。"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A coding agent works on each delivery on your own computer, while you are away too. You look at the result yourself."
+msgstr "コーディングエージェントが、あなたの不在中も、あなた自身のコンピューターで配信ごとに作業します。結果はご自身で確認してください。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
@@ -4102,7 +4124,7 @@ msgstr "自己紹介"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "About You"
+msgid "About you"
 msgstr "あなたについて"
 
 #: src/features/workflow/components/nodes/video-model-options.tsx
@@ -4114,7 +4136,7 @@ msgid "Academic"
 msgstr "学術"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Accent Color"
+msgid "Accent color"
 msgstr "アクセントカラー"
 
 #: src/features/appearance/components/appearance-controls.tsx
@@ -4243,7 +4265,7 @@ msgid "Account converted successfully! Please check your email to verify your ac
 msgstr "アカウントの変換が完了しました！メールを確認してアカウントを認証してください。"
 
 #: src/features/settings/components/privacy/data-access.tsx
-msgid "Account Created:"
+msgid "Account created:"
 msgstr "アカウント作成日："
 
 #: src/features/organization-security/lib/describe-audit.ts
@@ -4299,7 +4321,7 @@ msgid "Actions for team {0}"
 msgstr "チーム {0} のアクション"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "Activate Connection"
+msgid "Activate connection"
 msgstr "接続を有効化"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
@@ -4320,7 +4342,7 @@ msgid "Active"
 msgstr "有効"
 
 #: src/components/command-palette.tsx
-msgid "Active Chats"
+msgid "Active chats"
 msgstr "アクティブなチャット"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
@@ -4451,11 +4473,11 @@ msgstr "モデルに渡したくない単語や名前を追加"
 
 #: src/features/auth/components/settings/account/accounts-card.tsx
 #: src/features/layout/components/nav-user.tsx
-msgid "Add Account"
+msgid "Add account"
 msgstr "アカウントを追加"
 
 #: src/features/settings/components/chat/usage-settings.tsx
-msgid "Add Alert"
+msgid "Add alert"
 msgstr "アラートを追加"
 
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -4541,7 +4563,7 @@ msgid "Add documents"
 msgstr "ドキュメントを追加"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-msgid "Add Endpoint"
+msgid "Add endpoint"
 msgstr "エンドポイントを追加"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
@@ -4561,7 +4583,7 @@ msgid "Add filter"
 msgstr "フィルターを追加"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Add Header"
+msgid "Add header"
 msgstr "ヘッダーを追加"
 
 #: src/features/feedback/components/send-feedback-dialog.tsx
@@ -4577,16 +4599,16 @@ msgid "Add it over SSH with your own key. The agent works there, and its chat is
 msgstr "自分の鍵を使って SSH で追加します。エージェントはそこで作業し、そのチャットは同じ一覧に並びます。"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
-msgid "Add Key"
+msgid "Add key"
 msgstr "キーを追加"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Add MCP Server"
+msgid "Add MCP server"
 msgstr "MCP サーバーを追加"
 
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 #: src/features/auth/components/team/team-members-dialog.tsx
-msgid "Add Member"
+msgid "Add member"
 msgstr "メンバーを追加"
 
 #: src/features/workflow/components/nodes/parallel-compare-node.tsx
@@ -4622,7 +4644,7 @@ msgid "Add page"
 msgstr "ページを追加"
 
 #: src/features/auth/components/settings/passkey/passkeys-card.tsx
-msgid "Add Passkey"
+msgid "Add passkey"
 msgstr "パスキーを追加"
 
 #: src/features/workflow/components/nodes/video-frames-section.tsx
@@ -4650,7 +4672,7 @@ msgid "Add prompt"
 msgstr "プロンプトを追加"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
-msgid "Add Provider"
+msgid "Add provider"
 msgstr "プロバイダーを追加"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
@@ -4683,7 +4705,7 @@ msgstr "ルールファイルを追加"
 
 #: src/features/settings/components/chat/mcp-settings.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Add Server"
+msgid "Add server"
 msgstr "サーバーを追加"
 
 #: src/features/skills/components/skill-list.tsx
@@ -4711,7 +4733,7 @@ msgid "Add team"
 msgstr "チームを追加"
 
 #: src/features/auth/components/team/add-team-member-dialog.tsx
-msgid "Add Team Member"
+msgid "Add team member"
 msgstr "チームメンバーを追加"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
@@ -5182,6 +5204,7 @@ msgid "agents"
 msgstr "エージェント"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
+#: src/features/settings/lib/settings-navigation.ts
 msgid "Agents"
 msgstr "エージェント"
 
@@ -5260,7 +5283,7 @@ msgstr "AI 最適化済み"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "AI Provider Keys"
+msgid "AI provider keys"
 msgstr "AI プロバイダーキー"
 
 #: src/features/workflow/templates/index.ts
@@ -5583,7 +5606,7 @@ msgid "All of this comes with Team"
 msgstr "これらはすべて Team に含まれます"
 
 #: src/features/auth/components/team/team-switcher.tsx
-msgid "All Organization"
+msgid "All organization"
 msgstr "組織全体"
 
 #: src/features/prompts/components/prompt-list.tsx
@@ -5628,7 +5651,7 @@ msgid "All Roles"
 msgstr "すべてのロール"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
-msgid "All Servers"
+msgid "All servers"
 msgstr "すべてのサーバー"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
@@ -5719,7 +5742,7 @@ msgstr "このサイトを許可（{0}）"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/components/team/team-settings-dialog.tsx
-msgid "Allowed AI Models"
+msgid "Allowed AI models"
 msgstr "許可された AI モデル"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -5910,6 +5933,7 @@ msgstr "エージェント"
 msgid "An agent (skill)"
 msgstr "エージェント（スキル）"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent on my computer"
 msgstr "自分のコンピューターのエージェント"
@@ -6376,6 +6400,10 @@ msgstr "API"
 msgid "API format"
 msgstr "API 形式"
 
+#: src/features/auth/components/settings/api-key/api-key-cell.tsx
+#: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
+#: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
+#: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "API key"
@@ -6389,20 +6417,21 @@ msgstr "API キー（任意）"
 msgid "API key changed"
 msgstr "API キーを変更"
 
+#: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "API key created"
-msgstr "API キーを作成"
-
-#: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
-msgid "API Key Created"
-msgstr "API キーを作成しました"
+msgstr "API キーが作成されました"
 
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "API key deleted"
 msgstr "API キーを削除"
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
+#: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
+msgid "API keys"
+msgstr "API キー"
+
 #: src/routes/admin/route.tsx
 msgid "API Keys"
 msgstr "API キー"
@@ -6725,11 +6754,8 @@ msgid "Archive chat"
 msgstr "チャットをアーカイブ"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Archive open chat"
-msgstr "開いているチャットをアーカイブ"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Archive Open Chat"
+msgid "Archive open chat"
 msgstr "開いているチャットをアーカイブ"
 
 #. placeholder {0}: defaultShortcut("archiveThread")
@@ -6766,15 +6792,12 @@ msgstr "{archived} 件をアーカイブ、{skippedCount} 件をスキップし�
 msgid "Archived {archivedOn}"
 msgstr "{archivedOn} にアーカイブ"
 
+#: src/components/command-palette.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Archived chats"
 msgstr "アーカイブ済みチャット"
-
-#: src/components/command-palette.tsx
-msgid "Archived Chats"
-msgstr "アーカイブ済みのチャット"
 
 #: src/features/auth/components/organization/organization-retention-card.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
@@ -6990,11 +7013,8 @@ msgstr "簡単な質問をする…"
 
 #: src/features/chat/aside/composer-ask-aside.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Ask a side question"
-msgstr "サイドクエスチョンをする"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Ask a Side Question"
+msgid "Ask a side question"
 msgstr "サイドクエスチョンをする"
 
 #: src/features/chat/aside/composer-ask-aside.tsx
@@ -7131,8 +7151,8 @@ msgstr "アサーションコンシューマーサービス (ACS) のアドレ�
 msgid "Assigned to"
 msgstr "担当"
 
-#. placeholder {0}: detail.assignees.join(", ")
-#. placeholder {0}: issue.assignees.join(", ")
+#. placeholder {0}: detail.assignees.map((login) => shownLogin(login)).join(", ")
+#. placeholder {0}: issue.assignees.map((login) => shownLogin(login)).join(", ")
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "Assigned to {0}"
@@ -7204,7 +7224,7 @@ msgstr "このペースで使い切る時刻: {at}"
 msgid "At this pace, it lasts until the reset"
 msgstr "このペースならリセットまで持ちます"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "At work on {deviceName}"
 msgstr "{deviceName}で作業中"
 
@@ -7357,7 +7377,7 @@ msgid "Authentication"
 msgstr "認証"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
-msgid "Authentication Required"
+msgid "Authentication required"
 msgstr "認証が必要です"
 
 #: src/features/develop/components/issue-filters.tsx
@@ -7416,7 +7436,7 @@ msgid "auto-delete"
 msgstr "自動削除"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Auto-Delete Active"
+msgid "Auto-delete active"
 msgstr "自動削除が有効"
 
 #: src/features/workflow/components/nodes/controlnet-node.tsx
@@ -7686,12 +7706,9 @@ msgstr "背景除去"
 msgid "backup"
 msgstr "バックアップ"
 
+#: src/features/auth/components/auth/forms/recover-account-form.tsx
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Backup code"
-msgstr "バックアップコード"
-
-#: src/features/auth/components/auth/forms/recover-account-form.tsx
-msgid "Backup Code"
 msgstr "バックアップコード"
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
@@ -7704,7 +7721,8 @@ msgid "Backup code is required"
 msgstr "バックアップコードは必須です"
 
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
-msgid "Backup Codes"
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Backup codes"
 msgstr "バックアップコード"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -8015,11 +8033,11 @@ msgid "Billing details for this organization"
 msgstr "この組織の請求の詳細"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
-msgid "Billing Email"
+msgid "Billing email"
 msgstr "請求先メールアドレス"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
-msgid "Billing Settings"
+msgid "Billing settings"
 msgstr "請求設定"
 
 #: src/features/organization-security/lib/describe-audit.ts
@@ -8445,13 +8463,10 @@ msgstr "予算アラートを作成しました"
 msgid "Budget alert deleted"
 msgstr "予算アラートを削除しました"
 
-#: src/features/usage/components/usage-page.tsx
-msgid "Budget alerts"
-msgstr "予算アラート"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Budget Alerts"
+#: src/features/usage/components/usage-page.tsx
+msgid "Budget alerts"
 msgstr "予算アラート"
 
 #: src/features/marketing/data/models-data.ts
@@ -8916,19 +8931,16 @@ msgstr "キャンセルして聞き取った内容を削除"
 #~ msgstr "ディープワークをキャンセル"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "Cancel Export"
+msgid "Cancel export"
 msgstr "エクスポートをキャンセル"
 
 #: src/features/settings/components/personalization/memory-file-import.tsx
+#: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Cancel import"
 msgstr "インポートをキャンセル"
 
-#: src/features/settings/components/privacy/chat-import/data-import.tsx
-msgid "Cancel Import"
-msgstr "インポートをキャンセル"
-
 #: src/features/auth/components/organization/invitation-cell.tsx
-msgid "Cancel Invitation"
+msgid "Cancel invitation"
 msgstr "招待を取り消す"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
@@ -9174,7 +9186,7 @@ msgid "Change passcode"
 msgstr "パスコードを変更"
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
-msgid "Change Password"
+msgid "Change password"
 msgstr "パスワードを変更"
 
 #: src/features/sharing-history/lib/describe-event.ts
@@ -9397,13 +9409,10 @@ msgstr "チャット"
 msgid "Chat"
 msgstr "チャット"
 
+#: src/components/command-palette.tsx
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Chat actions"
-msgstr "チャットの操作"
-
-#: src/components/command-palette.tsx
-msgid "Chat Actions"
 msgstr "チャットの操作"
 
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -9427,6 +9436,8 @@ msgid "Chat deleted."
 msgstr "チャットを削除しました。"
 
 #: src/features/chat/assistant.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat details"
 msgstr "チャットの詳細"
 
@@ -9459,6 +9470,8 @@ msgid "Chat link copied"
 msgstr "チャットのリンクをコピーしました"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Chat list"
 msgstr "チャットリスト"
 
@@ -9548,7 +9561,7 @@ msgid "Chat summary"
 msgstr "チャットの要約"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Chat Text Size"
+msgid "Chat text size"
 msgstr "チャットの文字サイズ"
 
 #: src/features/appearance/components/appearance-controls.tsx
@@ -9561,7 +9574,7 @@ msgstr "チャットのタイトル"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Chat Titles"
+msgid "Chat titles"
 msgstr "チャットのタイトル"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
@@ -9731,6 +9744,10 @@ msgstr "もう一度確認"
 msgid "Check every (minutes)"
 msgstr "チェック間隔（分）"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "最後のファイル変更後のチェックは失敗しました:"
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "先に確認"
@@ -9746,6 +9763,14 @@ msgstr "古いパッケージを調べる"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "今すぐ確認"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "最後のファイル変更後のチェックは成功しました:"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "最後のファイル変更後のチェック結果は不明です:"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10009,7 +10034,7 @@ msgid "Choose quick buttons…"
 msgstr "クイックボタンを選ぶ…"
 
 #: src/features/chat/thread/composer-search-mode.tsx
-msgid "Choose Search Mode"
+msgid "Choose search mode"
 msgstr "検索モードを選択"
 
 #: src/features/chat/components/cinema-studio/cinema-studio-controls.tsx
@@ -10225,7 +10250,7 @@ msgstr "すべてクリア"
 #~ msgstr "すべてクリア"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
-msgid "Clear All Memories"
+msgid "Clear all memories"
 msgstr "すべてのメモリを消去"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
@@ -10453,6 +10478,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/notifications/components/notification-sheet.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -10514,7 +10540,7 @@ msgstr "プロンプト改善を閉じる"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Close search"
 msgstr "検索を閉じる"
 
@@ -10582,7 +10608,7 @@ msgstr "Web アプリ、API、データベース向けのクラウドホステ�
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Cloud Provider Accounts"
+msgid "Cloud provider accounts"
 msgstr "クラウドプロバイダーアカウント"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
@@ -10597,10 +10623,12 @@ msgstr "クラウドプロバイダーアカウント"
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
+#: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/workflow/components/nodes/code-node.tsx
 #: src/features/workflow/types/index.ts
 #: src/routes/_shortcut/code/index.tsx
@@ -10630,7 +10658,7 @@ msgid "Code from your authenticator app"
 msgstr "認証アプリのコード"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Code Highlighting Theme"
+msgid "Code highlighting theme"
 msgstr "コードハイライトのテーマ"
 
 #: src/features/appearance/components/appearance-controls.tsx
@@ -10640,6 +10668,11 @@ msgstr "コードハイライトのテーマを更新しました"
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Code is required"
 msgstr "コードは必須です"
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Code key"
+msgstr "コードキー"
 
 #: src/features/code/components/code-shell.tsx
 msgid "Code mode is not available for your account yet."
@@ -10950,7 +10983,7 @@ msgstr "コマンドは {SKILL_SLUG_MAX} 文字以内で入力してください
 #: src/components/command-palette.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Command Palette"
+msgid "Command palette"
 msgstr "コマンドパレット"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
@@ -11333,7 +11366,7 @@ msgid "Completing the connection..."
 msgstr "接続を完了しています..."
 
 #: src/features/settings/components/chat/usage-settings.tsx
-msgid "Completion Tokens"
+msgid "Completion tokens"
 msgstr "出力トークン"
 
 #: src/features/marketing/data/models-data.ts
@@ -11588,14 +11621,11 @@ msgstr "本人確認"
 msgid "Confirm new password"
 msgstr "新しいパスワード（確認）"
 
-#: src/features/auth/components/auth/forms/reset-password-form.tsx
-msgid "Confirm password"
-msgstr "パスワード（確認）"
-
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
+#: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
-msgid "Confirm Password"
+msgid "Confirm password"
 msgstr "パスワード（確認）"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
@@ -11817,7 +11847,7 @@ msgid "Connected ({0}ms)"
 msgstr "接続済み（{0} ms）"
 
 #: src/features/auth/components/settings/providers/providers-card.tsx
-msgid "Connected Accounts"
+msgid "Connected accounts"
 msgstr "接続済みのアカウント"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
@@ -11876,7 +11906,7 @@ msgid "Connection lost"
 msgstr "接続が切断されました"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
-msgid "Connection Problem"
+msgid "Connection problem"
 msgstr "接続の問題"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
@@ -11900,6 +11930,10 @@ msgstr ""
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Connection: {name}"
 msgstr "接続: {name}"
+
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Connections"
+msgstr "接続"
 
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Connector disconnected and access revoked"
@@ -11931,7 +11965,7 @@ msgstr "コネクタは、各プロバイダー独自の MCP サーバーと OAu
 
 #: src/features/settings/components/privacy/consent-preferences.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Consent Preferences"
+msgid "Consent preferences"
 msgstr "同意設定"
 
 #: src/features/marketing/data/models-data.ts
@@ -12049,7 +12083,7 @@ msgstr "コンテキスト再現率"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread/context-usage-meter.tsx
-msgid "Context Usage"
+msgid "Context usage"
 msgstr "コンテキスト使用量"
 
 #: src/features/chat/thread/context-usage-meter.tsx
@@ -12270,7 +12304,7 @@ msgid "Convert"
 msgstr "変換"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
-msgid "Convert Account"
+msgid "Convert account"
 msgstr "アカウントを変換"
 
 #: src/features/workflow/types/index.ts
@@ -12425,12 +12459,9 @@ msgid "Copy it now — it is not shown again."
 msgstr "今すぐコピーしてください。再表示はされません。"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Copy last code block"
-msgstr "最後のコードブロックをコピー"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Copy Last Code Block"
+msgid "Copy last code block"
 msgstr "最後のコードブロックをコピー"
 
 #. placeholder {0}: check.name
@@ -12583,13 +12614,10 @@ msgid "Cost {display}"
 msgstr "コスト {display}"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
-msgid "Cost by model"
-msgstr "モデル別の費用"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Cost by Model"
-msgstr "モデル別のコスト"
+msgid "Cost by model"
+msgstr "モデル別の費用"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "Cost cap (USD)"
@@ -12822,12 +12850,20 @@ msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "自動でコピーできませんでした。下のスナップショットのリンクをコピーしてください。"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Invite link: {inviteLink}"
-msgstr "自動コピーできませんでした。招待リンク：{inviteLink}"
+#~ msgid "Could not copy automatically. Invite link: {inviteLink}"
+#~ msgstr "自動コピーできませんでした。招待リンク：{inviteLink}"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Could not copy automatically. Public link: {publicLink}"
-msgstr "自動コピーできませんでした。公開リンク：{publicLink}"
+msgid "Could not copy automatically. Invite link: <0>{inviteLink}</0>"
+msgstr "自動コピーできませんでした。招待リンク：<0>{inviteLink}</0>"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+#~ msgid "Could not copy automatically. Public link: {publicLink}"
+#~ msgstr "自動コピーできませんでした。公開リンク：{publicLink}"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Could not copy automatically. Public link: <0>{publicLink}</0>"
+msgstr "自動コピーできませんでした。公開リンク：<0>{publicLink}</0>"
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "Could not copy the file."
@@ -13575,6 +13611,10 @@ msgstr "国"
 msgid "Counts from the day a chat was archived, or from its last activity after that."
 msgstr "チャットをアーカイブした日、またはその後の最後の操作から数えます。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Cover private details on this screen. The key only turns hiding on. Not bound by default."
+msgstr "この画面の個人情報を隠します。このキーは非表示をオンにするだけです。デフォルトでは未割り当てです。"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
 msgstr "自動承認の対象として信頼している MCP サーバーとコネクタ（MCP 設定の各サーバー、および各コネクタのスイッチ）のツールのうち、デフォルトの「確認」のままのものだけが対象で、自分だけが書き込めるチャットに限られます。信頼するサーバーのツールの説明はモデルに渡され、何が承認されるかに影響する可能性があるため、自分の代わりに操作させてよいサーバーだけを信頼してください。サーバーのアドレスを変更すると、信頼は解除されます。"
@@ -13719,7 +13759,7 @@ msgstr "アカウントへのプログラムによるアクセス用の API キ�
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
-msgid "Create API Key"
+msgid "Create API key"
 msgstr "API キーを作成"
 
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -13761,7 +13801,7 @@ msgid "Create Images and Videos"
 msgstr "画像と動画を作成"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Create Invite"
+msgid "Create invite"
 msgstr "招待を作成"
 
 #: src/features/chat/sharing/snapshot-review.tsx
@@ -13782,12 +13822,9 @@ msgid "Create one on the Evals page."
 msgstr "評価ページで作成してください。"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
-msgid "Create organization"
-msgstr "組織を作成"
-
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organizations-card.tsx
-msgid "Create Organization"
+msgid "Create organization"
 msgstr "組織を作成"
 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -13818,7 +13855,7 @@ msgstr "タスクを作成"
 
 #: src/features/auth/components/team/create-team-dialog.tsx
 #: src/features/auth/components/team/teams-card.tsx
-msgid "Create Team"
+msgid "Create team"
 msgstr "チームを作成"
 
 #: src/features/auth/components/team/teams-card.tsx
@@ -13830,7 +13867,7 @@ msgid "Create this agent?"
 msgstr "このエージェントを作成しますか？"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Create Trigger"
+msgid "Create trigger"
 msgstr "トリガーを作成"
 
 #: src/routes/(chat)/workflow/index.tsx
@@ -13984,13 +14021,10 @@ msgstr "クロアチア語"
 msgid "Croatian (Croatia)"
 msgstr "クロアチア語（クロアチア）"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Cron expression"
 msgstr "cron 式"
-
-#: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Cron Expression"
-msgstr "Cron 式"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron presets"
@@ -14046,7 +14080,7 @@ msgstr "現在のパスコード"
 
 #: src/components/settings/session-freshness-dialog.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
-msgid "Current Password"
+msgid "Current password"
 msgstr "現在のパスワード"
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
@@ -14090,12 +14124,8 @@ msgstr "カスタム（cron）"
 #~ msgstr "組織向けのカスタムデプロイ。"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-msgid "Custom endpoints"
-msgstr "カスタムエンドポイント"
-
-#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Custom Endpoints"
+msgid "Custom endpoints"
 msgstr "カスタムエンドポイント"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -14104,7 +14134,7 @@ msgstr "カスタム指示"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Custom Instructions"
+msgid "Custom instructions"
 msgstr "カスタム指示"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
@@ -14129,7 +14159,7 @@ msgid "custom styles"
 msgstr "カスタムスタイル"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
-msgid "Custom System Prompt"
+msgid "Custom system prompt"
 msgstr "カスタムシステムプロンプト"
 
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -14233,7 +14263,7 @@ msgstr "1 日あたりのコスト（マイクロドル）"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Daily Cost Trend"
+msgid "Daily cost trend"
 msgstr "日別コストの推移"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
@@ -14300,12 +14330,12 @@ msgstr "データ"
 
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Data Access Summary"
+msgid "Data access summary"
 msgstr "データアクセスの概要"
 
 #: src/features/settings/components/privacy/data-export.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Data Export"
+msgid "Data export"
 msgstr "データのエクスポート"
 
 #: src/features/notifications/lib/notification-labels.ts
@@ -14317,7 +14347,7 @@ msgid "Data grid"
 msgstr "データグリッド"
 
 #: src/features/settings/components/privacy/dpo-contact.tsx
-msgid "Data Protection Officer"
+msgid "Data protection officer"
 msgstr "データ保護責任者"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -14330,7 +14360,7 @@ msgstr "データソース"
 #~ msgstr "データソースモジュール"
 
 #: src/features/settings/components/privacy/data-access.tsx
-msgid "Data Summary"
+msgid "Data summary"
 msgstr "データの概要"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -14452,7 +14482,7 @@ msgstr "画像の枚数を減らす"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Decrease Reasoning Effort"
+msgid "Decrease reasoning effort"
 msgstr "推論の強度を下げる"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
@@ -14559,7 +14589,7 @@ msgstr "既定のエージェント"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Default AI Response Language"
+msgid "Default AI response language"
 msgstr "AI の既定の応答言語"
 
 #: src/features/projects/components/project-form-dialog.tsx
@@ -14581,7 +14611,7 @@ msgstr "デフォルトブランチ:"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Default Dictation Language"
+msgid "Default dictation language"
 msgstr "既定の音声入力言語"
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -14796,7 +14826,7 @@ msgstr "{title} を削除"
 
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
-msgid "Delete Account"
+msgid "Delete account"
 msgstr "アカウントを削除"
 
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -14804,11 +14834,11 @@ msgid "Delete alert \"{ruleName}\""
 msgstr "アラート「{ruleName}」を削除"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
-msgid "Delete All"
+msgid "Delete all"
 msgstr "すべて削除"
 
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx
-msgid "Delete API Key"
+msgid "Delete API key"
 msgstr "API キーを削除"
 
 #: src/features/auth/components/organization/organization-retention-card.tsx
@@ -14823,7 +14853,7 @@ msgstr "アーカイブ済みのチャットを {0} 日後に削除しますか�
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
-msgid "Delete Avatar"
+msgid "Delete avatar"
 msgstr "アバターを削除"
 
 #. placeholder {0}: String(index + 1)
@@ -14836,17 +14866,13 @@ msgstr "ケース {0} を削除"
 msgid "Delete chat"
 msgstr "チャットを削除"
 
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Delete Chat"
-msgstr "チャットを削除"
-
 #: src/components/command-palette.tsx
 #: src/features/chat/thread/thread-shortcuts-listener.tsx
 msgid "Delete chat?"
 msgstr "チャットを削除しますか？"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Delete Chats"
+msgid "Delete chats"
 msgstr "チャットを削除"
 
 #: src/features/chat/collections/collection-dialogs.tsx
@@ -14899,7 +14925,7 @@ msgstr "{0} のログインを削除"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-logo-card.tsx
-msgid "Delete Logo"
+msgid "Delete logo"
 msgstr "ロゴを削除"
 
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -14921,16 +14947,13 @@ msgid "Delete old archived chats"
 msgstr "古いアーカイブ済みチャットを削除"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Delete open chat"
-msgstr "開いているチャットを削除"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Delete Open Chat"
+msgid "Delete open chat"
 msgstr "開いているチャットを削除"
 
 #: src/features/auth/components/organization/delete-organization-card.tsx
 #: src/features/auth/components/organization/delete-organization-dialog.tsx
-msgid "Delete Organization"
+msgid "Delete organization"
 msgstr "組織を削除"
 
 #: src/features/chat/pins/pin-item.tsx
@@ -14946,7 +14969,7 @@ msgid "Delete preset?"
 msgstr "プリセットを削除しますか？"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Delete Project"
+msgid "Delete project"
 msgstr "プロジェクトを削除"
 
 #: src/features/prompts/components/prompt-item.tsx
@@ -15016,7 +15039,7 @@ msgstr "タスク「{deleteTitle}」を削除しますか？"
 
 #: src/features/auth/components/team/delete-team-dialog.tsx
 #: src/features/auth/components/team/team-cell.tsx
-msgid "Delete Team"
+msgid "Delete team"
 msgstr "チームを削除"
 
 #: src/features/develop/components/merge-panel.tsx
@@ -15548,7 +15571,7 @@ msgid "Diagram"
 msgstr "図"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Diagram Theme"
+msgid "Diagram theme"
 msgstr "図のテーマ"
 
 #: src/features/appearance/components/appearance-controls.tsx
@@ -15630,7 +15653,7 @@ msgid "Disable trigger"
 msgstr "トリガーを無効にする"
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
-msgid "Disable Two-Factor"
+msgid "Disable two-factor"
 msgstr "二要素認証を無効化"
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
@@ -16079,7 +16102,7 @@ msgid "Download document"
 msgstr "ドキュメントをダウンロード"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "Download Export"
+msgid "Download export"
 msgstr "エクスポートをダウンロード"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
@@ -16119,11 +16142,11 @@ msgid "Download PNG"
 msgstr "PNG をダウンロード"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "Download Removed Hosts"
+msgid "Download removed hosts"
 msgstr "削除したホストをダウンロード"
 
 #: src/features/chat/header/thread-download-button.tsx
-msgid "Download Text"
+msgid "Download text"
 msgstr "テキストをダウンロード"
 
 #: src/routes/download.tsx
@@ -16419,6 +16442,10 @@ msgstr "各コードは 1 回しか使えません。パスワードと同様に
 msgid "Each connection gets its own webhook address, and the app sends new messages to it."
 msgstr "接続ごとに独自の Webhook アドレスが割り当てられ、アプリは新しいメッセージをそのアドレスに送信します。"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Each delivery starts a new chat in its own copy of the project (a git worktree), one at a time and at most {MAX_OTHERS_RUNS_A_DAY} within 24 hours. While the computer is off or busy, a delivery waits {RUN_WAIT_MINUTES} minutes and is skipped then."
+msgstr "配信ごとに、プロジェクト専用のコピー（git worktree）で新しいチャットが始まります。同時に1件のみ、24時間以内に最大{MAX_OTHERS_RUNS_A_DAY}件です。コンピューターがオフまたは処理中の間、配信は{RUN_WAIT_MINUTES}分待ち、その後スキップされます。"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel."
 msgstr "Discord の各チャンネルごとに、Neore Chat に別々のチャットが作成されます。AI はチャンネル内で自動的に応答します。"
@@ -16616,7 +16643,7 @@ msgid "Edit decision"
 msgstr "決定事項を編集"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-msgid "Edit Endpoint"
+msgid "Edit endpoint"
 msgstr "エンドポイントを編集"
 
 #: src/features/chat/pins/pin-item.tsx
@@ -16649,7 +16676,7 @@ msgid "Edit login for {0}"
 msgstr "{0} のログインを編集"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Edit MCP Server"
+msgid "Edit MCP server"
 msgstr "MCP サーバーを編集"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
@@ -16690,7 +16717,7 @@ msgid "Edit Prompt"
 msgstr "プロンプトを編集"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
-msgid "Edit Provider"
+msgid "Edit provider"
 msgstr "プロバイダーを編集"
 
 #: src/features/chat/host/host-composer.tsx
@@ -16757,10 +16784,6 @@ msgstr "タイトルと説明を編集"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Edit trigger"
-msgstr "トリガーを編集"
-
-#: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Edit Trigger"
 msgstr "トリガーを編集"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -16912,7 +16935,7 @@ msgstr "ByteDance のコンパクトで高速なモデルを必要とする効�
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/components/model-picker/model-picker.tsx
-msgid "Effort Control"
+msgid "Effort control"
 msgstr "推論レベルの制御"
 
 #: src/features/chat/core/utils/language-utilities.ts
@@ -16955,9 +16978,19 @@ msgstr "メール"
 msgid "Email"
 msgstr "メール"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/audit-log-card.tsx
+#: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/auth/last-signin-message.tsx
+#: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/security/change-email-card.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Email Address"
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/settings/components/privacy/data-access.tsx
+msgid "Email address"
 msgstr "メールアドレス"
 
 #: src/features/canvas/components/design-preset-selector.tsx
@@ -16969,7 +17002,7 @@ msgid "email code"
 msgstr "メールコード"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Email Code"
+msgid "Email code"
 msgstr "メールコード"
 
 #: src/features/organization-security/components/sso-connection-form.tsx
@@ -16993,7 +17026,7 @@ msgid "email link"
 msgstr "メールリンク"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
-msgid "Email or Username"
+msgid "Email or username"
 msgstr "メールアドレスまたはユーザー名"
 
 #: src/features/auth/components/auth/forms/forgot-password-form.tsx
@@ -17009,7 +17042,7 @@ msgid "Email verification sent"
 msgstr "確認メールを送信しました"
 
 #: src/features/settings/components/privacy/data-access.tsx
-msgid "Email Verified:"
+msgid "Email verified:"
 msgstr "メール認証済み："
 
 #: src/features/notifications/components/notification-settings.tsx
@@ -17062,10 +17095,6 @@ msgid "Enable auto-delete"
 msgstr "自動削除を有効化"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Enable Auto-Delete"
-msgstr "自動削除を有効化"
-
-#: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Enable auto-delete for this conversation."
 msgstr "この会話の自動削除を有効にします。"
 
@@ -17079,11 +17108,11 @@ msgstr "この会話の自動削除を有効にします。"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Enable Follow-up Suggestions"
+msgid "Enable follow-up suggestions"
 msgstr "フォローアップの提案を有効化"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Enable for Next Chat"
+msgid "Enable for next chat"
 msgstr "次のチャットで有効化"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
@@ -17113,7 +17142,7 @@ msgid "Enable trigger"
 msgstr "トリガーを有効にする"
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
-msgid "Enable Two-Factor"
+msgid "Enable two-factor"
 msgstr "二要素認証を有効化"
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
@@ -17654,7 +17683,7 @@ msgid "Erase"
 msgstr "消去"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
-msgid "Erase Retired Memories"
+msgid "Erase retired memories"
 msgstr "使われなくなったメモリを消去"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
@@ -18162,12 +18191,9 @@ msgstr "実行"
 msgid "Execution failed"
 msgstr "実行に失敗しました"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Execution history"
-msgstr "実行履歴"
-
-#: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Execution History"
 msgstr "実行履歴"
 
 #: src/features/skills/components/skill-builder-review.tsx
@@ -18482,7 +18508,7 @@ msgid "extended thinking"
 msgstr "拡張思考"
 
 #: src/components/model-picker/model-picker.tsx
-msgid "Extended Thinking"
+msgid "Extended thinking"
 msgstr "拡張思考"
 
 #: src/features/marketing/data/models-data.ts
@@ -18555,7 +18581,7 @@ msgid "fact check"
 msgstr "事実確認"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
-msgid "Fact Check"
+msgid "Fact check"
 msgstr "ファクトチェック"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
@@ -18659,6 +18685,10 @@ msgstr "タスクをキャンセルできませんでした"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Failed to change tag color"
 msgstr "タグの色を変更できませんでした"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Failed to change the schedule"
+msgstr "スケジュールを変更できませんでした"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
 msgid "Failed to change what coding agents can use"
@@ -19914,6 +19944,10 @@ msgstr "ファイルのアップロード"
 msgid "File upload rejected."
 msgstr "ファイルのアップロードが拒否されました。"
 
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "File without a name"
+msgstr "名前のないファイル"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
 msgstr "ファイルイベントのフックは、お使いのコンピュータのデスクトップアプリで承認するまで、ワークツリーでは無効のままです。"
@@ -19926,9 +19960,9 @@ msgstr "プロジェクトなしで保存: タスクのプロジェクトにチ�
 msgid "Filename cannot be empty"
 msgstr "ファイル名を空にすることはできません"
 
+#: src/components/diff/find-file.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/develop/components/find-file.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "ファイル"
@@ -20150,7 +20184,7 @@ msgstr "金融データと銀行接続の API"
 msgid "Find a chat by its title, project, folder or computer, and bring it back to your chat list."
 msgstr "タイトル、プロジェクト、フォルダ、コンピュータ名でチャットを探し、チャット一覧に戻せます。"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Find a file"
 msgstr "ファイルを検索"
 
@@ -20165,11 +20199,8 @@ msgstr "ファイルを探す"
 
 #: src/features/chat/thread/find/thread-find-bar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Find in chat"
-msgstr "チャット内を検索"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Find in Chat"
+msgid "Find in chat"
 msgstr "チャット内を検索"
 
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -20213,6 +20244,7 @@ msgstr "レビューを完了"
 msgid "Finish setting up \"{0}\""
 msgstr "「{0}」のセットアップを完了"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Finished"
 msgstr "終了"
@@ -20398,7 +20430,7 @@ msgstr "{requestNoun}のファイルにフォーカスがあり、入力欄に�
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Focus Search"
+msgid "Focus search"
 msgstr "検索にフォーカス"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -20494,6 +20526,10 @@ msgstr "フッター"
 msgid "For {name}"
 msgstr "対象: {name}"
 
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "For a call or a recording: covers your name, email addresses, billing details, keys, codes and share links on this screen. Press a cover to see one for a moment. What you save, send and copy stays the same. It does not cover what is written in chats, pictures or previews. On this device only."
+msgstr "通話や録画のときに、この画面の名前、メールアドレス、請求情報、キー、コード、共有リンクを隠します。隠れた部分を押すと、しばらく表示されます。保存、送信、コピーする内容は変わりません。チャットの文章、画像、プレビューは隠しません。このデバイスのみです。"
+
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
 msgstr "対象: 削除されたアカウント"
@@ -20511,7 +20547,7 @@ msgid "For chats and for writing"
 msgstr "チャットと文章作成用"
 
 #: src/features/settings/components/privacy/data-access.tsx
-msgid "For detailed information including conversations and messages, please use the Data Export feature."
+msgid "For detailed information including conversations and messages, please use the Data export feature."
 msgstr "会話やメッセージを含む詳細な情報については、データのエクスポート機能をご利用ください。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
@@ -20596,7 +20632,7 @@ msgstr "認証アプリを使えない場合"
 
 #: src/features/auth/components/auth/forms/forgot-password-form.tsx
 #: src/routes/auth/forgot-password.tsx
-msgid "Forgot Password"
+msgid "Forgot password"
 msgstr "パスワードを忘れた場合"
 
 #: src/features/auth/components/auth/auth-card.tsx
@@ -21009,7 +21045,7 @@ msgid "gdpr"
 msgstr "gdpr"
 
 #: src/features/settings/components/privacy/data-access.tsx
-msgid "GDPR Requests:"
+msgid "GDPR requests:"
 msgstr "GDPR リクエスト："
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -21417,12 +21453,9 @@ msgid "Go"
 msgstr "移動"
 
 #: ../../packages/chat-ui/src/chat/chat-view.tsx
+#: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/auth/components/auth/auth-card.tsx
 msgid "Go back"
-msgstr "戻る"
-
-#: src/components/error-boundaries/route-error-boundary.tsx
-msgid "Go Back"
 msgstr "戻る"
 
 #: src/features/workflow/types/index.ts
@@ -21438,13 +21471,10 @@ msgstr "ここから新しい実行で続ける"
 msgid "Go to bed. It’s done."
 msgstr "おやすみなさい。やっておきます。"
 
+#: src/components/command-palette.tsx
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
-msgstr "チャットへ移動"
-
-#: src/components/command-palette.tsx
-msgid "Go to Chat"
 msgstr "チャットへ移動"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
@@ -21485,7 +21515,7 @@ msgid "Go to previous page"
 msgstr "前のページへ"
 
 #: src/components/command-palette.tsx
-msgid "Go to Prompts"
+msgid "Go to prompts"
 msgstr "プロンプトへ移動"
 
 #: src/features/chat/host/host-quote-chips.tsx
@@ -21498,20 +21528,20 @@ msgid "Go to servers"
 msgstr "サーバーへ移動"
 
 #: src/components/command-palette.tsx
-msgid "Go to Settings"
+msgid "Go to settings"
 msgstr "設定へ移動"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "Go to Settings > API Keys and add your Discord Bot Token and Public Key under \"Messenger Bot Keys\"."
-msgstr "設定 > API キーを開き、「メッセンジャーボットキー」に Discord ボットトークンと公開鍵を追加してください。"
+msgid "Go to Settings > Provider keys and add your Discord Bot Token and Public Key under \"Messenger bot keys\"."
+msgstr "設定 > プロバイダーキーを開き、「メッセンジャーボットキー」に Discord ボットトークンと公開鍵を追加してください。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "Go to Settings > API Keys and add your Slack Bot Token and Signing Secret under \"Messenger Bot Keys\"."
-msgstr "設定 > API キーを開き、「メッセンジャーボットキー」に Slack ボットトークンと Signing Secret を追加してください。"
+msgid "Go to Settings > Provider keys and add your Slack Bot Token and Signing Secret under \"Messenger bot keys\"."
+msgstr "設定 > プロバイダーキーを開き、「メッセンジャーボットキー」に Slack ボットトークンと Signing Secret を追加してください。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "Go to Settings > API Keys and add your Telegram Bot Token and Webhook Secret under \"Messenger Bot Keys\"."
-msgstr "設定 > API キーを開き、「メッセンジャーボットキー」に Telegram ボットトークンと Webhook シークレットを追加してください。"
+msgid "Go to Settings > Provider keys and add your Telegram Bot Token and Webhook Secret under \"Messenger bot keys\"."
+msgstr "設定 > プロバイダーキーを開き、「メッセンジャーボットキー」に Telegram ボットトークンと Webhook シークレットを追加してください。"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Go to slide {slideNumber}"
@@ -21535,7 +21565,7 @@ msgid "Go to the request"
 msgstr "リクエストへ移動"
 
 #: src/components/command-palette.tsx
-msgid "Go to Vault"
+msgid "Go to vault"
 msgstr "ボールトへ移動"
 
 #: src/features/pages/components/page-invite-accept.tsx
@@ -21960,7 +21990,7 @@ msgid "Guest"
 msgstr "ゲスト"
 
 #: src/features/auth/components/anonymous/anonymous-convert-card.tsx
-msgid "Guest Account"
+msgid "Guest account"
 msgstr "ゲストアカウント"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
@@ -22109,7 +22139,7 @@ msgstr "コンピューターがあります。ボットの最初のコマンド
 msgid "Has a home project"
 msgstr "ホームプロジェクトあり"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Has a question for you. Answer it in its chat or in the Neore window on {deviceName}, until {until}"
 msgstr "質問があります。{until}までに、チャットまたは{deviceName}のNeoreウィンドウで回答してください"
 
@@ -22131,7 +22161,7 @@ msgid "Header value"
 msgstr "ヘッダー値"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Headers (Optional)"
+msgid "Headers (optional)"
 msgstr "ヘッダー（任意）"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
@@ -22199,6 +22229,26 @@ msgstr "計画、予算、今後のステップについては次のとおりで
 msgid "Hidden characters were removed from your message."
 msgstr "メッセージから非表示の文字を削除しました。"
 
+#: src/features/admin/components/admin-dashboard-stats.tsx
+#: src/features/admin/components/user-cell.tsx
+#: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/team/add-team-member-dialog.tsx
+#: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/auth/components/user-view.tsx
+#: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/hiding/lib/use-shown-login.ts
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/audit-log-card.tsx
+#: src/features/organization-security/components/audit-log-list.tsx
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+#: src/features/pages/components/page-share-dialog.tsx
+#: src/features/projects/components/team-note-sharing.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
+#: src/features/sharing-history/components/sharing-history-card.tsx
+#: src/routes/auth/extension.tsx
+msgid "Hidden email address"
+msgstr "非表示のメールアドレス"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Hidden from git"
@@ -22214,9 +22264,17 @@ msgstr "gitから非表示"
 msgid "Hidden in the model picker"
 msgstr "モデル選択で非表示"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Hidden IP address"
+msgstr "非表示のIPアドレス"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "hidden labs"
 msgstr "非表示のラボ"
+
+#: src/features/hiding/components/cover.tsx
+msgid "Hidden: {label}. Show"
+msgstr "非表示：{label}。表示"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22267,8 +22325,18 @@ msgstr "パスワードを非表示"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Hide Personal Information"
+msgid "Hide personal information"
 msgstr "個人情報を非表示"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Hide private details"
+msgstr "個人情報を隠す"
+
+#: src/components/command-palette.tsx
+#: src/features/settings/components/account/hide-while-sharing-setting.tsx
+msgid "Hide private details while sharing"
+msgstr "画面共有中に個人情報を隠す"
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Hide raw"
@@ -22301,9 +22369,21 @@ msgstr "表示済みのファイルを隠す"
 msgid "Hide whitespace changes"
 msgstr "空白の変更を非表示"
 
+#: src/features/hiding/components/cover.tsx
+msgid "Hide: {label}"
+msgstr "隠す：{label}"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "UI から名前とメールアドレスを非表示にします。"
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is already on. Turn it off at the bottom of the window."
+msgstr "非表示はすでにオンです。ウィンドウの下部でオフにできます。"
+
+#: src/features/hiding/components/hiding-host.tsx
+msgid "Hiding is on"
+msgstr "非表示オン"
 
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
 #: src/features/chat/thread/widgets/stock-widget.tsx
@@ -22504,7 +22584,7 @@ msgid "HLS playback is not supported in this browser."
 msgstr "このブラウザーは HLS 再生に対応していません。"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
-msgid "Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split View, turned on in Account settings."
+msgid "Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split view, turned on in Account settings."
 msgstr "Ctrl、Cmd、またはマウスの中ボタンを押しながらクリックすると、もう一方の場所で開きます。サイドパネルには分割ビューが必要です。アカウント設定でオンにしてください。"
 
 #: src/features/chat/handoff/handoff-copy.ts
@@ -22667,7 +22747,7 @@ msgstr "乗り換え方"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "How Triggers Work"
+msgid "How triggers work"
 msgstr "トリガーの仕組み"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
@@ -22769,7 +22849,7 @@ msgid "Icon"
 msgstr "アイコン"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Icon URL (Optional)"
+msgid "Icon URL (optional)"
 msgstr "アイコン URL（任意）"
 
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -22824,7 +22904,7 @@ msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "約30秒以内にリンクが届かない場合、サインインは自動的に停止します。"
 
 #: src/features/settings/components/chat/mcp-settings.tsx
-msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool permissions."
 msgstr "変更が実際には保存されていた場合、常に許可していたツールが再び確認を求めることがあります。「ツールの権限」を確認してください。"
 
 #: src/features/organization-security/components/access-limits-card.tsx
@@ -22930,7 +23010,7 @@ msgstr "画像編集"
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Image Gen"
+msgid "Image gen"
 msgstr "画像生成"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
@@ -22942,8 +23022,12 @@ msgstr "画像生成"
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
-msgid "Image Generation"
+msgid "Image generation"
 msgstr "画像生成"
+
+#: src/features/workflow/components/gallery/publish-dialog.tsx
+#~ msgid "Image Generation"
+#~ msgstr "画像生成"
 
 #: src/features/chat/thread/run-failed-notice.tsx
 msgid "Image generation failed"
@@ -23130,7 +23214,7 @@ msgid "Import a bundle"
 msgstr "バンドルをインポート"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
-msgid "Import All"
+msgid "Import all"
 msgstr "すべてインポート"
 
 #: src/features/skills/components/skill-list.tsx
@@ -23151,7 +23235,7 @@ msgstr "インポートが完了しました！"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Import Conversations"
+msgid "Import conversations"
 msgstr "会話をインポート"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
@@ -23191,7 +23275,7 @@ msgid "Import memories from a file"
 msgstr "ファイルからメモリをインポート"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
-msgid "Import More"
+msgid "Import more"
 msgstr "さらにインポート"
 
 #: src/features/knowledge/components/knowledge-import-actions.tsx
@@ -23412,27 +23496,27 @@ msgid "In progress"
 msgstr "実行中"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "In Settings > API Keys add all four under \"Messenger Bot Keys\"."
-msgstr "設定 > API キーで、「メッセンジャーボットキー」に 4 つすべてを追加してください。"
+msgid "In Settings > Provider keys add all four under \"Messenger bot keys\"."
+msgstr "設定 > プロバイダーキーで、「メッセンジャーボットキー」に 4 つすべてを追加してください。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "In Settings > API Keys add both under \"Messenger Bot Keys\"."
-msgstr "設定 > API キーで、「メッセンジャーボットキー」に両方を追加してください。"
+msgid "In Settings > Provider keys add both under \"Messenger bot keys\"."
+msgstr "設定 > プロバイダーキーで、「メッセンジャーボットキー」に両方を追加してください。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "In Settings > API Keys add the App ID, App password and Tenant ID under \"Messenger Bot Keys\"."
-msgstr "設定 > API キーで、「メッセンジャーボットキー」に App ID、アプリパスワード、Tenant ID を追加してください。"
+msgid "In Settings > Provider keys add the App ID, App password and Tenant ID under \"Messenger bot keys\"."
+msgstr "設定 > プロバイダーキーで、「メッセンジャーボットキー」に App ID、アプリパスワード、Tenant ID を追加してください。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "In Settings > API Keys add the App ID, App Secret, Verification Token and Encrypt Key under \"Messenger Bot Keys\". For Lark, also set the Feishu domain key to \"lark\"."
-msgstr "設定 > API キーで、「メッセンジャーボットキー」に App ID、App Secret、Verification Token、Encrypt Key を追加してください。Lark の場合は、Feishu ドメインキーも「lark」に設定してください。"
+msgid "In Settings > Provider keys add the App ID, App Secret, Verification Token and Encrypt Key under \"Messenger bot keys\". For Lark, also set the Feishu domain key to \"lark\"."
+msgstr "設定 > プロバイダーキーで、「メッセンジャーボットキー」に App ID、App Secret、Verification Token、Encrypt Key を追加してください。Lark の場合は、Feishu ドメインキーも「lark」に設定してください。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
-msgstr "設定 > API キーで、「メッセンジャーボットキー」に AppID、AppSecret、Token、EncodingAESKey を追加してください。"
+msgid "In Settings > Provider keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger bot keys\"."
+msgstr "設定 > プロバイダーキーで、「メッセンジャーボットキー」に AppID、AppSecret、Token、EncodingAESKey を追加してください。"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
+msgid "In Split view, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
 msgstr "分割ビューで各チャットの幅を保ち、チャットの並びを横にスクロールします。上に一覧が表示され、最大 8 件のチャットを並べられます。このブラウザーにのみ適用されます。"
 
 #: src/features/chat/thread/voice-note/voice-note-card.tsx
@@ -23561,7 +23645,7 @@ msgstr "画像の枚数を増やす"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Increase Reasoning Effort"
+msgid "Increase reasoning effort"
 msgstr "推論の強度を上げる"
 
 #: src/features/chat/core/utils/language-utilities.ts
@@ -23589,7 +23673,7 @@ msgid "Industry-leading text rendering inside images"
 msgstr "業界をリードする画像内テキストレンダリング"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
-msgid "Inherit from Organization"
+msgid "Inherit from organization"
 msgstr "組織の設定を継承"
 
 #: src/features/appearance/components/appearance-controls.tsx
@@ -23655,7 +23739,7 @@ msgid "Input or transform text"
 msgstr "テキストを入力または変換"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Input Template"
+msgid "Input template"
 msgstr "入力テンプレート"
 
 #: src/features/chat/header/thread-stats-dialog.tsx
@@ -24008,6 +24092,7 @@ msgstr "招待を作成"
 msgid "Invite for the summer party"
 msgstr "夏のパーティーの招待状"
 
+#: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite link"
 msgstr "招待リンク"
@@ -24018,7 +24103,7 @@ msgstr "招待リンクをクリップボードにコピーしました！"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
-msgid "Invite Member"
+msgid "Invite member"
 msgstr "メンバーを招待"
 
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -24048,7 +24133,7 @@ msgstr "{0} さんからの招待"
 msgid "Invited to join"
 msgstr "招待先："
 
-#. placeholder {0}: entry.invited
+#. placeholder {0}: coverEmail(entry.invited)
 #: src/features/organization-security/components/audit-log-list.tsx
 msgid "Invited: {0}"
 msgstr "招待済み: {0}"
@@ -24072,6 +24157,10 @@ msgstr "スキルを呼び出す"
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "iOS and Android, still early"
 msgstr "iOS と Android（まだ初期段階）"
+
+#: src/features/admin/components/user-sessions-dialog.tsx
+msgid "IP address"
+msgstr "IP アドレス"
 
 #: src/features/workflow/templates/index.ts
 msgid "ip-adapter"
@@ -24707,7 +24796,7 @@ msgid "Keep part of the video. The kept part is re-encoded as MP4 in this browse
 msgstr "動画の一部を残します。残した部分はこのブラウザーで MP4 に再エンコードされるため、少し時間がかかることがあります。"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Keep Permanently"
+msgid "Keep permanently"
 msgstr "永続的に保持"
 
 #: src/features/chat/thread/review-secrets-dialog.tsx
@@ -24768,15 +24857,12 @@ msgstr "キーファイル（任意、絶対パス）"
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/workflow/components/canvas/workflow-controls.tsx
-msgid "Keyboard shortcuts"
-msgstr "キーボードショートカット"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
-msgid "Keyboard Shortcuts"
+#: src/features/workflow/components/canvas/workflow-controls.tsx
+msgid "Keyboard shortcuts"
 msgstr "キーボードショートカット"
 
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -24839,13 +24925,9 @@ msgstr "知識"
 #: src/features/chat/header/kb-attachment-button.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/marketing/data/tutorials.ts
-msgid "Knowledge base"
-msgstr "ナレッジベース"
-
-#: src/features/chat/header/kb-attachment-button.tsx
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
-msgid "Knowledge Base"
+msgid "Knowledge base"
 msgstr "ナレッジベース"
 
 #: src/features/knowledge/components/knowledge-source-group.tsx
@@ -25014,7 +25096,7 @@ msgstr "言語"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Language & Localization"
+msgid "Language & localization"
 msgstr "言語と地域"
 
 #. placeholder {0}: userSettings.language
@@ -25426,14 +25508,11 @@ msgstr "保存済みのシークレットを使い続けるには、空欄のま
 msgid "Leave empty to use input from connected node"
 msgstr "接続されたノードの入力を使う場合は空欄のままにしてください"
 
+#: src/features/auth/components/organization/leave-organization-dialog.tsx
+#: src/features/auth/components/organization/organization-cell.tsx
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Leave organization"
 msgstr "組織を脱退"
-
-#: src/features/auth/components/organization/leave-organization-dialog.tsx
-#: src/features/auth/components/organization/organization-cell.tsx
-msgid "Leave Organization"
-msgstr "組織から退出"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Leave out"
@@ -25445,7 +25524,7 @@ msgstr "選択またはナビゲーションを終了"
 
 #: src/features/auth/components/team/leave-team-dialog.tsx
 #: src/features/auth/components/team/team-cell.tsx
-msgid "Leave Team"
+msgid "Leave team"
 msgstr "チームから退出"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
@@ -25482,7 +25561,7 @@ msgid "Left over from ended chats"
 msgstr "終了したチャットの残り"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Left to Right (LTR)"
+msgid "Left to right (LTR)"
 msgstr "左から右（LTR）"
 
 #: src/features/pages/components/page-version-panel.tsx
@@ -26734,6 +26813,10 @@ msgstr "{requestNoun} {address} のレビューでまだ求められているこ
 msgid "Look for skills"
 msgstr "スキルを探す"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Look into the reported error, fix it, and add a test."
+msgstr "報告されたエラーを調べて修正し、テストを追加してください。"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Look it over, then import"
 msgstr "確認してから取り込む"
@@ -26923,7 +27006,7 @@ msgid "Madrid"
 msgstr "マドリード"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Magic Link"
+msgid "Magic link"
 msgstr "マジックリンク"
 
 #: src/features/auth/components/auth/forms/magic-link-form.tsx
@@ -27083,7 +27166,7 @@ msgid "Maltese (Malta)"
 msgstr "マルタ語（マルタ）"
 
 #: src/features/settings/components/privacy/consent-preferences.tsx
-msgid "Manage Consent Preferences"
+msgid "Manage consent preferences"
 msgstr "同意設定を管理"
 
 #: src/components/model-picker/model-picker.tsx
@@ -27091,7 +27174,7 @@ msgid "Manage hidden labs"
 msgstr "非表示のラボを管理"
 
 #: src/features/auth/components/team/team-cell.tsx
-msgid "Manage Members"
+msgid "Manage members"
 msgstr "メンバーを管理"
 
 #. placeholder {0}: team.name
@@ -27105,7 +27188,7 @@ msgid "Manage models on {0}"
 msgstr "{0} のモデルを管理"
 
 #: src/features/auth/components/organization/organization-cell.tsx
-msgid "Manage Organization"
+msgid "Manage organization"
 msgstr "組織を管理"
 
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -27206,7 +27289,7 @@ msgstr "マラーティー語"
 msgid "Marathi (India)"
 msgstr "マラーティー語（インド）"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Mark all read"
 msgstr "すべて既読にする"
 
@@ -27231,11 +27314,8 @@ msgid "Mark file as viewed or not viewed"
 msgstr "ファイルを表示済みまたは未表示にする"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Mark open chat as unread or read"
-msgstr "開いているチャットを未読または既読にする"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Mark Open Chat as Unread or Read"
+msgid "Mark open chat as unread or read"
 msgstr "開いているチャットを未読または既読にする"
 
 #: src/features/workflow/components/nodes/object-editor-node.tsx
@@ -27303,7 +27383,7 @@ msgstr "マスク URL (任意)"
 #~ msgid "Massive 235B MoE model from Alibaba"
 #~ msgstr "Alibaba の大規模 235B MoE モデル"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Match case"
 msgstr "大文字と小文字を区別"
 
@@ -27387,7 +27467,7 @@ msgstr "MCP"
 
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "MCP Registry"
+msgid "MCP registry"
 msgstr "MCP レジストリ"
 
 #: src/features/chat/thread/secret-destination.tsx
@@ -27424,7 +27504,7 @@ msgstr "MCP サーバー：{0}"
 #: src/features/chat/thread/composer-mcp-selector.tsx
 #: src/features/settings/components/chat/mcp-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
-msgid "MCP Servers"
+msgid "MCP servers"
 msgstr "MCP サーバー"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -27502,11 +27582,11 @@ msgid "Medium quality model with reasoning and web search"
 msgstr "推論とウェブ検索に対応した中品質モデル"
 
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
-msgid "Medium-High"
+msgid "Medium-high"
 msgstr "やや高"
 
 #: src/features/chat/model-settings/reasoning-effort-selector.tsx
-msgid "Medium-Low"
+msgid "Medium-low"
 msgstr "やや低"
 
 #: src/features/marketing/data/models-data.ts
@@ -28062,7 +28142,7 @@ msgstr "メッセンジャー"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Messenger Bot Keys"
+msgid "Messenger bot keys"
 msgstr "メッセンジャーボットキー"
 
 #: src/features/marketing/data/tutorials.ts
@@ -28071,7 +28151,7 @@ msgstr "メッセンジャーボット"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Messenger Integration"
+msgid "Messenger integration"
 msgstr "メッセンジャー連携"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -28624,13 +28704,14 @@ msgstr "多い"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "More About You"
+msgid "More about you"
 msgstr "あなたについての詳細"
 
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
+#: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
 msgstr "その他のアクション"
 
@@ -28652,7 +28733,7 @@ msgstr "ほかにもアーカイブ済みチャットがあります。"
 msgid "More creative variation"
 msgstr "よりクリエイティブなバリエーション"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "More files are still loading."
 msgstr "ほかのファイルを読み込み中です。"
 
@@ -28997,7 +29078,7 @@ msgid "My Mac"
 msgstr "マイ Mac"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "My MCP Server"
+msgid "My MCP server"
 msgstr "マイ MCP サーバー"
 
 #: src/features/skills/components/skills-page.tsx
@@ -29053,6 +29134,7 @@ msgstr "名前"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/settings/components/privacy/data-access.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -29576,7 +29658,7 @@ msgid "New Branch"
 msgstr "新しいブランチ"
 
 #: src/features/settings/components/chat/usage-settings.tsx
-msgid "New Budget Alert"
+msgid "New budget alert"
 msgstr "新しい予算アラート"
 
 #: src/features/evals/components/case-form-dialog.tsx
@@ -29588,21 +29670,29 @@ msgstr "新しいケース"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/components/command-palette.tsx
 #: src/components/not-found.tsx
-#: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/new-thread-button.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "New chat"
-msgstr "新しいチャット"
-
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/search/recent-chats.tsx
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
+#: src/features/chat/thread-list/new-thread-button.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+#: src/features/develop/components/work-on-issue.tsx
+#: src/features/diagnostics/components/chat-name.tsx
+#: src/features/home/components/home-page.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
+#: src/features/settings/components/chat/thread-select.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "New Chat"
+msgid "New chat"
 msgstr "新しいチャット"
 
 #: src/features/chat/split/pane-tab-strip.tsx
@@ -29654,7 +29744,7 @@ msgid "New dataset"
 msgstr "新しいデータセット"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "New Export"
+msgid "New export"
 msgstr "新しいエクスポート"
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
@@ -29725,11 +29815,8 @@ msgid "New passcode"
 msgstr "新しいパスコード"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
-msgid "New password"
-msgstr "新しいパスワード"
-
 #: src/features/auth/components/settings/security/change-password-card.tsx
-msgid "New Password"
+msgid "New password"
 msgstr "新しいパスワード"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
@@ -29761,12 +29848,9 @@ msgstr "新しいタスク実行 · 以前のメッセージはモデルに送�
 
 #: src/components/command-palette.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "New temporary chat"
-msgstr "新しい一時チャット"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "New Temporary Chat"
+msgid "New temporary chat"
 msgstr "新しい一時チャット"
 
 #: src/features/chat/thread/project-update-details.tsx
@@ -29782,7 +29866,7 @@ msgid "New token"
 msgstr "新しいトークン"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "New Trigger"
+msgid "New trigger"
 msgstr "新しいトリガー"
 
 #: src/features/organization-security/lib/describe-audit.ts
@@ -29865,14 +29949,14 @@ msgid "Next item in a menu"
 msgstr "メニューの次の項目"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Next Item in Menus"
+msgid "Next item in menus"
 msgstr "メニューの次の項目"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Next match"
 msgstr "次の一致"
 
@@ -29890,7 +29974,7 @@ msgid "next prompt"
 msgstr "次のプロンプト"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Next Prompt"
+msgid "Next prompt"
 msgstr "次のプロンプト"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -29907,6 +29991,7 @@ msgid "Next run: {moment}"
 msgstr "次回の実行: {moment}"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Next run: {next}"
 msgstr "次の実行: {next}"
 
@@ -30175,6 +30260,10 @@ msgstr "まだチャットはありません。上から始めましょう。"
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "最新のコミットでチェックが開始されていません。待つべきチェックがない可能性があります。"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "最後のファイル変更後にチェックは確認されていません。"
+
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
 msgid "No checks have run for this commit."
@@ -30356,7 +30445,7 @@ msgstr "フィールドが見つかりません。"
 msgid "No file matches"
 msgstr "一致するファイルはありません"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "No file of this change has that in its path."
 msgstr "この変更に、パスにそれを含むファイルはありません。"
 
@@ -30475,7 +30564,7 @@ msgid "No lines changed: the file is empty, or it was only renamed."
 msgstr "変更された行はありません。ファイルが空か、名前が変更されただけです。"
 
 #: src/features/settings/components/chat/mcp-settings.tsx
-msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions."
+msgid "No longer always allowed, because the server's name or address changed: {tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool permissions."
 msgstr "サーバーの名前またはアドレスが変わったため、常に許可ではなくなりました: {tools}。タスクとトリガーは、確認が必要なツールなしで実行されます。「ツールの権限」でもう一度許可してください。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
@@ -31604,8 +31693,11 @@ msgid "Notification workflows, channels, and recipient preferences"
 msgstr "通知ワークフロー、チャネル、受信者の設定"
 
 #: src/features/home/components/home-page.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/notifications/components/notification-bell.tsx
 #: src/features/notifications/components/notification-settings.tsx
+#: src/features/notifications/components/notification-sheet.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications"
 msgstr "通知"
 
@@ -31617,7 +31709,7 @@ msgstr "このサイトの通知はブラウザーでブロックされていま
 msgid "Notifications are blocked for this site in your browser. Allow them in the site settings to turn this on."
 msgstr "このサイトの通知はブラウザーでブロックされています。オンにするにはサイトの設定で許可してください。"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/hooks/use-unread-notifications.ts
 msgid "Notifications, {badge} unread"
 msgstr "通知、未読 {badge} 件"
 
@@ -31758,6 +31850,10 @@ msgstr "既定では無効です。チャットのコンテキストがモデル
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "デフォルトではオフです。長いチャットがしばらく使われていない間、古いメッセージをノートに要約して、アシスタントが覚えておけるようにします。少量のクレジットを使用します。オフにすると、作成済みの要約は削除されます。"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off for webhooks. A run that is already at work goes on until you stop it in its chat."
+msgstr "Webhookではオフになりました。すでに作業中の実行は、チャットで停止するまで続きます。"
 
 #: src/features/devices/components/computer-place-fields.tsx
 msgid "Off or not connected right now. A run waits a while for it and is skipped then."
@@ -32413,6 +32509,10 @@ msgstr "あなただけが表示・使用できます。"
 msgid "Only you can set up, change or start such a task, signed in to the Neore app."
 msgstr "このようなタスクを設定、変更、開始できるのは、Neoreアプリにサインインしたあなただけです。"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Only you can set up, change or switch on such a trigger, signed in to the Neore app. Switching it off or replacing its secret ends what waits."
+msgstr "このようなトリガーを設定、変更、オンにできるのは、Neoreアプリにサインインしたあなただけです。オフにするかシークレットを置き換えると、待機中のものは終了します。"
+
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
 msgstr "共有をオンにするまで、チームメモはあなたにしか表示されません。"
@@ -32442,6 +32542,7 @@ msgstr "不透明度"
 #: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
 msgid "Open"
 msgstr "開く"
@@ -32561,7 +32662,7 @@ msgstr "変更履歴をすべて開く"
 msgid "Open Graph Image"
 msgstr "Open Graph 画像"
 
-#: src/features/notifications/components/notification-bell.tsx
+#: src/features/notifications/components/notification-panel.tsx
 msgid "Open home"
 msgstr "ホームを開く"
 
@@ -32614,12 +32715,9 @@ msgid "Open message"
 msgstr "メッセージを開く"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Open model picker"
-msgstr "モデルピッカーを開く"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Open Model Picker"
+msgid "Open model picker"
 msgstr "モデルピッカーを開く"
 
 #: src/features/devices/components/devices-settings.tsx
@@ -32678,13 +32776,10 @@ msgid "Open security settings"
 msgstr "セキュリティ設定を開く"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
-#: src/features/home/components/daily-brief-offer.tsx
-msgid "Open settings"
-msgstr "設定を開く"
-
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/home/components/daily-brief-offer.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Settings"
+msgid "Open settings"
 msgstr "設定を開く"
 
 #: src/features/slides/components/presentation-slide-card.tsx
@@ -32808,6 +32903,10 @@ msgstr "サインインページを開く"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's chat"
 msgstr "サブエージェントのチャットを開く"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Open the task {title}"
+msgstr "タスク「{title}」を開く"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
@@ -33084,7 +33183,7 @@ msgstr "{tabLabel} を開きました: {label}"
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "{hostLabel} 上でリバートの{requestNoun}を開きました。"
 
-#. placeholder {0}: detail.authorLogin
+#. placeholder {0}: shownLogin(detail.authorLogin)
 #. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
 #: src/features/develop/components/issue-view.tsx
 msgid "Opened by {0}, {1}"
@@ -33383,7 +33482,7 @@ msgstr "組織の詳細を変更"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-name-card.tsx
-msgid "Organization Name"
+msgid "Organization name"
 msgstr "組織名"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
@@ -33421,7 +33520,7 @@ msgstr "組織の設定"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
-msgid "Organization Slug"
+msgid "Organization slug"
 msgstr "組織のスラッグ"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
@@ -34108,6 +34207,7 @@ msgstr "パス"
 #: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Pause"
 msgstr "一時停止"
 
@@ -34129,10 +34229,19 @@ msgstr "今すぐ一時停止"
 msgid "Pause the computer of {0}"
 msgstr "{0} のコンピューターを一時停止"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Pause the schedule of {title}"
+msgstr "「{title}」のスケジュールを一時停止"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Paused"
 msgstr "一時停止中"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Paused after runs could not start or failed"
+msgstr "実行を開始できなかったか失敗したため一時停止中"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will resume when the limit resets"
@@ -34206,11 +34315,11 @@ msgstr "保留中"
 
 #: src/features/auth/components/organization/organization-invitations-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
-msgid "Pending Invitations"
+msgid "Pending invitations"
 msgstr "保留中の招待"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Pending Invites"
+msgid "Pending invites"
 msgstr "保留中の招待"
 
 #: src/features/develop/components/draft-comment-card.tsx
@@ -34286,7 +34395,7 @@ msgid "Permanently delete your account and all associated data"
 msgstr "アカウントと関連するすべてのデータを完全に削除します"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Permission Level"
+msgid "Permission level"
 msgstr "権限レベル"
 
 #: src/features/chat/sidebar/thread-context.tsx
@@ -34339,7 +34448,7 @@ msgid "Personal"
 msgstr "個人"
 
 #: src/features/auth/components/organization/personal-account-view.tsx
-msgid "Personal Account"
+msgid "Personal account"
 msgstr "個人アカウント"
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -35249,14 +35358,14 @@ msgid "Previous item in a menu"
 msgstr "メニューの前の項目"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Previous Item in Menus"
+msgid "Previous item in menus"
 msgstr "メニューの前の項目"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
+#: src/components/diff/diff-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/develop/components/diff-search.tsx
 msgid "Previous match"
 msgstr "前の一致"
 
@@ -35274,7 +35383,7 @@ msgid "Previous page"
 msgstr "前のページ"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Previous Prompt"
+msgid "Previous prompt"
 msgstr "前のプロンプト"
 
 #: ../../packages/ui/src/components/carousel.tsx
@@ -35355,12 +35464,12 @@ msgid "Privacy"
 msgstr "プライバシー"
 
 #: src/features/settings/lib/settings-navigation.ts
-msgid "Privacy & Data"
+msgid "Privacy & data"
 msgstr "プライバシーとデータ"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Privacy Policy"
+msgid "Privacy policy"
 msgstr "プライバシーポリシー"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -35592,7 +35701,7 @@ msgid "profile"
 msgstr "プロフィール"
 
 #: src/features/settings/components/privacy/data-access.tsx
-msgid "Profile Information"
+msgid "Profile information"
 msgstr "プロフィール情報"
 
 #: src/features/diagnostics/components/process-details.tsx
@@ -35800,11 +35909,8 @@ msgid "Prompt to run on all models..."
 msgstr "すべてのモデルで実行するプロンプト..."
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
-msgid "Prompt tokens"
-msgstr "プロンプトトークン"
-
 #: src/features/settings/components/chat/usage-settings.tsx
-msgid "Prompt Tokens"
+msgid "Prompt tokens"
 msgstr "プロンプトトークン"
 
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
@@ -35908,6 +36014,10 @@ msgstr "プロバイダーを追加しました。モデルがモデル選択に
 msgid "Provider Health"
 msgstr "プロバイダーのヘルス"
 
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Provider keys"
+msgstr "プロバイダーキー"
+
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "Provider prompt cache"
 msgstr "プロバイダーのプロンプトキャッシュ"
@@ -35949,7 +36059,7 @@ msgid "Public"
 msgstr "公開"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Public Access"
+msgid "Public access"
 msgstr "公開アクセス"
 
 #: src/features/organization-security/components/access-limits-card.tsx
@@ -35964,12 +36074,9 @@ msgstr "署名検証用の Discord Developer Portal の公開鍵"
 msgid "public link"
 msgstr "公開リンク"
 
+#: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Public link"
-msgstr "公開リンク"
-
-#: src/features/chat/sharing/thread-share-button.tsx
-msgid "Public Link"
 msgstr "公開リンク"
 
 #: src/features/chat/sharing/thread-share-button.tsx
@@ -36138,6 +36245,11 @@ msgstr "このブランチを {base} にリベースし、コンフリクトを�
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
 msgstr "このフォークのブランチをローカルのコピーで {base} にリベースし、コンフリクトを解消し、ビルドとテストを確認するプロンプトをコンポーザーに入力します。プッシュはされません。送信はされません。"
+
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "QR code"
+msgstr "QR コード"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/media-run-settings.tsx
@@ -36471,7 +36583,7 @@ msgstr "読む"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
-msgid "Read & Write"
+msgid "Read & write"
 msgstr "読み取りと書き込み"
 
 #: src/features/chat/thread/message-entry.tsx
@@ -36507,17 +36619,14 @@ msgid "Read how the import works"
 msgstr "取り込みの仕組みを読む"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Read Latest Reply Aloud"
+msgid "Read latest reply aloud"
 msgstr "最新の返信を読み上げる"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-msgid "Read only"
-msgstr "読み取り専用"
-
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
-msgid "Read Only"
+msgid "Read only"
 msgstr "読み取り専用"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
@@ -36704,13 +36813,10 @@ msgstr "推論"
 #~ msgid "Reasoning capability at flash speed"
 #~ msgstr "Flash の速度で推論機能"
 
+#: src/features/chat/model-settings/reasoning-effort-selector.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Reasoning effort"
-msgstr "推論レベル"
-
-#: src/features/chat/model-settings/reasoning-effort-selector.tsx
-msgid "Reasoning Effort"
 msgstr "推論レベル"
 
 #: src/features/marketing/data/models-data.ts
@@ -37226,6 +37332,9 @@ msgid "Reload now"
 msgstr "今すぐ再読み込み"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
+msgid "Reload page"
+msgstr "ページを再読み込み"
+
 #: src/components/error-boundary.tsx
 msgid "Reload Page"
 msgstr "ページを再読み込み"
@@ -37374,11 +37483,11 @@ msgid "Remove Admin Privileges"
 msgstr "管理者権限を削除"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "Remove All"
+msgid "Remove all"
 msgstr "すべて削除"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "Remove All Files"
+msgid "Remove all files"
 msgstr "すべてのファイルを削除"
 
 #. placeholder {0}: index + 1
@@ -37474,10 +37583,10 @@ msgstr "キーを削除"
 
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/remove-member-dialog.tsx
-msgid "Remove Member"
+msgid "Remove member"
 msgstr "メンバーを削除"
 
-#. placeholder {0}: member.user.name || member.user.email
+#. placeholder {0}: member.user.name || standIn(member.user.email, hiddenEmail)
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Remove member {0}"
 msgstr "メンバー {0} を削除"
@@ -37582,11 +37691,11 @@ msgid "Remove the webhook"
 msgstr "Webhook を削除"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "Remove These Files"
+msgid "Remove these files"
 msgstr "これらのファイルを削除"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Remove User"
+msgid "Remove user"
 msgstr "ユーザーを削除"
 
 #. placeholder {0}: variable.name
@@ -37746,7 +37855,7 @@ msgid "Replaces: {replaced}"
 msgstr "置き換える対象: {replaced}"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
-msgid "Replay Onboarding"
+msgid "Replay onboarding"
 msgstr "オンボーディングを再生"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
@@ -37814,6 +37923,10 @@ msgstr "返信 {number}"
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "Reply {number} after the review"
 msgstr "レビュー後の返信 {number}"
+
+#: src/components/diff/diff-search.tsx
+msgid "Reply {reply}:"
+msgstr "返信 {reply}："
 
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
@@ -37889,7 +38002,7 @@ msgid "Request count"
 msgstr "リクエスト数"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "Request Data Export"
+msgid "Request data export"
 msgstr "データのエクスポートをリクエスト"
 
 #: src/lib/toast.ts
@@ -38002,7 +38115,7 @@ msgid "Resend code"
 msgstr "コードを再送信"
 
 #: src/features/auth/components/settings/security/change-email-card.tsx
-msgid "Resend Verification Email"
+msgid "Resend verification email"
 msgstr "確認メールを再送信"
 
 #: ../../packages/ui/src/components/image-editor.tsx
@@ -38045,12 +38158,9 @@ msgid "Reset sorting"
 msgstr "並べ替えをリセット"
 
 #: src/features/settings/components/chat/models-settings.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Reset to defaults"
 msgstr "デフォルトに戻す"
-
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Reset to Defaults"
-msgstr "既定に戻す"
 
 #: ../../packages/ui/src/components/zoomable-image.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
@@ -38251,6 +38361,7 @@ msgstr "「{0}」の検索結果"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Resume"
 msgstr "再開"
 
@@ -38266,6 +38377,10 @@ msgstr "使用上限後に再開"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Resume import"
 msgstr "インポートを再開"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Resume the schedule of {title}"
+msgstr "「{title}」のスケジュールを再開"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume your latest chat"
@@ -38368,7 +38483,7 @@ msgid "Retry"
 msgstr "再試行"
 
 #: src/features/settings/components/privacy/data-export.tsx
-msgid "Retry Export"
+msgid "Retry export"
 msgstr "エクスポートを再試行"
 
 #: src/lib/toast.ts
@@ -38546,7 +38661,7 @@ msgid "Revoke link"
 msgstr "リンクを取り消す"
 
 #: src/features/auth/components/settings/security/session-cell.tsx
-msgid "Revoke Session"
+msgid "Revoke session"
 msgstr "セッションを取り消す"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -38612,7 +38727,7 @@ msgid "right to left"
 msgstr "右から左"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Right to Left (RTL)"
+msgid "Right to left (RTL)"
 msgstr "右から左（RTL）"
 
 #: src/features/marketing/data/models-data.ts
@@ -38963,8 +39078,8 @@ msgid "Runs get only the tools you list. With none listed, they get no tools."
 msgstr "実行で使えるのは、一覧にしたツールだけです。何も一覧にしない場合、ツールは使えません。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings."
-msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開リポジトリの場合は、そのホストを設定で接続しておく必要があります。"
+msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → Provider keys). A private repository needs its host connected in Settings."
+msgstr "ご自身の {keyProvider} API キー（設定 → プロバイダーキー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開リポジトリの場合は、そのホストを設定で接続しておく必要があります。"
 
 #: src/features/workflow/components/nodes/code-node.tsx
 msgid "Runs in an isolated sandbox. Read <0>input</0> and <1>return</1> the result."
@@ -39188,7 +39303,7 @@ msgid "Save addresses"
 msgstr "アドレスを保存"
 
 #: src/features/settings/components/chat/usage-settings.tsx
-msgid "Save Alert"
+msgid "Save alert"
 msgstr "アラートを保存"
 
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
@@ -39293,7 +39408,7 @@ msgid "Save secret"
 msgstr "シークレットを保存"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Save Shortcuts"
+msgid "Save shortcuts"
 msgstr "ショートカットを保存"
 
 #: src/features/skills/components/skill-builder-dialog.tsx
@@ -39621,7 +39736,7 @@ msgstr "1 ページ上にスクロール"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Scrolling Panes"
+msgid "Scrolling panes"
 msgstr "スクロールするペイン"
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -39768,7 +39883,8 @@ msgstr "GitHub のリポジトリとコードを検索"
 #~ msgid "Search in"
 #~ msgstr "検索対象"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
+#: src/features/chat/thread/diff-view-toggles.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Search in the diffs"
 msgstr "差分内を検索"
@@ -39984,9 +40100,17 @@ msgstr "検索..."
 msgid "Searched the latest messages only"
 msgstr "最新のメッセージのみを検索しました"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/features/develop/components/files-tab.tsx
 msgid "Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them."
 msgstr "閉じたファイルや非表示のファイルも含む差分の行と、その周囲に表示した行を検索します。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs, in closed replies too."
+msgstr "閉じた返信も含む差分の行を検索します。"
+
+#: src/features/chat/thread/agent-diff-search.tsx
+msgid "Searches the lines of the diffs."
+msgstr "差分の行を検索します。"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Searches the title, project name, folder path and computer name."
@@ -40019,6 +40143,8 @@ msgstr "シークレット"
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Secret"
 msgstr "シークレット"
 
@@ -40202,7 +40328,7 @@ msgid "Select duration"
 msgstr "期間を選択"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
-msgid "Select File"
+msgid "Select file"
 msgstr "ファイルを選択"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
@@ -40239,13 +40365,8 @@ msgstr "選択モード"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
 #: src/components/model-picker/model-picker-button.tsx
-msgid "Select model"
-msgstr "モデルを選択"
-
-#: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
-#: src/components/model-picker/model-picker-button.tsx
 #: src/components/model-picker/model-picker-popup.tsx
-msgid "Select Model"
+msgid "Select model"
 msgstr "モデルを選択"
 
 #: src/features/prompts/components/prompt-model-selector.tsx
@@ -40457,11 +40578,8 @@ msgid "Send a new verification link"
 msgstr "新しい確認リンクを送信"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Send and open next chat"
-msgstr "送信して次のチャットを開く"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Send and Open Next Chat"
+msgid "Send and open next chat"
 msgstr "送信して次のチャットを開く"
 
 #: src/features/chat/host/host-question-card.tsx
@@ -40514,11 +40632,11 @@ msgstr "ここから送信"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
-msgid "Send Invitation"
+msgid "Send invitation"
 msgstr "招待を送信"
 
 #: src/features/auth/components/auth/forms/magic-link-form.tsx
-msgid "Send Magic Link"
+msgid "Send magic link"
 msgstr "マジックリンクを送信"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
@@ -40533,7 +40651,7 @@ msgstr "メッセージを送信（{sendShortcut}）"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Send Message Behavior"
+msgid "Send message behavior"
 msgstr "メッセージの送信方法"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
@@ -40593,12 +40711,9 @@ msgstr "代わりにクラウドに送信"
 msgid "Send to the owner"
 msgstr "オーナーに送信"
 
+#: src/features/auth/components/auth/forms/email-otp-form.tsx
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Send verification code"
-msgstr "確認コードを送信"
-
-#: src/features/auth/components/auth/forms/email-otp-form.tsx
-msgid "Send Verification Code"
 msgstr "確認コードを送信"
 
 #: src/features/chat/thread/composer-input-area.tsx
@@ -40680,6 +40795,10 @@ msgstr "自分が送信"
 msgid "Sent by your task “{name}”"
 msgstr "タスク「{name}」が送信"
 
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your trigger “{name}”, with text others wrote"
+msgstr "トリガー「{name}」が送信（他の人が書いたテキストを含む）"
+
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Sent from <0>{0}</0>"
@@ -40754,7 +40873,7 @@ msgid "Server URL is required to test connection"
 msgstr "接続をテストするにはサーバー URL が必要です"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Server-Sent Events (SSE)"
+msgid "Server-sent events (SSE)"
 msgstr "Server-Sent Events（SSE）"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
@@ -40842,7 +40961,7 @@ msgid "Set how long to wait, at most 30 days"
 msgstr "待機時間を設定してください（最長 30 日）"
 
 #: src/features/auth/components/settings/security/change-password-card.tsx
-msgid "Set Password"
+msgid "Set password"
 msgstr "パスワードを設定"
 
 #: src/features/chat/components/cinema-studio/cinema-studio-controls.tsx
@@ -41028,7 +41147,7 @@ msgid "Share a snapshot link"
 msgstr "スナップショットのリンクを共有"
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Share Chat"
+msgid "Share chat"
 msgstr "チャットを共有"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -41449,7 +41568,7 @@ msgid "Show this help"
 msgstr "このヘルプを表示"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Show Timestamps"
+msgid "Show timestamps"
 msgstr "タイムスタンプを表示"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
@@ -41560,15 +41679,16 @@ msgstr "サイドバー"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar Left"
-msgstr "サイドバーを左に"
+#~ msgid "Sidebar left"
+#~ msgstr "サイドバーを左に"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Sidebar Right"
-msgstr "サイドバーを右に"
+#~ msgid "Sidebar right"
+#~ msgstr "サイドバーを右に"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
+#: src/components/error-boundaries/route-error-boundary.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
@@ -41580,14 +41700,13 @@ msgstr "サイドバーを右に"
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
+#: src/lib/toast.ts
 #: src/routes/auth/extension.tsx
+#: src/routes/auth/sign-in.tsx
 msgid "Sign in"
 msgstr "サインイン"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
-#: src/components/error-boundaries/route-error-boundary.tsx
-#: src/lib/toast.ts
-#: src/routes/auth/sign-in.tsx
 msgid "Sign In"
 msgstr "サインイン"
 
@@ -41718,15 +41837,12 @@ msgstr "パスワードでサインイン"
 msgid "Sign in with your company"
 msgstr "会社のアカウントでサインイン"
 
-#: src/features/devices/components/agent-sign-in.tsx
-#: src/features/organization-security/components/access-refused-screen.tsx
-msgid "Sign out"
-msgstr "サインアウト"
-
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
+#: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/routes/auth/sign-out.tsx
-msgid "Sign Out"
+msgid "Sign out"
 msgstr "サインアウト"
 
 #: src/features/auth/lib/error-messages.ts
@@ -41835,7 +41951,7 @@ msgstr "署名"
 msgid "Signed in"
 msgstr "サインイン済み"
 
-#. placeholder {0}: ownSignIn.accountLabel
+#. placeholder {0}: shownLogin(ownSignIn.accountLabel)
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "サインイン済み · {0}"
@@ -42580,7 +42696,7 @@ msgstr "ほとんどのタスクで堅実な性能"
 msgid "some comments not read"
 msgstr "一部のコメントは未読み込み"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "Some files could not be loaded."
 msgstr "一部のファイルを読み込めませんでした。"
 
@@ -42733,7 +42849,7 @@ msgid "SOTA with vector art and typography via Replicate"
 msgstr "Replicate 経由のベクターアートとタイポグラフィ対応の SOTA"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Sound Effects"
+msgid "Sound effects"
 msgstr "効果音"
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -42976,7 +43092,7 @@ msgstr "右に分割"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Split View"
+msgid "Split view"
 msgstr "分割ビュー"
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -43463,7 +43579,7 @@ msgid "Stateless"
 msgstr "ステートレス"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
-msgid "Stateless Mode"
+msgid "Stateless mode"
 msgstr "ステートレスモード"
 
 #: src/features/code/components/host-details.tsx
@@ -43630,6 +43746,10 @@ msgstr "生成を停止"
 msgid "Stop hands-free mode (Esc)"
 msgstr "ハンズフリーモードを停止（Esc）"
 
+#: src/components/command-palette.tsx
+msgid "Stop hiding private details"
+msgstr "個人情報の非表示をやめる"
+
 #: src/features/admin/components/impersonation-banner.tsx
 msgid "Stop Impersonating"
 msgstr "なりすましを終了"
@@ -43687,10 +43807,12 @@ msgstr "「{name}」が残したものを停止しますか？"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
+#: src/features/tasks/components/thread-tasks.tsx
 msgid "Stopped"
 msgstr "停止しました"
 
@@ -43770,7 +43892,7 @@ msgid "storytelling"
 msgstr "ストーリーテリング"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Streamable HTTP (Recommended)"
+msgid "Streamable HTTP (recommended)"
 msgstr "Streamable HTTP（推奨）"
 
 #: src/features/chat/thread-list/thread-status-icon.tsx
@@ -44536,7 +44658,7 @@ msgid "Switch"
 msgstr "切り替える"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
-msgid "Switch Account"
+msgid "Switch account"
 msgstr "アカウントを切り替え"
 
 #: src/features/chat/thread/usage-limit-offer.tsx
@@ -44660,6 +44782,9 @@ msgid "System prompt"
 msgstr "システムプロンプト"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
+msgid "System prompt (optional)"
+msgstr "システムプロンプト（任意）"
+
 #: src/features/workflow/components/nodes/ai-node.tsx
 msgid "System Prompt (optional)"
 msgstr "システムプロンプト（任意）"
@@ -44670,11 +44795,11 @@ msgstr "システムプロンプトを適用しました"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "System Prompt Presets"
+msgid "System prompt presets"
 msgstr "システムプロンプトのプリセット"
 
 #: src/features/settings/lib/settings-navigation.ts
-msgid "System Prompts"
+msgid "System prompts"
 msgstr "システムプロンプト"
 
 #: src/features/appearance/components/appearance-controls.tsx
@@ -44941,6 +45066,10 @@ msgstr "そのプロジェクトにはタスクを登録できないため、タ
 msgid "Tasks for {0}"
 msgstr "{0} のタスク"
 
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "Tasks of this chat"
+msgstr "このチャットのタスク"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
 msgstr "Grok 3 による xAI のビジョン機能とリアルタイム情報へのアクセスを必要とするタスク"
@@ -44993,11 +45122,11 @@ msgid "Team has ended"
 msgstr "Team は終了しました"
 
 #: src/features/auth/components/team/team-members-dialog.tsx
-msgid "Team Members"
+msgid "Team members"
 msgstr "チームメンバー"
 
 #: src/features/auth/components/team/create-team-dialog.tsx
-msgid "Team Name"
+msgid "Team name"
 msgstr "チーム名"
 
 #: src/features/auth/components/team/create-team-dialog.tsx
@@ -45017,7 +45146,7 @@ msgid "Team notes could not be loaded."
 msgstr "チームメモを読み込めませんでした。"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
-msgid "Team Settings"
+msgid "Team settings"
 msgstr "チーム設定"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
@@ -45148,13 +45277,10 @@ msgstr "テンプレート"
 msgid "Temporary"
 msgstr "一時"
 
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Temporary chat"
-msgstr "一時チャット"
-
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-msgid "Temporary Chat"
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Temporary chat"
 msgstr "一時チャット"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
@@ -45166,7 +45292,7 @@ msgid "Temporary chat mode, on for your next chat"
 msgstr "一時チャットモード、次のチャットでオン"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Temporary Chat Retention (hours)"
+msgid "Temporary chat retention (hours)"
 msgstr "一時チャットの保持期間（時間）"
 
 #. placeholder {0}: formatExpiresAt(temporaryStatus.expiresAt)
@@ -45192,13 +45318,10 @@ msgid "terms"
 msgstr "利用規約"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
+#: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Test connection"
-msgstr "接続をテスト"
-
-#: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Test Connection"
 msgstr "接続をテスト"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
@@ -45287,7 +45410,7 @@ msgstr "テキストコンテンツ"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Text Direction"
+msgid "Text direction"
 msgstr "テキストの方向"
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -46497,18 +46620,6 @@ msgstr "接続は完了しませんでした：{reason}"
 msgid "The connection was not completed."
 msgstr "接続は完了しませんでした。"
 
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is filling up"
-msgstr "コンテキストが埋まりつつあります"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is full"
-msgstr "コンテキストがいっぱいです"
-
-#: src/features/chat/thread/composer-options-overflow.tsx
-msgid "the context is nearly full"
-msgstr "コンテキストがほぼいっぱいです"
-
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "会話を要約しています。少し待ってからもう一度お試しください。"
@@ -46663,7 +46774,7 @@ msgstr "エクスポートファイルが生成されませんでした。新し
 msgid "The extension could not be connected."
 msgstr "拡張機能を接続できませんでした。"
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "拡張機能は {0} としてチャットを読み取り・送信できるようになります。拡張機能でサインアウトするか、アカウント設定でセッションを終了すれば、いつでも切断できます。"
@@ -47354,7 +47465,7 @@ msgstr "そのコンピューターの Neore アプリは古いため、この�
 msgid "The Neore app on that computer is too old for this. Update it there."
 msgstr "そのコンピューターのNeoreアプリは古いため対応していません。そのコンピューターで更新してください。"
 
-#. placeholder {0}: data.user.email
+#. placeholder {0}: standIn(data.user.email, hiddenEmail)
 #: src/routes/auth/extension.tsx
 msgid "The Neore app on this device will be signed in as {0}. Only continue if you started signing in from the app just now."
 msgstr "このデバイスの Neore アプリが {0} としてサインインします。たった今アプリからサインインを始めた場合のみ続行してください。"
@@ -47382,6 +47493,10 @@ msgstr "新しいクエリにインデックスが付けられました。追加
 #: src/features/usage/components/agent-resets.tsx
 msgid "The next one expires on {day}"
 msgstr "次の期限：{day}"
+
+#: src/features/tasks/components/thread-tasks.tsx
+msgid "The next run follows this one"
+msgstr "次の実行はこの実行の後です"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
@@ -48242,7 +48357,7 @@ msgstr "次に、ID プロバイダーから提供される情報を入力して
 msgid "There are more comments than were read: some may be unresolved."
 msgstr "読み込んだ数より多くのコメントがあります。未解決のものが残っている可能性があります。"
 
-#: src/features/develop/components/diff-search.tsx
+#: src/components/diff/diff-search.tsx
 msgid "There are more: only the first {MAX_SEARCH_MATCHES} are listed."
 msgstr "ほかにもあります。最初の {MAX_SEARCH_MATCHES} 件だけを表示します。"
 
@@ -48449,7 +48564,7 @@ msgstr "思考"
 #~ msgstr "Google の高速 Flash モデルの思考モード"
 
 #: src/features/settings/components/chat/usage-settings.tsx
-msgid "Thinking Tokens"
+msgid "Thinking tokens"
 msgstr "思考トークン"
 
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -50424,9 +50539,37 @@ msgstr "切り替え"
 msgid "Toggle {0}"
 msgstr "{0} を切り替え"
 
+#: src/routes/admin/route.tsx
+msgid "Toggle admin menu"
+msgstr "管理メニューを切り替え"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle cell selection"
 msgstr "セルの選択を切り替え"
+
+#: src/features/chat/header/chat-header.tsx
+#: src/features/chat/sidebar/thread-sidebar.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Toggle chat details"
+msgstr "チャットの詳細を切り替え"
+
+#. placeholder {0}: defaultShortcut("sidebarRight")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat details ({0})"
+msgstr "チャットの詳細を切り替え ({0})"
+
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/layout/components/app-sidebar-panel.tsx
+#: src/features/layout/components/menu-trigger.tsx
+#: src/features/layout/components/shell-rail-top.tsx
+msgid "Toggle chat list"
+msgstr "チャットリストを切り替え"
+
+#. placeholder {0}: defaultShortcut("sidebarLeft")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Toggle chat list ({0})"
+msgstr "チャットリストを切り替え ({0})"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Toggle columns"
@@ -50440,32 +50583,30 @@ msgstr "要素パレットの表示を切り替え"
 msgid "Toggle interactivity"
 msgstr "インタラクティブ操作を切り替え"
 
+#: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Toggle left sidebar"
-msgstr "左サイドバーを切り替え"
+#: src/features/layout/components/shell-rail-top.tsx
+#~ msgid "Toggle left sidebar"
+#~ msgstr "左サイドバーを切り替え"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle left sidebar ({0})"
-msgstr "左サイドバーの切り替え（{0}）"
+#~ msgid "Toggle left sidebar ({0})"
+#~ msgstr "左サイドバーの切り替え（{0}）"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Toggle property panel"
 msgstr "プロパティパネルの表示を切り替え"
 
+#: ../../packages/ui/src/components/sidebar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Toggle right sidebar"
-msgstr "右サイドバーを切り替え"
+#~ msgid "Toggle right sidebar"
+#~ msgstr "右サイドバーを切り替え"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Toggle right sidebar ({0})"
-msgstr "右サイドバーの切り替え（{0}）"
-
-#: ../../packages/ui/src/components/sidebar.tsx
-#: src/features/layout/components/shell-rail-top.tsx
-msgid "Toggle Sidebar"
-msgstr "サイドバーを切り替え"
+#~ msgid "Toggle right sidebar ({0})"
+#~ msgstr "右サイドバーの切り替え（{0}）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Toggle the filter menu"
@@ -50710,7 +50851,7 @@ msgstr "ツール呼び出し"
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/components/model-picker/model-picker.tsx
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Tool Calling"
+msgid "Tool calling"
 msgstr "ツール呼び出し"
 
 #: src/features/chat/sharing/shared-thread-page.tsx
@@ -50727,12 +50868,12 @@ msgid "Tool permission cap"
 msgstr "ツール権限の上限"
 
 #: src/features/settings/lib/settings-navigation.ts
-msgid "Tool Permissions"
+msgid "Tool permissions"
 msgstr "ツールの権限"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Tool Provider Keys"
+msgid "Tool provider keys"
 msgstr "ツールプロバイダーキー"
 
 #. placeholder {0}: formatNumber(COMPACT_AFTER_DAYS, locale)
@@ -50848,10 +50989,10 @@ msgid "Total"
 msgstr "合計"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
+#: src/features/settings/components/chat/usage-settings.tsx
 msgid "Total cost"
 msgstr "合計コスト"
 
-#: src/features/settings/components/chat/usage-settings.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Total Cost"
 msgstr "合計コスト"
@@ -51047,12 +51188,17 @@ msgstr "トリガーの実行に失敗しました"
 msgid "Trigger run finished"
 msgstr "トリガーの実行が完了しました"
 
-#: src/features/settings/components/chat/trigger-type-picker.tsx
-msgid "Trigger type"
-msgstr "トリガーの種類"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run skipped"
+msgstr "トリガーの実行をスキップしました"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Trigger run stopped"
+msgstr "トリガーの実行を停止しました"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Trigger Type"
+#: src/features/settings/components/chat/trigger-type-picker.tsx
+msgid "Trigger type"
 msgstr "トリガーの種類"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
@@ -51112,7 +51258,9 @@ msgid "Try adjusting your search terms."
 msgstr "検索キーワードを変えてみてください。"
 
 #: ../../packages/ui/src/components/icon-picker.tsx
+#: src/components/error-boundaries/route-error-boundary.tsx
 #: src/components/error-component.tsx
+#: src/components/settings/settings-tab-error.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/auth/components/device-approval.tsx
 #: src/features/auth/components/organization/organization-policy-card.tsx
@@ -51153,12 +51301,16 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
+#: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/settings/components/personalization/memory-file-import.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+#: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/shared-items/components/shared-items-settings.tsx
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -51168,15 +51320,6 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
 msgstr "再試行"
-
-#: src/components/error-boundaries/route-error-boundary.tsx
-#: src/components/settings/settings-tab-error.tsx
-#: src/features/settings/components/chat/archived-chats-settings.tsx
-#: src/features/settings/components/chat/archived-retention-card.tsx
-#: src/features/settings/components/privacy/chat-import/data-import.tsx
-#: src/features/shared-items/components/shared-items-settings.tsx
-msgid "Try Again"
-msgstr "もう一度試す"
 
 #: src/features/chat/thread/chat-error.tsx
 msgid "Try again in {retryMinutes}m"
@@ -51270,6 +51413,7 @@ msgstr "オンにする"
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/devices/components/switch-off-row.tsx
+#: src/features/hiding/components/hiding-host.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "オフにする"
@@ -51300,6 +51444,10 @@ msgid "Turn off starts from API keys on {name}"
 msgstr "{name} でのAPIキーによる開始をオフにする"
 
 #: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} by webhooks in {folderLabel} on {name}"
+msgstr "{name}の{folderLabel}での、Webhookによる{agentLabel}の開始をオフにする"
+
+#: src/features/devices/components/device-unattended.tsx
 msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
 msgstr "{name}の{folderLabel}で、あなたがいないときの{agentLabel}の開始をオフにする"
 
@@ -51324,7 +51472,7 @@ msgid "Turn on memory to import a file."
 msgstr "ファイルをインポートするには、メモリをオンにしてください。"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
+msgid "Turn on Split view above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
 msgstr "使用するには上の分割ビューをオンにしてください。各チャットの幅が保たれ、チャットの並びが横にスクロールします。"
 
 #: src/features/chat/files/use-files-words.ts
@@ -51388,13 +51536,10 @@ msgid "Two ways to connect"
 msgstr "2 つの接続方法"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Two-factor authentication"
-msgstr "二要素認証"
-
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 #: src/routes/auth/two-factor/index.tsx
-msgid "Two-Factor Authentication"
+msgid "Two-factor authentication"
 msgstr "二要素認証"
 
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
@@ -51535,7 +51680,7 @@ msgstr "アラブ首長国連邦"
 
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "UI Preferences"
+msgid "UI preferences"
 msgstr "UI の設定"
 
 #: src/features/chat/core/utils/language-utilities.ts
@@ -51759,7 +51904,7 @@ msgid "Unknown"
 msgstr "不明"
 
 #: src/features/auth/components/settings/security/session-cell.tsx
-msgid "Unknown Device"
+msgid "Unknown device"
 msgstr "不明なデバイス"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
@@ -52014,7 +52159,7 @@ msgid "Up-to-date docs for any library or framework"
 msgstr "あらゆるライブラリやフレームワークの最新ドキュメント"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Update Duration"
+msgid "Update duration"
 msgstr "期間を更新"
 
 #: src/features/chat/thread/composer-input.tsx
@@ -52044,11 +52189,11 @@ msgstr "更新が必要です"
 
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
-msgid "Update Role"
+msgid "Update role"
 msgstr "ロールを更新"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
-msgid "Update Server"
+msgid "Update server"
 msgstr "サーバーを更新"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
@@ -52238,7 +52383,7 @@ msgstr "任意のチャットに画像をアップロードするか、画像モ
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
-msgid "Upload Avatar"
+msgid "Upload avatar"
 msgstr "アバターをアップロード"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
@@ -52277,7 +52422,7 @@ msgstr "画像 / 動画をアップロード"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-logo-card.tsx
-msgid "Upload Logo"
+msgid "Upload logo"
 msgstr "ロゴをアップロード"
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
@@ -52380,7 +52525,7 @@ msgid "Usage"
 msgstr "使用量"
 
 #: src/features/settings/components/chat/usage-settings.tsx
-msgid "Usage & Cost"
+msgid "Usage & cost"
 msgstr "使用量とコスト"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
@@ -52627,6 +52772,7 @@ msgid "user"
 msgstr "ユーザー"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
+#: src/features/auth/components/organization/organization-switcher.tsx
 #: src/features/auth/components/organization/personal-account-view.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 #: src/features/auth/components/user-view.tsx
@@ -52884,7 +53030,7 @@ msgid "Vercel's v0 1.5 model"
 msgstr "Vercel の v0 1.5 モデル"
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
-msgid "Verification Code"
+msgid "Verification code"
 msgstr "確認コード"
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
@@ -52946,7 +53092,7 @@ msgid "Verify a domain of your organization first."
 msgstr "先に組織のドメインを確認してください。"
 
 #: src/features/auth/components/auth/forms/email-otp-form.tsx
-msgid "Verify Code"
+msgid "Verify code"
 msgstr "コードを確認"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
@@ -52954,7 +53100,7 @@ msgid "Verify the claim: \"The Great Wall of China is visible from space\""
 msgstr "次の主張を検証して：「万里の長城は宇宙から見える」"
 
 #: src/features/auth/components/settings/security/change-email-card.tsx
-msgid "Verify Your Email"
+msgid "Verify your email"
 msgstr "メールアドレスを認証"
 
 #: src/features/auth/lib/error-messages.ts
@@ -52966,7 +53112,7 @@ msgid "Verify your email address first: we have sent you a new verification link
 msgstr "先にメールアドレスを認証してください。新しい認証リンクを送信しました。"
 
 #: src/components/settings/session-freshness-dialog.tsx
-msgid "Verify Your Identity"
+msgid "Verify your identity"
 msgstr "本人確認"
 
 #: src/components/settings/session-freshness-dialog.tsx
@@ -53121,8 +53267,12 @@ msgid "video generation"
 msgstr "動画生成"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Video Generation"
+msgid "Video generation"
 msgstr "動画生成"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Video Generation"
+#~ msgstr "動画生成"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Video generation (Runway, Luma, Kling)"
@@ -53232,7 +53382,7 @@ msgid "View and restore previous versions of \"{0}\""
 msgstr "「{0}」の過去のバージョンを表示・復元します"
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
-msgid "View Backup Codes"
+msgid "View backup codes"
 msgstr "バックアップコードを表示"
 
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
@@ -53276,7 +53426,7 @@ msgid "View options"
 msgstr "表示オプション"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx
-msgid "View Privacy Policy"
+msgid "View privacy policy"
 msgstr "プライバシーポリシーを表示"
 
 #: src/features/admin/components/user-cell.tsx
@@ -53313,7 +53463,7 @@ msgstr "{0} 個中 {viewedCount} 個のファイルを表示済み"
 msgid "Viewed {viewedCount} of {0} files, kept in Neore"
 msgstr "{0} 個中 {viewedCount} 個のファイルを表示済み（Neore に保存）"
 
-#: src/features/develop/components/find-file.tsx
+#: src/components/diff/find-file.tsx
 msgid "Viewed, and hidden below"
 msgstr "確認済みのため下では非表示"
 
@@ -53650,7 +53800,7 @@ msgstr "あなたのサインインを待っています"
 msgid "Waiting for your answer"
 msgstr "あなたの回答を待っています"
 
-#. placeholder {0}: approval.threadTitle
+#. placeholder {0}: shownChatTitle(approval.threadTitle, t`New chat`)
 #: src/features/home/components/home-page.tsx
 msgid "Waiting for your answer in {0}"
 msgstr "{0} であなたの回答を待っています"
@@ -53675,7 +53825,7 @@ msgstr "あなたの承認を待っています"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "モデルサーバーの順番待ち: {0} 番目"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
 msgstr "{deviceName}のNeoreウィンドウであなたの回答を待っています（{until}まで）"
 
@@ -53684,11 +53834,11 @@ msgstr "{deviceName}のNeoreウィンドウであなたの回答を待ってい�
 msgid "Waits on: {0}"
 msgstr "待機対象：{0}"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for {deviceName} to come online"
 msgstr "{deviceName}がオンラインになるのを{until}まで待っています"
 
-#: src/features/tasks/components/task-computer.tsx
+#: src/features/devices/components/computer-run-state.tsx
 msgid "Waits until {until} for the other runs on {deviceName}"
 msgstr "{deviceName}の他の実行を{until}まで待っています"
 
@@ -54137,6 +54287,10 @@ msgstr "持ってこられないものは？"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "過去 30 日間にエージェントがあなたのデバイスに依頼した内容です。"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "What the agent should do"
+msgstr "エージェントに行わせること"
+
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "What the agent should do…"
 msgstr "エージェントにしてほしいこと…"
@@ -54149,6 +54303,7 @@ msgstr "エージェントのブラウザーに表示されている内容"
 msgid "What the agent's browser sees on {site}"
 msgstr "{site} でエージェントのブラウザーに表示されている内容"
 
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
 #: src/features/tasks/components/task-computer-notes.tsx
 msgid "What the agent's own settings on that computer allow, it does without asking, and Neore cannot see those rules."
 msgstr "そのコンピューター上のエージェント自身の設定で許可されていることは、確認なしで実行されます。Neore はそれらのルールを見ることができません。"
@@ -54532,6 +54687,10 @@ msgstr "プランの対象"
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Who works on it"
 msgstr "担当するエージェント"
+
+#: src/features/settings/components/chat/trigger-computer-fields.tsx
+msgid "Whoever can send to this webhook writes part of what the agent reads, and can try to make it do something else. So no rule you ticked answers in such a run: what it asks for waits for you in the Neore window on that computer."
+msgstr "このWebhookに送信できる人は、エージェントが読む内容の一部を書くことになり、別のことをさせようとする可能性があります。そのため、このような実行ではチェックを入れたルールは一切応答しません。許可を求めた操作は、そのコンピューターのNeoreウィンドウであなたを待ちます。"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Whoever holds this key can have a coding agent work on your computers, and read its replies if it may read. It works only on a computer where you turned on starts from API keys, in the Neore app there."
@@ -55515,6 +55674,11 @@ msgstr "このページにアクセスするにはサインインが必要です
 msgid "You no longer have control of the browser."
 msgstr "このブラウザーの操作権はもうありません。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/tasks/components/task-schedule-paused.tsx
+msgid "You paused this schedule."
+msgstr "このスケジュールはあなたが一時停止しました。"
+
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "これらの組織の Team プランはあなたが支払っています。アカウントを削除すると直ちに解約され、メンバーは Team の機能を利用できなくなります："
@@ -56230,6 +56394,10 @@ msgstr "ご自身の OpenAI キー。OpenAI のモデルに使用され、Codex 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your own usage stays free, under Mine."
 msgstr "ご自身の利用状況は無料のままで、「自分」で見られます。"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Your own words, sent as they are. What the webhook brought follows them as one quoted text, marked as written by others: at most {bodyLimit} characters, and no placeholder is filled in. Do not name a slash command or a skill."
+msgstr "あなた自身の言葉がそのまま送信されます。Webhookの内容は、他の人が書いたものと明記された1つの引用テキストとして後に続きます。最大{bodyLimit}文字で、プレースホルダーは置き換えられません。スラッシュコマンドやスキルの名前は書かないでください。"
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"

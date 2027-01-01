@@ -11,10 +11,10 @@ const DPO_EMAIL = env.VITE_DPO_EMAIL || "dpo@example.com";
 
 const DpoContact: FC = () => {
     const { t } = useLingui();
-    const dpoName = env.VITE_DPO_NAME || t`Data Protection Officer`;
+    const dpoName = env.VITE_DPO_NAME || t`Data protection officer`;
 
     return (
-        <SettingsCard description={t`Contact our Data Protection Officer for questions about your data rights`} title={t`Data Protection Officer`}>
+        <SettingsCard description={t`Contact our Data Protection Officer for questions about your data rights`} title={t`Data protection officer`}>
             <CardContent className="space-y-4">
                 <div className="space-y-2">
                     <p className="font-medium">{dpoName}</p>

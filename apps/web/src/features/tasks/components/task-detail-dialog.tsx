@@ -158,11 +158,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
             <h3 className="text-sm font-medium" id={headingId}>
                 {t`Run history`}
             </h3>
-            {isLoading && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`Loading runs…`}
-                </p>
-            )}
+            {isLoading && <p className="text-muted-foreground text-xs">{t`Loading runs…`}</p>}
             {!isLoading && (!runs || runs.length === 0) && <p className="text-muted-foreground text-xs">{t`This task has not run yet.`}</p>}
             {runs && runs.length > 0 && (
                 <ol className="space-y-2">
@@ -297,7 +293,9 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                     </DialogHeader>
                     <DialogPanel className="max-h-[70vh] min-h-0 flex-1 overflow-y-auto">
                         <div className="space-y-5 text-sm">
-                            {task.schedulePausedReason && <TaskSchedulePaused reason={task.schedulePausedReason} taskId={task._id} />}
+                            {task.schedulePausedReason && (
+                                <TaskSchedulePaused byPerson={task.schedulePausedByPerson} reason={task.schedulePausedReason} taskId={task._id} />
+                            )}
                             {task.status === "needs_review" && <ReviewPanel task={task} />}
 
                             <dl className="space-y-3">

@@ -4,6 +4,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { said } from "@/lib/status-regions-test-kit";
+
 import { BackupModelsSetting } from "./default-models-settings";
 
 const state = vi.hoisted(() => {
@@ -727,12 +729,9 @@ describe("BackupModelsSetting", () => {
         state.hold = false;
         state.release();
 
-        const notice = await screen.findByRole("status");
-
         await waitFor(() => expect(screen.getByRole("group", { name: "Backup models" }).getAttribute("aria-busy")).toBe("false"));
 
-        expect(notice.textContent).toBe("Your backup models were changed in another tab. The saved list is shown again.");
-        expect(screen.getAllByRole("status")).toHaveLength(1);
+        expect(said()).toEqual(["Your backup models were changed in another tab. The saved list is shown again."]);
         expect(state.updates).toBe(1);
         expect(state.settings?.backupModels).toEqual(["openai/first", "openai/second"]);
     });
@@ -745,14 +744,12 @@ describe("BackupModelsSetting", () => {
 
         await userEvent.click(screen.getByRole("button", { name: "Remove First" }));
 
-        const notice = await screen.findByRole("status");
-
-        expect(notice.textContent).toBe("Your backup models were changed in another tab. The saved list is shown again.");
+        await waitFor(() => expect(said()).toEqual(["Your backup models were changed in another tab. The saved list is shown again."]));
 
         state.refuse = false;
         await userEvent.click(screen.getByRole("button", { name: "Remove Second" }));
 
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(said()).toEqual([]);
     });
 
     it("says at the list that a save failed for another reason, until the next edit starts", async () => {
@@ -762,15 +759,13 @@ describe("BackupModelsSetting", () => {
 
         await userEvent.click(screen.getByRole("button", { name: "Remove First" }));
 
-        const notice = await screen.findByRole("status");
-
-        expect(notice.textContent).toBe("Failed to update backup models");
+        await waitFor(() => expect(said()).toEqual(["Failed to update backup models"]));
         expect(state.settings?.backupModels).toEqual(["openai/first", "openai/second"]);
 
         state.refuse = false;
         await userEvent.click(screen.getByRole("button", { name: "Remove Second" }));
 
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(said()).toEqual([]);
     });
 
     it("drops a model picked during a save that was refused for another reason, instead of sending it later", async () => {
@@ -789,11 +784,9 @@ describe("BackupModelsSetting", () => {
         state.hold = false;
         state.release();
 
-        const notice = await screen.findByRole("status");
-
         await waitFor(() => expect(screen.getByRole("group", { name: "Backup models" }).getAttribute("aria-busy")).toBe("false"));
 
-        expect(notice.textContent).toBe("Failed to update backup models");
+        expect(said()).toEqual(["Failed to update backup models"]);
         expect(state.updates).toBe(1);
         expect(state.settings?.backupModels).toEqual(["openai/first", "openai/second"]);
     });

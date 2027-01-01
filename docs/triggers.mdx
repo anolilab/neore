@@ -10,10 +10,10 @@ Triggers let you automate AI agent execution without manually starting a convers
 ## Quick Start
 
 1. Open `/dashboard/settings/chat/triggers`
-2. Click **New Trigger**
+2. Click **New trigger**
 3. Choose a trigger type (Schedule, Webhook or Event)
 4. Configure the trigger settings and optionally set a system prompt
-5. Click **Create Trigger**, then enable it with the toggle
+5. Click **Create trigger**, then enable it with the toggle
 
 ## Trigger Types
 
@@ -71,6 +71,8 @@ A task that repeats can check first in the same way, with the same sources, the 
 A task that repeats is paused after three runs in a row that could not start, or failed, for a reason only you can cure, for example because its model is no
 longer offered or your plan does not cover it. You get a notice, the task shows the reason, and **Turn back on** on the task, or saving it again, starts the schedule. Reaching your daily limit does not pause it: it goes on once
 the limit resets.
+
+A chat that a task wrote into, or that the task was proposed in, shows it above the message box: its next run or that it is paused, **Pause** and **Resume** for its schedule, and **Open** for the task. Only you see this, also in a shared chat.
 
 If a task changes somewhere else while its form is open, for example on another device, or because its schedule was paused, the form says so and does not save over it. **Show the newer version** fills the form with it, and **Put my changes back** puts what you typed on top. The form also says when saving will turn a paused schedule back on. The form of a goal works the same way, and tells you when the goal was deleted meanwhile.
 
@@ -160,7 +162,7 @@ A few details:
 ## Creating a Trigger
 
 1. Open `/dashboard/settings/chat/triggers`
-2. Click **New Trigger**
+2. Click **New trigger**
 3. Fill in the details:
    - **Name** — a descriptive name for the trigger
    - **Description** (optional) — what the trigger does
@@ -173,7 +175,7 @@ A few details:
    - **Input template** — the initial message sent to the AI; for a webhook, the prompt each delivery runs with (see above)
    - **Model** — override the default model
    - **Search mode** — set the search mode for tool calls
-6. Click **Create Trigger**
+6. Click **Create trigger**
 7. Enable the trigger with the toggle switch
 
 :::note
@@ -190,6 +192,39 @@ which one. The trigger counts as one unattended run, and the workflow's agent st
 count on their own. A trigger that starts a workflow has no bot, no "check first" and no
 quiet mode, and one that watches your mail cannot start a workflow. Three workflow runs
 that fail one after the other pause the trigger, as three failed agent runs do.
+
+### Starting an agent on your computer
+
+A webhook can have a coding agent on your own computer work on each delivery. Choose the
+type **Webhook**, then **An agent on my computer** under **Starts**, and pick the agent,
+the computer and the folder. Say under **What the agent should do** what you want done.
+
+- **It takes a switch of its own.** On that computer, turn on **May be started without
+  me** and, below it, **Also by webhooks, with text others wrote**
+  ([how](/docs/devices#starts-from-your-webhooks)). The form says what is missing for each
+  agent.
+- **Whoever can send to the webhook writes part of what the agent reads.** Your words are
+  sent as they are, with no placeholder filled in. What the webhook brought follows them as
+  one quoted text, at most 10,000 characters, marked as written by others.
+- **All the agent asks waits for you** in the Neore window on that computer, for up to 30
+  minutes. No rule you ticked there answers in such a run. What the agent's own settings
+  allow happens without asking.
+- **At most 8 runs in 24 hours, one at a time.** While the computer is off or busy, a
+  delivery waits up to 15 minutes and is skipped then. The sender can deliver it again. A
+  skip costs nothing, unless the computer itself leaves the run out after it was sent
+  there: that one counts as a run.
+- **The last 2 places for worktrees in the folder stay free** for your own runs. A delivery
+  that finds no more than those is skipped.
+- **What waits ends** when you switch the trigger off or delete it, replace its secret at
+  once, change its filters or choose another agent, and when you pause everything. A run
+  that is at work goes on until you stop it in its chat. So does one that the computer had
+  already taken when you paused.
+- **Nothing checks the result.** The history says **Finished** and not **Completed**. Look at
+  the changes in the chat before you build or run anything there.
+- **Only you can set one up, change it, switch it on or run it**, signed in to the Neore
+  app. An API key can read it and delete it.
+
+It has no bot, workflow, "check first", quiet mode or messenger.
 
 ## How Execution Works
 

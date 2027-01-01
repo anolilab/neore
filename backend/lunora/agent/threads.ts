@@ -45,6 +45,7 @@ import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
 import { threadUsageOf } from "./message-cost";
+import { BRANCH_CURSOR_PREFIX } from "./branches";
 import { deleteMessage, listMessagesByThreadIdHandler } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
@@ -69,13 +70,14 @@ import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { recordSharingEvent } from "../sharing-history/record";
 import { deleteThreadSummaries } from "./thread-summaries";
+import { deleteDraftsOfThread } from "../drafts/store";
 import { CLEANUP_RETRY } from "./thread-search-triggers";
 import { isInOrganizationScope, SEARCH_INTERNAL_FIELDS } from "./thread-search-plan";
 
 export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
     // The palette-search vector ids are internal (`agent/thread-search.ts`): no client reads them.
     // The owed-merge flag and its saved scan place are the sweep's bookkeeping (`source-control/pr-state.ts`): no client reads them.
-    // The suggestion dispatch's leases are server bookkeeping too (`agent/followup-suggestions.ts` reads them off the row itself).
+    // The suggestion grant-removal hold (and a request lease an older version wrote here) is server bookkeeping too (`agent/followup-suggestions.ts`).
     const result = omit(thread, [
         "parentThreadIds",
         // The run counter is a stop's bookkeeping (`agent/table-writes.ts#takeThreadRunSeq`): no client reads it.
@@ -413,6 +415,11 @@ export const updateThread = internalMutation
             }
         }
 
+        // Text typed in its box was kept under the rules of where it was (`drafts/`); the device that typed it keeps its copy.
+        if (args.patch.isTemporary === true || refiled) {
+            await deleteDraftsOfThread(ctx, args.threadId);
+        }
+
         const newThread = (await ctx.db.get("threads", args.threadId))!;
 
         // Update aggregates
@@ -743,6 +750,8 @@ async function deleteThreadPass(ctx: MutationContext, args: DeletePassArgs): Pro
         }
 
         await deleteThreadSummaries(ctx, args.threadId);
+        // What was typed in its box and never sent (`drafts/`).
+        await deleteDraftsOfThread(ctx, args.threadId);
         await deleteRetentionRow(ctx, args.threadId);
 
         // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
@@ -1885,6 +1894,8 @@ export const insertTemporaryThread = async (
         await revokeOrgShare(ctx, args.threadId);
     }
 
+    // What is typed in a temporary chat stays on the device (`drafts/functions.ts`), what was kept before included.
+    await deleteDraftsOfThread(ctx, args.threadId);
     // A temporary chat takes no guest posts: a link already given out is withdrawn with its notes, as archiving does.
     await withdrawGuestLinksForThread(ctx, args.threadId);
     await scheduleEndSnapshotsForThread(ctx, args.threadId, snapshotsEndedAt);
@@ -2206,7 +2217,8 @@ export const getThreadUsage = query
             return throwThreadLocked();
         }
 
-        if (access?.kind !== "full" || access.via === "organization") {
+        // A cursor of the active path (an older client read it from `getThreadWithData`) is none of these rows': it counts nothing.
+        if (access?.kind !== "full" || access.via === "organization" || args.cursor?.startsWith(BRANCH_CURSOR_PREFIX)) {
             return nothing;
         }
 

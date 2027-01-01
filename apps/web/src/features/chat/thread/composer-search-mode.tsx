@@ -133,7 +133,7 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ depth, describedBy, d
                         <DropdownMenuSeparator />
                     </>
                 )}
-                <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`Choose Search Mode`}</div>
+                <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`Choose search mode`}</div>
                 {enabledModes.map(({ description, icon: Icon, id, label }) => (
                     <DropdownMenuItem
                         aria-checked={mode === id}

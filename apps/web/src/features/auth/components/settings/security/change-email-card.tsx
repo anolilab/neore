@@ -17,6 +17,7 @@ import useCredentialChangeBlock from "@/features/auth/hooks/use-credential-chang
 import useEmailSchema from "@/features/auth/hooks/use-email-schema";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { outboundDestination } from "@/features/auth/lib/sign-in-redirect";
+import { PrivateField } from "@/features/hiding/components/private";
 
 import SettingsFieldRow, { hideCardHeader } from "../settings-field-row";
 
@@ -136,28 +137,30 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                         {...properties}
                     >
                         <CardContent className={classNames?.content}>
-                            <SettingsFieldRow description={t`Update your account email address`} title={t`Email Address`}>
+                            <SettingsFieldRow description={t`Update your account email address`} title={t`Email address`}>
                                 {isPending ? (
                                     <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                                 ) : (
                                     <form.AppField name="email">
                                         {(field) => (
                                             <field.FormItem>
-                                                <field.FormControl>
-                                                    <Input
-                                                        aria-label={t`Email Address`}
-                                                        autoComplete="email"
-                                                        className={classNames?.input}
-                                                        disabled={isSubmitting}
-                                                        onBlur={field.handleBlur}
-                                                        onChange={(e) => {
-                                                            field.handleChange(e.target.value);
-                                                        }}
-                                                        placeholder={t`Enter your email address`}
-                                                        type="email"
-                                                        value={field.state.value}
-                                                    />
-                                                </field.FormControl>
+                                                <PrivateField label={t`Email address`} value={field.state.value}>
+                                                    <field.FormControl>
+                                                        <Input
+                                                            aria-label={t`Email address`}
+                                                            autoComplete="email"
+                                                            className={classNames?.input}
+                                                            disabled={isSubmitting}
+                                                            onBlur={field.handleBlur}
+                                                            onChange={(e) => {
+                                                                field.handleChange(e.target.value);
+                                                            }}
+                                                            placeholder={t`Enter your email address`}
+                                                            type="email"
+                                                            value={field.state.value}
+                                                        />
+                                                    </field.FormControl>
+                                                </PrivateField>
                                                 <field.FormDescription className="text-xs">
                                                     {credentialBlock.reason ?? t`Enter your new email address below`}
                                                 </field.FormDescription>
@@ -183,12 +186,12 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                         }}
                     >
                         <SettingsCard
-                            actionLabel={t`Resend Verification Email`}
+                            actionLabel={t`Resend verification email`}
                             className={className}
                             classNames={classNames}
                             description={t`Please check your email and click the verification link`}
                             disabled={resendDisabled}
-                            title={t`Verify Your Email`}
+                            title={t`Verify your email`}
                             {...properties}
                         />
                     </form>

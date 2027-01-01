@@ -40,6 +40,7 @@ import { useCallback, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
+import { Private } from "@/features/hiding/components/private";
 import type { CustomProviderView } from "@/features/settings/lib/custom-models";
 import { isNativeProviderView, parseModelListInput } from "@/features/settings/lib/custom-models";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
@@ -392,12 +393,12 @@ const NativeProvidersSettings: FC = () => {
                     form ? undefined : (
                         <>
                             <PlusIcon aria-hidden="true" className="mr-1 size-4" />
-                            {t`Add Provider`}
+                            {t`Add provider`}
                         </>
                     )
                 }
                 description={t`Use your own Google Gemini, Azure OpenAI, Amazon Bedrock or Mistral account. Requests go to that provider on your key, and its models appear in the chat model picker.`}
-                title={t`Cloud Provider Accounts`}
+                title={t`Cloud provider accounts`}
             >
                 {isLoading && <p className="text-muted-foreground py-3 text-sm">{t`Loading...`}</p>}
 
@@ -421,7 +422,12 @@ const NativeProvidersSettings: FC = () => {
                                         </div>
                                         <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">
                                             {provider.type === "bedrock" ? provider.region : provider.baseUrl}
-                                            {provider.last4 ? ` · ••••${provider.last4}` : ""}
+                                            {provider.last4 && (
+                                                <>
+                                                    {" · "}
+                                                    <Private label={t`API key`}>{`••••${provider.last4}`}</Private>
+                                                </>
+                                            )}
                                         </p>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-1">
@@ -463,7 +469,7 @@ const NativeProvidersSettings: FC = () => {
                     >
                         <div className="flex items-center justify-between">
                             <Heading className="text-sm font-medium" fallbackLevel={4} id={fieldId("title")}>
-                                {form.id ? t`Edit Provider` : t`Add Provider`}
+                                {form.id ? t`Edit provider` : t`Add provider`}
                             </Heading>
                             <Button aria-label={t`Close`} onClick={closeForm} size="sm" type="button" variant="ghost">
                                 <XIcon aria-hidden="true" className="size-4" />

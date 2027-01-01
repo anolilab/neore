@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
 import { messageHash } from "@/features/chat/thread/message-windowing";
 import { useFormatElapsed } from "@/features/chat/thread-list/hooks/use-format-elapsed";
@@ -65,7 +66,7 @@ const ChatRow: FC<RowProperties> = ({ chat, onAuxClick, onOpen, projectTitle, qu
         >
             <span className="flex items-baseline gap-3">
                 <span className="min-w-0 flex-1 truncate text-sm any-pointer-coarse:text-base">
-                    <Highlight query={query} text={chat.title || t`New Chat`} />
+                    <Highlight query={query} text={shownChatTitle(chat.title, t`New chat`) || t`New chat`} />
                 </span>
                 {chat.linked !== undefined && (
                     <span className="text-muted-foreground shrink-0 text-xs" title={chat.linked.where}>
@@ -118,7 +119,7 @@ const MessageRows: FC<RowProperties> = ({ chat, onAuxClick, onOpen, projectTitle
     return (
         <li>
             <p className="flex items-baseline gap-3 px-3 pt-2 text-sm any-pointer-coarse:text-base">
-                <span className="min-w-0 flex-1 truncate">{chat.title || t`New Chat`}</span>
+                <span className="min-w-0 flex-1 truncate">{shownChatTitle(chat.title, t`New chat`) || t`New chat`}</span>
                 {projectTitle !== undefined && <span className="text-muted-foreground max-w-[40%] truncate text-xs">{projectTitle}</span>}
                 <time className="text-muted-foreground shrink-0 text-xs tabular-nums" dateTime={new Date(lastActivityAt(chat)).toISOString()}>
                     {time}

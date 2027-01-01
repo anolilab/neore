@@ -42,7 +42,7 @@ const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher 
             className={withLauncher ? "start-(--rail-width) [--sidebar-offset:var(--rail-width)]" : undefined}
             collapsible={collapsible}
             name="main"
-            rail={withRail ? <SidebarRail name="main" side={side ?? "left"} /> : undefined}
+            rail={withRail ? <SidebarRail label="Toggle workspace" name="main" side={side ?? "left"} /> : undefined}
             side={side}
             variant={variant}
         >
@@ -83,7 +83,7 @@ const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher 
         </Sidebar>
         <SidebarInset>
             <header className="flex items-center gap-2 p-2">
-                <SidebarTrigger name="main" />
+                <SidebarTrigger label="Toggle workspace" name="main" />
                 <span className="text-sm">Page content</span>
             </header>
             {/* Positioned and stacked, as a chat's scroll area is: the rail beside it must still be above it. */}
@@ -110,8 +110,8 @@ export const Open: Story = {
 
 export const CollapseWithTrigger: Story = {
     play: async ({ canvas }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Toggle Sidebar" }));
-        await expect(canvas.getByRole("button", { name: "Toggle Sidebar" })).toBeVisible();
+        await userEvent.click(canvas.getByRole("button", { name: "Toggle workspace" }));
+        await expect(canvas.getByRole("button", { name: "Toggle workspace" })).toBeVisible();
     },
 };
 
@@ -119,7 +119,12 @@ export const Closed: Story = { args: { defaultOpen: [] } };
 
 export const IconCollapsible: Story = { args: { collapsible: "icon" } };
 
-export const RightSide: Story = { args: { side: "right" } };
+export const RightSide: Story = {
+    args: { side: "right" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Toggle workspace" })).toBeVisible();
+    },
+};
 
 export const Floating: Story = { args: { variant: "floating" } };
 

@@ -1,5 +1,6 @@
-import { SidebarTrigger } from "@neore/ui/components/sidebar";
 import type { FC, ReactNode } from "react";
+
+import MenuTrigger from "@/features/layout/components/menu-trigger";
 
 /**
  * The title row of a split pane's chat: the content of the single chat's header, left of its actions. Below the desktop width the
@@ -8,7 +9,7 @@ import type { FC, ReactNode } from "react";
  */
 const TitleRow: FC<{ children: ReactNode }> = ({ children }) => (
     <div className="flex min-h-(--header-height) min-w-0 items-center gap-2 px-4 pb-2">
-        <SidebarTrigger className="-ms-2 shrink-0 md:hidden" name="left" />
+        <MenuTrigger className="-ms-2 md:hidden" />
         {children}
     </div>
 );

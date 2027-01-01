@@ -10,6 +10,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import shownChatTitle from "@/features/chat/lib/shown-chat-title";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 
 import { hostOffersFor, offerKey } from "../lib/guide";
@@ -199,7 +200,7 @@ const WorkOnIssue = ({
                     {rows.map((row) => (
                         <li className="flex flex-wrap items-baseline gap-2 text-sm" key={row.threadId}>
                             <Link className="text-primary-text font-medium wrap-anywhere underline" params={{ threadId: row.threadId }} to="/chat/$threadId">
-                                {row.title ?? t`Untitled chat`}
+                                {shownChatTitle(row.title, t`New chat`) ?? t`Untitled chat`}
                             </Link>
                             {row.createdBy === "agent" && <span className="text-muted-foreground text-xs">{t`Linked by the agent`}</span>}
                             {row.archived && <Badge variant="secondary">{t`Archived`}</Badge>}

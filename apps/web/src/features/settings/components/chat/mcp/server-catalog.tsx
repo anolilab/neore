@@ -5,6 +5,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { ArrowSquareOutIcon, CheckIcon, CircleNotchIcon, MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -116,7 +117,7 @@ export interface MCPServerCatalogProps {
 }
 
 /**
- * Browse the official MCP Registry (remote servers only) with search and paging.
+ * Browse the official MCP registry (remote servers only) with search and paging.
  * Falls back to a curated list when the registry cannot be reached.
  */
 export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, disabled, onInstall }) => {
@@ -158,7 +159,7 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
     return (
         <SettingsCard
             description={t`One-click setup for remote servers from the official MCP Registry. Only servers reachable over HTTP or SSE are listed.`}
-            title={t`MCP Registry`}
+            title={t`MCP registry`}
         >
             <div className="relative py-3">
                 <Label className="sr-only" htmlFor="mcp-registry-search">
@@ -175,12 +176,14 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
                 />
             </div>
 
-            {isUnavailable && (
-                <div className="text-muted-foreground border-border/50 flex items-start gap-2 py-3 text-xs not-first:border-t" role="status">
-                    <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                    <p>{t`The MCP Registry is unavailable right now. Showing popular servers instead.`}</p>
-                </div>
-            )}
+            <StatusMessage as="div" className="text-muted-foreground border-border/50 flex items-start gap-2 py-3 text-xs not-first:border-t">
+                {isUnavailable && (
+                    <>
+                        <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                        <p>{t`The MCP Registry is unavailable right now. Showing popular servers instead.`}</p>
+                    </>
+                )}
+            </StatusMessage>
 
             <div aria-live="polite" className="sr-only" role="status">
                 {isInitialLoad ? t`Loading servers…` : <Plural one="# server shown" other="# servers shown" value={servers.length} />}

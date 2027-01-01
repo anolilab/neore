@@ -14,6 +14,7 @@ import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { Private } from "@/features/hiding/components/private";
 import { trackEvent } from "@/lib/analytics";
 import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -377,7 +378,9 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                 <>
                     {isSet && !showInput && (
                         <>
-                            <span className="text-muted-foreground font-mono text-sm">{last4 ? `••••${last4}` : "••••••••"}</span>
+                            <span className="text-muted-foreground font-mono text-sm">
+                                {last4 ? <Private label={t`API key`}>{`••••${last4}`}</Private> : "••••••••"}
+                            </span>
                             <Button onClick={() => setShowInput(true)} size="sm" variant="ghost">
                                 <EyeIcon aria-hidden="true" className="mr-1 h-4 w-4" />
                                 {t`Replace`}
@@ -391,7 +394,7 @@ const ProviderKeyRow: FC<ProviderKeyRowProps> = ({ createdAt, def, isSet, last4,
                     {!isSet && !showInput && (
                         <Button onClick={() => setShowInput(true)} size="sm" variant="outline">
                             <KeyIcon aria-hidden="true" className="mr-1 h-4 w-4" />
-                            {t`Add Key`}
+                            {t`Add key`}
                         </Button>
                     )}
                 </>
@@ -556,7 +559,7 @@ const APIKeysSettings: FC = () => {
             <>
                 <SettingsCard
                     description={t`Override the default AI provider with your own API key. Your key will be used for all requests on models from that provider.`}
-                    title={t`AI Provider Keys`}
+                    title={t`AI provider keys`}
                 >
                     {AI_PROVIDERS.map((provider) => (
                         <ProviderKeyRow
@@ -578,7 +581,7 @@ const APIKeysSettings: FC = () => {
 
                 <SettingsCard
                     description={t`Override the default search and retrieval providers with your own API keys for web search and URL content extraction.`}
-                    title={t`Tool Provider Keys`}
+                    title={t`Tool provider keys`}
                 >
                     {TOOL_PROVIDERS.map((provider) => (
                         <ProviderKeyRow
@@ -596,7 +599,7 @@ const APIKeysSettings: FC = () => {
 
                 <SettingsCard
                     description={t`Bring your own bot tokens for Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams and WeChat messenger integration. Your bot tokens are used to receive and send messages on your behalf.`}
-                    title={t`Messenger Bot Keys`}
+                    title={t`Messenger bot keys`}
                 >
                     {MESSENGER_KEYS.map((keyDef) => (
                         <ProviderKeyRow

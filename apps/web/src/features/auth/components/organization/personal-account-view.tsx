@@ -5,6 +5,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 
+import { useHidesPersonalInfo } from "@/features/hiding/lib/use-hides-personal-info";
+
 import type { UserViewProperties } from "../user-view";
 import type { OrganizationViewClassNames } from "./organization-view";
 
@@ -24,13 +26,14 @@ interface PersonalAccountViewProperties extends UserViewProperties {
  */
 const PersonalAccountView = ({ className, classNames, isPending, size, user }: PersonalAccountViewProperties) => {
     const { t } = useLingui();
+    const hidesPersonalInfo = useHidesPersonalInfo();
 
     return (
         <div className={cn("flex items-center gap-2", className, classNames?.base)}>
             <Avatar className="h-8 w-8 rounded-lg">
-                {user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
-                <AvatarFallback className="rounded-lg" name={user?.name || user?.email || undefined}>
-                    {user?.name?.charAt(0)?.toUpperCase() || "U"}
+                {!hidesPersonalInfo && user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
+                <AvatarFallback className="rounded-lg" name={hidesPersonalInfo ? undefined : user?.name || user?.email || undefined}>
+                    {(!hidesPersonalInfo && user?.name?.charAt(0)?.toUpperCase()) || "U"}
                 </AvatarFallback>
             </Avatar>
 
@@ -48,19 +51,20 @@ const PersonalAccountView = ({ className, classNames, isPending, size, user }: P
                 ) : (
                     <>
                         <span className={cn("truncate font-semibold", size === "lg" ? "text-base" : "text-sm", classNames?.title)}>
-                            {user?.displayUsername ||
-                                user?.username ||
-                                user?.displayName ||
-                                user?.firstName ||
-                                user?.name ||
-                                user?.fullName ||
-                                user?.email ||
+                            {(!hidesPersonalInfo &&
+                                (user?.displayUsername ||
+                                    user?.username ||
+                                    user?.displayName ||
+                                    user?.firstName ||
+                                    user?.name ||
+                                    user?.fullName ||
+                                    user?.email)) ||
                                 t`User`}
                         </span>
 
                         {size !== "sm" && (
                             <span className={cn("truncate opacity-70", size === "lg" ? "text-sm" : "text-xs", classNames?.subtitle)}>
-                                {t`Personal Account`}
+                                {t`Personal account`}
                             </span>
                         )}
                     </>

@@ -23,7 +23,7 @@ import { carryCallOf } from "../acp/lib/carry-calls";
 import { MOVE_BUSY_WORD, MOVE_GONE_WORD, MOVE_OUTDATED_WORD } from "../acp/lib/move-result";
 import { activeMove } from "../acp/lib/move-marker";
 import { sessionOfThread } from "../acp/lib/sessions";
-import { placeRefusal } from "../acp/lib/run-place";
+import { othersPlaceRefusal, placeRefusal } from "../acp/lib/run-place";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
 import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
 import { liveHostStream } from "../acp/lib/waiting-requests";
@@ -80,7 +80,9 @@ import {
     isForwardPhase,
     isLongRunningAcpCall,
     isUnattendedCapable,
+    isWebhookRunCapable,
     keySwitchOf,
+    othersSwitchOf,
     unattendedSwitchOf,
     worktreeRefusalOf,
 } from "./lib/state";
@@ -247,12 +249,15 @@ export const listDevices = authQuery
                             const { repoKey, worktreesLeft } = folderFactsOf(device, offer.folderId);
                             const worktreeRefusal = worktreeRefusalOf(device, offer.folderId);
                             const unattendedRefusal = placeRefusal(device, offer);
+                            const othersRefusal = othersPlaceRefusal(device, offer);
 
                             return {
                                 ...offer,
                                 ...(repoKey !== undefined && { repoKey }),
                                 ...(isUnattendedCapable(device) && { unattended: unattendedSwitchOf(device, offer) !== undefined }),
+                                ...(isWebhookRunCapable(device) && { unattendedOthers: othersSwitchOf(device, offer) !== undefined }),
                                 ...(unattendedRefusal !== undefined && { unattendedRefusal }),
+                                ...(othersRefusal !== undefined && { othersRefusal }),
                                 ...(worktreeRefusal !== undefined && { worktreeRefusal }),
                                 ...(worktreesLeft !== undefined && { worktreesLeft }),
                             };
@@ -307,7 +312,13 @@ const MAX_SWITCHED_OFF = 200;
 /** Switches starts while nobody is there off for one agent in one folder. Off only, as {@link switchOffKeyStarts}. A run at work goes on, until it is stopped. */
 export const switchOffUnattended = authMutation
     .use(rateLimit("devices/manage"))
-    .input({ agentKey: v.string().max(128), deviceId: v.id("devices"), folderId: v.string().max(128) })
+    .input({
+        agentKey: v.string().max(128),
+        deviceId: v.id("devices"),
+        folderId: v.string().max(128),
+        // Only the switch under it, for runs that bring what others wrote.
+        onlyOthers: v.optional(v.boolean()),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId: ctx.user.userId } });
@@ -316,7 +327,7 @@ export const switchOffUnattended = authMutation
             throw new LunoraError("NOT_FOUND", "Device not found");
         }
 
-        const switchId = unattendedSwitchOf(device, args);
+        const switchId = args.onlyOthers === true ? othersSwitchOf(device, args) : unattendedSwitchOf(device, args);
 
         if (switchId !== undefined) {
             await ctx.db.patch("devices", device._id, { unattendedOffFor: [...(device.unattendedOffFor ?? []), switchId].slice(-MAX_SWITCHED_OFF) });
@@ -686,6 +697,19 @@ export const listPendingDeviceCalls = authQuery
     .output(v.array(v.object({ callId: v.string(), deviceId: v.string(), envelope: v.string(), signature: v.string() })))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+
+        // Ask `deviceCalls` before `devices` is read, never after: a live query depends on every table it reads, and the heartbeat writes
+        // `devices.lastSeenAt` every 30 s, so reading `devices` first re-runs an idle desktop's query on each beat to answer `[]`.
+        // Any pending row counts, also one this sign-in is not handed: with a call waiting the query must keep reading `devices`, or a
+        // change there would no longer wake it. At most 11 ids, on a shard-local table: no batching of the `in`.
+        const waiting = await ctx.db.deviceCalls.findFirst({
+            where: { deviceId: { in: [args.deviceId, ...(args.hostDeviceIds ?? [])] }, status: "pending", userId },
+        });
+
+        if (!waiting) {
+            return [];
+        }
+
         const primary = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
 
         // The desktop is the primary device: a server's id is reached only through the desktop that holds it.

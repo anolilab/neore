@@ -67,8 +67,8 @@ describe("CreateTeamDialog", () => {
 
         harness.createTeam.mockResolvedValue("team_1");
         mount();
-        await user.type(screen.getByLabelText("Team Name"), "Core");
-        await user.click(screen.getByRole("button", { name: "Create Team" }));
+        await user.type(screen.getByLabelText("Team name"), "Core");
+        await user.click(screen.getByRole("button", { name: "Create team" }));
 
         await waitFor(() => {
             expect(harness.toast).toHaveBeenCalledWith({ message: "Team created successfully", variant: "success" });
@@ -82,7 +82,7 @@ describe("CreateTeamDialog", () => {
         const user = userEvent.setup();
 
         mount();
-        await user.click(screen.getByRole("button", { name: "Create Team" }));
+        await user.click(screen.getByRole("button", { name: "Create team" }));
 
         expect(await screen.findByText("Team name is required")).toBeTruthy();
         expect(harness.createTeam).not.toHaveBeenCalled();

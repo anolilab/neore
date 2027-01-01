@@ -54,7 +54,7 @@ describe(ConsentDialog, () => {
 
         show(loads);
         await banner();
-        await user.click(screen.getByRole("button", { name: "Manage Consent Preferences" }));
+        await user.click(screen.getByRole("button", { name: "Manage consent preferences" }));
         expect(await screen.findByRole("dialog")).toBeInstanceOf(HTMLElement);
     });
 

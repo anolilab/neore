@@ -31,9 +31,9 @@ import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-l
 import { ownedStorageKeys } from "../lib/storage-ownership";
 import schema from "../schema";
 import { getThreadListData, getThreadWithData } from "./composite";
-import { getThreadUIMessages } from "./functions";
+import { getChildThreads, getThreadUIMessages } from "./functions";
 import { withholdOwnerOnlyParts } from "./lib/private-tool-results";
-import { loadNsfwStatuses } from "./lib/public-thread";
+import { loadChatFiles } from "./lib/message-reference-ids";
 import { getActiveStreamForThread } from "./streaming";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -462,23 +462,27 @@ describe("thread list and thread page cost", () => {
 
                 return ids;
             });
-            const messages = fileIds.map((fileId) => {
-                return { metadata: { fileIds: [fileId, "missing-file"] } };
-            });
             const docs = fileIds.map((fileId) => {
                 return { fileIds: [fileId], message: { content: "no media", role: "user" } };
             });
+            const wanted = [...fileIds, "missing-file"];
 
-            const nsfw = await measureDb(async () => await harness.run(async (context: any) => await loadNsfwStatuses(context, messages as never)));
+            const loaded = await measureDb(async () => await harness.run(async (context: any) => await loadChatFiles(context, wanted)));
             const signed = await measureDb(async () => await harness.run(async (context: any) => await signDocsForDisplay(context, docs as never)));
+            const signedFromLoaded = await measureDb(
+                async () => await harness.run(async (context: any) => await signDocsForDisplay(context, docs as never, { chatFiles: loaded.result })),
+            );
 
-            expect(nsfw.result.get(fileIds[3]!)).toBe("blocked");
-            expect(nsfw.result.get(fileIds[0]!)).toBe("safe");
-            expect(nsfw.result.has("missing-file")).toBe(false);
+            expect(loaded.result.get(fileIds[3]!)?.nsfwStatus).toBe("blocked");
+            expect(loaded.result.get(fileIds[0]!)?.nsfwStatus).toBe("safe");
+            expect(loaded.result.has("missing-file")).toBe(false);
             expect(signed.result).toEqual(docs);
+            expect(signedFromLoaded.result).toEqual(docs);
             // Each was 8 statements, every one a D1 round trip deployed.
-            expect(nsfw.cost.byTable).toEqual({ chatFiles: 1 });
+            expect(loaded.cost.byTable).toEqual({ chatFiles: 1 });
             expect(signed.cost.byTable).toEqual({ chatFiles: 1 });
+            // Given the rows already read, signing reads none.
+            expect(signedFromLoaded.cost.byTable).toEqual({});
         } finally {
             harness.close();
         }
@@ -671,5 +675,113 @@ describe("thread list and thread page cost", () => {
         } finally {
             harness.close();
         }
+    });
+
+    describe("getChildThreads", () => {
+        /** A parent with `children` branches of the owner, one of someone else's, one whose chat is gone, and one branch listed twice. */
+        const seedBranches = async (harness: ReturnType<typeof lunoraTest>, children: number) =>
+            await harness.run(async (context: any) => {
+                const insertThread = async (userId: string, title: string) =>
+                    await context.db.insert("threads", { mode: "text", model: "m", status: "active", title, userId });
+                const parentThreadId = await insertThread(OWNER, "parent");
+                const link = async (threadId: string) =>
+                    await context.db.insert("threadRelationships", { branchType: "branch", createdAt: 1, parentThreadId, threadId, userId: OWNER });
+                const own: string[] = [];
+
+                for (let index = 0; index < children; index += 1) {
+                    const threadId = await insertThread(OWNER, `child-${String(index)}`);
+
+                    own.push(threadId);
+                    await link(threadId);
+                }
+
+                await link(await insertThread(OTHER, "theirs"));
+
+                const gone = await insertThread(OWNER, "gone");
+
+                await link(gone);
+                await context.db.delete("threads", gone);
+                // The same branch again: each relationship row is one result.
+                await link(own[0] as string);
+
+                return { own, parentThreadId };
+            });
+
+        const read = async (harness: ReturnType<typeof lunoraTest>, parentThreadId: string) => {
+            await warmGlobalDb(harness);
+
+            return await measureDb(
+                async () =>
+                    (await harness.withIdentity({ userId: OWNER }).query(getChildThreads as never, { parentThreadId } as never)) as {
+                        _id: string;
+                        userId: string;
+                    }[],
+            );
+        };
+
+        const expectedIds = async (harness: ReturnType<typeof lunoraTest>, parentThreadId: string, own: string[]) => {
+            const relationships = await harness.run(
+                async (context: any) =>
+                    await context.db
+                        .query("threadRelationships")
+                        .withIndex("by_parent_and_thread", (q: any) => q.eq("parentThreadId", parentThreadId))
+                        .collect(),
+            );
+
+            return (relationships as { threadId: string }[]).map((relationship) => relationship.threadId).filter((threadId) => own.includes(threadId));
+        };
+
+        it("reads a few branches in one `threads` read, keeping order, a branch listed twice, and only the caller's own", async () => {
+            const harness = lunoraTest(schema as never);
+
+            try {
+                const { own, parentThreadId } = await seedBranches(harness, 5);
+                const { cost, result } = await read(harness, parentThreadId);
+
+                expect(result.map((child) => child._id)).toEqual(await expectedIds(harness, parentThreadId, own));
+                expect(result).toHaveLength(own.length + 1);
+                expect(result.every((child) => child.userId === OWNER)).toBe(true);
+                // The parent (a probe and its re-read under the policy), the relationships, then every branch at once.
+                // Was a probe and a re-read for each branch too: 18 statements.
+                expect(cost.byTable.threads, JSON.stringify(cost.byTable)).toBe(2);
+                expect(cost.statements, JSON.stringify(cost.byTable)).toBe(4);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("reads many branches in one `threads` read per 90, not one per branch", async () => {
+            const harness = lunoraTest(schema as never);
+
+            try {
+                const { own, parentThreadId } = await seedBranches(harness, 150);
+                const { cost, result } = await read(harness, parentThreadId);
+
+                expect(result.map((child) => child._id)).toEqual(await expectedIds(harness, parentThreadId, own));
+                expect(result).toHaveLength(own.length + 1);
+                expect(result.every((child) => child.userId === OWNER)).toBe(true);
+                // The parent as above, then the branches in two reads (152 distinct ids: 90 and 62). Was 308 statements.
+                expect(cost.byTable.threads, JSON.stringify(cost.byTable)).toBe(3);
+                expect(cost.statements, JSON.stringify(cost.byTable)).toBe(5);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("reads no branch for a parent with none", async () => {
+            const harness = lunoraTest(schema as never);
+
+            try {
+                const parentThreadId = await harness.run(
+                    async (context: any) => await context.db.insert("threads", { mode: "text", model: "m", status: "active", title: "parent", userId: OWNER }),
+                );
+                const { cost, result } = await read(harness, parentThreadId);
+
+                expect(result).toEqual([]);
+                expect(cost.byTable.threads, JSON.stringify(cost.byTable)).toBe(1);
+            } finally {
+                harness.close();
+            }
+        });
     });
 });

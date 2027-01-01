@@ -98,7 +98,7 @@ import {
 } from "./account-moves";
 import { AUDIT_TABLES } from "./audit-triggers";
 import { INVOCATION_D1_QUERIES } from "./constants";
-import { hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
+import { CLAIM_PURGE_BATCH, FOLLOWUP_DISPATCH_SCOPE, hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
 import { authLogger } from "./logger";
 import { callOnShard } from "./cross-shard";
 import { moveInstallSlot, releaseInstallSlot } from "../plugins/install-slots";
@@ -187,9 +187,11 @@ const NOT_MOVED = new Set(["cronRuns", "idempotencyClaims", "rateLimits"]);
  * scan position: its rows are made by the `threads` triggers as the guest's threads are imported, and the guest's "complete" mark
  * says nothing about the new account's own threads, so it is never carried over. An OAuth client for one of the guest's own MCP
  * servers belongs to a server list the merge drops (`aiUserPreferences` keeps the new account's), so a copy would be a client
- * for no saved server, or a second one beside the new account's for the same server.
+ * for no saved server, or a second one beside the new account's for the same server. Unsent text (`drafts/`) is kept on the server only
+ * where its person turned that on, and the new account's choice is its own: the device that typed it keeps its copy.
  */
 const NOT_COPIED = new Set([
+    "composerDrafts",
     "eventWebhookDeliveries",
     "eventWebhookRevocations",
     "eventWebhookSubscriptions",
@@ -247,11 +249,14 @@ const threadOnNewShard = async (db: ReturnType<typeof rawDb>, data: string): Pro
  * (`memory/vector-scope-verify.ts`) when the merge copied it with the guest's. A change to one is no edit: they stay out of
  * every digest ({@link rowDigest}), a replaced row keeps the new shard's values, and an inserted thread's count is the new
  * shard's own ({@link countUserTurns}). An inserted row is written whole, the owner key with it. The key is a function of
- * the row's model, table and owner, so leaving it out of a digest hides no edit of the account's.
+ * the row's model, table and owner, so leaving it out of a digest hides no edit of the account's. A thread's `followupDispatch` is the
+ * lease of a suggestion request in flight: the claim itself stays on the guest's shard (`idempotencyClaims` is not moved), so the
+ * listing ({@link listShardRowsPage}) puts a live one on the row it sends, the copy is inserted with it, and the new shard's guards
+ * (`followupDispatchInFlight`) refuse a lock or a delete until it lapses. The lease comes and goes with each request, so no digest holds it.
  */
 const DERIVED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     embeddings_1024: ["model_table_userId"],
-    threads: [...SEARCH_INTERNAL_FIELDS, "pullRequestEventAt"],
+    threads: [...SEARCH_INTERNAL_FIELDS, "pullRequestEventAt", "followupDispatch"],
 };
 
 /**
@@ -496,8 +501,27 @@ export const listShardRowsPage = internalQuery
         const fits = withinClearBytes(full.page).length;
         const { continueCursor, isDone, page } = fits < full.page.length ? await read(fits) : full;
 
-        return { continueCursor, isDone, page };
+        return { continueCursor, isDone, page: args.table === "threads" ? await withLiveRequestLeases(ctx, page) : page };
     });
+
+/**
+ * The page's chats, each with the lease of a suggestion request in flight on it, as `followupDispatch`: the request's claim is not moved
+ * with the guest's rows, and a chat copied while one is in flight must not be lockable or deletable on the new shard meanwhile.
+ */
+const withLiveRequestLeases = async (ctx: Pick<QueryCtx, "db">, rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> => {
+    const now = Date.now();
+    const claims = await ctx.db
+        .query("idempotencyClaims")
+        .withIndex("by_scope_key", (q) => q.eq("scope", FOLLOWUP_DISPATCH_SCOPE))
+        .take(CLAIM_PURGE_BATCH);
+    const live = new Map(claims.filter((claim) => claim.expiresAt > now).map((claim) => [claim.key, claim]));
+
+    return rows.map((row) => {
+        const claim = live.get(String(row["_id"]));
+
+        return claim === undefined ? row : { ...row, followupDispatch: { claimedAt: claim.claimedAt, expiresAt: claim.expiresAt, requestId: claim.result } };
+    });
+};
 
 /** A row's own fields, without the system ones (`_id`, `_creationTime`). */
 const ownFields = (row: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(row).filter(([key]) => !key.startsWith("_")));
@@ -617,7 +641,16 @@ export const legacyRowDigest = async (row: Record<string, unknown>): Promise<str
 const markerMatches = async (table: string, row: Record<string, unknown>, marker: string | null | undefined): Promise<boolean> =>
     marker !== null &&
     marker !== undefined &&
-    (marker === (await rowDigest(table, row)) || (LEGACY_DIGEST_TABLES.has(table) && marker === (await legacyRowDigest(row))));
+    (marker === (await rowDigest(table, row)) ||
+        (LEGACY_DIGEST_TABLES.has(table) && marker === (await legacyRowDigest(row))) ||
+        (table === "threads" && marker === (await threadDigestWithLease(row))));
+
+/** A thread's digest with its `followupDispatch` in it, as the markers of a merge that ran before the lease became a derived field hold it. */
+const threadDigestWithLease = async (row: Record<string, unknown>): Promise<string> => {
+    const own = withoutDerived("threads", ownFields(row));
+
+    return await digestOf(row["followupDispatch"] === undefined ? own : { ...own, followupDispatch: row["followupDispatch"] });
+};
 
 /**
  * `rows` from the first, cut where their {@link canonicalValue} passes {@link CLEAR_PAGE_BYTES}; never fewer than one.
@@ -663,8 +696,9 @@ export const listShardRowsToClear = internalQuery
         const read = limit + skip.size;
         const withDigests = async (all: Record<string, unknown>[]) => {
             const rows = withinClearBytes(all.filter((row) => !skip.has(row._id as string)).slice(0, limit));
+            const digests = await Promise.all(rows.map(async (row) => await rowDigest(args.table, row)));
 
-            return { digests: await Promise.all(rows.map(async (row) => await rowDigest(args.table, row))), rows };
+            return { digests, rows: args.table === "threads" ? await withLiveRequestLeases(ctx, rows) : rows };
         };
 
         const ownerField = shardOwnerField(args.table);
@@ -1934,6 +1968,16 @@ export const importShardRows = internalMutation
                     continue;
                 }
                 // Otherwise the new account changed the row since the merge wrote it: its edit stays.
+            }
+
+            // A request begun since the copy (the lease is no digest's part, so the branches above ignore it): its lease is carried too.
+            if (args.table === "threads" && existing !== null) {
+                const sentLease = reowned["followupDispatch"] as { expiresAt: number } | undefined;
+                const copiedLease = existing["followupDispatch"] as { expiresAt: number } | undefined;
+
+                if (sentLease !== undefined && sentLease.expiresAt > Date.now() && sentLease.expiresAt > (copiedLease?.expiresAt ?? 0)) {
+                    await db.patch("threads", id, { followupDispatch: sentLease });
+                }
             }
 
             present.push(id);

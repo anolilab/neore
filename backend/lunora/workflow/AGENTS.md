@@ -8,7 +8,14 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - `graph.ts` (pure): what a graph may be, what a step sees, the steps that need no worker. `engine.ts`: the rows and their
   transitions. `run-step.ts`: the job of one step. `executor.ts`: what each worker step does. `launch.ts`: every check before a run.
 - Shapes shared with the editor, the API and the CLI are pure files exported from `backend/package.json`: `predicates.ts`,
-  `value-schema.ts`, `agent-step-shape.ts`, `wait-shape.ts`, `limits.ts`. They import nothing that reads a database.
+  `value-schema.ts`, `agent-step-shape.ts`, `wait-shape.ts`, `limits.ts`, `group-shape.ts`. They import nothing that reads a database.
+
+## GROUPS
+
+- A step's `parentId` and a group's size (`style`, `width`, `height`) are canvas fields, kept on a save (`vWorkflowNode`) and cleaned, never trusted, wherever a graph enters
+  the editor (`group-shape.ts`: a parent before its members, none that names no group or leads back to itself). A run never reads them (`runGraphOf`).
+- The columns (`projects.workflowContent`, `workflowVersions.content`) stay as declared: the drift gate counts a new optional key in an object column as breaking, and
+  `defineMigration` does not reach `.global()`. Both keep an undeclared key (`groups.test.ts` pins it).
 
 ## THE ENGINE
 

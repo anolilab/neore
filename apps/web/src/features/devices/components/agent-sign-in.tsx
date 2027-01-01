@@ -4,11 +4,13 @@ import type { SignInUnavailableReason } from "@neore/client-runtime";
 import { signInAgentRow, signInAvailability, signInRunningElsewhere } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { toast } from "sonner";
 
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
+import { Private } from "@/features/hiding/components/private";
 import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -132,7 +134,10 @@ const SignInLink: FC<{ busy: boolean; link: { host: string; href: string } | und
             )}
             {message !== undefined && (
                 <div className="flex items-center gap-2">
-                    <p className="min-w-0 flex-1 text-sm break-words">{message}</p>
+                    <p className="min-w-0 flex-1 text-sm break-words">
+                        {/* The agent's words, with the code to enter on that page. */}
+                        <Private label={t`Code`}>{message}</Private>
+                    </p>
                     <Button
                         onClick={() => {
                             void copySignInText(message);
@@ -183,26 +188,30 @@ export const AgentSignInAgent: FC<{
                 {!inChat && <StateBadge state={agent.state} />}
                 {agent.problem !== undefined && <span className="text-muted-foreground text-xs">{signInEndText(agent.problem, i18n)}</span>}
             </div>
-            {row.pending?.state === "starting" && (
-                <div className="space-y-2" role="status">
-                    <p className="text-sm">{t`Starting the sign-in…`}</p>
-                    <NoLinkNote />
-                    {cancellable && (
-                        <Button disabled={busy} onClick={() => actions.cancel(agent.agentKey)} size="sm" variant="ghost">
-                            {t`Cancel`}
-                        </Button>
-                    )}
-                </div>
-            )}
+            <StatusMessage as="div" className="space-y-2">
+                {row.pending?.state === "starting" && (
+                    <>
+                        <p className="text-sm">{t`Starting the sign-in…`}</p>
+                        <NoLinkNote />
+                        {cancellable && (
+                            <Button disabled={busy} onClick={() => actions.cancel(agent.agentKey)} size="sm" variant="ghost">
+                                {t`Cancel`}
+                            </Button>
+                        )}
+                    </>
+                )}
+            </StatusMessage>
             {row.pending?.state === "waiting" && (
                 <SignInLink busy={busy} link={row.pending.link} message={row.pending.message} onCancel={() => actions.cancel(agent.agentKey)} />
             )}
-            {row.ended !== undefined && (
-                <div className="flex flex-wrap items-center gap-2" role="status">
-                    <p className="text-sm">{signInEndText(row.ended.reason, i18n)}</p>
-                    {row.ended.reason === "no_link" && <OpenDeviceSettings deviceId={device._id} />}
-                </div>
-            )}
+            <StatusMessage as="div" className="flex flex-wrap items-center gap-2">
+                {row.ended !== undefined && (
+                    <>
+                        <p className="text-sm">{signInEndText(row.ended.reason, i18n)}</p>
+                        {row.ended.reason === "no_link" && <OpenDeviceSettings deviceId={device._id} />}
+                    </>
+                )}
+            </StatusMessage>
             {row.showCheck && row.hint !== undefined && <p className="text-muted-foreground text-xs">{signInHintText(row.hint, device.name, i18n)}</p>}
             {row.showCheck && (
                 <div className="flex flex-wrap items-center gap-2">

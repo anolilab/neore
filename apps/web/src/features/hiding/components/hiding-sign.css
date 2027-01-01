@@ -1,0 +1,50 @@
+/* Unlayered on purpose: these must beat the height utilities, which are layered. */
+/* eslint-disable css/use-layers */
+
+/*
+ * The sign that private details are covered. It is fixed to the bottom edge, and the page ends above it: full-height layouts shrink by
+ * its height and a page that scrolls gets it as padding, so it never lies on a control. Dialogs and menus (`z-50`) keep their size and go over it.
+ */
+/* eslint-disable css/no-invalid-properties -- the height is defined below, the colours in packages/ui/src/global.css */
+[data-hiding-sign="on"] {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: var(--hiding-sign-height);
+    padding-inline: 0.75rem;
+    padding-bottom: env(safe-area-inset-bottom);
+    font-size: 0.75rem;
+    color: var(--foreground);
+    background-color: var(--muted);
+    border-top: 1px solid var(--border);
+}
+/* eslint-enable css/no-invalid-properties */
+
+:root:has([data-hiding-sign="on"]) {
+    --hiding-sign-height: calc(2rem + env(safe-area-inset-bottom));
+
+    padding-bottom: var(--hiding-sign-height);
+}
+
+@media (pointer: coarse) {
+    :root:has([data-hiding-sign="on"]) {
+        --hiding-sign-height: calc(2.75rem + env(safe-area-inset-bottom));
+    }
+}
+
+:root:has([data-hiding-sign="on"]) :is(.h-dvh, .h-svh, .h-screen):not([role="dialog"]) {
+    max-height: calc(100dvh - var(--hiding-sign-height));
+}
+
+:root:has([data-hiding-sign="on"]) :is(body, .min-h-dvh, .min-h-svh, .min-h-screen) {
+    min-height: calc(100dvh - var(--hiding-sign-height));
+}
+
+:root:has([data-hiding-sign="on"]) [data-slot="sidebar-container"] {
+    max-height: calc(100dvh - var(--shell-top, 0px) - var(--hiding-sign-height));
+}

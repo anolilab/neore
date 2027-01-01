@@ -9,6 +9,7 @@ import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
+import { Private } from "@/features/hiding/components/private";
 
 import McpConfigSnippet from "./mcp-config-snippet";
 import useCopyToClipboard from "./use-copy-to-clipboard";
@@ -27,7 +28,7 @@ const APIKeyDisplayDialog = ({ apiKey, classNames, onOpenChange, ...properties }
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={classNames?.dialog?.content}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`API Key Created`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`API key created`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again.`}
@@ -35,7 +36,9 @@ const APIKeyDisplayDialog = ({ apiKey, classNames, onOpenChange, ...properties }
                 </DialogHeader>
 
                 <DialogPanel className="space-y-4">
-                    <div className="bg-muted rounded-md p-4 font-mono text-sm break-all">{apiKey}</div>
+                    <div className="bg-muted rounded-md p-4 font-mono text-sm break-all">
+                        <Private label={t`API key`}>{apiKey}</Private>
+                    </div>
 
                     {apiKey && <McpConfigSnippet apiKey={apiKey} />}
                 </DialogPanel>

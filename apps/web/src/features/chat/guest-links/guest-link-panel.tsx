@@ -4,12 +4,14 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { PrivateField } from "@/features/hiding/components/private";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { errorCode } from "./error-code";
@@ -347,10 +349,7 @@ const GuestLinkPanel: FC<GuestLinkPanelProps> = ({ locked = false, revokeLink, s
             <p className="text-muted-foreground text-sm" ref={introRef} tabIndex={-1}>
                 {t`Anyone with a guest link can leave you a message here. Nothing they write runs until you send it.`}
             </p>
-            {/* Mounted from the start, so the text that appears in it is announced. */}
-            <p className="text-muted-foreground text-sm empty:hidden" role="status">
-                {statusText}
-            </p>
+            <StatusMessage className="text-muted-foreground text-sm">{statusText}</StatusMessage>
             {turnRunning && live && waitingNotes.length > 0 && (
                 <p className="text-muted-foreground text-sm" id={hintId}>
                     {t`A reply is running. Send a message once it has finished.`}
@@ -360,7 +359,9 @@ const GuestLinkPanel: FC<GuestLinkPanelProps> = ({ locked = false, revokeLink, s
             {locked && <p className="text-muted-foreground text-sm">{t`A locked chat cannot have a guest link.`}</p>}
             {linkUrl && (
                 <div className="flex gap-2">
-                    <Input aria-label={t`Guest link`} readOnly value={linkUrl} />
+                    <PrivateField label={t`Guest link`} value={linkUrl}>
+                        <Input aria-label={t`Guest link`} readOnly value={linkUrl} />
+                    </PrivateField>
                     <Button onClick={handleCopy} variant="outline">
                         {t`Copy`}
                     </Button>

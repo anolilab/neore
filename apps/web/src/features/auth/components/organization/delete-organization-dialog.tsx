@@ -79,7 +79,7 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
         <Dialog onOpenChange={onOpenChange} {...properties}>
             <DialogContent className={cn("sm:max-w-md", classNames?.dialog?.content)}>
                 <DialogHeader className={classNames?.dialog?.header}>
-                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete Organization`}</DialogTitle>
+                    <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Delete organization`}</DialogTitle>
 
                     <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                         {t`This action cannot be undone. This will permanently delete the organization and all associated data.`}
@@ -145,7 +145,7 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
                                         variant="destructive"
                                     >
                                         {isSubmitting && <CircleNotchIcon className="animate-spin" />}
-                                        {t`Delete Organization`}
+                                        {t`Delete organization`}
                                     </DialogAction>
                                 )}
                             </form.Subscribe>

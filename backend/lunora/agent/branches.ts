@@ -55,7 +55,7 @@ import { MAX_LENGTH } from "../lib/validators";
 const FORK_END_PAGE = SETTLED_SCAN_PAGE;
 const FORK_END_MAX_PAGES = SETTLED_SCAN_MAX_PAGES;
 
-const BRANCH_CURSOR_PREFIX = "branch:";
+export const BRANCH_CURSOR_PREFIX = "branch:";
 
 /** A page that runs up to a pinned `endCursor` stops here if that row has left the path. */
 const MAX_PINNED_PAGE_ROWS = 500;

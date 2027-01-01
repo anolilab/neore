@@ -681,7 +681,7 @@ export const withMcpServerGrants = async (
                 ref: { id: grant.grantId, table: "mcpServerGrants" },
                 ...(grant.tokenExpiresAt !== undefined && { tokenExpiresAt: grant.tokenExpiresAt }),
             };
-            const reconnectHint = `Sign in to ${server.name} again in Settings → MCP Servers`;
+            const reconnectHint = `Sign in to ${server.name} again in Settings → MCP servers`;
             const outcome = await obtainAccessToken(ctx, record, fetchImpl, { touch: true });
 
             if ("error" in outcome) {

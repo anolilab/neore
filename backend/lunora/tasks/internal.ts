@@ -250,7 +250,7 @@ const escalateStuckTasks = async (ctx: MutationCtx, now: number): Promise<void> 
             .take(SWEEP_BATCH);
 
         for (const task of due) {
-            // Its owner was told when the schedule paused, and there is nothing newer to say. Nor is there of a task that is only not started.
+            // Its owner paused the schedule, or was told when its runs did: there is nothing newer to say. Nor is there of a task that is only not started.
             if ((task.status !== "blocked" && task.schedulePaused !== undefined) || !(await isHalted(ctx, task))) {
                 await patchById(ctx.db, "tasks", task._id, { stuckCheckAt: undefined });
 
@@ -637,6 +637,20 @@ export const recordRunNotice = internalMutation
 
         if (task?.activeCycle === args.cycle) {
             await ctx.db.patch("tasks", args.taskId, { lastRunNotice: { at: ctx.now, reason: args.reason } });
+        }
+
+        return null;
+    });
+
+/** Keeps the chat a running round writes into on its row, as soon as it has one, so the chat can name its task while the run is under way. */
+export const recordRunThread = internalMutation
+    .input({ runId: v.id("taskRuns"), threadId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("taskRuns", args.runId);
+
+        if (run?.status === "running") {
+            await ctx.db.patch("taskRuns", run._id, { threadId: args.threadId });
         }
 
         return null;

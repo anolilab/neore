@@ -118,6 +118,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
     // Off unless the person or their organization chose a time (`chat/archive-retention-sweep.ts`); a no-op otherwise.
     { name: "sweepArchivedChats", ref: internal.chat.archive_retention_sweep.sweepArchivedChats },
+    // Unsent text past its 30 days, and what is remembered of ended drafts (`drafts/gdpr.ts`).
+    { name: "sweepExpiredDrafts", ref: internal.drafts.gdpr.sweepExpiredDrafts },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },
     { name: "handleGdprRequestTimeouts", ref: internal.gdpr.request_sweeps.handleGdprRequestTimeouts },
     { name: "pruneOldNotifications", ref: internal.notifications.functions.pruneOldNotifications },

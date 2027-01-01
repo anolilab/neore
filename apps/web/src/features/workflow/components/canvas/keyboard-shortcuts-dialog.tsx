@@ -1,5 +1,5 @@
 /**
- * Keyboard Shortcuts Help Dialog
+ * Keyboard shortcuts Help Dialog
  *
  * Displays all available workflow keyboard shortcuts grouped by category.
  * Triggered by pressing "?" on the canvas.
@@ -73,7 +73,7 @@ const KeyboardShortcutsDialog = ({ onClose, open }: KeyboardShortcutsDialogProps
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle>
-                        <Trans>Keyboard Shortcuts</Trans>
+                        <Trans>Keyboard shortcuts</Trans>
                     </DialogTitle>
                 </DialogHeader>
 

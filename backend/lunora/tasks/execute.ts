@@ -145,6 +145,14 @@ const runAgent = async (
         }
     };
     let thread: { tags: string[]; title: string } | { threadId: string } = { tags: ["task"], title: `Task: ${claim.title}`.slice(0, 120) };
+    const enterThread = async (threadId: string): Promise<void> => {
+        onThread(threadId);
+
+        // Best-effort: the end of the round writes it too, and a paid run must not fail over this.
+        await ctx
+            .runMutation(internal.tasks.internal.recordRunThread, { runId: round.runId, threadId })
+            .catch((error: unknown) => console.warn(`[Tasks] Could not record thread ${threadId} on run ${round.runId}:`, error));
+    };
 
     if (claim.continueThreadId) {
         await ensureAccountLive();
@@ -166,7 +174,7 @@ const runAgent = async (
 
         if (problem === null) {
             thread = { threadId: claim.continueThreadId };
-            onThread(claim.continueThreadId);
+            await enterThread(claim.continueThreadId);
         } else {
             round.keepLastThread = isPassingFallback(problem);
             await ctx.runMutation(internal.tasks.internal.recordRunNotice, { cycle: round.cycle, reason: problem, taskId: round.taskId });
@@ -195,7 +203,7 @@ const runAgent = async (
         memory: false,
         model,
         onThread: async (id) => {
-            onThread(id);
+            await enterThread(id);
 
             // A new thread is filed in the task's project as soon as it exists, so a run that fails is
             // there too and the next run can continue it. A project deleted since the task was saved

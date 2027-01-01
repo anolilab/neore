@@ -48,7 +48,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
     return (
         <>
             <Card className={cn("surface-row-card rounded-none flex-row items-center gap-3 px-0 py-3", className, classNames?.cell)}>
-                <UserView className="flex-1" user={member.user} />
+                <UserView className="flex-1" isOther={Boolean(sessionData) && member.user.id !== sessionData?.user.id} user={member.user} />
                 <span className="text-muted-foreground text-xs">{role?.label}</span>
 
                 {(member.role !== "owner" || myRole === "owner") && !hideActions && (
@@ -74,7 +74,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
                                 }}
                             >
                                 <UserGearIcon className={classNames?.icon} />
-                                {t`Update Role`}
+                                {t`Update role`}
                             </DropdownMenuItem>
 
                             <DropdownMenuItem
@@ -84,7 +84,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
                                 variant="destructive"
                             >
                                 <UserMinusIcon className={classNames?.icon} />
-                                {t`Remove Member`}
+                                {t`Remove member`}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>

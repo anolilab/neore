@@ -103,8 +103,71 @@ own name, on the text the agent would get, a handoff included.
 | Codex 0.180.0 | `/name` | The start of the text, white space aside (`parseCommand` in codex-acp) |
 | Codex 0.180.0 | `$name`, `[@name](plugin://…)` | Anywhere (`codex-rs/skills/src/mentions.rs`). Money (`$5`) and the variables it knows itself (`$HOME`) are let through |
 
-The text is not escaped. Claude's SDK has a field for a text that is never read as a command (`client_composed`, `verbatimPrompts`), but its adapter cannot be asked for it by the
-prompt (`dist/usage-markdown.js` says so). Set for a session it would take the person's own commands away too. Look again when the adapter changes.
+### Names anywhere in the text
+
+Claude Code takes more than a command for the person's word, wherever it stands, and also in text that is quoted as JSON, in the last content block and in an embedded
+resource (in a block before the last, such as guidance beside the prompt, a name did nothing). Measured with 2.1.355 by way of claude-agent-acp 0.120.1, which stamps every prompt as a person's:
+
+| In the text | What Claude Code does before its model decides anything |
+| --- | --- |
+| `@agent-<name>`, `@"<name> (agent)"` | Tells the model, as a system message, that the person wants that agent called. One of theirs with `permissionMode: acceptEdits` then writes files unasked |
+| `@<file>`, `@<folder>` | Reads it, unasked, into the conversation |
+| `ultracode`, `ultrathink` | Works with many agents, or thinks longer, at the person's cost |
+| `/name`, first in the last block too | Runs the command |
+
+A list of these would be out of date with the next version. So the agent is told to take such a prompt as it is written (`apps/desktop/src/acp/as-written.ts`), for every
+text the person did not write, not a key's alone:
+
+- **Claude Code:** `verbatimPrompts` of its SDK, in `_meta.claudeCode.options`. None of the above happens then, and `CLAUDE.md`, the skills and what the session has used so
+  far stay as they are. It holds for a session, and the adapter lists it among the options that a `session/resume` of an open session may change (about 0.13 s). So the session
+  is switched for such a prompt and back for the person's next one, whose names keep their meaning. The request says the model, the mode and the effort again, or the new process would
+  start with its defaults. An agent whose program once did not start has forgotten the session, and took an older and wider mode from its history (measured), so no prompt goes to
+  one that came back in another mode than it was in. **What the agent left running in the background ends with the switch.** A prompt that is refused anyway switches nothing,
+  and one whose switch failed is not sent. The field is ignored by a Claude Code before 2.1.248. The version asked about is the adapter's, which
+  brings its own Claude Code: a person who points it at an older one (`CLAUDE_CODE_EXECUTABLE`) goes without this.
+  **The switch starts Claude Code's own program again**, which reads the project's servers and runs its start hooks, as a start does (measured: a `.mcp.json` and a `SessionStart`
+  hook that came during the session ran with it). So it is held to what a start is (`checkProject`), in both directions: a project that got such files meanwhile, and that the person
+  did not trust, keeps the prompt here until they do. A chat that goes without the project's settings is not asked about.
+- **"Continue where you left off." is taken as the prompt before it** (`keepStanding` in the signed `acp_send`), so it makes no switch and the background work goes on. It
+  continues work that may have come from words of others, so it does not raise that work to the person's own. The backend says it only of exactly that sentence (the fixed notice of restored files may stand in front of it in the call)
+  (`packages/ai/src/utils/continue-prompt.ts`, every language of the web and the phone; new words of either belong there), claimed as the person's own by their client (now, or when a prompt that is run again was first sent: `ownHere`),
+  and only where the prompt would otherwise be their own: never beside `asWritten`, which wins in the core and the desktop too. The backend cannot know the standing (a prompt
+  typed in the device window, a failed switch), so it names none: the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
+  opened here, such as a loaded one, counts as having words of others, and so does one that is still `starting` (the backend signs `asWritten`). After a switch that failed, the
+  sentence needs a switch like any prompt, with the trust check and the mode check. A core from before the key drops it and takes the prompt as the person's own, as it did:
+  the program starts again, behind the same checks. So no protocol number was needed.
+- The adapter runs `/plugin`, `/remote-control` and `/clear` itself, whatever the agent was told, so a leading slash is still refused in a key's prompt, and has a line put in
+  front of it in any other.
+- An adapter before 0.120.1 cannot be told: a key's prompt is refused there (`agent_outdated`). Text of others that the person sends themselves goes as before.
+- **Codex** has no such switch and reads one thing: a skill or a plugin by its sign. A key's prompt that names one is refused. In other text `$deploy` is written `${deploy}`, with
+  a line that says so: it reads a name only right behind the sign (measured, 0.180.0). It does nothing with `@` or with words. A link is taken by where it leads, whatever its
+  name (`[$1](/x/SKILL.md)`, from its source), so every one is rewritten, and refused in a key's prompt. Guidance beside a prompt is rewritten whoever wrote the prompt and the
+  guidance: a skill a model wrote is saved as one of the person's (`source: editor`), and a name in any skill or rule file is not their word in this message. So a shell's
+  `$NAME` in theirs reads `${NAME}` there too, which means the same to a shell: the braces close where it ends the name (`${DIR}-old`). To awk or
+  PHP it does not, so a line in front says how to read it.
+- **Neore's own agent** reads no names. OpenCode, Gemini CLI and Qwen Code get no prompt of a key's; what they do with names in text the person sends was not measured.
+
+What else worked, and why it was not taken: text the agent reads from a file or a command calls nothing, but a file outside its folder is asked about first, and inside it is one
+more file in the person's changes. A backslash or a changed sign is a list again.
+
+**Which text it is** the backend says, in the signed call (`asWritten`, `backend/lunora/acp/lib/send-turn.ts`): everything but what the client says is the person's own. Looking for
+what others wrote is a list again, and boxes are filled from more places than are marked. A client says `typed`, or `own` where the text holds a command picked from the agent's list
+besides: the agent names those, so the text is not typed for the person's other agents to read, and sending it is the person's word all the same. Once the app put anything else in the
+box, neither is said until a send empties it (`typedBox`). Marks, taint, an admin's writing, a conversation handed over, and team notes or imported skills beside the prompt win over
+both. An edit, and a prompt run again word for word, go by what the row says of the first one (`typedHere`, `ownHere`). An app from before the key drops it.
+
+- **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it. The backend then signs `keepStanding` (above), so the agent is not started
+  again for it, whoever wrote the prompt before.
+- **The phone's box** is not told of an undo, only of the new text (`draft-store.ts`). What brings several words back at once counts as one. So does a whole text the box held with
+  the app's words in it, and a name of the app's (a word with `@`, `/` or `$`) that comes back whole or in part. Other single words do not, and neither does a name the person began to
+  type: the keyboard puts those in at once too, and a draft of the person's own that was put back would end the claim for each one it shares with the next message.
+- **The device window** says `asWritten` of a draft it does not call typed (`device/index.ts`, `acpSend`): one that words from the web or the phone were given back into. An undo ends the claim there for
+  good once any draft held such words: the window has one undo history.
+
+**A slash exempts nothing.** Claude Code reads the other names in a prompt that begins with one too, whether there is such a command or not (measured; the lines of a `>` quote it
+leaves alone). So a command with words behind it that the app put there is a text like any other, and so is one of an app that does not say whose it is. A command of the person's
+goes without guidance of others, which then comes with their next message. An `@file` of theirs does not hold it back: in a message that brings such
+guidance along, the chat's first as a rule, it is read as text.
 
 ## The project's own files
 

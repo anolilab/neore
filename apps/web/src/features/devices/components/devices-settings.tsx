@@ -387,7 +387,7 @@ export const DeviceRow: FC<{
                         {failure === undefined ? null : failureText(failure)}
                     </p>
                     {device.updateRequired === true && (
-                        <p className="text-destructive text-xs" id={updateNoticeId(device._id)} role="status">
+                        <p className="text-destructive text-xs" id={updateNoticeId(device._id)}>
                             {t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
                         </p>
                     )}
@@ -642,7 +642,7 @@ const AddServer: FC<{ desktopId: string; onAdded: () => void }> = ({ desktopId, 
 };
 
 /**
- * Settings → Chat → Devices: computers the agent may use through the desktop
+ * Settings → Connections → Devices: computers the agent may use through the desktop
  * app. Pairing happens here; approving calls,
  * shared folders and local MCP servers are managed in the desktop app's own
  * window, which the web page cannot reach.

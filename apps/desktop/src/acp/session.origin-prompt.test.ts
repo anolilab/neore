@@ -60,7 +60,7 @@ const open = async ({
     resume,
     set,
     startModel,
-    version = "1",
+    version = "0.120.1",
     withoutProject,
 }: {
     agent: string;
@@ -144,6 +144,11 @@ const open = async ({
                     finish();
                 }
 
+                break;
+            }
+            case "session/resume": {
+                // It names nothing here: the mode the agent said last stands.
+                write({ id, result: {} });
                 break;
             }
             case "session/set_config_option": {
@@ -1081,6 +1086,8 @@ describe("a chat a key began", () => {
             // One change, of this session's own mode, before the prompt: nothing is written anywhere else, by this app or through the agent.
             expect(rig.sent.slice(2)).toMatchObject([
                 { method: "session/set_config_option", params: { configId: "mode", sessionId: "native", value: asks } },
+                // Claude Code is told how to take the prompt (`as-written.ts`).
+                ...agent === CLAUDE ? [{ method: "session/resume" }] : [],
                 { method: "session/prompt" },
             ]);
 

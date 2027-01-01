@@ -103,7 +103,8 @@ export const WithIcon: Story = {
     args: { group: collectionGroup({ icon: "rocket", status: "idle", waiting: 0 }) },
     play: async ({ canvas, canvasElement }) => {
         await expect(await canvas.findByRole("button", { name: /Release/ })).toBeVisible();
-        // The dot stands in until the icon map has loaded (a chunk of its own): wait for that load, then for the icon it draws.
+        // The icons are one chunk, loaded with `import()` on the first one shown, and a cold or loaded runner can take longer than `waitFor`'s 1s
+        // to serve it. The dot stands in until then; the icon follows in the next render.
         await loadLucideIconMap();
         await waitFor(() => expect(canvasElement.querySelector("svg.lucide-rocket")).not.toBeNull());
     },

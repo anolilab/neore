@@ -17,6 +17,7 @@ const LEFT_OUT: Readonly<Partial<Record<string, RunRefusal>>> = {
     unattended_day_full: "day_full",
     unattended_late: "late",
     unattended_off: "switch_off",
+    unattended_others_full: "day_full",
     unattended_turns_full: "busy",
 };
 
@@ -24,7 +25,7 @@ const LEFT_OUT: Readonly<Partial<Record<string, RunRefusal>>> = {
 export const NO_ROOM_PHRASES: ReadonlyArray<string> = ["this folder already has as many worktrees as this app keeps", "too many worktrees; remove one first"];
 
 /** What no later run gets past until the person has done something at the computer. */
-const PERSON_CURES: ReadonlySet<string> = new Set(["agent_mode", "names_command", "project_untrusted", "unattended_not_here"]);
+const PERSON_CURES: ReadonlySet<string> = new Set(["agent_mode", "agent_outdated", "names_command", "project_untrusted", "unattended_not_here"]);
 
 const isLeftWithoutWorktree = (session: Session): session is Doc<"acpSessions"> & { worktreeReason: string } =>
     session?.worktreeState === "failed" && session.worktreeReason !== undefined;
@@ -46,7 +47,7 @@ export const runEndOf = async (
     end: { counts?: RunCounts; failure: Failure | undefined; isStopped: boolean; neverSent: boolean; text: string },
 ): Promise<RunEnd> => {
     const { counts, failure, isStopped, neverSent, text } = end;
-    const said = { text, ...(counts && { counts }) };
+    const said = { neverSent, text, ...(counts && { counts }) };
 
     if (isStopped) {
         return { ...said, kind: "stopped" };

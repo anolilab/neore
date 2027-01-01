@@ -6,8 +6,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { openChangelog, openSettings, setState } = vi.hoisted(() => {
-    return { openChangelog: vi.fn(), openSettings: vi.fn(), setState: vi.fn() };
+const { openChangelog, openSettings, setState, viewer } = vi.hoisted(() => {
+    return { openChangelog: vi.fn(), openSettings: vi.fn(), setState: vi.fn(), viewer: { isAnonymous: false } };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -39,6 +39,16 @@ vi.mock("@neore/ui/components/sidebar", () => {
     };
 });
 
+vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
+    return { default: () => viewer };
+});
+vi.mock("@/features/notifications/hooks/use-unread-notifications", () => {
+    return {
+        default: () => {
+            return { badge: "3", label: "Notifications, 3 unread" };
+        },
+    };
+});
 vi.mock("@/features/changelog/hooks/use-changelog", () => {
     return {
         default: () => {
@@ -65,6 +75,7 @@ vi.mock("@/features/layout/hooks/use-nav-places", () => {
 });
 
 const { default: MobilePlaces } = await import("./mobile-places");
+const { default: useNotificationSheetStore } = await import("@/features/notifications/stores/notification-sheet-store");
 
 describe("MobilePlaces", () => {
     afterEach(() => {
@@ -80,6 +91,22 @@ describe("MobilePlaces", () => {
             ["Chat", "/chat/abc", null],
             ["Library", "/vault", "page"],
         ]);
+    });
+
+    it("opens the notifications as it closes the menu, and has no row for them for a guest", async () => {
+        const view = render(<MobilePlaces />);
+
+        await userEvent.setup().click(screen.getByRole("button", { name: "Notifications, 3 unread" }));
+
+        expect(setState).toHaveBeenCalledWith({ isMobileOpen: false });
+        expect(useNotificationSheetStore.getState().isOpen).toBe(true);
+
+        viewer.isAnonymous = true;
+        view.rerender(<MobilePlaces key="guest" />);
+
+        expect(screen.queryByRole("button", { name: "Notifications, 3 unread" })).toBeNull();
+
+        viewer.isAnonymous = false;
     });
 
     it("closes the menu on a pick, also of the place that is open", async () => {

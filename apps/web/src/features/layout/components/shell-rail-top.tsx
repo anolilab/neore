@@ -43,7 +43,7 @@ const ShellRailTop: FC = () => {
                         render={
                             <Button
                                 aria-expanded={isOpen}
-                                aria-label={t`Toggle Sidebar`}
+                                aria-label={t`Toggle chat list`}
                                 className={cn("text-muted-foreground hover:text-foreground p-0", RAIL_CONTROL)}
                                 onClick={toggle}
                                 ref={toggleReference}

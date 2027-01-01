@@ -164,9 +164,7 @@ describe("task form from a draft", () => {
     it("shows why the project was left out beside the project field", async () => {
         mount({ instructions: "fits", title: "t" }, NOTICE);
 
-        const note = await screen.findByText(NOTICE);
-
-        expect(note.getAttribute("role")).toBe("status");
+        expect(await screen.findByText(NOTICE)).toBeTruthy();
     });
 
     it("shows no note when nothing was left out", async () => {
@@ -183,7 +181,6 @@ describe("task form from a draft", () => {
         const note = await screen.findByText(NOTICE);
         const repo = await screen.findByLabelText("Repository");
 
-        expect(note.getAttribute("role")).toBe("status");
         expect((repo.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
     });
 
@@ -350,6 +347,7 @@ describe("the messenger destination of a task", () => {
             resultSummary: null,
             reviewNote: null,
             runDestination: null,
+            schedulePausedByPerson: false,
             schedulePausedReason: null,
             skillId: null,
             status: "todo",
@@ -446,21 +444,21 @@ describe("saving a task whose model was retired", () => {
     it("keeps its saved effort and model on an unrelated edit, and shows no effort control when the replacement does not reason", async () => {
         const payload = await save([{ filterCapabilities: ["vision"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }]);
 
-        expect(screen.queryByText("Reasoning Effort")).toBeNull();
+        expect(screen.queryByText("Reasoning effort")).toBeNull();
         expect(payload.title).toBe("Weekly report (draft)");
         expect(payload.model).toBe("cf-kimi-k2.5");
         expect(payload.reasoningEffort).toBe(75);
     });
 
     // The exact-id lookup finds nothing for the retired id, so only the alias-aware one can show the replacement's slider, at the saved effort
-    // (75, "Medium-High", not the slider's default of 50).
+    // (75, "Medium-high", not the slider's default of 50).
     it("shows the replacement's effort control at the saved effort when the replacement reasons", () => {
         catalog.models = [{ filterCapabilities: ["reasoning"], id: "cf-qwen3.8-27b", name: "Qwen3.8 27B" }];
 
         render(<TaskFormDialog editingTask={saved as never} goals={[]} onClose={() => {}} onSubmit={async () => {}} open tasks={[]} />);
 
-        expect(screen.getAllByText("Reasoning Effort").length).toBeGreaterThan(0);
-        expect(screen.getByText("Medium-High")).toBeTruthy();
+        expect(screen.getAllByText("Reasoning effort").length).toBeGreaterThan(0);
+        expect(screen.getByText("Medium-high")).toBeTruthy();
     });
 });
 
@@ -472,6 +470,7 @@ describe("a task changed elsewhere while its form is open", () => {
         instructions: "Do it",
         maxRepairRounds: 2,
         revision: "r1",
+        schedulePausedByPerson: false,
         schedulePausedReason: null,
         status: "todo",
         title: "Weekly report",
