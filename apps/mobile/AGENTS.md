@@ -9,6 +9,7 @@
   about what it has saved and was not listed (`chat/gone-chats.ts`, `getGoneChats`) and forgets what is deleted, locked or in the trash. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
   a reconnect until a request has answered. The file lives in the cache directory, which no backup copies but the system may empty: what is a copy of nothing (drafts, unsent messages, recent searches) lives in
   the attached file `kept`, in `noBackupFolder()` (native, `modules/no-backup-folder`). One transaction never writes both, and nothing else may need `kept` to open (`kept-file.ts`). Bump `SCHEMA_VERSION` with any `SCHEMA` change; `KEPT_SCHEMA` (`kept-file.ts`) changes by a step that keeps the rows.
+- **Return to the front** (`src/offline/return-signal.ts`, [reference](../../docs/agents/mobile.md)) — a return or a network change re-reads the screen on top once (`useResumeTick`), never a covered one.
 - **An agent's changes** (`src/chat/agent-changes/`, [reference](../../docs/agents/mobile.md#an-agents-changes)) — a patch lives in `agentPatches` alone, drafted comments in `diffComments`: never in the offline copy, a route or a log. A draft empties when the server has its message.
 - **Collections** (`src/chat/collections/`, [reference](../../docs/agents/mobile.md#collections)) — a person's own chats filed under a name. A chat renders
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
