@@ -9,6 +9,7 @@
 import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
+import { MODEL_REQUEST_BUSY_CODE } from "../chat/lib/model-request-codes";
 import type { QueryCtx } from "../_generated/server";
 import { FOLLOWUP_DISPATCH_SCOPE } from "../lib/claim-once";
 import { REMEMBER_DISPATCH_SCOPE, rememberDispatchInFlight } from "../memory/remember-dispatch";
@@ -72,6 +73,6 @@ export const refuseWhileModelRequestInFlight = async (ctx: Reader, threadId: Id<
     const entry = await firstInFlight(ctx, threadId);
 
     if (entry !== null) {
-        throw new LunoraError("CONFLICT", entry.refusal);
+        throw new LunoraError("CONFLICT", entry.refusal, { data: { code: MODEL_REQUEST_BUSY_CODE } });
     }
 };

@@ -3076,6 +3076,8 @@ export const deleteThreads = authMutation
     })
     .output(
         v.object({
+            /** The chats left out only because a model request is being sent for them: a client asks for these again in a few seconds. */
+            busyIds: v.array(v.string()),
             deletedCount: v.number(),
             /** The chats that are deleted or on their way out: a device drops its copies of exactly these. */
             deletedIds: v.array(v.string()),
@@ -3089,7 +3091,7 @@ export const deleteThreads = authMutation
         const threadIds = [...new Set(args.threadIds)];
 
         if (threadIds.length === 0) {
-            return { deletedCount: 0, deletedIds: [], success: true };
+            return { busyIds: [], deletedCount: 0, deletedIds: [], success: true };
         }
 
         const { userId } = context.user;
@@ -3105,11 +3107,18 @@ export const deleteThreads = authMutation
 
         // One chat is deleted here and the rest get a job each: a shared, public chat alone takes half of the 50 `.global()` statements a call has.
         const deletedIds: string[] = [];
+        const busyIds: string[] = [];
 
         for (const thread of threads) {
             // A model request for this chat is being sent: the chat is left out of this batch, as a single delete waits for it
             // (`deleteThread`). The rest of the batch is deleted and the count says so.
-            if (thread?.userId !== userId || (await modelRequestInFlight(context, thread._id as Id<"threads">)) !== null) {
+            if (thread?.userId !== userId) {
+                continue;
+            }
+
+            if ((await modelRequestInFlight(context, thread._id as Id<"threads">)) !== null) {
+                busyIds.push(thread._id);
+
                 continue;
             }
 
@@ -3123,7 +3132,7 @@ export const deleteThreads = authMutation
 
         context.log.event("chat.delete_threads", { deletedCount: deletedIds.length, requested: threadIds.length });
 
-        return { deletedCount: deletedIds.length, deletedIds, success: true };
+        return { busyIds, deletedCount: deletedIds.length, deletedIds, success: true };
     });
 
 export const getAllThreadRelationships = authQuery.input({}).query(async ({ ctx: context }) => {

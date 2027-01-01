@@ -20,6 +20,7 @@ import { beginRememberDispatch, endRememberDispatch } from "../memory/functions"
 import { REMEMBER_DISPATCH_TTL_MS } from "../memory/remember-dispatch";
 import schema from "../schema";
 import { deleteThread, deleteThreads, softDeleteThread } from "./functions";
+import { MODEL_REQUEST_BUSY_CODE } from "./lib/model-request-codes";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -203,7 +204,8 @@ describe.each(PATHS)("$name and a model request", ({ landed, run }) => {
             const held = await kind.begin(threadId);
 
             expect(held).toEqual(expect.any(Number));
-            await expect(run(threadId)).rejects.toMatchObject({ code: "CONFLICT" });
+            // A client tells this refusal from any other by its code, and asks again; the public API and the CLI keep the `CONFLICT`.
+            await expect(run(threadId)).rejects.toMatchObject({ code: "CONFLICT", data: { code: MODEL_REQUEST_BUSY_CODE } });
             expect(landed(await row(threadId))).toBe(false);
 
             await kind.end(threadId, held);
@@ -295,11 +297,23 @@ describe("a bulk delete", () => {
                 const threadIds = place === "first" ? [busy, ...others] : [...others, busy];
                 const result = await as(OWNER).mutation(deleteThreads as never, { threadIds } as never);
 
-                expect(result).toMatchObject({ deletedCount: 2, deletedIds: expect.not.arrayContaining([busy]) });
+                expect(result).toMatchObject({ busyIds: [busy], deletedCount: 2, deletedIds: expect.not.arrayContaining([busy]) });
                 expect(await deletingAtOf(busy)).toBeUndefined();
 
                 await expect(inFlight(busy)).resolves.not.toBeNull();
             }
+        });
+
+        it("names only the busy chat as busy: a chat that is not the person's is left out without a reason to ask again", async () => {
+            const busy = await chat();
+            const foreign = await chat({ userId: "someone-else" });
+
+            await kind.begin(busy);
+
+            await expect(as(OWNER).mutation(deleteThreads as never, { threadIds: [busy, foreign] } as never)).resolves.toMatchObject({
+                busyIds: [busy],
+                deletedIds: [],
+            });
         });
 
         it("the delete landed first: no request begins for the chat, and no claim is left behind", async () => {
