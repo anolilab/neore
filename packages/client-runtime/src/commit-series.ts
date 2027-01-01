@@ -3,6 +3,8 @@
  * in at most one, the rest uncommitted), a model's proposed grouping judged as untrusted text, and what a failed commit says about itself. Nothing
  * here commits: each commit goes the way one commit does (`host-commit.ts`), naming the plan's token.
  */
+import { cutText } from "@neore/ai/utils/cut-text";
+
 import { COMMIT_MESSAGE_MAX, commitMessageFits } from "./host-commit";
 
 /** The most commits one proposal holds: each is a call to the computer, made one after the other. */
@@ -133,7 +135,7 @@ const JSON_FENCE_LINE = /^[ \t]*```json[ \t\r]*$/mu;
 
 /** The json object of a reply: from the first brace to the last, in its last fenced json block when it has one. */
 const jsonOf = (answer: string): unknown => {
-    const fenced = answer.slice(0, ANSWER_CHARS_MAX).split(JSON_FENCE_LINE).at(-1) ?? "";
+    const fenced = cutText(answer, ANSWER_CHARS_MAX).split(JSON_FENCE_LINE).at(-1) ?? "";
     const start = fenced.indexOf("{");
     const end = fenced.lastIndexOf("}");
 

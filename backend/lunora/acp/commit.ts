@@ -188,7 +188,7 @@ export const commitAndPush = authMutation
         // Sensitive: the text and the file names are the person's repository's, and stay out of request logs.
         message: v.sensitive(v.string().max(COMMIT_MESSAGE_CHARS)),
         paths: vCommitPaths,
-        planToken: v.optional(v.string().max(MAX_LENGTH.id)),
+        planToken: v.optional(v.sensitive(v.string().max(MAX_LENGTH.id))),
         threadId: v.id("threads"),
     })
     .output(vCommitStarted)
