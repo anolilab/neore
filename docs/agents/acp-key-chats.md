@@ -88,9 +88,9 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
   is judged: not the switch, the project's files or the number of turns. Nothing is switched for a prompt that stays. A prompt in the person's own words after it is theirs, in any mode.
   Two know it, and either is enough, since both only narrow:
   - The backend signs `holdToAsking` in `acp_send` (`send-turn.ts`), beside `asWritten` or `keepStanding` and whatever the client claims. It reads the saved prompts
-    (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent, for a worker and for the job that continues at a reset. "Continue" looks through other ones and
-    through prompts that never reached the agent (`providerMetadata.neore.neverSent`). The chat's path, the order of sending and the path the prompt joins are read: an agent that stayed remembers what came after the prompt
-    the person went back to. Where neither says, the session's mark does.
+    (`untyped-work.ts`), so it holds after a restart, in a loaded session, with another agent, for a worker and for the job that continues at a reset. "Continue" looks through other ones, `/compact` and
+    prompts that never reached the agent (`providerMetadata.neore.neverSent`). Three things are read: the chat's path, the path the prompt joins, and what the agent's own session holds (`nativeSessionId`). An
+    agent remembers what came after the prompt the person went back to, and one the chat comes back to loads its own session, which ends where it left. Where one cannot say, as in a fork, the session's mark does.
   - The desktop, in the session that is open, goes by what its agent worked on last (`lastAtWork`). That covers a sentence typed in its window, and a backend from before this. **Left open:** that
     sentence typed by hand in the window after the app was started again. No button there sends it, and the mode stands beside the box.
   - Such a turn is `heldTo` `continued`, no kind of origin: it is not stopped for a request nobody answered in time, nor counted or ended as a key's.

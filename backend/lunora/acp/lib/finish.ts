@@ -391,14 +391,15 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
 
-    if (neverSent) {
+    // The app's own notes can have gone into the turn before its prompt was kept back, which reads as a word of the agent's. The computer's word then still holds for a
+    // prompt with no origin: the conversation it was to carry is owed again. One nobody typed has its marks taken back only where it is certain.
+    if (neverSent || (told.neverSent === true && stream.hostOrigin === undefined)) {
         await takeBackUnreached(ctx, stream);
     }
 
     if (opener) {
         // A prompt the person typed that waited in vain (for their own model server, for the folder to be recorded) says nothing of the agent's saved session.
-        // The app's own notes can have gone into the turn before its prompt was kept back. The computer's word then still says that a prompt of the person's is no work of the
-        // agent's (`untyped-work.ts`); one nobody typed counts as such unless it is certain.
+        // So too for what the agent worked on last (`untyped-work.ts`), where a prompt nobody typed that the person sent again counts unless it is certain.
         const isSaid = told.neverSent === true && promptOriginOf(opener.message as Parameters<typeof promptOriginOf>[0]) === undefined;
 
         await recordReceipt(ctx, opener, {

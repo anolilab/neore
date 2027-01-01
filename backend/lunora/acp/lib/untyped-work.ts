@@ -11,8 +11,13 @@ import { promptOriginOf } from "../../chat/lib/attached-text";
 import { isNeverSent, isUnreceivedPrompt } from "./unreceived-prompt";
 
 type Row = Doc<"messages">;
+type Session = Doc<"acpSessions">;
 type Message = Parameters<typeof extractText>[0] & Parameters<typeof promptOriginOf>[0];
 
+/** A chat's sessions read to tell which prompts an agent's own session holds. */
+const MAX_SESSIONS = 50;
+/** The agent's own way to make room: it begins no work, and the work before it goes on. */
+const COMPACT = /^\s*\/compact(?:\s|$)/iu;
 const PAGE_ROWS = 20;
 const MAX_PAGES = 10;
 /** Of each of the walks below. Rows weigh up to 2 MB, and the same mutation reads more than these. */
@@ -35,28 +40,61 @@ const judge = (row: Row): boolean | undefined => {
         return true;
     }
 
-    return isContinuePrompt(extractText(message) ?? "") || isUnreceivedPrompt(row) ? undefined : false;
+    const text = extractText(message) ?? "";
+
+    return isContinuePrompt(text) || COMPACT.test(text) || isUnreceivedPrompt(row) ? undefined : false;
+};
+
+/**
+ * What the agent's own session holds of the chat's prompts: those sent to it, in any of the chat's sessions that loaded it. An agent the chat comes back to loads the one
+ * it had, and never saw what another did meanwhile as its own work. `isWhole`: nothing was in it before this chat, as there is in a fork of another chat's.
+ */
+const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row: Row) => boolean; isWhole: boolean }> => {
+    const { page: sessions } = await ctx.db.acpSessions.findMany({
+        limit: MAX_SESSIONS,
+        orderBy: [{ _creationTime: "desc" }],
+        where: { threadId: session.threadId },
+    });
+    const own = sessions.filter(
+        ({ _id, nativeSessionId }) => _id === session._id || (nativeSessionId !== undefined && nativeSessionId === session.nativeSessionId),
+    );
+    const ownIds = new Set(own.map(({ _id }) => _id));
+    const first = own.at(-1);
+
+    return {
+        holds: (row) => {
+            const sentTo = sessions.find(({ _creationTime }) => _creationTime <= row._creationTime);
+
+            return sentTo !== undefined && ownIds.has(sentTo._id);
+        },
+        isWhole: first?.restored !== true && first?.resumed !== true,
+    };
 };
 
 /**
  * Whether "Continue" in this chat goes on with work nobody typed (an API key's, a run's), or with the person's own going on with it: the computer then holds the agent to
  * the mode in which it asks (`holdToAsking`, `docs/agents/acp-key-chats.md`). Read off the saved prompts, so it outlives a restart, another session and another agent.
  *
- * Three orders count, and any is enough: the chat's path, which an agent that takes the chat over is handed; the order in which the prompts were sent, which is what an
- * agent that stayed remembers when the person went back to an earlier prompt; and the path the prompt joins, which is the chat they see, when it is sent in the place of
- * another (`parentMessageId`). Where one does not say, the session's mark does.
+ * Three orders count, and any is enough: the chat's path, which an agent that takes the chat over is handed; what the agent's own session holds, in the order it was sent,
+ * which is what it remembers when the person went back to an earlier prompt or to it from another agent; and the path the prompt joins, which is the chat they see, when it
+ * is sent in the place of another (`parentMessageId`). Where one cannot say, the session's mark does.
  */
 export const goesOnWithUntypedWork = async (
     ctx: QueryCtx,
-    { parentMessageId, session, threadId }: { parentMessageId?: string; session: Pick<Doc<"acpSessions">, "originPrompted">; threadId: Id<"threads"> },
+    { parentMessageId, session, threadId }: { parentMessageId?: string; session: Session; threadId: Id<"threads"> },
 ): Promise<boolean> => {
-    const judgeFrom = async (start: Row | null, read: typeof walkPath): Promise<boolean> => {
+    const isMarked = session.originPrompted === true;
+    const judgeFrom = async (
+        start: Row | null,
+        read: typeof walkPath,
+        { atTop = isMarked, holds = () => true }: { atTop?: boolean; holds?: (row: Row) => boolean } = {},
+    ): Promise<boolean> => {
         const meter: ByteMeter = { limit: MAX_BYTES, used: 0 };
         let from = start;
 
         for (let page = 0; from && page < MAX_PAGES && meter.used < meter.limit; page += 1) {
             const { next, rows } = await read(ctx, threadId, from, { limit: PAGE_ROWS, meter });
-            const found = rows.map((row) => judge(row)).find((answer) => answer !== undefined);
+            const found = rows.map((row) => (isContextResetRow(row) || holds(row) ? judge(row) : undefined)).find((answer) => answer !== undefined);
 
             if (found !== undefined) {
                 return found;
@@ -65,13 +103,19 @@ export const goesOnWithUntypedWork = async (
             from = next;
         }
 
-        return session.originPrompted === true;
+        return from === null ? atTop : isMarked;
     };
     const thread = await ctx.db.get("threads", threadId);
 
-    return (
-        (await judgeFrom(thread && (await leafRowOf(ctx, thread)), walkPath)) ||
-        (await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore)) ||
-        (parentMessageId !== undefined && (await judgeFrom(await getThreadRow(ctx, threadId, parentMessageId), walkPath)))
-    );
+    if (await judgeFrom(thread && (await leafRowOf(ctx, thread)), walkPath)) {
+        return true;
+    }
+
+    if (parentMessageId !== undefined && (await judgeFrom(await getThreadRow(ctx, threadId, parentMessageId), walkPath))) {
+        return true;
+    }
+
+    const { holds, isWhole } = await memoryOf(ctx, session);
+
+    return await judgeFrom(await getMaxMessage(ctx, threadId), pathPageBefore, { atTop: isMarked && !isWhole, holds });
 };

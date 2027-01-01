@@ -739,6 +739,15 @@ describe("going on with what nobody typed", () => {
         expect(await signed()).not.toHaveProperty("holdToAsking");
     });
 
+    it("stays so when the person only had the agent make room", async () => {
+        const { threadId } = await stopped();
+
+        await answered(await typed(threadId, { text: "/compact" }));
+        await goOn(threadId);
+
+        expect(await signed()).toMatchObject({ holdToAsking: true });
+    });
+
     it("is not held for a key's prompt that no agent got", async () => {
         const { threadId } = await start();
 
