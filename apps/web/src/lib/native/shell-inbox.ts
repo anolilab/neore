@@ -24,6 +24,15 @@ export const onNativeMenuCommand = (handler: (command: NativeMenuCommand) => voi
     );
 };
 
+/** Calls `handler` each time the computer wakes from sleep. A no-op without `wake`: a shell from before the event sends nothing. */
+export const onNativeWake = (handler: () => void): UnlistenFunction => {
+    if (!hasNativeCapability("wake")) {
+        return () => {};
+    }
+
+    return getNative()?.onWake?.(handler) ?? (() => {});
+};
+
 /** Takes (and clears) the text of a deep link the shell is holding for the composer, if any. */
 export const takePendingDraft = async (): Promise<string | undefined> => {
     try {

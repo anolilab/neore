@@ -4,7 +4,7 @@
  * Files dropped on the dock icon: the listener stays subscribed while the session resolves (a re-subscribe mid-drain
  * lost the drop), and a drop carries the account known when it arrives.
  */
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const inbox = vi.hoisted(() => {
@@ -112,6 +112,10 @@ vi.mock("./shell-inbox", () => {
     };
 });
 
+vi.mock("./wake-check", () => {
+    return { default: () => <div data-testid="wake-check" /> };
+});
+
 vi.mock("@/features/chat/core/utils/composer-submit", () => {
     return { requestComposerAttach };
 });
@@ -188,5 +192,22 @@ describe("NativeBridge dock drops", () => {
 
         expect(router.navigate).toHaveBeenNthCalledWith(1, { search: undefined, to: "/chat/abc" });
         expect(router.navigate).toHaveBeenNthCalledWith(2, { search: { number: "7", repository: "r" }, to: "/develop" });
+    });
+
+    it("checks the live connection on a wake only while someone is signed in", () => {
+        session.data = null;
+        session.isPending = false;
+
+        const { rerender } = render(<NativeBridge />);
+
+        expect(screen.queryByTestId("wake-check")).toBeNull();
+
+        session.data = { user: { id: "u1" } };
+        rerender(<NativeBridge />);
+        expect(screen.getByTestId("wake-check")).toBeTruthy();
+
+        session.data = null;
+        rerender(<NativeBridge />);
+        expect(screen.queryByTestId("wake-check")).toBeNull();
     });
 });

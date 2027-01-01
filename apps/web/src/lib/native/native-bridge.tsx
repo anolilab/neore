@@ -13,6 +13,7 @@ import { trackEvent } from "@/lib/analytics";
 
 import { getNativeDeviceStatus } from "./device-bridge";
 import { completeNativeSignIn, onNativeCompose, onNativeDraft, onNativeFiles, onNativeMenuCommand, onNativeNavigate, onNativeSignIn } from "./shell-inbox";
+import WakeCheck from "./wake-check";
 
 /** Only the desktop shell ever loads it. */
 const DeviceRelay = lazy(async () => await import("@/features/devices/components/device-relay"));
@@ -199,14 +200,19 @@ const NativeBridge = (): JSX.Element | null => {
         [t],
     );
 
+    const wake = session?.user ? <WakeCheck /> : null;
+
     if (!hasDeviceTools || !afterFirstPaint || !session?.user || session.user.isAnonymous === true) {
-        return null;
+        return wake;
     }
 
     return (
-        <Suspense fallback={null}>
-            <DeviceRelay />
-        </Suspense>
+        <>
+            {wake}
+            <Suspense fallback={null}>
+                <DeviceRelay />
+            </Suspense>
+        </>
     );
 };
 
