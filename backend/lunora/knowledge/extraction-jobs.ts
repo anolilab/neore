@@ -7,7 +7,9 @@
  * ({@link indexKnowledgeBatch}) reads one slice from R2, cuts it, embeds the next passages and writes vectors, passages, the cursor and the
  * next step in ONE transaction, so a redelivered step finds the cursor moved and writes nothing. {@link finishKnowledgeIndex} marks the file
  * indexed. {@link checkKnowledgeJob} runs beside the job: it asks the Worker when nothing was heard, and restarts a step chain that stopped.
- * A file that stops moving is failed by the same reaper as any other (`housekeeping.ts`).
+ * A file that stops moving is failed by the same reaper as any other (`housekeeping.ts`). Its owner may stop a running read
+ * ({@link stopKnowledgeFile}) and try a failed one again ({@link retryKnowledgeFile}), under a new job id: the old job's messages, steps and
+ * check then find a row that names another job, and write nothing.
  *
  * Who may write the row, state by state, is the table "ROW WRITE RULES" above `updateFileStatus` in `knowledge/functions.ts`.
  */
@@ -22,13 +24,15 @@ import { validateVectorDimension, type VectorDimension } from "../agent/vector/t
 import { OrganizationPolicyUnreadableError } from "../chat/lib/embedding-policy";
 import { DOCUMENT_JOBS_SECRET } from "../env";
 import { claimFence, claimOnce } from "../lib/claim-once";
+import { authMutation, rateLimit } from "../lib/crpc";
 import { deleteObjectsExcept } from "../lib/delete-objects-except";
 import { DocumentJobError } from "../lib/document-job-error";
 import { isSafeJobPath } from "../lib/document-job-id";
-import { createDocumentJobsClient, isSubmittableDocument } from "../lib/document-jobs-client";
+import { createDocumentJobsClient, isSubmittableDocument, newDocumentJobId } from "../lib/document-jobs-client";
 import { extractionMessageFor, jobReasonOf } from "../lib/extraction-reason";
 import { enqueueJob, enqueueJobAfterCommit } from "../lib/job-queue";
 import { NoAllowedUtilityModelError } from "../lib/no-allowed-utility-model-error";
+import { patchRow } from "../lib/patch";
 import { isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
 import { CHUNK_TARGET_TOKENS, type ChunkOptions, chunkText, estimateTokens, type TextChunk } from "./chunking";
 import { deleteKnowledgeFileChunks } from "./file-removal";
@@ -70,6 +74,11 @@ export const READER_CHANGED_MESSAGE = "The reader changed while this file was in
 export const TOO_MANY_PASSAGES_MESSAGE = `This document yields more than ${String(MAX_CHUNKS_PER_JOB_DOCUMENT)} passages. Split it into smaller files.`;
 const NO_TEXT_MESSAGE = "No text content could be extracted from the file";
 
+export const STOPPED_MESSAGE = "Stopped.";
+export const NOT_BEING_READ_MESSAGE = "This file is not being read.";
+export const NOT_A_JOB_FILE_MESSAGE = "Only a file read by the document reader can be tried again. Remove it and add it again.";
+export const NOT_FAILED_MESSAGE = "Only a file that failed or was stopped can be tried again.";
+
 /** What a job's failure code (or an unusable output) says on the row. The Worker's own wording never reaches it. */
 const failureMessageFor = (reason: unknown): string => {
     const known = jobReasonOf(reason);
@@ -100,8 +109,13 @@ const purgeFailedOutput = async (ctx: Pick<MutationCtx, "db" | "scheduler">, fil
 };
 
 /** Fails a job's file and has its job stopped and its output deleted. The caller has read the row in the state it may fail. */
-const failRow = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, file: Doc<"knowledgeFiles">, error: string): Promise<void> => {
-    await ctx.db.patch("knowledgeFiles", file._id, { error, status: "failed", updatedAt: ctx.now });
+const failRow = async (
+    ctx: Pick<MutationCtx, "db" | "now" | "scheduler">,
+    file: Doc<"knowledgeFiles">,
+    error: string,
+    progress?: Doc<"knowledgeFiles">["ingestProgress"],
+): Promise<void> => {
+    await ctx.db.patch("knowledgeFiles", file._id, { error, status: "failed", updatedAt: ctx.now, ...(progress && { ingestProgress: progress }) });
     await purgeFailedOutput(ctx, file);
 };
 
@@ -127,8 +141,9 @@ const enqueueStep = async (
 // ============================================================================
 
 /**
- * Moves a new job's file to `reading`, pins what its pages are cut with, and schedules the first check. A redelivery (already `reading`)
- * applies again, counting the deliveries. `null`: the file is not waiting for its job.
+ * Moves a new job's file to `reading`, pins what its pages are cut with, and schedules the first check of a new file. A file cleared for a
+ * Try again has its check already: the one scheduled when the clearing began, known by the progress the row still carries. A redelivery
+ * (already `reading`) applies again, counting the deliveries. `null`: the file is not waiting for its job.
  */
 export const claimKnowledgeJobStart = internalMutation
     .input({ fileId: v.id("knowledgeFiles") })
@@ -146,7 +161,8 @@ export const claimKnowledgeJobStart = internalMutation
             return null;
         }
 
-        if (state === "born") {
+        // One chain of checks a job.
+        if (state === "born" && file.ingestProgress === undefined) {
             await ctx.scheduler.runAfter(CHECK_FIRST_MS, internal.knowledge.extraction_jobs.checkKnowledgeJob, {
                 fileId: args.fileId,
                 jobId: file.ingestJobId,
@@ -822,8 +838,8 @@ export const finishKnowledgeIndex = internalAction
 // ============================================================================
 
 /**
- * Deletes a step of a `clearing` file's passages and queues the next; with none left the file goes back to `born` and its start is queued.
- * Nothing moves a file to `clearing` yet.
+ * Deletes a step of a `clearing` file's passages, and with them their vectors, and queues the next; with none left the file goes back to
+ * `born` and its start is queued.
  */
 export const clearKnowledgeFile = internalMutation
     .input({ fileId: v.id("knowledgeFiles"), jobId: v.string() })
@@ -988,6 +1004,87 @@ export const stopKnowledgeJob = internalAction
         if (!stopped) {
             throw new LunoraError("INTERNAL", `Could not tell the document-jobs Worker to stop job ${args.jobId}`);
         }
+
+        return null;
+    });
+
+// ============================================================================
+// The owner's Stop and Try again
+// ============================================================================
+
+const ownFileOf = async (ctx: Pick<MutationCtx, "db">, fileId: Id<"knowledgeFiles">, userId: string): Promise<Doc<"knowledgeFiles">> => {
+    const file = await ctx.db.get("knowledgeFiles", fileId);
+
+    if (!file || file.userId !== userId) {
+        throw new LunoraError("NOT_FOUND", "Knowledge file not found");
+    }
+
+    return file;
+};
+
+/**
+ * Stops the read or the indexing of the caller's file: it fails as stopped, and its job is told to stop and its output deleted. Passages
+ * already written stay, until a Try again or a removal.
+ */
+export const stopKnowledgeFile = authMutation
+    .input({ fileId: v.id("knowledgeFiles") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const file = await ownFileOf(ctx, args.fileId, ctx.user.userId);
+        // A row with no job reads `none`, whatever id is asked for.
+        const state = knowledgeJobState(file, file.ingestJobId ?? "");
+
+        if (state !== "reading" && state !== "indexing") {
+            throw new LunoraError("BAD_REQUEST", NOT_BEING_READ_MESSAGE);
+        }
+
+        const progress = file.ingestProgress ?? { chunksDone: 0, pagesDone: 0, pagesTotal: 0, phase: state };
+
+        await failRow(ctx, file, STOPPED_MESSAGE, { ...progress, stopped: true });
+
+        ctx.log.event("knowledge.stop_file", { phase: state });
+
+        return null;
+    });
+
+/**
+ * Reads a failed job file of the caller's again, from nothing, as a new job: its passages are cleared first ({@link clearKnowledgeFile}),
+ * then it starts as a new file does. The old job is told to stop and its output deleted, here because its own check no longer will.
+ */
+export const retryKnowledgeFile = authMutation
+    // A try is a paid read and a paid indexing, as an add is.
+    .use(rateLimit("knowledge/add"))
+    .input({ fileId: v.id("knowledgeFiles") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const file = await ownFileOf(ctx, args.fileId, ctx.user.userId);
+        const { ingestFileRef: fileRef, ingestJobId: oldJobId } = file;
+
+        if (oldJobId === undefined || fileRef === undefined) {
+            throw new LunoraError("BAD_REQUEST", NOT_A_JOB_FILE_MESSAGE);
+        }
+
+        if (knowledgeJobState(file, oldJobId) !== "failed") {
+            throw new LunoraError("BAD_REQUEST", NOT_FAILED_MESSAGE);
+        }
+
+        const jobId = newDocumentJobId();
+
+        await patchRow(ctx.db, "knowledgeFiles", file, {
+            error: "",
+            ingestCursor: undefined,
+            ingestJobId: jobId,
+            ingestPinned: { ...chunkingFor(file.name, file.mimeType), parserVersion: INGEST_PARSER_VERSION },
+            ingestProgress: { chunksDone: 0, pagesDone: 0, pagesTotal: 0, phase: "clearing" as const },
+            status: "processing",
+            // A failed row may be hours old: the reaper and the clearing check count from now.
+            updatedAt: ctx.now,
+        });
+        await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, { fileRef, jobId: oldJobId, purge: "job" });
+        await ctx.scheduler.runAfter(CHECK_FIRST_MS, internal.knowledge.extraction_jobs.checkKnowledgeJob, { fileId: args.fileId, jobId });
+        await enqueueJobAfterCommit(ctx, internal.knowledge.extraction_jobs.clearKnowledgeFile, { fileId: args.fileId, jobId }, { shardKey: file.userId });
+
+        ctx.log.event("knowledge.retry_file", { retried: true });
 
         return null;
     });

@@ -1,16 +1,19 @@
 /**
- * A knowledge file read by a document job, from its insert to `indexed`: the start, the Worker's messages, the batches, the finish and the
- * check, run through the real actions over the real mutations, with the Worker, the R2 output, the models and the queue faked.
+ * A knowledge file read by a document job, from its insert to `indexed`: the start, the Worker's messages, the batches, the finish, the
+ * check and the owner's Stop and Try again, run through the real actions over the real mutations, with the Worker, the R2 output, the models
+ * and the queue faked.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { signedIn } from "../../test/signed-in";
 import { internal } from "../_generated/internal";
-import { deleteBatch } from "../agent/vector";
+import { deleteBatch, insertVector } from "../agent/vector";
 import { OrganizationPolicyUnreadableError } from "../chat/lib/embedding-policy";
 import { ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import { releaseKey } from "../lib/claim-once";
 import schema from "../schema";
+import { deleteEmbeddingsBatch } from "./delete-embeddings";
 import { insertJobDocument, isJobDocument } from "./documents";
 import {
     applyKnowledgeMessage,
@@ -31,16 +34,19 @@ import {
     purgeFailedKnowledgeJob,
     READER_CHANGED_MESSAGE,
     READER_UNAVAILABLE_MESSAGE,
+    retryKnowledgeFile,
     scheduleKnowledgeCheck,
     startKnowledgeIndexing,
     startKnowledgeJob,
     STEP_LEASE_MS,
+    stopKnowledgeFile,
     stopKnowledgeJob,
     TOO_MANY_PASSAGES_MESSAGE,
 } from "./extraction-jobs";
 import { getCollectionOrganization, getFile } from "./functions";
 import { STUCK_INGEST_MS, sweepKnowledgeFiles } from "./housekeeping";
 import { INGEST_PARSER_VERSION } from "./ingest";
+import { knowledgeJobState } from "./job-state";
 
 const state = vi.hoisted(() => {
     return {
@@ -164,9 +170,7 @@ vi.mock("../chat/lib/sensitive-terms-read", async (importOriginal) => {
 
 type Harness = ReturnType<typeof lunoraTest>;
 
-const USER = "useraaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const TABLE_HEADING = /### Table \d+/u;
-const STORAGE_KEY = `knowledge/${USER}/V1StGXR8_Z5jdHi6B-myT`;
 
 const refOf = (reference: unknown): string => (reference as { __lunoraRef: string }).__lunoraRef;
 const jobs = internal.knowledge.extraction_jobs;
@@ -198,6 +202,9 @@ const FUNCTIONS: Record<string, unknown> = {
 let harness: Harness;
 let objects: Map<string, string>;
 let fileId: string;
+/** A real account, so that the owner can sign in (Stop, Try again). */
+let USER: string;
+let STORAGE_KEY: string;
 
 const storage = {
     delete: async (key: string) => {
@@ -338,6 +345,10 @@ const paragraphs = (count: number, label: string): string =>
 beforeEach(async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     harness = lunoraTest(schema as never);
+    USER = (await harness.run(
+        async (ctx: any) => await ctx.db.insert("user", { createdAt: 0, email: "owner@example.com", emailVerified: true, name: "owner", updatedAt: 0 }),
+    )) as string;
+    STORAGE_KEY = `knowledge/${USER}/V1StGXR8_Z5jdHi6B-myT`;
     objects = new Map([[STORAGE_KEY, "%PDF"]]);
     delivered = 0;
     state.embeddingsAllowed = true;
@@ -929,5 +940,269 @@ describe("clearKnowledgeFile", () => {
         expect(await chunks()).toStrictEqual([]);
         await expect(row()).resolves.toMatchObject({ status: "pending" });
         expect(committed().map((job) => job.functionPath)).toStrictEqual([refOf(jobs.startKnowledgeJob)]);
+    });
+});
+
+describe("the owner's Stop and Try again", () => {
+    const LONG = { content: "", pages: [{ content: `# Guide\n\n${paragraphs(PASSAGES_PER_BATCH + 2, "Long")}`, pageNumber: 1 }] };
+
+    beforeEach(start);
+
+    const stop = async (): Promise<unknown> => await signedIn(harness, USER).mutation(stopKnowledgeFile as never, { fileId } as never);
+    const retry = async (): Promise<unknown> => await signedIn(harness, USER).mutation(retryKnowledgeFile as never, { fileId } as never);
+    const jobId = async (): Promise<string> => {
+        const file = await row();
+
+        return file.ingestJobId as string;
+    };
+    const checksFor = (job: string) => scheduled(jobs.checkKnowledgeJob).filter((entry) => entry.args.jobId === job);
+    const deleteScheduledEmbeddings = async (): Promise<void> => {
+        for (const entry of scheduled(internal.knowledge.delete_embeddings.deleteEmbeddingsBatch)) {
+            await act(deleteEmbeddingsBatch, entry.args);
+        }
+    };
+
+    /** A long file stopped with its first batch written, and tried again: answers the job it had. The clear is still queued. */
+    const stoppedAndRetried = async (): Promise<string> => {
+        const old = await jobId();
+
+        await writeOutput([LONG]);
+        await consume("done");
+        await deliver();
+        await stop();
+        await retry();
+
+        return old;
+    };
+
+    it("clears the passages and their vectors, then reads the file again from nothing", async () => {
+        await writeOutput([LONG]);
+        await consume("done");
+        await deliver();
+
+        expect(await chunks()).toHaveLength(PASSAGES_PER_BATCH);
+        expect(await all("embeddings_1024")).toHaveLength(PASSAGES_PER_BATCH);
+
+        await stop();
+        await retry();
+        await drainQueue();
+        await deleteScheduledEmbeddings();
+
+        expect(await chunks()).toStrictEqual([]);
+        expect(await all("embeddings_1024")).toStrictEqual([]);
+        await expect(row()).resolves.toMatchObject({ ingestProgress: { phase: "reading", submits: 1 }, status: "processing" });
+        await expect(row()).resolves.not.toHaveProperty("ingestProgress.stopped");
+
+        await writeOutput([LONG]);
+        await consume("done");
+        await drainQueue();
+
+        const stored = await chunks();
+
+        await expect(row()).resolves.toMatchObject({ chunkCount: stored.length, error: "", status: "indexed" });
+        expect(stored.map((chunk) => chunk.chunkIndex)).toStrictEqual(Array.from(stored, (_, index) => index));
+        expect(await all("embeddings_1024")).toHaveLength(stored.length);
+    });
+
+    it("clears 500 passages and their vectors a step, each transaction within a shard's limits", async () => {
+        await stop();
+        await retry();
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 501; index += 1) {
+                const vector = Array.from({ length: 1024 }, (_, at) => Math.sin(index * 1024 + at + 1) / 3);
+                const embeddingId = await insertVector(ctx, 1024, { model: "m", table: "knowledgeChunks", userId: USER, vector });
+
+                await ctx.db.insert("knowledgeChunks", { chunkIndex: index, content: "word ".repeat(400), embeddingId, fileId, userId: USER });
+            }
+        });
+
+        const bytesOf = (rows: Record<string, any>[]): number => rows.reduce((total, entry) => total + JSON.stringify(entry).length, 0);
+        const passages = bytesOf(await chunks());
+        const vectors = bytesOf(await all("embeddings_1024"));
+
+        await deliver();
+
+        expect(await chunks()).toHaveLength(1);
+        await expect(row()).resolves.toMatchObject({ ingestProgress: { phase: "clearing" }, status: "processing" });
+
+        await deleteScheduledEmbeddings();
+
+        expect(await all("embeddings_1024")).toHaveLength(1);
+        // The step's mutation reads and deletes the passages; the vectors go in a second one. A transaction takes 32 MiB.
+        expect(passages).toBeLessThan(2 * 1024 * 1024);
+        expect(vectors).toBeLessThan(32 * 1024 * 1024);
+    });
+
+    it("keeps one chain of checks for the new job, from the clear through its start", async () => {
+        await stop();
+        await retry();
+
+        const next = await jobId();
+
+        expect(checksFor(next)).toHaveLength(1);
+
+        await expect(drainQueue()).resolves.toStrictEqual([refOf(jobs.clearKnowledgeFile), refOf(jobs.startKnowledgeJob)]);
+
+        await expect(row()).resolves.toMatchObject({ ingestProgress: { phase: "reading" } });
+        expect(checksFor(next)).toHaveLength(1);
+
+        await act(checkKnowledgeJob, { fileId, jobId: next });
+
+        // The one that ran and the one it scheduled.
+        expect(checksFor(next)).toHaveLength(2);
+    });
+
+    it("queues a clear again when none committed for the length of a lease, and keeps checking", async () => {
+        await stop();
+        await retry();
+
+        const next = await jobId();
+
+        state.workerCalls = [];
+        await patchRow({ updatedAt: Date.now() - STEP_LEASE_MS + 60_000 });
+        await act(checkKnowledgeJob, { fileId, jobId: next });
+
+        expect(state.enqueued).toStrictEqual([]);
+        expect(checksFor(next)).toHaveLength(2);
+
+        await patchRow({ updatedAt: Date.now() - STEP_LEASE_MS - 1000 });
+        await act(checkKnowledgeJob, { fileId, jobId: next });
+
+        expect(state.enqueued).toStrictEqual([{ args: { fileId, jobId: next }, path: refOf(jobs.clearKnowledgeFile), shardKey: USER }]);
+        expect(state.workerCalls).toStrictEqual([]);
+        expect(checksFor(next)).toHaveLength(3);
+    });
+
+    it("purges the old job's output only, however late", async () => {
+        await writeOutput([{ content: "old" }]);
+
+        const oldPrefix = await outputPrefix();
+
+        await stop();
+        await retry();
+        await drainQueue();
+        await writeOutput([{ content: "new" }]);
+
+        const newPrefix = await outputPrefix();
+
+        for (const entry of scheduled(jobs.stopKnowledgeJob)) {
+            await act(stopKnowledgeJob, entry.args);
+        }
+
+        expect([...objects.keys()].filter((key) => key.startsWith(oldPrefix))).toStrictEqual([]);
+        expect([...objects.keys()].filter((key) => key.startsWith(newPrefix))).toHaveLength(2);
+    });
+
+    it("stops and purges the new job when it fails in its turn", async () => {
+        await stop();
+        await retry();
+        await drainQueue();
+
+        const next = await jobId();
+
+        await consume("failed", { reason: "unreadable" });
+
+        expect(scheduled(jobs.stopKnowledgeJob).map((entry) => entry.args)).toContainEqual({ fileRef: fileRef(), jobId: next, purge: "job" });
+        await expect(row()).resolves.toMatchObject({ status: "failed" });
+    });
+
+    describe("the old job, once the new one reads", () => {
+        let old: string;
+
+        beforeEach(async () => {
+            old = await stoppedAndRetried();
+            // The old job's queued batch drops, the clear runs and the new job starts.
+            await drainQueue();
+        });
+
+        it.each(["progress", "failed", "done"] as const)("has its `%s` message dropped", async (type) => {
+            const before = await row();
+
+            await consume(type, { jobId: old, pagesDone: 9, pagesTotal: 9, reason: "unreadable" });
+
+            expect(await row()).toStrictEqual(before);
+            expect(knowledgeJobState(before as never, old)).toBe("other");
+        });
+
+        it("has its check stop: no question to the Worker, no write and no next check", async () => {
+            await patchRow({ updatedAt: Date.now() - CHECK_QUIET_MS - 1000 });
+            state.workerCalls = [];
+
+            const before = await row();
+            const checks = scheduled(jobs.checkKnowledgeJob).length;
+
+            await act(checkKnowledgeJob, { fileId, jobId: old });
+
+            expect(await row()).toStrictEqual(before);
+            expect(state.workerCalls).toStrictEqual([]);
+            expect(state.enqueued).toStrictEqual([]);
+            expect(scheduled(jobs.checkKnowledgeJob)).toHaveLength(checks);
+        });
+    });
+
+    describe("the old job, once the new one is indexed", () => {
+        let old: string;
+
+        /** The new job at the same cursor the old one could name: only the job id tells them apart. */
+        const indexing = async (slice: Record<string, unknown>): Promise<void> => {
+            await drainQueue();
+            await writeOutput([slice]);
+            await consume("done");
+        };
+
+        beforeEach(async () => {
+            old = await stoppedAndRetried();
+        });
+
+        it("has its batch claim dropped", async () => {
+            await indexing(LONG);
+
+            const before = await row();
+            const embedded = state.embedded.length;
+
+            await expect(
+                harness.run(async (ctx: any) => await ctx.runMutation(claimKnowledgeStep, { chunkInSlice: 0, fileId, jobId: old, slice: 0 })),
+            ).resolves.toBeNull();
+            await act(indexKnowledgeBatch, { chunkInSlice: 0, fileId, jobId: old, slice: 0 });
+
+            expect(await row()).toStrictEqual(before);
+            expect(state.embedded).toHaveLength(embedded);
+        });
+
+        it("has its batch commit dropped", async () => {
+            await indexing(LONG);
+
+            const before = await row();
+
+            await expect(
+                harness.run(
+                    async (ctx: any) =>
+                        await ctx.runMutation(commitKnowledgeBatch, {
+                            chunks: [{ content: "late" }],
+                            fileId,
+                            from: { chunkInSlice: 0, slice: 0 },
+                            jobId: old,
+                            next: { chunkInSlice: 1, slice: 0, tablesBefore: 0 },
+                        }),
+                ),
+            ).resolves.toBe(false);
+            expect(await row()).toStrictEqual(before);
+            expect(await chunks()).toStrictEqual([]);
+        });
+
+        it("has its finish dropped", async () => {
+            await indexing({ content: "text" });
+            await deliver();
+
+            const before = await row();
+
+            expect(before.ingestCursor).toMatchObject({ slice: 1, sliceCount: 1 });
+
+            await act(finishKnowledgeIndex, { fileId, jobId: old, slice: 1 });
+            await expect(harness.run(async (ctx: any) => await ctx.runMutation(completeKnowledgeIndex, { fileId, jobId: old }))).resolves.toBe(false);
+
+            expect(await row()).toStrictEqual(before);
+            expect(state.summaryPrompts).toStrictEqual([]);
+        });
     });
 });

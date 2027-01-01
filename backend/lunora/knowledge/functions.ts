@@ -346,9 +346,9 @@ export const getVaultFile = internalQuery.input({ vaultFileId: v.id("files") }).
 /**
  * ROW WRITE RULES: `knowledgeFiles`
  *
- * WHO MAY WRITE is decided by `ingestJobId`, set at insert and never cleared. A row born without it (every upload the parser reads, every
- * vault, import and URL row) has the one column `none`: it is written as it was before document jobs existed, and no guard reads anything
- * else of it. A job row is read through `knowledgeJobState` (`job-state.ts`, status first).
+ * WHO MAY WRITE is decided by `ingestJobId`, set at insert, replaced only by Try again (from `failed`), never cleared. A row born without it
+ * (every upload the parser reads, every vault, import and URL row) has the one column `none`: it is written as it was before document jobs
+ * existed, and no guard reads anything else of it. A job row is read through `knowledgeJobState` (`job-state.ts`, status first).
  *
  * | Writer                                          | none    | born       | clearing             | reading              | indexing                  | indexed | failed  | deleting | gone    |
  * | ----------------------------------------------- | ------- | ---------- | -------------------- | -------------------- | ------------------------- | ------- | ------- | -------- | ------- |
@@ -361,6 +361,8 @@ export const getVaultFile = internalQuery.input({ vaultFileId: v.id("files") }).
  * | batch claim, batch commit                       | -       | dropped    | dropped              | dropped              | applies (4)               | dropped | dropped | dropped  | dropped |
  * | finish                                          | -       | dropped    | dropped              | dropped              | applies (5)               | dropped | dropped | dropped  | dropped |
  * | clear step                                      | -       | dropped    | applies (2)          | dropped              | dropped                   | dropped | dropped | dropped  | dropped |
+ * | Stop (the owner)                                | refused | refused    | refused              | -> failed, stopped   | -> failed, stopped        | refused | refused | refused  | refused |
+ * | Try again (the owner)                           | refused | refused    | refused              | refused              | refused                   | refused | (6)     | refused  | refused |
  * | check                                           | -       | reschedules| resumes, reschedules | settles, reschedules | resumes, reschedules      | stops   | purges  | stops    | stops   |
  * | removeFile                                      | applies | mark `deleting`, drain, stop and purge (every state)                                      |          | refused |
  * | collection delete mark, move                    | applies | applies; stop and purge at the drain's end                                                | applies  | -       |
@@ -371,6 +373,7 @@ export const getVaultFile = internalQuery.input({ vaultFileId: v.id("files") }).
  * (3) the job's own message, late or delivered twice. It is not an orphan's: an orphan's `done` deletes the slices being indexed.
  * (4) only with the row's job id and the cursor the message names.
  * (5) only with the row's job id and the cursor past the last slice.
+ * (6) a new job id, `clearing`: every writer that holds the old id then reads `other`, and its check stops.
  *
  * The check of a `failed` file deletes what its job wrote, once, and stops: the reaper sets only the status.
  * An orphan's `done` or `failed` deletes what its job wrote; its progress tells the Worker to stop it. The refusals of the parser writers
