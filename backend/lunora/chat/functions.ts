@@ -142,9 +142,9 @@ import getAgent from "./lib/get-agent";
 import { claimFence, claimRow, holdTtlFrom, recordClaimResult } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
 import { capTitlePrompt } from "./lib/first-user-prompt";
-import { getMessageFileIds, redactUIMessagesForPublicViewer } from "./lib/public-thread";
+import { nsfwStatusesOf, redactUIMessagesForPublicViewer } from "./lib/public-thread";
 import type { ReferenceRow } from "./lib/message-reference-ids";
-import { loadChatFiles, referenceFileIds, stampReferenceIds } from "./lib/message-reference-ids";
+import { loadChatFiles, referenceFileIds, stampNsfwStatuses, stampReferenceIds, withTurnFileIds } from "./lib/message-reference-ids";
 import { toolResultRowIds, trimToolOutputs } from "./tool-output-trim";
 import { buildReasoningProviderOptions } from "./lib/reasoning-options";
 import {
@@ -1179,55 +1179,25 @@ export const getThreadUIMessages = liteAuthQuery
         const organization = access.kind === "full" && access.via === "organization";
         // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
         const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
-        const displayDocs = await signDocsForDisplay(context, sourceRows as unknown as MessageDoc[], organization ? { chatOnly: threadId } : {});
+        // One read of the page's chat files: signing, the screening verdicts and the reference ids all use it.
+        const referenceRows = sourceRows as unknown as ReferenceRow[];
+        const chatFiles = await loadChatFiles(context, referenceFileIds(referenceRows));
+        const displayDocs = await signDocsForDisplay(context, sourceRows as unknown as MessageDoc[], {
+            chatFiles,
+            ...(organization && { chatOnly: threadId }),
+        });
         const branchedMessages = withBranchInfo(toUIMessages(displayDocs, { withoutPatches }), pathPage?.branches);
         // A large tool result the page does not paint is fetched on expand (`getToolOutput`). A redacted view drops tool parts anyway.
         const uiMessages =
             access.kind === "full" && !fullToolOutputs ? trimToolOutputs(branchedMessages, threadId, toolResultRowIds(rawMessages.page)) : branchedMessages;
 
-        // One read of the chat files of the page: the merged messages' own (their metadata names the first row's files only) and every
-        // stored row's, which the reference ids are decided by.
-        const referenceRows = sourceRows as unknown as ReferenceRow[];
-        const chatFiles = await loadChatFiles(context, [...uiMessages.flatMap((message) => getMessageFileIds(message)), ...referenceFileIds(referenceRows)]);
-        const fileMap = new Map(Array.from(chatFiles, ([fileId, file]) => [fileId, file.nsfwStatus ?? undefined] as const));
-
         if (access.kind === "redacted") {
-            return { ...rawMessages, page: redactUIMessagesForPublicViewer(uiMessages, fileMap) };
+            return { ...rawMessages, page: redactUIMessagesForPublicViewer(withTurnFileIds(uiMessages, referenceRows), nsfwStatusesOf(chatFiles)) };
         }
 
-        // Attach nsfwStatus to file/image parts in messages that have fileIds
-        if (fileMap.size > 0) {
-            for (const message of uiMessages) {
-                const fileIds = getMessageFileIds(message);
-
-                if (fileIds.length === 0) {
-                    continue;
-                }
-
-                // Get a combined nsfwStatus: if any file in this message is blocked, mark all parts
-                // (messages with multiple images share the same fileIds array)
-                let fileIndex = 0;
-
-                for (const part of message.parts) {
-                    // The AI SDK's UI part union has no `"image"` member and no
-                    // `nsfwStatus` field — both are this app's own extensions carried
-                    // on file parts for the client to render a block state.
-                    const mediaPart = part as { nsfwStatus?: string; type: string };
-
-                    if ((mediaPart.type === "file" || mediaPart.type === "image") && fileIndex < fileIds.length) {
-                        const status = fileMap.get(fileIds[fileIndex]!);
-
-                        if (status) {
-                            mediaPart.nsfwStatus = status;
-                        }
-
-                        fileIndex += 1;
-                    }
-                }
-            }
-        }
-
-        // Full access only (the redacted view returned above): each image gets the id a media request names it by.
+        // Full access only (the redacted view returned above): each image carries the screening's verdict, which the client shows as
+        // held, and the id a media request names it by.
+        stampNsfwStatuses(uiMessages, referenceRows, chatFiles);
         stampReferenceIds(uiMessages, referenceRows, chatFiles);
 
         return {

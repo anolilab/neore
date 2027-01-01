@@ -19,11 +19,14 @@ import { systemDb } from "../lib/rls/scope";
  * author owns it, and the author here is the chat's owner: without this an owner's vault file named in a tool result would be signed
  * for anyone the chat is shared with. With it, only a file the chat itself carries is: a chat file one of these rows lists in its
  * `fileIds`, or a vault file attached to the chat.
+ *
+ * `chatFiles`: the rows the caller already read for these docs' `fileIds`, used only to turn an id into its storage key; an id it does
+ * not hold is never signed. Without it the rows are read here.
  */
 export const signDocsForDisplay = async <D extends MediaDoc>(
     context: Pick<QueryCtx, "db" | "storage">,
     docs: ReadonlyArray<D>,
-    options: { chatOnly?: string } = {},
+    options: { chatFiles?: ReadonlyMap<string, { storageId: string }>; chatOnly?: string } = {},
 ): Promise<D[]> => {
     const expiresInSeconds = displayUrlExpiresInSeconds();
 
@@ -31,6 +34,18 @@ export const signDocsForDisplay = async <D extends MediaDoc>(
         // One read for the page, not one per file: `chatFiles` is `.global()`,
         // so each read is a D1 round trip.
         lookupKeys: async (fileIds) => {
+            const { chatFiles } = options;
+
+            if (chatFiles) {
+                return new Map(
+                    fileIds.flatMap((fileId) => {
+                        const file = chatFiles.get(fileId);
+
+                        return file ? [[fileId, file.storageId] as const] : [];
+                    }),
+                );
+            }
+
             const { page: files } = await context.db.chatFiles.findMany({ where: { _id: { in: fileIds as Id<"chatFiles">[] } } });
 
             return new Map(files.map((file) => [file._id as string, file.storageId]));
