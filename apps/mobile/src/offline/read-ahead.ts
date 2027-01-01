@@ -3,7 +3,6 @@ import { memberStateOf } from "@/chat/collections/status";
 import type { ScopedCache } from "./cache";
 import { MAX_THREADS_WITH_MESSAGES } from "./cache";
 import { isInFlight } from "./labels";
-import type { MessageReadGate } from "./message-read";
 import { createMessageReadGate, readThreadMessages } from "./message-read";
 import type { MessageRow, ThreadRow } from "./types";
 
@@ -87,7 +86,7 @@ export interface ReadAhead {
  */
 export const createReadAhead = (dependencies: ReadAheadDependencies): ReadAhead => {
     const { cache, canRead, fetchRows, isRefused, now = Date.now, onRefusal, onRefused } = dependencies;
-    const gate: MessageReadGate = createMessageReadGate();
+    const gate = createMessageReadGate();
     /** The version of each chat whose newest page was read here, so a list read of the same content reads nothing again. */
     const handled = new Map<string, number>();
     let turn = 0;
@@ -128,21 +127,18 @@ export const createReadAhead = (dependencies: ReadAheadDependencies): ReadAhead 
             return "stop";
         }
 
-        if (result.kind === "refused") {
-            handled.set(row.id, version);
-            onRefused?.(row.id);
-
-            return "read";
-        }
-
-        if (result.kind === "rows") {
-            handled.set(row.id, version);
-
-            return "read";
-        }
-
         // A lost connection or a failed read: the next list read tries again, not this pass.
-        return "stop";
+        if (result.kind !== "refused" && result.kind !== "rows") {
+            return "stop";
+        }
+
+        handled.set(row.id, version);
+
+        if (result.kind === "refused") {
+            onRefused?.(row.id);
+        }
+
+        return "read";
     };
 
     const afterListRead = async (rows: ReadonlyArray<ThreadRow>, listReadAt: number): Promise<void> => {
