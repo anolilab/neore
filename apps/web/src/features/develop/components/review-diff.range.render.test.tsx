@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useDiffViewStore } from "../lib/diff-view-store";
 import ReviewDiff from "./review-diff";
 
 const { saveComment } = vi.hoisted(() => {
@@ -19,6 +20,7 @@ vi.mock("@lingui/react/macro", () => {
     const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
 
     return {
+        Plural: ({ one, other, value }: { one: string; other: string; value: number }) => <>{(value === 1 ? one : other).split("#").join(String(value))}</>,
         useLingui: () => {
             return { i18n: { _: (descriptor: { id: string }) => descriptor.id, locale: "en" }, t: text };
         },
@@ -50,6 +52,7 @@ vi.mock("../lib/use-review-messages", () => {
 
 beforeEach(() => {
     saveComment.mockClear();
+    useDiffViewStore.setState({ hideWhitespace: false });
     Object.defineProperty(globalThis, "matchMedia", {
         configurable: true,
         value: (query: string) => {
@@ -67,6 +70,7 @@ const ONE_FILE = /cannot share a comment/u;
 const NEW_FILE = /^New file, line/u;
 const ONE_BLOCK = /covers lines of one block/u;
 const PRESS_OTHER_END = /press the comment button of the line at the other end/u;
+const HIDDEN = /hidden/u;
 const COMMENT = /^Comment on line/u;
 const UNSAVED_RANGE = /^Your unsaved comment on lines 11 to 13/u;
 const RANGE_BOX = /^Comment on lines/u;
@@ -353,5 +357,86 @@ describe("a comment on several lines", () => {
         expect(barred("-old twelve")).toEqual([["old", true]]);
         expect(barred("+new eleven")).toEqual([["new", false]]);
         expect(barred("+new thirteen")).toEqual([["new", true]]);
+    });
+});
+
+describe("with whitespace changes hidden", () => {
+    const SPACED = ["@@ -1,6 +1,6 @@", " top", "-one", "-two", "-was", "+  one", "+  two", "+is", " end"].join("\n");
+    const texts = (): string[] =>
+        screen.getAllByText((_content, element) => element instanceof HTMLElement && element.dataset.lineRow !== undefined).map((row) => row.textContent ?? "");
+
+    beforeEach(() => {
+        useDiffViewStore.setState({ hideWhitespace: true });
+    });
+
+    it("draws a re-spaced line once, unchanged, and a comment on it lands on the line of the new file", async () => {
+        const user = userEvent.setup();
+
+        render(diff({ patch: SPACED }));
+        expect(texts()).toEqual(["@@ -1,6 +1,6 @@", " top", "   one", "   two", "-was", "+is", " end"]);
+
+        await user.click(buttonOf("   two"));
+        // While its box is open the line is as the patch has it.
+        expect(texts().slice(2)).toEqual(["   one", "-two", "-was", "+  two", "+is", " end"]);
+        await save(user);
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ line: 3, side: "new", startLine: null }));
+    });
+
+    it("keeps the rows still under a drag, and saves exactly the lines it covers", async () => {
+        const user = userEvent.setup();
+
+        render(diff({ patch: SPACED }));
+        drag("   one", ["   two", "+is"]);
+        expect(texts()).toHaveLength(7);
+        letGo();
+        expect(texts()).toEqual(SPACED.split("\n"));
+        await save(user);
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ line: 4, side: "new", startLine: 2 }));
+    });
+
+    it("reaches a hidden removed line with the keys, which shows it", async () => {
+        const user = userEvent.setup();
+
+        render(diff({ patch: SPACED }));
+        buttonOf("-was").focus();
+        await user.keyboard("{Shift>}{ArrowUp}{/Shift}");
+
+        expect(isFocused(buttonOf("-two"))).toBe(true);
+        await user.keyboard("{Enter}");
+        await save(user);
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ line: 4, side: "old", startLine: 3 }));
+    });
+
+    it("takes a drag up the old column over a re-spaced line as the line it was", async () => {
+        const user = userEvent.setup();
+
+        render(diff({ isSideBySide: true, patch: SPACED }));
+        fireEvent.pointerDown(buttonOf("-was"), { button: 0, buttons: 1, pointerType: "mouse" });
+        fireEvent.pointerOver(rowsOf("   one").find((row) => row.dataset.side === "old") as HTMLElement, { buttons: 1, pointerType: "mouse" });
+        letGo();
+        await save(user);
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ line: 4, side: "old", startLine: 2 }));
+    });
+
+    it("shows the lines of a pending comment and of a conversation, on either side", () => {
+        const thread = {
+            canResolve: false,
+            canUnresolve: false,
+            comments: [],
+            id: "t1",
+            isOutdated: false,
+            isResolved: true,
+            line: 2,
+            path: "src/a.ts",
+            side: "old" as const,
+            startLine: null,
+        };
+
+        render(
+            diff({ draftComments: [{ body: "note", id: "c1", line: 3, path: "src/a.ts", side: "new", startLine: null }], patch: SPACED, threads: [thread] }),
+        );
+
+        expect(texts()).toEqual(SPACED.split("\n"));
+        expect(screen.queryByText(HIDDEN)).toBeNull();
     });
 });

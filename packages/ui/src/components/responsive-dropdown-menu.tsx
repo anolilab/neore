@@ -8,6 +8,7 @@ import * as React from "react";
 import { useMediaMatch } from "rooks";
 
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "./drawer";
+import DrawerPart from "./drawer-part";
 import type { DropdownMenuContentProps, DropdownMenuProps } from "./dropdown-menu";
 import {
     DropdownMenu as BaseDropdownMenu,
@@ -85,26 +86,14 @@ const DropdownMenu = ({ children, onOpenChange, open, ...props }: React.PropsWit
 // Trigger
 // ---------------------------------------------------------------------------
 
-const DropdownMenuTrigger = ({ children, className, render, ...rest }: React.ComponentProps<typeof BaseDropdownMenuTrigger>) => {
+const DropdownMenuTrigger = (props: React.ComponentProps<typeof BaseDropdownMenuTrigger>) => {
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
-        if (render) {
-            return <DrawerTrigger asChild>{render}</DrawerTrigger>;
-        }
-
-        return (
-            <DrawerTrigger className={typeof className === "function" ? undefined : className} {...(rest as React.ComponentProps<typeof DrawerTrigger>)}>
-                {children}
-            </DrawerTrigger>
-        );
+        return <DrawerPart as={DrawerTrigger} {...props} />;
     }
 
-    return (
-        <BaseDropdownMenuTrigger className={className} render={render} {...rest}>
-            {children}
-        </BaseDropdownMenuTrigger>
-    );
+    return <BaseDropdownMenuTrigger {...props} />;
 };
 
 // ---------------------------------------------------------------------------

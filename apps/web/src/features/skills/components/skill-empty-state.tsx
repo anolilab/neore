@@ -44,7 +44,7 @@ const SkillEmptyState = ({ isLoggedIn, onCreateSkill, skillCount }: SkillEmptySt
                     </AlertDescription>
                 </Alert>
             )}
-            <Button disabled={!isLoggedIn || (skillCount ? !skillCount.canCreate : false)} onClick={onCreateSkill}>
+            <Button className="pointer-coarse:min-h-11" disabled={!isLoggedIn || (skillCount ? !skillCount.canCreate : false)} onClick={onCreateSkill}>
                 <PlusIcon className="mr-2 size-4" />
                 {t`Create Skill`}
             </Button>

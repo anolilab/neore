@@ -15,6 +15,7 @@ import type { Id } from "@neore/backend/dataModel";
 import type { HostSendError, SteerVerdict } from "@neore/client-runtime";
 import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
 import { ArrowUpIcon, CircleNotchIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -1531,53 +1532,53 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {t`An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them.`}
                 </p>
             )}
-            {starting && (
-                <div className="text-muted-foreground flex items-center gap-2 text-sm">
-                    <p aria-live="polite" className="flex items-center gap-2" role="status">
-                        <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
-                        {loadsHistory
-                            ? t`The agent is loading this chat's history on your computer, which can take minutes for a long chat. A message you send now goes out once it is up.`
-                            : t`Starting the agent on your computer. A message you send now goes out once it is up.`}
-                    </p>
-                    {loadsHistory && (
-                        <Button disabled={cancel.isPending} onClick={stopLoading} size="sm" type="button" variant="outline">
-                            {t`Stop`}
-                        </Button>
+            {/* `contents` while nothing starts: the region is mounted, and the column's gap has nothing to count. */}
+            <div className={cn("text-muted-foreground items-center gap-2 text-sm", starting ? "flex" : "contents")}>
+                <StatusMessage className="flex items-center gap-2">
+                    {starting && (
+                        <>
+                            <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                            {loadsHistory
+                                ? t`The agent is loading this chat's history on your computer, which can take minutes for a long chat. A message you send now goes out once it is up.`
+                                : t`Starting the agent on your computer. A message you send now goes out once it is up.`}
+                        </>
                     )}
-                </div>
-            )}
-            {moving && (
-                <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                    {moveMarker?.kind === "handoff"
-                        ? t`This chat is going to your other computer. You can send in a moment.`
-                        : t`This chat is moving to its worktree. You can send in a moment.`}
-                </p>
-            )}
-            {moveMarker?.state === "failed" && !moving && (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {moveCopy.failedLine(moveMarker.reason ?? "failed", moveMarker.branch)}
-                </p>
-            )}
+                </StatusMessage>
+                {starting && loadsHistory && (
+                    <Button disabled={cancel.isPending} onClick={stopLoading} size="sm" type="button" variant="outline">
+                        {t`Stop`}
+                    </Button>
+                )}
+            </div>
+            <StatusMessage className="text-muted-foreground flex items-center gap-2 text-sm">
+                {moving && (
+                    <>
+                        <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                        {moveMarker?.kind === "handoff"
+                            ? t`This chat is going to your other computer. You can send in a moment.`
+                            : t`This chat is moving to its worktree. You can send in a moment.`}
+                    </>
+                )}
+            </StatusMessage>
+            <StatusMessage className="text-muted-foreground text-sm">
+                {moveMarker?.state === "failed" && !moving && moveCopy.failedLine(moveMarker.reason ?? "failed", moveMarker.branch)}
+            </StatusMessage>
             {blocked && (
                 // Focusable by script: where focus lands when a handoff opens this chat, whose input is disabled.
+                // repo-rule-disable-next-line live-region-mounted-with-its-message -- a focus target that is only focusable once it has its text, so it cannot stay mounted empty
                 <p className="text-muted-foreground text-sm" data-focus-fallback="" role="status" tabIndex={-1}>
                     {blockedText}
                 </p>
             )}
-            {reopens && (
-                <p className="text-muted-foreground text-sm" role="status">
-                    {startFailureText ?? t`The agent did not start. Your next message starts it again.`}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-sm">
+                {reopens && (startFailureText ?? t`The agent did not start. Your next message starts it again.`)}
+            </StatusMessage>
             {inlineSignIn && signIn.kind !== "signed_in" && (
                 <HostSignIn deviceId={session.deviceId} deviceName={computerName} lastSeenAt={sessionDevice?.lastSeenAt} view={signIn} />
             )}
-            {computerOutdated && (
-                <p className="text-destructive text-sm" role="status">
-                    {t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
-                </p>
-            )}
+            <StatusMessage className="text-destructive text-sm">
+                {computerOutdated && t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
+            </StatusMessage>
             <DeviceLoadWarnings device={devices?.find((device) => device._id === session?.deviceId)} />
             <div className={COMPOSER_TRAY}>
                 <div className="flex flex-col gap-2 not-empty:pb-2">
@@ -1602,22 +1603,24 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
                     </RequestKeys>
                 </div>
-                {offerContinue && (
-                    <div className="flex items-center justify-between gap-2 px-2 ps-3 pt-0.5 pb-2 text-sm" role="status">
-                        <span>{t`The last turn stopped before it finished.`}</span>
-                        <Button
-                            disabled={sending}
-                            onClick={() => {
-                                submit({ prompt: t`Continue where you left off.` });
-                            }}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                        >
-                            {t`Continue`}
-                        </Button>
-                    </div>
-                )}
+                <StatusMessage as="div" className="flex items-center justify-between gap-2 px-2 ps-3 pt-0.5 pb-2 text-sm">
+                    {offerContinue && (
+                        <>
+                            <span>{t`The last turn stopped before it finished.`}</span>
+                            <Button
+                                disabled={sending}
+                                onClick={() => {
+                                    submit({ prompt: t`Continue where you left off.` });
+                                }}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                            >
+                                {t`Continue`}
+                            </Button>
+                        </>
+                    )}
+                </StatusMessage>
                 <p aria-live="polite" className="sr-only" role="status">
                     {queue.items.length > 0 ? queuedCount : ""}
                 </p>
@@ -1646,11 +1649,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                                                     spellCheck
                                                     value={editing.text}
                                                 />
-                                                {onlyHidden && (
-                                                    <p className="text-muted-foreground text-xs" id="host-queue-edit-note" role="status">
-                                                        {t`This text is only hidden characters, so there is nothing to save.`}
-                                                    </p>
-                                                )}
+                                                <StatusMessage className="text-muted-foreground text-xs" id="host-queue-edit-note">
+                                                    {onlyHidden && t`This text is only hidden characters, so there is nothing to save.`}
+                                                </StatusMessage>
                                                 <span className="flex gap-1">
                                                     <Button
                                                         aria-describedby={onlyHidden ? "host-queue-edit-note" : undefined}
@@ -1999,16 +2000,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     </div>
                 )}
             </FoldAway>
-            {waitsForSetting && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`Checking whether a message sent now interrupts the reply or waits behind it.`}
-                </p>
-            )}
-            {limitNote && (
-                <p className="text-destructive text-xs" id="host-composer-limit" role="status">
-                    {messages.too_large}
-                </p>
-            )}
+            <StatusMessage className="text-muted-foreground text-xs">
+                {waitsForSetting && t`Checking whether a message sent now interrupts the reply or waits behind it.`}
+            </StatusMessage>
+            <StatusMessage className="text-destructive text-xs" id="host-composer-limit">
+                {limitNote && messages.too_large}
+            </StatusMessage>
             {steers.map((steer) =>
                 steer.state === "waiting" && steer.callId !== undefined ? (
                     <SteerWatcher isTurnRunning={running || live === undefined} key={steer.id} onVerdict={tellVerdict} steer={steer} threadId={threadId} />

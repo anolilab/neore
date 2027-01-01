@@ -9,6 +9,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { turnTarget } from "@neore/chat-ui/utils/turn-target";
 import { ChatMinimap, ChatMinimapItem } from "@neore/ui/components/chat-minimap";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +25,7 @@ import { scrollToMessage } from "./message-list";
 import { useActivePromptId } from "./minimap-active";
 import type { MinimapItem } from "./minimap-items";
 import { buildMinimapItems, isProvisionalId, mergeOutline, minimapGapLabel, promptsDropped, shouldShowMinimap } from "./minimap-items";
-import { measureTurnPosition, onReaderScroll, turnTarget } from "./turn-navigation";
+import { measureTurnPosition, onReaderScroll } from "./turn-navigation";
 
 /** The outline is cheap to keep: it changes only when the active path does, which the effect below watches. */
 const OUTLINE_STALE_MS = 5 * 60_000;

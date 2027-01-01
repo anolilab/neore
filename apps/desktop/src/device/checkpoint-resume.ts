@@ -54,7 +54,7 @@ const STOPPED_WORDS: Readonly<Record<StopReason, string>> = {
     closed: `The folder cannot be opened now. Connect its drive, or allow this app to open it, and try again. ${STILL_LISTED}`,
     denied: `The folder of a file may not be read or changed. Allow it, and try again. ${STILL_LISTED}`,
     fault: OTHER_REFUSAL,
-    in_the_way: `A link is in the way of a file, or the folder of the file cannot be opened. Change that, and try again. ${STILL_LISTED}`,
+    in_the_way: `A link or another file is in the way of a file, or the folder of the file cannot be opened. Change that, and try again. ${STILL_LISTED}`,
     not_enabled: `Checkpoints were turned off for this folder. Turn them on, and try again. ${STILL_LISTED}`,
 };
 

@@ -9,7 +9,14 @@
  */
 import { storedOrigin } from "../../acp/lib/stored-origin";
 import type { PromptOrigin } from "../../acp/validators";
-import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } from "../../lib/attached-parts";
+import {
+    ATTACHED_DOCUMENT_LABEL,
+    DOCUMENT_LABEL_PREFIX,
+    isAppWrittenPart,
+    isDocumentLabelLine,
+    isOutsideAgentPart,
+    isPlaceholderPart,
+} from "../../lib/attached-parts";
 import { hasLiveDocumentJob } from "../../lib/document-job-id";
 import { extractionFailureNote } from "../../lib/extraction-reason";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
@@ -213,16 +220,6 @@ export const withoutQuotedLines = (text: string): string => {
         .replace(LEADING_NEWLINES_RE, "");
 };
 
-/**
- * A text part the app wrote for the person: the file-only question (`fileOnlyPromptPart`) or the image request
- * (`imagePromptPart`), known by their tags, not their wording.
- */
-const isPlaceholderPart = (part: ContentPart): boolean => {
-    const neore = (part as { providerOptions?: { neore?: { fileOnlyPrompt?: unknown; placeholder?: unknown } } }).providerOptions?.neore;
-
-    return neore?.fileOnlyPrompt === true || neore?.placeholder === true;
-};
-
 /** The text with each blockquote line blanked to spaces of its length, so every other word keeps its offset. */
 export const blankQuotedLines = (text: string): string => {
     const lines = text.split("\n");
@@ -394,13 +391,6 @@ export const withOrigin = <P extends object>(
     return { ...part, providerOptions: { neore: { ...neore, notTyped: { draft: "extension", ...marks }, origin: storedOrigin(origin) } } };
 };
 
-/** Whether one stored part is an outside agent's text (`outsideAgentTextPart`). */
-const isOutsideAgentPart = (part: ContentPart): boolean => {
-    const options = part.providerOptions as { neore?: { outsideAgent?: unknown } } | undefined;
-
-    return options?.neore?.outsideAgent === true;
-};
-
 /** Whether a stored user message carries an outside agent's text (`outsideAgentTextPart`). */
 export const messageCarriesOutsideAgentText = (message: MessageLike | undefined): boolean => {
     if (message?.role !== "user" || !Array.isArray(message.content)) {
@@ -424,13 +414,6 @@ export const appWrittenTextPart = (text: string): AppWrittenTextPart => {
 
 /** A user message holding only {@link appWrittenTextPart}, as a run's `prompt` (it is saved as given). */
 export const appWrittenPrompt = (text: string): [{ content: [AppWrittenTextPart]; role: "user" }] => [{ content: [appWrittenTextPart(text)], role: "user" }];
-
-/** Whether one stored part is text the app wrote (`appWrittenTextPart`). */
-const isAppWrittenPart = (part: ContentPart): boolean => {
-    const options = part.providerOptions as { neore?: { appWritten?: unknown } } | undefined;
-
-    return options?.neore?.appWritten === true;
-};
 
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
 export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {

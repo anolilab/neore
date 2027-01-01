@@ -8,6 +8,7 @@ import {
     CircleNotchIcon,
     ClockCounterClockwiseIcon,
     CopyIcon,
+    DotsThreeIcon,
     DownloadSimpleIcon,
     EyeIcon,
     FloppyDiskIcon,
@@ -23,7 +24,8 @@ import {
 } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
-import { useCallback, useEffect, useRef, useState } from "react";
+import cn from "@ui/utils/cn";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { alignSelectedNodes, applyAutoLayout, arrangeSelectedNodes, distributeSelectedNodes } from "../../hooks/use-workflow-shortcuts";
 import { useWorkflowTransfer } from "../../hooks/use-workflow-transfer";
@@ -55,6 +57,9 @@ const STATUS_LABELS: Record<string, MessageDescriptor> = {
     running: msg`Running`,
 };
 
+/** A phone keeps Save and Run in view; the other actions are rows below them, shown by the first button. A computer has them all in one line. */
+const folded = (isShown: boolean) => cn("flex-wrap items-center gap-1 max-md:order-last max-md:w-full md:contents", isShown ? "flex" : "hidden");
+
 /** Validation message for a node that is part of a cycle. */
 const CYCLE_ERROR = msg`Part of a circular dependency`;
 
@@ -76,6 +81,8 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
     const deleteNode = useWorkflowStore((state) => state.deleteNode);
     const duplicateNode = useWorkflowStore((state) => state.duplicateNode);
     const importFileRef = useRef<HTMLInputElement>(null);
+    const [areMoreShown, setAreMoreShown] = useState(false);
+    const moreId = useId();
     const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
     const selectNode = useWorkflowStore((state) => state.selectNode);
     const { exportWorkflow, importWorkflow, isTransferring } = useWorkflowTransfer();
@@ -294,99 +301,113 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
     );
 
     return (
-        <div className="absolute top-4 right-4 z-10">
-            <div className="surface-raised flex items-center gap-2 rounded-xl p-2">
-                {/* Template picker */}
-                <TemplatePicker />
+        <div className="absolute top-4 right-4 z-10 max-md:top-2 max-md:right-2 max-md:max-w-[calc(100%-1rem)]">
+            <div className="surface-raised flex items-center gap-2 rounded-xl p-2 max-md:flex-wrap max-md:justify-end max-md:gap-1 max-md:pointer-coarse:[&_button]:min-h-11 max-md:pointer-coarse:[&_button]:min-w-11">
+                <Button
+                    aria-controls={`${moreId}-edit ${moreId}-run`}
+                    aria-expanded={areMoreShown}
+                    aria-label={t`More actions`}
+                    className="size-8 md:hidden"
+                    onClick={() => setAreMoreShown((isShown) => !isShown)}
+                    size="icon"
+                    variant="ghost"
+                >
+                    <DotsThreeIcon aria-hidden="true" className="size-5" />
+                </Button>
 
-                {/* AI Generate */}
-                <PromptToWorkflowDialog />
+                <div className={folded(areMoreShown)} id={`${moreId}-edit`}>
+                    {/* Template picker */}
+                    <TemplatePicker />
 
-                {/* Export / Import */}
-                <input accept=".json,.zip,application/zip" className="hidden" onChange={handleImportChange} ref={importFileRef} type="file" />
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button
-                                aria-label={t`Import workflow`}
-                                className="size-8"
-                                disabled={isTransferring}
-                                onClick={() => importFileRef.current?.click()}
-                                size="icon"
-                                variant="ghost"
-                            >
-                                <UploadSimpleIcon aria-hidden="true" className="size-4" />
-                            </Button>
-                        }
-                    />
-                    <TooltipContent>
-                        <p>
-                            <Trans>Import workflow (ZIP or JSON)</Trans>
-                        </p>
-                    </TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button
-                                aria-label={t`Export workflow`}
-                                className="size-8"
-                                disabled={isTransferring}
-                                onClick={exportWorkflow}
-                                size="icon"
-                                variant="ghost"
-                            >
-                                <DownloadSimpleIcon aria-hidden="true" className="size-4" />
-                            </Button>
-                        }
-                    />
-                    <TooltipContent>
-                        <p>
-                            <Trans>Export workflow (ZIP)</Trans>
-                        </p>
-                    </TooltipContent>
-                </Tooltip>
+                    {/* AI Generate */}
+                    <PromptToWorkflowDialog />
 
-                {/* Auto-layout */}
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button aria-label={t`Auto-layout`} className="size-8" onClick={() => applyAutoLayout()} size="icon" variant="ghost">
-                                <SquaresFourIcon aria-hidden="true" className="size-4" />
-                            </Button>
-                        }
-                    />
-                    <TooltipContent>
-                        <p>
-                            <Trans>Auto-layout (L)</Trans>
-                        </p>
-                    </TooltipContent>
-                </Tooltip>
-
-                {/* Keyboard shortcuts help */}
-                {onShowShortcuts && (
+                    {/* Export / Import */}
+                    <input accept=".json,.zip,application/zip" className="hidden" onChange={handleImportChange} ref={importFileRef} type="file" />
                     <Tooltip>
                         <TooltipTrigger
                             render={
-                                <Button aria-label={t`Keyboard shortcuts`} className="size-8" onClick={onShowShortcuts} size="icon" variant="ghost">
-                                    <KeyboardIcon aria-hidden="true" className="size-4" />
+                                <Button
+                                    aria-label={t`Import workflow`}
+                                    className="size-8"
+                                    disabled={isTransferring}
+                                    onClick={() => importFileRef.current?.click()}
+                                    size="icon"
+                                    variant="ghost"
+                                >
+                                    <UploadSimpleIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             }
                         />
                         <TooltipContent>
                             <p>
-                                <Trans>Keyboard shortcuts (?)</Trans>
+                                <Trans>Import workflow (ZIP or JSON)</Trans>
                             </p>
                         </TooltipContent>
                     </Tooltip>
-                )}
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <Button
+                                    aria-label={t`Export workflow`}
+                                    className="size-8"
+                                    disabled={isTransferring}
+                                    onClick={exportWorkflow}
+                                    size="icon"
+                                    variant="ghost"
+                                >
+                                    <DownloadSimpleIcon aria-hidden="true" className="size-4" />
+                                </Button>
+                            }
+                        />
+                        <TooltipContent>
+                            <p>
+                                <Trans>Export workflow (ZIP)</Trans>
+                            </p>
+                        </TooltipContent>
+                    </Tooltip>
 
-                <div className="bg-border/50 h-6 w-px" />
+                    {/* Auto-layout */}
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <Button aria-label={t`Auto-layout`} className="size-8" onClick={() => applyAutoLayout()} size="icon" variant="ghost">
+                                    <SquaresFourIcon aria-hidden="true" className="size-4" />
+                                </Button>
+                            }
+                        />
+                        <TooltipContent>
+                            <p>
+                                <Trans>Auto-layout (L)</Trans>
+                            </p>
+                        </TooltipContent>
+                    </Tooltip>
 
-                {/* Version history with undo/redo */}
-                <VersionHistory />
+                    {/* Keyboard shortcuts help */}
+                    {onShowShortcuts && (
+                        <Tooltip>
+                            <TooltipTrigger
+                                render={
+                                    <Button aria-label={t`Keyboard shortcuts`} className="size-8" onClick={onShowShortcuts} size="icon" variant="ghost">
+                                        <KeyboardIcon aria-hidden="true" className="size-4" />
+                                    </Button>
+                                }
+                            />
+                            <TooltipContent>
+                                <p>
+                                    <Trans>Keyboard shortcuts (?)</Trans>
+                                </p>
+                            </TooltipContent>
+                        </Tooltip>
+                    )}
 
-                <div className="bg-border/50 h-6 w-px" />
+                    <div className="bg-border/50 h-6 w-px max-md:hidden" />
+
+                    {/* Version history with undo/redo */}
+                    <VersionHistory />
+
+                    <div className="bg-border/50 h-6 w-px max-md:hidden" />
+                </div>
 
                 {/* Save indicator / button */}
                 {onSave && (
@@ -405,223 +426,212 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                     </Tooltip>
                 )}
 
-                {/* Multi-select actions */}
-                {hasSelected && (
-                    <>
-                        <div className="bg-border/50 h-6 w-px" />
+                <div className={folded(areMoreShown)} id={`${moreId}-run`}>
+                    {/* Multi-select actions */}
+                    {hasSelected && (
+                        <>
+                            <div className="bg-border/50 h-6 w-px max-md:hidden" />
 
-                        {/* Duplicate selected */}
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <Button
-                                        aria-label={t`Duplicate selected (${selectedNonGroupCount})`}
-                                        className="size-8"
-                                        onClick={handleDuplicateSelected}
-                                        size="icon"
-                                        variant="ghost"
-                                    >
-                                        <CopyIcon aria-hidden="true" className="size-4" />
-                                    </Button>
-                                }
-                            />
-                            <TooltipContent>
-                                <p>
-                                    <Trans>Duplicate selected ({selectedNonGroupCount})</Trans>
-                                </p>
-                            </TooltipContent>
-                        </Tooltip>
+                            {/* Duplicate selected */}
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={
+                                        <Button
+                                            aria-label={t`Duplicate selected (${selectedNonGroupCount})`}
+                                            className="size-8"
+                                            onClick={handleDuplicateSelected}
+                                            size="icon"
+                                            variant="ghost"
+                                        >
+                                            <CopyIcon aria-hidden="true" className="size-4" />
+                                        </Button>
+                                    }
+                                />
+                                <TooltipContent>
+                                    <p>
+                                        <Trans>Duplicate selected ({selectedNonGroupCount})</Trans>
+                                    </p>
+                                </TooltipContent>
+                            </Tooltip>
 
-                        {/* Delete selected */}
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <Button
-                                        aria-label={t`Delete selected (${selectedCount})`}
-                                        className="size-8"
-                                        onClick={handleDeleteSelected}
-                                        size="icon"
-                                        variant="ghost"
-                                    >
-                                        <TrashIcon aria-hidden="true" className="size-4" />
-                                    </Button>
-                                }
-                            />
-                            <TooltipContent>
-                                <p>
-                                    <Trans>Delete selected ({selectedCount})</Trans>
-                                </p>
-                            </TooltipContent>
-                        </Tooltip>
+                            {/* Delete selected */}
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={
+                                        <Button
+                                            aria-label={t`Delete selected (${selectedCount})`}
+                                            className="size-8"
+                                            onClick={handleDeleteSelected}
+                                            size="icon"
+                                            variant="ghost"
+                                        >
+                                            <TrashIcon aria-hidden="true" className="size-4" />
+                                        </Button>
+                                    }
+                                />
+                                <TooltipContent>
+                                    <p>
+                                        <Trans>Delete selected ({selectedCount})</Trans>
+                                    </p>
+                                </TooltipContent>
+                            </Tooltip>
 
-                        {hasMultipleSelected && (
-                            <>
-                                {/* Group selected */}
-                                {groupableCount >= 2 && (
-                                    <Tooltip>
-                                        <TooltipTrigger
-                                            render={
-                                                <Button
-                                                    aria-label={t`Group (${groupableCount})`}
-                                                    className="size-8"
-                                                    onClick={handleGroupSelected}
-                                                    size="icon"
-                                                    variant="ghost"
-                                                >
-                                                    <SelectionIcon aria-hidden="true" className="size-4" />
-                                                </Button>
-                                            }
-                                        />
-                                        <TooltipContent>
-                                            <p>
-                                                <Trans>Group ({groupableCount})</Trans>
-                                            </p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                )}
-
-                                {layoutCount >= 2 && (
-                                    <>
-                                        {/* Align horizontal */}
+                            {hasMultipleSelected && (
+                                <>
+                                    {/* Group selected */}
+                                    {groupableCount >= 2 && (
                                         <Tooltip>
                                             <TooltipTrigger
                                                 render={
                                                     <Button
-                                                        aria-label={t`Align horizontally`}
+                                                        aria-label={t`Group (${groupableCount})`}
                                                         className="size-8"
-                                                        onClick={() => alignSelectedNodes("horizontal")}
+                                                        onClick={handleGroupSelected}
                                                         size="icon"
                                                         variant="ghost"
                                                     >
-                                                        <AlignCenterHorizontalIcon aria-hidden="true" className="size-4" />
+                                                        <SelectionIcon aria-hidden="true" className="size-4" />
                                                     </Button>
                                                 }
                                             />
                                             <TooltipContent>
                                                 <p>
-                                                    <Trans>Align horizontally (H)</Trans>
+                                                    <Trans>Group ({groupableCount})</Trans>
                                                 </p>
                                             </TooltipContent>
                                         </Tooltip>
+                                    )}
 
-                                        {/* Align vertical */}
+                                    {layoutCount >= 2 && (
+                                        <>
+                                            {/* Align horizontal */}
+                                            <Tooltip>
+                                                <TooltipTrigger
+                                                    render={
+                                                        <Button
+                                                            aria-label={t`Align horizontally`}
+                                                            className="size-8"
+                                                            onClick={() => alignSelectedNodes("horizontal")}
+                                                            size="icon"
+                                                            variant="ghost"
+                                                        >
+                                                            <AlignCenterHorizontalIcon aria-hidden="true" className="size-4" />
+                                                        </Button>
+                                                    }
+                                                />
+                                                <TooltipContent>
+                                                    <p>
+                                                        <Trans>Align horizontally (H)</Trans>
+                                                    </p>
+                                                </TooltipContent>
+                                            </Tooltip>
+
+                                            {/* Align vertical */}
+                                            <Tooltip>
+                                                <TooltipTrigger
+                                                    render={
+                                                        <Button
+                                                            aria-label={t`Align vertically`}
+                                                            className="size-8"
+                                                            onClick={() => alignSelectedNodes("vertical")}
+                                                            size="icon"
+                                                            variant="ghost"
+                                                        >
+                                                            <AlignCenterVerticalIcon aria-hidden="true" className="size-4" />
+                                                        </Button>
+                                                    }
+                                                />
+                                                <TooltipContent>
+                                                    <p>
+                                                        <Trans>Align vertically (V)</Trans>
+                                                    </p>
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        </>
+                                    )}
+
+                                    {/* Distribute */}
+                                    {layoutCount >= 3 && (
                                         <Tooltip>
                                             <TooltipTrigger
                                                 render={
                                                     <Button
-                                                        aria-label={t`Align vertically`}
+                                                        aria-label={t`Distribute evenly`}
                                                         className="size-8"
-                                                        onClick={() => alignSelectedNodes("vertical")}
+                                                        onClick={() => distributeSelectedNodes()}
                                                         size="icon"
                                                         variant="ghost"
                                                     >
-                                                        <AlignCenterVerticalIcon aria-hidden="true" className="size-4" />
+                                                        <AlignCenterHorizontalIcon aria-hidden="true" className="size-4 rotate-90" />
                                                     </Button>
                                                 }
                                             />
                                             <TooltipContent>
                                                 <p>
-                                                    <Trans>Align vertically (V)</Trans>
+                                                    <Trans>Distribute evenly (D)</Trans>
                                                 </p>
                                             </TooltipContent>
                                         </Tooltip>
-                                    </>
-                                )}
+                                    )}
 
-                                {/* Distribute */}
-                                {layoutCount >= 3 && (
-                                    <Tooltip>
-                                        <TooltipTrigger
-                                            render={
-                                                <Button
-                                                    aria-label={t`Distribute evenly`}
-                                                    className="size-8"
-                                                    onClick={() => distributeSelectedNodes()}
-                                                    size="icon"
-                                                    variant="ghost"
-                                                >
-                                                    <AlignCenterHorizontalIcon aria-hidden="true" className="size-4 rotate-90" />
-                                                </Button>
-                                            }
-                                        />
-                                        <TooltipContent>
-                                            <p>
-                                                <Trans>Distribute evenly (D)</Trans>
-                                            </p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                )}
+                                    {/* Arrange in a grid */}
+                                    {layoutCount >= 2 && (
+                                        <Tooltip>
+                                            <TooltipTrigger
+                                                render={
+                                                    <Button
+                                                        aria-label={t`Arrange selection in a grid`}
+                                                        className="size-8"
+                                                        onClick={() => arrangeSelectedNodes()}
+                                                        size="icon"
+                                                        variant="ghost"
+                                                    >
+                                                        <SquaresFourIcon aria-hidden="true" className="size-4" />
+                                                    </Button>
+                                                }
+                                            />
+                                            <TooltipContent>
+                                                <p>
+                                                    <Trans>Arrange selection in a grid (G)</Trans>
+                                                </p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    )}
+                                </>
+                            )}
+                        </>
+                    )}
 
-                                {/* Arrange in a grid */}
-                                {layoutCount >= 2 && (
-                                    <Tooltip>
-                                        <TooltipTrigger
-                                            render={
-                                                <Button
-                                                    aria-label={t`Arrange selection in a grid`}
-                                                    className="size-8"
-                                                    onClick={() => arrangeSelectedNodes()}
-                                                    size="icon"
-                                                    variant="ghost"
-                                                >
-                                                    <SquaresFourIcon aria-hidden="true" className="size-4" />
-                                                </Button>
-                                            }
-                                        />
-                                        <TooltipContent>
-                                            <p>
-                                                <Trans>Arrange selection in a grid (G)</Trans>
-                                            </p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                )}
-                            </>
-                        )}
-                    </>
-                )}
+                    {/* Execution history toggle */}
+                    {onToggleHistory && (
+                        <>
+                            <div className="bg-border/50 h-6 w-px max-md:hidden" />
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={
+                                        <Button
+                                            aria-label={showHistory ? t`Hide run history` : t`Show run history`}
+                                            className="size-8"
+                                            onClick={onToggleHistory}
+                                            size="icon"
+                                            variant={showHistory ? "default" : "ghost"}
+                                        >
+                                            <ClockCounterClockwiseIcon aria-hidden="true" className="size-4" />
+                                        </Button>
+                                    }
+                                />
+                                <TooltipContent>
+                                    <p>{showHistory ? <Trans>Hide run history</Trans> : <Trans>Show run history</Trans>}</p>
+                                </TooltipContent>
+                            </Tooltip>
+                        </>
+                    )}
 
-                {/* Execution history toggle */}
-                {onToggleHistory && (
-                    <>
-                        <div className="bg-border/50 h-6 w-px" />
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <Button
-                                        aria-label={showHistory ? t`Hide run history` : t`Show run history`}
-                                        className="size-8"
-                                        onClick={onToggleHistory}
-                                        size="icon"
-                                        variant={showHistory ? "default" : "ghost"}
-                                    >
-                                        <ClockCounterClockwiseIcon aria-hidden="true" className="size-4" />
-                                    </Button>
-                                }
-                            />
-                            <TooltipContent>
-                                <p>{showHistory ? <Trans>Hide run history</Trans> : <Trans>Show run history</Trans>}</p>
-                            </TooltipContent>
-                        </Tooltip>
-                    </>
-                )}
+                    {/* Execution controls */}
+                    <div className="bg-border/50 h-6 w-px max-md:hidden" />
 
-                {/* Execution controls */}
-                <div className="bg-border/50 h-6 w-px" />
-
-                {isRunning ? (
-                    <>
-                        <Button onClick={onStop} size="sm" variant="destructive">
-                            <SquareIcon className="mr-1.5 size-4" />
-                            <Trans>Stop</Trans>
-                        </Button>
-                        <div className="text-muted-foreground flex items-center gap-1.5 px-2 text-sm">
-                            <CircleNotchIcon className="size-4 animate-spin" />
-                            <Trans>Running...</Trans>
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        {/* Dry-run preview */}
+                    {/* Dry-run preview */}
+                    {!isRunning && (
                         <Tooltip>
                             <TooltipTrigger
                                 render={
@@ -637,7 +647,22 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                                 </p>
                             </TooltipContent>
                         </Tooltip>
+                    )}
+                </div>
 
+                {isRunning ? (
+                    <>
+                        <Button onClick={onStop} size="sm" variant="destructive">
+                            <SquareIcon className="mr-1.5 size-4" />
+                            <Trans>Stop</Trans>
+                        </Button>
+                        <div className="text-muted-foreground flex items-center gap-1.5 px-2 text-sm max-md:hidden">
+                            <CircleNotchIcon className="size-4 animate-spin" />
+                            <Trans>Running...</Trans>
+                        </div>
+                    </>
+                ) : (
+                    <>
                         <Tooltip>
                             <TooltipTrigger
                                 render={
@@ -676,7 +701,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                 {/* Status indicator */}
                 {executionStatus !== "idle" && (
                     <>
-                        <div className="bg-border/50 h-6 w-px" />
+                        <div className="bg-border/50 h-6 w-px max-md:hidden" />
                         <div className="flex items-center gap-1.5 px-2">
                             <div className={`size-2 rounded-full ${STATUS_DOT_CLASSES[executionStatus] ?? "bg-warning"}`} />
                             <span className="text-muted-foreground text-xs capitalize">{statusLabel ? i18n._(statusLabel) : executionStatus}</span>

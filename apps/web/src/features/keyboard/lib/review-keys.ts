@@ -122,6 +122,16 @@ const placeOf = (files: ReadonlyArray<HTMLElement>, target: Element): ReviewPlac
     return { file, hunk: before.filter((element) => element.matches(HUNK)).length - 1 };
 };
 
+/** How many changes a file draws now, for a view whose files are all drawn. */
+export const drawnHunksOf =
+    (container: HTMLElement) =>
+    (file: number): number =>
+        container.querySelectorAll(FILE)[file]?.querySelectorAll(HUNK).length ?? 0;
+
+/** Whether a file of the review is open, so that its changes are drawn. */
+export const isReviewFileOpen = (container: HTMLElement, file: number): boolean =>
+    container.querySelectorAll(FILE)[file]?.querySelector(FILE_TARGET)?.getAttribute("aria-expanded") === "true";
+
 const focusPlace = (file: HTMLElement | undefined, hunk: number, opens: boolean): void => {
     const header = file?.matches(FILE_TARGET) ? file : file?.querySelector<HTMLElement>(FILE_TARGET);
 
@@ -130,7 +140,9 @@ const focusPlace = (file: HTMLElement | undefined, hunk: number, opens: boolean)
         flushSync(() => header.click());
     }
 
-    const target = file?.querySelectorAll<HTMLElement>(HUNK)[hunk] ?? header;
+    // A file that was closed can draw fewer changes than were counted.
+    const changes = [...(file?.querySelectorAll<HTMLElement>(HUNK) ?? [])];
+    const target = changes[Math.min(hunk, changes.length - 1)] ?? header;
 
     target?.focus({ preventScroll: true });
     // From its first column too: a row can be as wide as the longest line, and the diff scrolled sideways.

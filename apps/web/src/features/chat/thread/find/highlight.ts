@@ -15,6 +15,9 @@ const THREAD_HIGHLIGHTS: HighlightNames = { current: "find-current", match: "fin
 /** The side-question find bar (`chat/aside/find`). */
 export const ASIDE_HIGHLIGHTS: HighlightNames = { current: "aside-find-current", match: "aside-find-match" };
 
+/** The search in the diffs of a pull request (`develop/components/diff-search.tsx`). */
+export const DIFF_HIGHLIGHTS: HighlightNames = { current: "diff-find-current", match: "diff-find-match" };
+
 const SKIPPED_PARENTS = "script, style, textarea, input";
 
 /** The CSS Custom Highlight API: absent in older engines, where the bar still scrolls and counts. */
@@ -84,12 +87,22 @@ export const clearHighlights = (names: HighlightNames = THREAD_HIGHLIGHTS): void
     CSS.highlights.delete(names.current);
 };
 
-/** Both colours keep text at 4.5:1 or better on their background. The current match is stronger than the rest. */
+/**
+ * Both colours keep text at 4.5:1 or better on their background. The current match is stronger than the rest. In high contrast and forced colours
+ * a line under the text says what the colours do, a wavy one under the current match: in forced colours a browser paints every highlight alike,
+ * and draws no line over one and no thick one under it.
+ */
 const highlightCss = ({ current, match }: HighlightNames): string => `
 :root::highlight(${match}) { background-color: oklch(0.9 0.12 95); color: oklch(0.2 0 0); }
 :root::highlight(${current}) { background-color: oklch(0.72 0.17 60); color: oklch(0.15 0 0); }
 :root.dark::highlight(${match}) { background-color: oklch(0.42 0.09 90); color: oklch(0.98 0 0); }
 :root.dark::highlight(${current}) { background-color: oklch(0.82 0.16 85); color: oklch(0.15 0 0); }
+:root[data-contrast="high"]::highlight(${match}) { text-decoration: underline; }
+:root[data-contrast="high"]::highlight(${current}) { text-decoration: underline wavy; }
+@media (forced-colors: active) {
+    :root::highlight(${match}) { text-decoration: underline; }
+    :root::highlight(${current}) { text-decoration: underline wavy; }
+}
 `;
 
 /**

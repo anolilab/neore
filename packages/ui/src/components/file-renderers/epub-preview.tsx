@@ -17,6 +17,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { BookOpenIcon, CaretLeftIcon, CaretRightIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
+import { StatusMessage } from "@ui/components/status-message";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
 import { assertOfficeZipWithinLimits, OFFICE_ZIP_MAX_ENTRIES, OFFICE_ZIP_MAX_UNCOMPRESSED_BYTES } from "@ui/utils/office-zip-limits";
@@ -356,16 +357,12 @@ const EpubPreview: FC<EpubPreviewProps> = memo(({ className, filename, maxBytes 
                         </button>
                     </div>
                     {/* The notices sit with the controls, above the frame: below a frame of this height they would be cut off. */}
-                    {!(shown !== undefined && shown.book === book && shown.id === chapterId && shown.key === key) && (
-                        <p aria-live="polite" className="text-muted-foreground px-3 py-1 text-xs" role="status">
-                            {t`Loading preview…`}
-                        </p>
-                    )}
-                    {shown?.failed === true && shown.book === book && shown.id === chapterId && shown.key === key && (
-                        <p className="text-destructive px-3 py-1 text-xs" role="status">
-                            {t`This preview could not be loaded.`}
-                        </p>
-                    )}
+                    <StatusMessage className="text-muted-foreground px-3 py-1 text-xs">
+                        {!(shown !== undefined && shown.book === book && shown.id === chapterId && shown.key === key) && t`Loading preview…`}
+                    </StatusMessage>
+                    <StatusMessage className="text-destructive px-3 py-1 text-xs">
+                        {shown?.failed === true && shown.book === book && shown.id === chapterId && shown.key === key && t`This preview could not be loaded.`}
+                    </StatusMessage>
                     {/* An empty `sandbox` is the strictest one: no `allow-scripts`, no `allow-same-origin`. Never add either. */}
                     <iframe
                         // 26rem: with the header and the controls (each at least 44 px) it fits the 32rem box the sandbox panel puts a preview in.
