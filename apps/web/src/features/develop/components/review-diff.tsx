@@ -784,13 +784,7 @@ const ReviewDiff = ({
                     {t`Save or discard your earlier comment on this file before you start another.`}
                 </p>
             )}
-            <WhitespaceNote
-                className="sticky left-0 w-[100cqw]"
-                hidden={quiet.hidden}
-                isAll={quiet.isAll}
-                isShown={quiet.isShown}
-                onToggle={quiet.toggle}
-            />
+            <WhitespaceNote className="sticky left-0 w-[100cqw]" hidden={quiet.hidden} isAll={quiet.isAll} isShown={quiet.isShown} onToggle={quiet.toggle} />
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
                 <DiffBlocks className="block" gutter={3.5} lines={widthLines} rowKinds={rowKinds} rowPlaces={quiet.placesOf(rows)} total={lines.length}>

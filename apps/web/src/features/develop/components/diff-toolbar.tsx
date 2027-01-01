@@ -27,18 +27,8 @@ const DiffToolbar = ({
     onCollapseAll: () => void;
 }) => {
     const { t } = useLingui();
-    const {
-        groupByKind,
-        hideViewed,
-        hideWhitespace,
-        setGroupByKind,
-        setHideViewed,
-        setHideWhitespace,
-        setSideBySide,
-        setWrapLines,
-        sideBySide,
-        wrapLines,
-    } = useDiffViewStore();
+    const { groupByKind, hideViewed, hideWhitespace, setGroupByKind, setHideViewed, setHideWhitespace, setSideBySide, setWrapLines, sideBySide, wrapLines } =
+        useDiffViewStore();
 
     return (
         <ButtonGroup aria-label={t`Diff view`}>
