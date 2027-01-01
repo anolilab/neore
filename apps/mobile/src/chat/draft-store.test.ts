@@ -31,6 +31,47 @@ describe("whether the person typed all of the message box", () => {
         expect(own.isTyped()).toBe(true);
     });
 
+    it.each([
+        ["a name that was shared", "@agent-writer", ["@agent-writer"]],
+        ["the first word of several", "@agent-writer go on", ["@agent-writer"]],
+        ["a name beside what was typed since", "$deploy", ["o", "ok", "ok $deploy"]],
+        ["a name right behind what was typed since", "@agent-writer", ["@", "@agent-writer@"]],
+        ["a name the person had begun to delete", "@agent-writer", ["@agent-wri"]],
+    ])("ends when an undo brings a single word of the app's back after a send: %s", (_name, shared, edits) => {
+        const draft = createDraftStore(shared, "shellLink");
+
+        draft.restart("");
+
+        for (const text of edits) {
+            expect(draft.isTyped()).toBe(true);
+            draft.edit(text);
+        }
+
+        expect(draft.isTyped()).toBe(false);
+    });
+
+    it("ends for a single word that was put back into the box once, and so for one that only letters make up", () => {
+        const draft = createDraftStore();
+
+        draft.put("ultrathink");
+        draft.restart("");
+        draft.edit("ultrathink");
+
+        expect(draft.isTyped()).toBe(false);
+    });
+
+    it("stays for a word the keyboard puts in at once, which the app never did, and for one typed letter by letter", () => {
+        const draft = createDraftStore("Plan the trip", "suggestion");
+
+        draft.restart("");
+
+        for (const text of ["Tomorrow", "Tomorrow the ", "Tomorrow the t", "Tomorrow the tr", "Tomorrow the tri", "Tomorrow the trip"]) {
+            draft.edit(text);
+        }
+
+        expect(draft.isTyped()).toBe(true);
+    });
+
     it("does not come back when the box is emptied by hand and undone, though the mark goes, and does with a send", () => {
         const draft = createDraftStore("shared", "shellLink");
 

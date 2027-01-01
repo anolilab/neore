@@ -2997,7 +2997,8 @@ describe("the chat screen of a chat that runs on a computer", () => {
         type("My next idea");
         await press("Continue", () => expect(posted).toHaveLength(1));
 
-        expect(posted[0]?.body.text).toBe("Continue where you left off.");
+        // Said as the person's: for words that nobody vouches for, Claude Code is started again, and what it left running ends.
+        expect(posted[0]?.body).toMatchObject({ own: true, text: "Continue where you left off." });
         expect(posted[0]?.body).not.toHaveProperty("typed");
         expect(mounted.container?.querySelector("textarea")?.value).toBe("My next idea");
     });

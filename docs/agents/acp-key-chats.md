@@ -133,7 +133,9 @@ text the person did not write, not a key's alone:
 - An adapter before 0.120.1 cannot be told: a key's prompt is refused there (`agent_outdated`). Text of others that the person sends themselves goes as before.
 - **Codex** has no such switch and reads one thing: a skill or a plugin by its sign. A key's prompt that names one is refused. In other text `$deploy` is written `${deploy}`, with
   a line that says so: it reads a name only right behind the sign (measured, 0.180.0). It does nothing with `@` or with words. A link is taken by where it leads, whatever its
-  name (`[$1](/x/SKILL.md)`, from its source), so every one is rewritten, and refused in a key's prompt.
+  name (`[$1](/x/SKILL.md)`, from its source), so every one is rewritten, and refused in a key's prompt. Guidance beside a prompt is rewritten whoever wrote the prompt and the
+  guidance: a skill a model wrote is saved as one of the person's (`source: editor`), and a name in any skill or rule file is not their word in this message. So a shell's
+  `$NAME` in theirs reads `${NAME}` there too.
 - **Neore's own agent** reads no names. OpenCode, Gemini CLI and Qwen Code get no prompt of a key's; what they do with names in text the person sends was not measured.
 
 What else worked, and why it was not taken: text the agent reads from a file or a command calls nothing, but a file outside its folder is asked about first, and inside it is one
@@ -144,6 +146,12 @@ what others wrote is a list again, and boxes are filled from more places than ar
 besides: the agent names those, so the text is not typed for the person's other agents to read, and sending it is the person's word all the same. Once the app put anything else in the
 box, neither is said until a send empties it (`typedBox`). Marks, taint, an admin's writing, a conversation handed over, and team notes or imported skills beside the prompt win over
 both. An edit, and a prompt run again word for word, go by what the row says of the first one (`typedHere`, `ownHere`). An app from before the key drops it.
+
+- **"Continue"** is the app's own text and names nothing, so the web and the phone say `own` of it: the agent is not started again for it. Right after a prompt that was taken as
+  written it still is, since the session has to be switched back, and what runs in the background ends then. Leaving it switched would take a third thing for the call to say.
+- **The phone's box** is not told of an undo, only of the new text. What brings several words back at once counts as one, and so does a single word the app once put in, or a part
+  of it (`draft-store.ts`). Words of up to four letters do not: the keyboard puts those in at once too, and every name an agent reads is longer or has a sign.
+- **The device window** says `asWritten` of a draft it does not call typed (`device/index.ts`, `acpSend`): one that words from the web or the phone were given back into.
 
 **A slash exempts nothing.** Claude Code reads the other names in a prompt that begins with one too, whether there is such a command or not (measured; the lines of a `>` quote it
 leaves alone). So a command with words behind it that the app put there is a text like any other, and so is one of an app that does not say whose it is. A command of the person's

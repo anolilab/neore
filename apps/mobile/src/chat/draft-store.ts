@@ -29,9 +29,14 @@ export interface DraftStore {
 }
 
 const SEVERAL_WORDS = /\S\s+\S/u;
+/** A word like "the", which the keyboard puts in at once as well, whoever wrote it before. No name that an agent reads is one: those are longer, or have a sign. */
+const SHORT_WORD = /^\p{L}{1,4}[!,.:;?]*$/u;
+const SPACE = /\s+/u;
 
-/** Whether an edit put more than one word in at once. */
-const hasAddedSeveralWords = (before: string, after: string): boolean => {
+const tellingWordsOf = (text: string): string[] => text.split(SPACE).filter((word) => word !== "" && !SHORT_WORD.test(word));
+
+/** What an edit put in at once. */
+const addedBy = (before: string, after: string): string => {
     const most = Math.min(before.length, after.length);
     let start = 0;
     let end = 0;
@@ -44,19 +49,47 @@ const hasAddedSeveralWords = (before: string, after: string): boolean => {
         end += 1;
     }
 
-    return SEVERAL_WORDS.test(after.slice(start, after.length - end));
+    return after.slice(start, after.length - end).trim();
+};
+
+/** Whether an edit looks like an undo that brought text back: several words at once, or one of `filled` (the app's), or a part of one. */
+const hasBroughtBack = (before: string, after: string, filled: ReadonlySet<string>): boolean => {
+    const added = addedBy(before, after);
+
+    if (SEVERAL_WORDS.test(added)) {
+        return true;
+    }
+
+    // One character at a time is how a person types.
+    if (added.length < 2 || filled.size === 0) {
+        return false;
+    }
+
+    const known = new Set(tellingWordsOf(before));
+
+    return tellingWordsOf(after).some((word) => !known.has(word) && [...filled].some((own) => own.includes(word) || word.includes(own)));
 };
 
 export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => {
     let value = initial;
     let origin = from;
     let box = initial === "" ? typedBox.empty : typedBox.filled();
+    // Every word the app ever put in. Kept over a send: an undo reaches behind it.
+    const filled = new Set(tellingWordsOf(initial));
     const listeners = new Set<() => void>();
     const write = (next: string) => {
         value = next;
 
         for (const listener of listeners) {
             listener();
+        }
+    };
+
+    const markFilled = (text: string) => {
+        box = typedBox.filled();
+
+        for (const word of tellingWordsOf(text)) {
+            filled.add(word);
         }
     };
 
@@ -78,7 +111,7 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
         draftFrom: () => origin,
         edit: (text) => {
             // The field does not say that it was an undo. One brings a stretch of text back at once, as a paste does, so a paste counts as one too.
-            if (hasAddedSeveralWords(value, text)) {
+            if (hasBroughtBack(value, text, filled)) {
                 box = typedBox.undone(box);
             }
 
@@ -90,13 +123,13 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
             }
 
             origin = source;
-            box = typedBox.filled();
+            markFilled(text);
             write(text);
         },
         get: () => value,
         isTyped: () => box.isTyped,
         put: (text) => {
-            box = typedBox.filled();
+            markFilled(text);
             write(text);
         },
         restart: (text) => {
