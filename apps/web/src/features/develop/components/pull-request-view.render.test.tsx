@@ -61,10 +61,6 @@ vi.mock("../lib/use-request-noun", () => {
     return { useRequestNoun: () => "pull request" };
 });
 
-vi.mock("./approve-action", () => {
-    return { default: () => null };
-});
-
 vi.mock("./failure-notice", () => {
     return { default: () => <p>Failure notice</p> };
 });
@@ -92,15 +88,30 @@ vi.mock("./files-tab", () => {
     };
 });
 
+vi.mock("./findings-tab", () => {
+    return { default: () => null, FindingsLabel: () => <>Findings</> };
+});
+
 vi.mock("./guide-tab", () => {
     return { default: () => null };
 });
 
-vi.mock("./readiness-card", () => {
+vi.mock("./turn-card", () => {
     return {
-        default: ({ onOpenTab, stale }: { onOpenTab: (tab: "checks") => (() => void) | undefined; stale?: boolean }) => (
+        default: ({
+            onOpenTab,
+            stale,
+            summary,
+        }: {
+            onOpenTab: (tab: "checks") => (() => void) | undefined;
+            stale?: boolean;
+            summary?: readonly [string | null, (next: string | null) => void];
+        }) => (
             <>
                 <p>{stale ? "Merge disabled" : "Merge enabled"}</p>
+                <p>{stale ? "Review disabled" : "Review enabled"}</p>
+                <p>{stale ? "Start disabled" : "Start enabled"}</p>
+                <textarea aria-label="Review summary" onChange={(event) => summary?.[1](event.target.value)} value={summary?.[0] ?? ""} />
                 <button onClick={onOpenTab("checks")} type="button">
                     Open checks
                 </button>
@@ -111,6 +122,7 @@ vi.mock("./readiness-card", () => {
 
 vi.mock("./pull-request-actions-panel", () => {
     return {
+        hasPullRequestActions: () => true,
         default: ({ pull: target }: { pull: { editing?: readonly [{ title: string } | null, (next: unknown) => void]; stale?: boolean } }) => (
             <>
                 <p>{target.stale ? "Edit disabled" : "Edit enabled"}</p>
@@ -125,21 +137,6 @@ vi.mock("./pull-request-actions-panel", () => {
             </>
         ),
     };
-});
-
-vi.mock("./review-panel", () => {
-    return {
-        default: ({ stale, summary }: { stale?: boolean; summary?: readonly [string | null, (next: string | null) => void] }) => (
-            <>
-                <p>{stale ? "Review disabled" : "Review enabled"}</p>
-                <textarea aria-label="Review summary" onChange={(event) => summary?.[1](event.target.value)} value={summary?.[0] ?? ""} />
-            </>
-        ),
-    };
-});
-
-vi.mock("./work-on-pull-request", () => {
-    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Start disabled" : "Start enabled"}</p> };
 });
 
 const detail = {
@@ -403,6 +400,8 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
 
         const view = renderOnTab(undefined, "files");
 
+        // The part is shut until asked for, and mounted all the same.
+        await user.click(screen.getByRole("button", { name: "Edit, labels, reviewers" }));
         await user.clear(screen.getByRole("textbox", { name: "Edit title" }));
         await user.type(screen.getByRole("textbox", { name: "Edit title" }), "My new title");
         await user.clear(screen.getByRole("textbox", { name: "Review summary" }));

@@ -16,7 +16,9 @@ import { StatusMessage } from "@neore/ui/components/status-message";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
+import { useMakeRoomFor } from "../lib/part-room";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useChecksAndMergeActions, useMergeStatus } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -121,9 +123,13 @@ const MergePanel = ({
     headBranch,
     headSha,
     hostLabel,
+    primary = null,
     requestNoun,
     stale: headerStale = false,
+    actionSlot = null,
 }: {
+    /** Where the merge buttons stand when they are not in this panel: the card's action row. The panel keeps its state either way. */
+    actionSlot?: HTMLElement | null;
     address: PullRequestAddress;
     /** The base branch and commit the page names: the merge is held to them, so a retarget with the same head is refused. */
     baseBranch: string;
@@ -132,6 +138,8 @@ const MergePanel = ({
     headBranch: string;
     headSha: string;
     hostLabel: string;
+    /** Which of its buttons is the one filled button of the page, when merging is the next thing to do. */
+    primary?: "merge" | "merge_when_ready" | null;
     requestNoun: string;
     /** The pull request on screen is the last one the host confirmed, and a refresh was refused: it may have been retargeted since, so nothing merges from it. */
     stale?: boolean;
@@ -150,6 +158,8 @@ const MergePanel = ({
     const [feedback, setFeedback] = useState<Feedback | null>(null);
     // What goes with the next merge; `deletesBranch` is null until the person says, and what the host is set to counts until then.
     const [extras, setExtras] = useState<MergeExtras>(NO_EXTRAS);
+
+    useMakeRoomFor(feedback !== null);
 
     const panel = useRef<HTMLElement>(null);
     const hadConfirmation = useRef(false);
@@ -289,6 +299,31 @@ const MergePanel = ({
         },
     };
     const dialog = pending === null ? null : dialogs[pending];
+    const buttons = (
+        <div className="flex flex-wrap items-center gap-2">
+            {stack === null && canMerge && allowedMethod !== null && (
+                // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
+                <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("merge")} variant={primary === "merge" ? "default" : "outline"}>
+                    {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
+                </Button>
+            )}
+            {stack === null && canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
+                <Button
+                    disabled={busy}
+                    focusableWhenDisabled
+                    onClick={() => setPending("auto")}
+                    variant={primary === "merge_when_ready" ? "default" : "outline"}
+                >
+                    {t`Merge when ready`}
+                </Button>
+            )}
+            {canAutoMerge && autoMergeEnabled && (
+                <Button disabled={working} onClick={() => setPending("autoOff")} variant="outline">
+                    {t`Turn off auto-merge`}
+                </Button>
+            )}
+        </div>
+    );
 
     return (
         <section aria-labelledby={titleId} className="space-y-3" ref={panel} tabIndex={-1}>
@@ -335,24 +370,7 @@ const MergePanel = ({
             {stack !== null && canAutoMerge && !autoMergeEnabled && (
                 <p className="text-muted-foreground text-xs">{t`Auto-merge is not available for a ${requestNoun} in a stack.`}</p>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-                {stack === null && canMerge && allowedMethod !== null && (
-                    // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
-                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("merge")}>
-                        {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
-                    </Button>
-                )}
-                {stack === null && canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
-                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("auto")} variant="outline">
-                        {t`Merge when ready`}
-                    </Button>
-                )}
-                {canAutoMerge && autoMergeEnabled && (
-                    <Button disabled={working} onClick={() => setPending("autoOff")} variant="outline">
-                        {t`Turn off auto-merge`}
-                    </Button>
-                )}
-            </div>
+            {actionSlot === null ? buttons : createPortal(buttons, actionSlot)}
             {canAutoMerge && autoMergeEnabled && (
                 <p className="text-muted-foreground text-xs">{t`Auto-merge is on: it merges once ${hostLabel}'s rules are met.`}</p>
             )}

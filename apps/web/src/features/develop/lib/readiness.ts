@@ -38,36 +38,11 @@ export const checksStanding = ({ answer, loading }: Read<{ rollup: { complete: b
     return state === "none" ? "note" : "ready";
 };
 
-interface UnresolvedThreads {
-    /** `false` when more threads are left to read: the count is then the least there are. */
-    complete: boolean;
-    count: number;
-}
-
-/** The unresolved threads among the pages already read; `undefined` when none was. */
-export const unresolvedOf = (
-    pages: ReadonlyArray<{ hasMore?: boolean; status: string; threads?: ReadonlyArray<{ isResolved: boolean }> }> | undefined,
-): UnresolvedThreads | undefined => {
-    const read = pages?.filter((page) => page.status === "ok") ?? [];
-
-    if (pages === undefined || read.length === 0) {
-        return undefined;
-    }
-
-    return {
-        complete: read.length === pages.length && read.at(-1)?.hasMore !== true,
-        count: read.flatMap((page) => page.threads ?? []).filter((thread) => !thread.isResolved).length,
-    };
-};
-
-/** Two reads of threads as one; `undefined` when either could not be had. */
-export const bothUnresolved = (left: UnresolvedThreads | undefined, right: UnresolvedThreads | undefined): UnresolvedThreads | undefined =>
-    left && right && { complete: left.complete && right.complete, count: left.count + right.count };
-
-export const reviewsStanding = (
-    { answer, loading }: Read<{ approvals: number; changesRequested: number; complete: boolean; earlierApprovals: number; undatedApprovals: number }>,
-    threads: Read<UnresolvedThreads>,
-): Standing => {
+/** What the reviews say: verdicts only. The threads and comments left open are the findings row's. */
+export const reviewsStanding = ({
+    answer,
+    loading,
+}: Read<{ approvals: number; changesRequested: number; complete: boolean; earlierApprovals: number; undatedApprovals: number }>): Standing => {
     if (loading) {
         return "loading";
     }
@@ -81,22 +56,6 @@ export const reviewsStanding = (
     }
 
     if (!answer.complete) {
-        return "unread";
-    }
-
-    if (threads.loading) {
-        return "loading";
-    }
-
-    if (threads.answer === undefined) {
-        return "unread";
-    }
-
-    if (threads.answer.count > 0) {
-        return "attention";
-    }
-
-    if (!threads.answer.complete) {
         return "unread";
     }
 

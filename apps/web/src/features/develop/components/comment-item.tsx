@@ -6,6 +6,7 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import type { ThreadComment } from "@neore/backend/source-control/types";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { useLayoutEffect, useRef } from "react";
 
 import { useKeptText } from "../lib/kept-text";
@@ -27,14 +28,15 @@ const CommentItem = ({
     comment: ThreadComment;
     hostLabel: string;
 }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const messages = useReviewMessages(hostLabel);
     const { edit } = useCommentActions(address);
     // It holds the text the edit started from: a refresh under an open box must not change what the host's text is compared with.
     const { box, change, close, open } = useKeptText(`edit:${comment.id}`);
     const editButton = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef(false);
-    const written = `${comment.authorLogin} · ${new Date(comment.createdAt).toLocaleString()}`;
+    const when = formatDateTime(comment.createdAt, i18n.locale, { dateStyle: "medium", timeStyle: "short" });
+    const written = `${comment.authorLogin} · ${when}`;
     // A text that was cut short is not offered: saving it would drop the rest of the comment.
     const canEdit = comment.canEdit === true && comment.bodyTruncated !== true && isHostCapabilityAvailable(capabilities, "review.editComments");
 
@@ -67,13 +69,7 @@ const CommentItem = ({
                     {comment.isBot === true && <Badge variant="outline">{t`Bot`}</Badge>}
                 </p>
                 {canEdit && box === null && (
-                    <Button
-                        aria-label={t`Edit your comment of ${new Date(comment.createdAt).toLocaleString()}`}
-                        onClick={() => open(comment.body)}
-                        ref={editButton}
-                        size="sm"
-                        variant="ghost"
-                    >
+                    <Button aria-label={t`Edit your comment of ${when}`} onClick={() => open(comment.body)} ref={editButton} size="sm" variant="ghost">
                         {t`Edit`}
                     </Button>
                 )}

@@ -9,6 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { useEffect, useId, useState } from "react";
 
+import { useMakeRoomFor } from "../lib/part-room";
 import type { PullRequestAddress } from "../lib/use-develop";
 import type { ConfirmedStackInput } from "../lib/use-merge";
 import { useStackMergeActions } from "../lib/use-merge";
@@ -59,6 +60,8 @@ const StackMerge = ({
     const actions = useStackMergeActions(address);
     const [confirming, setConfirming] = useState(false);
     const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+    useMakeRoomFor(feedback !== null);
     const [tracked, setTracked] = useState<Tracked | null>(null);
     const [autoReads, setAutoReads] = useState(0);
 

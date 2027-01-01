@@ -6,6 +6,7 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import { VERDICT_CAPABILITIES } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import cn from "@neore/ui/utils/cn";
 import { CheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
@@ -29,6 +30,7 @@ const ApproveAction = ({
     baseBranch,
     baseSha,
     capabilities,
+    className,
     hasTypedSummary,
     headSha,
     hostLabel,
@@ -40,11 +42,13 @@ const ApproveAction = ({
     baseBranch: string;
     baseSha: string;
     capabilities: HostCapabilityReportInput;
+    className?: string;
     /** A summary is being typed in the review panel and may not be saved yet. */
     hasTypedSummary: boolean;
     headSha: string;
     hostLabel: string;
-    onFinishReview: () => void;
+    /** Where a review already started goes on: the button that leads there, or, when `undefined`, none (the page has its own). */
+    onFinishReview: (() => void) | undefined;
     /** The page is not confirmed current: nothing is posted from it. */
     stale: boolean;
 }) => {
@@ -74,7 +78,7 @@ const ApproveAction = ({
 
     if (viewer.verdict === "approved") {
         return (
-            <Badge className="ml-auto gap-1" variant="secondary">
+            <Badge className={cn("gap-1", className ?? "ml-auto")} variant="secondary">
                 <CheckIcon aria-hidden className="size-3" />
                 {t`Approved by you`}
             </Badge>
@@ -133,16 +137,18 @@ const ApproveAction = ({
     const label = approving ? t`Approving…` : idleLabel;
 
     return (
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", className ?? "ml-auto justify-end")}>
             {feedback !== null && (
                 <p className="text-destructive text-xs" role="alert">
                     {feedback}
                 </p>
             )}
             {started ? (
-                <Button onClick={onFinishReview} size="sm" variant="outline">
-                    {t`Finish review`}
-                </Button>
+                onFinishReview !== undefined && (
+                    <Button onClick={onFinishReview} size="sm" variant="outline">
+                        {t`Finish review`}
+                    </Button>
+                )
             ) : (
                 <Button
                     disabled={approving || stale || stored?.submitting === true}

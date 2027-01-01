@@ -6,21 +6,22 @@ import type { HostCapabilityKey } from "@neore/backend/source-control/capabiliti
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { Collapsible, CollapsibleContent } from "@neore/ui/components/collapsible";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowSquareOutIcon, DotsThreeIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
 import type { KeptText } from "../lib/kept-text";
 import { KeptTexts } from "../lib/kept-text";
+import { PartRoomContext } from "../lib/part-room";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
 import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { HostTextContext } from "../lib/use-media";
 import { useRequestNoun } from "../lib/use-request-noun";
-import ApproveAction from "./approve-action";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
 import Conversation from "./conversation";
@@ -28,26 +29,31 @@ import { createDraftEditStore } from "./draft-edits";
 import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
 import FilesTab from "./files-tab";
+import FindingsTab, { FindingsLabel } from "./findings-tab";
 import GuideTab from "./guide-tab";
 import type { HostInfo } from "./host-info";
 import HostMarkdown from "./host-markdown";
 import { createNewCommentStore } from "./new-comment-session";
-import PullRequestActionsPanel from "./pull-request-actions-panel";
+import PullRequestActionsPanel, { hasPullRequestActions } from "./pull-request-actions-panel";
 import type { EditDraft } from "./pull-request-edit-action";
-import ReadinessCard from "./readiness-card";
-import ReviewPanel from "./review-panel";
-import WorkOnPullRequest from "./work-on-pull-request";
+import TurnCard from "./turn-card";
 
 /** Refusals that pass: the page already on screen stays through them. */
 const TRANSIENT: ReadonlySet<string> = new Set(["host_error", "rate_limited"]);
 
-const TAB_CAPABILITY: Record<DevelopTab, HostCapabilityKey> = {
+const TAB_CAPABILITY: Record<Exclude<DevelopTab, "findings">, HostCapabilityKey> = {
     checks: "pullRequest.checks",
     commits: "pullRequest.commits",
     description: "pullRequest.description",
     files: "pullRequest.files",
     guide: "pullRequest.guide",
 };
+
+/** The findings tab holds what Neore found (the guide) and what people left open (the reviews): it is there when the host offers either. */
+const offersTab = (capabilities: HostInfo["capabilities"], tab: DevelopTab): boolean =>
+    tab === "findings"
+        ? isHostCapabilityAvailable(capabilities, "pullRequest.guide") || isHostCapabilityAvailable(capabilities, "review.read")
+        : isHostCapabilityAvailable(capabilities, TAB_CAPABILITY[tab]);
 
 /** The ring names where focus went when a row above leads here. */
 const PANEL = "focus-visible:ring-ring mt-3 rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2";
@@ -77,6 +83,8 @@ const PullRequestView = ({
     const pull = usePullRequest(address);
     // A file the guide pointed at: the Files tab opens it. The token makes a second click on the same file act again.
     const [focus, setFocus] = useState<{ path: string; token: number } | null>(null);
+    // Counts up each time the guide's last step asks for the review in the card to open.
+    const [reviewWanted, setReviewWanted] = useState(0);
 
     // The last page the host answered in full, kept while a later refresh is refused for a passing reason.
     // It belongs to the account and pull request that loaded it: another account is never shown it.
@@ -129,7 +137,10 @@ const PullRequestView = ({
 
     // A successful refresh takes the focused header Try again button away: focus that was on it and fell to the document goes to the header.
     const header = useRef<HTMLElement>(null);
-    const reviewPanel = useRef<HTMLDivElement>(null);
+    // The header's "Edit, labels, reviewers": shut by default, and mounted all the same, so what is typed in it is kept.
+    const [editOpen, setEditOpen] = useState(false);
+    const [editWanted, setEditWanted] = useState(0);
+    const openEdit = useCallback(() => setEditOpen(true), []);
     const views = useRef<HTMLDivElement>(null);
     // The tab a row of the readiness card leads to, until its panel is on screen: the tabs sit below, so the reader is taken there.
     const goingTo = useRef<DevelopTab | null>(null);
@@ -145,6 +156,17 @@ const PullRequestView = ({
     };
 
     useLayoutEffect(arrive);
+
+    useEffect(() => {
+        if (editWanted === 0) {
+            return;
+        }
+
+        const element = document.querySelector<HTMLElement>("#develop-pr-actions");
+
+        element?.scrollIntoView?.({ block: "start" });
+        element?.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
+    }, [editWanted]);
 
     const retryFocused = useRef(false);
 
@@ -257,9 +279,16 @@ const PullRequestView = ({
     // so they wait as they do for a header that is not confirmed, the way a Viewed mark does.
     const comparisonUnconfirmed = headerStale || detail.baseSha === undefined || detail.baseSha === "";
     // In the declared order, so a pull request opens on its description.
-    const tabs = DEVELOP_TABS.filter((candidate) => isHostCapabilityAvailable(host.capabilities, TAB_CAPABILITY[candidate]));
+    const tabs = DEVELOP_TABS.filter((candidate) => offersTab(host.capabilities, candidate));
     const current = tab !== undefined && tabs.includes(tab) ? tab : tabs[0];
-    const tabLabels: Record<DevelopTab, string> = { checks: t`Checks`, commits: t`Commits`, description: t`Description`, files: t`Files`, guide: t`Guide` };
+    const tabLabels: Record<DevelopTab, string> = {
+        checks: t`Checks`,
+        commits: t`Commits`,
+        description: t`Description`,
+        files: t`Files`,
+        findings: t`Findings`,
+        guide: t`Guide`,
+    };
     const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t`Open` };
     const href = safeExternalUrl(detail.url);
     const labels = detail.labels ?? [];
@@ -293,27 +322,24 @@ const PullRequestView = ({
                             <ArrowSquareOutIcon aria-hidden className="size-3" />
                         </a>
                     )}
-                    {detail.state === "open" && !detail.draft && (
-                        <ApproveAction
-                            address={address}
-                            authorLogin={detail.authorLogin}
-                            baseBranch={detail.baseBranch}
-                            baseSha={detail.baseSha ?? ""}
-                            capabilities={host.capabilities}
-                            hasTypedSummary={(scope.summary ?? "").trim() !== ""}
-                            headSha={detail.headSha}
-                            hostLabel={host.label}
-                            // Another version of the change is another approval to confirm.
-                            key={`${detail.headSha}|${detail.baseBranch}|${detail.baseSha ?? ""}`}
-                            onFinishReview={() => {
-                                reviewPanel.current?.scrollIntoView({ block: "start" });
-                                reviewPanel.current?.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
-                            }}
-                            stale={comparisonUnconfirmed}
-                        />
+                    {hasPullRequestActions(host.capabilities, {
+                        ...(detail.maintainerEdits !== undefined && { maintainerEdits: detail.maintainerEdits }),
+                        state: detail.state,
+                    }) && (
+                        <Button
+                            aria-controls="develop-pr-actions"
+                            aria-expanded={editOpen}
+                            className="ms-auto"
+                            onClick={() => setEditOpen((open) => !open)}
+                            size="sm"
+                            variant="ghost"
+                        >
+                            <DotsThreeIcon aria-hidden />
+                            {t`Edit, labels, reviewers`}
+                        </Button>
                     )}
                 </div>
-                <h2 className="text-lg font-semibold break-words" id="develop-pr-title">
+                <h2 className="text-lg font-semibold break-words outline-none" id="develop-pr-title" tabIndex={-1}>
                     {detail.title}
                 </h2>
                 <p className="text-muted-foreground text-sm">
@@ -348,67 +374,63 @@ const PullRequestView = ({
                     {retryButton}
                 </div>
             )}
-            <WorkOnPullRequest
+            <PartRoomContext value={openEdit}>
+                <Collapsible onOpenChange={setEditOpen} open={editOpen}>
+                    <CollapsibleContent
+                        className="focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-2"
+                        id="develop-pr-actions"
+                        keepMounted
+                        tabIndex={-1}
+                    >
+                        <PullRequestActionsPanel
+                            host={{ capabilities: host.capabilities, label: host.label, maxReviewers: host.limits.reviewers, noun: requestNoun }}
+                            pull={{
+                                address,
+                                body: detail.body,
+                                bodyTruncated: detail.bodyTruncated,
+                                editing: holdEdit,
+                                ...(detail.baseSha !== undefined &&
+                                    detail.baseSha !== "" && { expected: { baseBranch: detail.baseBranch, baseSha: detail.baseSha, headSha: detail.headSha } }),
+                                labels: detail.labels ?? [],
+                                ...(detail.maintainerEdits !== undefined && { maintainerEdits: detail.maintainerEdits }),
+                                reviewers: detail.reviewers ?? [],
+                                stale: headerStale,
+                                state: detail.state,
+                                title: detail.title,
+                            }}
+                        />
+                    </CollapsibleContent>
+                </Collapsible>
+            </PartRoomContext>
+            <TurnCard
                 address={address}
+                asked={detail.reviewers ?? []}
+                authorLogin={detail.authorLogin}
                 baseBranch={detail.baseBranch}
                 baseSha={detail.baseSha ?? ""}
-                canStart={detail.state === "open"}
+                capabilities={host.capabilities}
+                draft={detail.draft}
                 headBranch={detail.headBranch}
                 headSha={detail.headSha}
                 hostLabel={host.label}
+                mergeState={detail.mergeState}
+                {...(isHostCapabilityAvailable(host.capabilities, "reviewers.request") &&
+                    detail.state === "open" && {
+                        onEditReviewers: () => {
+                            setEditOpen(true);
+                            setEditWanted(Date.now());
+                        },
+                    })}
+                onOpenTab={(target) => (tabs.includes(target) ? () => openTab(target) : undefined)}
+                pullUrl={detail.url}
                 requestNoun={requestNoun}
-                // The branches it records come from this page: they wait for a comparison the host has just confirmed, as a merge does.
+                reviewWanted={reviewWanted}
+                // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
                 stale={comparisonUnconfirmed}
+                state={detail.state}
+                summary={holdSummary}
+                unconfirmed={refreshRefused || pull.isError || detail.baseSha === undefined || detail.baseSha === ""}
             />
-            {detail.state === "open" && (
-                <ReadinessCard
-                    address={address}
-                    baseBranch={detail.baseBranch}
-                    baseSha={detail.baseSha ?? ""}
-                    capabilities={host.capabilities}
-                    draft={detail.draft}
-                    headBranch={detail.headBranch}
-                    headSha={detail.headSha}
-                    hostLabel={host.label}
-                    mergeState={detail.mergeState}
-                    onOpenTab={(target) => (tabs.includes(target) ? () => openTab(target) : undefined)}
-                    pullUrl={detail.url}
-                    requestNoun={requestNoun}
-                    // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
-                    stale={comparisonUnconfirmed}
-                    unconfirmed={refreshRefused || pull.isError || detail.baseSha === undefined || detail.baseSha === ""}
-                />
-            )}
-            <PullRequestActionsPanel
-                host={{ capabilities: host.capabilities, label: host.label, maxReviewers: host.limits.reviewers, noun: requestNoun }}
-                pull={{
-                    address,
-                    body: detail.body,
-                    bodyTruncated: detail.bodyTruncated,
-                    editing: holdEdit,
-                    ...(detail.baseSha !== undefined &&
-                        detail.baseSha !== "" && { expected: { baseBranch: detail.baseBranch, baseSha: detail.baseSha, headSha: detail.headSha } }),
-                    labels: detail.labels ?? [],
-                    ...(detail.maintainerEdits !== undefined && { maintainerEdits: detail.maintainerEdits }),
-                    reviewers: detail.reviewers ?? [],
-                    stale: headerStale,
-                    state: detail.state,
-                    title: detail.title,
-                }}
-            />
-            <div className="focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-2" ref={reviewPanel} tabIndex={-1}>
-                <ReviewPanel
-                    address={address}
-                    baseBranch={detail.baseBranch}
-                    baseSha={detail.baseSha ?? ""}
-                    capabilities={host.capabilities}
-                    headSha={detail.headSha}
-                    hostLabel={host.label}
-                    requestNoun={requestNoun}
-                    stale={comparisonUnconfirmed}
-                    summary={holdSummary}
-                />
-            </div>
             {current === undefined ? (
                 <p className="text-muted-foreground text-sm">{t`This host does not offer any view of a ${requestNoun} yet.`}</p>
             ) : (
@@ -425,7 +447,7 @@ const PullRequestView = ({
                             <TabsList aria-label={t`${requestNoun} views`}>
                                 {tabs.map((candidate) => (
                                     <TabsTrigger key={candidate} value={candidate}>
-                                        {tabLabels[candidate]}
+                                        {candidate === "findings" ? <FindingsLabel address={address} capabilities={host.capabilities} /> : tabLabels[candidate]}
                                     </TabsTrigger>
                                 ))}
                             </TabsList>
@@ -477,18 +499,50 @@ const PullRequestView = ({
                                     />
                                 )}
                             </TabsContent>
-                            <TabsContent className={PANEL} data-view="guide" value="guide">
-                                {current === "guide" && (
-                                    <GuideTab
+                            <TabsContent className={PANEL} data-view="findings" value="findings">
+                                {current === "findings" && (
+                                    <FindingsTab
                                         address={address}
                                         baseBranch={detail.baseBranch}
+                                        baseSha={detail.baseSha}
+                                        capabilities={host.capabilities}
+                                        headBranch={detail.headBranch}
                                         headSha={detail.headSha}
                                         hostLabel={host.label}
                                         onOpenFile={(path) => {
                                             setFocus({ path, token: Date.now() });
                                             onTabChange("files");
                                         }}
+                                        onOpenGuide={() => onTabChange("guide")}
+                                        pullUrl={detail.url}
+                                        refreshing={pull.isFetching || pull.fetchStatus === "paused"}
                                         requestNoun={requestNoun}
+                                        showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                        stale={refreshRefused || pull.isError}
+                                        stores={scope.stores}
+                                    />
+                                )}
+                            </TabsContent>
+                            <TabsContent className={PANEL} data-view="guide" value="guide">
+                                {current === "guide" && (
+                                    <GuideTab
+                                        address={address}
+                                        baseBranch={detail.baseBranch}
+                                        baseSha={detail.baseSha}
+                                        capabilities={host.capabilities}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        onFinish={() => setReviewWanted((known) => known + 1)}
+                                        onOpenFile={(path) => {
+                                            setFocus({ path, token: Date.now() });
+                                            onTabChange("files");
+                                        }}
+                                        pullUrl={detail.url}
+                                        refreshing={pull.isFetching || pull.fetchStatus === "paused"}
+                                        requestNoun={requestNoun}
+                                        showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                        stale={refreshRefused || pull.isError}
+                                        stores={scope.stores}
                                     />
                                 )}
                             </TabsContent>
