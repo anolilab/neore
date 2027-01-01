@@ -324,10 +324,8 @@
         "apps/web/src/features/chat/thread-list/hooks/use-thread-handlers.render.test.tsx": 14,
         "apps/web/src/features/chat/thread-list/hooks/use-thread-list-keyboard.test.tsx": 8,
         "apps/web/src/features/chat/thread-list/rename-thread-dialog.status.render.test.tsx": 6,
-        "apps/web/src/features/chat/thread-list/search-bar.render.test.tsx": 4,
-        "apps/web/src/features/chat/thread-list/search-type-switch.render.test.tsx": 3,
-        "apps/web/src/features/chat/thread-list/section-bar.render.test.tsx": 12,
-        "apps/web/src/features/chat/thread-list/thread-node.render.test.tsx": 13,
+        "apps/web/src/features/chat/thread-list/section-bar.render.test.tsx": 11,
+        "apps/web/src/features/chat/thread-list/thread-node.render.test.tsx": 9,
         "apps/web/src/features/chat/thread-list/thread-options-menu.render.test.tsx": 11,
         "apps/web/src/features/chat/thread/ask-user-prompt.test.tsx": 3,
         "apps/web/src/features/chat/thread/composer-image-draw-dialog.render.test.tsx": 4,
@@ -392,7 +390,6 @@
         "apps/web/src/features/keyboard/hooks/thread-search-shortcut.test.tsx": 1,
         "apps/web/src/features/layout/components/nav-user.test.tsx": 7,
         "apps/web/src/features/layout/components/shell-rail-top.render.test.tsx": 6,
-        "apps/web/src/features/layout/components/shell-top-bar.render.test.tsx": 5,
         "apps/web/src/features/pages/components/page-install-button.render.test.tsx": 1,
         "apps/web/src/features/pages/components/page-window-button.render.test.tsx": 1,
         "apps/web/src/features/projects/components/project-repo-picker.render.test.tsx": 3,
@@ -538,7 +535,6 @@
         "apps/desktop/src/acp/host-events.ts": 3,
         "apps/desktop/src/acp/ingest.ts": 1,
         "apps/desktop/src/acp/processes.ts": 1,
-        "apps/desktop/src/acp/turn.ts": 1,
         "backend/lunora/chat/prompt-outline.ts": 1,
         "backend/lunora/notifications/push-text.ts": 1,
         "backend/lunora/sub-agents/functions.ts": 4
@@ -591,11 +587,5 @@
         "backend/lunora/notifications/native-push.ts": 1,
         "backend/lunora/source-control/host-connections-internal.ts": 1,
         "backend/lunora/triggers/precheck.ts": 2
-    },
-    "unpinned-base-image": {
-        "evals/coding/head-to-head/Dockerfile": 2,
-        "evals/coding/head-to-head/Dockerfile.check": 2,
-        "services/document-parser/Dockerfile": 2,
-        "services/document-parser/Dockerfile.ocr": 2
     }
 }
