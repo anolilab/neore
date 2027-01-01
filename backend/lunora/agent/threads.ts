@@ -18,7 +18,7 @@ import { MAX_COLLECTED_THREADS_READ, MAX_COLLECTIONS_PER_USER } from "../chat/co
 import { capSearchTerms, matchesPhrases, phraseTermsOf } from "../chat/lib/search-terms";
 import { isChildRunThread, ownChatsFirst } from "../chat/lib/typed-chat-kind";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
-import { followupDispatchInFlight } from "./followup-suggestions";
+import { refuseWhileModelRequestInFlight } from "./model-requests";
 import { threadSharedWithOthers } from "./live-grant";
 import { revokeOrgShare, THREAD_ROWS } from "./org-share";
 import { endShareCard } from "./share-card";
@@ -836,11 +836,9 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
     // A coding agent's live turn and session end before the first page of messages goes: the ingest keeps taking
     // posts into the thread until the session is ended, and a paged delete leaves it standing for several calls.
     if (args.cursor === undefined) {
-        // The first deletion-state write. A suggestion claim is checked in this same transaction (the thread's own shard), so the
-        // delete refuses rather than removing the chat under a model request. Once the thread is marked deleting, no claim can start.
-        if (await followupDispatchInFlight(context, args.threadId)) {
-            throw new LunoraError("CONFLICT", "A suggestion is being generated for this chat. Try again in a moment.");
-        }
+        // The first deletion-state write. A model request's claim is checked in this same transaction (the thread's own shard), so the
+        // delete refuses rather than removing the chat under it. Once the thread is marked deleting, no claim can start.
+        await refuseWhileModelRequestInFlight(context, args.threadId);
 
         const host = await context.db.get("threads", args.threadId);
 
@@ -1223,10 +1221,8 @@ export const softDeleteThread = internalMutation
     .input({ threadId: v.id("threads") })
     .output(v.from(vThreadDocument))
     .mutation(async ({ args, ctx }) => {
-        // Checked in the same transaction as the trash write: a suggestion claim held here refuses the trash (see the delete writer).
-        if (await followupDispatchInFlight(ctx, args.threadId)) {
-            throw new LunoraError("CONFLICT", "A suggestion is being generated for this chat. Try again in a moment.");
-        }
+        // Checked in the same transaction as the trash write: a model request's claim held here refuses the trash (see the delete writer).
+        await refuseWhileModelRequestInFlight(ctx, args.threadId);
 
         const oldThread = await ctx.db.get("threads", args.threadId);
 

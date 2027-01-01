@@ -183,6 +183,8 @@ export const deleteUserThreadCascade = internalMutation
 
         for (const thread of threads.page) {
             // From here nobody it was shared with reads it, by a grant, an organization or its public link: its messages go page by page, later.
+            // No model request begins for it either. One begun earlier is waited for before its first message goes (`agent/users.ts`), which
+            // cannot stall the erasure: nothing new holds it, and a claim lapses by itself.
             if (thread.deletingAt === undefined) {
                 await context.db.patch("threads", thread._id, { deletingAt: now });
             }

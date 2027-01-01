@@ -9,6 +9,7 @@ import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, suggestionTexts, withDeadline } from "../agent/followup-suggestions";
+import { modelRequestInFlight } from "../agent/model-requests";
 import { withoutSearchVectors } from "../agent/thread-search-plan";
 import { callOnShard } from "../lib/cross-shard";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
@@ -3057,12 +3058,8 @@ export const deleteThread = authMutation
             throw new LunoraError("FORBIDDEN", "Cannot delete another user's thread");
         }
 
-        // A suggestion for this chat is being sent to a model: the delete waits for it, as a lock does (`agent/thread-lock.ts`).
-        if (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId })) {
-            throw new LunoraError("CONFLICT", "A suggestion is being generated for this chat. Try again in a moment.");
-        }
-
-        // The delete first: a refused delete (a suggestion in flight) must leave the chat's branch link in place.
+        // The delete first: a refused delete (a model request in flight: the first page asks, `agent/model-requests.ts`) must leave the
+        // chat's branch link in place.
         const result = await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
 
         await endDeletedThread(context, threadBeforeDelete, userId);
@@ -3110,9 +3107,9 @@ export const deleteThreads = authMutation
         const deletedIds: string[] = [];
 
         for (const thread of threads) {
-            // A suggestion for this chat is being sent to a model: the chat is left out of this batch, as a single delete waits for it
+            // A model request for this chat is being sent: the chat is left out of this batch, as a single delete waits for it
             // (`deleteThread`). The rest of the batch is deleted and the count says so.
-            if (thread?.userId !== userId || (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId: thread._id }))) {
+            if (thread?.userId !== userId || (await modelRequestInFlight(context, thread._id as Id<"threads">)) !== null) {
                 continue;
             }
 
@@ -4462,11 +4459,7 @@ export const softDeleteThread = authMutation
             throwForbidden("Not allowed");
         }
 
-        // A suggestion for this chat is being sent to a model: the delete waits for it, as a lock does (`agent/thread-lock.ts`).
-        if (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId })) {
-            throw new LunoraError("CONFLICT", "A suggestion is being generated for this chat. Try again in a moment.");
-        }
-
+        // A model request for this chat being sent refuses the trash in the mutation below (`agent/model-requests.ts`).
         await context.runMutation(internal.agent.threads.softDeleteThread, {
             threadId: threadId as Id<"threads">,
         });
@@ -5683,7 +5676,7 @@ export const generateFollowupSuggestionsForThread = internalAction
                 );
 
                 // The messages above were read before this point. A thread deleted, or marked for deletion, since then is not sent to a model.
-                // Narrows the window to this read; the delete actions refuse while a suggestion is in flight (`followupInFlight`).
+                // Narrows the window to this read; every delete refuses while a model request is in flight (`agent/model-requests.ts`).
                 const liveThread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
 
                 if (!liveThread || liveThread.deletedAt !== undefined || liveThread.deletingAt !== undefined) {
