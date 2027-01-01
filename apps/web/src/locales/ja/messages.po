@@ -9744,6 +9744,10 @@ msgstr "もう一度確認"
 msgid "Check every (minutes)"
 msgstr "チェック間隔（分）"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "最後のファイル変更後のチェックは失敗しました:"
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "先に確認"
@@ -9759,6 +9763,14 @@ msgstr "古いパッケージを調べる"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "今すぐ確認"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "最後のファイル変更後のチェックは成功しました:"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "最後のファイル変更後のチェック結果は不明です:"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -30242,6 +30254,10 @@ msgstr "まだチャットはありません。上から始めましょう。"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "最新のコミットでチェックが開始されていません。待つべきチェックがない可能性があります。"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "最後のファイル変更後にチェックは確認されていません。"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx

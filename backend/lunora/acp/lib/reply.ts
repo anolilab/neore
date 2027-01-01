@@ -6,11 +6,14 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import { cutText } from "../../lib/cut-text";
+import { logger } from "../../lib/logger";
 import { toStorageRef } from "../../lib/storage-ref";
 import type { HostChanges } from "./changes";
 import { MAX_REPLY_STEER_CHARS, MAX_REPLY_STEERS, type SavedHostSteer } from "./host-steers";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { savedQuestionsOf, type TurnQuestion } from "./question-record";
+import { type CheckCalls, hostCheckOf } from "./reply-check";
+import type { HostCheck } from "./reply-check-read";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
 export const HOST_PROVIDER = "acp-host";
@@ -54,6 +57,8 @@ export interface HostMedia {
 }
 
 export interface HostTranscript {
+    /** The turn's tool calls as its stored events tell them (`reply-check.ts`); absent when the stream was not read whole. */
+    calls?: CheckCalls;
     children: ChildTranscript[];
     /** The turn ran on the person's own model server (`linked_server` events). */
     linkedServer?: true;
@@ -267,6 +272,17 @@ const TIMED_OUT = "The agent stopped sending output, so the turn was ended. The 
 
 const REVOKED = "This computer was removed, so the turn was ended.";
 
+/** The check line is worth less than the reply: a failure to work it out costs only the line. */
+const checkLineOf = (calls: CheckCalls | undefined): HostCheck | undefined => {
+    try {
+        return hostCheckOf(calls);
+    } catch (error) {
+        logger.warn("acp: the reply's check line was not worked out", { error: error instanceof Error ? error.message : String(error) });
+
+        return undefined;
+    }
+};
+
 /** The turn did not end well: the host failed, was cut off, went silent or was removed. The reply is always saved. */
 const isFailure = (reason: HostReplyReason): boolean => ["failed", "interrupted", "revoked", "timeout"].includes(reason);
 
@@ -345,6 +361,8 @@ export const buildHostReply = (input: {
     error?: string;
     /** Why there is no whole answer ({@link hostStopOf}). */
     hostStop?: HostStop;
+    /** The computer dropped events of the turn while the backend was out of reach. */
+    missedEvents?: boolean;
     /** The form questions the agent asked this turn (`question-record.ts`): saved on the reply with how each ended. */
     questions?: ReadonlyArray<TurnQuestion>;
     /** An empty turn is not told: one the agent began itself (no prompt waits for it), or one of an imported transcript (nobody knows how it ended). */
@@ -372,6 +390,11 @@ export const buildHostReply = (input: {
 
     // A reply with nothing in it but the reason is a failed one, as every reply that only says why there is no answer. One that holds only the person's added words and no reason is not.
     const failed = isFailure(input.reason) || (wroteNothing && hostStop !== undefined) || (noAnswer && hostStop === "lost");
+
+    // No check line for a turn known to miss events: a computer that was out of reach says it dropped some (`dropped`, and `error` on a finished turn
+    // whose words were among them), and one that restarted never posts the rest of the turn.
+    const lostEvents = input.missedEvents === true || input.reason === "interrupted" || (input.reason === "finished" && Boolean(input.error?.trim()));
+    const hostCheck = input.changes === undefined || lostEvents ? undefined : checkLineOf(input.transcript.calls);
 
     let error: string | undefined;
 
@@ -452,6 +475,7 @@ export const buildHostReply = (input: {
                 runtime: HOST_PROVIDER,
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
+                ...(hostCheck !== undefined && { hostCheck }),
                 ...(hostStop !== undefined && { hostStop }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
                 ...(hostSteers.length > 0 && { hostSteers }),

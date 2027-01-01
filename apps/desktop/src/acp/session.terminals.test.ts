@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import type { ToolReport } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import type { PermissionGate, PermissionRequest } from "./permission";
 import { AgentSession } from "./session";
@@ -337,6 +338,49 @@ describe("a session's terminals", () => {
 
         agent.say({ id: 6, method: "terminal/wait_for_exit", params: { sessionId: "sess_1", terminalId } });
         expect(await answerTo(agent, 6)).toMatchObject({ result: { exitCode: 0, signal: null } });
+    });
+
+    // The line the shell ran for `create`: its last argument is quoted.
+    const LINE = String.raw`npm test --watch 'it'\''s'`;
+
+    it.each([
+        ["the line itself", LINE, {}, true],
+        ["the line in backticks", `\`${LINE}\``, {}, true],
+        ["less than the line", "npm test", {}, false],
+        ["the line, run with a variable the title does not show", LINE, { env: [{ name: "PYTEST_ADDOPTS", value: "--co" }] }, false],
+    ] as const)("says whether a call's title is what its terminal ran: %s", async (_name, title, params, isTitle) => {
+        const tools: ToolReport[] = [];
+        const observer: SessionObserver = {
+            permissionRequested: () => {},
+            permissionResolved: () => {},
+            sessionEnded: () => {},
+            sessionOpened: () => {},
+            text: () => {},
+            thought: () => {},
+            tool: (_session, _turn, tool) => {
+                tools.push(tool);
+            },
+            turnEnded: () => {},
+            turnStarted: () => {},
+        };
+        const { finish, host } = fakeHost();
+        const { agent, session } = await open({ gate: allow([]), host, observer });
+
+        await busy(agent, session);
+        create(agent, 5, params);
+
+        const { result } = await answerTo(agent, 5);
+        const { terminalId } = result as { terminalId: string };
+
+        agent.say({
+            method: "session/update",
+            params: { sessionId: "sess_1", update: { content: [{ terminalId, type: "terminal" }], kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title, toolCallId: "call_1" } },
+        });
+        await expect.poll(() => tools.length).toBe(1);
+        finish({ exitCode: 0, signal: null });
+        await expect.poll(() => tools.length).toBe(2);
+
+        expect(tools[1]).toMatchObject({ exit: { code: 0 }, exitOfTitle: isTitle });
     });
 
     it("reports a running terminal's output to its tool row when the agent reads it", async () => {
@@ -708,7 +752,6 @@ describe("a session's terminals", () => {
     });
 
     it("reports a cancelled command's exit before the cancelled turn ends", async () => {
-        type ToolReport = Parameters<SessionObserver["tool"]>[2];
         const events: { kind: string; tool?: ToolReport }[] = [];
         const observer: SessionObserver = {
             permissionRequested: () => {},

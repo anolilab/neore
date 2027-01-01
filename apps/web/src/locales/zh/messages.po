@@ -9744,6 +9744,10 @@ msgstr "再次检查"
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "最后一次文件更改后的检查未通过："
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "先查看"
@@ -9759,6 +9763,14 @@ msgstr "检查过时的软件包"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "立即检查"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "最后一次文件更改后的检查已通过："
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "最后一次文件更改后的检查结果未知："
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -30242,6 +30254,10 @@ msgstr "还没有对话，在上方开始一个吧。"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "最新提交尚未开始任何检查，因此可能没有需要等待的检查。"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "最后一次文件更改后未发现任何检查。"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx

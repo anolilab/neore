@@ -9743,6 +9743,10 @@ msgstr "Check again"
 msgid "Check every (minutes)"
 msgstr "Check every (minutes)"
 
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check failed after the last file change:"
+msgstr "Check failed after the last file change:"
+
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Check first"
 msgstr "Check first"
@@ -9758,6 +9762,14 @@ msgstr "Check for old packages"
 #: src/features/organization-security/components/domains-card.tsx
 msgid "Check now"
 msgstr "Check now"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check passed after the last file change:"
+msgstr "Check passed after the last file change:"
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "Check result not known after the last file change:"
+msgstr "Check result not known after the last file change:"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -30241,6 +30253,10 @@ msgstr "No chats yet. Start one above."
 #: src/features/notifications/lib/notification-labels.ts
 msgid "No check has started on its latest commit, so there may be none to wait for."
 msgstr "No check has started on its latest commit, so there may be none to wait for."
+
+#: src/features/chat/thread/host-check-line.tsx
+msgid "No check seen after the last file change."
+msgstr "No check seen after the last file change."
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx

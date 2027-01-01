@@ -208,7 +208,7 @@ export class TurnChannel {
 
         const lost = reason === "finished" && this.droppedText ? LOST_TEXT : undefined;
 
-        this.enqueue(turnEndEvent(reason, error ?? lost, details));
+        this.enqueue(turnEndEvent(reason, error ?? lost, { ...details, dropped: this.dropped > 0 }));
         this.sealed = true;
     }
 
