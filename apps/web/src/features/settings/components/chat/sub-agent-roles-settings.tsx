@@ -32,6 +32,7 @@ import useTaskProjects from "@/features/tasks/hooks/use-task-projects";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Kept in step with `SUB_AGENT_ROLE_NAMES` in `backend/lunora/sub-agents/roles.ts`; the API types pin the names. */
 const ROLE_NAMES = ["architecture", "implementation", "research", "review", "security", "design", "test", "general"] as const;
@@ -467,18 +468,12 @@ const SubAgentRolesSettings: FC = () => {
                     </div>
                 )}
 
-                {project && !project.editable && (
-                    <p className="text-muted-foreground border-border/50 py-3 text-sm not-first:border-t" role="status">
-                        {t`Only the project's owner can change its roles.`}
-                    </p>
-                )}
+                <StatusMessage className="text-muted-foreground border-border/50 py-3 text-sm not-first:border-t">
+                    {project && !project.editable && t`Only the project's owner can change its roles.`}
+                </StatusMessage>
             </SettingsCard>
 
-            {rolesQuery.isPending && (
-                <p className="text-muted-foreground px-1 text-sm" role="status">
-                    {t`Loading roles…`}
-                </p>
-            )}
+            {rolesQuery.isPending && <p className="text-muted-foreground px-1 text-sm">{t`Loading roles…`}</p>}
 
             {/* Without a read there is nothing to edit from: a card built on empty roles would save over the real ones. */}
             {rolesQuery.isError && (

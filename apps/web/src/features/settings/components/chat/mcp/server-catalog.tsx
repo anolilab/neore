@@ -17,6 +17,7 @@ import { useAction } from "@/lib/lunora/crpc";
 import { POPULAR_MCP_SERVERS } from "./popular-servers";
 import type { CatalogServer } from "./types";
 import { hasUnresolvedPlaceholder, isCatalogServerAdded, preferredRemote } from "./utilities";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -175,12 +176,14 @@ export const MCPServerCatalog: FC<MCPServerCatalogProps> = ({ configuredUrls, di
                 />
             </div>
 
-            {isUnavailable && (
-                <div className="text-muted-foreground border-border/50 flex items-start gap-2 py-3 text-xs not-first:border-t" role="status">
-                    <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                    <p>{t`The MCP Registry is unavailable right now. Showing popular servers instead.`}</p>
-                </div>
-            )}
+            <StatusMessage as="div" className="text-muted-foreground border-border/50 flex items-start gap-2 py-3 text-xs not-first:border-t">
+                {isUnavailable && (
+                    <>
+                        <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                        <p>{t`The MCP Registry is unavailable right now. Showing popular servers instead.`}</p>
+                    </>
+                )}
+            </StatusMessage>
 
             <div aria-live="polite" className="sr-only" role="status">
                 {isInitialLoad ? t`Loading servers…` : <Plural one="# server shown" other="# servers shown" value={servers.length} />}

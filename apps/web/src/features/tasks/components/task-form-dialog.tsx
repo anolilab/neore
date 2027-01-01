@@ -68,6 +68,7 @@ import TaskChangedNote from "./task-changed-note";
 import TaskComputerNotes from "./task-computer-notes";
 import TaskScopeFields from "./task-scope-fields";
 import WaitAfterRunField from "./wait-after-run-field";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 const NONE = "__none__";
 
@@ -440,7 +441,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
 
                         {/* Outside the project block, which is hidden for a coding agent: the reason shows for every assignee while the prefill is in use. */}
                         {showNotice && (
-                            <p className="text-muted-foreground text-xs" id={ids.projectNotice} role="status">
+                            <p className="text-muted-foreground text-xs" id={ids.projectNotice}>
                                 {notice}
                             </p>
                         )}
@@ -643,11 +644,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                     ))}
                                 </SelectContent>
                             </Select>
-                            {isLoadingMoreProjects && (
-                                <p className="text-muted-foreground text-xs" role="status">
-                                    {t`Loading more projects…`}
-                                </p>
-                            )}
+                            {isLoadingMoreProjects && <p className="text-muted-foreground text-xs">{t`Loading more projects…`}</p>}
                             {projectsFailed && (
                                 <p className="text-destructive flex items-center gap-2 text-xs" role="alert">
                                     {t`Could not load more projects.`}
@@ -666,11 +663,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </p>
                         </div>
 
-                        {!takesRunSettings && limitsAnything(values.scope) && (
-                            <p className="text-muted-foreground text-xs" role="status">
-                                {t`A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them.`}
-                            </p>
-                        )}
+                        <StatusMessage className="text-muted-foreground text-xs">
+                            {!takesRunSettings &&
+                                limitsAnything(values.scope) &&
+                                t`A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them.`}
+                        </StatusMessage>
                         {takesRunSettings && (
                             <TaskScopeFields
                                 onChange={(scope) => set("scope", scope)}
@@ -877,11 +874,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </div>
                         </div>
 
-                        {preset !== "none" && !takesRunSettings && values.precheck.enabled && (
-                            <p className="text-muted-foreground text-xs" role="status">
-                                {t`A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check.`}
-                            </p>
-                        )}
+                        <StatusMessage className="text-muted-foreground text-xs">
+                            {preset !== "none" &&
+                                !takesRunSettings &&
+                                values.precheck.enabled &&
+                                t`A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check.`}
+                        </StatusMessage>
                         {preset !== "none" && takesRunSettings && (
                             <div>
                                 <PrecheckFields

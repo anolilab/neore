@@ -348,7 +348,6 @@ const GuestLinkPanel: FC<GuestLinkPanelProps> = ({ locked = false, revokeLink, s
             <p className="text-muted-foreground text-sm" ref={introRef} tabIndex={-1}>
                 {t`Anyone with a guest link can leave you a message here. Nothing they write runs until you send it.`}
             </p>
-            {/* Mounted from the start, so the text that appears in it is announced. */}
             <StatusMessage className="text-muted-foreground text-sm">{statusText}</StatusMessage>
             {turnRunning && live && waitingNotes.length > 0 && (
                 <p className="text-muted-foreground text-sm" id={hintId}>

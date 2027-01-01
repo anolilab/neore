@@ -237,7 +237,7 @@ const ProjectRepoPicker: FC<ProjectRepoPickerProps> = ({ branch, onPick, paging,
                     )}
                 </div>
             )}
-            {/* Outside the repository field and always mounted, so the text appearing is announced. */}
+            {/* Outside the repository field. */}
             <StatusMessage className="text-muted-foreground text-xs sm:col-span-2">
                 {projectId !== NO_PROJECT && reposLoading ? t`Loading repositories…` : ""}
             </StatusMessage>

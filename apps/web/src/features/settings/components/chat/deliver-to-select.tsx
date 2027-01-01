@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import SettingsRow from "@/components/settings/settings-row";
 import { useMessengerConnections } from "@/features/settings/connectors/messenger/hooks/use-messenger-connections";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 const NONE = "__none__";
 
@@ -102,11 +103,9 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
         <SettingsRow
             control={
                 <div className="flex items-center gap-2">
-                    {saving ? (
-                        <span className="text-muted-foreground text-xs" role="status">
-                            {t`Saving…`}
-                        </span>
-                    ) : null}
+                    <StatusMessage as="span" className="text-muted-foreground text-xs">
+                        {saving ? t`Saving…` : null}
+                    </StatusMessage>
                     <Select
                         disabled={saving}
                         items={[

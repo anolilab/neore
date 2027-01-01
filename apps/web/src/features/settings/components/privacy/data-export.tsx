@@ -16,6 +16,7 @@ import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonati
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { authClient } from "@/lib/auth/client";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
+import { StatusMessage } from "@neore/ui/components/status-message";
 
 /** Mirrors the `export` half of `gdpr_functions.getGdprStatus` — those fields are nullable. */
 interface ExportStatus {
@@ -312,17 +313,19 @@ const DataExport: FC<DataExportProps> = ({ exportStatus, isLoading }) => {
                     )}
                 </div>
 
-                {readyLink && readyLink.account === userId ? (
-                    <p className="text-sm" role="status">
-                        {t`Your download is ready. If it did not open, use this link:`}{" "}
-                        <Button onClick={openReadyLink} size="sm" variant="link">
-                            {t`Open the download`}
-                        </Button>
-                    </p>
-                ) : null}
+                <StatusMessage className="text-sm">
+                    {readyLink && readyLink.account === userId ? (
+                        <>
+                            {t`Your download is ready. If it did not open, use this link:`}{" "}
+                            <Button onClick={openReadyLink} size="sm" variant="link">
+                                {t`Open the download`}
+                            </Button>
+                        </>
+                    ) : null}
+                </StatusMessage>
 
                 {impersonation === "impersonating" && (
-                    <p className="text-muted-foreground text-sm" role="status">{t`A data export can't be requested or downloaded while impersonating.`}</p>
+                    <p className="text-muted-foreground text-sm">{t`A data export can't be requested or downloaded while impersonating.`}</p>
                 )}
 
                 <p className="text-muted-foreground text-xs">
