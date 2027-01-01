@@ -5894,9 +5894,9 @@ export const schema = defineSchema({
         disabledConnectors: v.optional(v.array(v.string())),
         enabledFeatures: v.optional(v.array(v.string())),
         externalThreadId: v.optional(v.string()),
-        // The suggestion request in flight on this chat, and the grant removal holding requests back: a short lease on the chat's own
-        // row, so admission, the lock and the deletes read one shard's row in one transaction (`agent/followup-suggestions.ts`).
-        // `expiresAt` 0 (or in the past) is no lease.
+        // The grant removal holding suggestion requests back: a short lease on the chat's own row, read by the request's admission in
+        // one transaction (`agent/followup-suggestions.ts`). `expiresAt` 0 (or in the past) is no lease. A request in flight is a claim
+        // in `idempotencyClaims` now; `followupDispatch` is only what a version from before that wrote, still honoured while it lives.
         followupDispatch: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number(), requestId: v.optional(v.string()) })),
         followupRevoke: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number() })),
         // Multi-agent group chat: participants (skill ids) and who-speaks mode.
