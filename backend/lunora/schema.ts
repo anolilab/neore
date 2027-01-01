@@ -4034,6 +4034,8 @@ export const schema = defineSchema({
                 viewport: v.optional(v.object({ x: v.number(), y: v.number(), zoom: v.number() })),
             }),
         ),
+        // How often the graph has changed (`workflow/write-graph.ts`). Absent reads as 0. A save is written only while it still reads the one it started from.
+        workflowRevision: v.optional(v.number()),
     })
         // `.global()`, not `.shardBy("userId")`: read across users.
         .global()

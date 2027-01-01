@@ -32,7 +32,7 @@ import type { AgentSwitchPart } from "./agent-switch-validators";
 import { hasUnreadReply } from "./reply-read";
 import { findVectorTable, type VectorTableName } from "./vector/tables";
 import { typedTextColumn } from "./shared";
-import type { Message, MessageStatus } from "./validators";
+import type { Message, MessageStatus, WorkflowContent } from "./validators";
 
 type Database = MutationCtx["db"];
 type NewRow<T extends "messages" | "threadRelationships" | "threads"> = Omit<Doc<T>, "_creationTime" | "_id">;
@@ -591,4 +591,33 @@ export const setProjectHostWorktrees = async (db: Database, project: Doc<"projec
     });
 
     return applied;
+};
+
+/**
+ * Stores a workflow's graph, but only while its revision is still the one the caller read (`workflow/write-graph.ts`). `projects` is
+ * `.global()`: a read and this write are not one transaction, so the guard is what keeps two saves from both winning. One round only:
+ * a miss, at the guard or in the patch itself, is reported and the caller reads again. False means the row moved, or the project is gone.
+ */
+export const patchProjectGraphIf = async (
+    db: Database,
+    project: Doc<"projects">,
+    graph: { content: WorkflowContent; revision: number; updatedAt: number },
+): Promise<boolean> => {
+    try {
+        const { applied } = await db.patchIf("projects", project._id, {
+            maxAttempts: 1,
+            // The column's validator takes no `null` handle on a wire, and the content has none (`workflow/graph-patch.ts` leaves them out); only the type says so.
+            patch: { updatedAt: graph.updatedAt, workflowContent: graph.content as Doc<"projects">["workflowContent"], workflowRevision: graph.revision },
+            where: { workflowRevision: project.workflowRevision ?? null },
+        });
+
+        return applied;
+    } catch (error) {
+        // A commit between the conditional patch's own read and its write ends in this error, not in `applied: false`.
+        if ((error as { kind?: unknown } | null)?.kind === "occ") {
+            return false;
+        }
+
+        throw error;
+    }
 };

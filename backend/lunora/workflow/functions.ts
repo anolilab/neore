@@ -4,14 +4,16 @@ import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../li
 import { bytesOf, stepsOf } from "./engine";
 import { MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH } from "./wait-shape";
 import { inputSchemaOf, resultNamesOf, type RunGraph, runGraphOf } from "./graph";
+import { isRevision, withoutRevs } from "./graph-patch";
 import { signWorkflowImages } from "./images";
 import { launchRun, repeatRun } from "./launch";
 import { resolveRunAccount } from "./run-setup";
+import { writeGraph } from "./write-graph";
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { vWorkflowContent } from "../agent/validators";
+import { vWorkflowContent, vWorkflowPatch, vWorkflowPatchResult } from "../agent/validators";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { paginatedDocsOf } from "../lib/output-validators";
@@ -26,8 +28,11 @@ const STARTABLE_WORKFLOWS_PAGE = 50;
 export const getWorkflow = authQuery
     .input({
         projectId: v.id("projects"),
+        // The revisions the merge keeps (`graph-patch.ts`): a tab that sends what it changed asks for them. Without them the answer is what
+        // a tab saved, so a tab that sends whole graphs does not take its own save for somebody else's change and load it again.
+        withRevisions: v.optional(v.boolean()),
     })
-    .query(async ({ args: { projectId }, ctx: context }) => {
+    .query(async ({ args: { projectId, withRevisions }, ctx: context }) => {
         const { userId } = context.user;
 
         const project = await context.db.projects.findFirst({ where: { _id: projectId as Id<"projects"> } });
@@ -46,13 +51,12 @@ export const getWorkflow = authQuery
             return null;
         }
 
+        const content = withRevisions === true || project.workflowContent === undefined ? project.workflowContent : withoutRevs(project.workflowContent);
+
         return {
             ...project,
-            workflowContent: await signWorkflowImages(
-                context,
-                project.userId,
-                await signOwnedUrlFieldsForDisplay(context, project.userId, project.workflowContent),
-            ),
+            workflowContent: await signWorkflowImages(context, project.userId, await signOwnedUrlFieldsForDisplay(context, project.userId, content)),
+            workflowRevision: withRevisions === true ? project.workflowRevision : undefined,
         };
     });
 
@@ -144,33 +148,63 @@ export const updateWorkflowContent = authMutation
     })
     .output(v.string())
     .mutation(async ({ args: { projectId, workflowContent }, ctx: context }) => {
-        const { userId } = context.user;
-
-        // Verify project exists and user has access
-        const project = await context.db.projects.findFirst({ where: { _id: projectId as Id<"projects"> } });
-
-        if (!project) {
-            throwNotFound("Workflow");
-        }
-
-        if (project.userId !== userId) {
-            throwForbidden("Cannot update another user's workflow");
-        }
-
-        if (project.projectType !== "workflow") {
-            throw new LunoraError("BAD_REQUEST", "Project is not a workflow");
-        }
-
-        const updatedProject = await context.runMutation(internal.agent.projects.updateProject, {
-            patch: {
-                workflowContent: await ownedStorageRefsInUrlFields(context, userId, workflowContent),
-            },
+        await writeGraph(context, {
+            callerId: context.user.userId,
+            change: { content: workflowContent, kind: "whole" },
             projectId: projectId as Id<"projects">,
         });
 
-        context.log.event("workflow.update_workflow_content", { projectId: updatedProject._id });
+        context.log.event("workflow.update_workflow_content", { projectId });
 
-        return updatedProject._id;
+        return projectId;
+    });
+
+type DisplayContext = Parameters<typeof signOwnedUrlFieldsForDisplay>[0] & Parameters<typeof signWorkflowImages>[0];
+
+const signedForDisplay = async <T>(context: DisplayContext, ownerId: string, content: T): Promise<T> =>
+    await signWorkflowImages(context, ownerId, await signOwnedUrlFieldsForDisplay(context, ownerId, content));
+
+/**
+ * Saves what a tab changed since `baseRevision`, the revision of the graph it last had. The changes are merged into the graph as it stands
+ * (`workflow/graph-patch.ts`): a step changed in the same way from both sides is kept once, and one changed by somebody else meanwhile is
+ * refused, named in the answer with the step as it is now. Everything else in the save is taken. `behind`: nothing was taken, load the graph.
+ */
+export const saveWorkflowPatch = authMutation
+    .use(rateLimit("projects/update"))
+    .input({
+        baseRevision: v.number().check(isRevision, { message: "A revision must be a whole number", schema: { minimum: 0, type: "integer" } }),
+        changes: vWorkflowPatch,
+        projectId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(vWorkflowPatchResult)
+    .mutation(async ({ args: { baseRevision, changes, projectId }, ctx: context }) => {
+        const result = await writeGraph(context, {
+            callerId: context.user.userId,
+            change: { baseRevision, kind: "patch", patch: changes },
+            projectId: projectId as Id<"projects">,
+        });
+
+        context.log.event("workflow.save_workflow_patch", { projectId, refused: result.refused.length, revision: result.revision, status: result.status });
+
+        // The steps as they stand, shown to the person as `getWorkflow` shows a graph. The save is already stored: a step whose pictures cannot be signed
+        // is answered as it is stored, and the editor asks for a fresh address by file id.
+        const current = result.refused.flatMap((refusal) => (refusal.current ? [refusal.current] : []));
+        const { nodes } =
+            current.length === 0
+                ? { nodes: current }
+                : await signedForDisplay(context, context.user.userId, { edges: [], nodes: current }).catch(() => {
+                      context.log.event("workflow.refused_steps_unsigned", { projectId });
+
+                      return { nodes: current };
+                  });
+        const shown = new Map(nodes.map((node) => [node.id, node] as const));
+
+        return {
+            ...result,
+            refused: result.refused.map((refusal) => {
+                return { ...refusal, current: shown.get(refusal.id) ?? null };
+            }),
+        };
     });
 
 /**
