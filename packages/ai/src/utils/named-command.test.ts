@@ -21,6 +21,7 @@ describe("a text that is to call no skill of Codex", () => {
         ['{"body": "$team:deploy, $a"}', `{"body": "\${team:deploy}, \${a}"}`],
         ["[$deploy](skill://x)", `[\${deploy}](skill://x)`],
         ["[@x](plugin://x@y) and [@z] (plugin:z)", "[@ x](plugin://x@y) and [@ z] (plugin:z)"],
+        ["[$1](/x/SKILL.md), [$5] (app://x) and [$_](mcp://x)", `[\${1}](/x/SKILL.md), [\${5}] (app://x) and [\${_}](mcp://x)`],
         ["$5, $HOME, $(date) and @x", "$5, $HOME, $(date) and @x"],
     ])("has no name left in it: %j", (text, expected) => {
         expect(withoutCodexNames(text)).toBe(expected);
@@ -39,6 +40,8 @@ describe("a message that names a skill of Codex", () => {
         "$FOO",
         "[$deploy](skill://x)",
         "[$a] (/x/SKILL.md)",
+        "[$1](/x/SKILL.md)",
+        "[$5]\n(app://x)",
         "[@x](plugin://x@y)",
         "$PATHS",
     ])("is one with a name behind a dollar sign, or a plugin's link: %j", (text) => {

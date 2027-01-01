@@ -226,6 +226,9 @@ pub enum AcpCommand {
         /// calls no command, no agent and no file (`apps/desktop/src/acp/as-written.ts`).
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         as_written: bool,
+        /// With `as_written`: the text begins with a command of the person's own, which stays one. What stands behind it may be somebody else's.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        keeps_command: bool,
         /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
         /// Never part of `text`, so the saved prompt stays what the person typed.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -931,6 +934,8 @@ impl DeviceState {
                             as_written: input.get("asWritten").and_then(Value::as_bool)
                                 == Some(true),
                             context,
+                            keeps_command: input.get("keepsCommand").and_then(Value::as_bool)
+                                == Some(true),
                             session_id,
                             steer_report,
                             steer_turn_id,
@@ -2624,6 +2629,7 @@ mod tests {
             prepared.command,
             Some(AcpCommand::Send {
                 as_written: false,
+                keeps_command: false,
                 context: Some(context),
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2644,6 +2650,7 @@ mod tests {
                 .command,
             Some(AcpCommand::Send {
                 as_written: false,
+                keeps_command: false,
                 context: Some(longest),
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2715,6 +2722,7 @@ mod tests {
                     state.acp_prepare(&call("acp_send", input)).unwrap().command,
                     Some(AcpCommand::Send {
                         as_written: false,
+                        keeps_command: false,
                         context: None,
                         session_id: "s1".into(),
                         steer_report: false,
@@ -2730,6 +2738,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(AcpCommand::Send {
                 as_written: false,
+                keeps_command: false,
                 context: None,
                 session_id: "s1".into(),
                 steer_report: false,
@@ -2751,17 +2760,18 @@ mod tests {
             (json!(false), false),
             (json!(null), false),
         ] {
-            let input =
-                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "asWritten": said });
+            let input = json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "asWritten": said, "keepsCommand": said });
             let command = state.acp_prepare(&call("acp_send", input)).unwrap().command;
 
             assert!(
-                matches!(command, Some(AcpCommand::Send { as_written, .. }) if as_written == expected)
+                matches!(command, Some(AcpCommand::Send { as_written, keeps_command, .. }) if as_written == expected && keeps_command == expected)
             );
-            assert_eq!(
-                serde_json::to_value(command).unwrap().get("asWritten"),
-                expected.then_some(&json!(true))
-            );
+
+            let command = serde_json::to_value(command).unwrap();
+
+            for key in ["asWritten", "keepsCommand"] {
+                assert_eq!(command.get(key), expected.then_some(&json!(true)));
+            }
         }
     }
 
@@ -2779,6 +2789,7 @@ mod tests {
             prepared.command,
             Some(AcpCommand::Send {
                 as_written: false,
+                keeps_command: false,
                 context: None,
                 session_id: "s1".into(),
                 steer_report: false,

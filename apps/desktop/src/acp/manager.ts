@@ -297,6 +297,11 @@ export interface ManagerOptions {
     previewShare?: Pick<ShareDependencies, "confirm" | "connect" | "domain" | "isDirectOn" | "post">;
     /** What an agent needs to work in a folder without the project's own settings, or undefined where that cannot be said. Absent on a server. */
     projectAlone?: (agentKey: string, folder: string) => Promise<ProjectAlone | undefined>;
+    /**
+     * Throws where an agent that runs in the folder may not start its own program again, as a start there would be refused (`session.ts#takeAsWritten`). Absent: the
+     * {@link plan} says so, since this computer's core looks at the project each time it makes one.
+     */
+    checkProject?: (agentKey: string, folder: string) => Promise<void>;
     /** Whether the project in a folder is what the person accepted of it (`untrusted-project.ts#projectStanding`). Absent on a server, where nothing unwatched starts. */
     projectStanding?: (agentKey: string, folder: string) => Promise<ProjectStanding>;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
@@ -665,6 +670,9 @@ export class AcpManager {
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
+                        checkProject: async () => {
+                            await (this.options.checkProject ?? this.options.plan)(agentKey, plan.cwd);
+                        },
                         heldForMove: () => this.moving.has(created.id),
                         ...(this.options.originSessionOpened !== undefined && {
                             isOriginChat: (native, opened) =>
@@ -869,7 +877,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; keepsCommand?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);

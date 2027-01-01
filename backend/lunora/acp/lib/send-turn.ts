@@ -11,7 +11,7 @@ import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { hasNotTypedMarks, type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
-import { isAsWritten } from "./as-written";
+import { wordsOf } from "./as-written";
 import type { HostContextForTurn } from "./host-context-send";
 import type { PromptOrigin } from "../validators";
 import type { TurnOrigin } from "./origin";
@@ -69,6 +69,8 @@ export const queueHostTurn = async (
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         text: string;
         threadId: Id<"threads">;
+        /** The prompt is one the owner typed, sent again word for word (`typedHere` on its row). */
+        sentAgainAsTyped?: boolean;
         /** The owner typed the text in their own sign-in: saved as `messages.typedHere`, unless anything else here says they did not. */
         typed?: boolean;
         userId: string;
@@ -81,9 +83,16 @@ export const queueHostTurn = async (
     // What nobody typed stays so, also when the person sends it again.
     const hasOrigin = origin !== undefined || args.sentAgainFrom !== undefined;
     const isTyped = args.typed === true && appWritten !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
-    const asWritten = isAsWritten({ isImpersonated, isTyped: args.typed === true, marks: args.marks ?? {}, taintedBy, takesOver: handoff !== undefined, text });
+    const words = wordsOf({
+        isImpersonated,
+        isTyped: isTyped || args.sentAgainAsTyped === true,
+        marks: args.marks ?? {},
+        taintedBy,
+        takesOver: handoff !== undefined,
+        text,
+    });
     // Guidance that others wrote has the whole prompt taken as written: a command of the person's goes without it, and the next message brings it.
-    const isHeldBack = args.context?.tainted === true && !asWritten && beginsWithCommand(text);
+    const isHeldBack = args.context?.tainted === true && words !== "others" && beginsWithCommand(text);
     let carried = args.context !== undefined && args.context.text !== "" && !isHeldBack ? args.context : undefined;
     const send = async (guidance: HostContextForTurn | undefined) => {
         // What the agent took over from another thread, or was sent with an earlier turn, is in its context for as long as the session lasts.
@@ -98,7 +107,8 @@ export const queueHostTurn = async (
                     text: [handoff, restoreNotice, text].filter((part) => part !== undefined && part !== "").join("\n\n"),
                     turnId,
                     // A prompt with an origin is taken so by that alone, and may carry nothing beside itself.
-                    ...(origin === undefined && (asWritten || guidance?.tainted === true) && { asWritten: true }),
+                    ...(origin === undefined && (words !== "own" || guidance?.tainted === true) && { asWritten: true }),
+                    ...(origin === undefined && words === "command" && { keepsCommand: true }),
                     ...(guidance && { context: guidance.text }),
                 },
                 kind: "acp_send",

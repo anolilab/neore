@@ -67,7 +67,7 @@ import { cutTerminal, outputTail, terminalIdOf, toolTextOf } from "./tool-output
 import { Turn } from "./turn";
 import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolState, ToolStatus } from "./types";
 import type { UnacceptedStanding } from "./untrusted-project";
-import { ProjectNotAcceptedError } from "./untrusted-project";
+import { isUntrustedProject, ProjectNotAcceptedError, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { usageLimitOf } from "./usage-limit";
 import { withTimeout } from "./with-timeout";
 import type { WithoutProject } from "./without-project";
@@ -213,6 +213,8 @@ interface SteerOptions {
 interface QueuedPrompt {
     /** It holds text the person did not write, beside what `origin` and `handoff` say (`as-written.ts`). */
     asWritten?: boolean;
+    /** With `asWritten`: it begins with a command of the person's own all the same, which stays one. */
+    keepsCommand?: boolean;
     /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
     beforeRun?: () => Promise<void>;
     /** The account guidance that rides beside `prompt` for the agent only ({@link AgentSession.send}). */
@@ -310,6 +312,8 @@ export interface SessionOptions {
 
     /** Says what this agent reports it can do. Defaults to the handshake's own (`capabilities.ts`); tests stand in for an agent that reports more. */
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
+    /** Throws where a start of the agent in its project would be refused now (`manager.ts#checkProject`): asked before the agent starts its own program again. */
+    checkProject?: () => Promise<void>;
     /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
     checkpoints?: SessionCheckpoints;
     /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
@@ -2126,10 +2130,11 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, keepsCommand, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined;
+        turn.keepsCommand = keepsCommand === true && origin === undefined && handoff === undefined;
 
         turn.origin = origin;
 
@@ -2203,7 +2208,7 @@ export class AgentSession {
         const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
         const given = this.textFor(turn, promptText(turn, notes));
         const project = looked?.project;
-        const change = this.asWritten.changeFor(turn.isAsWritten);
+        const change = this.asWritten.changeFor(turn.isAsWritten && !turn.keepsCommand);
 
         if (change !== undefined && !(await this.isReadyAfter(change, turn, { given, project }))) {
             return;
@@ -2253,7 +2258,7 @@ export class AgentSession {
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
     private async askAgent(turn: Turn, given: string, context: string | undefined): Promise<unknown> {
         try {
-            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context === undefined ? undefined : this.textFor(turn, context)));
+            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context === undefined || turn.keepsCommand ? context : this.textFor(turn, context)));
         } finally {
             this.runTurn.end();
         }
@@ -2683,7 +2688,11 @@ export class AgentSession {
 
     /** What the agent is given of `given`, a part of this turn's prompt. One that nobody typed stays as it came: it is refused when it names a command. */
     private textFor(turn: Turn, given: string): string {
-        return turn.isAsWritten && turn.origin === undefined ? this.asWritten.textOf(given) : given;
+        if (!turn.isAsWritten || turn.origin !== undefined) {
+            return given;
+        }
+
+        return turn.keepsCommand ? this.asWritten.textBehindCommand(given) : this.asWritten.textOf(given);
     }
 
     private async lookAfterOrigin(turn: Turn): Promise<void> {
@@ -2696,7 +2705,33 @@ export class AgentSession {
     private async isReadyAfter(change: Change, turn: Turn, prompt: { given: string; project: UnacceptedStanding | undefined }): Promise<boolean> {
         const isKeptBack = turn.origin !== undefined && this.guard.keepsBack(turn, turn.origin, prompt);
 
-        return !isKeptBack && (await this.takeAsWritten(turn, change));
+        return !isKeptBack && (await this.isProjectTrusted(turn)) && (await this.takeAsWritten(turn, change));
+    }
+
+    /**
+     * Whether the agent may start its own program again in this project, which the change makes it do. That reads the project's servers and runs its start hooks, as a start
+     * does, so it is held to what a start is: files that came since and that the person did not trust keep the prompt here, the person's own too.
+     */
+    private async isProjectTrusted(turn: Turn): Promise<boolean> {
+        if (this.isWithoutProject) {
+            return true;
+        }
+
+        this.unsent = turn;
+
+        try {
+            await this.options.checkProject?.();
+        } catch (error) {
+            this.options.log?.(`the agent may not start again in its project: ${this.options.process.scrub((error as Error).message)}`);
+
+            if (this.isStillToSend(turn)) {
+                this.finishTurn(turn, "failed", isUntrustedProject(error) ? UNTRUSTED_FOR_CHAT : NOT_TAKEN_AS_WRITTEN);
+            }
+
+            return false;
+        }
+
+        return this.isStillToSend(turn);
     }
 
     /**

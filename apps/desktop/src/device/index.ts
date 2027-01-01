@@ -1281,8 +1281,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, { asWritten, context, origin, turnId }) => {
-                requireAcp().send(sessionId, text, { asWritten, context, origin: origin && originPromptOf(sessionId, origin), turnId });
+            send: (sessionId, text, { asWritten, context, keepsCommand, origin, turnId }) => {
+                requireAcp().send(sessionId, text, { asWritten, context, keepsCommand, origin: origin && originPromptOf(sessionId, origin), turnId });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -1316,7 +1316,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             removed,
             servers: () =>
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
-                    return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, deviceId: host.deviceId, name: host.name };
+                    return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, acpTrustedProjects: host.acpTrustedProjects, deviceId: host.deviceId, name: host.name };
                 }),
             settleRevocations: async () => await state.commands?.settleRevocations(),
             sleepLock,

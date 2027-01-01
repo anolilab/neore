@@ -49,6 +49,9 @@ export class Turn implements TurnState {
     /** Its prompt holds text the person did not write, so no name in it is their word (`as-written.ts`). */
     public isAsWritten = false;
 
+    /** It begins with a command of the person's own all the same, which stays one. */
+    public keepsCommand = false;
+
     /** The prompt went to the agent ({@link leave}). */
     public hasLeft = false;
 

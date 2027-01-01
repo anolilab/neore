@@ -739,6 +739,55 @@ describe("the coding-agent composer", () => {
             await expect(sendNow(user)).resolves.toBe(expected);
         });
 
+        it.each([
+            ["a new chat's draft from a link", () => saveWorkerDraft("thread-1", "/deploy", false, "promptLink"), "promptLink"],
+            [
+                "a draft from a link, after a reload",
+                async () => {
+                    const { bindBoxDrafts, writeBoxDraft } = await import("@/features/chat/split/stored-drafts");
+
+                    writeBoxDraft(bindBoxDrafts("user-1"), "thread-1", "/deploy", "promptLink");
+                },
+                "promptLink",
+            ],
+            [
+                "such a message, refused after the chat was left",
+                () => {
+                    const { id } = beginDirectSend("thread-1", "/deploy");
+
+                    refuseDirectSend("thread-1", id, false);
+                    returnDirectSend("thread-1", { draftFrom: "promptLink", error: "rate_limited", text: "/deploy" });
+                },
+                "promptLink",
+            ],
+            ["a page's reply in an empty box", () => prefillComposer("thread-1", "/deploy"), "assistantText"],
+        ])("says where the text came from that leads the message: %s", async (_name, fill, expected) => {
+            const user = userEvent.setup();
+
+            await fill();
+            mount(session());
+            await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe("/deploy"));
+            await user.type(screen.getByLabelText(LABEL), " now");
+            await sendNow(user);
+
+            expect(sendCalls()[0]?.[1]).toMatchObject({ draftFrom: expected, text: "/deploy now" });
+        });
+
+        it("says so of a queued message too, and no more once the box was emptied", async () => {
+            const user = userEvent.setup();
+
+            saveWorkerDraft("thread-1", "/deploy", false, "promptLink");
+            mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
+            await user.type(screen.getByLabelText(LABEL), "my own");
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
+
+            const items = usePromptQueueStore.getState().queues["thread-1"]?.items;
+
+            expect(items?.[0]).toMatchObject({ draftFrom: "promptLink", text: "/deploy" });
+            expect(items?.[1]).not.toHaveProperty("draftFrom");
+        });
+
         it("is kept while another chat is open", async () => {
             const user = userEvent.setup();
             const { unmount } = mount(session());

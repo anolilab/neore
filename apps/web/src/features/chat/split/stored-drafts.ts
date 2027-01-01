@@ -805,8 +805,11 @@ export const bindBoxDrafts = (userId: string): BoxDraftBinding => {
 const isBoxBindingLive = ({ generation, marks, userId }: BoxDraftBinding): boolean =>
     draftGeneration(userId) === generation && draftClearMarks(userId).every((mark, index) => mark === "" || mark === marks[index]);
 
+/** What tells one stored box from another: its text, and where that came from. */
+const boxContent = (text: string, draftFrom: DraftFrom | undefined): string => `${draftFrom ?? ""}\u{1}${text}`;
+
 /** The text stored for `owner`, if the binding is live and the chat is not locked. */
-export const readBoxDraft = (binding: BoxDraftBinding, owner: string): string | undefined => {
+export const readBoxDraft = (binding: BoxDraftBinding, owner: string): { draftFrom?: DraftFrom; text: string } | undefined => {
     if (!isBoxBindingLive(binding) || state.locked.has(owner)) {
         return undefined;
     }
@@ -818,13 +821,13 @@ export const readBoxDraft = (binding: BoxDraftBinding, owner: string): string | 
         return undefined;
     }
 
-    boxMine.set(key, { content: entry.v.t, w: entry.w });
+    boxMine.set(key, { content: boxContent(entry.v.t, entry.v.o), w: entry.w });
 
-    return entry.v.t;
+    return { ...(entry.v.o !== undefined && { draftFrom: entry.v.o }), text: entry.v.t };
 };
 
 /** Stores `text` as `owner`'s draft, or removes this page's entry when there is nothing to keep (sent, emptied, too long, a secret). */
-export const writeBoxDraft = (binding: BoxDraftBinding, owner: string, text: string): void => {
+export const writeBoxDraft = (binding: BoxDraftBinding, owner: string, text: string, draftFrom?: DraftFrom): void => {
     if (!isBoxBindingLive(binding)) {
         return;
     }
@@ -846,15 +849,15 @@ export const writeBoxDraft = (binding: BoxDraftBinding, owner: string, text: str
     const store = storage();
 
     // Unchanged and still there: a clear since (sign-out) took the entry, so the same text is written again.
-    if (store === undefined || (mine?.content === text && readEntry(key)?.w === mine.w)) {
+    if (store === undefined || (mine?.content === boxContent(text, draftFrom) && readEntry(key)?.w === mine.w)) {
         return;
     }
 
     const w = newWriteId();
 
     try {
-        store.setItem(key, JSON.stringify({ t: Date.now(), v: { a: [], r: [], t: text }, w }));
-        boxMine.set(key, { content: text, w });
+        store.setItem(key, JSON.stringify({ t: Date.now(), v: { a: [], ...(draftFrom !== undefined && { o: draftFrom }), r: [], t: text }, w }));
+        boxMine.set(key, { content: boxContent(text, draftFrom), w });
 
         if (mine === undefined) {
             prune(draftKeyPrefix(binding.userId));

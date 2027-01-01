@@ -123,20 +123,30 @@ text the person did not write, not a key's alone:
   is switched for such a prompt and back for the person's next one, whose names keep their meaning. The request says the model and the effort again, or the new process would
   start with its defaults; the mode stays by itself. **What the agent left running in the background ends with the switch.** A prompt that is refused anyway switches nothing,
   and one whose switch failed is not sent. The field is ignored by a Claude Code before 2.1.248.
+  **The switch starts Claude Code's own program again**, which reads the project's servers and runs its start hooks, as a start does (measured: a `.mcp.json` and a `SessionStart`
+  hook that came during the session ran with it). So it is held to what a start is (`checkProject`), in both directions: a project that got such files meanwhile, and that the person
+  did not trust, keeps the prompt here until they do. A chat that goes without the project's settings is not asked about.
 - The adapter runs `/plugin`, `/remote-control` and `/clear` itself, whatever the agent was told, so a leading slash is still refused in a key's prompt, and has a line put in
   front of it in any other.
 - An adapter before 0.120.1 cannot be told: a key's prompt is refused there (`agent_outdated`). Text of others that the person sends themselves goes as before.
 - **Codex** has no such switch and reads one thing: a skill or a plugin by its sign. A key's prompt that names one is refused. In other text `$deploy` is written `${deploy}`, with
-  a line that says so: it reads a name only right behind the sign (measured, 0.180.0). It does nothing with `@` or with words.
+  a line that says so: it reads a name only right behind the sign (measured, 0.180.0). It does nothing with `@` or with words. A link is taken by where it leads, whatever its
+  name (`[$1](/x/SKILL.md)`, from its source), so every one is rewritten, and refused in a key's prompt.
+- **A command of the person's own with words of others behind it** stays a command (`keepsCommand`). Claude Code reads no other name in a prompt that begins with a slash, whether there
+  is such a command or not (measured). Codex does, so there the names behind the first word are rewritten.
 - **Neore's own agent** reads no names. OpenCode, Gemini CLI and Qwen Code get no prompt of a key's; what they do with names in text the person sends was not measured.
 
 What else worked, and why it was not taken: text the agent reads from a file or a command calls nothing, but a file outside its folder is asked about first, and inside it is one
 more file in the person's changes. A backslash or a changed sign is a list again.
 
-**Which text it is** the backend says, in the signed call (`asWritten`, `backend/lunora/acp/lib/as-written.ts`): text its sender calls tainted (an issue, a pull request, the task
-a lead chat wrote), a draft that is marked as not typed, an admin's as the person, a conversation handed over, team notes and imported skills beside the prompt, and quotes and fenced
-blocks in a message the client does not call typed (a quoted message, lines of a file or a diff, review comments and failing checks). An app from before the key drops it. A command
-of the person's own goes without such guidance, which then comes with their next message.
+**Which text it is** the backend says, in the signed call (`asWritten`, `backend/lunora/acp/lib/as-written.ts`): everything but what the client says the person typed (`typed`). Looking
+for what others wrote is a list again, and boxes are filled from more places than are marked. So a name also loses its meaning in text of the person's that no client vouches for: a
+draft back after a reload, a message an older app or a worker's box sends. Run again after a limit, a typed prompt is theirs when it is the same word for word. Marks, taint, an admin's
+writing, a conversation handed over, and team notes or imported skills beside the prompt win over that claim. An app from before the key drops it.
+
+A prompt that begins with a slash and is not called typed counts as the person's command, since one picked from the agent's list is not called typed either. So a box whose text BEGINS with
+words of others must say where they came from (`draftFrom`; `use-host-box.ts`), or a link could bring a command along. A command of the person's goes without guidance of others, which
+then comes with their next message.
 
 ## The project's own files
 

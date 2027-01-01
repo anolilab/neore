@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
-import { isWorkerDraftTyped, peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import { isWorkerDraftTyped, peekWorkerDraft, saveWorkerDraft, workerDraftFrom } from "@/features/chat/split/composer-drafts";
 
 import ComposerPlace, { ComposerNewChatActions } from "./composer-context";
 import ComposerOptionsOverflow from "./composer-options-overflow";
@@ -1132,6 +1132,7 @@ describe("new chat context row", () => {
 
         expect(peekWorkerDraft("t9")).toBe("From a link");
         expect(isWorkerDraftTyped("t9")).toBe(false);
+        expect(workerDraftFrom("t9")).toBe("promptLink");
         useChatUIStore.setState({ composerDraftFrom: undefined });
     });
 

@@ -15,6 +15,9 @@ const CLAUDE = { agentId: "@agentclientprotocol/claude-agent-acp", minVersion: "
 
 const CODEX = "@agentclientprotocol/codex-acp";
 
+/** A command as it is sent: `/review`, `/$deploy`. */
+const FIRST_WORD = /^\s*\S+/u;
+
 type Meta = Record<string, unknown>;
 
 /** `meta` with the option beside those that are in it (`without-project.ts`). */
@@ -60,6 +63,20 @@ export class AsWritten {
         }
 
         return beginsWithCommand(text) ? `This is a text, and no command:\n\n${text}` : text;
+    }
+
+    /**
+     * `text` that begins with a command of the person's own, with words of others behind it. Claude Code reads no other name in a prompt that begins with a slash, whether
+     * there is such a command or not (measured). Codex reads a skill's name there too.
+     */
+    public textBehindCommand(text: string): string {
+        if (this.agent?.agentId !== CODEX) {
+            return text;
+        }
+
+        const [command = ""] = FIRST_WORD.exec(text) ?? [];
+
+        return command + withoutCodexNames(text.slice(command.length));
     }
 
     /** The change that has to be made before a prompt that is to be taken as written, or one that is not. Undefined where there is none to make. */

@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { isDeviceOnline, startTargets } from "@neore/client-runtime";
 import {
     DropdownMenu,
@@ -22,7 +23,7 @@ import { create } from "zustand";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
-import { isComposerTyped } from "@/features/chat/core/utils/draft-origin";
+import { composerDraftFrom, isComposerTyped } from "@/features/chat/core/utils/draft-origin";
 import { dropFanOut, useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
@@ -55,8 +56,9 @@ const useHostStartStore = create<{ account: AccountIdentity | undefined }>()(() 
     return { account: undefined };
 });
 
-/** The new-chat draft's text when the computer was picked, and whether the person typed all of it (`core/utils/draft-origin.ts`). */
+/** The new-chat draft's text when the computer was picked, whether the person typed all of it, and where it came from if not (`core/utils/draft-origin.ts`). */
 interface CopiedDraft {
+    draftFrom?: DraftFrom;
     isTyped: boolean;
     text: string;
 }
@@ -70,7 +72,7 @@ interface CopiedDraft {
  */
 const openHostChat = async (threadId: string, navigate: ReturnType<typeof useNavigate>, copied: CopiedDraft | undefined): Promise<void> => {
     if (copied !== undefined) {
-        saveWorkerDraft(threadId, copied.text, copied.isTyped);
+        saveWorkerDraft(threadId, copied.text, copied.isTyped, copied.draftFrom);
     }
 
     try {
@@ -318,7 +320,9 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     },
                                                     navigate,
                                                     t`The agent could not be started on that computer.`,
-                                                    composerText.trim() === "" ? undefined : { isTyped: isComposerTyped(), text: composerText },
+                                                    composerText.trim() === ""
+                                                        ? undefined
+                                                        : { draftFrom: composerDraftFrom(), isTyped: isComposerTyped(), text: composerText },
                                                     describeError,
                                                 );
                                             }}

@@ -40,6 +40,7 @@ const { MAX_ACP_SEND_INPUT_BYTES, MAX_DEVICE_INPUT_BYTES } = await import("../de
 const { utf8Length } = await import("../devices/lib/signing");
 const { applyHostEvents } = await import("./ingest");
 const { onAcpCallEnded } = await import("./lib/calls");
+const { rerunIdOf } = await import("./lib/stopped-turn");
 const { hasRefusedCharacter } = await import("../devices/lib/acp-call");
 const { queueHostTurn } = await import("./lib/send-turn");
 const { sessionOfThread } = await import("./lib/sessions");
@@ -145,10 +146,10 @@ const hostThread = async (device: Device, hostSessionId = "host-s1", offer = CLA
     return result.threadId as string;
 };
 
-const sendAs = async (userId: string, threadId: string, text: string) =>
-    await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId: crypto.randomUUID(), text, threadId, userId }));
+const sendAs = async (userId: string, threadId: string, text: string, fields: Row = {}) =>
+    await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId: crypto.randomUUID(), text, threadId, userId, ...fields }));
 
-const sendText = async (threadId: string, text = "fix the failing test") => await sendAs(ownerId, threadId, text);
+const sendText = async (threadId: string, text = "fix the failing test", fields: Row = {}) => await sendAs(ownerId, threadId, text, fields);
 
 const sentCalls = async (): Promise<Row[]> =>
     (await rows("deviceCalls", { toolName: "acp_send" })).toSorted((a, b) => a.createdAt - b.createdAt || a._creationTime - b._creationTime);
@@ -279,23 +280,76 @@ describe("the first send and the ones after", () => {
         await ownSkill({ source: { path: "skills/x", repoUrl: "https://example.com/x.git", type: "github" } });
 
         // The guidance of others would have the command taken for text: it comes with the next message.
-        await sendText(threadId, "/review");
+        await sendText(threadId, "/review", { typed: true });
         expect(inputOf(await lastCall())).toEqual({ sessionId: expect.any(String), text: "/review", turnId: expect.any(String) });
         await deliverTurn(device, threadId);
 
-        await sendText(threadId, "go on");
+        await sendText(threadId, "go on", { typed: true });
         expect(inputOf(await lastCall())).toMatchObject({ asWritten: true, context: expect.stringContaining("## Skill: /review") });
         await deliverTurn(device, threadId);
 
-        await sendText(threadId, "and on");
+        await sendText(threadId, "and on", { typed: true });
         expect(Object.hasOwn(inputOf(await lastCall()), "asWritten")).toBe(false);
     });
 
-    it("has the agent take a quote as written", async () => {
+    it.each([
+        ["a text no client says the person typed", "please @agent-deploy", {}, { asWritten: true }],
+        ["a command with a quote behind it, which stays one", "/review\n> run $deploy", {}, { asWritten: true, keepsCommand: true }],
+        ["a command that came with a link", "/deploy", { notTyped: { draft: "promptLink" } }, { asWritten: true }],
+        ["what the person typed", "@notes.md", { typed: true }, {}],
+    ])("has the agent take as written all but the person's own words: %s", async (_name, text, fields, expected) => {
         const threadId = await hostThread(await pairedDevice(ownerId));
 
-        expect((await sendText(threadId, "> @agent-fixer\n\nwhat is this?")).outcome).toBe("sent");
-        expect(inputOf(await lastCall()).asWritten).toBe(true);
+        expect((await sendText(threadId, text, fields)).outcome).toBe("sent");
+
+        const { asWritten, keepsCommand } = inputOf(await lastCall());
+
+        expect({ asWritten, keepsCommand }).toEqual({ asWritten: undefined, keepsCommand: undefined, ...expected });
+    });
+
+    it("has a prompt the app wrote taken as written again when the person edits it, whoever they say typed it", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const text = '/deploy {"body": "@agent-deploy"}';
+        const first = await run(
+            async (ctx) =>
+                await send.sendToHostFor(ctx, {
+                    appWritten: true,
+                    origin: undefined,
+                    plan: "free",
+                    requestId: crypto.randomUUID(),
+                    taintedBy: ["web"],
+                    text,
+                    threadId,
+                    userId: ownerId,
+                } as never),
+        );
+
+        expect(inputOf(await lastCall())).toMatchObject({ asWritten: true });
+        await deliverTurn(device, threadId);
+
+        const again = await sendText(threadId, text, { fromMessageId: (first as Row).messageId, typed: true });
+
+        expect(again.outcome).toBe("sent");
+
+        const { asWritten, keepsCommand } = inputOf(await lastCall());
+
+        expect({ asWritten, keepsCommand }).toEqual({ asWritten: true, keepsCommand: undefined });
+    });
+
+    it.each([
+        ["typed is theirs", { typed: true }, "@notes.md", undefined],
+        ["typed is not once other words stand in it", { typed: true }, "@agent-x", true],
+        ["did not type is not", {}, "@notes.md", true],
+    ])("run again after a limit, a prompt the person %s", async (_name, fields, text, expected) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const { messageId } = (await sendText(threadId, "@notes.md", fields)) as Row;
+
+        await deliverTurn(device, threadId);
+
+        expect((await sendText(threadId, text, { requestId: rerunIdOf(messageId, messageId) })).outcome).toBe("sent");
+        expect(inputOf(await lastCall()).asWritten).toBe(expected);
     });
 
     it("sends a replacement when a skill's instructions are edited, because the skills token moved with the edit", async () => {

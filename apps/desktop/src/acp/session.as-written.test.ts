@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OriginPrompt } from "./origin-prompts";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
+import { UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
 
 type Frame = Record<string, unknown>;
 
@@ -23,7 +24,7 @@ const options = (model: string): Frame => {
 
 const sessions: AgentSession[] = [];
 
-const open = async ({ agent = CLAUDE, resume, version = "0.120.1" }: { agent?: string; resume?: (id: number, write: (frame: Frame) => void) => void; version?: string } = {}) => {
+const open = async ({ agent = CLAUDE, checkProject, resume, version = "0.120.1" }: { agent?: string; checkProject?: () => Promise<void>; resume?: (id: number, write: (frame: Frame) => void) => void; version?: string } = {}) => {
     const { child } = stubProcess();
     const sent: { method: string; params: Frame }[] = [];
     const ended: { error?: string; originRefusal?: string; reason: string }[] = [];
@@ -63,6 +64,7 @@ const open = async ({ agent = CLAUDE, resume, version = "0.120.1" }: { agent?: s
         agentKey: "a",
         agentLabel: "My agent",
         appVersion: "9.9.9",
+        checkProject,
         folder: "/work",
         gate: { ask: async () => { return { outcome: "cancelled" }; }, cancelRequest: () => false, cancelSession: () => {} },
         hostInfo: { agentKey: "a", agentLabel: "My agent", folderId: "f1", folderLabel: "work" },
@@ -145,6 +147,58 @@ describe("a prompt that holds text the person did not write", () => {
         await untilEnded(ended);
 
         expect(sent.map(({ method }) => method)).toEqual(["session/prompt"]);
+    });
+
+    it("leaves a command of the person's own in front one, with a quote behind it", async () => {
+        const claude = await open();
+
+        claude.session.send("/review\n> @agent-x", { asWritten: true, keepsCommand: true, origin: undefined });
+        await untilEnded(claude.ended);
+
+        // Claude Code reads no other name in a prompt that begins with a slash.
+        expect(claude.sent.map(({ method }) => method)).toEqual(["session/prompt"]);
+        expect(claude.sent[0]?.params.prompt).toEqual([{ text: "/review\n> @agent-x", type: "text" }]);
+
+        const codex = await open({ agent: "@agentclientprotocol/codex-acp" });
+
+        codex.session.send("/review\n> $ship", { asWritten: true, keepsCommand: true, origin: undefined });
+        await untilEnded(codex.ended);
+
+        expect(codex.sent[0]?.params.prompt).toEqual([{ text: `/review\n> \${ship}`, type: "text" }]);
+    });
+
+    it.each([
+        ["the project is not trusted", `${UNTRUSTED_PROJECT}: .mcp.json`, UNTRUSTED_FOR_CHAT],
+        ["nobody can say whether it is", "the server did not answer", "the agent did not get ready for the message in time"],
+    ])("has the agent start again in its project, either way, only as a start may: %s", async (_name, refusal, words) => {
+        let refused = true;
+        const { ended, sent, session } = await open({
+            checkProject: async () => {
+                if (refused) {
+                    throw new Error(refusal);
+                }
+            },
+        });
+
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        await untilEnded(ended);
+
+        expect(sent).toEqual([]);
+        expect(ended[0]).toMatchObject({ reason: "failed" });
+        expect(ended[0]?.error).toContain(words);
+        expect(ended[0]?.error).not.toContain(".mcp.json");
+
+        refused = false;
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        await untilEnded(ended, 2);
+        expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/prompt"]);
+
+        // And back, for what the person typed.
+        refused = true;
+        session.send("@notes.md");
+        await untilEnded(ended, 3);
+        expect(sent).toHaveLength(2);
+        expect(ended[2]).toMatchObject({ reason: "failed" });
     });
 
     it("begins with no command", async () => {

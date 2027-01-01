@@ -24,7 +24,8 @@ import { isUnlockProofValid } from "../agent/thread-passcode";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
-import { promptOriginOf } from "../chat/lib/attached-text";
+import { extractText } from "../agent/shared";
+import { messageCarriesAppWrittenText, promptOriginOf } from "../chat/lib/attached-text";
 import { type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
 import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
@@ -418,6 +419,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const context = args.hostContext === true ? await hostContextForTurn(ctx, { session, thread, userId }, now) : undefined;
     // An edit, a resend or a "Run it again" of what an API key wrote: the person's own act, and still the key's words.
     const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
+    const isEdit = target?.outcome === "ok";
     const sentAgainFrom = args.origin === undefined ? promptOriginOf(sentAgain?.message as Parameters<typeof promptOriginOf>[0]) : undefined;
     const queued = await queueHostTurn(
         ctx,
@@ -429,12 +431,17 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},
-                target?.outcome === "ok" ? notTypedMarksOfMessage(target.row.message as { content?: unknown; role?: unknown }) : {},
+                isEdit ? notTypedMarksOfMessage(target.row.message as { content?: unknown; role?: unknown }) : {},
+                // A prompt the app wrote (an issue's, a pull request's) is not the person's once they changed a word of it, as on its re-run (`promptOfTurn`).
+                isEdit && messageCarriesAppWrittenText(target.row.message as Parameters<typeof messageCarriesAppWrittenText>[0])
+                    ? { draft: "assistantText" }
+                    : {},
             ),
             origin: args.origin,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
             restoreNotice,
             ...(sentAgainFrom !== undefined && { sentAgainFrom }),
+            sentAgainAsTyped: !isEdit && sentAgain?.typedHere === true && extractText(sentAgain.message as Parameters<typeof extractText>[0]) === text,
             session,
             // Whoever sends it, the text is a stranger's.
             taintedBy: mergeTaint(args.taintedBy, sentAgainFrom === undefined ? undefined : ORIGIN_TAINT),
