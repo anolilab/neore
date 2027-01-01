@@ -120,16 +120,12 @@ const FileRow: FC<{ file: VaultFileRef }> = ({ file }) => {
     );
 };
 
-const ChatRow: FC<{ chat: ChatReference }> = ({ chat }) => {
-    const { t } = useLingui();
-
-    return (
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-            <ChatCircleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
-            <span className="block truncate text-sm font-medium">{shownChatTitle(chat.title, t`New chat`)}</span>
-        </div>
-    );
-};
+const ChatRow: FC<{ chat: ChatReference }> = ({ chat }) => (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+        <ChatCircleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+        <span className="block truncate text-sm font-medium">{chat.title}</span>
+    </div>
+);
 
 // ============================================================================
 // Main Component
@@ -224,8 +220,9 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
         const fileRow = (file: VaultFileRef): MentionRow => {
             return { file, kind: "file" };
         };
+        // The title as it is shown goes with the chat, so the attached file has the name of the row that was picked.
         const chatRow = (chat: ChatReference): MentionRow => {
-            return { chat, kind: "chat" };
+            return { chat: { ...chat, title: shownChatTitle(chat.title, t`New chat`) ?? chat.title }, kind: "chat" };
         };
 
         return [
