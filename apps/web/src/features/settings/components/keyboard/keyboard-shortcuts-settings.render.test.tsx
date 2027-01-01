@@ -154,3 +154,19 @@ describe("KeyboardShortcutsSettings effort commands", () => {
         expect(updateUserSettings.mock.calls[0]?.[0]).toMatchObject({ keyboardShortcuts: { increaseEffort: "alt+arrowup" } });
     });
 });
+
+describe("KeyboardShortcutsSettings filter", () => {
+    it("keeps Enter from submitting the form, but leaves the Enter that picks an input method's word alone", () => {
+        renderForm();
+
+        const field = screen.getByRole("searchbox", { name: "Filter shortcuts" });
+
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send a key of a composition
+        expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send a key of a composition
+        expect(fireEvent.keyDown(field, { isComposing: true, key: "Enter" })).toBe(true);
+        // Safari's spelling: the key code of a key the input method took.
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot send a key of a composition
+        expect(fireEvent.keyDown(field, { key: "Enter", keyCode: 229 })).toBe(true);
+    });
+});
