@@ -5,6 +5,7 @@
  * usage is whatever the test says: reported, missing, an error, or a reply the structured-output check rejects (422).
  * `streamText` is mocked too, for streams that are cancelled or fail with no usage.
  */
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppEnv } from "../env.js";
@@ -158,6 +159,7 @@ describe("settling a budgeted call", () => {
     it("charges a reply the structured-output check rejects: the provider was paid", async () => {
         generate.fn.mockResolvedValue({ finishReason: "stop", text: "not json at all", toolCalls: [], usage: { inputTokens: 40, outputTokens: 10 } });
 
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
         const { db, env } = freshEnv();
         const keyHash = await insertKey(db, "gk_settle_422", HOST);
 
@@ -169,6 +171,35 @@ describe("settling a budgeted call", () => {
         expect(keyRow(db, keyHash).spent).toBeGreaterThanOrEqual(40 * MOCK_PRICING.inputPerMillion + 10 * MOCK_PRICING.outputPerMillion);
         expect(keyRow(db, keyHash).spent).toBeLessThan(reserved.amounts[0] ?? 0);
         expect(holds(db)).toEqual([]);
+
+        // What left the budget is also recorded and reported, so the credits follow.
+        const { spent } = keyRow(db, keyHash);
+
+        await vi.waitFor(() => {
+            expect(db.prepare("SELECT cost_microdollars, error_code FROM usage_log").all()).toEqual([
+                { cost_microdollars: spent, error_code: "structured_output_failed" },
+            ]);
+        });
+        expect(report.mock.calls.map(([usage]) => usage)).toEqual([expect.objectContaining({ costMicrodollars: spent, tokenRef: "session-1" })]);
+        report.mockRestore();
+    });
+
+    it("records a rejected reply of a key without a budget, and charges nothing for it", async () => {
+        generate.fn.mockResolvedValue({ finishReason: "stop", text: "not json at all", toolCalls: [], usage: { inputTokens: 40, outputTokens: 10 } });
+
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const { db, env } = freshEnv();
+
+        await insertKey(db, "gk_plain_422", { budget: null, scope: null });
+
+        expect(await statusOf(() => fetchApp(chatRequest("gk_plain_422", { ...BODY, response_format: { type: "json_object" } }), env))).toBe(422);
+        await vi.waitFor(() => {
+            expect(db.prepare("SELECT completion_tokens, cost_microdollars, error_code, prompt_tokens FROM usage_log").all()).toEqual([
+                { completion_tokens: 10, cost_microdollars: 0, error_code: "structured_output_failed", prompt_tokens: 40 },
+            ]);
+        });
+        expect(report.mock.calls.map(([usage]) => usage)).toEqual([expect.objectContaining({ costMicrodollars: 0 })]);
+        report.mockRestore();
     });
 
     it("never charges an unscoped key without a budget, whatever it costs", async () => {
@@ -226,6 +257,30 @@ const streamUntilCancelled = (text: string) => (options: { abortSignal: AbortSig
             });
         })(),
         usage: Promise.resolve(undefined),
+    };
+};
+
+/** Asks the model for its stream, as `streamText` does: the provider has accepted the call once this resolves. */
+const askProvider = (model: unknown): PromiseLike<unknown> => (model as LanguageModelV4).doStream({ prompt: [] });
+
+/** As `streamText` behaves when a stream is stopped: it ends the parts as usual and rejects the usage. */
+const sdkStreamUntilCancelled = (text: string) => (options: { abortSignal: AbortSignal; model: unknown }) => {
+    const stopped = new Promise<never>((_resolve, reject) => {
+        options.abortSignal.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+        });
+    });
+
+    stopped.catch(() => undefined);
+
+    return {
+        finishReason: stopped,
+        fullStream: (async function* sendThenWait() {
+            await askProvider(options.model);
+            yield { text, type: "text-delta" };
+            await stopped.catch(() => undefined);
+        })(),
+        usage: stopped,
     };
 };
 
@@ -302,6 +357,95 @@ describe("a stream that ends with no reported usage", () => {
         expect(response.status).toBe(502);
         expect(keyRow(db, keyHash).spent).toBe(0);
         expect(holds(db)).toEqual([]);
+    });
+});
+
+describe("a stopped stream of a key without a budget", () => {
+    it("is charged the estimate for its input and the output already sent, and recorded", async () => {
+        stream.fn.mockImplementation(sdkStreamUntilCancelled("x".repeat(400)));
+
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const { db, env } = freshEnv();
+
+        await insertKey(db, "gk_plain_stop", { budget: null, scope: null });
+        await abandonStream("gk_plain_stop", env);
+        await vi.waitFor(() => {
+            expect(report).toHaveBeenCalledTimes(1);
+        });
+
+        // "ping" is one input token and 400 characters are 100 output tokens.
+        const cost = MOCK_PRICING.inputPerMillion + 100 * MOCK_PRICING.outputPerMillion;
+
+        expect(report.mock.calls[0]?.[0]).toMatchObject({ completionTokens: 100, costMicrodollars: cost, promptTokens: 1 });
+        await vi.waitFor(() => {
+            expect(db.prepare("SELECT cost_microdollars, error_code, finish_reason FROM usage_log").all()).toEqual([
+                { cost_microdollars: cost, error_code: null, finish_reason: "cancelled" },
+            ]);
+        });
+        report.mockRestore();
+    });
+
+    it("is recorded by what was registered with waitUntil, after the client has dropped the connection", async () => {
+        stream.fn.mockImplementation(sdkStreamUntilCancelled("x".repeat(400)));
+
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const { db, env } = freshEnv();
+
+        await insertKey(db, "gk_plain_waituntil", { budget: null, scope: null });
+
+        const registered: Promise<unknown>[] = [];
+        const context = {
+            passThroughOnException: () => undefined,
+            props: {},
+            waitUntil: (promise: Promise<unknown>) => {
+                registered.push(promise);
+            },
+        };
+        const response = await app.fetch(
+            chatRequest("gk_plain_waituntil", { ...BODY, stream: true }),
+            env as unknown as AppEnv,
+            context as unknown as ExecutionContext,
+        );
+        const reader = response.body?.getReader();
+
+        await reader?.read();
+        await reader?.cancel();
+        await Promise.allSettled(registered);
+
+        expect(report).toHaveBeenCalledTimes(1);
+        report.mockRestore();
+    });
+
+    it("is not charged when the provider had already failed it", async () => {
+        stream.fn.mockImplementation((options: { abortSignal: AbortSignal; model: unknown }) => {
+            return {
+                finishReason: Promise.resolve("error"),
+                fullStream: (async function* failThenWait() {
+                    await askProvider(options.model);
+                    yield { error: new Error("provider failed"), type: "error" };
+                    await new Promise((_resolve, reject) => {
+                        options.abortSignal.addEventListener("abort", () => {
+                            reject(new Error("aborted"));
+                        });
+                    });
+                })(),
+                usage: Promise.resolve(undefined),
+            };
+        });
+
+        const report = vi.spyOn(UsageReporter.prototype, "report").mockResolvedValue(true);
+        const { db, env } = freshEnv();
+
+        await insertKey(db, "gk_plain_failed", { budget: null, scope: null });
+        await abandonStream("gk_plain_failed", env);
+
+        // A whole call after it: by its report, anything the stopped one had to say was said.
+        generate.fn.mockResolvedValue({ finishReason: "stop", text: "ok", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } });
+
+        const next = await fetchApp(chatRequest("gk_plain_failed", BODY), env);
+
+        expect(report.mock.calls.map(([usage]) => usage.requestId)).toEqual([next.headers.get("X-Request-Id")]);
+        report.mockRestore();
     });
 });
 
