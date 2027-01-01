@@ -1,7 +1,7 @@
 /**
  * Two of one person's chats changing the same file in the same folder of the same computer, so that one agent's work may overwrite the other's. Judged
- * after a turn ends, in a mutation of its own, and written on both chats' sessions; it blocks nothing. Only a turn's own summary names files (`turn_end.summary`), so a change is
- * known when its turn ends, never mid-turn, and a write the agent does not report (a terminal command) is never seen.
+ * after a turn ends, in a mutation of its own, and written on both chats' sessions; it blocks nothing. Only a turn's own summary names files
+ * (`turn_end.summary`), so a change is known when its turn ends, never mid-turn, and a write the agent does not report (a terminal command) is never seen.
  *
  * "The same folder" is the folder itself: a chat in a worktree writes nowhere another chat does, so it is neither recorded nor compared.
  */
