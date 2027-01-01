@@ -44,6 +44,7 @@ export interface DiffSearch {
 
 const NOTHING: DiffSearch = { files: 0, isCut: false, matches: [] };
 
+const BLANKS = /\s+/u;
 const SPECIAL = /[$()*+.?[\\\]^{|}]/gu;
 
 interface SearchedLine {
@@ -135,7 +136,7 @@ export const searchDiffs = (files: ReadonlyArray<SearchedFile>, query: string, m
 
 /** The files whose path has every part of `query` (parted by blanks) in it, in any case. Those with all of it in the name come first. */
 export const findFiles = <File extends { path: string }>(files: ReadonlyArray<File>, query: string): File[] => {
-    const parts = query.toLowerCase().split(/\s+/u).filter(Boolean);
+    const parts = query.toLowerCase().split(BLANKS).filter(Boolean);
     const has = (text: string): boolean => parts.every((part) => text.includes(part));
     const found = files.filter(({ path }) => has(path.toLowerCase()));
     const isByName = ({ path }: File): boolean => has((path.split("/").at(-1) ?? "").toLowerCase());

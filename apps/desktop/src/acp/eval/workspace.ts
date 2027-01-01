@@ -91,6 +91,9 @@ export const removeQuietly = (folder: string, remove: (folder: string) => void =
 
 export const SENTINEL = "EVAL-CHECK-PASSED";
 
+/** How much of the end of a check's output a record keeps: enough for a test runner's list of failing tests, which a few hundred characters cut off. */
+export const CHECK_OUTPUT_KEPT = 60_000;
+
 // Python on Windows ends its lines with CRLF.
 const LINE_BREAK = /\r?\n/u;
 
@@ -248,7 +251,7 @@ export const runCheck = (task: EvalTask, workdir: string, nonce: string = random
         exitCode: result.status,
         ...(infrastructure !== undefined && { infrastructure }),
         ok: infrastructure === undefined && result.status === 0 && !timedOut && lastLine === `${SENTINEL} ${nonce}`,
-        output: output.slice(-2000),
+        output: output.slice(-CHECK_OUTPUT_KEPT),
         timedOut,
     };
 };

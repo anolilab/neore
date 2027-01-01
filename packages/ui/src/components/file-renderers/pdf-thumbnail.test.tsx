@@ -154,7 +154,7 @@ describe("the thumbnail's load deadline", () => {
         await advance(PDF_LOAD_TIMEOUT_MS + 1);
 
         expect(button?.getAttribute("aria-busy")).toBe("false");
-        expect(container.querySelector('[role="status"]')).not.toBeNull();
+        expect(container.textContent).toContain("This preview could not be loaded.");
     });
 
     it("stops waiting once the first page has rendered, so no deadline fails it", async () => {
@@ -166,7 +166,7 @@ describe("the thumbnail's load deadline", () => {
 
         await advance(PDF_LOAD_TIMEOUT_MS + 1);
 
-        expect(container.querySelector('[role="status"]')).toBeNull();
+        expect(container.textContent).not.toContain("This preview could not be loaded.");
     });
 
     it("keeps the drawn first page as an image and lets the PDF document go", async () => {
@@ -351,7 +351,7 @@ describe("the thumbnail's worker and cache", () => {
 
         await mount(originsOf(ORIGIN));
 
-        expect(container.querySelector('[role="status"]')).not.toBeNull();
+        expect(container.textContent).toContain("This preview could not be loaded.");
         expect(firstPage.workers).toBe(before);
 
         // The same thumbnail, now allowed to fetch that origin.

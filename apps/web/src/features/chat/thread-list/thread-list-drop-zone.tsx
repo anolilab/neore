@@ -10,6 +10,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
 import { FilePlusIcon } from "@phosphor-icons/react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -167,11 +168,9 @@ const ThreadListDropZone: FC<{ children: ReactNode }> = ({ children }) => {
                     <p className="text-muted-foreground text-xs">{t`They are attached; nothing is sent until you send it.`}</p>
                 </div>
             </div>
-            {isDragActive && (
-                <span className="sr-only" role="status">
-                    {t`Drop files to start a new chat`}
-                </span>
-            )}
+            <StatusMessage as="span" className="sr-only">
+                {isDragActive && t`Drop files to start a new chat`}
+            </StatusMessage>
         </div>
     );
 };

@@ -38,6 +38,7 @@ from the root (the vis target `test:storybook`); CI runs it, and the preview dep
   check it is gone. `lunoraIdle` waits on Lunora calls only, so a play reading a better-auth list waits for its content.
 - Stories share `localStorage`: a draft one story leaves in a chat comes back in the next, with a chunk `lunoraIdle` does not see. A play that
   empties the message box first waits until `useBoundDraftStore` (`composer-drafts.ts`) holds the chat.
+- A story of a page on a phone: `...PHONE` and `await expectInPage(element)` for its main actions (`play.ts`).
 - The clock is pinned to `STORY_NOW` (5 Nov 2026, 12:00 UTC); `parameters.now` moves it.
 - Server-only modules are swapped by `.storybook/vite.config.ts` (`@tanstack/react-start`, `lib/auth/server-functions`,
   `lib/posthog/client-state`, `next-themes` → `.storybook/mocks/`). Add one there when a story pulls in Start's server
