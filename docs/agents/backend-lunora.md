@@ -158,6 +158,12 @@ Procedure rules that matter:
    doc fields rather than re-listing a subset.
 4. Never put secrets in procedure args or returns: the generated API surface
    (`_generated/api.ts`) carries every argument and return type to the client.
+5. An id argument a client can send carries a length bound (`v.string().max(MAX_LENGTH.id)`). A cast
+   `args.x as Id<"t">` is a claim to the type checker and checks nothing at run time; `v.id("t")` changes only the
+   type and has no bound either: both accept any string. A read by an id that names no row, a malformed one or
+   another table's included, returns `null` (`ctx.db.get` and `findFirst` alike), so what protects a row is the
+   owner or access check after the read, never the id's shape. The rule `argument-cast-to-id` reports an unbounded
+   string argument cast to an id in a procedure that is not `internal*`.
 
 ## INTER-PROCEDURE COMPOSITION
 

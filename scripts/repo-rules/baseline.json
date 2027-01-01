@@ -1,32 +1,4 @@
 {
-    "argument-cast-to-id": {
-        "backend/lunora/agent/files.ts": 1,
-        "backend/lunora/agent/followup-suggestions.ts": 1,
-        "backend/lunora/agent/threads.ts": 1,
-        "backend/lunora/auth/hooks.ts": 2,
-        "backend/lunora/chat/functions.ts": 12,
-        "backend/lunora/chat/goals/internal.ts": 1,
-        "backend/lunora/chat/reference-gate.ts": 3,
-        "backend/lunora/chat/side-chat.ts": 1,
-        "backend/lunora/chat/streaming/persistent/library.ts": 11,
-        "backend/lunora/coding-agents/functions.ts": 2,
-        "backend/lunora/memory/vector-scope-check.ts": 1,
-        "backend/lunora/notifications/messenger-delivery.ts": 2,
-        "backend/lunora/notifications/phone-content.ts": 4,
-        "backend/lunora/plugins/install-steps.ts": 9,
-        "backend/lunora/plugins/list.ts": 1,
-        "backend/lunora/plugins/repair-resume.ts": 7,
-        "backend/lunora/plugins/uninstall-action.ts": 1,
-        "backend/lunora/plugins/update-apply.ts": 18,
-        "backend/lunora/public-api/events.ts": 3,
-        "backend/lunora/source-control/pr-thread-attach.ts": 3,
-        "backend/lunora/source-control/pr-threads.ts": 4,
-        "backend/lunora/sub-agents/functions.ts": 4,
-        "backend/lunora/system-prompts/functions.ts": 3,
-        "backend/lunora/triggers/functions.ts": 10,
-        "backend/lunora/voice/speech.ts": 1,
-        "backend/lunora/workflow/fork.ts": 2
-    },
     "cached-rejection": {
         "backend/lunora/source-control/pr-watch-poll.ts": 1
     },

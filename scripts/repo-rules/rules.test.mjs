@@ -13,10 +13,19 @@ const cases = {
     },
     "argument-cast-to-id": {
         bad: [
-            `q.input({ fileId: v.string().max(9) }).query(({ args, ctx }) => ctx.db.get("files", args.fileId as Id<"files">));`,
+            `q.input({ fileId: v.string() }).query(({ args, ctx }) => ctx.db.get("files", args.fileId as Id<"files">));`,
             `q.input({ fileId: v.optional(v.string()) }).query(({ args }) => args.fileId as Id<"files">);`,
+            `export const get = authQuery.input({ fileId: v.string() }).output(v.null()).query(async ({ args: input, ctx }) => ctx.db.get("files", input.fileId as Id<"files">));`,
         ],
-        good: [`q.input({ fileId: v.id("files") }).query(({ args, ctx }) => ctx.db.get("files", args.fileId));`, `const f = (row) => row._id as Id<"files">;`],
+        good: [
+            `q.input({ fileId: v.id("files") }).query(({ args, ctx }) => ctx.db.get("files", args.fileId));`,
+            `q.input({ fileId: v.string().max(128) }).query(({ args, ctx }) => ctx.db.get("files", args.fileId as Id<"files">));`,
+            `q.input({ fileId: v.optional(v.string().max(128)) }).query(({ args }) => args.fileId as Id<"files">);`,
+            `export const get = internalQuery.input({ fileId: v.string() }).query(({ args, ctx }) => ctx.db.get("files", args.fileId as Id<"files">));`,
+            `const a = internalQuery.input({ fileId: v.string() }).query(() => 1); const b = q.input({ fileId: v.string().max(128) }).query(({ args }) => args.fileId as Id<"files">);`,
+            `const f = (row) => row._id as Id<"files">;`,
+            `const read = (args) => args.fileId as Id<"files">;`,
+        ],
         path: "backend/lunora/a/b.ts",
     },
     "cached-rejection": {
