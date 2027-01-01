@@ -81,8 +81,10 @@ describe("whether the person typed all of the message box", () => {
         draft.put(putBack);
         draft.restart("");
 
-        // What was typed before the word came a character at a time.
-        for (const typed of edits.slice(0, -1)) {
+        // A character at a time.
+        const typedFirst = edits.slice(0, -1);
+
+        for (const typed of typedFirst) {
             for (let end = 1; end <= typed.length; end += 1) {
                 draft.edit(typed.slice(0, end));
             }
