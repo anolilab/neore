@@ -148,13 +148,16 @@ limits, the daily limit) and the person's Off hold. On top of them:
   folder. A chat that works in a git worktree keeps its worker out of the shared folder: it gets a worktree of its own, or does not start. It asks every time, on
   Auto too, as in a cloud chat. The session **opens in the mode in which its agent asks the person** (a start's signed `asks`, protocol 26, `acpSessions.asks`; the
   desktop's `OriginGuard.takeMode`), or not at all: an agent's own starting mode can decide by itself, which would be wider than the chat that asked. So it is not
-  for an agent whose asking mode is not known (`asking-mode.ts`), nor for an older desktop app. Its prompt is signed as untrusted on every count (`LEAD_TASK_TAINT`), so the computer offers no
+  for an agent whose asking mode is not known (`asking-mode.ts`), nor for an older desktop app. The app goes on holding it to that: a prompt does not leave, and a
+  turn is stopped, in a mode in which it does not ask, unless the person chose that mode in the device window. Every later session of the chat asks too, and a fork
+  of it. A switch to a cloud model and back makes a new chat of the person's, which does not. Its prompt is signed as untrusted on every count (`LEAD_TASK_TAINT`), so the computer offers no
   "Always allow" there, and its turns are never noted as the person's own words.
 - **A turn starts at most `SUB_AGENT_MAX_PER_RUN`** (`computerLeadProblem`, in the admission), ended ones included, and a worker's own chat starts none. So on
   Auto one message of the person leads to a bounded number of runs, one level deep.
 - **The write decides again** (`computerLeadProblem`): only in the very turn the call was admitted in, while it runs, and for a start on Auto only if that is one of
   the person's own words. A call that names no turn starts nothing.
-- **The result is posted in the chat for the person**, after the agent's turn, however long that goes on. The agent is not told it.
+- **The result is posted in the chat for the person**, after the agent's turn, however long that goes on. A turn that timed out may be taken up again by its computer
+  (`lib/revive.ts`), so the result waits for that too. The agent is not told it.
 
 **A follow-up** (`schedule_follow_up`, the cloud's `scheduleFollowUp`) is made by the cloud's one write (`chat/follow-ups.ts`): the person's setting for
 follow-ups, their own private chat, text stored as it was shown, no secret, at most ten. Two rules differ:

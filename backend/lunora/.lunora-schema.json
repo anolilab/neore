@@ -30048,6 +30048,13 @@
             }
           ]
         },
+        "hostHoldsResults": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "hostImpersonated": {
           "kind": "boolean",
           "nullable": false,

@@ -3547,6 +3547,8 @@ export const schema = defineSchema({
         // The `seq` of the chunk that asked each form question of the turn, and of the one that ended it, so the turn's end reads exactly those however
         // long the turn was (`acp/lib/question-record.ts`). At most as many as a reply keeps.
         hostQuestionSlots: v.optional(v.array(v.object({ asked: v.number(), ended: v.optional(v.number()) }))),
+        // A worker's result waits for the turn to end (`sub-agents/functions.ts#postRunResult`), which has it looked at then.
+        hostHoldsResults: v.optional(v.literal(true)),
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),

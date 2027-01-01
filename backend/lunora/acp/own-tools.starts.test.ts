@@ -27,6 +27,7 @@ vi.mock("../lib/cross-shard", async () => {
 const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
 const { call, output, post, ready, reset, turn, turnOn } = await ownToolsFixtures();
 const { finishHostTurn } = await import("./lib/finish");
+const { openHostSession } = await import("./lib/start-session");
 const { createFollowUpFromComputer } = await import("../chat/follow-ups");
 const { createRun, finishRun, postRunResult } = await import("../sub-agents/functions");
 const { MIN_ASKING_START_PROTOCOL } = await import("../devices/lib/constants");
@@ -365,6 +366,29 @@ describe("a worker", () => {
         const started = calls.find((row) => row.toolName === "acp_start" && row.threadId === worker.childThreadId);
 
         expect(session?.asks).toBe(true);
+
+        // So does the next session of the chat, whoever opens it and whatever they say.
+        await run(async (ctx) => {
+            const row = await ctx.db.devices.findFirst({ where: { _id: device.deviceId } });
+
+            await openHostSession(
+                ctx,
+                {
+                    device: row,
+                    hostSessionId: "next",
+                    offer: row.acpOffers[0],
+                    origin: undefined,
+                    originPrompted: false,
+                    threadId: worker.childThreadId,
+                    userId: state.owner,
+                },
+                Date.now(),
+            );
+        });
+
+        const sessions = await rows("acpSessions");
+
+        expect(sessions.filter((row) => row.threadId === worker.childThreadId).map((row) => row.asks)).toEqual([true, true]);
         expect(JSON.parse(started?.input as string)).toMatchObject({ asks: true });
     });
 
@@ -514,12 +538,21 @@ describe("a worker", () => {
         expect(await posted()).toEqual([]);
 
         const waiting = await onlyRow("subAgentRuns");
+        const live = await onlyRow("persistentStreams");
+
+        expect(live.hostHoldsResults).toBe(true);
+
+        // One that timed out may be taken up again by its computer: nothing is written behind it meanwhile.
+        await run(async (ctx) => {
+            await ctx.db.patch("persistentStreams", live._id, { hostEndReason: "timeout", status: "timeout" });
+            await postRunResult(ctx, runId as Id<"subAgentRuns">, 1000);
+        });
+        expect(await posted()).toEqual([]);
 
         // The end of the turn has it looked at right away.
         await run(async (ctx) => {
-            const [stream] = await ctx.db.query("persistentStreams").collect();
-
-            await finishHostTurn(ctx, stream, { reason: "finished" }, Date.now());
+            await ctx.db.patch("persistentStreams", live._id, { hostEndReason: null, status: "streaming" });
+            await finishHostTurn(ctx, await ctx.db.get("persistentStreams", live._id), { reason: "finished" }, Date.now());
         });
 
         const released = await onlyRow("subAgentRuns");

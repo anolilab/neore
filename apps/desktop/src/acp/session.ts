@@ -349,7 +349,7 @@ export interface SessionOptions {
      * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
      */
     guidanceMayBeHeld?: boolean;
-    /** The session opens in the mode in which its agent asks the person, or not at all: an agent started it (`start_worker`), and the person was told that it asks. */
+    /** The session opens in the mode in which its agent asks the person, or not at all, and its agent is stopped when it leaves that mode by itself: an agent started it (`start_worker`), and the person was told that it asks. */
     hasToAsk?: true;
     /** Whether the session is held for a move: the agent begins no turn of its own then, since its session is about to be replaced. */
     heldForMove?: () => boolean;
@@ -844,7 +844,7 @@ export class AgentSession {
                 stopAgent: () => this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId }),
                 stopTurn: () => this.cancel({ keepQueue: true }),
             },
-            { firstParty: options.firstParty === true },
+            { firstParty: options.firstParty === true, hasToAsk: options.hasToAsk === true },
         );
         this.startModel = options.startModel === undefined ? undefined : new StartModelTaker(options.startModel, options.process);
         this.connection = new JsonRpcConnection(options.process.stdout, options.process.stdin, {
@@ -2232,7 +2232,7 @@ export class AgentSession {
         }
 
         // The last thing before the agent hears it: nothing may be awaited between this and the request.
-        if (turn.origin !== undefined && !this.guard.takesPrompt(turn, turn.origin, { given, project })) {
+        if (!this.guard.mayLeave(turn, { given, project })) {
             return;
         }
 

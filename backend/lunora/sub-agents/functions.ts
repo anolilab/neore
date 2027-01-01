@@ -93,6 +93,7 @@ import { RUN_STALE_MS, RUN_WATCH_RETRY } from "../chat/lib/interrupted-run";
 import { isAlwaysAllowRefused } from "../chat/lib/tool-permissions";
 import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, hostStartRetryDelayMs, sendHostRunTurn } from "./host-runs";
 
+import { mayBeTakenUp } from "../acp/lib/revive";
 import { newestHostTurn, runsOnOwnWords } from "../acp/lib/own-words";
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
 import { admitOwnedThread, requireOwnedThread } from "../agent/thread-read-access";
@@ -773,9 +774,10 @@ const computerLeadProblem = async (
 
     // Read again here: the turn the call was admitted in can have ended, and another begun, since.
     if (
+        fromComputer === undefined ||
         turn === null ||
         !isLiveStream(turn) ||
-        turn.hostTurnId !== fromComputer?.turnId ||
+        turn.hostTurnId !== fromComputer.turnId ||
         turn.hostImpersonated === true ||
         turn.hostOrigin !== undefined ||
         (!fromComputer.wasAsked && !(await runsOnOwnWords(ctx, { threadId: parent._id, turnId: fromComputer.turnId, userId })))
@@ -1696,6 +1698,9 @@ const stopHostTurnOf = async (ctx: MutationCtx, run: RunDoc, now: number): Promi
 export type SubAgentOutcome = { error: string; kind: "failed"; result?: string } | { kind: "cancelled" } | { kind: "succeeded"; result: string };
 
 /** The first check of a nested result held for its parent's one-shot run; later checks back off, up to an hour apart. */
+/** The longest between two looks at a turn on a computer: a later turn that is short is seen while it runs, and releases the result as it ends. */
+const HOST_TURN_LOOK_MS = 10 * 60_000;
+
 const heldPostDelayMs = (waits: number): number => Math.min(60_000 * 2 ** waits, 60 * 60_000);
 
 /** Whether `threadId` is the child thread of a one-shot run that still goes (running, or waiting on an approval). */
@@ -1884,11 +1889,16 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
         }
     }
 
-    // An agent's turn on a computer goes on for hours, far past what the attempts below are counted for: it spends none of them.
+    // An agent's turn on a computer goes on for hours, far past what the attempts below are counted for: it spends none of them. Its end has the result
+    // looked at (`acp/lib/finish.ts#endHostTurn`); the checks are for an end that did not.
     const hostTurn = parent?.runner === "host" ? await newestHostTurn(ctx, parent._id) : null;
 
-    if (hostTurn !== null && isLiveStream(hostTurn)) {
-        await schedulePostCheck(ctx, run, postRetryDelayMs(waits), { attempt, failures, waits: waits + 1 });
+    if (hostTurn !== null && (isLiveStream(hostTurn) || mayBeTakenUp(hostTurn, ctx.now))) {
+        if (hostTurn.hostHoldsResults !== true) {
+            await ctx.db.patch("persistentStreams", hostTurn._id, { hostHoldsResults: true });
+        }
+
+        await schedulePostCheck(ctx, run, Math.min(heldPostDelayMs(waits), HOST_TURN_LOOK_MS), { attempt, failures, waits: waits + 1 });
 
         return false;
     }

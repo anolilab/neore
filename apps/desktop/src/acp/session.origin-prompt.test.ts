@@ -573,6 +573,31 @@ describe("a session that an agent asked for", () => {
         expect(rig.told).toHaveLength(1);
     });
 
+    it("is stopped when its agent leaves that mode by itself, which says why, and gets no prompt until it asks again", async () => {
+        const rig = await opened({ agent: CLAUDE, hasToAsk: true, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const leave = { currentModeId: "acceptEdits", sessionUpdate: "current_mode_update" };
+
+        send(rig.session, "u1");
+        await settle();
+        rig.say(leave);
+        await settle();
+
+        expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
+        expect(rig.ended).toMatchObject([{ reason: "cancelled", turnId: "u1" }]);
+
+        send(rig.session, "u2");
+        await expect.poll(() => rig.ended.length).toBe(2);
+
+        expect(rig.prompts()).toBe(1);
+        expect(rig.ended[1]).toMatchObject({ neverSent: true, reason: "failed", turnId: "u2" });
+        expect(rig.ended[1]?.error).toContain("does not ask you first");
+
+        // The person's own choice in the device window holds.
+        await rig.session.pickMode("acceptEdits");
+        send(rig.session, "u3");
+        await expect.poll(rig.prompts).toBe(2);
+    });
+
     it("does not open when its agent refuses that mode, or is one nobody knows to ask", async () => {
         const refuses = (): Frame => {
             return { error: { code: -32_603, message: "no" } };
