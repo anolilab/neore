@@ -60,8 +60,10 @@ describe("judgeArrival", () => {
 
 describe("judgeEnd", () => {
     it("clears only an untouched copy the server knew", () => {
-        expect(judgeEnd(local())).toBe("clear");
-        expect(judgeEnd(local({ isEdited: true }))).toBe("keep");
-        expect(judgeEnd(local({ revision: undefined }))).toBe("keep");
+        expect(judgeEnd(local(), { revision: 1 })).toBe("clear");
+        expect(judgeEnd(local({ isEdited: true }), { revision: 1 })).toBe("keep");
+        expect(judgeEnd(local({ revision: undefined }), { revision: 1 })).toBe("keep");
+        // What was sent is an earlier version than the one here.
+        expect(judgeEnd(local({ revision: 2 }), { revision: 1 })).toBe("keep");
     });
 });

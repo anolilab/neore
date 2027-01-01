@@ -129,6 +129,8 @@ const assertOwnShard = (userId: string): void => {
 };
 
 const vDraft = v.object({
+    /** The organization it was begun in; a device that types on in it sends it along (`saveDraft`). */
+    begunIn: v.optional(v.string()),
     device: v.object({ kind: vDeviceKind }),
     draftFrom: v.optional(vDraftFrom),
     draftId: v.string(),
@@ -146,6 +148,7 @@ const answerOf = async (row: DraftRow, slot: string) => {
     const text = await readDraftBody(row);
 
     return {
+        ...(row.organizationId !== undefined && { begunIn: row.organizationId }),
         device: { kind: row.device?.kind ?? ("computer" as const) },
         ...(row.draftFrom !== undefined && { draftFrom: row.draftFrom }),
         draftId: row.draftId,
@@ -175,7 +178,8 @@ export const getDrafts = authQuery
     .output(
         v.object({
             drafts: v.array(vDraft),
-            ended: v.array(v.object({ as: vDraftEnd, draftId: v.string() })),
+            /** `revision`: the last one that is over. A copy of a later one was never sent, and its device keeps it (`draft-sync.ts#judgeEnd`). */
+            ended: v.array(v.object({ as: vDraftEnd, draftId: v.string(), revision: v.number() })),
             /** Whether to follow the box live. */
             follow: v.boolean(),
             off: v.optional(vOff),
@@ -200,7 +204,9 @@ export const getDrafts = authQuery
 
         return {
             drafts: await Promise.all(open.map(async (row) => await answerOf(row, slot))),
-            ended: held.flatMap((row) => (row?.state === "ended" && row.endedAs !== undefined ? [{ as: row.endedAs, draftId: row.draftId }] : [])),
+            ended: held.flatMap((row) =>
+                row?.state === "ended" && row.endedAs !== undefined ? [{ as: row.endedAs, draftId: row.draftId, revision: row.revision }] : [],
+            ),
             follow: await isOtherDeviceInUse(ctx, userId, deviceId, open),
             ...notice,
         };
@@ -209,7 +215,7 @@ export const getDrafts = authQuery
 /** The whole text of one open draft, when the person takes it: `null` when it is over, held back or no longer theirs to read. */
 export const getDraftText = authQuery
     .input({ draftId: vId })
-    .output(v.union(v.object({ draftFrom: v.optional(vDraftFrom), revision: v.number(), text: v.string() }), v.null()))
+    .output(v.union(v.object({ begunIn: v.optional(v.string()), draftFrom: v.optional(vDraftFrom), revision: v.number(), text: v.string() }), v.null()))
     .query(async ({ args: { draftId }, ctx }) => {
         const row = await findDraft(ctx, ctx.user.userId, draftId);
 
@@ -226,7 +232,14 @@ export const getDraftText = authQuery
 
         const text = await readDraftBody(row);
 
-        return text === undefined ? null : { ...(row.draftFrom !== undefined && { draftFrom: row.draftFrom }), revision: row.revision, text };
+        return text === undefined
+            ? null
+            : {
+                  ...(row.organizationId !== undefined && { begunIn: row.organizationId }),
+                  ...(row.draftFrom !== undefined && { draftFrom: row.draftFrom }),
+                  revision: row.revision,
+                  text,
+              };
     });
 
 const vSaved = v.union(
@@ -235,7 +248,7 @@ const vSaved = v.union(
     v.object({ status: v.literal("conflict") }),
     /** Its message was sent, or it was ended on another device: it is not brought back. Text typed since is a draft of its own. */
     v.object({ status: v.literal("ended") }),
-    /** This chat's text stays on the device: locked, temporary, on a computer, or not the person's own. */
+    /** The text stays on the device: of a chat that is locked, temporary, on a computer or not the person's own, or typed in two organizations. */
     v.object({ status: v.literal("notKept") }),
     v.object({ reason: vOff, status: v.literal("off") }),
 );
@@ -267,6 +280,11 @@ const makeRoom = async (ctx: MutationCtx, userId: string, slot: string, open: Re
 export const saveDraft = authMutation
     .use(rateLimit("drafts/save"))
     .input({
+        /**
+         * The organization a draft for a new chat was begun in, as its device remembers it: the row that knew may be gone by that organization's
+         * own switch. It can only refuse more, so a wrong one gives nobody anything.
+         */
+        begunIn: v.optional(v.string().max(MAX_LENGTH.id)),
         device: vDevice,
         draftFrom: v.optional(vDraftFrom),
         draftId: vId,
@@ -326,16 +344,23 @@ export const saveDraft = authMutation
             await ctx.db.delete("composerDrafts", found._id);
         }
 
-        // A draft stays in the space it was first typed in: typed on in another one, it is still under the rules of the first.
-        if (stored?.organizationId !== undefined && stored.organizationId !== organizationId) {
-            const rule = await unsentTextPolicy(ctx, userId, stored.organizationId);
+        // A draft stays in the space it was begun in: typed on in another one, it is still under the rules of the first.
+        const begunIn = found?.organizationId ?? (slot === NEW_CHAT_SLOT ? args.begunIn : undefined);
+
+        if (begunIn !== undefined && begunIn !== organizationId) {
+            const rule = await unsentTextPolicy(ctx, userId, begunIn);
 
             if (rule === "off") {
-                await removeDraftsOfOrganization(ctx, userId, stored.organizationId);
+                await removeDraftsOfOrganization(ctx, userId, begunIn);
             }
 
             if (rule !== "allowed") {
                 return { reason: "organization" as const, status: "off" as const };
+            }
+
+            // A row names one organization, so the switch of the other one would not reach what was typed there.
+            if (organizationId !== undefined) {
+                return { status: "notKept" as const };
             }
         }
 
@@ -354,7 +379,7 @@ export const saveDraft = authMutation
                 return { status: "conflict" as const };
             }
 
-            await endDraftRow(ctx, other, "replaced");
+            await endDraftRow(ctx, other, "replaced", replaces);
         }
 
         const written = {
@@ -363,7 +388,7 @@ export const saveDraft = authMutation
             expiresOn: draftExpiry("open", ctx.now),
             held: isHeld ? (true as const) : undefined,
             left,
-            organizationId: stored?.organizationId ?? organizationId,
+            organizationId: begunIn ?? organizationId,
             // A draft whose row is gone starts from the clock, past every revision a device may remember of it.
             revision: stored ? stored.revision + 1 : ctx.now,
             saveId,
@@ -410,7 +435,7 @@ export const endDraft = authMutation
         const row = await findDraft(ctx, userId, draftId);
 
         if (row === null) {
-            await noteEndedDraft(ctx, { draftId, endedAs: as, slot, userId });
+            await noteEndedDraft(ctx, { base: { revision, unanswered }, draftId, endedAs: as, slot, userId });
         }
 
         if (row?.state !== "open") {
@@ -422,7 +447,7 @@ export const endDraft = authMutation
             return { status: "conflict" as const };
         }
 
-        await endDraftRow(ctx, row, as);
+        await endDraftRow(ctx, row, as, { revision, unanswered });
 
         return { status: "ended" as const };
     });

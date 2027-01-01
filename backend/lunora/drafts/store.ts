@@ -49,15 +49,21 @@ export const readDraftChoice = async (ctx: Reader, userId: string): Promise<{ is
     return { isOn: isDraftSyncChosen(settings?.draftSyncEnabled), settings };
 };
 
-/** Ends a draft: its text goes, and what is left tells the other devices that their copy is over, and why. */
-export const endDraftRow = async (ctx: Pick<MutationCtx, "db" | "now">, row: DraftRow, endedAs: DraftEnd): Promise<void> => {
+/** The last revision that is over where no row tells: the one the device had. It may know of none, and then no other device's copy is over. */
+const lastOver = (base: DraftBase): number => base.revision ?? 0;
+
+/**
+ * Ends a draft: its text goes, and what is left tells the other devices that their copy is over, and why. A row past its day is ended whoever
+ * wrote it last, and then only up to the revision of `base`: what another device added since was not sent.
+ */
+export const endDraftRow = async (ctx: Pick<MutationCtx, "db" | "now">, row: DraftRow, endedAs: DraftEnd, base: DraftBase): Promise<void> => {
     await patchRow(ctx.db, "composerDrafts", row, {
         draftFrom: undefined,
         endedAs,
         expiresOn: draftExpiry("ended", ctx.now),
         held: undefined,
         left: undefined,
-        revision: row.revision + 1,
+        revision: isBaseOf(row, base) ? row.revision + 1 : lastOver(base),
         state: "ended",
         text: undefined,
         updatedAt: ctx.now,
@@ -69,13 +75,13 @@ export const endDraftRow = async (ctx: Pick<MutationCtx, "db" | "now">, row: Dra
  */
 export const noteEndedDraft = async (
     ctx: Pick<MutationCtx, "db" | "now">,
-    { draftId, endedAs, slot, userId }: { draftId: string; endedAs: DraftEnd; slot: string; userId: string },
+    { base, draftId, endedAs, slot, userId }: { base: DraftBase; draftId: string; endedAs: DraftEnd; slot: string; userId: string },
 ): Promise<void> => {
     await ctx.db.insert("composerDrafts", {
         draftId,
         endedAs,
         expiresOn: draftExpiry("ended", ctx.now),
-        revision: ctx.now,
+        revision: lastOver(base),
         saveId: draftId,
         slot,
         state: "ended",
@@ -128,9 +134,9 @@ export const endSentDraft = async (ctx: Pick<MutationCtx, "db" | "now">, userId:
     const row = await findDraft(ctx, userId, sent.id);
 
     if (row === null) {
-        await noteEndedDraft(ctx, { draftId: sent.id, endedAs: "sent", slot, userId });
+        await noteEndedDraft(ctx, { base: sent, draftId: sent.id, endedAs: "sent", slot, userId });
     } else if (row.state === "open" && (row.expiresOn <= ctx.now || isBaseOf(row, sent))) {
-        await endDraftRow(ctx, row, "sent");
+        await endDraftRow(ctx, row, "sent", sent);
     }
 };
 

@@ -48,6 +48,8 @@ export const draftToSave = (text: string, caret?: number): "held" | "later" | "w
 
 /** The text in a box and what the device knows of the draft it is. */
 export interface LocalDraft {
+    /** The organization it was begun in, sent with each save: its rule holds wherever the text is typed on. */
+    begunIn?: string;
     draftId: string;
     /** The person changed it since the server last took it or it was taken from the server. */
     isEdited: boolean;
@@ -110,6 +112,8 @@ export const judgeArrival = (local: LocalDraft | undefined, remote: RemoteDraft,
 
 /**
  * What becomes of the copy here of a draft that is over. `clear`: it is what was sent, emptied or given up for another version, so it goes; one
- * that was not sent with a way back. `keep`: the person has written on since, and it goes on as a draft of its own, under a new id.
+ * that was not sent with a way back. `keep`: the person has written on since, here or in a later revision than `ended` names, and it goes on as
+ * a draft of its own, under a new id.
  */
-export const judgeEnd = (local: LocalDraft): "clear" | "keep" => (local.isEdited || local.revision === undefined ? "keep" : "clear");
+export const judgeEnd = (local: LocalDraft, ended: { revision: number }): "clear" | "keep" =>
+    local.isEdited || local.revision === undefined || local.revision > ended.revision ? "keep" : "clear";

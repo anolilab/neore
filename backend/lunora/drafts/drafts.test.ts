@@ -289,6 +289,30 @@ describe("a draft that is over", () => {
         await expect(save({ text: "long ago, late" })).resolves.toStrictEqual({ status: "ended" });
     });
 
+    it.each([
+        ["past its day", async () => vi.setSystemTime(NOW + 30 * DAY_MS)],
+        ["gone", async () => await run(async (ctx) => await deleteDraftsOfThread(ctx, threadId))],
+    ])("is over only up to what was sent when its row is %s: a device with a later revision keeps its copy", async (_name, lose) => {
+        const sentFrom = await save({ text: "short" });
+        const later = await save({ device: PHONE, revision: sentFrom.revision, text: "short, and a lot more" });
+
+        await lose();
+        await send({ id: "draft-one", revision: sentFrom.revision });
+
+        const [ended] = (await read({ known: ["draft-one"] })).ended;
+
+        expect(ended).toStrictEqual({ as: "sent", draftId: "draft-one", revision: sentFrom.revision });
+        expect(later.revision).toBeGreaterThan(ended.revision);
+    });
+
+    it("is over in every revision when the newest was sent", async () => {
+        const saved = await save({ text: "sent" });
+
+        await send({ id: "draft-one", revision: saved.revision });
+
+        expect((await read({ known: ["draft-one"] })).ended[0].revision).toBeGreaterThanOrEqual(saved.revision);
+    });
+
     it("stays when another device wrote on after what was sent", async () => {
         const sentFrom = await save({ text: "short" });
 
@@ -518,8 +542,22 @@ describe("an organization", () => {
         expect(await rows()).toMatchObject([{ organizationId: ORG, revision: second.revision }]);
         await setPolicy(document);
 
-        await expect(save({ ...typedOn, revision: second.revision, text: "one word more" })).resolves.toStrictEqual({ reason: "organization", status: "off" });
-        expect(await rows()).toHaveLength(left);
+        // The second time the row may be gone, and only the device still knows where the text was begun.
+        for (const text of ["one word more", "and one more"]) {
+            await expect(save({ ...typedOn, begunIn: ORG, revision: second.revision, text })).resolves.toStrictEqual({
+                reason: "organization",
+                status: "off",
+            });
+            expect(await rows()).toHaveLength(left);
+        }
+    });
+
+    it("has a draft begun in it stay on the device when it is typed on in another organization", async () => {
+        const desktop = await onDesktop();
+        const typedOn = { ...(newChatDraft as Row), begunIn: "org-2", text: "typed in both" };
+
+        await expect(desktop.mutation(saveDraft as never, typedOn as never)).resolves.toStrictEqual({ status: "notKept" });
+        expect(await rows()).toStrictEqual([]);
     });
 
     it("whose policy nobody can read has what was typed in its space offered in no other", async () => {
