@@ -210,8 +210,7 @@ export class McpCommands {
                 continue;
             }
 
-            // One native question at a time, in the order ticked: a person answers each before the next appears.
-            // eslint-disable-next-line no-await-in-loop
+            // eslint-disable-next-line no-await-in-loop -- One native question at a time, in the order ticked: a person answers each before the next appears
             const yes = await this.dependencies.confirm({ accept: "Add this server", detail: question.detail, message: `Add “${question.name}” as a local server?` });
 
             if (yes) {

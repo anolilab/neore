@@ -295,8 +295,7 @@ export const API_KEY_OPTIONS = {
  * names a trusted address header; without one better-auth keys every request of
  * a path on one shared bucket.
  */
-// Key order is meaningful, not alphabetical: `/get-session` must stay first so it matches before the catch-all.
-/* eslint-disable perfectionist/sort-objects */
+/* eslint-disable perfectionist/sort-objects -- Key order is meaningful, not alphabetical: `/get-session` must stay first so it matches before the catch-all */
 export const AUTH_RATE_LIMIT_CUSTOM_RULES: Record<string, false | { max: number; window: number }> = {
     "/get-session": false,
     // CLI device-code sign-in (`auth/cli-device-auth.ts`). The limiter counts per ADDRESS and its window is

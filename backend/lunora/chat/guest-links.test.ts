@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * Guest links, the server-side lifecycle: a link and what guests left on it go when the thread is archived, deleted,
  * made temporary or locked, when the link lapses, and when the account is erased.

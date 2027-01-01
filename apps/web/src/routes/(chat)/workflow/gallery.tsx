@@ -22,7 +22,7 @@ import { useState } from "react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
 import { GalleryCard } from "@/features/workflow/components/gallery";
-import type { GalleryCategory, GallerySortOption, GalleryWorkflow } from "@/features/workflow/hooks/use-gallery";
+import type { GalleryCategory, GallerySortOption } from "@/features/workflow/hooks/use-gallery";
 import { useFeaturedWorkflows, useGalleryWorkflows } from "@/features/workflow/hooks/use-gallery";
 
 const CATEGORY_TABS = [
@@ -65,15 +65,6 @@ const GalleryPage = () => {
           )
         : workflows;
 
-    const handleWorkflowClick = (workflow: GalleryWorkflow) => {
-        if (workflow.publicAccessToken) {
-            void navigate({
-                to: "/workflow/shared/$token",
-                params: { token: workflow.publicAccessToken },
-            });
-        }
-    };
-
     const workflowGrid =
         filteredWorkflows.length === 0 ? (
             <div className="surface-raised flex flex-col items-center justify-center rounded-xl px-6 py-16 text-center">
@@ -90,7 +81,7 @@ const GalleryPage = () => {
         ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {filteredWorkflows.map((workflow) => (
-                    <GalleryCard key={workflow._id} onClick={handleWorkflowClick} workflow={workflow} />
+                    <GalleryCard key={workflow._id} workflow={workflow} />
                 ))}
             </div>
         );
@@ -125,7 +116,7 @@ const GalleryPage = () => {
                             </div>
                             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                                 {featured.slice(0, 3).map((workflow) => (
-                                    <GalleryCard key={workflow._id} onClick={handleWorkflowClick} workflow={workflow} />
+                                    <GalleryCard key={workflow._id} workflow={workflow} />
                                 ))}
                             </div>
                         </div>

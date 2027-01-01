@@ -10,7 +10,7 @@
  *
  * Run: node scripts/check-schema-baseline.mjs   (or `pnpm check:schema-baseline`)
  */
-/* eslint-disable no-console */
+/* eslint-disable no-console -- a command-line script: the console is where it reports */
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

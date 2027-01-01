@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * The media jobs (`generateImage`, and `generateVideo` for the video case) driven end to end against the in-memory shard. Real: the agent
  * `getAgent` builds for a fal media model, the rows it saves, the reference recheck (`referencesStillHeld`, `holdReferenceChatOnShard`,
@@ -1215,14 +1215,13 @@ describe("the charge of a run that never reached the provider", () => {
 
         const rows = await run(async (context) => (await context.db.messages.findMany({ where: { threadId } })).page);
         const { toUIMessages } = await import("../agent/ui-messages");
-        const { orgReaderMessageRow, orgReaderUiMessage } = await import("../agent/org-reader-projection");
+        const { orgReaderUiMessage } = await import("../agent/org-reader-projection");
         const { toPublicThreadMessages } = await import("./lib/public-thread");
         const { buildSnapshotMessages } = await import("./lib/snapshot");
         const uiMessages = toUIMessages(rows as never);
         const shown = JSON.stringify([
             rows,
             uiMessages,
-            rows.map((row: any) => orgReaderMessageRow(row)),
             uiMessages.map((message) => orgReaderUiMessage(message)),
             toPublicThreadMessages(uiMessages as never),
             buildSnapshotMessages(uiMessages as never, false),

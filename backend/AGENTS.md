@@ -72,6 +72,7 @@ pnpm codegen:backend           # from the root: vis-cached, shared by all worktr
 - `defineMigration` never reaches a `.global()` table (it runs in the shard DOs): backfill D1 through an admin route the deploy calls (`docs/agents/build-and-deploy.md`).
 - Delete rows of `AUDIT_TABLES` one at a time, never `Promise.all` (`deleteParentsWithChildren` in `gdpr/batch.ts`).
 - A Worker's D1 statement budget counts only `.global()` statements, audit `documentHistory` inserts included; shard-local tables (`idempotencyClaims` too) are the shard's SQLite, bounded by its transaction limits (50,000 written rows), not by D1's.
+- A table is not an own key of `ctx.db` (server alpha.343): `{ ...ctx.db }` and `Object.keys(ctx.db)` miss it. Derive a `ctx.db` with `Object.create(ctx.db, …)`.
 - A cache write (`actionCache`) must never fail the caller.
 
 ## Sharding and concurrency

@@ -60,6 +60,20 @@ export default createConfig(
         files: ["**/*"],
         rules: {
             /**
+             * Off because the rule reports a violation whose own fix is a NO-OP.
+             *
+             * `eslint --fix` leaves these files byte-identical and the error
+             * survives; `--fix-dry-run` confirms it, emitting output equal to the
+             * input while still reporting `Run autofix to sort these imports!`.
+             * Checked on four files independently. The imports are already grouped
+             * and alphabetised, so there is nothing for a human to change either —
+             * following the rule is not possible, only silencing it is.
+             *
+             * `import/first` and `@stylistic/padding-line-between-statements` still
+             * enforce the shape of the import block, so ordering is not unguarded.
+             */
+            "simple-import-sort/imports": "off",
+            /**
              * Off because together their fixes produce code that does not compile.
              *
              * `no-duplicates` merges a `import type { A }` and a sibling
@@ -76,37 +90,8 @@ export default createConfig(
              * `vMessageWithMetadata` — three files, seven errors, all from imports
              * that were correct before the fix ran.
              */
-            /**
-             * Off because the rule reports a violation whose own fix is a NO-OP.
-             *
-             * `eslint --fix` leaves these files byte-identical and the error
-             * survives; `--fix-dry-run` confirms it, emitting output equal to the
-             * input while still reporting `Run autofix to sort these imports!`.
-             * Checked on four files independently. The imports are already grouped
-             * and alphabetised, so there is nothing for a human to change either —
-             * following the rule is not possible, only silencing it is.
-             *
-             * `import/first` and `@stylistic/padding-line-between-statements` still
-             * enforce the shape of the import block, so ordering is not unguarded.
-             */
-            "simple-import-sort/imports": "off",
             "import/consistent-type-specifier-style": "off",
             "import/no-duplicates": "off",
-            /**
-             * Off, and it has to be: its autofix CORRUPTS these doc comments.
-             *
-             * It rewrites `<` to `&lt;` anywhere in a jsdoc block, without
-             * understanding backticked code spans — and in a TypeScript codebase
-             * that is where the character overwhelmingly lives. A `--fix` pass
-             * turned `Id<"_storage">` into ``Id&lt;"_storage">``,
-             * `Pick<ActionCtx, "auth">` into ``Pick&lt;ActionCtx, "auth">``, and
-             * `Record<string, unknown>` likewise: 47 doc comments across 24 files,
-             * every one of them made less readable than before.
-             *
-             * The rule is aimed at jsdoc rendered as HTML. Nothing here renders
-             * these; they are read in an editor, where the escape is pure noise.
-             * Escaping inside a code span is wrong by Markdown's own rules anyway.
-             */
             /**
              * Forbids structured prose in a doc comment. It requires every line of
              * a description to start at the same indentation, which rules out nested
@@ -131,6 +116,21 @@ export default createConfig(
              * system.
              */
             "jsdoc/no-undefined-types": "off",
+            /**
+             * Off, and it has to be: its autofix CORRUPTS these doc comments.
+             *
+             * It rewrites `<` to `&lt;` anywhere in a jsdoc block, without
+             * understanding backticked code spans — and in a TypeScript codebase
+             * that is where the character overwhelmingly lives. A `--fix` pass
+             * turned `Id<"_storage">` into ``Id&lt;"_storage">``,
+             * `Pick<ActionCtx, "auth">` into ``Pick&lt;ActionCtx, "auth">``, and
+             * `Record<string, unknown>` likewise: 47 doc comments across 24 files,
+             * every one of them made less readable than before.
+             *
+             * The rule is aimed at jsdoc rendered as HTML. Nothing here renders
+             * these; they are read in an editor, where the escape is pure noise.
+             * Escaping inside a code span is wrong by Markdown's own rules anyway.
+             */
             "jsdoc/text-escaping": "off",
 
             "no-underscore-dangle": "off",
@@ -439,8 +439,7 @@ export default createConfig(
              * `functions: false` because function declarations hoist, so calling one
              * defined lower in the file is legal and idiomatic. The remaining
              * `const`/`class` cases still report.
-             */
-            /**
+             *
              * `classes: true` is kept — a class referenced before its declaration is
              * a real TDZ error at module evaluation, and the worker would fail to
              * boot.
@@ -479,14 +478,6 @@ export default createConfig(
              * described by its `.input()`/`.output()` validators. */
             "@typescript-eslint/explicit-module-boundary-types": "off",
             /**
-             * Left ON as warnings rather than turned off. Both are real debt in
-             * codemod-ported code — `!` hiding a check the compiler cannot see, and
-             * `any` hiding a shape nobody modelled — and an earlier sweep of exactly
-             * these found ~20 live bugs. They should stay visible and get burned down,
-             * so they are not errors (which would block every commit) and not off
-             * (which would lose the signal).
-             */
-            /**
              * A warning, like the two below, and for the same reason: real debt that
              * should stay visible without blocking every commit.
              *
@@ -505,6 +496,14 @@ export default createConfig(
              * something this size.
              */
             "sonarjs/cognitive-complexity": "warn",
+            /**
+             * Left ON as warnings rather than turned off. Both are real debt in
+             * codemod-ported code — `!` hiding a check the compiler cannot see, and
+             * `any` hiding a shape nobody modelled — and an earlier sweep of exactly
+             * these found ~20 live bugs. They should stay visible and get burned down,
+             * so they are not errors (which would block every commit) and not off
+             * (which would lose the signal).
+             */
             "@typescript-eslint/no-explicit-any": "warn",
             "@typescript-eslint/no-non-null-assertion": "warn",
             /**

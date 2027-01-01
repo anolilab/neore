@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * "Make my own copy" of a snapshot link (`copy-shared-chat.ts#copySnapshot`): who may copy, that the copy is made from the FROZEN body
  * and never from the live chat, that every way a link is not live answers alike, and that nothing of the snapshot's rows is touched.

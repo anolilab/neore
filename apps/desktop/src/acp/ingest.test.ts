@@ -1079,7 +1079,7 @@ describe("a turn", () => {
         // Ten deltas, 10 ms apart, all inside one interval; each wait must finish before the next delta.
         for (let step = 0; step < 10; step += 1) {
             host.text("s1", "t1", String(step));
-            // eslint-disable-next-line no-await-in-loop
+            // eslint-disable-next-line no-await-in-loop -- each wait must finish before the next delta: ten deltas, 10 ms apart, all inside one interval
             await settle(10);
         }
 

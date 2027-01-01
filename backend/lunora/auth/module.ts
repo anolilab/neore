@@ -22,6 +22,7 @@ export default defineModule({
         "passkey",
         "rateLimit",
         "session",
+        "signUpBootstrap",
         "signUpInvitation",
         "team",
         "teamMember",
