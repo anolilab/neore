@@ -122,6 +122,7 @@ import { createMessageReadGate, readOlderMessages, readThreadMessages } from "@/
 import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
+import { useResumeTick } from "@/offline/resume-tick";
 import { requireOnline } from "@/offline/write-gate";
 import { useSharedContent } from "@/share-in/use-shared-content";
 
@@ -434,6 +435,7 @@ const Chat = () => {
     const { hasToken, status, user } = useAuth();
     const accountId = user?.id;
     const { cache, refreshTick, reportRead } = useOffline();
+    const resumeTick = useResumeTick();
     const composer = useWriteControl("composer");
     const sendControl = useWriteControl("send");
     const cancelControl = useWriteControl("cancel");
@@ -962,7 +964,7 @@ const Chat = () => {
         if (readableThreadId && !sending) {
             loadMessages(readableThreadId);
         }
-    }, [confirmTick, endedHostStreamId, loadMessages, readableThreadId, refreshTick, sending, stopping.endedCount]);
+    }, [confirmTick, endedHostStreamId, loadMessages, readableThreadId, refreshTick, resumeTick, sending, stopping.endedCount]);
 
     // A send the server did not accept, or whose answer was lost, keeps its prompt as a returned prompt and drops its local
     // rows: no read will confirm them. The prompt keeps its `clientMessageId`, so resending it cannot save it twice; the

@@ -52,6 +52,7 @@ import { isAtLeastAsNew, mergeRows } from "@/offline/merge";
 import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
+import { useResumeTick } from "@/offline/resume-tick";
 import type { ThreadPage } from "@/offline/thread-list";
 import { combineFirstPage, listNotice, loadCachedCollections, loadCachedThreads, persistThreadPage, readLiveThreadList } from "@/offline/thread-list";
 import type { CollectionRow, ShownStatus, ThreadRow } from "@/offline/types";
@@ -185,6 +186,7 @@ const ThreadList = () => {
     const router = useRouter();
     const userId = user?.id;
     const { cache, isOffline, refreshTick, reportRead } = useOffline();
+    const resumeTick = useResumeTick();
     // New chats left with messages that did not go through: listed to reopen, gone once their messages are sent or discarded.
     const unsavedChats = useUnsavedChats(returnedPrompts);
     const startChat = useWriteControl("start");
@@ -370,7 +372,7 @@ const ThreadList = () => {
         return () => {
             isCancelled = true;
         };
-    }, [cache, dropRows, hasToken, refreshTick, reportRead, rereadTick, setReadAt, status, userId]);
+    }, [cache, dropRows, hasToken, refreshTick, reportRead, rereadTick, resumeTick, setReadAt, status, userId]);
 
     // The list is in front on launch, so this is where the last chat reopens: once per launch. A chat opened from a link
     // claims the launch first (see the chat screen), so the list does not reopen one after it.
