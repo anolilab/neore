@@ -16,7 +16,7 @@ import { ExtractedTextWriter, type TextObjectStore, type WrittenText } from "../
 import { readStoredText, type StorageReader } from "../lib/storage-read";
 
 /** The Worker holds an event line to 8 MiB (`MAX_EVENT_LINE_BYTES`); a slice object is that line, with a little to spare for its framing. */
-const MAX_SLICE_BYTES = 9 * 1024 * 1024;
+export const MAX_SLICE_BYTES = 9 * 1024 * 1024;
 
 /**
  * The most slices one assembly reads. Each slice costs a read, a second read when it holds a table, and a delete when its job is cleaned up, so 250
@@ -27,7 +27,7 @@ const MAX_SLICE_BYTES = 9 * 1024 * 1024;
  */
 export const MAX_SLICES = 250;
 
-const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
+export const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
 
 /** Where a job writes, as `services/document-jobs/src/messages.ts#outputPrefix` does. */
 export const jobOutputPrefix = (fileId: string, jobId: string): string => `extracted/${fileId}/${jobId}/`;
@@ -46,7 +46,7 @@ interface SliceRef {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-const readJson = async (storage: StorageReader, key: string, maxBytes: number): Promise<Record<string, unknown>> => {
+export const readJson = async (storage: StorageReader, key: string, maxBytes: number): Promise<Record<string, unknown>> => {
     let text: string;
 
     try {
@@ -76,7 +76,7 @@ const readJson = async (storage: StorageReader, key: string, maxBytes: number): 
 };
 
 /** The manifest's slices, in page order, each a key under the job's own `slices/` prefix and nothing else. */
-const slicesOf = (manifest: Record<string, unknown>, fileId: string, jobId: string): SliceRef[] => {
+export const slicesOf = (manifest: Record<string, unknown>, fileId: string, jobId: string): SliceRef[] => {
     if (manifest.fileId !== fileId || manifest.jobId !== jobId || !Array.isArray(manifest.slices)) {
         throw new DocumentJobError("failed", "The manifest is not this job's");
     }

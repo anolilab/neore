@@ -24,6 +24,7 @@ import {
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
 import { organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import type { PolicySpace } from "../chat/lib/policy-space";
 import { knowledgeFileSpace } from "./file-space";
 import { gatewayFetch, isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
 import { sha256Hex } from "../lib/crypto";
@@ -37,13 +38,14 @@ import {
     estimateTokens,
     markPage,
     stripPageSentinel,
+    type TextChunk,
     withoutPageLines,
 } from "./chunking";
 import { documentToText, fetchUrlDocument, hasMarkdownStructure, isPagedMimeType, type ParseDocument } from "./sources";
 
 ("use node");
 
-const EMBEDDING_MODEL_NAME = "bge-m3";
+export const EMBEDDING_MODEL_NAME = "bge-m3";
 
 /**
  * Bump when what the parser asks for or how the text is chunked changes. A file whose digest then differs is ingested
@@ -113,6 +115,53 @@ export const keepVectorsOnlyIfSaved = async (
 // Services
 // ============================================================================
 
+/** What one parser answer, or one slice a document job wrote, says about a document's text. */
+export interface ParsedDocument {
+    content?: null | string;
+    pages?: null | ReadonlyArray<{ content: string; pageNumber: number }>;
+    tables: ReadonlyArray<{ markdown: string; pageNumber: number }>;
+}
+
+/**
+ * The text ingestion reads of a parsed document: its content or its pages under their page lines, with the tables it lacks appended.
+ * `tablesBefore` numbers those tables after the ones of the slices before this one.
+ */
+export const documentTextFrom = (data: ParsedDocument, mimeType: string, tablesBefore = 0): string => {
+    // A paged document comes back page by page: joined here, each page under its page line.
+    // Plain text is stripped too: a PDF whose Markdown render failed reaches here with its page-less text.
+    let text = data.pages ? data.pages.map((page) => markPage(page.pageNumber, page.content)).join("\n\n") : stripPageSentinel(data.content || "");
+
+    // Markdown already carries the tables in place. Append only the ones it
+    // lacks, so a table is never indexed twice. On a paged document the table is looked for on its own
+    // page: the same Markdown quoted on another page does not stand in for it.
+    // Each keeps the number it has in the document, so "Table 2" is still the second table when the first is in place.
+    const missingTables = data.tables
+        .map((table, index) => {
+            return { number: tablesBefore + index + 1, table };
+        })
+        .filter(({ table }) => {
+            const haystack = data.pages?.find((page) => page.pageNumber === table.pageNumber)?.content ?? text;
+
+            return table.markdown && !haystack.includes(table.markdown.trim());
+        });
+
+    if (missingTables.length > 0) {
+        const isPaged = isPagedMimeType(mimeType);
+        const tableMarkdown = missingTables
+            .map(({ number, table }) => {
+                const section = `### Table ${String(number)}\n\n${stripPageSentinel(table.markdown)}`;
+
+                // A table appended after the last page would inherit that page: mark each with its own.
+                return `\n\n${isPaged ? markPage(table.pageNumber, section) : section}`;
+            })
+            .join("");
+
+        text += `\n\n---\n## Extracted Tables${tableMarkdown}`;
+    }
+
+    return text;
+};
+
 /** The document-parser Worker as a {@link ParseDocument}, or `undefined` when its binding is absent. */
 export const documentParser = (ctx: ServicesContext): ParseDocument | undefined => {
     if (!isServiceBound(ctx, "documentParser")) {
@@ -161,39 +210,7 @@ export const documentParser = (ctx: ServicesContext): ParseDocument | undefined 
             throw new LunoraError("INTERNAL", `Parser returned ${response?.status ?? "no response"}: ${JSON.stringify(error)}`);
         }
 
-        // A paged document comes back page by page: joined here, each page under its page line.
-        // Plain text is stripped too: a PDF whose Markdown render failed reaches here with its page-less text.
-        let text = data.pages ? data.pages.map((page) => markPage(page.pageNumber, page.content)).join("\n\n") : stripPageSentinel(data.content || "");
-
-        // Markdown already carries the tables in place. Append only the ones it
-        // lacks, so a table is never indexed twice. On a paged document the table is looked for on its own
-        // page: the same Markdown quoted on another page does not stand in for it.
-        // Each keeps the number it has in the document, so "Table 2" is still the second table when the first is in place.
-        const missingTables = data.tables
-            .map((table, index) => {
-                return { number: index + 1, table };
-            })
-            .filter(({ table }) => {
-                const haystack = data.pages?.find((page) => page.pageNumber === table.pageNumber)?.content ?? text;
-
-                return table.markdown && !haystack.includes(table.markdown.trim());
-            });
-
-        if (missingTables.length > 0) {
-            const isPaged = isPagedMimeType(mimeType);
-            const tableMarkdown = missingTables
-                .map(({ number, table }) => {
-                    const section = `### Table ${String(number)}\n\n${stripPageSentinel(table.markdown)}`;
-
-                    // A table appended after the last page would inherit that page: mark each with its own.
-                    return `\n\n${isPaged ? markPage(table.pageNumber, section) : section}`;
-                })
-                .join("");
-
-            text += `\n\n---\n## Extracted Tables${tableMarkdown}`;
-        }
-
-        return text;
+        return documentTextFrom(data, mimeType);
     };
 };
 
@@ -234,7 +251,7 @@ export const pageRenderer = (ctx: ActionCtx): ((url: string) => Promise<{ conten
 };
 
 /** What the chunker may read in this source's text: headings where it is Markdown, page markers where the parser wrote them. */
-const chunkingFor = (name: string, mimeType: string): ChunkOptions => {
+export const chunkingFor = (name: string, mimeType: string): ChunkOptions => {
     return { headings: hasMarkdownStructure(name, mimeType), pages: isPagedMimeType(mimeType) };
 };
 
@@ -282,6 +299,77 @@ const loadSourceText = async (
     const digest = await ingestDigest(bytes, chunking);
 
     return (await unchanged(digest)) ? { digest, unchanged: true } : { chunking, digest, text: await documentToText(bytes, file.mimeType, parse) };
+};
+
+// ============================================================================
+// Embedding and summary
+// ============================================================================
+
+/**
+ * The vectors of `chunks`, via the LLM Gateway. Rules that refuse the embedding model leave the file to keyword search: every vector is
+ * `null` and its chunks are saved without one rather than the file failing. A file in a collection shared with an organization is held to
+ * its model lists (`space`); an unreadable policy throws, and fails the file.
+ */
+export const embedChunks = async (
+    ctx: ActionCtx,
+    { chunks, space, userId }: { chunks: ReadonlyArray<TextChunk>; space: PolicySpace; userId: string },
+): Promise<(number[] | null)[]> => {
+    const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
+    const modelFilterRules = await loadModelFilterRules(ctx, userId, space);
+
+    if (!embeddingModelAllowed(modelFilterRules) || !(await organizationAllowsEmbeddingsOrThrow(ctx, space, userId))) {
+        return chunks.map(() => null);
+    }
+
+    const { embedMany } = await import("../agent/client/search");
+    const { embeddings } = await embedMany(ctx, {
+        embeddingModel: createGatewayEmbeddingModel(gatewayFetch(ctx), { modelFilterRules, userId }),
+        threadId: undefined,
+        userId,
+        values: chunks.map((c) => embeddingInput(c, EMBEDDING_INPUT_BUDGET)),
+    });
+
+    return embeddings;
+};
+
+/** A two or three sentence summary of a document, or `undefined`: generating one is optional, and never fails the file. */
+export const summarizeDocument = async (
+    ctx: ActionCtx,
+    { name, space, text, userId }: { name: string; space: PolicySpace; text: string; userId: string },
+): Promise<string | undefined> => {
+    try {
+        const { getUtilityModel } = await import("../lib/utility-model");
+        const { withUserSensitiveTerms } = await import("../chat/lib/sensitive-terms-read");
+        // Attributed to the owner, so the gateway meters it on their account.
+        const model = await withUserSensitiveTerms(
+            ctx,
+            userId,
+            await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, space), userId }),
+        );
+
+        const summaryResult = await generateText({
+            model,
+            output: Output.object({
+                schema: z.object({ summary: z.string() }),
+            }),
+            prompt: `Summarize the following document in 2-3 sentences. Focus on the key topics and content type.
+
+Document title: ${name}
+Content (first 3000 chars): ${withoutPageLines(text).slice(0, 3000)}`,
+        });
+        const summary = summaryResult.output?.summary;
+
+        ctx.log.event("knowledge.ingest_summary", {
+            inputTokens: summaryResult.usage.inputTokens,
+            outputTokens: summaryResult.usage.outputTokens,
+            summarized: summary !== undefined,
+        });
+
+        return summary;
+    } catch {
+        // Summary generation is optional
+        return undefined;
+    }
 };
 
 // ============================================================================
@@ -357,24 +445,9 @@ export const ingestFile = internalAction
                 );
             }
 
-            // 5. Generate embeddings for all chunks via LLM Gateway. Rules that refuse the embedding model leave the
-            // file to keyword search: its chunks are saved without vectors rather than the file failing.
-            const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-            // A file in a collection shared with an organization is held to its model lists; an unreadable policy fails the file, which can be tried again.
+            // 5. Generate embeddings for all chunks
             const space = await knowledgeFileSpace(ctx, file);
-            const modelFilterRules = await loadModelFilterRules(ctx, args.userId, space);
-            let embeddings: (number[] | null)[] = chunks.map(() => null);
-
-            if (embeddingModelAllowed(modelFilterRules) && (await organizationAllowsEmbeddingsOrThrow(ctx, space, args.userId))) {
-                const { embedMany } = await import("../agent/client/search");
-
-                ({ embeddings } = await embedMany(ctx, {
-                    embeddingModel: createGatewayEmbeddingModel(gatewayFetch(ctx), { modelFilterRules, userId: args.userId }),
-                    threadId: undefined,
-                    userId: args.userId,
-                    values: chunks.map((c) => embeddingInput(c, EMBEDDING_INPUT_BUDGET)),
-                }));
-            }
+            const embeddings = await embedChunks(ctx, { chunks, space, userId: args.userId });
 
             // 6. Store chunks and embeddings
             const dimension = embeddings[0]?.length ?? 1024;
@@ -448,39 +521,7 @@ export const ingestFile = internalAction
             }
 
             // 7. Generate auto-summary
-            let summary: string | undefined;
-
-            try {
-                const { getUtilityModel } = await import("../lib/utility-model");
-                const { withUserSensitiveTerms } = await import("../chat/lib/sensitive-terms-read");
-                // Attributed to the owner, so the gateway meters it on their account.
-                const model = await withUserSensitiveTerms(
-                    ctx,
-                    args.userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId, space), userId: args.userId }),
-                );
-
-                const summaryResult = await generateText({
-                    model,
-                    output: Output.object({
-                        schema: z.object({ summary: z.string() }),
-                    }),
-                    prompt: `Summarize the following document in 2-3 sentences. Focus on the key topics and content type.
-
-Document title: ${file.name}
-Content (first 3000 chars): ${withoutPageLines(extractedText).slice(0, 3000)}`,
-                });
-
-                summary = summaryResult.output?.summary;
-
-                ctx.log.event("knowledge.ingest_summary", {
-                    inputTokens: summaryResult.usage.inputTokens,
-                    outputTokens: summaryResult.usage.outputTokens,
-                    summarized: summary !== undefined,
-                });
-            } catch {
-                // Summary generation is optional
-            }
+            const summary = await summarizeDocument(ctx, { name: file.name, space, text: extractedText, userId: args.userId });
 
             // 8. Mark as indexed
             await ctx.runMutation(internal.knowledge.functions.updateFileStatus, {
