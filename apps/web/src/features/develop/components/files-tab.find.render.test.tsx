@@ -12,7 +12,7 @@ vi.mock("@lingui/react/macro", () => {
     const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
 
     return {
-        Plural: ({ other, value }: { other: string; value: number }) => <>{other.replace("#", () => String(value))}</>,
+        Plural: ({ one, other, value }: { one: string; other: string; value: number }) => <>{(value === 1 ? one : other).split("#").join(String(value))}</>,
         Trans: ({ children }: { children: unknown }) => <>{children as never}</>,
         useLingui: () => {
             return { i18n: { _: (descriptor: { id: string }) => descriptor.id, locale: "en" }, t: text };

@@ -459,6 +459,9 @@ export const FilesFindFile: Story = {
         await userEvent.click(await canvas.findByRole("combobox", { name: "Find a file" }, PAGE_WAIT));
         await userEvent.keyboard("titles");
         await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+        await userEvent.keyboard("{Enter}");
+        await waitFor(() => expect(canvas.getByRole("button", FILE_ROW)).toHaveFocus());
+        await expect(canvas.getByRole("button", FILE_ROW)).toHaveAttribute("aria-expanded", "true");
     },
 };
 

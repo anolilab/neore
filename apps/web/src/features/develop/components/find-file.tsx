@@ -1,7 +1,6 @@
 "use client";
 
-import { plural } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+import { Plural, useLingui } from "@lingui/react/macro";
 import { findFiles } from "@neore/client-runtime";
 import { Combobox, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup, ComboboxStatus } from "@neore/ui/components/combobox";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
@@ -62,7 +61,7 @@ const FindFile = ({
                         )}
                     </ComboboxList>
                     <ComboboxStatus>
-                        {more > 0 && plural(more, { one: "# more file. Type more of its path.", other: "# more files. Type more of the path." })}
+                        {more > 0 && <Plural one="# more file. Type more of its path." other="# more files. Type more of the path." value={more} />}
                     </ComboboxStatus>
                 </ComboboxPopup>
             </Combobox>

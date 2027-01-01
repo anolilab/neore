@@ -1,7 +1,7 @@
 "use client";
 
 import { plural } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+import { Plural, useLingui } from "@lingui/react/macro";
 import { cutText } from "@neore/ai/utils";
 import type { DiffMatch, SearchedFile } from "@neore/client-runtime";
 import { MAX_SEARCH_CHARS, MAX_SEARCH_MATCHES, searchDiffs } from "@neore/client-runtime";
@@ -197,14 +197,20 @@ const DiffSearch = ({
             <p className="text-muted-foreground text-xs">
                 {t`Searches the lines of the diffs, in closed and hidden files too, and those you have shown around them.`}
                 {limits.isLoading && <> {t`More files are still loading.`}</>}
-                {limits.missing > 0 && <> {plural(limits.missing, { one: "# file has no diff to search.", other: "# files have no diff to search." })}</>}
+                {limits.missing > 0 && (
+                    <>
+                        {" "}
+                        <Plural one="# file has no diff to search." other="# files have no diff to search." value={limits.missing} />
+                    </>
+                )}
                 {limits.cut > 0 && (
                     <>
                         {" "}
-                        {plural(limits.cut, {
-                            one: "# diff is cut short: its end is not searched.",
-                            other: "# diffs are cut short: their ends are not searched.",
-                        })}
+                        <Plural
+                            one="# diff is cut short: its end is not searched."
+                            other="# diffs are cut short: their ends are not searched."
+                            value={limits.cut}
+                        />
                     </>
                 )}
             </p>
