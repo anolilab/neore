@@ -8,6 +8,12 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { optimizePrompt } from "../prompts/functions";
+import schema from "../schema";
+import { generateSkillDraft } from "../skills/generate";
+import { improvePrompt, iteratePrompt, optimizeSystemPrompt } from "./functions";
+import { UTILITY_FALLBACK_MODELS } from "../lib/utility-model";
+import { loadOptimizerModel, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, NO_ALLOWED_OPTIMIZER_MODEL_MESSAGE } from "./lib/optimizer-model-rules";
 
 const { generateObject, generateText, getAgent, registry, sessionFrom } = vi.hoisted(() => {
     return {
@@ -61,19 +67,6 @@ beforeAll(async () => {
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
 });
-
-// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
-import { optimizePrompt } from "../prompts/functions";
-// eslint-disable-next-line import/first
-import schema from "../schema";
-// eslint-disable-next-line import/first
-import { generateSkillDraft } from "../skills/generate";
-// eslint-disable-next-line import/first
-import { improvePrompt, iteratePrompt, optimizeSystemPrompt } from "./functions";
-// eslint-disable-next-line import/first
-import { UTILITY_FALLBACK_MODELS } from "../lib/utility-model";
-// eslint-disable-next-line import/first
-import { loadOptimizerModel, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, NO_ALLOWED_OPTIMIZER_MODEL_MESSAGE } from "./lib/optimizer-model-rules";
 
 const USER = "user-1";
 const RULES = { denyDataCollection: true, requireZDR: true };

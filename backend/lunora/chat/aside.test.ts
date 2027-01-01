@@ -13,6 +13,12 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
 import { MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules";
+import { contextResetRowContent } from "../agent/context-reset-shape";
+import { addMessagesHandler, getMaxMessage } from "../agent/messages";
+import { createRatelimit } from "../lib/rate-limiter";
+import schema from "../schema";
+import { hashPasscode, mintUnlockProof, newPasscodeEpoch, THREAD_LOCKED_CODE } from "../lib/thread-lock";
+import { addAsideToThread, askAside, readAsideSnapshot } from "./aside";
 
 const { acting, generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sessionFrom, users } = vi.hoisted(() => {
     // The admin a session is acting for, when a test makes it an impersonation.
@@ -120,19 +126,6 @@ beforeAll(async () => {
     registerModule(registry, "usage_activity", await import("../usage/activity"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
 });
-
-// eslint-disable-next-line import/first -- the mocks above must be hoisted before these load
-import { contextResetRowContent } from "../agent/context-reset-shape";
-// eslint-disable-next-line import/first
-import { addMessagesHandler, getMaxMessage } from "../agent/messages";
-// eslint-disable-next-line import/first
-import { createRatelimit } from "../lib/rate-limiter";
-// eslint-disable-next-line import/first
-import schema from "../schema";
-// eslint-disable-next-line import/first
-import { hashPasscode, mintUnlockProof, newPasscodeEpoch, THREAD_LOCKED_CODE } from "../lib/thread-lock";
-// eslint-disable-next-line import/first
-import { addAsideToThread, askAside, readAsideSnapshot } from "./aside";
 
 type Harness = ReturnType<typeof lunoraTest>;
 type Asked = { answer: string; token: string; withThread: boolean };

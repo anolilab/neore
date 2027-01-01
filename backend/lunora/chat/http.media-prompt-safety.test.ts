@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * `/chat/start` checks the text of an image or video send with the gateway's prompt check (`lib/media-prompt-safety.ts`) before anything is
  * claimed, saved or charged, because the provider's own client takes that text and no model call carries it to the gateway. A flagged

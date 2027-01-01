@@ -175,10 +175,10 @@ export const dismissAccountNotifications = async (): Promise<void> => {
     }
 };
 
-/** Records the account signed in on this phone; `onSwitch` removes the previous person's alerts first when it differs. */
 /** Every read and write of the record, one at a time, in the order they were asked for. */
 const recordSteps = createSerialSteps();
 
+/** Records the account signed in on this phone; `onSwitch` removes the previous person's alerts first when it differs. */
 export const noteSignedInAccount = async (userId: string, onSwitch: () => Promise<void>, isCurrent: () => boolean): Promise<void> =>
     await noteAccountOnPhone(
         userId,

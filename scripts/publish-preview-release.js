@@ -20,7 +20,7 @@ const json = execSync(
 /** @type {Array<{ path: string, private: boolean, peerDependencies?: Record<string, string> }>} */
 const affectedRepoPackages = JSON.parse(json);
 
-// eslint-disable-next-line @typescript-eslint/naming-convention,no-underscore-dangle
+// eslint-disable-next-line @typescript-eslint/naming-convention,no-underscore-dangle -- ESM has no `__dirname`; it is derived here under the name the script uses
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const packagesPath = join(__dirname, "..", "packages");
 

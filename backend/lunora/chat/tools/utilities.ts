@@ -506,14 +506,6 @@ export const batchArray = <T>(array: T[], batchSize: number): T[][] => {
 };
 
 /**
- * Domain allow/blocklist validation for browser navigation.
- *
- * Lives here rather than in `browser-node.ts` so it can be unit-tested: that
- * module imports `_generated/api`, which a test cannot load, so the SSRF suite
- * used to re-implement this guard and assert against the copy — passing happily
- * while the shipped guard regressed. It now imports this.
- */
-/**
  * Extract the hostname from a URL string, as `urlHost` spells it: a trailing dot (`blocked.example.`) is the same host
  * to the browser, so it must not get past a list entry written without one.
  */
@@ -571,8 +563,13 @@ export const siteRulesOf = (settings?: { domainAllowlist?: string[]; domainBlock
 };
 
 /**
- * Validate a URL against domain allowlist/blocklist settings.
+ * Validate a URL against domain allowlist/blocklist settings for browser navigation.
  * Returns an error message if blocked, or null if allowed.
+ *
+ * Lives here rather than in `browser-node.ts` so it can be unit-tested: that
+ * module imports `_generated/api`, which a test cannot load, so the SSRF suite
+ * used to re-implement this guard and assert against the copy — passing happily
+ * while the shipped guard regressed. It now imports this.
  */
 export const validateDomain = (url: string, settings?: { domainAllowlist?: string[]; domainBlocklist?: string[]; enabled?: boolean }): string | null => {
     // Block non-HTTP schemes (file://, javascript:, data:, etc.) AND

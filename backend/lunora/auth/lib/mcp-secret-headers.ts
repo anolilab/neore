@@ -17,8 +17,15 @@ export interface McpSecretHeader {
     url: string;
 }
 
+/** `isSecret`: the value is one the person gave as a secret, so the proxy of a coding agent blanks it in the server's answers whatever the header is called (`acp/mcp-proxy.ts`). */
+export interface McpHeader {
+    isSecret?: true;
+    key: string;
+    value: string;
+}
+
 export interface McpServerHeaders {
-    headers?: { key: string; value: string }[];
+    headers?: McpHeader[];
     name: string;
     url: string;
 }
@@ -69,11 +76,11 @@ export const mcpServersWithSecretHeaders = async <Server extends McpServerHeader
     return await Promise.all(
         servers.map(async (server) => {
             const own = secrets.filter((secret) => secret.server === server.name && secret.url === server.url);
-            const added: { key: string; value: string }[] = [];
+            const added: McpHeader[] = [];
 
             for (const secret of own) {
                 try {
-                    added.push({ key: secret.header, value: await decryptKey(secret.encryptedValue, "mcp-headers") });
+                    added.push({ isSecret: true, key: secret.header, value: await decryptKey(secret.encryptedValue, "mcp-headers") });
                 } catch {
                     // Unreadable: skipped.
                 }

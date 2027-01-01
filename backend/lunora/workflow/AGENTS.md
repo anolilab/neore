@@ -59,6 +59,12 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - Answered by the run's owner alone, never through an impersonated session, first answer wins (`answerStep`). The notice names neither the
   question nor the workflow.
 
+## PUBLISHED WORKFLOWS
+
+- A gallery card and the publish dialog name a published workflow by its id (`getPublishedWorkflow`, page `/workflow/published/<id>`), so no share
+  token is in a public list and the address survives an unpublish. `getPublicWorkflow` and `/workflow/shared/<token>` stay for old links: a new
+  publish makes a new token, and the old one reads nothing. Both reads share `publishedOwnerOf` and `publishedWorkflowView`, the one gate and projection.
+
 ## STARTING A RUN
 
 - Every way in goes through `launchRun` (or `repeatRun`): the web, the API and the CLI with a session's account, a trigger with
@@ -67,6 +73,13 @@ results. Not to be confused with `lunora/workflows.ts`, the three internal platf
 - `MAX_ACTIVE_RUNS` open runs a person, waiting ones included; a further one is `pending` and starts when one ends (`startNextRun`).
   `isLimitFull` holds an agent step or one with a full shared limit (`workflowPools`), before it is charged.
 - A repeated run is a NEW run seeded with kept steps; a finished run is never changed.
+
+## GALLERY
+
+- `browseGallery` reads one page through the database's own order and cursor, never the whole gallery. An unset count sorts as zero:
+  the rows above zero come first, the rest follow in tie order (cursor prefix `0:`); a cursor it did not hand out gives an empty page.
+  `gallery.test.ts` compares every sort and category with sorting everything in memory and fails on a plan that sorts the whole
+  gallery; `by_public*` on `projects` exist for that. The counted sorts still sort one run of equal counts at a time.
 
 ## DATA
 

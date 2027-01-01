@@ -181,16 +181,6 @@ export const collectSettings = internalQuery
         };
     });
 
-/**
- * The message fields the GDPR export publishes. `createdAt` renames
- * `_creationTime`.
- *
- * `Pick`ed to the non-id fields, with `_id` as a plain `string`: these rows
- * arrive over `runQuery` from `listMessagesByThreadId`, whose output validator
- * declares ids as `v.string()`, so no branded `Id<…>` survives the wire. Picking
- * only what the projection reads keeps the field TYPES tied to the schema
- * without inheriting the brands the wire has already erased.
- */
 /** `user` | `assistant` | `system` | `tool`, from the stored UI message; the row itself has no role column. */
 const roleOf = (message: unknown): string | undefined => {
     const role = (message as { role?: unknown } | null | undefined)?.role;
@@ -198,6 +188,16 @@ const roleOf = (message: unknown): string | undefined => {
     return typeof role === "string" ? role : undefined;
 };
 
+/**
+ * The message fields the GDPR export publishes. `createdAt` renames
+ * `_creationTime`.
+ *
+ * `Pick`ed to the non-id fields, with `_id` as a plain `string`: these rows
+ * arrive over `runQuery` from `listMessagesByThreadIdAdmitted`, whose output validator
+ * declares ids as `v.string()`, so no branded `Id<…>` survives the wire. Picking
+ * only what the projection reads keeps the field TYPES tied to the schema
+ * without inheriting the brands the wire has already erased.
+ */
 const projectMessage = (
     message: Pick<
         Doc<"messages">,

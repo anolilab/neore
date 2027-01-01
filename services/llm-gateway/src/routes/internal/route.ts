@@ -151,6 +151,10 @@ const requestSchema = z.object({
      */
     routingProfile: z.enum(["fast", "balanced", "reasoning", "premium"]).optional(),
 
+    /**
+     * The (provider, API model) pairs the caller can run. When set, only those candidates are routed to, and only the
+     * ones whose context window holds the conversation plus the reply. A caller with no such candidate gets 403 MODEL_BLOCKED.
+     */
     runnableModels: z
         .array(z.object({ modelApiId: z.string(), provider: z.string() }))
         .max(1000)
@@ -158,10 +162,6 @@ const requestSchema = z.object({
 
     threadId: z.string().optional(),
 
-    /**
-     * The (provider, API model) pairs the caller can run. When set, only those candidates are routed to, and only the
-     * ones whose context window holds the conversation plus the reply. A caller with no such candidate gets 403 MODEL_BLOCKED.
-     */
     /** Number of tools the send would offer, when the caller does not send their schemas (`toolSchemas`). */
     toolCount: z.int().min(0).optional(),
     toolSchemas: z.record(z.string(), z.unknown()).optional(),

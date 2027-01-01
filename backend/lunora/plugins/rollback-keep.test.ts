@@ -59,7 +59,8 @@ const OWNER = "owner-a";
 const HASH = "c".repeat(64);
 const SKILL = { description: "d", instructions: "i", name: "Mine", slug: "mine", userId: OWNER };
 
-const RE_UNREGISTERED = /expected a registered mutation/;
+// What `@lunora/testing` answers (since alpha.360) for a generated reference it has no function for; it said "expected a registered mutation".
+const RE_UNREGISTERED = /unknown functionPath "agent_threads:deleteAllForThreadIdAsync"/;
 
 describe("plugin rollback and set-aside keeps", () => {
     let harness: ReturnType<typeof lunoraTest>;

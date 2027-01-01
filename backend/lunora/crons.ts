@@ -367,7 +367,7 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
     },
     // 0 0 * * *
     {
-        // eslint-disable-next-line no-secrets/no-secrets
+        // eslint-disable-next-line no-secrets/no-secrets -- a function name, not a secret: the rule scores it on entropy
         name: "handleGdprRequestTimeouts",
         ref: internal.gdpr.request_sweeps.handleGdprRequestTimeouts,
         schedule: { hourUTC: 0, kind: "daily", minuteUTC: 0 },

@@ -237,7 +237,7 @@ export class PersistentTextStreaming {
  * ones — a `MutationCtx` has no `runAction` — so a structural constraint here
  * rejects legitimate callers; presence is guaranteed by the call site instead.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- a structural constraint rejects contexts that carry only some runners; the call site guarantees what is read */
 type RunQueryContext = Record<string, any>;
 type RunMutationContext = Record<string, any>;
 

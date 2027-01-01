@@ -545,6 +545,8 @@ const app = defineApp<Env>()
     })
     .build();
 
+type TimingEnvLike = Parameters<typeof isTimingEnabled>[0];
+
 /**
  * The shard Durable Object, re-exported under the `class_name` wrangler binds.
  *
@@ -555,8 +557,7 @@ const app = defineApp<Env>()
  * 200 and wrote nothing. Codegen now emits both, inserting with
  * `allowExplicitId` so a source database's `_id`s carry across verbatim, which
  * is what keeps every cross-tier foreign key valid without a remapping pass.
- */
-/**
+ *
  * …and every entry point runs inside the shard's own ALS context
  * (`lib/shard-context.ts`), so work it hands off — `ctx.scheduler` jobs,
  * `enqueueJob` — defaults to THIS shard instead of `__root__`. The key is the
@@ -567,8 +568,6 @@ const app = defineApp<Env>()
  * runtime. JavaScript has no abstract classes, so wrangler instantiates this
  * like any other.
  */
-type TimingEnvLike = Parameters<typeof isTimingEnabled>[0];
-
 export abstract class ShardDO extends app.ShardDO {
     /** Requests currently inside this DO's `fetch` — reported by `SHARD_TIMING`. */
     private inFlight = 0;
@@ -624,10 +623,8 @@ export abstract class ShardDO extends app.ShardDO {
     }
 }
 
-/**
- * The `ShardRegistryDO` behind `.shardRegistry(...)` above, bound as
- * `SHARD_REGISTRY` — exported for the same reason as `SchedulerDO` below.
- */
+// The `ShardRegistryDO` behind `.shardRegistry(...)` above, bound as
+// `SHARD_REGISTRY` — exported for the same reason as `SchedulerDO` below.
 export { ShardRegistryDO } from "../lunora/_generated/shardRegistry.js";
 
 // Wrangler requires every `workflows[].class_name` to be EXPORTED by the worker
@@ -638,28 +635,26 @@ export { ShardRegistryDO } from "../lunora/_generated/shardRegistry.js";
 // workflow to run.
 export * from "../lunora/_generated/workflows.js";
 
-/**
- * `.scheduler({ namespace, origin })` above wires the BINDING; it does not export
- * the class. Wrangler requires every `durable_objects.bindings[].class_name` to
- * be exported by the worker entry, so without this line the bundle is rejected:
- *
- *   Your Worker depends on the following Durable Objects, which are not
- *   exported in your entrypoint file: SchedulerDO.
- *
- * That would have taken down `ctx.scheduler.runAfter/runAt` wholesale — the
- * `deleteUnusedFiles` / `deleteExpiredTemporaryChats` / `vacuumDocumentHistory`
- * cron continuations, background memory extraction after each AI response, and
- * every other `scheduleAfter` in the tree.
- *
- * `lunora verify` catches this as of cli@245 — it names the class and this file
- * and exits 1. It used to report "project is valid" instead and leave the catch
- * to `lunora build` alone (anolilab/lunora#652, re-tested 2026-09-11 on the
- * literal edit: comment out the line below and `verify` exits 1).
- *
- * Codegen also emits `_generated/scheduler.ts`, which re-exports the same class
- * for an entry that would rather forward a module than name the package. Either
- * satisfies wrangler; do not do both, or the entry has a duplicate export.
- */
+// `.scheduler({ namespace, origin })` above wires the BINDING; it does not export
+// the class. Wrangler requires every `durable_objects.bindings[].class_name` to
+// be exported by the worker entry, so without this line the bundle is rejected:
+//
+//   Your Worker depends on the following Durable Objects, which are not
+//   exported in your entrypoint file: SchedulerDO.
+//
+// That would have taken down `ctx.scheduler.runAfter/runAt` wholesale — the
+// `deleteUnusedFiles` / `deleteExpiredTemporaryChats` / `vacuumDocumentHistory`
+// cron continuations, background memory extraction after each AI response, and
+// every other `scheduleAfter` in the tree.
+//
+// `lunora verify` catches this as of cli@245 — it names the class and this file
+// and exits 1. It used to report "project is valid" instead and leave the catch
+// to `lunora build` alone (anolilab/lunora#652, re-tested 2026-09-11 on the
+// literal edit: comment out the line below and `verify` exits 1).
+//
+// Codegen also emits `_generated/scheduler.ts`, which re-exports the same class
+// for an entry that would rather forward a module than name the package. Either
+// satisfies wrangler; do not do both, or the entry has a duplicate export.
 export { SchedulerDO } from "@lunora/scheduler";
 
 /** Whether a refused caller's request is one of the few open to it: an RPC POST whose every call is on the list. */

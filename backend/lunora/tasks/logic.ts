@@ -409,8 +409,7 @@ const toJson = (value: unknown): string => JSON.stringify(value, null, 2);
 export interface TaskPromptInput {
     goal?: { description?: string; successCriteria?: string; title: string };
     instructions: string;
-    /** The previous round's verdict, when this is a repair round. */
-    /** `previousAnswer` is the attempt being repaired, for a round that does not have it in its context. */
+    /** The previous round's verdict, when this is a repair round. `previousAnswer` is the attempt being repaired, for a round that does not have it in its context. */
     repair?: { previousAnswer?: string; reasons: string[]; repairInstructions?: string };
     /** A reviewer's "retry with note". */
     reviewNote?: string;

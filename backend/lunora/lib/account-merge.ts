@@ -2514,7 +2514,6 @@ export const handOverOrganizationContributors = internalMutation
         return { done: page.length <= HAND_OVER_BATCH, fenced: false };
     });
 
-/** Re-point every `.global()` row naming the guest to the new user, and drop the guest's census row. */
 /**
  * Global rows one `reassignGlobalRows` call moves at most, whatever the query budget below allows: a guest with more is moved over
  * several calls (`mergeGuestInto` repeats it until `done`).
@@ -2858,6 +2857,7 @@ const dropGuestSlots = async (ctx: MutationCtx, from: string, spent: number): Pr
     return { done: false, statements, ...(deleted === 0 && { busy: true }) };
 };
 
+/** Re-point every `.global()` row naming the guest to the new user, and drop the guest's census row. */
 export const reassignGlobalRows = internalMutation
     // `guestDrained: false` when rows are still on the guest's shard: the organization contributor entries are left as the hand-over
     // marked them (their cohorts withheld), so the guest's leftover ledger rows are never booked into a cohort of their own. The merge's

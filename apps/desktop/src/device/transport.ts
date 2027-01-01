@@ -22,8 +22,7 @@ export interface HostTransport {
     forgetSessions: (ids: string[]) => Promise<number>;
     /** One page of the folder names inside an absolute path on a connected server; not confined to its shared folders. */
     hostBrowse: (deviceId: string, path: string, after?: string) => Promise<BrowsePage>;
-    /** Connects a paired server again. */
-    /** `retry` is the local window's Retry: it starts the reconnect attempts over. A page's connect counts as one more attempt. */
+    /** Connects a paired server again. `retry` is the local window's Retry: it starts the reconnect attempts over. A page's connect counts as one more attempt. */
     hostConnect: (deviceId: string, retry: boolean) => Promise<HostProbe>;
     hostDisconnect: (deviceId: string) => void;
     /** Downloads a folder of a connected server as one tar archive into `destination`, a file the person chose. Symlinks are left out. */
