@@ -1,5 +1,5 @@
 import cn from "@neore/ui/utils/cn";
-import { ChatCircleTextIcon, InfoIcon, WarningCircleIcon, WarningIcon } from "@phosphor-icons/react";
+import { ChatCircleDotsIcon, InfoIcon, WarningCircleIcon, WarningIcon } from "@phosphor-icons/react";
 
 import type { Severity } from "../lib/findings";
 
@@ -18,7 +18,7 @@ const SeverityIcon = ({ className, severity }: { className?: string; severity: S
             return <WarningIcon aria-hidden className={cn(shape, "text-warning-foreground")} />;
         }
         default: {
-            return <ChatCircleTextIcon aria-hidden className={cn(shape, "text-muted-foreground")} />;
+            return <ChatCircleDotsIcon aria-hidden className={cn(shape, "text-muted-foreground")} />;
         }
     }
 };
