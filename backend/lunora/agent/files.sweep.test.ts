@@ -87,6 +87,17 @@ describe("changeRefcount", () => {
         expect(isUnusedFileDue(restored, Date.now() + UNTOUCHED_FILE_RETENTION_MS + UNREFERENCED_FILE_GRACE_MS)).toBe(false);
     });
 
+    it("counts before it releases: a file that cannot be counted fails the call with the file it would have released still counted", async () => {
+        const { fileId: held } = await store();
+        const { fileId: going } = await storeAs("going.png", "image/png");
+
+        await reference([], [held]);
+        await harness.run(async (ctx: any) => await ctx.db.patch("chatFiles", going, { discardingAt: 1 }));
+
+        await expect(reference([held], [going])).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await refcountOf(held)).toBe(1);
+    });
+
     it("never takes a refcount below zero, and leaves a never-referenced upload unstamped", async () => {
         const { fileId } = await store();
 

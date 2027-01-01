@@ -51,7 +51,7 @@ import {
 import { agentSwitchOf } from "./agent-switch-logic";
 import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
-import { changeMessageFiles, changeRefcount } from "./files";
+import { changeMessageFiles, changeRefcount, countMessageFiles, releaseMessageFiles } from "./files";
 import { filteredMessagesPage } from "./filtered-page";
 import { isStoppedMedia } from "../chat/lib/media-run-stamp";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
@@ -414,7 +414,7 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
             }
 
             if (message.fileIds) {
-                await changeMessageFiles(context, threadId, pendingMessage.fileIds ?? [], message.fileIds);
+                await countMessageFiles(context, threadId, pendingMessage.fileIds ?? [], message.fileIds);
             }
 
             // Other undefined fields mean "unchanged" — the shard engine rejects
@@ -429,6 +429,11 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
                 // So are typed words: a pending row's must not stay searchable once its saved content has none.
                 ...(pendingMessage.typedText !== undefined && { typedText: messageDocument.typedText }),
             });
+
+            if (message.fileIds) {
+                await releaseMessageFiles(context, pendingMessage.fileIds ?? [], message.fileIds);
+            }
+
             // The row AS PATCHED: callers read the saved content back (the
             // approval requests a paused run records, the text memory
             // extraction reads), and the pre-patch row has an empty body.
@@ -700,7 +705,7 @@ export const updateMessage = internalMutation
         assert(message, `Message ${args.messageId} not found`);
 
         if (args.patch.fileIds) {
-            await changeMessageFiles(ctx, message.threadId, message.fileIds ?? [], args.patch.fileIds as unknown as Id<"chatFiles">[]); // fileIds may be typed as string[] from validator
+            await countMessageFiles(ctx, message.threadId, message.fileIds ?? [], args.patch.fileIds as unknown as Id<"chatFiles">[]); // fileIds may be typed as string[] from validator
         }
 
         // Absent keys stay as they are; `embeddingId: undefined` below REMOVES
@@ -728,6 +733,10 @@ export const updateMessage = internalMutation
         }
 
         await patchRow(ctx.db, "messages", message, patch);
+
+        if (args.patch.fileIds) {
+            await releaseMessageFiles(ctx, message.fileIds ?? [], args.patch.fileIds as unknown as Id<"chatFiles">[]);
+        }
 
         // A rewrite of what a message says moves the thread's revision in the same transaction, so a fork that copies the history in several
         // batches (`openHostFork`) can tell that an EARLIER copied message changed, which the epoch of a reply edit and the digest of the last

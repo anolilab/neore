@@ -14,9 +14,11 @@ const LUNORA = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Each file that names the column: how many times, and what it does with it. A new mention, in a listed file too, is a decision. */
 const NAMES_COLUMN: Readonly<Record<string, readonly [number, string]>> = {
-    "agent/gdpr.ts": [2, "an erasure reads the graph to release its files and empties it, and moves the revision"],
-    "agent/projects.ts": [6, "a new project starts with a graph and no revs; the image count of a delete"],
-    "agent/table-writes.ts": [2, "the guarded write, called by `writeGraph` only"],
+    "agent/projects.ts": [
+        8,
+        "a new project starts with a graph and no revs, its files counted first; a delete or an erasure empties the graph, then releases what it counted",
+    ],
+    "agent/table-writes.ts": [2, "the guarded write, called by `writeGraph` and `emptyCountedGraph`"],
     "agent/validators.ts": [1, "the shape of the column's input"],
     "lib/stored-url-fields.ts": [1, "a comment"],
     "projects/machine-location.ts": [4, "hides the graph from an organization's members"],
