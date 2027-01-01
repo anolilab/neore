@@ -347,6 +347,7 @@ describe("proxy.mjs, what it forwards and what it counts", () => {
                     .map((text) => JSON.parse(text))
                     .filter((entry) => entry.partial);
 
+                // repo-rule-disable-next-line real-delay-in-test -- a poll: it looks again until the log holds the entry
                 found.length > 0 ? resolve(found) : setTimeout(look, 20);
             };
 
@@ -394,6 +395,7 @@ describe("proxy.mjs, a request that ends without usage", () => {
                 call.on("close", resolve);
                 call.end(body);
                 // The answer's headers are not even flushed to the agent yet when it gives up.
+                // repo-rule-disable-next-line real-delay-in-test -- the agent gives up before the answer's headers are flushed to it: the delay is its patience
                 setTimeout(() => call.destroy(), 300);
             });
 
@@ -406,6 +408,7 @@ describe("proxy.mjs, a request that ends without usage", () => {
                               .map((text) => JSON.parse(text))
                         : [];
 
+                    // repo-rule-disable-next-line real-delay-in-test -- a poll: it looks again until the log holds the entry
                     found.length > 0 ? resolve(found) : setTimeout(look, 20);
                 };
 
