@@ -105,7 +105,7 @@ describe(createMacLid, () => {
         expect(prompts()).toHaveLength(1);
     });
 
-    it("starts the root script in an empty environment, and runs `osascript` in one", async () => {
+    it("starts the root script in an empty environment", async () => {
         const { prompts, system } = fakeSystem();
 
         await createMacLid(folder, system).arm(soon());
