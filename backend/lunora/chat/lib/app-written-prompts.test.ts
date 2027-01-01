@@ -25,7 +25,7 @@ const guide = buildHostGuidePrompt({
     repository: "octo/hello",
     threads: [],
     title: "Title",
-});
+}).text;
 
 describe("app-written prompts saved before the mark", () => {
     // Each opening comes from the builder that writes it: a reworded builder fails here, not silently in the backfill.

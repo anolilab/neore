@@ -349,7 +349,7 @@ export const DevelopEmptyInbox: Story = {
     args: { levels: [SHORTCUT, { path: "develop/", route: DevelopRoute }], url: "/develop" },
     parameters: { msw: { handlers: handlers(...developFixtures({ items: [] })) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Nothing here.", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByText("Nothing waits for you", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 

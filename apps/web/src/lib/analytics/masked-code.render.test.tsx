@@ -20,6 +20,9 @@ import ReviewFollowUp from "@/features/chat/thread/review-follow-up";
 import Conversation from "@/features/develop/components/conversation";
 import FilesTab from "@/features/develop/components/files-tab";
 import HostMarkdown from "@/features/develop/components/host-markdown";
+import MergePanel from "@/features/develop/components/merge-panel";
+import { QueueBar } from "@/features/develop/components/queue-bar";
+import ReviewQueue from "@/features/develop/components/review-queue";
 
 const SECRET = "secretword";
 const PATH = `src/${SECRET}.ts`;
@@ -240,6 +243,35 @@ vi.mock("@/features/develop/lib/use-review", () => {
         },
     };
 });
+vi.mock("@/features/develop/lib/use-merge", () => {
+    const action = { isPending: false, mutateAsync: vi.fn() };
+
+    return {
+        useChecksAndMergeActions: () => {
+            return { autoMerge: action, merge: action };
+        },
+        useMergeStatus: () => {
+            return {
+                ...IDLE,
+                data: {
+                    autoMergeAllowed: true,
+                    autoMergeEnabled: false,
+                    branchDeletion: "offered",
+                    methods: ["squash"],
+                    state: "clean",
+                    status: "ok",
+                },
+            };
+        },
+    };
+});
+vi.mock("@/features/develop/lib/use-request-noun", () => {
+    return {
+        useRequestWords: () => {
+            return { englishNoun: "pull request", requestNoun: "pull request", requestNouns: "pull requests", requestTitles: "Pull requests" };
+        },
+    };
+});
 vi.mock("@/features/develop/lib/use-review-messages", () => {
     return {
         useReviewMessages: () => {
@@ -275,6 +307,34 @@ const followUp = (): ReactNode => {
 
     return <ReviewFollowUp message={row as never} />;
 };
+
+const pullOf = (number: number) => {
+    return {
+        authorLogin: "ada",
+        createdAt: 0,
+        draft: false,
+        files: 1,
+        group: "needs",
+        key: `octo/hello#${String(number)}`,
+        number,
+        reason: { kind: "asked", ms: 1 },
+        repository: "octo/hello",
+        title: `Rename ${SECRET}`,
+        url: "https://host.example/octo/hello",
+    };
+};
+const queueOf = () =>
+    ({
+        facts: { retry: () => {}, status: "ok" },
+        failure: null,
+        queue: { queue: [pullOf(7), pullOf(8)], skipped: [pullOf(9)], unknown: [], wait: [], why: "waitedLongest" },
+        reads: [],
+        refresh: () => {},
+        refreshIfOld: () => {},
+        settled: true,
+        skip: () => {},
+        unskip: async () => true,
+    }) as never;
 
 interface Place {
     draw: () => ReactNode;
@@ -323,6 +383,32 @@ const PLACES: Place[] = [
         ),
         name: "the files of a pull request, with a diff and the comments in it",
         press: /^src\/secretword\.ts/u,
+    },
+    // The page of one pull request carries the mark itself (`pull-request-view.render.test.tsx`); these stand outside it.
+    {
+        draw: () => <ReviewQueue host={{ capabilities: CAPABILITIES, label: "Host" } as never} onStart={() => {}} review={queueOf()} />,
+        name: "the review queue",
+    },
+    {
+        draw: () => <QueueBar onBack={() => {}} onNext={() => {}} onSkip={() => {}} place={{ next: pullOf(8), position: { at: 1, of: 2 } } as never} />,
+        name: "the button to the next pull request",
+    },
+    {
+        draw: () => (
+            <MergePanel
+                address={ADDRESS}
+                baseBranch="main"
+                baseSha={"b".repeat(40)}
+                capabilities={{ groups: { merge: { deleteSourceBranch: NATIVE, now: NATIVE } } } as never}
+                headBranch={SECRET}
+                headSha={"a".repeat(40)}
+                hostLabel="Host"
+                requestNoun="pull request"
+                stale={false}
+            />
+        ),
+        name: "the dialog that merges",
+        press: "Squash and merge",
     },
 ];
 

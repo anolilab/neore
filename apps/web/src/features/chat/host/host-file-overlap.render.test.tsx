@@ -2,7 +2,7 @@
 
 import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import HostFileOverlap from "./host-file-overlap";
 
@@ -54,6 +54,9 @@ describe(HostFileOverlap, () => {
 
         unmount();
         vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
         render(<HostFileOverlap overlaps={[{ files: ["a.ts"], threadId: "t2", until: soon() }]} threadId="t1" />);
 
         expect(screen.getByRole("listitem").textContent).toBe("a.ts");
@@ -63,7 +66,5 @@ describe(HostFileOverlap, () => {
         });
 
         expect(screen.getByRole("status").textContent).toBe("");
-
-        vi.useRealTimers();
     });
 });

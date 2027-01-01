@@ -7,7 +7,7 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 
 type ChecksAnswer = Pick<Extract<ReturnOf<typeof api.source_control.functions.getPullRequestChecks>, { status: "ok" }>, "checks" | "rollup">;
 
-/** Words where a commit's checks stand, the same way on the Checks tab and on the readiness card. `optional` is the failures the rules do not count. */
+/** Words where a commit's checks stand, the same way on the Checks tab and on the turn card. `optional` is the failures the rules do not count. */
 export const useChecksSummary = (capabilities: HostCapabilityReportInput) => {
     const { t } = useLingui();
     const knowsRequired = isHostCapabilityAvailable(capabilities, "checks.requiredState");

@@ -13,6 +13,7 @@ import {
     groupByLine,
     isInCommentRange,
     lineKey,
+    linesOfRow,
     numberDiffLines,
     pairDiffLines,
     rangePositions,
@@ -28,10 +29,14 @@ import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { ChatCircleDotsIcon } from "@phosphor-icons/react";
 import type { RefObject } from "react";
-import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
+import { shortSha } from "../lib/format";
+import type { ReviewPart } from "../lib/part-fold";
+import { partFoldOf } from "../lib/part-fold";
+import { createPartOpens, PartOpensContext } from "../lib/part-opens";
 import type { PullRequestAddress } from "../lib/use-develop";
 import type { FileTextReader } from "../lib/use-file-text";
 import { useHunkRow } from "../lib/use-hunk-row";
@@ -50,7 +55,7 @@ import { createNewCommentStore, NewCommentsContext } from "./new-comment-session
 import ReviewThread from "./review-thread";
 import type { SplitSide } from "./split-rows";
 import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
-import { FoldedHunkRow, WhitespaceNote } from "./whitespace-notes";
+import { FoldedHunkRow, PartFoldedRow, WhitespaceNote } from "./whitespace-notes";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-success/10",
@@ -191,7 +196,9 @@ const rowKey = (line: NumberedDiffLine, index: number, sha: string, base: string
     return target === null ? `${comparison}#${String(index)}` : `${comparison}${target.side}:${String(target.line)}:${line.text}`;
 };
 
+const NONE_HUNKS: ReadonlySet<number> = new Set();
 const NONE_DRAFTS: DraftCommentEntry[] = [];
+const NONE_MARKS: NonNullable<ReviewPart["marked"]> = [];
 const NONE_ROWS: DiffRow[] = [];
 
 interface DiffLineRowProps {
@@ -451,6 +458,7 @@ const ReviewDiff = ({
     locked,
     onLinkFocusLost,
     onShownLines,
+    part,
     patch,
     patchBase,
     patchBaseSha,
@@ -489,6 +497,8 @@ const ReviewDiff = ({
     onLinkFocusLost?: () => void;
     /** Told which lines of the file are shown around its changes, and that none are once the diff goes. */
     onShownLines?: (lines: ReadonlyArray<FileLine>) => void;
+    /** Shows only some hunks of the patch (a step of a guide): the others fold. Without it the whole patch is drawn. */
+    part?: ReviewPart;
     patch: string;
     /** The base branch this patch was compared with. */
     patchBase: string;
@@ -595,8 +605,8 @@ const ReviewDiff = ({
             store.detach(strandedPath);
         }
     }, [store, strandedPath]);
-    const earlierCommit = draftCommitId.slice(0, 7);
-    const strandedCommit = strandedComposer?.sha.slice(0, 7);
+    const earlierCommit = shortSha(draftCommitId);
+    const strandedCommit = strandedComposer === undefined ? undefined : shortSha(strandedComposer.sha);
     const strandedLine = strandedComposer?.line;
     const strandedStart = strandedComposer?.startLine ?? null;
     const composed = strandedComposer === undefined ? session : undefined;
@@ -668,11 +678,71 @@ const ReviewDiff = ({
     );
     const kept = useMemo(() => (foundAt === undefined ? commented : new Set([...commented, foundAt])), [commented, foundAt]);
     const quiet = useQuietDiff({ isSideBySide, kept, lines, pairs, path });
+    // Hunks opened by hand: in the file's shared record when this part has a name, in this diff alone when it has none.
+    const partOpens = use(PartOpensContext);
+    const [ownOpens] = useState(createPartOpens);
+    const opens = partOpens ?? ownOpens;
+    const opensKey = `${path}\u{0}${patchSha}`;
+    const openedByHand = useSyncExternalStore(
+        opens.subscribe,
+        () => opens.of(opensKey),
+        () => opens.of(opensKey),
+    );
+    const [partShown, setPartShown] = useState<{ hunks: ReadonlySet<number>; lines: typeof lines } | null>(null);
+    const shownHunks = partShown?.lines === lines ? partShown.hunks : NONE_HUNKS;
+    const partFold = useMemo(() => {
+        if (part === undefined) {
+            return undefined;
+        }
+
+        if (part.id === undefined) {
+            return partFoldOf({ commented, lines, opened: new Map([...shownHunks].map((hunk) => [hunk, 0] as const)), part: { ...part, id: 0 } });
+        }
+
+        return partFoldOf({ commented, lines, opened: openedByHand, part });
+    }, [commented, lines, openedByHand, part, shownHunks]);
+    const shapedRows = useMemo(() => {
+        if (partFold === undefined || partFold.folded.size === 0) {
+            return quiet.rows;
+        }
+
+        const { folded, hunkOf } = partFold;
+        const shaped: DiffRow[] = [];
+
+        for (const row of quiet.rows) {
+            const at = row.kind === "hunk" || row.kind === "folded" ? row.at : linesOfRow(row)[0];
+            const hunk = at === undefined ? -1 : (hunkOf[at] ?? -1);
+
+            if (!folded.has(hunk)) {
+                shaped.push(row);
+            } else if (row.kind === "hunk" || row.kind === "folded") {
+                shaped.push({ at: row.at, kind: "folded" });
+            }
+        }
+
+        return shaped;
+    }, [partFold, quiet.rows]);
     const { setStop, stop } = useRowStop(
         lines.length,
-        (index) => fileLink !== undefined && quiet.isDrawn(index) && lines[index] !== undefined && diffLineTarget(lines[index]) !== null,
+        (index) =>
+            fileLink !== undefined &&
+            quiet.isDrawn(index) &&
+            partFold?.folded.has(partFold.hunkOf[index] ?? -1) !== true &&
+            lines[index] !== undefined &&
+            diffLineTarget(lines[index]) !== null,
     );
-    const discussedRows = useMemo(() => rangePositions(lines, [...threads, ...placedDrafts]), [lines, placedDrafts, threads]);
+    const marks = part?.marked ?? NONE_MARKS;
+    const discussedRows = useMemo(
+        () =>
+            rangePositions(lines, [
+                ...threads,
+                ...placedDrafts,
+                ...marks.map(({ line, side, startLine }) => {
+                    return { line, side, startLine: startLine ?? line };
+                }),
+            ]),
+        [lines, marks, placedDrafts, threads],
+    );
     // Side by side, an unchanged line stands on both sides, and is marked on the one the comment is on.
     const isMarked = (index: number, on: DiffSide | undefined, line: NumberedDiffLine): { chosen: boolean; discussed: boolean } => {
         return {
@@ -680,6 +750,7 @@ const ReviewDiff = ({
             discussed: (on !== "old" && discussedRows.new.has(index)) || (on !== "new" && discussedRows.old.has(index)),
         };
     };
+    const isOnlyHere = part === undefined || part.isFirst;
     const earlierLabelId = useId();
     const root = useRef<HTMLDivElement>(null);
     // A backend from before it names no such capability, and nothing is offered.
@@ -696,7 +767,7 @@ const ReviewDiff = ({
         page: filesPage,
         path,
         reader,
-        rows: quiet.rows,
+        rows: shapedRows,
     });
     // Of the rows that are no line of the patch, only the file's lines are many.
     const rows = quiet.isAll ? NONE_ROWS : more.rows;
@@ -726,6 +797,8 @@ const ReviewDiff = ({
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
         const { chosen, discussed } = isMarked(index, side, line);
+        // What hangs off a line is drawn once: a part that shows the hunk as code only leaves it to the part that draws it.
+        const quietHere = part?.quiet?.has(partFold?.hunkOf[index] ?? -1) === true;
         const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target);
 
         return (
@@ -740,14 +813,14 @@ const ReviewDiff = ({
                 choosing={index === choiceEnd ? (choosing ?? undefined) : undefined}
                 chosen={chosen}
                 commitId={patchSha}
-                composing={key !== null && composingKey === key ? composed : undefined}
+                composing={!quietHere && key !== null && composingKey === key ? composed : undefined}
                 copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}
                 currentBase={baseBranch}
                 currentBaseSha={baseSha}
                 currentHead={headSha}
                 discussed={discussed}
                 draftCommitId={draftCommitId}
-                drafts={key === null ? undefined : draftsByLine.get(key)}
+                drafts={key === null || quietHere ? undefined : draftsByLine.get(key)}
                 fileLink={fileLink}
                 hostLabel={hostLabel}
                 index={index}
@@ -771,7 +844,7 @@ const ReviewDiff = ({
                 stale={stale}
                 store={store}
                 tabStop={index === stop}
-                threads={key === null ? undefined : threadsByLine.get(key)}
+                threads={key === null || quietHere ? undefined : threadsByLine.get(key)}
                 tokens={tokens[index]}
             />
         );
@@ -822,7 +895,24 @@ const ReviewDiff = ({
                                 tokens={tokens[index]}
                             />
                         ),
-                        folded: (at) => <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />,
+                        folded: (at) =>
+                            partFold?.folded.has(at) === true ? (
+                                <PartFoldedRow
+                                    header={lines[at]?.text ?? ""}
+                                    key={`folded:${String(at)}`}
+                                    leadsTo={partFold.leads.get(at)}
+                                    onGoTo={part?.onGoTo}
+                                    onShow={() => {
+                                        if (part?.id === undefined) {
+                                            setPartShown({ hunks: new Set([...shownHunks, at]), lines });
+                                        } else {
+                                            opens.open(opensKey, at, part.id);
+                                        }
+                                    }}
+                                />
+                            ) : (
+                                <FoldedHunkRow header={lines[at]?.text ?? ""} key={`folded:${String(at)}`} onShow={() => quiet.show(at)} />
+                            ),
                         fileLine: (line, side) => (
                             <FileLineRow gutter={gutter} key={`file:${String(line.new)}`} line={line} side={side} tokens={more.tokens.get(line.new)} />
                         ),
@@ -847,7 +937,7 @@ const ReviewDiff = ({
                     })}
                 </DiffBlocks>
             </div>
-            {strandedComposer !== undefined && (
+            {isOnlyHere && strandedComposer !== undefined && (
                 <section className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">
                         {strandedStart === null
@@ -875,13 +965,13 @@ const ReviewDiff = ({
                     </div>
                 </section>
             )}
-            {looseDrafts.length > 0 && (
+            {isOnlyHere && looseDrafts.length > 0 && (
                 <div className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">{t`Your comments on lines this diff does not show`}</p>
                     {looseDrafts.map((comment) => draftCard(comment))}
                 </div>
             )}
-            {!draftsFitPatch && apartDrafts.length > 0 && (
+            {isOnlyHere && !draftsFitPatch && apartDrafts.length > 0 && (
                 <section aria-labelledby={earlierLabelId} className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs" id={earlierLabelId}>
                         {t`Your comments from an earlier revision (${earlierCommit}); their line numbers refer to that revision, not to this diff`}
@@ -889,7 +979,7 @@ const ReviewDiff = ({
                     {apartDrafts.map((comment) => draftCard(comment))}
                 </section>
             )}
-            {otherBaseDrafts.length > 0 && (
+            {isOnlyHere && otherBaseDrafts.length > 0 && (
                 <section aria-labelledby={earlierLabelId} className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs" id={earlierLabelId}>
                         {t`Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff`}
@@ -897,7 +987,7 @@ const ReviewDiff = ({
                     {otherBaseDrafts.map((comment) => draftCard(comment))}
                 </section>
             )}
-            {unverifiedDrafts.length > 0 && (
+            {isOnlyHere && unverifiedDrafts.length > 0 && (
                 <section aria-label={t`Comments whose original comparison could not be verified`} className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">
                         {t`Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line`}
@@ -905,7 +995,7 @@ const ReviewDiff = ({
                     {unverifiedDrafts.map((comment) => draftCard(comment))}
                 </section>
             )}
-            {loose.length > 0 && (
+            {isOnlyHere && loose.length > 0 && (
                 <div className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">{t`Conversations on lines this diff no longer shows`}</p>
                     {loose.map((thread) => (
@@ -917,4 +1007,5 @@ const ReviewDiff = ({
     );
 };
 
+export type { ReviewPart } from "../lib/part-fold";
 export default ReviewDiff;

@@ -61,8 +61,8 @@ const openSheet = async (): Promise<HTMLElement> => {
 
     // Base UI moves focus a frame after it mounts.
     await act(async () => {
-        await new Promise((resolve) => {
-            setTimeout(resolve, 60);
+        await vi.waitFor(() => {
+            expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
         });
     });
 

@@ -10,6 +10,13 @@ describe("pushHeadline", () => {
         });
     });
 
+    it("cuts the body before an emoji rather than through it", () => {
+        // The 300th unit is the first half of the pair.
+        const { body } = pushHeadline({ title: `${"y".repeat(299)}😀`, type: "task" });
+
+        expect(body).toBe("y".repeat(299));
+    });
+
     it("words the bare number an archived-chats notice stores", () => {
         expect(pushHeadline({ title: "12", type: "archived_chats" })).toStrictEqual({
             body: "Chats: 12. Open to see them or keep one.",

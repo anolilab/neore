@@ -29,6 +29,7 @@
  * enqueued lands on the calling shard — the thread owner's.
  */
 import { markLeadChain, markOthersWords } from "../agent/others-words";
+import { cutText } from "../lib/cut-text";
 import { carriesQuotedLines } from "../chat/lib/attached-text";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
@@ -1015,7 +1016,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
     let childThreadId = child?._id;
 
     if (!childThreadId) {
-        const name = (args.name?.trim() || task.split("\n", 1)[0]!).slice(0, WORKER_NAME_MAX);
+        const name = cutText(args.name?.trim() || task.split("\n", 1)[0]!, WORKER_NAME_MAX);
         const model = resolveSubAgentModel({
             defaultModel: DEFAULT_CHAT_MODEL,
             isAllowed: (id) => isTaskModelAllowed(id, (lookupId) => MODEL_LOOKUP.get(lookupId)),
@@ -3529,7 +3530,7 @@ const vWorkerView = v.object({
 
 /** A worker's name is its thread title, which a locked chat does not show. */
 const workerName = (thread: Doc<"threads">, run: RunDoc): string =>
-    isThreadLocked(thread) ? LOCKED_THREAD_TITLE : (thread.title ?? run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX));
+    isThreadLocked(thread) ? LOCKED_THREAD_TITLE : (thread.title ?? cutText(run.task.split("\n", 1)[0]!, WORKER_NAME_MAX));
 
 /** What a worker is doing, from its active run if it has one. A stopped run still unwinding is `stopping` (see {@link progressFields}), not a state. */
 const workerState = (working: RunDoc | undefined): "idle" | "queued" | "running" => {
@@ -3706,7 +3707,7 @@ export const listActiveWorkerRuns = authQuery
                 views.push({
                     createdAt: run.createdAt,
                     leadThreadId: run.parentThreadId,
-                    name: thread && !thread.deleted ? workerName(thread, run) : run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX),
+                    name: thread && !thread.deleted ? workerName(thread, run) : cutText(run.task.split("\n", 1)[0]!, WORKER_NAME_MAX),
                     runId: run._id,
                     startedAt: run.startedAt ?? null,
                     status,
@@ -3809,7 +3810,7 @@ export const listThreadSubAgentRuns = authQuery
         );
 
         // The first line with text in it: a task that opens with a blank line would otherwise come out nameless, which the panel reads as a gone chat.
-        const headline = (run: RunDoc): string => run.task.trim().split("\n", 1)[0]!.trim().slice(0, WORKER_NAME_MAX);
+        const headline = (run: RunDoc): string => cutText(run.task.trim().split("\n", 1)[0]!.trim(), WORKER_NAME_MAX);
 
         const nameOf = (run: RunDoc, thread: Doc<"threads"> | null): string => {
             if (thread === null) {

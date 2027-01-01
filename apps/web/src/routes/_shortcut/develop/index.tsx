@@ -11,8 +11,11 @@ const DevelopRoute = () => {
 
     return (
         <RouteErrorBoundary routeName="/develop">
-            <ScrollArea className="h-full w-full p-4 md:p-6">
-                <DevelopPage onSearchChange={(next) => navigate({ search: next })} search={search} />
+            {/* The space around the page scrolls with it, so that the bar of an open one reaches the edges. */}
+            <ScrollArea className="h-full w-full">
+                <div className="flex min-h-full flex-col p-4 md:p-6">
+                    <DevelopPage onSearchChange={(next) => navigate({ search: next })} search={search} />
+                </div>
             </ScrollArea>
         </RouteErrorBoundary>
     );

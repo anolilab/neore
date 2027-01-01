@@ -3,9 +3,9 @@
  * back only to some accounts): the control that turns it off must still be there.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MergePanel from "./merge-panel";
@@ -92,7 +92,7 @@ const ready = (overrides: { autoMergeEnabled?: boolean; branchDeletion?: string;
     };
 };
 
-const panel = (stale: boolean) => (
+const panel = (stale: boolean, more: Partial<ComponentProps<typeof MergePanel>> = {}) => (
     <MergePanel
         address={{ number: 7, repository: "octo/hello" }}
         baseBranch="main"
@@ -103,6 +103,7 @@ const panel = (stale: boolean) => (
         hostLabel="GitHub"
         requestNoun="pull request"
         stale={stale}
+        {...more}
     />
 );
 
@@ -279,6 +280,30 @@ describe("MergePanel with no merge method allowed", () => {
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Merge" }).closest("section"));
+    });
+});
+
+describe("MergePanel buttons in the card", () => {
+    const inCard = (state: string, primary: "merge" | "merge_when_ready" = "merge"): { card: (string | null)[]; options: (string | null)[] } => {
+        status.current = { data: { autoMergeAllowed: true, autoMergeEnabled: false, methods: ["squash"], state, status: "ok" } };
+
+        const slot = document.createElement("div");
+        const view = render(panel(false, { actionSlot: slot, primary }));
+        const names = (place: HTMLElement): (string | null)[] =>
+            within(place)
+                .queryAllByRole("button")
+                .map((button) => button.textContent);
+
+        return { card: names(slot), options: names(view.container) };
+    };
+
+    it("offers waiting only among the merge options when the host would merge now, and beside the merge when it would not", () => {
+        expect(inCard("clean")).toEqual({ card: ["Squash and merge"], options: ["Merge when ready"] });
+        expect(inCard("blocked")).toEqual({ card: ["Squash and merge", "Merge when ready"], options: [] });
+    });
+
+    it("keeps waiting in the card when that is the card's own next step", () => {
+        expect(inCard("clean", "merge_when_ready")).toEqual({ card: ["Squash and merge", "Merge when ready"], options: [] });
     });
 });
 
