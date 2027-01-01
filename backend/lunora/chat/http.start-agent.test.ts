@@ -11,16 +11,22 @@ import { enqueueJob } from "../lib/job-queue";
 import { chatLogger } from "../lib/logger";
 import schema from "../schema";
 import { gateThreadActionHandler, ownerRequestOpenFor } from "./functions";
+import { documentBudgetBytes } from "./lib/document-budget";
 import { switchThreadAgentHandler } from "./agent-switch";
 import { runChatStart } from "./http";
 
 const savedPrompts: unknown[] = [];
 const createdThreads: { language?: string; organizationId?: string }[] = [];
 
+/** Whether the signed-in caller is a guest. */
+const caller = vi.hoisted(() => {
+    return { isAnonymous: false };
+});
+
 vi.mock("../auth/lib/helper", () => {
     return {
         getCurrentUserInternal: async () => {
-            return { _id: "owner-user", isAnonymous: false };
+            return { _id: "owner-user", isAnonymous: caller.isAnonymous };
         },
     };
 });
@@ -85,6 +91,11 @@ let failAfterMessage = false;
 let claimOutcome: unknown = null;
 let failStream = false;
 let attachedMediaType = "audio/wav";
+/** The rows `getFileForUser` answers for a file id, over the voice note it answers for any other. */
+let fileRows: Record<string, unknown> = {};
+/** The arguments of every `getUserPreferencesQuery` a send made, and what it answers (an error is thrown). */
+let preferenceQueries: unknown[] = [];
+let preferencesAnswer: unknown = null;
 
 const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => await harness.run(body);
 
@@ -166,13 +177,22 @@ const fakeContext = (): any => {
                 }
                 // A voice note the caller uploaded.
                 case "agent_files:getFileForUser": {
-                    return { filename: "note.wav", hash: "h", mediaType: attachedMediaType, storageId: "agent-files/note" };
+                    return fileRows[args.fileId] ?? { filename: "note.wav", hash: "h", mediaType: attachedMediaType, storageId: "agent-files/note" };
                 }
                 case "agent_messages:getMessagesByIds": {
                     return await run(async (ctx) => await Promise.all(args.messageIds.map(async (id: string) => await ctx.db.get("messages", id))));
                 }
                 case "agent_threads:getThreadInternal": {
                     return await run(async (ctx) => await ctx.db.get("threads", args.threadId));
+                }
+                case "auth_functions:getUserPreferencesQuery": {
+                    preferenceQueries.push(args);
+
+                    if (preferencesAnswer instanceof Error) {
+                        throw preferencesAnswer;
+                    }
+
+                    return preferencesAnswer;
                 }
                 // The caller's sign-in is a valid session in the personal space.
                 case "auth_session_organization:getSessionOrganizationForCap": {
@@ -223,6 +243,10 @@ beforeEach(async () => {
     failAfterMessage = false;
     claimOutcome = null;
     failStream = false;
+    fileRows = {};
+    preferenceQueries = [];
+    preferencesAnswer = null;
+    caller.isAnonymous = false;
     scheduled.length = 0;
     harness = lunoraTest(schema as never);
     threadId = await run(async (ctx) => await ctx.db.insert("threads", { model: A, status: "active", title: "T", userId: OWNER }));
@@ -795,5 +819,104 @@ describe("/chat/start and a sub-agent's wait", () => {
         expect(afterMessageCalls()).toHaveLength(1);
         // Tried once more shortly, with the same args.
         expect(scheduled.filter((job) => job.delayMs > 0).map((job) => job.args)).toStrictEqual([{ threadId }]);
+    });
+});
+
+describe("/chat/start reads the document settings only for a message with a document", () => {
+    const DOC = "0193c1b2-7d1e-7a3c-9f00-0000000000d1";
+    const PICTURE = "0193c1b2-7d1e-7a3c-9f00-0000000000d2";
+    /** Small enough that a long document is cut for it, and not for `A`. */
+    const SMALL = "openai/gpt-5-nano";
+    const WORDS = 300_000;
+
+    const document = () => {
+        return {
+            extractedChars: WORDS,
+            extractedText: "~".repeat(WORDS),
+            extractionStatus: "done",
+            filename: "report.txt",
+            hash: "h",
+            mediaType: "text/plain",
+            storageId: "agent-files/report",
+        };
+    };
+
+    /** The longest run of the document's text in what the send saved. */
+    const savedDocumentLength = (): number => Math.max(0, ...(JSON.stringify(savedPrompts).match(/~+/gu) ?? []).map((text) => text.length));
+
+    it.each([
+        ["a new chat", { threadId: undefined }],
+        ["an existing chat", {}],
+    ])("asks for no preferences for a plain text send in %s", async (_name, body) => {
+        const response = await start(body);
+
+        expect(response.status).toBe(200);
+        expect(preferenceQueries).toStrictEqual([]);
+    });
+
+    it("asks for no preferences for a guest's plain text send", async () => {
+        caller.isAnonymous = true;
+
+        const response = await start({});
+
+        expect(response.status).toBe(200);
+        expect(preferenceQueries).toStrictEqual([]);
+    });
+
+    it("asks for no preferences for a send with an image only, and still saves the image", async () => {
+        fileRows[PICTURE] = { filename: "p.png", hash: "h", mediaType: "image/png", storageId: "agent-files/p" };
+
+        const response = await start({ fileIds: [PICTURE] });
+
+        expect(response.status).toBe(200);
+        expect(preferenceQueries).toStrictEqual([]);
+        expect(JSON.stringify(savedPrompts)).toContain("image/png");
+    });
+
+    it("asks once, for the chat, for a send with a document, and sizes it under the user's backup models", async () => {
+        fileRows[DOC] = document();
+
+        await start({ fileIds: [DOC] });
+
+        expect(preferenceQueries).toStrictEqual([{ threadId, userId: OWNER }]);
+        // Whole under the model's own window.
+        expect(savedDocumentLength()).toBe(WORDS);
+
+        savedPrompts.length = 0;
+        preferenceQueries = [];
+        preferencesAnswer = { backupModels: [SMALL] };
+
+        await start({ fileIds: [DOC] });
+
+        expect(preferenceQueries).toHaveLength(1);
+        expect(savedDocumentLength()).toBeGreaterThan(0);
+        expect(savedDocumentLength()).toBeLessThanOrEqual(documentBudgetBytes(A, { backupModelIds: [SMALL] }));
+        expect(savedDocumentLength()).toBeLessThan(WORDS);
+    });
+
+    it("sizes a document sent with a model switch by the model the chat now runs on", async () => {
+        fileRows[DOC] = document();
+        await switchTo(SMALL);
+
+        await start({ fileIds: [DOC], model: A });
+
+        expect(preferenceQueries).toHaveLength(1);
+        expect(savedDocumentLength()).toBeGreaterThan(0);
+        expect(savedDocumentLength()).toBeLessThanOrEqual(documentBudgetBytes(SMALL));
+        expect(savedDocumentLength()).toBeLessThan(WORDS);
+    });
+
+    it("still saves the document when the preferences cannot be read", async () => {
+        fileRows[DOC] = document();
+        preferencesAnswer = new Error("preferences unavailable");
+
+        const warn = vi.spyOn(chatLogger, "warn").mockImplementation(() => undefined);
+        const response = await start({ fileIds: [DOC] });
+
+        warn.mockRestore();
+
+        expect(response.status).toBe(200);
+        expect(preferenceQueries).toHaveLength(1);
+        expect(savedDocumentLength()).toBe(WORDS);
     });
 });
