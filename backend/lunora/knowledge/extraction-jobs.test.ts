@@ -837,6 +837,19 @@ describe("a job file the reaper fails", () => {
     });
 });
 
+describe("a job file the Worker fails", () => {
+    it("is stopped once, whatever the check finds afterwards", async () => {
+        await start();
+        await consume("failed", { reason: "unreadable" });
+
+        const file = await row();
+
+        await act(checkKnowledgeJob, { fileId, jobId: file.ingestJobId });
+
+        expect(scheduled(jobs.stopKnowledgeJob)).toHaveLength(1);
+    });
+});
+
 describe("a policy that cannot be read", () => {
     beforeEach(async () => {
         await start();

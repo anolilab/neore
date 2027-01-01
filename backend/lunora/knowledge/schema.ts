@@ -20,7 +20,7 @@ export const vKnowledgeIngestProgress = v.object({
 
 /**
  * A knowledge file as `listFiles` hands it to the client: every column of the row but what a document job keeps for itself (`ingestJobId`,
- * `ingestFileRef`, `ingestCursor`, `ingestPinned`). `list-files.test.ts` fails when `schema.ts` gains a column that is in neither list.
+ * `ingestFileRef`, `ingestCursor`, `ingestPinned`). `job-fields.test.ts` fails when `schema.ts` gains a column that is in neither list.
  */
 export const listedKnowledgeFileFields = {
     _creationTime: v.number(),

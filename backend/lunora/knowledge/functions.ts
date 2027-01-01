@@ -23,6 +23,7 @@ import { type KnowledgeSource, mergeKnowledgeSources } from "./citations";
 import { deleteKnowledgeFileChunks, DELETING_STATUS, removeKnowledgeFile } from "./file-removal";
 import { isStuckIngest } from "./housekeeping";
 import { normalizeRelativePath, requireOwnCollectionId } from "./documents-shared";
+import { withoutJobFields } from "./job-state";
 import { listedKnowledgeFileFields } from "./schema";
 import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
 import { MAX_LENGTH } from "../lib/validators";
@@ -575,10 +576,7 @@ export const listFiles = authQuery.output(v.array(v.object(listedKnowledgeFileFi
         .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user.userId))
         .collect();
 
-    // What a document job keeps for itself stays on the server; its `ingestProgress` is for the client.
-    return files
-        .filter((file) => file.status !== DELETING_STATUS)
-        .map(({ ingestCursor: _cursor, ingestFileRef: _fileRef, ingestJobId: _jobId, ingestPinned: _pinned, ...file }) => file);
+    return files.filter((file) => file.status !== DELETING_STATUS).map((file) => withoutJobFields(file));
 });
 
 /**
@@ -785,6 +783,6 @@ export const getThreadKnowledge = authQuery
         return links.flatMap((link) => {
             const file = files.get(link.knowledgeFileId);
 
-            return file && file.userId === thread.userId ? [{ ...file, addedAt: link.addedAt }] : [];
+            return file && file.userId === thread.userId ? [{ ...withoutJobFields(file), addedAt: link.addedAt }] : [];
         });
     });

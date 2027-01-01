@@ -84,17 +84,25 @@ const jobsClient = (ctx: ServicesContext) => createDocumentJobsClient(serviceFet
 const rowOf = async (ctx: Pick<MutationCtx, "db">, fileId: Id<"knowledgeFiles">): Promise<Doc<"knowledgeFiles"> | null> =>
     await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
 
+/**
+ * Has the job of a failed file stopped and its output deleted, once, however many of its writers ask. `false`: already asked, or no job.
+ */
+const purgeFailedOutput = async (ctx: Pick<MutationCtx, "db" | "scheduler">, file: Doc<"knowledgeFiles">): Promise<boolean> => {
+    const { ingestFileRef: fileRef, ingestJobId: jobId } = file;
+
+    if (fileRef === undefined || jobId === undefined || !(await claimOnce(ctx, FAILED_PURGE_SCOPE, `${fileRef}:${jobId}`, FAILED_PURGE_TTL_MS))) {
+        return false;
+    }
+
+    await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, { fileRef, jobId, purge: "job" });
+
+    return true;
+};
+
 /** Fails a job's file and has its job stopped and its output deleted. The caller has read the row in the state it may fail. */
 const failRow = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, file: Doc<"knowledgeFiles">, error: string): Promise<void> => {
     await ctx.db.patch("knowledgeFiles", file._id, { error, status: "failed", updatedAt: ctx.now });
-
-    if (file.ingestFileRef !== undefined && file.ingestJobId !== undefined) {
-        await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, {
-            fileRef: file.ingestFileRef,
-            jobId: file.ingestJobId,
-            purge: "job",
-        });
-    }
+    await purgeFailedOutput(ctx, file);
 };
 
 /** Queues the step at a cursor, once the writing mutation has committed: the next batch, or the finish past the last slice. */
@@ -248,8 +256,10 @@ export const startKnowledgeJob = internalAction
             // Removed or failed while the call was in flight: a stop sent then found no job to stop.
             const live = await ctx.runQuery(internal.knowledge.extraction_jobs.knowledgeJobLiveness, { fileId: args.fileId, jobId });
 
-            if (live === null || live.state === "failed") {
+            if (live === null) {
                 await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, { fileRef, jobId, purge: "job" });
+            } else if (live.state === "failed") {
+                await ctx.runMutation(internal.knowledge.extraction_jobs.purgeFailedKnowledgeJob, { fileId: args.fileId, jobId });
             }
 
             return null;
@@ -849,8 +859,8 @@ export const scheduleKnowledgeCheck = internalMutation
     });
 
 /**
- * Deletes what the job of a failed file wrote, once. The reaper sets only the status, and a Worker that already said `done` sends nothing
- * more, so nothing else would delete the slices of a file reaped while it was indexed.
+ * {@link purgeFailedOutput} for a caller that finds the file failed. The reaper sets only the status, and a Worker that already said `done`
+ * sends nothing more, so nothing else would delete the slices of a file reaped while it was indexed.
  */
 export const purgeFailedKnowledgeJob = internalMutation
     .input({ fileId: v.id("knowledgeFiles"), jobId: v.string() })
@@ -858,21 +868,7 @@ export const purgeFailedKnowledgeJob = internalMutation
     .mutation(async ({ args, ctx }) => {
         const file = await rowOf(ctx, args.fileId);
 
-        if (!file?.ingestFileRef || knowledgeJobState(file, args.jobId) !== "failed") {
-            return false;
-        }
-
-        if (!(await claimOnce(ctx, FAILED_PURGE_SCOPE, `${file.ingestFileRef}:${args.jobId}`, FAILED_PURGE_TTL_MS))) {
-            return false;
-        }
-
-        await ctx.scheduler.runAfter(0, internal.knowledge.extraction_jobs.stopKnowledgeJob, {
-            fileRef: file.ingestFileRef,
-            jobId: args.jobId,
-            purge: "job",
-        });
-
-        return true;
+        return file !== null && knowledgeJobState(file, args.jobId) === "failed" && (await purgeFailedOutput(ctx, file));
     });
 
 /** What `knowledgeJobLiveness` answers for a file still waiting, or failed on its job. */

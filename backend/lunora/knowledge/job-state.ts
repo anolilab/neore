@@ -53,3 +53,15 @@ export const knowledgeJobState = (row: null | Pick<Doc<"knowledgeFiles">, "inges
         }
     }
 };
+
+/**
+ * A file's row without what its document job keeps for itself, for every query that hands rows to a client. `ingestProgress` stays: the
+ * client shows it. A row with no job comes back as it is.
+ */
+export const withoutJobFields = ({
+    ingestCursor: _cursor,
+    ingestFileRef: _fileRef,
+    ingestJobId: _jobId,
+    ingestPinned: _pinned,
+    ...file
+}: Doc<"knowledgeFiles">): Omit<Doc<"knowledgeFiles">, "ingestCursor" | "ingestFileRef" | "ingestJobId" | "ingestPinned"> => file;

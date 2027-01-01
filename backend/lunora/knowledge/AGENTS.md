@@ -27,8 +27,8 @@
   `done` deletes the slices. Cap 20,000 passages (parser path 5,000). Remove such a file with `removeKnowledgeFile` (mark and drain),
   never `deleteKnowledgeFile`; a delete path also calls `scheduleKnowledgeJobStop`. `ingestFileRef` is stored, never rebuilt.
   A writer that only sets `failed` (the reaper) leaves output behind: the job's check deletes it. Rules or a policy that cannot be read fail
-  the file at once, as an ingest does. `listFiles` declares its `.output()` from `schema.ts#listedKnowledgeFileFields`: a new column goes
-  there or is kept back in `list-files.test.ts`.
+  the file at once, as an ingest does. Every query that hands rows to a client passes them through `withoutJobFields`. `listFiles`
+  declares its `.output()` from `schema.ts#listedKnowledgeFileFields`: a new column goes there or is kept back in `job-fields.test.ts`.
 - **Files added by others** — every writer (`addFile`, `addUrl`, `addDocuments`, `finalizeKnowledgeUpload`) sets `knowledgeFiles.addedByOthersAt`
   from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`; an API key names none, so it counts); never cleared, and
   `searchKnowledgeBase` marks the run's chat on a hit from one, as on a hit from a shared collection.

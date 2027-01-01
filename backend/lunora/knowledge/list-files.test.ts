@@ -1,6 +1,6 @@
 /**
- * What `listFiles` hands the client: a file with no document job as its row is stored, every column of it, and a document job's file
- * without what the job keeps for itself.
+ * What `listFiles` hands the client for a file with no document job: its row as stored, every column of it. It names nothing a document
+ * job adds, so it runs as it is without one. The job's files are in `job-fields.test.ts`.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { signedIn } from "../../test/signed-in";
 import schema from "../schema";
 import { listFiles } from "./functions";
-import { listedKnowledgeFileFields } from "./schema";
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -68,31 +67,5 @@ describe("listFiles", () => {
         await insert({ name: "c", status: "deleting" });
 
         await expect(listed()).resolves.toStrictEqual([await stored(full), await stored(bare)]);
-    });
-
-    it("keeps a document job's own fields on the server, and shows its progress", async () => {
-        const progress = { chunksDone: 128, pagesDone: 400, pagesTotal: 400, phase: "indexing" };
-        const fileId = await insert({
-            ingestCursor: { chunkCount: 128, chunkInSlice: 128, slice: 0, sliceCount: 2, tablesBefore: 0 },
-            ingestFileRef: `knowledge:${USER}:row`,
-            ingestJobId: "job-1",
-            ingestPinned: { headings: true, pages: true, parserVersion: 2 },
-            ingestProgress: progress,
-            status: "processing",
-        });
-        const kept = new Set(["ingestCursor", "ingestFileRef", "ingestJobId", "ingestPinned"]);
-        const shown = Object.fromEntries(Object.entries(await stored(fileId)).filter(([column]) => !kept.has(column)));
-
-        await expect(listed()).resolves.toStrictEqual([shown]);
-        expect(shown.ingestProgress).toStrictEqual(progress);
-    });
-
-    it("names every column of the table, as shown or as kept back", () => {
-        const columns = Object.keys((schema.tables as Record<string, { shape: object }>).knowledgeFiles!.shape);
-        const named = [...Object.keys(listedKnowledgeFileFields), "ingestCursor", "ingestFileRef", "ingestJobId", "ingestPinned"];
-
-        const byName = (a: string, b: string): number => a.localeCompare(b);
-
-        expect(named.toSorted(byName)).toStrictEqual([...columns, "_creationTime", "_id"].toSorted(byName));
     });
 });
