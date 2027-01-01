@@ -299,6 +299,10 @@ describe("ensureVerified", () => {
         const swapped = Buffer.from(PAYLOAD);
 
         swapped[0] = swapped[0] === 0 ? 1 : 0;
+        await new Promise((resolve) => {
+            // repo-rule-disable-next-line real-delay-in-test -- the file's ctime must differ, and on Linux it moves only with the clock tick
+            setTimeout(resolve, 20);
+        });
         await writeFile(file, swapped);
         await utimes(file, new Date(), new Date(Date.now() + 5000));
 
