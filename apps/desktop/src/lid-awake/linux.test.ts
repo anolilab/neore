@@ -12,7 +12,6 @@ import { createLinuxLid, linuxIsOnMains } from "./linux";
 
 const holders = (...list: string[][]): string => JSON.stringify({ data: [list], type: "a(ssssuu)" });
 
-// A child process is an emitter, so its stand-in has to be one.
 // eslint-disable-next-line unicorn/prefer-event-target -- stands in for `ChildProcess`
 const emitter = (): EventEmitter => new EventEmitter();
 

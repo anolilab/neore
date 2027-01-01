@@ -10,9 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MacSystem } from "./mac";
 import { createMacLid, WATCHDOG } from "./mac";
 
-/** The random part of a file's name. */
-const RANDOM_PART = /-[\da-f-]{36}$|-may-be-off$/u;
-
 let folder: string;
 
 beforeEach(() => {
@@ -51,10 +48,10 @@ const fakeSystem = ({ accepts = true, disabled = false } = {}) => {
 };
 
 const soon = (): number => Date.now() + 60_000;
-/** The kinds of file in the folder: each name up to its random part. */
+/** The kinds of file in the folder: each name up to its first dash. */
 const names = (): string[] =>
     readdirSync(folder)
-        .map((name) => name.replace(RANDOM_PART, ""))
+        .map((name) => name.split("-", 1).join(""))
         .toSorted((a, b) => a.localeCompare(b));
 
 describe(createMacLid, () => {

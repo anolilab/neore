@@ -8,21 +8,20 @@ import { LidAwake } from "./lid-awake";
 import { createLinuxLid, linuxIsOnMains } from "./linux";
 import { createMacLid } from "./mac";
 
-export interface LidAwakeOptions {
+interface LidAwakeOptions {
     dataDirectory: string;
     log: (message: string) => void;
     onChange: () => void;
-    platform?: NodeJS.Platform;
     /** Electron's `powerMonitor`; unused on Linux, where the kernel's list is read. */
     power: Pick<PowerMonitor, "isOnBatteryPower"> | undefined;
 }
 
-export const createLidAwake = ({ dataDirectory, log, onChange, platform = process.platform, power }: LidAwakeOptions): LidAwake => {
+export const createLidAwake = ({ dataDirectory, log, onChange, power }: LidAwakeOptions): LidAwake => {
     let system: LidPlatform | undefined;
 
-    if (platform === "linux") {
+    if (process.platform === "linux") {
         system = createLinuxLid();
-    } else if (platform === "darwin") {
+    } else if (process.platform === "darwin") {
         system = createMacLid(path.join(dataDirectory, "lid-awake"));
     }
 
@@ -36,7 +35,7 @@ export const createLidAwake = ({ dataDirectory, log, onChange, platform = proces
 
     restore();
 
-    const isOnMains = platform === "linux" ? (): boolean => linuxIsOnMains() : (): boolean => power?.isOnBatteryPower() === false;
+    const isOnMains = process.platform === "linux" ? (): boolean => linuxIsOnMains() : (): boolean => power?.isOnBatteryPower() === false;
 
     return new LidAwake(system, isOnMains, log, onChange);
 };
