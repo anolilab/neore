@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { stopHostTurn } from "../acp/lib/finish";
 import type { RunEnd } from "../acp/lib/run-origin";
 import { standingOfTurn } from "../acp/lib/run-standing";
+import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import type { AgentPlace } from "../devices/lib/state";
 import { patchRow } from "../lib/patch";
@@ -21,6 +22,9 @@ type Stream = Doc<"persistentStreams">;
 type Trigger = Doc<"triggers">;
 
 const TRIGGERS_PAGE = "/dashboard/settings/chat/triggers";
+
+/** Another mark than the one before, also within one millisecond. */
+export const nextComputerFrom = ({ computerFrom = 0 }: Pick<Trigger, "computerFrom">, now: number): number => Math.max(now, computerFrom + 1);
 
 /** Rows of a trigger read to end what waits: far more than wait at a time. */
 const UNSENT_READ = 50;
@@ -47,20 +51,32 @@ const notifyOf = async (ctx: MutationCtx, trigger: Trigger, { body, isPaused = f
     });
 };
 
+/** What the history says of a delivery that a pause left out (`held-runs.ts` too). */
+export const PAUSED_DELIVERY = "Skipped: paused. A delivery for an agent on your computer is not kept.";
+
+interface Unsent {
+    claim?: { claimedAt: number; key: string; scope: string };
+    execution: Execution;
+    releaseUnlessRun?: boolean;
+    trigger: Trigger;
+}
+
+/** Leaves a delivery out that is not to start: its row goes, the history has the reason, and its claim goes back, so the sender can deliver it again. */
+export const dropDelivery = async (ctx: MutationCtx, { claim, execution, releaseUnlessRun, trigger }: Unsent, reason: string): Promise<void> => {
+    await ctx.db.delete("triggerExecutions", execution._id);
+    await recordFiltered(ctx, trigger._id, reason, undefined);
+
+    if (claim) {
+        await giveBackClaim(ctx, claim, trigger._id, releaseUnlessRun === true);
+    }
+};
+
 /**
  * A delivery the computer could not take. It is not made up for, and its claim goes back, so the sender can deliver it again. All in a row for one reason are the trigger's one
  * row of skips and one notice. A reason only the person can cure counts toward the pause of the trigger.
  */
-export const skipDelivery = async (
-    ctx: MutationCtx,
-    {
-        claim,
-        execution,
-        releaseUnlessRun,
-        trigger,
-    }: { claim?: { claimedAt: number; key: string; scope: string }; execution: Execution; releaseUnlessRun?: boolean; trigger: Trigger },
-    refusal: DeliveryRefusal,
-): Promise<void> => {
+export const skipDelivery = async (ctx: MutationCtx, delivery: Unsent, refusal: DeliveryRefusal): Promise<void> => {
+    const { execution, trigger } = delivery;
     const { outcome, text } = DELIVERY_REFUSALS[refusal];
     const [newest] = await ctx.db
         .query("triggerExecutions")
@@ -70,12 +86,7 @@ export const skipDelivery = async (
         .take(1);
     const isTold = newest?.status === "filtered" && newest.error === text;
 
-    await ctx.db.delete("triggerExecutions", execution._id);
-    await recordFiltered(ctx, trigger._id, text, undefined);
-
-    if (claim) {
-        await giveBackClaim(ctx, claim, trigger._id, releaseUnlessRun === true);
-    }
+    await dropDelivery(ctx, delivery, text);
 
     const isPaused = await settleFailureStreak(ctx, trigger, execution.startedAt, outcome);
 
@@ -90,8 +101,8 @@ export const skipDelivery = async (
 };
 
 /**
- * Ends what has not reached an agent yet: the trigger was switched off, given another secret or other filters, or taken from the computer, so nothing that came before may
- * start any more. What is still on its way in a queue has no row to end: it is measured by `computerFrom` when it arrives. A run at work goes on, until somebody stops it in
+ * Ends what has not reached an agent yet: the trigger was switched off or on, given another secret or other filters, or taken from the computer, so nothing that came before may
+ * start any more. What is still on its way in a queue has no row to end: it carries the `computerFrom` it was accepted under, which is another from here on. A run at work goes on, until somebody stops it in
  * its chat.
  */
 export const endUnsent = async (ctx: MutationCtx, trigger: Trigger, reason: string): Promise<void> => {
@@ -99,7 +110,7 @@ export const endUnsent = async (ctx: MutationCtx, trigger: Trigger, reason: stri
         return;
     }
 
-    await ctx.db.patch("triggers", trigger._id, { computerFrom: ctx.now });
+    await ctx.db.patch("triggers", trigger._id, { computerFrom: nextComputerFrom(trigger, ctx.now) });
 
     const running = await ctx.db
         .query("triggerExecutions")
@@ -136,6 +147,8 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
     }
 
     const executionId = execution._id;
+    const { claim } = execution.computer;
+    const unsent: Unsent = { claim, execution, releaseUnlessRun: claim?.releaseUnlessRun, trigger };
 
     if (end.kind === "done") {
         await settleExecution(ctx, {
@@ -149,7 +162,14 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
     }
 
     if (end.kind === "left_out") {
-        await skipDelivery(ctx, { execution, trigger }, end.reason);
+        await skipDelivery(ctx, unsent, end.reason);
+
+        return;
+    }
+
+    // A pause began before the computer took it (`placeOf`). Whatever else calls a delivery off has settled it by then.
+    if (end.kind === "failed" && end.code === "unattended_called_off") {
+        await dropDelivery(ctx, unsent, PAUSED_DELIVERY);
 
         return;
     }
@@ -184,13 +204,17 @@ const settle = async (ctx: MutationCtx, stream: Stream, end: RunEnd): Promise<vo
     });
 };
 
-/** Where a delivery on its way is to go, or null once the trigger is off, gone, or names another place. */
+/** Where a delivery on its way is to go, or null once the trigger is off, gone, or names another place, or the person paused everything. */
 const placeOf = async (ctx: Pick<QueryCtx, "db">, userId: string, id: string): Promise<AgentPlace | null> => {
     const executionId = ctx.db.normalizeId("triggerExecutions", id);
     const execution = executionId === null ? null : await ctx.db.get("triggerExecutions", executionId);
     const trigger = execution?.status === "running" ? await ctx.db.get("triggers", execution.triggerId) : null;
 
     if (trigger?.userId !== userId || trigger.computerAgent?.deviceId !== execution?.computer?.deviceId) {
+        return null;
+    }
+
+    if ((await pauseScopeOf(ctx, { userId })) !== undefined) {
         return null;
     }
 

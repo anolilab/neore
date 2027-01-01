@@ -1,5 +1,5 @@
 import { vTaskComputerAgent, vTaskComputerAgentInput, vTaskComputerRun } from "../tasks/validators";
-import { deliveryStanding, endUnsent } from "./computer";
+import { deliveryStanding, endUnsent, nextComputerFrom } from "./computer";
 import { checkedComputerAgent, requireMayUse } from "./computer-target";
 import { MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
@@ -677,6 +677,10 @@ export const insertTrigger = async (
 
     assertWebhookTemplateFits(triggerType, inputTemplate);
 
+    if (args.computerAgent !== undefined && (agentOrigin !== undefined || plugin !== undefined)) {
+        throw new LunoraError("BAD_REQUEST", "Only you yourself can have a webhook start an agent on your computer.");
+    }
+
     const computerAgent = await checkedComputerAgent(context, userId, args.computerAgent, {
         instructions: inputTemplate,
         routine: {
@@ -1148,7 +1152,7 @@ export const updateTrigger = authMutation
             ...(args.workflow !== undefined && { workflow: nextWorkflow }),
             // Its run is told by a notice alone (`delivery.ts`).
             ...(args.computerAgent !== undefined && { computerAgent, ...(computerAgent && { deliverTo: undefined }) }),
-            ...(hasMoved && { computerFrom: context.now }),
+            ...(hasMoved && { computerFrom: nextComputerFrom(trigger, context.now) }),
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
             ...(args.precheck === null && { precheckSeen: undefined, precheckUnreadable: undefined }),
@@ -1247,7 +1251,8 @@ export const setTriggerEnabled = authMutation
             await noteShardDue(context, eventArm?.nextTriggerAt ?? firstRun ?? trigger.nextTriggerAt ?? context.now, userId);
         }
 
-        if (!args.enabled) {
+        // Switched on as well: it can have been off by itself, after failures, and what came before that is not what the person switches on.
+        if (!args.enabled || stored.enabled !== true) {
             await endUnsent(context, trigger, "Skipped: the trigger was switched off.");
         }
 
@@ -1580,6 +1585,7 @@ export const testRunTrigger = authAction
         // The run reads the trigger only when it starts, after this action has returned, so it is told to run a disabled one.
         // `manual`: a quiet routine posts a run the user asked for, whatever the workspace holds.
         await context.scheduler.runAfter(0, internal.triggers.execute.executeTrigger, {
+            computerFrom: trigger.computerFrom,
             ignoreDisabled: true,
             manual: true,
             payload,

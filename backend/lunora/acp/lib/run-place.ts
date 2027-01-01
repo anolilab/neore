@@ -27,6 +27,7 @@ import {
     MAX_OTHERS_RUNS_A_DAY,
     MAX_OTHERS_TURNS,
     MAX_RUNS_A_DAY,
+    PLACES_KEPT_FROM_OTHERS,
     RUN_WAIT_MINUTES,
     SWITCH_NAME,
 } from "./run-facts";
@@ -133,12 +134,15 @@ const runsOfDay = async (
     ctx: Pick<QueryCtx, "db" | "now">,
     userId: string,
     deviceId: Id<"devices">,
-    isMeant: (source: string | undefined) => boolean = () => true,
+    { isMeant = () => true, withUnreached = false }: { isMeant?: (source: string | undefined) => boolean; withUnreached?: boolean } = {},
 ): Promise<number> => {
     const { page } = await ctx.db.persistentStreams.findMany({ limit: TURNS_READ, orderBy: [{ _creationTime: "desc" }], where: { producer: "host", userId } });
     const runs = page.filter(
         ({ _creationTime, hostKeyFailure, hostOrigin }) =>
-            hostOrigin?.kind === "unattended" && isMeant(hostOrigin.source) && _creationTime > ctx.now - DAY_MS && !saysUnreached(hostKeyFailure?.code),
+            hostOrigin?.kind === "unattended" &&
+            isMeant(hostOrigin.source) &&
+            _creationTime > ctx.now - DAY_MS &&
+            (withUnreached || !saysUnreached(hostKeyFailure?.code)),
     );
     const sessions = await Promise.all(runs.map(async ({ threadId }) => await sessionOfThread(ctx, threadId as Id<"threads">)));
 
@@ -190,11 +194,16 @@ export const judgeOthersPlace = async (
     const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: at.deviceId, userId } });
     const refused = othersPlaceRefusal(device, at);
 
-    if (refused !== undefined) {
-        return { skip: refused };
+    if (device === null || refused !== undefined) {
+        return { skip: refused ?? "removed" };
     }
 
-    if ((await runsOfDay(ctx, userId, at.deviceId, bringsOthersText)) >= MAX_OTHERS_RUNS_A_DAY) {
+    if ((folderFactsOf(device, at.folderId).worktreesLeft ?? Infinity) <= PLACES_KEPT_FROM_OTHERS) {
+        return { skip: "no_room" };
+    }
+
+    // Those the computer left out count here: each was charged, and a sender must not go on past the 8.
+    if ((await runsOfDay(ctx, userId, at.deviceId, { isMeant: bringsOthersText, withUnreached: true })) >= MAX_OTHERS_RUNS_A_DAY) {
         return { skip: "day_full" };
     }
 

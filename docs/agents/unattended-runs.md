@@ -126,14 +126,18 @@ A webhook's delivery holds words anybody who can send to it wrote (`RunSource::b
 
 **On the backend** (`triggers/computer-target.ts`, `computer-start.ts`, `computer.ts`; the owner of the source `webhook`). `triggers.computerAgent` names the pair, `triggerExecutions.computer` where a delivery went or how it waits.
 
-- **The text.** The person's words go in as written. The body follows as one JSON string in which `/`, `$` and `@` are escaped, so nothing in it is the name of a command, a skill, a plugin, an agent or a file, and it cannot end its own quote.
+- **The text.** The person's words go in as written. The body follows as one JSON string in which `/`, `$`, `@` and `<` are escaped, so nothing in it is the name of a command, a skill, a plugin, an agent or a file, or a tag of the agent's own, and it cannot end its own quote.
   The computer has the agent take the whole prompt as it is written besides, by its origin alone (`as-written.ts`). A chat and a
   notice are named after the trigger, never after the body.
-- **One transaction** judges, charges and sends (`startDelivery`), as a task's round. A wait or a skip costs nothing, and a skip gives the replay claim back, so the sender can deliver again.
-- **What ends what waits:** the trigger switched off, its secret replaced without the day's overlap, other filters, another pair (`endUnsent`). A delivery that is still in a queue has no row to end, so the trigger keeps
-  since when it takes any (`computerFrom`), and each start compares it with when the delivery was accepted. That also stops deliveries that were meant for an agent of ours, or kept through a pause.
+- **One transaction** judges, charges and sends (`startDelivery`), as a task's round. A wait or a skip before that costs nothing, and a skip gives the replay claim back, so the sender can deliver again. The
+  computer can still leave out what was sent (`left_out`): the claim is kept with the run (`computer.claim`) and goes back then too, but the charge stays, so such a run counts toward the 8 (`runsOfDay`,
+  `withUnreached`), or a sender could spend the person's daily limit with runs that never happen.
+- **The last places of a folder** (`PLACES_KEPT_FROM_OTHERS`) are the person's: a run's worktree stays while anything is in it, so senders could fill the folder.
+- **What ends what waits:** the trigger switched off or on, its secret replaced without the day's overlap, other filters, another pair (`endUnsent`). A delivery that is still in a queue has no row to end, so the
+  trigger has a mark that each of these changes (`computerFrom`), and a delivery carries the one it was accepted under. It is compared as it is and never by time: the webhook route reads the trigger before the
+  body, and a sender can hold the body back. That also stops deliveries that were meant for an agent of ours, or kept through a pause.
 - **Who.** Making, changing, switching on, a new secret, "Run now": the person's own sign-in alone (`requireMayUse`). Switching off and deleting stay open. An update of a plugin leaves such a trigger as it is (`entry-hash.ts`).
-- **A pause** keeps none: what starts on the computer belongs to its moment.
+- **A pause** keeps none: what starts on the computer belongs to its moment. It is asked at every look, and once more as the computer takes the call (`placeOf`).
 
 ## The tasks that start one
 

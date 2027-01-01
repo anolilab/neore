@@ -46,8 +46,8 @@
 
 - **A webhook that starts an agent on the person's computer** (`computerAgent`; `computer-target.ts`, `computer-start.ts`, `computer.ts`; reasoning in
   [docs/agents/unattended-runs.md](../../../docs/agents/unattended-runs.md)): only the person's own sign-in makes, changes, switches on, re-keys or runs one (`requireMayUse`); switching off and deleting stay open. The body is one
-  escaped JSON string apart from the person's words, and never in a title, a notice or a log line. A change that takes the trust from what came before (off, new secret, other filters, another pair) calls
-  `endUnsent`, which also sets `computerFrom` for what is still in a queue. No bot, workflow, check first, quiet mode, messenger or held run.
+  escaped JSON string apart from the person's words, and never in a title, a notice or a log line. A change that takes the trust from what came before (off or on, new secret, other filters, another pair) calls
+  `endUnsent`, which also changes the mark `computerFrom`: a delivery carries the one it was accepted under, and any path that queues one hands it on. No bot, workflow, check first, quiet mode, messenger or held run.
 - A public route reads its body through `lib/read-body.ts#readBodyWithin` / `readTextWithin`, never `request.text()`,
   `.json()` or `.arrayBuffer()`: a chunked body names no length and would be buffered whole before any cap.
 - **Zone**: a schedule's `timezone` is fixed, or the person's own with `timezoneMode: "follow"`; how it moves is in `tasks/AGENTS.md`.

@@ -9,11 +9,13 @@ import type { RunWait } from "../acp/lib/run-place";
 import { judgeOthersPlace, RUN_LOOK_MS, RUN_WAIT_MS } from "../acp/lib/run-place";
 import { HOST_START_CODES } from "../acp/lib/start";
 import { startRun } from "../acp/run-start";
+import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { enqueueJob } from "../lib/job-queue";
 import { MAX_LENGTH } from "../lib/validators";
 import { deliveryPrompt } from "./computer-target";
-import { skipDelivery } from "./computer";
-import { admitRun, recordFiltered, settleExecution } from "./functions";
+import { dropDelivery, PAUSED_DELIVERY, skipDelivery } from "./computer";
+import { isLeftOrganizationRefusal } from "./failure-streak";
+import { admitRun, settleExecution } from "./functions";
 
 type Execution = Doc<"triggerExecutions">;
 
@@ -23,11 +25,11 @@ const MAX_WAITING = 5;
 /** A look at a computer comes this much behind its time. */
 const LOOK_SLACK_MS = 2000;
 
-const vClaim = v.object({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.key), scope: v.string().max(MAX_LENGTH.short) });
-
 /** Said again at each look, since the row does not hold it: the delivery's own claim, and how much of its admission still counts. */
 const DELIVERY = {
-    claim: v.optional(vClaim),
+    claim: v.optional(v.object({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.key), scope: v.string().max(MAX_LENGTH.short) })),
+    /** `triggers.computerFrom` as it was accepted. */
+    computerFrom: v.optional(v.number()),
     executionId: v.id("triggerExecutions"),
     /** Its filters are judged once more at the first look alone; the body stays the same. */
     filterPayload: v.optional(v.string()),
@@ -38,6 +40,7 @@ const DELIVERY = {
 
 interface Delivery {
     claim?: { claimedAt: number; key: string; scope: string };
+    computerFrom?: number;
     executionId: Id<"triggerExecutions">;
     filterPayload?: string;
     manual?: boolean;
@@ -89,7 +92,13 @@ const waitForComputer = async (
     });
     await enqueueJob(
         internal.triggers.computer_start.sendWaiting,
-        { claim: delivery.claim, executionId: execution._id, manual: delivery.manual, releaseUnlessRun: delivery.releaseUnlessRun },
+        {
+            claim: delivery.claim,
+            computerFrom: delivery.computerFrom,
+            executionId: execution._id,
+            manual: delivery.manual,
+            releaseUnlessRun: delivery.releaseUnlessRun,
+        },
         { delayMs: RUN_LOOK_MS + LOOK_SLACK_MS },
     );
 };
@@ -111,10 +120,17 @@ export const startDelivery = internalMutation
         const { execution, trigger } = found;
         const at = trigger.computerAgent;
 
-        if (at === undefined || (args.claim?.claimedAt ?? execution.startedAt) <= (trigger.computerFrom ?? 0)) {
-            // Accepted before the trigger was switched off, given another secret or changed, and read from the queue after it.
-            await ctx.db.delete("triggerExecutions", execution._id);
-            await recordFiltered(ctx, trigger._id, "Skipped: it came before the trigger was changed or switched off.", undefined);
+        if (at === undefined || args.computerFrom !== trigger.computerFrom) {
+            // Accepted before the trigger was switched, given another secret or changed, and read from the queue after it. Compared with the mark it was accepted under and
+            // not by time: when a delivery came is known only once all of it is there, and its sender decides when that is.
+            await dropDelivery(ctx, { ...args, execution, trigger }, "Skipped: it came before the trigger was changed or switched off.");
+
+            return null;
+        }
+
+        // Asked at every look: the pause can have begun while it waited.
+        if ((await pauseScopeOf(ctx, { userId: trigger.userId })) !== undefined) {
+            await dropDelivery(ctx, { ...args, execution, trigger }, PAUSED_DELIVERY);
 
             return null;
         }
@@ -148,7 +164,9 @@ export const startDelivery = internalMutation
         });
 
         if (typeof refusal === "string") {
-            await settleExecution(ctx, { error: refusal, executionId: execution._id, status: "failed" });
+            const hasLeft = isLeftOrganizationRefusal(refusal);
+
+            await settleExecution(ctx, { error: refusal, executionId: execution._id, permanent: hasLeft, status: "failed", userFixable: hasLeft });
         }
 
         if (refusal !== null || !hasRoom) {
@@ -168,7 +186,15 @@ export const startDelivery = internalMutation
         const { agentLabel, deviceId, deviceName, folderLabel } = at;
 
         await ctx.db.patch("triggerExecutions", execution._id, {
-            computer: { agentLabel, deviceId, deviceName, folderLabel, streamId, ...(args.manual === true && { isManual: true as const }) },
+            computer: {
+                agentLabel,
+                deviceId,
+                deviceName,
+                folderLabel,
+                streamId,
+                ...(args.claim && { claim: { ...args.claim, releaseUnlessRun: args.releaseUnlessRun === true } }),
+                ...(args.manual === true && { isManual: true as const }),
+            },
             threadId,
         });
         await ctx.db.patch("triggers", trigger._id, { lastTriggeredAt: ctx.now, triggerCount: trigger.triggerCount + 1 });

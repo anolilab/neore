@@ -60,6 +60,8 @@ export const executeTrigger = internalAction
         // The webhook delivery's replay claim, given back if admission refuses the delivery. A manual run has none.
         // `claimedAt` fences the release: the run may start after the claim expired and a redelivery took the key.
         claim: v.optional(v.object({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.key), scope: v.string().max(MAX_LENGTH.short) })),
+        // `triggers.computerFrom` as the delivery was accepted: once it is another, nothing of before starts on the person's computer (`computer-start.ts`).
+        computerFrom: v.optional(v.number()),
         // A run held through a pause with a cut payload: its filters ran on the whole body at the delivery (`held-runs.ts`).
         filtersChecked: v.optional(v.boolean()),
         // The firing of an event trigger that started this run (`eventState.firedAt`): a moment in time is switched off by its own firing's run only.
@@ -384,6 +386,7 @@ export const executeTrigger = internalAction
             if (trigger.computerAgent) {
                 await sendToComputer(ctx, {
                     claim,
+                    computerFrom: args.computerFrom,
                     executionId,
                     filterPayload: ignoreDisabled !== true && filtersChecked !== true ? filterTextOf(payload, invalidUtf8) : undefined,
                     ...(manual === true && { manual }),

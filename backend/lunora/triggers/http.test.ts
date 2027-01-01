@@ -183,11 +183,16 @@ describe("trigger webhook signing", () => {
     });
 
     it("hands a delivery for the person's computer on as it came, and never puts it into their words", async () => {
-        const { scheduled, statusOf } = await setup({ ...SIGNED_TRIGGER, computerAgent: { agentKey: "claude" }, inputTemplate: "Fix {{body.title}}" });
+        const { scheduled, statusOf } = await setup({
+            ...SIGNED_TRIGGER,
+            computerAgent: { agentKey: "claude" },
+            computerFrom: 7,
+            inputTemplate: "Fix {{body.title}}",
+        });
         const body = '{"title":"$deploy"}';
 
         expect(await statusOf(body, await signedHeaders(body))).toBe(200);
-        expect(scheduled).toMatchObject([{ claim: { claimedAt: NOW }, payload: body, webhookPrompt: undefined }]);
+        expect(scheduled).toMatchObject([{ claim: { claimedAt: NOW }, computerFrom: 7, payload: body, webhookPrompt: undefined }]);
     });
 
     it("renders a query parameter from the request URL into the prompt", async () => {

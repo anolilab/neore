@@ -29,8 +29,6 @@ const RELEASE_SPACING_MS = 2000;
 
 const BACKLOG_FULL = `Skipped: paused, and ${String(MAX_HELD_RUNS_PER_TRIGGER)} runs were already waiting.`;
 
-const PAUSED = "Skipped: paused. A delivery for an agent on your computer is not kept.";
-
 /** The run log's own retention (`RUN_PROMPT_RETENTION_MS` in `functions.ts`). */
 const HELD_RUN_RETENTION_MS = 28 * 24 * 60 * 60 * 1000;
 
@@ -74,9 +72,9 @@ export const holdTriggerRun = internalMutation
 
         // What starts on the person's computer belongs to its moment: it is left out, and the sender can deliver it again.
         if (trigger.computerAgent) {
-            const { recordFiltered } = await import("./functions");
+            const [{ PAUSED_DELIVERY }, { recordFiltered }] = await Promise.all([import("./computer"), import("./functions")]);
 
-            await recordFiltered(ctx, triggerId, PAUSED, firing);
+            await recordFiltered(ctx, triggerId, PAUSED_DELIVERY, firing);
 
             return await drop();
         }

@@ -46274,6 +46274,38 @@
               "optional": false,
               "unique": false
             },
+            "claim": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "claimedAt": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "key": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "releaseUnlessRun": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "scope": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                }
+              }
+            },
             "deviceId": {
               "kind": "id",
               "nullable": false,

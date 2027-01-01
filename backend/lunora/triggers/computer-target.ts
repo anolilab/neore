@@ -8,9 +8,9 @@ import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { ANSWER_MINUTES } from "../acp/lib/constants";
 import { namesCommand } from "../acp/lib/origin";
-import { AGENTS_PLACE, MAX_OTHERS_RUNS_A_DAY, MAX_RUNS_A_DAY, OTHERS_SWITCH_NAME, SWITCH_NAME } from "../acp/lib/run-facts";
+import { AGENTS_PLACE, MAX_OTHERS_RUNS_A_DAY, MAX_RUNS_A_DAY, OTHERS_SWITCH_NAME, PLACES_KEPT_FROM_OTHERS, SWITCH_NAME } from "../acp/lib/run-facts";
 import type { RunRefusal } from "../acp/lib/run-place";
-import { fitsRunCall, othersPlaceRefusal, RUN_REFUSALS } from "../acp/lib/run-place";
+import { CLEAN_UP, fitsRunCall, othersPlaceRefusal, RUN_REFUSALS } from "../acp/lib/run-place";
 import { offerOf } from "../acp/lib/start";
 import type { StandingCtx } from "../auth/lib/caller-session";
 import { requireOwnSignIn } from "../auth/lib/own-sign-in";
@@ -36,6 +36,10 @@ export const DELIVERY_REFUSALS: Readonly<Record<DeliveryRefusal, { outcome: RunO
     day_full: {
         outcome: "transient",
         text: `As many runs as may start on this computer within 24 hours have started: ${String(MAX_RUNS_A_DAY)} in all, ${String(MAX_OTHERS_RUNS_A_DAY)} of them from webhooks.`,
+    },
+    no_room: {
+        outcome: "transient",
+        text: `The folder has little room left, and its last ${String(PLACES_KEPT_FROM_OTHERS)} places are kept for your own runs. ${CLEAN_UP}`,
     },
     others_off: {
         outcome: "user-fixable",
@@ -121,13 +125,14 @@ export const checkedComputerAgent = async (
 
 /**
  * As JSON in which nothing reads as the name of a command, a skill, a plugin, an agent or a file (`/deploy`, `$deploy`, `[@x](plugin:y)`, `@.env`): the same text to whoever parses
- * it, and no word of the sender's in the agent's own syntax. The computer refuses a prompt that names one, so one left in would let a sender have the trigger paused.
+ * it, and no word of the sender's in the agent's own syntax, its tags (`<system-reminder>`) among them. The computer refuses a prompt that names one, so one left in would let a sender have the trigger paused.
  */
 const quoted = (text: string): string =>
     JSON.stringify(text)
         .replaceAll("/", String.raw`\u002f`)
         .replaceAll("$", String.raw`\u0024`)
-        .replaceAll("@", String.raw`\u0040`);
+        .replaceAll("@", String.raw`\u0040`)
+        .replaceAll("<", String.raw`\u003c`);
 
 /**
  * What the agent gets: the person's words as they are, and apart from them what the sender sent. No placeholder of the sender's values goes into the person's words, so

@@ -6293,7 +6293,7 @@ export const schema = defineSchema({
         // Webhook triggers: the agent on the person's own computer that works on each delivery, by the names of when it was chosen (`triggers/computer-target.ts`). Only
         // the person's own sign-in sets or changes it, and switches such a trigger on.
         computerAgent: v.optional(vTaskComputerAgent),
-        // What was accepted at this time or before starts nothing on that computer any more (`triggers/computer.ts#endUnsent`).
+        // Another with each change that takes the trust from what came before (`triggers/computer.ts#endUnsent`): what was accepted under an earlier one starts nothing there any more.
         computerFrom: v.optional(v.number()),
         createdAt: v.number(),
         // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
