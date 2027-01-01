@@ -6,8 +6,9 @@ import type { ActionCtx as ActionContext, QueryCtx as QueryContext } from "../..
 import { authLogger } from "../../lib/logger";
 import { type AuthUserIdentity, getAuthUserIdentity, getSession } from "../session";
 import { getMemberByOrganizationAndUser, getOrganization, getUser } from "./better-auth-queries";
-import { resolveUserPlan, type UserPlan } from "./plan";
+import { resolveUserPlan } from "./plan";
 import type { BetterAuthUser } from "./types";
+import type { UserAuthFlags } from "./user-auth-flags";
 
 /**
  * Type guard to check if context is a QueryContext (has db property).
@@ -90,35 +91,41 @@ export const getCurrentUserWithOrganization = async (context: QueryContext): Pro
  */
 /**
  * `getAuthUserIdentity` for a context without `db` (HTTP actions, actions): the
- * user id and session id come from `context.auth`, the profile from a query.
+ * user id and session id come from `context.auth`, the profile and the flags from
+ * one query. Only the sign-in's own `sessionId` is sent, never an app grant's
+ * `grantSessionId`, so a grant does not gain its organization's plan.
  */
-const getIdentityWithoutDb = async (context: HttpActionCtx | ActionContext): Promise<AuthUserIdentity | null> => {
+const getIdentityWithoutDb = async (context: HttpActionCtx | ActionContext): Promise<{ flags: UserAuthFlags; identity: AuthUserIdentity } | null> => {
     const userId = context.auth.userId as string | null | undefined;
 
     if (!userId) {
         return null;
     }
 
-    const profile = await context.runQuery(internal.auth.identity.getUserProfileForIdentity, { userId });
+    const authIdentity = await context.auth.getIdentity();
+    const sessionId = authIdentity?.sessionId as AuthUserIdentity["sessionId"];
+    const profile = await context.runQuery(internal.auth.identity.getUserIdentityForHttp, { ...(sessionId && { sessionId: sessionId as string }), userId });
 
     if (!profile) {
         return null;
     }
 
-    const authIdentity = await context.auth.getIdentity();
-
     return {
-        email: profile.email,
-        name: profile.name,
-        pictureUrl: profile.image,
-        sessionId: authIdentity?.sessionId as AuthUserIdentity["sessionId"],
-        subject: userId,
-        userId: userId as AuthUserIdentity["userId"],
+        flags: { isAnonymous: profile.isAnonymous, plan: profile.plan, role: profile.role },
+        identity: {
+            email: profile.email,
+            name: profile.name,
+            pictureUrl: profile.image,
+            sessionId,
+            subject: userId,
+            userId: userId as AuthUserIdentity["userId"],
+        },
     };
 };
 
 export const getCurrentUserInternal = async (context: HttpActionCtx | QueryContext | ActionContext): Promise<BetterAuthUser | undefined> => {
-    const identity = isQueryContext(context) ? await getAuthUserIdentity(context) : await getIdentityWithoutDb(context);
+    const withoutDb = isQueryContext(context) ? null : await getIdentityWithoutDb(context);
+    const identity = isQueryContext(context) ? await getAuthUserIdentity(context) : (withoutDb?.identity ?? null);
 
     if (!identity) {
         return undefined;
@@ -172,19 +179,18 @@ export const getCurrentUserInternal = async (context: HttpActionCtx | QueryConte
     // neither, and HTTP routes gate the guest model, guest quota and admin
     // exemptions on them. Left `null`/absent, every guest read as a free user.
     // `plan` likewise: from a query context, off the user row and the active
-    // organization read above; otherwise the flags query resolves both itself
-    // (`auth/lib/plan.ts`).
-    let flags: { isAnonymous: boolean; plan: UserPlan; role: string | null };
+    // organization read above; otherwise the same query that read the profile
+    // resolved both (`auth/lib/plan.ts`).
+    let flags: UserAuthFlags;
 
     if (isQueryContext(context)) {
         const row = await getUser(context, identity.userId as string);
 
         flags = { isAnonymous: row?.isAnonymous === true, plan: resolveUserPlan(row, [paidOrganization]), role: row?.role ?? null };
+    } else if (withoutDb) {
+        flags = withoutDb.flags;
     } else {
-        flags = await context.runQuery(internal.auth.functions.getUserAuthFlagsQuery, {
-            ...(identity.sessionId && { sessionId: identity.sessionId as string }),
-            userId: identity.userId as string,
-        });
+        return undefined;
     }
 
     // Build BetterAuthUser from identity

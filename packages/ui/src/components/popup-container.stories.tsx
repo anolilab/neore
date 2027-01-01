@@ -103,8 +103,13 @@ export const InSelect: Story = {
         await waitFor(() => expect(picked).toHaveBeenLastCalledWith("Bergen"));
         await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 
-        // With nothing open on top, Escape is the drawer's again.
+        // With nothing open on top, Escape is the drawer's again. The drawer (vaul) marks a closed sheet `data-state="closed"`
+        // and keeps it mounted until its slide-out animation ends, which a loaded runner can hold back past `waitFor`'s 1s.
+        const sheet = screen.getByRole("dialog");
+
         await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
+        await Promise.allSettled(sheet.getAnimations().map(async (animation) => await animation.finished));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     },
 };
