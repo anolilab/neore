@@ -13,7 +13,7 @@
 import type { Infer } from "lunorash/server";
 
 import { parseGoalReviewNote } from "../../chat/goals/shared";
-import { messagesCarryAttachedText } from "../../chat/lib/attached-text";
+import { isCommandOutputPart, messagesCarryAttachedText } from "../../chat/lib/attached-text";
 import { readCompressedHistory } from "../../chat/lib/compressed-history";
 import { isGuestTextPart } from "../../lib/guest-text";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
@@ -153,10 +153,8 @@ export const standInTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
     mergeTaint(...(messages ?? []).map((message) => messageStandInTaint(message)));
 
 /** The marks the server put on a part: they ride as metadata or, once mapped, as options. */
-const marksOf = (part: { providerMetadata?: unknown; providerOptions?: unknown }): { commandOutput?: unknown; pageContext?: unknown; runner?: unknown }[] =>
-    [part.providerMetadata, part.providerOptions].flatMap(
-        (meta) => (meta as { neore?: { commandOutput?: unknown; pageContext?: unknown; runner?: unknown } } | undefined)?.neore ?? [],
-    );
+const marksOf = (part: { providerMetadata?: unknown; providerOptions?: unknown }): { pageContext?: unknown; runner?: unknown }[] =>
+    [part.providerMetadata, part.providerOptions].flatMap((meta) => (meta as { neore?: { pageContext?: unknown; runner?: unknown } } | undefined)?.neore ?? []);
 
 /** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`). */
 const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean => marksOf(part).some((marks) => marks.runner === "host");
@@ -204,7 +202,7 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
             }
 
             // What a background command printed, quoted in the message that woke the chat (`devices/wake.ts`).
-            if (message.role === "user" && marksOf(part).some((marks) => marks.commandOutput === true)) {
+            if (message.role === "user" && isCommandOutputPart(part)) {
                 found.add("device");
             }
 

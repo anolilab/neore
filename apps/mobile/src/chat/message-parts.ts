@@ -1,4 +1,7 @@
+import { isCommandReport } from "@neore/chat-ui/utils/command-report";
 import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
+
+import { commandEndedText } from "./command-ended-text";
 
 /** The `type` of one stored message part; undefined for a value that is not an object. */
 const partKind = (part: unknown): unknown => {
@@ -7,6 +10,16 @@ const partKind = (part: unknown): unknown => {
     }
 
     return (part as { type?: unknown }).type;
+};
+
+/** A background command's report that woke the chat: nobody typed it, and what it quotes is not shown or shared here. */
+const isReport = (part: unknown): boolean => partKind(part) === "text" && isCommandReport(part as { type: string });
+
+/** The role a message is drawn with: a command's report is a line across the chat, from nobody, as a divider is. */
+export const shownRoleOf = ({ parts, role }: { parts: unknown[]; role: string }): string => {
+    const holdsReport = parts.some((part) => isReport(part));
+
+    return holdsReport ? "system" : role;
 };
 
 /** Stands for an attachment that is not shown as a file: in a saved copy, or one with no address to get it from. */
@@ -25,6 +38,10 @@ const partText = (part: unknown): string => {
 
     if (kind === "data-ownTurn") {
         return ownTurnText(part);
+    }
+
+    if (isReport(part)) {
+        return commandEndedText();
     }
 
     if (kind === "text") {
@@ -62,7 +79,7 @@ const isPageContext = (part: unknown): boolean => {
  */
 export const shareTextOf = (parts: unknown[]): string =>
     parts
-        .filter((part) => partKind(part) === "text" && !isPageContext(part))
+        .filter((part) => partKind(part) === "text" && !isPageContext(part) && !isReport(part))
         .map((part) => partText(part))
         .filter(Boolean)
         .join(" ");

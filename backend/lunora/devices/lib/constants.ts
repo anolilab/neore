@@ -82,6 +82,8 @@ export const MAX_WAKES_PER_THREAD = 2;
 /** How long a command that wakes its chat may run: what one that names no time gets, and the most it may ask for (`WAKE_LIFETIME`). */
 export const WAKE_DEFAULT_MINUTES = 30;
 export const WAKE_MAX_MINUTES = 120;
+/** How long the computer keeps a report nobody took (`REPORT_KEPT` in `jobs.rs`). */
+export const WAKE_REPORT_KEPT_MS = 60 * 60_000;
 /** How much of its output the woken turn gets: the last of it (`WAKE_OUTPUT_BYTES`). */
 export const MAX_WAKE_OUTPUT_BYTES = 8 * 1024;
 

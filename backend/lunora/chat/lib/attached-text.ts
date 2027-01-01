@@ -424,6 +424,17 @@ export const appWrittenPrompt = (text: string, marks?: { commandOutput?: true })
     { content: [appWrittenTextPart(text, marks)], role: "user" },
 ];
 
+/**
+ * A background command's report that woke the chat (`devices/wake.ts`): nobody typed it, and it quotes what a computer
+ * printed. A stored part carries the mark under `providerOptions`, a served one under `providerMetadata`.
+ */
+export const isCommandOutputPart = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
+    [part.providerMetadata, part.providerOptions].some((meta) => (meta as { neore?: { commandOutput?: unknown } } | undefined)?.neore?.commandOutput === true);
+
+/** Whether a stored message is a command's report ({@link isCommandOutputPart}). */
+export const messageCarriesCommandOutput = (message: MessageLike | undefined): boolean =>
+    message?.role === "user" && Array.isArray(message.content) && (message.content as ReadonlyArray<ContentPart>).some((part) => isCommandOutputPart(part));
+
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
 export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {
     if (message?.role !== "user" || !Array.isArray(message.content)) {

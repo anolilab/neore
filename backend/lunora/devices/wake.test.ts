@@ -62,6 +62,8 @@ const { addMessagesHandler } = await import("../agent/messages");
 const { docsToModelMessages } = await import("../agent/mapping");
 const { toUIMessages } = await import("../agent/ui-messages");
 const { foldedTaint } = await import("../agent/thread-summaries");
+const { redactUIMessagesForPublicViewer, toPublicThreadMessages } = await import("../chat/lib/public-thread");
+const { buildSnapshotMessages } = await import("../chat/lib/snapshot");
 const { stopActiveForThread } = await import("../chat/streaming/persistent/library");
 
 registerModule(registry, "devices_wake", wake);
@@ -110,14 +112,15 @@ const pairedDevice = async (tools = shellRun({ wake: { type: "boolean" } })) => 
 };
 
 /** A call of the person's own run, unless `impersonated` says otherwise (`unsaid`: the run does not say). */
-const createCall = async (input: Record<string, unknown>, options: { deviceId?: string; impersonated?: boolean | "unsaid" } = {}) => {
-    const { impersonated = false } = options;
+const createCall = async (input: Record<string, unknown>, options: { deviceId?: string; impersonated?: boolean | "unsaid"; toolCallId?: string } = {}) => {
+    const { impersonated = false, toolCallId } = options;
 
     return await run<{ callId?: string; error?: string }>(
         async (ctx) =>
             await ctx.runMutation(internals.createDeviceCall, {
                 deviceId: options.deviceId ?? device.deviceId,
                 ...(impersonated !== "unsaid" && { impersonated }),
+                ...(toolCallId !== undefined && { toolCallId }),
                 input: JSON.stringify(input),
                 taintedBy: [],
                 threadId,
@@ -143,8 +146,8 @@ const answer = async (callId: string, fields: Record<string, unknown>) => {
     );
 };
 
-const waking = async (jobId = "job-1a-1") => {
-    const { callId } = await createCall({ command: "make test", wake: true });
+const waking = async (jobId = "job-1a-1", toolCallId?: string) => {
+    const { callId } = await createCall({ command: "make test", wake: true }, { toolCallId });
 
     await answer(callId!, { job: { id: jobId, running: true } });
 
@@ -171,6 +174,67 @@ const report = async (callId: string, fields: Record<string, unknown> = {}, secr
         { deviceId: device.deviceId, payload, signature: await signDevicePayload(secret, "job_end", payload) } as never,
     )) as { settled: boolean };
 };
+
+const replyRunning = async () => await run(async (ctx) => await ctx.db.insert("persistentStreams", { status: "streaming", threadId, userId: ownerId }));
+
+/** A run paused on the owner's yes: its call and request on the latest turn, and the pending row beside them. */
+const approvalWaiting = async () =>
+    await run(async (ctx) => {
+        await ctx.db.insert("messages", {
+            message: {
+                content: [
+                    { input: {}, toolCallId: "call-a", toolName: "someTool", type: "tool-call" },
+                    { approvalId: "appr-1", toolCallId: "call-a", type: "tool-approval-request" },
+                ],
+                role: "assistant",
+            },
+            order: 1,
+            status: "success",
+            stepOrder: 0,
+            threadId,
+            userId: ownerId,
+        });
+        await ctx.db.insert("toolApprovalRuns", {
+            approvalId: "appr-1",
+            config: {
+                autoMediaEnrichment: false,
+                instructions: "",
+                mcpServerNames: [],
+                model: "m",
+                replyKey: "reply-A",
+                researchDepth: "balanced",
+                searchMode: "chat",
+                shouldAutoContinue: true,
+                startedBy: ownerId,
+                toolNames: ["someTool"],
+            },
+            createdAt: Date.now(),
+            status: "pending",
+            threadId,
+            userId: ownerId,
+        });
+    });
+
+const goalAtWork = async () =>
+    await run(
+        async (ctx) =>
+            await ctx.db.insert("threadGoals", {
+                config: { model: "m" },
+                costMicrodollars: 0,
+                createdAt: 1,
+                maxCostMicrodollars: 1,
+                maxRounds: 5,
+                promptMessageId: "p",
+                round: 1,
+                startMessageId: "p",
+                status: "active",
+                text: "Ship it",
+                threadId,
+                updatedAt: 1,
+                userId: ownerId,
+                verdicts: [],
+            }),
+    );
 
 const notices = async () =>
     await run<{ type: string }[]>(async (ctx) => {
@@ -241,6 +305,53 @@ describe("who may arrange a woken turn", () => {
             await answer(callId!, {});
             await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: null, statelessMode: false }));
         }
+    });
+
+    it("promises none while a goal is at work", async () => {
+        await goalAtWork();
+
+        const { callId } = await createCall({ command: "make", wake: true });
+        const row = await readCall(callId!);
+
+        expect(row.jobWake).toBeUndefined();
+        expect(JSON.parse(row.envelope)).not.toHaveProperty("shellWake");
+    });
+
+    it("queues, as it signs one, the notice for a report that never comes", async () => {
+        const callId = await waking();
+        const queued = harness.scheduler.list().filter((job) => (job.args as { callId?: string }).callId === callId);
+
+        // The limit of 30 minutes, the hour the computer keeps its report, and a little more.
+        expect(queued.map((job) => job.scheduledFor - job.enqueuedAt)).toStrictEqual([95 * 60_000]);
+
+        await run(async (ctx) => await ctx.runMutation(wake.expireCommandWake, { callId }));
+
+        const row = await readCall(callId);
+
+        expect(row).toMatchObject({ jobExpiresAt: 0, jobWake: false });
+        await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
+        await expect(report(callId)).resolves.toStrictEqual({ settled: true });
+        expect(enqueued).toHaveLength(0);
+        await expect(notices()).resolves.toHaveLength(1);
+    });
+
+    it.each([
+        ["was delivered", async (callId: string) => await report(callId)],
+        [
+            "was stopped by the person",
+            async () => await signedIn(harness, ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: "tool-1" } as never),
+        ],
+        [
+            "ran on a computer removed since",
+            async () => await signedIn(harness, ownerId).mutation(functions.revokeDevice as never, { deviceId: device.deviceId } as never),
+        ],
+    ])("writes no notice for a wake that %s", async (_what, end) => {
+        const callId = await waking("job-1a-1", "tool-1");
+
+        await end(callId);
+        await run(async (ctx) => await ctx.runMutation(wake.expireCommandWake, { callId }));
+
+        await expect(notices()).resolves.toStrictEqual([]);
     });
 
     it("owes no wake for a command that ended within its own call", async () => {
@@ -319,22 +430,50 @@ describe("the computer's report of a command's end", () => {
     it("tells the person when the chat is still busy as the computer is about to give up", async () => {
         const callId = await waking();
 
-        await run(async (ctx) => await ctx.db.insert("persistentStreams", { status: "streaming", threadId, userId: ownerId }));
+        await replyRunning();
 
         await expect(report(callId, { endedSecondsAgo: 56 * 60 })).resolves.toStrictEqual({ settled: true });
         expect(enqueued).toHaveLength(0);
         await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
     });
 
-    it("asks again while a reply runs in the chat, and charges nothing yet", async () => {
+    it.each([
+        ["a reply runs", replyRunning],
+        ["a request waits for the owner", approvalWaiting],
+        ["a goal is at work", goalAtWork],
+    ])("asks again while %s in the chat, and charges nothing yet", async (_when, busy) => {
         const callId = await waking();
 
-        await run(async (ctx) => await ctx.db.insert("persistentStreams", { status: "streaming", threadId, userId: ownerId }));
+        await busy();
 
         await expect(report(callId)).resolves.toStrictEqual({ settled: false });
+
         const row = await readCall(callId);
 
         expect(row.jobWake).toBe(true);
+        expect(row.wakeRefund).toBeUndefined();
+        expect(enqueued).toHaveLength(0);
+    });
+
+    it("keeps a waiting wake counted and stoppable, however long its row was to live", async () => {
+        const callId = await waking("job-1a-1", "tool-1");
+
+        await waking("job-1a-2");
+        await replyRunning();
+        // The command ran past the half hour its row was given.
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { jobExpiresAt: Date.now() - 1 }));
+
+        await report(callId);
+
+        const row = await readCall(callId);
+
+        expect(row.jobExpiresAt).toBeGreaterThan(Date.now());
+        await expect(createCall({ command: "make", wake: true })).resolves.toStrictEqual({ error: "wake_limit" });
+
+        const stopped = await signedIn(harness, ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: "tool-1" } as never);
+
+        expect(stopped).toStrictEqual({ requested: true });
+        await expect(report(callId)).resolves.toStrictEqual({ settled: true });
         expect(enqueued).toHaveLength(0);
     });
 
@@ -436,18 +575,78 @@ describe("the woken turn", () => {
         await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
     });
 
+    const save = async (text: string, marks?: { commandOutput: true }, promptMessageId?: string, role: "assistant" | "user" = "user") =>
+        await run<{ messages: any[] }>(
+            async (ctx) =>
+                await addMessagesHandler(ctx, {
+                    messages:
+                        role === "assistant"
+                            ? [{ message: { content: text, role } }]
+                            : appWrittenPrompt(text, marks).map((message) => {
+                                  return { message };
+                              }),
+                    ...(promptMessageId !== undefined && { promptMessageId: promptMessageId as never }),
+                    threadId: threadId as never,
+                    userId: ownerId,
+                }),
+        );
+
+    const texts = async () => {
+        const rows = await run<any[]>(async (ctx) =>
+            ctx.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", threadId))
+                .collect(),
+        );
+
+        return rows.map((row) => row.text);
+    };
+
+    it("is not run when a reply began after the claim, and gives the round back", async () => {
+        headless.mockImplementation(async (_ctx: unknown, options: { onModelRequest: () => Promise<void> }) => {
+            await replyRunning();
+            await options.onModelRequest();
+        });
+
+        const callId = await wakeOnce();
+        const row = await readCall(callId);
+
+        expect(headless).toHaveBeenCalledOnce();
+        expect(row.wakeLeaseUntil).toBeUndefined();
+        expect(row.wakeRefund).toBeUndefined();
+        await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
+    });
+
+    it("is not begun while a reply runs", async () => {
+        const callId = await waking();
+
+        await report(callId);
+        await replyRunning();
+        await harness.action(async (ctx: any) => await ctx.runAction(wake.runCommandWake, enqueued[0]!));
+
+        const row = await readCall(callId);
+
+        expect(headless).not.toHaveBeenCalled();
+        expect(row.wakeRefund).toBeUndefined();
+        await expect(notices()).resolves.toStrictEqual([expect.objectContaining({ type: "command_ended" })]);
+    });
+
+    it("takes back only its own rows when it fails, not what another reply saved meanwhile", async () => {
+        headless.mockImplementation(async () => {
+            const { messages } = await save("the wake's report", { commandOutput: true });
+
+            await save("another reply's prompt");
+            await save("half a reply to the report", undefined, messages[0]!._id, "assistant");
+
+            throw new Error("the provider failed");
+        });
+
+        await wakeOnce();
+
+        await expect(texts()).resolves.toStrictEqual(["another reply's prompt"]);
+    });
+
     it("leaves its prompt counted as a computer's output once it is saved, read back and folded", async () => {
-        const save = async (text: string, marks?: { commandOutput: true }) =>
-            await run<{ messages: any[] }>(
-                async (ctx) =>
-                    await addMessagesHandler(ctx, {
-                        messages: appWrittenPrompt(text, marks).map((message) => {
-                            return { message };
-                        }),
-                        threadId: threadId as never,
-                        userId: ownerId,
-                    }),
-            );
         const { messages } = await save("output", { commandOutput: true });
 
         expect(computeTaint(docsToModelMessages(messages))).toStrictEqual(["device"]);
@@ -455,7 +654,14 @@ describe("the woken turn", () => {
         // What the chat reads, so that it draws the report as a row and not as the person's words.
         expect(toUIMessages(messages)[0]!.parts[0]).toMatchObject({ providerMetadata: { neore: { commandOutput: true } } });
 
+        // A public link and a snapshot publish it as little as a tool's output.
+        expect(toPublicThreadMessages(toUIMessages(messages))).toStrictEqual([]);
+        expect(redactUIMessagesForPublicViewer(toUIMessages(messages))).toStrictEqual([]);
+        expect(buildSnapshotMessages(toUIMessages(messages), true)).toStrictEqual([]);
+
         const plain = await save("a task's instruction");
+
+        expect(toPublicThreadMessages(toUIMessages(plain.messages))).toHaveLength(1);
 
         expect(computeTaint(docsToModelMessages(plain.messages))).toStrictEqual([]);
     });

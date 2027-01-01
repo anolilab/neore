@@ -5,14 +5,15 @@
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import type { Id } from "../_generated/dataModel";
 import { internalAction, internalMutation } from "../_generated/server";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
-import { getMaxMessage } from "../agent/messages";
+import { deleteMessage, getMaxMessage } from "../agent/messages";
+import { messageCarriesCommandOutput } from "../chat/lib/attached-text";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
-import { rollBackWakeMessages } from "../source-control/pr-watch-wake";
 import { capUtf8 } from "./lib/signing";
-import { endCommandWake } from "./lib/wake";
+import { endCommandWake, isChatBusy, tellCommandEnded } from "./lib/wake";
 
 const vEnded = v.object({ exitCode: v.optional(v.number()), output: v.string(), reason: v.optional(v.string()), truncated: v.boolean() });
 
@@ -47,8 +48,8 @@ const commandOf = (input: string): string => {
 };
 
 /**
- * Asked by the job right before the turn: `null` when the claim is no longer the one held or the chat is gone or locked
- * meanwhile, and the claim is ended then. Else what the turn is told, and where the chat stands, for a turn that fails to be
+ * Asked by the job right before the turn: `null` when the claim is no longer the one held or the chat is gone, locked or
+ * busy meanwhile, and the claim is ended then. Else what the turn is told, and where the chat stands, for a turn that fails to be
  * taken back out.
  */
 export const beginCommandWake = internalMutation
@@ -63,7 +64,14 @@ export const beginCommandWake = internalMutation
 
         const thread = await ctx.db.get("threads", call.threadId);
 
-        if (ctx.now >= args.claim || thread === null || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+        if (
+            ctx.now >= args.claim ||
+            thread === null ||
+            thread.deleted === true ||
+            thread.deletingAt !== undefined ||
+            isThreadLocked(thread) ||
+            (await isChatBusy(ctx, thread, ctx.now))
+        ) {
             await endCommandWake(ctx, call, args.claim, false);
 
             return null;
@@ -74,20 +82,79 @@ export const beginCommandWake = internalMutation
         return { command: commandOf(call.input), deviceName: call.deviceName, ended: call.wakeEnd, markOrder: newest?.order ?? -1 };
     });
 
-/** Called right before the model is asked: from here the round is spent. `false` when the claim is no longer held. */
+/**
+ * Called right before the model is asked: from here the round is spent. `false` when the claim is no longer held, or the
+ * chat got busy since the turn began: the turn is not run then, and ending the claim gives the round back.
+ */
 export const keepCommandWakeCharge = internalMutation
     .input({ callId: v.id("deviceCalls"), claim: v.number() })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId } });
 
-        if (call?.wakeLeaseUntil !== args.claim) {
+        if (call?.wakeLeaseUntil !== args.claim || call.threadId === undefined) {
+            return false;
+        }
+
+        const thread = await ctx.db.get("threads", call.threadId);
+
+        if (thread === null || (await isChatBusy(ctx, thread, ctx.now))) {
             return false;
         }
 
         await patchRow(ctx.db, "deviceCalls", call, { wakeRefund: undefined });
 
         return true;
+    });
+
+/** One prompt and its reply, with no tools: far fewer rows than this. */
+const ROLLBACK_ROWS = 64;
+
+/**
+ * Takes a failed wake's own rows back out: its prompt and what answered it share one `order`. A row that another reply saved
+ * meanwhile has its own, and stays.
+ */
+export const takeBackCommandWake = internalMutation
+    .input({ markOrder: v.number(), threadId: v.id("threads") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const rows = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId).gt("order", args.markOrder))
+            .take(ROLLBACK_ROWS);
+        const prompt = rows.find((row) => messageCarriesCommandOutput(row.message));
+        const own = rows.filter((row) => row.order === prompt?.order);
+
+        // One at a time: a delete releases file references read-modify-write.
+        for (const row of own) {
+            await deleteMessage(ctx, row);
+        }
+
+        return null;
+    });
+
+/**
+ * Queued as a wake is signed, for when no report can still come: past the command's limit and the time the computer keeps
+ * its report (the app quit, or the computer sleeps or is gone), the person is told instead of left waiting.
+ */
+export const expireCommandWake = internalMutation
+    .input({ callId: v.id("deviceCalls") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId } });
+
+        if (call?.jobWake !== true) {
+            return null;
+        }
+
+        await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: 0, jobWake: false });
+
+        // One that names no job never ran on; a removed computer took its commands with it, as the person meant.
+        if (call.jobId !== undefined && (await ctx.db.devices.findFirst({ where: { _id: call.deviceId } })) !== null) {
+            await tellCommandEnded(ctx, call);
+        }
+
+        return null;
     });
 
 export const finishCommandWake = internalMutation
@@ -150,7 +217,12 @@ export const runCommandWake = internalAction
             answered = true;
         } catch (error) {
             console.warn("[command-wake] the woken turn failed", { callId: args.callId, error });
-            await rollBackWakeMessages(ctx, args.threadId, may.markOrder);
+            // The rows can stay when this fails: the chat shows a report with no reply, and loses nothing of its own.
+            await ctx
+                .runMutation(internal.devices.wake.takeBackCommandWake, { markOrder: may.markOrder, threadId: args.threadId as Id<"threads"> })
+                .catch((rollbackError: unknown) => {
+                    console.warn("[command-wake] could not take the wake back out of the chat", { callId: args.callId, rollbackError });
+                });
         }
 
         await ctx.runMutation(internal.devices.wake.finishCommandWake, { ...identity, answered });

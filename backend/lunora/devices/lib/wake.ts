@@ -9,6 +9,8 @@ import type { MutationCtx } from "../../_generated/server";
 import { threadIsShared } from "../../agent/live-grant";
 import { setInputNeeded } from "../../agent/table-writes";
 import { modelOfThread } from "../../agent/thread-model";
+import { activeGoalsOf } from "../../chat/goals/rows";
+import { ownerRequestOpen } from "../../chat/lib/owner-run-guard";
 import { cutText } from "../../lib/cut-text";
 import { enqueueJobAfterCommit } from "../../lib/job-queue";
 import { JOB_LEASE_MS } from "../../lib/job-once";
@@ -27,6 +29,25 @@ const COMMAND_WAKE_LEASE_MS = JOB_LEASE_MS + 5 * 60_000;
 
 /** A chat still busy this long after the command ended is not asked again: the computer drops its report soon (`REPORT_KEPT` in `jobs.rs`). */
 const GIVE_UP_AFTER_SECONDS = 55 * 60;
+
+/** How long a wake that waits for a busy chat stays shown and stoppable; renewed as the computer asks again, every 30 s. */
+const WAITING_SHOWN_MS = 5 * 60_000;
+
+/**
+ * The chat is at something a woken turn would talk over: a reply running or paused, a request or question that waits for
+ * the owner, or a goal at work.
+ */
+export const isChatBusy = async (ctx: Pick<MutationCtx, "db">, thread: Doc<"threads">, now: number): Promise<boolean> => {
+    const liveReply = await ctx.db.persistentStreams.findFirst({ where: { status: { in: ["pending", "streaming"] }, threadId: thread._id as string } });
+
+    if (liveReply !== null || (await ownerRequestOpen(ctx, thread, now))) {
+        return true;
+    }
+
+    const goals = await activeGoalsOf(ctx, thread._id);
+
+    return goals.length > 0;
+};
 
 /** What the computer signed about a command that ended, as far as it is used. */
 export interface CommandEnd {
@@ -65,7 +86,7 @@ export const readCommandEnd = (report: Record<string, unknown>): CommandEnd | nu
 };
 
 /** The person is told that a command ended and no reply was written. The computer's name alone: the chat may be locked or shared by now. */
-const tellCommandEnded = async (ctx: MutationCtx, call: Doc<"deviceCalls">): Promise<void> => {
+export const tellCommandEnded = async (ctx: MutationCtx, call: Doc<"deviceCalls">): Promise<void> => {
     await notify(ctx, {
         dedupeKey: `command-wake:${String(call._id)}`,
         link: `/chat/${String(call.threadId)}`,
@@ -103,20 +124,23 @@ export const takeCommandEnd = async (ctx: MutationCtx, device: Doc<"devices">, e
         return true;
     }
 
-    // It runs no more, whether or not the chat can take the turn now.
+    const isBusy = (await isChatBusy(ctx, thread, ctx.now)) || (await wakeLeaseHeld(ctx, userId, threadId, ctx.now));
+
+    if (isBusy && ended.endedSecondsAgo < GIVE_UP_AFTER_SECONDS) {
+        // Still owed, so its row must not lapse: it is counted against the chat's limit and the person can still stop it.
+        if ((call.jobExpiresAt ?? 0) < ctx.now + WAITING_SHOWN_MS / 2) {
+            await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: ctx.now + WAITING_SHOWN_MS });
+        }
+
+        return false;
+    }
+
+    // It runs no more, and what becomes of its wake is decided now.
     await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: 0, ...(ended.exitCode !== undefined && { exitCode: ended.exitCode }) });
 
     // The last command ended, so none waits for the person any more (`person-wait.ts`).
     if ((await runningCommandsEnd(ctx, threadId, ctx.now)) === undefined) {
         await setInputNeeded(ctx.db, threadId, undefined);
-    }
-
-    const liveReply = await ctx.db.persistentStreams.findFirst({ where: { status: { in: ["pending", "streaming"] }, threadId: threadId as string } });
-
-    const isBusy = liveReply !== null || (await wakeLeaseHeld(ctx, userId, threadId, ctx.now));
-
-    if (isBusy && ended.endedSecondsAgo < GIVE_UP_AFTER_SECONDS) {
-        return false;
     }
 
     const isOwnersAlone = isDeviceEligibleThread(thread, userId, await threadIsShared(ctx, thread));

@@ -11,7 +11,15 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { setInputNeeded } from "../../agent/table-writes";
 import { decryptKey } from "../../lib/encryption";
 import { isThreadLocked } from "../../lib/thread-lock";
-import { DEVICE_CALL_DEADLINE_MS, NO_SUCH_JOB_ERROR, SHELL_JOB_OUTPUT_TOOL, SHELL_JOB_STOP_TOOL, WAKE_DEFAULT_MINUTES, WAKE_MAX_MINUTES } from "./constants";
+import {
+    DEVICE_CALL_DEADLINE_MS,
+    NO_SUCH_JOB_ERROR,
+    SHELL_JOB_OUTPUT_TOOL,
+    SHELL_JOB_STOP_TOOL,
+    WAKE_DEFAULT_MINUTES,
+    WAKE_MAX_MINUTES,
+    WAKE_REPORT_KEPT_MS,
+} from "./constants";
 import { isDeviceInScope, resolveThreadProject } from "./scope";
 import { signDevicePayload } from "./signing";
 import { OPEN_CALL_STATUSES } from "./state";
@@ -42,6 +50,9 @@ const wakeLifetimeMs = (input: string): number => {
 
     return Math.min(WAKE_MAX_MINUTES, Math.max(1, minutes)) * 60_000;
 };
+
+/** When a wake's report can no longer come: the command started within its call's deadline, ran to its limit, and the computer kept the report. */
+export const wakeReportDeadlineMs = (input: string): number => DEVICE_CALL_DEADLINE_MS + wakeLifetimeMs(input) + WAKE_REPORT_KEPT_MS;
 
 /** Writes one call and signs it with the device's secret. Every check on whether it may be made is the caller's. */
 export const insertSignedCall = async (

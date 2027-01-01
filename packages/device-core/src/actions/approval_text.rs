@@ -15,8 +15,7 @@ pub struct Worded {
 }
 
 impl Action {
-    /// [`Action::detail`] of a shell command that may stay running; `now` when it was asked to start that way.
-    /// The same for one that also wakes its chat as it ends, `limit` its longest run.
+    /// [`Action::detail`] of a shell command that stays running and wakes its chat as it ends, `limit` its longest run.
     pub fn wake_detail(&self, limit: Duration) -> Option<Worded> {
         matches!(self, Action::Shell { .. }).then(|| {
             self.worded(&format!(
@@ -26,6 +25,7 @@ impl Action {
         })
     }
 
+    /// [`Action::detail`] of a shell command that may stay running; `now` when it was asked to start that way.
     pub fn background_detail(&self, now: bool) -> Option<Worded> {
         let Action::Shell { timeout, .. } = self else {
             return None;

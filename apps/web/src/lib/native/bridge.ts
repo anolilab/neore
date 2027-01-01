@@ -80,13 +80,13 @@ export interface NativeSharedPreview {
     ticket: string;
 }
 
-/** The device relay the shell exposes when it advertises `device` (`apps/desktop/src/preload.ts`). Relay only. */
 export interface NativeShellServer {
     id: string;
     threadId: string;
     wake?: boolean;
 }
 
+/** The device relay the shell exposes when it advertises `device` (`apps/desktop/src/preload.ts`). Relay only. */
 export interface NativeDeviceRelay {
     execute: (call: { envelope: string; signature: string }) => Promise<NativeSigned>;
     hostConnect: (deviceId: string) => Promise<NativeHostProbe>;

@@ -952,7 +952,7 @@ export const deleteWakeMessages = internalMutation
  * retry does not add the wake to the chat again. Done while the lease is still held, before the failure is recorded; a step that fails
  * is logged and the rows stay (the chat can show the wake twice, never lose its own messages: only rows after the mark are touched).
  */
-export const rollBackWakeMessages = async (ctx: Pick<ActionCtx, "runMutation">, threadId: string, markOrder: number): Promise<void> => {
+const rollBackWakeMessages = async (ctx: Pick<ActionCtx, "runMutation">, threadId: string, markOrder: number): Promise<void> => {
     try {
         for (let page = 0; page < ROLLBACK_PAGES; page += 1) {
             const result = await ctx.runMutation(internal.source_control.pr_watch_wake.deleteWakeMessages, { markOrder, threadId: threadId as Id<"threads"> });
