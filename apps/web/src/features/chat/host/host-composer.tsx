@@ -85,6 +85,7 @@ import {
 import HostQuoteChips from "./host-quote-chips";
 import type { AddedQuote, HostQuote } from "./host-quotes";
 import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
+import HostSecretRequest from "./host-secret-request";
 import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
 import HostSignIn, { useHostSignIn } from "./host-sign-in";
@@ -1719,6 +1720,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                             </Suspense>
                         )}
                         <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+                        <HostSecretRequest agent={agentLabel} threadId={threadId} unlockProof={unlockProof} />
                     </RequestKeys>
                 </div>
                 <StatusMessage as="div" className="flex items-center justify-between gap-2 px-2 ps-3 pt-0.5 pb-2 text-sm">

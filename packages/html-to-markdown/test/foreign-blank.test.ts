@@ -31,10 +31,9 @@ function documentWithPrefixedElement(prefixedName: string): Node {
     const span = document.querySelector("span");
     const emptyItem = document.querySelectorAll("li")[1];
 
-    // domino has no ChildNode.append, so appendChild is the only option here.
-    // eslint-disable-next-line unicorn/prefer-dom-node-append
+    // eslint-disable-next-line unicorn/prefer-dom-node-append -- domino has no ChildNode.append, so appendChild is the only option here
     span?.appendChild(document.createElementNS(XHTML_NAMESPACE, prefixedName));
-    // eslint-disable-next-line unicorn/prefer-dom-node-append
+    // eslint-disable-next-line unicorn/prefer-dom-node-append -- domino has no ChildNode.append, so appendChild is the only option here
     emptyItem?.appendChild(document.createElementNS(XHTML_NAMESPACE, prefixedName));
 
     return document.body;

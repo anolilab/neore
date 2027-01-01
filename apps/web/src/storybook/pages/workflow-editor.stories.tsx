@@ -8,7 +8,7 @@ import { chatFixtures } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { NEW_WORKFLOW, RUNNING_EXECUTIONS, WORKFLOW_ID, workflowEditorFixtures } from "@/storybook/fixtures/workflow";
+import { EXISTING_WORKFLOW, NEW_WORKFLOW, RUNNING_EXECUTIONS, WORKFLOW_ID, workflowEditorFixtures } from "@/storybook/fixtures/workflow";
 import { lunoraHandlers, lunoraPending } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 import { expectInPage, PHONE } from "@/storybook/play";
@@ -124,6 +124,35 @@ export const PublishDialogOpen: Story = {
 
         // The dialog fades in: wait for the end of it rather than judging its first frame.
         await waitFor(() => expect(dialog).toBeVisible(), PAGE_WAIT);
+        await expect(within(dialog).queryByRole("textbox", { name: "Link to this workflow" })).toBeNull();
+    },
+};
+
+/** The publish dialog of a workflow already in the gallery: its link, with the button to copy it, above the settings. */
+export const PublishedDialogOpen: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    ...workflowEditorFixtures({ workflow: { ...EXISTING_WORKFLOW, galleryCategory: "image", galleryTags: ["photo"], isPublic: true } }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Published" }, PAGE_WAIT));
+        const dialog = await within(document.body).findByRole("dialog", undefined, PAGE_WAIT);
+
+        // The dialog fades in: wait for the end of it rather than judging its first frame.
+        await waitFor(() => expect(dialog).toBeVisible(), PAGE_WAIT);
+        await expect(within(dialog).getByRole("textbox", { name: "Link to this workflow" })).toHaveValue(
+            `${globalThis.location.origin}/workflow/published/${WORKFLOW_ID}`,
+        );
+        await expect(within(dialog).getByRole("button", { name: "Copy to clipboard" })).toBeVisible();
     },
 };
 

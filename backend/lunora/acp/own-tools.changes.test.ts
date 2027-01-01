@@ -155,6 +155,7 @@ describe("what is offered", () => {
             ...CHANGES.map(([name]) => name),
             "watch_pull_request",
             "start_worker",
+            "request_secret",
         ]);
         expect([...tools.keys()].join(" ")).not.toContain("merge");
 
@@ -201,6 +202,7 @@ describe("what is offered", () => {
             "read_failing_checks",
             "watch_pull_request",
             "start_worker",
+            "request_secret",
         ]);
         await expect(call(device, "reply_to_review_comment", REPLY, { ...VOUCHED, approved: asked.json.fingerprint })).resolves.toEqual({
             json: { outcome: "refused" },

@@ -33,8 +33,20 @@ seeds are not, so `MAX_CONCURRENT_SEEDS` stays) and [#822](https://github.com/an
 the SQL LIMIT on the legacy builder; fixed in `@lunora/server@alpha.145`. The ORM-facade reads and
 `agent/admitted-thread-db.ts` stay, as ordinary code, not as a workaround).
 
+**A live query about one chat sleeps when another chat is written** (`@lunora/shard-engine@alpha.278` and later, with
+`@lunora/server@alpha.345`: [#2397](https://github.com/anolilab/lunora/pull/2397),
+[#2403](https://github.com/anolilab/lunora/pull/2403)). A guarded read of one row is a dependency on that row, not on the
+table. `chat/live-query-footprint.test.ts` pins it for the queries of a chat's mode, pinned goal, relationship, temporary
+status and pane state, with the engine's own `createReadFootprint` and `writeTouchesMemo`. A new live query about one chat
+joins it. The engine packages `@lunora/do` and `@lunora/shard-engine` are not in the `lunora` catalog but `lunorash` pulls
+them in by range, and pnpm keeps the locked copy: after a bump run
+`pnpm update -r --depth Infinity @lunora/do @lunora/runtime @lunora/observability @lunora/shard-engine`, then
+`pnpm why @lunora/shard-engine` must show one version (backend lists it as a dev dependency so the test can import it).
+
 **Filed 2026-12-25 from an audit of how we use Lunora ([#2278](https://github.com/anolilab/lunora/issues/2278) to
-[#2290](https://github.com/anolilab/lunora/issues/2290)).** What the next Lunora update lets us drop or change:
+[#2290](https://github.com/anolilab/lunora/issues/2290)).** All are fixed in what is installed now (server alpha.345, codegen
+alpha.527, cli alpha.584, runtime alpha.351, testing alpha.364, ratelimit alpha.206); none of the workarounds below is
+removed yet. What it lets us drop or change:
 
 - `rls()` ranges on a second index field: fixed since `@lunora/shard-engine@alpha.255`, which we have. The per-thread readers
   (`admittedThreadDb`, `admittedThreadMessages`) stay as ordinary code.
@@ -280,9 +292,10 @@ Three rules are worth knowing by name:
 
 ## Duplicate `@lunora/*` copies
 
-**Three `@lunora/*` packages have two copies (2026-11-21, `cli` 505):** `queue` (143, 145) and `bindings` (151, 153),
-because `testing` 338 pins the older ones exactly, and `platform` (80, 83), which `lunorash` 479 pins. None is
-branded, so they cost nothing. Every other package resolves to ONE version, `@lunora/errors` included. That is not the
+**Every `@lunora/*` package resolves to ONE version (2026-12-31, `cli` 584, after `pnpm dedupe`)**; before it, `errors`
+(120, 126) and `ratelimit` (204, 206) had two, because `agent` 6 and `auth` 310 take the older one by range. The counts of
+peer-hash variations of `client`, `react`, `server` and `shard-engine` are the same as on the version before. Earlier,
+`queue`, `bindings` and `platform` had two copies (2026-11-21), none branded, so they cost nothing. That is not the
 steady state: the meta-packages (`cli`,
 `codegen`, `lunorash`, `studio`, `react`, `agent`, `runtime`, `server`) pin their
 siblings _exactly_, so whenever they lag the `alpha` dist-tag by different

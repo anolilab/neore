@@ -3,7 +3,7 @@ import { AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, deleteItemAsync, getItemAsync, set
 import { Platform } from "react-native";
 
 import type { GrantStore, StoredGrant } from "./grant";
-import { serializeGrantStore } from "./grant";
+import { serializeGrantStore } from "./grant-store";
 import type { KeychainWriteOps } from "./shared-keychain";
 import { createKeychainWriteOps, untilItWorks, upgradeGrantInPlace } from "./shared-keychain";
 

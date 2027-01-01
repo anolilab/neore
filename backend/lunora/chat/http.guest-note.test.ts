@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/no-await-expression-member */
+/* eslint-disable unicorn/no-await-expression-member -- the assertions read one field of an awaited result */
 /**
  * `/chat/start` with `guestMessageId`: the owner sends a held guest note on. The note's own stored text is saved, marked as
  * guest text, its send is taken once and the stored message is recorded on it. The thread, the note and the guest-link

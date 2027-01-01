@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { buildSnapshotMessages } from "../chat/lib/snapshot";
 import { copyTurnsOf, copyTurnsOfSnapshot, withFilesAsPlaceholders } from "../chat/lib/shared-chat-copy";
 import { toPublicThreadMessages } from "../chat/lib/public-thread";
-import { agentSwitchOf, agentSwitchRowContent, withoutSwitchIds } from "./agent-switch-logic";
+import { agentSwitchOf, agentSwitchRowContent } from "./agent-switch-logic";
 import { toUIMessages } from "./ui-messages";
 
 const SENTINEL = "WORK-STATE-SENTINEL-1f3a9c";
@@ -56,12 +56,10 @@ describe("the stored handoff", () => {
     });
 
     it("is not in the UI messages a non-owner is sent, nor in any of the public projections built from them", () => {
-        const ui = toUIMessages(rows().map((row) => withoutSwitchIds(row)) as never);
         const wire = toUIMessages(rows() as never);
         const snapshot = buildSnapshotMessages(wire as never, true);
 
-        expect(JSON.stringify(ui)).not.toContain(SENTINEL);
-        // The owner's own wire form names the divider but never carries the handoff text.
+        // The wire form names the divider but never carries the handoff text.
         expect(JSON.stringify(wire)).not.toContain(SENTINEL);
         expect(JSON.stringify(toPublicThreadMessages(wire as never))).not.toContain(SENTINEL);
         expect(JSON.stringify(snapshot)).not.toContain(SENTINEL);
@@ -76,11 +74,5 @@ describe("the stored handoff", () => {
 
         expect(turns.map((turn) => turn.text)).toStrictEqual(["hello", "hi", "go on", "ok"]);
         expect(buildSnapshotMessages(wire as never, true).flatMap((message) => message.parts.map((part) => part.type))).not.toContain("data-agentSwitch");
-    });
-
-    it("is dropped from a stored row a reader who is not the owner is sent", () => {
-        expect(JSON.stringify(withoutSwitchIds(divider()))).not.toContain(SENTINEL);
-        // The owner's row keeps it: it is the owner's own thread.
-        expect(JSON.stringify(divider())).toContain(SENTINEL);
     });
 });

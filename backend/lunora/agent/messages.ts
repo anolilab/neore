@@ -4,12 +4,9 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
-import { query } from "../lib/crpc";
 import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
 import { withholdOwnerOnlyParts, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { takeWaitedResults } from "../sub-agents/waits";
-import { getAuthUserIdentity } from "../auth";
-import { getSession } from "../auth/session";
 import { labelOthersRows, maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
 import { omit } from "../lib/collections";
 import { linkTypedIssues } from "../source-control/issue-links";
@@ -51,15 +48,12 @@ import {
     vTypedPromptRow,
     vPaginationResult,
 } from "./validators";
-import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
+import { agentSwitchOf } from "./agent-switch-logic";
 import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
 import { filteredMessagesPage } from "./filtered-page";
 import { isStoppedMedia } from "../chat/lib/media-run-stamp";
-import { rowsForViewer } from "./connector-state-shape";
-import { orgReaderMessageRow } from "./org-reader-projection";
-import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
 import { getStreamingMessagesWithMetadata } from "./streams";
 import { insertVector, searchVectors } from "./vector/index";
@@ -1187,47 +1181,12 @@ const withoutLockedThreads = async <M extends { threadId: string }>(
     return rows.filter((row) => !closed.has(row.threadId));
 };
 
-export const listMessagesByThreadId = query
-    .input(listMessagesByThreadIdArgs)
-    .output(v.from(vPaginationResult(vMessageDocument)))
-    .query(async ({ args, ctx }) => {
-        // Owner or unexpired invitee only — see `thread-read-access.ts` for why
-        // `isPublic` is not a grant on these raw rows.
-        const identity = await getAuthUserIdentity(ctx);
-        const access = await resolveThreadReadAccess(ctx, args.threadId, identity?.userId, args.unlockProof);
-
-        if (access?.kind === "locked") {
-            return throwThreadLocked();
-        }
-
-        if (access?.kind !== "full") {
-            return { continueCursor: "" as string, isDone: true, page: [] };
-        }
-
-        const messages = await listMessagesByThreadIdHandler(ctx, args);
-        const isOwner = access.thread.userId === identity?.userId;
-        // A masked row (`maskOwner`) is restored only for its own author, with that person's terms on this shard. An impersonating
-        // session reads no person's terms (`getSensitiveTerms` refuses it too), so it gets the label.
-        const session = identity ? await getSession(ctx, identity.sessionId) : null;
-        const viewer = identity && !session?.impersonatedBy ? identity.userId : null;
-        const page = rowsForViewer(await viewRowsFor(ctx, viewer, messages.page as unknown as Doc<"messages">[]), identity?.userId ?? null);
-
-        const shown = (item: Doc<"messages">) => {
-            const row = publicMessage(isOwner ? item : withoutSwitchIds(item));
-
-            return access.via === "organization" ? orgReaderMessageRow(row) : row;
-        };
-
-        return { ...messages, page: page.map((item) => shown(item)) };
-    });
-
 /**
- * Server-side twin of `listMessagesByThreadId`, with NO caller check.
+ * Server-side list of a thread's message rows, with NO caller check.
  *
  * For code that has already authorized the thread — the agent loop, context
  * search, the GDPR export. Those often run with no user identity at all
- * (scheduled actions, workflow steps), where the public query answers an empty
- * page — which is how GDPR exports shipped without a single message.
+ * (scheduled actions, workflow steps).
  */
 export const listMessagesByThreadIdInternal = internalQuery
     .input({
@@ -1345,7 +1304,7 @@ export const listMessagesByThreadIdAdmitted = internalQuery
         /** The person whose run's model reads these rows: another person's masked row reads the label (`labelOthersRows`). */
         forRunOf: v.optional(v.string().max(MAX_LENGTH.id)),
         /**
-         * The person the rows are read for, as `listMessagesByThreadId` reads them (`viewRowsFor`): a shared thread's masked row is
+         * The person the rows are read for (`viewRowsFor`): a shared thread's masked row is
          * restored for its own author and labelled for anyone else. Absent, rows come as stored, which is what the model's reads want.
          */
         viewer: v.optional(v.string().max(MAX_LENGTH.id)),

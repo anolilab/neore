@@ -2,13 +2,13 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { EyeIcon, FlowArrowIcon, GitForkIcon, SparkleIcon } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
 import { Badge } from "@ui/components/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@ui/components/card";
 
 import type { GalleryCategory, GalleryWorkflow } from "../../hooks/use-gallery";
 
 interface GalleryCardProps {
-    onClick?: (workflow: GalleryWorkflow) => void;
     workflow: GalleryWorkflow;
 }
 
@@ -39,13 +39,14 @@ const formatCount = (count: number): string => {
     return String(count);
 };
 
-const GalleryCard = ({ onClick, workflow }: GalleryCardProps) => {
+/** A card is a link to the workflow's read-only page: its title is the link, stretched over the whole card. */
+const GalleryCard = ({ workflow }: GalleryCardProps) => {
     const { i18n } = useLingui();
     const categoryLabel = getGalleryCategoryLabel(workflow.galleryCategory);
     const categoryColor = workflow.galleryCategory ? CATEGORY_COLORS[workflow.galleryCategory] : CATEGORY_COLORS.automation;
 
     return (
-        <Card className="hover:bg-muted/40 group relative cursor-pointer transition-colors" onClick={() => onClick?.(workflow)}>
+        <Card className="hover:bg-muted/40 group relative transition-colors">
             {workflow.galleryFeatured && (
                 <div className="absolute top-2 right-2">
                     <SparkleIcon aria-hidden="true" className="text-muted-foreground size-4" />
@@ -63,7 +64,13 @@ const GalleryCard = ({ onClick, workflow }: GalleryCardProps) => {
                     >
                         <FlowArrowIcon className="size-4" />
                     </div>
-                    <span className="truncate text-sm">{workflow.title}</span>
+                    <Link
+                        className="focus-visible:after:ring-ring truncate text-sm outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset"
+                        params={{ workflowId: workflow._id }}
+                        to="/workflow/published/$workflowId"
+                    >
+                        {workflow.title}
+                    </Link>
                 </CardTitle>
                 {workflow.description && <CardDescription className="line-clamp-2 text-xs">{workflow.description}</CardDescription>}
             </CardHeader>

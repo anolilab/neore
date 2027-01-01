@@ -15,6 +15,7 @@ import { defineSchema, defineTable, v } from "lunorash/server";
 
 import {
     vAcpAgentState,
+    vHostSecretRequest,
     vAcpOptionResult,
     vAcpWorkCheckpoint,
     vAcpSessionStatus,
@@ -498,6 +499,8 @@ export const schema = defineSchema({
         resumed: v.optional(v.boolean()),
         // The person kept another chat of this one's run (`acp/keep-one.ts`): how giving this one up stands, on the session it ended.
         retire: v.optional(vRetireMarker),
+        // What the agent asks the person for (`acp/secret-requests.ts`): labels and where each value goes, never a value. Gone once it is answered.
+        secretRequest: v.optional(vHostSecretRequest),
         // Its start was made for something nobody typed (`acp/lib/origin.ts`): how that start ends says nothing of the chat to the person's own next message.
         startedForOrigin: v.optional(v.literal(true)),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
@@ -4037,11 +4040,15 @@ export const schema = defineSchema({
         .index("by_user_and_pinned", ["userId", "pinnedAt"])
         .index("by_user_and_type", ["userId", "projectType"])
         .index("by_organization", ["organizationId"])
-        .index("by_public", ["isPublic", "galleryPublishedAt"])
-        .index("by_public_category", ["isPublic", "galleryCategory"])
+        .index("by_public", ["isPublic", "projectType", "galleryPublishedAt"])
+        .index("by_public_category", ["isPublic", "projectType", "galleryCategory", "galleryPublishedAt"])
+        .index("by_public_category_created", ["isPublic", "projectType", "galleryCategory"])
+        .index("by_public_category_fork_count", ["isPublic", "projectType", "galleryCategory", "galleryForkCount"])
+        .index("by_public_category_view_count", ["isPublic", "projectType", "galleryCategory", "galleryViewCount"])
         .index("by_public_featured", ["isPublic", "galleryFeatured"])
         .index("by_public_access_token", ["publicAccessToken"])
-        .index("by_public_fork_count", ["isPublic", "galleryForkCount"])
+        .index("by_public_fork_count", ["isPublic", "projectType", "galleryForkCount"])
+        .index("by_public_view_count", ["isPublic", "projectType", "galleryViewCount"])
         .index("by_forkedFromId", ["forkedFromId"])
         .relations((r) => {
             return {
@@ -4861,6 +4868,20 @@ export const schema = defineSchema({
         .index("by_owner_and_at", ["ownerId", "at"])
         .index("by_item_and_at", ["itemId", "at"])
         .index("by_at", ["at"]),
+
+    /**
+     * The claim `@lunora/auth`'s `inviteOnly()` plugin takes while the first account signs up (`allowFirstUser`), transcribed from the
+     * plugin's own `schema` block like `signUpInvitation`. This app leaves `allowFirstUser` off (`auth/invitations.ts`), so the table stays
+     * empty; better-auth still checks that it exists, and `auth.schema.test.ts` fails without it. `claimKey` is unique because the plugin
+     * takes the claim with an insert that a second, concurrent one must lose. Holds no account data: there is nothing to erase or export.
+     */
+    signUpBootstrap: defineTable({
+        claimKey: v.string(),
+        expiresAt: v.number(),
+    })
+        .externallyManaged()
+        .global()
+        .index("claimKey", ["claimKey"], { unique: true }),
 
     /**
      * Sign-up invitations for `@lunora/auth`'s `inviteOnly()` plugin.

@@ -1,6 +1,15 @@
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import {
+    SECRET_FIELDS_MAX,
+    SECRET_FORMAT_PREFIX_MAX,
+    SECRET_HEADER_NAME_MAX,
+    SECRET_HEADER_VALUE_MAX,
+    SECRET_LABEL_MAX,
+    SECRET_PURPOSE_MAX,
+    SECRET_SERVER_NAME_MAX,
+} from "../chat/tools/request-secret-constants";
 import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_PATCH_CHARS, MAX_SUMMARY_FILES } from "./lib/constants";
 import { isFolderRelativePath } from "./lib/changes";
@@ -1040,3 +1049,35 @@ export const vHostQuestion = v.object({
     requestId: v.string().max(QUESTION_REQUEST_ID_MAX + 16),
     state: vHostQuestionState,
 });
+
+const vSecretUse = v.union(
+    v.object({ header: v.string().max(SECRET_HEADER_NAME_MAX), kind: v.literal("mcp_header"), server: v.string().max(SECRET_SERVER_NAME_MAX) }),
+    v.object({ kind: v.literal("provider_key"), provider: v.string().max(SECRET_LABEL_MAX) }),
+);
+
+const vSecretFormat = v.object({
+    minLength: v.optional(v.number().max(SECRET_HEADER_VALUE_MAX)),
+    prefix: v.optional(v.string().max(SECRET_FORMAT_PREFIX_MAX)),
+});
+
+/** What a coding agent asks the person for (`acp/secret-requests.ts`), as the cloud's tool takes it: what it is, why, and where each value goes. Never a value. */
+export const vSecretAsked = v.object({
+    fields: v.optional(
+        v
+            .array(
+                v.object({
+                    format: v.optional(vSecretFormat),
+                    label: v.string().max(SECRET_LABEL_MAX),
+                    name: v.string().max(SECRET_LABEL_MAX),
+                    use: vSecretUse,
+                }),
+            )
+            .max(SECRET_FIELDS_MAX),
+    ),
+    format: v.optional(vSecretFormat),
+    label: v.string().max(SECRET_LABEL_MAX),
+    purpose: v.optional(v.string().max(SECRET_PURPOSE_MAX)),
+    use: v.optional(vSecretUse),
+});
+
+export const vHostSecretRequest = v.object({ asked: vSecretAsked, askedAt: v.number(), id: v.string().max(256) });

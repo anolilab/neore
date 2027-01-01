@@ -8,7 +8,7 @@ import type { PublicThreadSourceMessage } from "../chat/lib/public-thread";
 import { redactUIMessagesForPublicViewer, toPublicThreadMessages } from "../chat/lib/public-thread";
 import { buildSnapshotMessages } from "../chat/lib/snapshot";
 import { runStampFor, withRunRecord } from "../chat/lib/media-run-stamp";
-import { orgReaderMessageRow, orgReaderUiMessage } from "./org-reader-projection";
+import { orgReaderUiMessage } from "./org-reader-projection";
 import { toUIMessages } from "./ui-messages";
 
 const run = { aspectRatio: "16:9", model: "fal-ai/nano-banana", referenceIds: ["msg:m0:0", "file:f1"], seed: 7 };
@@ -48,15 +48,18 @@ describe("a media reply's run record", () => {
         expect(message).not.toHaveProperty("mediaRun");
     });
 
-    it("never reaches an organization reader: not on the message, not on its stored row", () => {
+    it("never reaches an organization reader: not on the message, not on its parts", () => {
         const [message] = toUIMessages([reply(settled)]);
         const shown = orgReaderUiMessage(message as object);
 
         expect(shown).not.toHaveProperty("mediaRun");
         expect(JSON.stringify(shown)).not.toContain("msg:m0:0");
-        expect(JSON.stringify(orgReaderMessageRow({ providerMetadata: settled }))).not.toContain("file:f1");
-        expect(JSON.stringify(orgReaderMessageRow({ providerMetadata: settled }))).not.toContain("owner-id");
-        expect(orgReaderMessageRow({ providerMetadata: settled }).providerMetadata).toMatchObject({ neoreMedia: { model: run.model } });
+
+        const part = orgReaderUiMessage({ parts: [{ providerMetadata: settled, text: "hi", type: "text" }] }).parts[0] as { providerMetadata: unknown };
+
+        expect(JSON.stringify(part)).not.toContain("file:f1");
+        expect(JSON.stringify(part)).not.toContain("owner-id");
+        expect(part.providerMetadata).toMatchObject({ neoreMedia: { model: run.model } });
     });
 
     it("never reaches a public page or a snapshot, which rebuild their messages from an allow-list", () => {

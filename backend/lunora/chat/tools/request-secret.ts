@@ -91,7 +91,8 @@ const fieldSchema = z
     })
     .strict();
 
-const inputSchema = z
+/** Also the input of the same tool for a coding agent on the person's computer (`acp/own-tools.ts`). */
+export const requestSecretInputSchema = z
     .object({
         fields: z
             .array(fieldSchema)
@@ -157,7 +158,7 @@ const requestSecretTool = createTool<RequestSecretInput, RequestSecretOutput, To
     execute: async () => {
         return { message: "No secret was provided.", status: "unavailable" };
     },
-    inputSchema,
+    inputSchema: requestSecretInputSchema,
     needsApproval: true,
     title: "Request Secret",
 });
@@ -190,7 +191,7 @@ export const createAnsweredRequestSecretTool = (answer: string) =>
     createTool<RequestSecretInput, RequestSecretOutput, ToolContext>({
         description: DESCRIPTION,
         execute: async () => answeredOutput(answer),
-        inputSchema,
+        inputSchema: requestSecretInputSchema,
         needsApproval: true,
         title: "Request Secret",
     });

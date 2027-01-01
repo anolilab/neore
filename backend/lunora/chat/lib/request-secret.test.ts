@@ -901,7 +901,7 @@ describe("the runtime's view of the servers", () => {
 
         expect(out[0]?.headers).toStrictEqual([
             { key: "X-Team", value: "a" },
-            { key: "Authorization", value: SECRET },
+            { isSecret: true, key: "Authorization", value: SECRET },
         ]);
         expect(out[1]?.headers).toBeUndefined();
     });
@@ -914,7 +914,7 @@ describe("the runtime's view of the servers", () => {
             { encryptedValue: "v1:garbage", header: "X-Bad", server: "Files", url: FILES_URL },
         ]);
 
-        expect(out[0]?.headers).toStrictEqual([{ key: "Authorization", value: SECRET }]);
+        expect(out[0]?.headers).toStrictEqual([{ isSecret: true, key: "Authorization", value: SECRET }]);
     });
 
     it("ignores a secret whose server changed URL", async () => {

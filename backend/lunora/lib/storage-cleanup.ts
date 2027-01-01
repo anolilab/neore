@@ -52,7 +52,7 @@ export const deleteObjects = internalAction.input({ keys: v.array(v.string()) })
  * Resolves once the cleanup is SCHEDULED, not once the objects are gone. Empty
  * input is a no-op rather than an empty scheduled action.
  */
-/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- called with a mutation's or an action's context, which share no type; only `scheduler` is read */
 export const scheduleObjectDeletion = async (context: Record<string, any>, keys: (null | string | undefined)[]): Promise<void> => {
     const present = keys.filter((key): key is string => Boolean(key));
 
