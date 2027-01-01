@@ -50,6 +50,17 @@ type Story = StoryObj<typeof meta>;
 
 const SHORTCUT = { id: "/_shortcut", route: ShortcutRoute } as const;
 
+const PHONE = { globals: { viewport: { isRotated: false, value: "mobile" } } } as const;
+
+/** In view from edge to edge: nobody has to push the page sideways to reach it. */
+const expectInPage = async (element: HTMLElement) => {
+    const { left, right } = element.getBoundingClientRect();
+
+    await expect(element).toBeVisible();
+    await expect(left).toBeGreaterThanOrEqual(0);
+    await expect(right).toBeLessThanOrEqual(globalThis.innerWidth);
+};
+
 const HOME_LEVELS = [
     { path: "dashboard", route: DashboardRoute },
     { path: "/", route: DashboardIndexRoute },
@@ -95,6 +106,18 @@ export const SkillsEmpty: Story = {
     },
 };
 
+export const SkillsEmptyPhone: Story = {
+    ...SkillsEmpty,
+    ...PHONE,
+    play: async ({ canvas }) => {
+        await expectInPage(await canvas.findByRole("button", { name: "Create Skill" }, PAGE_WAIT));
+
+        for (const name of ["Build with AI", "Import", "Import bundle", "Export bundle"]) {
+            await expectInPage(canvas.getByRole("button", { name }));
+        }
+    },
+};
+
 export const SkillsMarketplace: Story = {
     args: { levels: [SHORTCUT, { path: "skills", route: SkillsRoute }], url: "/skills" },
     parameters: { msw: { handlers: handlers(...skillsFixtures()) } },
@@ -109,6 +132,22 @@ export const Prompts: Story = {
     parameters: { msw: { handlers: handlers(...promptsFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Careful editor", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+export const PromptsPhone: Story = {
+    ...Prompts,
+    ...PHONE,
+    play: async ({ canvas, userEvent }) => {
+        await expectInPage(await canvas.findByRole("button", { name: "New Prompt" }, PAGE_WAIT));
+
+        // Choosing prompts makes the row longer and adds a second one.
+        await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+        await userEvent.click(await canvas.findByRole("checkbox", { name: "Careful editor" }));
+
+        for (const name of ["New Prompt", "Cancel Selection", "Delete Selected", "Clear Selection"]) {
+            await expectInPage(await canvas.findByRole("button", { name }));
+        }
     },
 };
 
