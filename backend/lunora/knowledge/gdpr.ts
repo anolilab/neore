@@ -10,6 +10,7 @@ import { eraseEmbeddingRow } from "../agent/gdpr";
 import { BATCH, type BatchResult, deleteOneByOne, full } from "../gdpr/batch";
 import { stagingKeyFor, uploadStateKeyFor } from "../lib/chat-upload-staging";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
+import { DELETING_STATUS, scheduleKnowledgeJobStop } from "./file-removal";
 
 /**
  * Knowledge files, their chunks, the chunks' embeddings, the thread/project
@@ -26,6 +27,12 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
     let hasMore = full(files);
 
     for (const file of files) {
+        // A job's file is marked first, so no batch adds passages behind this walk, and its job is stopped at once.
+        if (file.ingestJobId !== undefined && file.status !== DELETING_STATUS) {
+            await ctx.db.patch("knowledgeFiles", file._id, { status: DELETING_STATUS, updatedAt: ctx.now });
+            await scheduleKnowledgeJobStop(ctx, file);
+        }
+
         const chunks = await ctx.db
             .query("knowledgeChunks")
             .withIndex("by_fileId_chunkIndex", (q) => q.eq("fileId", file._id))
@@ -62,6 +69,7 @@ export const eraseKnowledgeForUser = async (ctx: MutationCtx, userId: string): P
         ]);
         // A document added without the vault (folder, Notion export) has its own object.
         await scheduleObjectDeletion(ctx, [file.storageKey]);
+        await scheduleKnowledgeJobStop(ctx, file);
         await ctx.db.delete("knowledgeFiles", file._id);
     }
 

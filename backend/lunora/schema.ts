@@ -2497,8 +2497,36 @@ export const schema = defineSchema({
         collectionId: v.optional(v.id("knowledgeCollections")),
         createdAt: v.number(),
         error: v.optional(v.string()),
+        // Where a document job is in its batches: the next passage to index, and what the passages before it leave for the ones after.
+        ingestCursor: v.optional(
+            v.object({
+                chunkCount: v.number(),
+                chunkInSlice: v.number(),
+                headingAtSliceStart: v.optional(v.string()),
+                slice: v.number(),
+                sliceCount: v.number(),
+                // Tables of the slices before this one, so an appended table keeps the number it has in the document.
+                tablesBefore: v.number(),
+            }),
+        ),
         // Digest of what the last ingest read (bytes, parser version, settings): the same digest with chunks in place skips the ingest.
         ingestDigest: v.optional(v.string()),
+        // The file id the document-jobs Worker writes under (`knowledge:<userId>:<rowId>`), stored once: a move can change the row's owner.
+        ingestFileRef: v.optional(v.string()),
+        // Set on a file a document job reads (`knowledge/job-state.ts`); such a row is never written by the parser. Never cleared.
+        ingestJobId: v.optional(v.string()),
+        // What the job's pages and index batches are read and cut with, fixed when it starts.
+        ingestPinned: v.optional(v.object({ headings: v.boolean(), pages: v.boolean(), parserVersion: v.number() })),
+        ingestProgress: v.optional(
+            v.object({
+                chunksDone: v.number(),
+                pagesDone: v.number(),
+                pagesTotal: v.number(),
+                phase: v.union(v.literal("clearing"), v.literal("indexing"), v.literal("reading")),
+                // Deliveries of the job's start that could not hand it to the Worker.
+                submits: v.optional(v.number()),
+            }),
+        ),
         mimeType: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),
