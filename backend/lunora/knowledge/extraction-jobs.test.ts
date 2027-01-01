@@ -424,17 +424,16 @@ describe("the Worker's messages", () => {
 
     it("moves progress forward only, and counts it as a sign of life", async () => {
         await patchRow({ updatedAt: 1 });
+        vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
         await consume("progress", { pagesDone: 40, pagesTotal: 400 });
 
-        const first = await row();
-
-        expect(first.ingestProgress).toMatchObject({ pagesDone: 40, pagesTotal: 400 });
-        expect(first.updatedAt).toBeGreaterThan(1);
+        await expect(row()).resolves.toMatchObject({ ingestProgress: { pagesDone: 40, pagesTotal: 400 }, updatedAt: 1_800_000_000_000 });
 
         await patchRow({ updatedAt: 1 });
         await consume("progress", { pagesDone: 20, pagesTotal: 400 });
 
         await expect(row()).resolves.toMatchObject({ ingestProgress: { pagesDone: 40 }, updatedAt: 1 });
+        vi.useRealTimers();
     });
 
     it("fails the file with the reason's message and empties the job's output", async () => {
