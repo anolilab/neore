@@ -7,7 +7,7 @@ import { v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx as QueryContext } from "../_generated/server";
 import { getUser } from "../auth/lib/better-auth-queries";
-import { claimFence, claimRow, holdClaim, holdTtlFrom, releaseClaim } from "../lib/claim-once";
+import { claimFence, claimRow, FOLLOWUP_DISPATCH_SCOPE, hasClaim, holdClaim, holdTtlFrom, recordClaimResult, releaseClaim } from "../lib/claim-once";
 import { withoutUndefined } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { viewText } from "../chat/lib/sensitive-terms";
@@ -92,7 +92,7 @@ const FOLLOWUP_CLAIM_TTL_MS = 60 * 60 * 1000;
 /** Long enough for one grant delete; a removal that dies lets requests resume after this (`holdFollowupRevoke`, on the chat's row). */
 export const FOLLOWUP_REVOKE_TTL_MS = 60 * 1000;
 
-/** Long enough for one model call; a job that dies lets the chat be locked again after this (`beginFollowupDispatch`, on the chat's row). */
+/** Long enough for one model call; a job that dies lets the chat be locked again after this (`beginFollowupDispatch`). The call itself is cut off at half of it. */
 export const FOLLOWUP_DISPATCH_TTL_MS = 2 * 60 * 1000;
 
 /** The fields of a message row that decide which row a reply is keyed by. */
@@ -228,35 +228,51 @@ export const releaseFollowupSuggestions = internalMutation
 /** A lease on the chat's row is live until its `expiresAt`; `0` (or the past) is no lease. */
 const liveLease = (lease: { expiresAt: number } | undefined, now: number): boolean => lease !== undefined && lease.expiresAt > now;
 
-/** Lets one follow-up model request leave. The request takes a lease on the chat's own row, in the same transaction that checks the chat is open. */
+/**
+ * Whether a request is in flight for the chat: its claim, or a live lease on the chat's row, which a version from before the claim
+ * wrote there and which an account merge still writes there (`lib/account-merge.ts`: the claim stays on the guest's shard, so the
+ * merge carries a live one with the chat). The row part can go, with the `followupDispatch` column, once no such version is running
+ * (one lease lifetime after the release that carries the claim has reached every instance) and the merge no longer carries it.
+ */
+const dispatchHeld = async (context: Pick<QueryContext, "db">, threadId: string, rowLease: { expiresAt: number } | undefined): Promise<boolean> =>
+    (await hasClaim(context, FOLLOWUP_DISPATCH_SCOPE, threadId)) || liveLease(rowLease, Date.now());
+
+/**
+ * Lets one follow-up model request leave. The request takes a claim on the chat's own shard, in the same transaction that checks the
+ * chat is open and no grant removal holds it. A claim, not a field of the chat's row: a write to that row re-runs every live query
+ * that read it, a write to `idempotencyClaims` re-runs none. Every guard reads the claim in its own mutation on this shard
+ * (`followupDispatchInFlight`), so a guard either sees the claim or lands first and this refuses.
+ */
 export const beginFollowupDispatch = internalMutation
     .input({ requestId: v.string(), threadId: v.string() })
     .output(v.union(v.null(), v.number()))
     .mutation(async ({ args: { requestId, threadId }, ctx: context }) => {
         const thread = await context.db.get("threads", threadId as Id<"threads">);
-        const { now } = context;
 
         if (!thread || thread.deletedAt || thread.deletingAt !== undefined || isThreadLocked(thread)) {
             return null;
         }
 
-        // One request at a time on a chat, and none while a grant removal holds it. Both leases sit on this row, as the lock does, so the
-        // check and the claim are one transaction with the lock (`agent/thread-lock.ts`): a lock either sees the lease or lands first.
-        if (liveLease(thread.followupRevoke, now) || liveLease(thread.followupDispatch, now)) {
+        // A live claim is refused by `claimFence` below; the leases on the row are read here.
+        if (liveLease(thread.followupRevoke, context.now) || liveLease(thread.followupDispatch, context.now)) {
             return null;
         }
 
-        await context.db.patch("threads", threadId as Id<"threads">, {
-            followupDispatch: { claimedAt: now, expiresAt: now + FOLLOWUP_DISPATCH_TTL_MS, requestId },
-        });
+        const claimedAt = await claimFence(context, FOLLOWUP_DISPATCH_SCOPE, threadId, { ttlMs: FOLLOWUP_DISPATCH_TTL_MS });
 
-        return now;
+        if (claimedAt === null) {
+            return null;
+        }
+
+        await recordClaimResult(context, FOLLOWUP_DISPATCH_SCOPE, threadId, claimedAt, requestId);
+
+        return claimedAt;
     });
 
 /**
  * Holds the chat's suggestion requests back while a grant is removed. Refused (`null`) while a request is in flight: the removal then
  * waits for it. Once held, no request can start on the chat until the hold is released, so the grant is gone before any later request
- * reads it. The hold is a lease on the chat's own row, the same row a request's lease is checked against.
+ * reads it. The hold is a lease on the chat's own row, which `beginFollowupDispatch` reads in the transaction that takes a request's claim.
  */
 export const holdFollowupRevoke = internalMutation
     .input({ threadId: v.string() })
@@ -265,7 +281,7 @@ export const holdFollowupRevoke = internalMutation
         const thread = await context.db.get("threads", threadId as Id<"threads">);
         const { now } = context;
 
-        if (!thread || liveLease(thread.followupDispatch, now) || liveLease(thread.followupRevoke, now)) {
+        if (!thread || (await dispatchHeld(context, threadId, thread.followupDispatch)) || liveLease(thread.followupRevoke, now)) {
             return null;
         }
 
@@ -335,21 +351,20 @@ export const endFollowupDispatch = internalMutation
     .input({ claimedAt: v.number(), requestId: v.string(), threadId: v.string() })
     .output(v.null())
     .mutation(async ({ args: { claimedAt, requestId, threadId }, ctx: context }) => {
-        const thread = await context.db.get("threads", threadId as Id<"threads">);
-        const lease = thread?.followupDispatch;
+        const lease = await claimRow(context, FOLLOWUP_DISPATCH_SCOPE, threadId);
 
-        if (lease?.claimedAt === claimedAt && lease.requestId === requestId) {
-            await context.db.patch("threads", threadId as Id<"threads">, { followupDispatch: { claimedAt: 0, expiresAt: 0 } });
+        if (lease?.claimedAt === claimedAt && lease.result === requestId) {
+            await releaseClaim(context, FOLLOWUP_DISPATCH_SCOPE, threadId, claimedAt);
         }
 
         return null;
     });
 
-/** Whether a follow-up model request is in flight for this chat: the chat's lease, read on the chat's own row. */
+/** Whether a follow-up model request is in flight for this chat: the one question every guard asks, on the chat's own shard. */
 export const followupDispatchInFlight = async (context: Pick<QueryContext, "db">, threadId: string): Promise<boolean> => {
     const thread = await context.db.get("threads", threadId as Id<"threads">);
 
-    return liveLease(thread?.followupDispatch, Date.now());
+    return await dispatchHeld(context, threadId, thread?.followupDispatch);
 };
 
 /** Whether a suggestion for this chat is being sent to a model now: the chat's delete actions wait for it (`chat/functions.ts`). */

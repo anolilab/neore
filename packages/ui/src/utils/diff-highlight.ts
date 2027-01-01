@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { resolveCodeTheme } from "./code-highlight-themes";
-import { resolveLanguage, tokenizeUntrusted } from "./code-highlighter";
+import { resolveLanguage, safeLineCount, TOKENIZER_LIMITS, tokenizeUntrusted } from "./code-highlighter";
 
 /** A piece of a diff line. Without a style it takes the row's own text colour. */
 export interface DiffToken {
@@ -18,13 +18,9 @@ export type DiffLineTokens = ReadonlyArray<DiffToken> | undefined;
  * limit, and the rest of that block stays plain.
  */
 export const DIFF_HIGHLIGHT_LIMITS = {
-    blankRun: 48,
+    ...TOKENIZER_LIMITS,
     blockChars: 15_000,
-    /** `${` in a block, counted whether they nest or not: a `}` in a string or a comment hides nesting from `nesting`. */
-    interpolations: 200,
     lineChars: 500,
-    /** Open brackets of any kind. */
-    nesting: 50,
     patchChars: 100_000,
     patchLines: 5000,
     /** No new block starts after this much time. */
@@ -35,8 +31,6 @@ export const DIFF_HIGHLIGHT_LIMITS = {
 
 const HUNK_HEADER = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/u;
 const FILE_HEADER = /^(?:---|\+\+\+) (.+)$/u;
-const OPENING_BRACKETS = "{[(";
-const CLOSING_BRACKETS = "}])";
 
 const LANGUAGE_BY_NAME: ReadonlyMap<string, string> = new Map([
     ["cmakelists.txt", "cmake"],
@@ -167,43 +161,14 @@ const tokenizeBlock = (tokenize: typeof tokenizeUntrusted, code: string, languag
 };
 
 /** The lines from the start of a side that keep within the limits. */
-const safePrefix = (side: ReadonlyArray<SideLine>): ReadonlyArray<SideLine> => {
-    let blanks = 0;
-    let chars = 0;
-    let depth = 0;
-    let interpolations = 0;
-
-    for (const [position, { code }] of side.entries()) {
-        chars += code.length + 1;
-        interpolations += code.split("${").length - 1;
-
-        if (
-            chars > DIFF_HIGHLIGHT_LIMITS.blockChars ||
-            code.length > DIFF_HIGHLIGHT_LIMITS.lineChars ||
-            interpolations > DIFF_HIGHLIGHT_LIMITS.interpolations
-        ) {
-            return side.slice(0, position);
-        }
-
-        const text = `${code}\n`;
-
-        for (const character of text) {
-            blanks = character.trim() === "" ? blanks + 1 : 0;
-
-            if (OPENING_BRACKETS.includes(character)) {
-                depth += 1;
-            } else if (depth > 0 && CLOSING_BRACKETS.includes(character)) {
-                depth -= 1;
-            }
-
-            if (blanks > DIFF_HIGHLIGHT_LIMITS.blankRun || depth > DIFF_HIGHLIGHT_LIMITS.nesting) {
-                return side.slice(0, position);
-            }
-        }
-    }
-
-    return side;
-};
+const safePrefix = (side: ReadonlyArray<SideLine>): ReadonlyArray<SideLine> =>
+    side.slice(
+        0,
+        safeLineCount(
+            side.map(({ code }) => code),
+            DIFF_HIGHLIGHT_LIMITS,
+        ),
+    );
 
 /**
  * Tokens for each line of a unified patch, by the line's position in `patch.split("\n")`.

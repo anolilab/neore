@@ -47,10 +47,13 @@ nodes, connections and model choices. You then edit it like any other workflow.
 
 The **Community Gallery** (`/workflow/gallery`) lists workflows other people have
 published. Browse by category — All, Image, Text, Video, Audio, Automation — sort
-by Most Recent, Most Popular or Most Forked, and search by name.
+by Most Recent, Most Popular or Most Forked, and search by name, description or tag.
+Views are not counted.
 
-**Fork** copies a published workflow into your own account so you can change it.
-The original's fork count goes up; your copy is independent.
+**Fork** copies a published workflow into your own account so you can change it. You
+need to be signed in, and you fork from the workflow's read-only share page (see
+[Sharing and publishing](#sharing-and-publishing)). The copy's title ends in
+"(Fork)". The original's fork count goes up; your copy is independent.
 
 ### From scratch
 
@@ -65,8 +68,6 @@ Start empty and add nodes yourself.
 | **Inputs** | The typed fields a run is started with; at most one per workflow |
 | **Text** | A prompt or any text value |
 | **Image** | An uploaded or generated image |
-| **Video** | A video input |
-| **Audio** | An audio input |
 | **File** | An arbitrary file |
 
 ### Generation and editing
@@ -75,7 +76,9 @@ Start empty and add nodes yourself.
 |---|---|
 | **Agent** | An agent that works on its own with reading tools |
 | **AI** | Run a text model once, without tools |
+| **Video** | Make a video from a prompt, or from a still image |
 | **Image to Video** | Animate a still image |
+| **Audio** | Turn text into speech |
 | **Img2Img** | Transform an image with a prompt |
 | **Inpaint** | Edit a masked region of an image |
 | **Outpaint** | Extend an image beyond its original bounds |
@@ -212,27 +215,43 @@ same slow or metered service.
   `workflows` scopes. See the [API](/docs/api).
 - **From the command line**: `neore workflows run <id> topic="spring tides" --wait`.
 
-## Collaboration
+## Who can open a workflow
 
-Workflows support live multi-user editing. When more than one person has the same
-workflow open you'll see:
+A workflow is yours alone. Only you can open it, change it or run it. Nobody else
+can edit it with you.
 
-- Each person's cursor, in their own colour
-- Which node someone else is editing — nodes are locked while held, so two people
-  can't fight over the same one
-- Everyone's viewport position
+To hand a workflow to someone else:
 
-Presence times out automatically if a session goes away without disconnecting
-cleanly.
+- **Export** it as a ZIP file (under **More actions** on the canvas) and send the
+  file. They **Import** it (a ZIP or a JSON file) into a workflow of their own.
+  Import replaces what is on the canvas, so import into a new, empty workflow.
+- **Publish** it. Others can then view it read-only, and fork a copy when they are
+  signed in. See [Sharing and publishing](#sharing-and-publishing).
 
-## Version history
+If you file a workflow under an organization, its members can see that it exists,
+with its name and description. They cannot open it, run it or see its steps.
 
-Save a named version at any point, then browse and restore earlier ones. Restoring
-replaces the current graph with the saved one; it does not delete the versions in
-between.
+### The same workflow in two tabs
 
-This is separate from execution snapshots: versions are graphs you chose to keep,
-execution snapshots are automatic records of what actually ran.
+Open in two tabs, or on two devices, each one shows the other as an avatar at the top
+of the page, with its cursor on the canvas and a ring around the node it has selected.
+Nothing is locked and the last save wins, so edit in one place.
+
+## Undo and history
+
+**Undo** and **Redo** step back and forward through your changes to the nodes and
+wires. The **History** button next to them opens the same list: the last 50 steps,
+each with its time and its number of nodes and wires. Click a step to go back to it.
+The canvas changes and is saved like any other edit. If you then change something,
+the steps after the one you went back to are dropped.
+
+The panel is titled "Version History", but it is only the list of this tab. It is
+kept in the tab's memory: reload the page or open another workflow and it is empty.
+It is not saved to your account, and there are no named versions. A step that came
+from another tab is not in the list.
+
+A run keeps the workflow as it was when the run started. **Run again from here** on a
+run's page starts from that graph, not from the one on the canvas.
 
 ## Sharing and publishing
 
@@ -240,13 +259,14 @@ Sharing and publishing are the same action. **Publish** a workflow with a
 category (Image, Text, Video, Audio, Automation) and optional tags, and two
 things happen:
 
-1. It appears in the community gallery, where anyone can view and fork it, and it
-   starts accumulating view and fork counts.
+1. It appears in the community gallery, where people can view it and, when signed
+   in, fork it. Its forks are counted.
 2. It gets a share link — `/workflow/shared/<token>` — that opens the workflow
    read-only for anyone who has it.
 
 **Unpublish** at any time. That removes it from the gallery *and* stops the share
-link working, because the link checks that the workflow is still public.
+link working, because the link checks that the workflow is still public. Copies
+others already made stay theirs. Publishing again makes a new link.
 
 :::note
 A workflow must have at least one node to be published, and you can only publish
@@ -271,11 +291,17 @@ These apply while the workflow canvas is focused.
 | `H` | Align selected nodes horizontally |
 | `V` | Align selected nodes vertically |
 | `D` | Distribute selected nodes evenly |
+| `G` | Arrange the selected nodes in a grid |
+| `F` | Fit the whole workflow in view |
+| `L` | Auto-layout |
+| `Ctrl+K` / `Cmd+K` | Search for a node to add |
+| `Delete` / `Backspace` | Delete the selected nodes |
+| `?` | Show the shortcuts |
 | `Escape` | Deselect all |
 
 :::note
-`H`, `V` and `D` are single-key shortcuts, so they only fire when no text input
-is focused.
+`H`, `V`, `D`, `G`, `F`, `L` and `?` are single-key shortcuts, so they only fire when
+no text input is focused.
 :::
 
 ## Workflows vs. Chat vs. Triggers
@@ -317,9 +343,9 @@ Generate an image, then feed it to an Image-to-Video node.
 **Issue:** A code step says no sandbox is configured, or that your organization does not allow it
 - **Solution:** Code runs only where a sandbox is set up, and only when the organization lets tools run without approval. Ask your administrator
 
-**Issue:** Someone else's changes overwrote mine
-- **Solution:** Nodes lock while another person edits them. If you saw a lock indicator, wait for it to clear
-- **Solution:** Restore an earlier version from version history
+**Issue:** A change I made is gone
+- **Solution:** Check whether the workflow is open in another tab or on another device. The last save wins, so close the others and edit in one place
+- **Solution:** In the tab where you made the change, open **History** and click the step that still has it. The list is gone after a reload
 
 **Issue:** A single-key shortcut (`H`, `V`, `D`) does nothing
 - **Solution:** Click on empty canvas first — they're suppressed while a text input has focus

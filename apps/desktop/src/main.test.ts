@@ -79,6 +79,8 @@ interface Fake {
     permissionRequest?: (wc: unknown, permission: string, callback: (isAllowed: boolean) => void, details: { mediaTypes?: string[]; requestingUrl: string }) => void;
     /** The templates of the context menus popped up, and the text copied to the clipboard. */
     popped: { click?: () => void; label?: string; role?: string }[][];
+    /** `powerMonitor.on`, in the order the main process registered them. */
+    powerListeners: { event: string; listener: () => void }[];
     /** The native questions shown: the window each is on, and its options. */
     questions: { detail?: string; on: unknown }[];
     /** Every `before-quit` listener, in order. */
@@ -144,6 +146,7 @@ vi.mock("electron", () => {
         pageDark: true,
         payloads: [],
         popped: [],
+        powerListeners: [],
         questions: [],
         quitHandlers: [],
         shortcuts: new Map(),
@@ -386,7 +389,11 @@ vi.mock("electron", () => {
             },
         },
         Notification: FakeNotification,
-        powerMonitor: { on: () => {} },
+        powerMonitor: {
+            on: (event: string, listener: () => void) => {
+                fakeElectron.powerListeners.push({ event, listener });
+            },
+        },
         powerSaveBlocker: {},
         safeStorage: { isEncryptionAvailable: () => false },
         screen: {
@@ -1684,6 +1691,47 @@ describe("look and application menu", () => {
 
         expect(fake().payloads.filter((sent) => sent.window === mainWindow().id)).toStrictEqual([]);
         onSite();
+    });
+
+    describe("when the computer wakes", () => {
+        const wakePayloads = () => fake().payloads.filter((sent) => sent.channel === "neore:wake");
+        /** The latest start's listener: earlier cases of this file started the main process before it, on the same fake. */
+        const resume = (): void => {
+            fake().powerListeners.findLast(({ event }) => event === "resume")?.listener();
+        };
+
+        it("tells every window that shows the site, with no payload, and no window that shows anything else", () => {
+            onSite();
+            fake().ipc.get("neore:open-thread-window")?.(siteSender(), "thread-wake");
+
+            const thread = fake().windows.at(-1) as FakeWindow;
+
+            navigate(thread, `${SITE}/chat/thread-wake`);
+            fake().payloads.length = 0;
+            resume();
+
+            expect(wakePayloads().filter((sent) => sent.window === mainWindow().id)).toStrictEqual([{ channel: "neore:wake", payload: undefined, window: mainWindow().id }]);
+            expect(wakePayloads().filter((sent) => sent.window === thread.id)).toStrictEqual([{ channel: "neore:wake", payload: undefined, window: thread.id }]);
+
+            navigate(thread, "data:text/html,recovery");
+            fake().payloads.length = 0;
+            resume();
+
+            expect(wakePayloads().filter((sent) => sent.window === thread.id)).toStrictEqual([]);
+        });
+
+        it("tells a window that is hidden or minimised too, so a page nobody looks at is current when it is shown", () => {
+            onSite();
+            mainWindow().shown = false;
+            fake().payloads.length = 0;
+            resume();
+
+            expect(wakePayloads().filter((sent) => sent.window === mainWindow().id)).toHaveLength(1);
+        });
+
+        it("advertises the event, so the page knows this shell sends it", () => {
+            expect(capabilitiesOf(mainWindow())).toContain("wake");
+        });
     });
 
     it("loads a new chat over the recovery page of the main window, and drops Settings", () => {

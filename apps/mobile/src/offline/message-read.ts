@@ -110,6 +110,8 @@ interface ReadInput {
     gate: MessageReadGate;
     /** Whether the chat is refused as this read lands (deleted, or locked since it began): its rows are then not saved. */
     isRefused?: () => boolean;
+    /** Whether the page may be saved: a read nobody is looking at does not save one that would leave a hole in the saved copy. */
+    mayKeep?: (rows: MessageRow[]) => boolean;
     now?: () => number;
     /** Called as soon as the server refuses the chat, before its saved copy is dropped. */
     onRefusal?: () => void;
@@ -121,7 +123,7 @@ interface ReadInput {
  * with the moment the read began), a refusal of the chat drops the saved copy, and a read that a newer one overtook
  * does neither and says so.
  */
-export const readThreadMessages = async ({ cache, fetchRows, gate, isRefused, now = Date.now, onRefusal, threadId }: ReadInput): Promise<MessageReadResult> => {
+export const readThreadMessages = async ({ cache, fetchRows, gate, isRefused, mayKeep, now = Date.now, onRefusal, threadId }: ReadInput): Promise<MessageReadResult> => {
     const isCurrent = gate.begin();
     const startedAt = now();
 
@@ -133,7 +135,7 @@ export const readThreadMessages = async ({ cache, fetchRows, gate, isRefused, no
         }
 
         // A chat the server deleted (or refused after this read began) leaves nothing on the device: its page is not written back.
-        if (isRefused?.() !== true) {
+        if (isRefused?.() !== true && mayKeep?.(rows) !== false) {
             settleQuietly(cache?.saveMessages(threadId, rows.slice(-MAX_MESSAGES_PER_THREAD), { syncedAt: startedAt }));
         }
 

@@ -719,7 +719,7 @@ export class HostPoster implements SessionObserver {
             id,
             kind: "tool_output" as const,
             output: (tool.output ?? "").slice(-MAX_TOOL_OUTPUT_CHARS),
-            ...tool.exit !== undefined && { exit: capExit(tool.exit) },
+            ...tool.exit !== undefined && { exit: capExit(tool.exit), exitOfTitle: tool.exitOfTitle === true },
         };
         const signature = JSON.stringify(printed);
 

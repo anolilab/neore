@@ -5,6 +5,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { sessionOf, signedIn, signedInNotOwn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -1826,6 +1827,70 @@ describe("servers reached over SSH", () => {
         await as(ownerId).mutation(functions.revokeDevice as never, { deviceId: first.desktop.deviceId } as never);
         expect(await ids()).toEqual([second.desktop.deviceId]);
         expect(await readCall(callId)).toMatchObject({ status: "expired" });
+    });
+
+    describe("the call queue of an idle desktop", () => {
+        const listIn = async (deviceId: string, hostDeviceIds?: string[]) => {
+            await warmGlobalDb(harness);
+
+            return await measureDb(
+                async () => (await as(ownerId).query(functions.listPendingDeviceCalls as never, { deviceId, hostDeviceIds } as never)) as { callId: string }[],
+            );
+        };
+
+        /** A pending `acp_send` that names a `context`: one a sign-in that is not verifiably the owner's own is not handed. */
+        const insertGuidanceCall = async (deviceId: string) =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("deviceCalls", {
+                        createdAt: Date.now(),
+                        deadline: Date.now() + 60_000,
+                        deviceId,
+                        deviceName: "Laptop",
+                        envelope: "{}",
+                        input: '{"context":"notes"}',
+                        signature: "",
+                        status: "pending",
+                        taintedBy: [],
+                        toolName: "acp_send",
+                        userId: ownerId,
+                    }),
+            );
+
+        it("answers with no read of the devices table while nothing is pending, so a heartbeat has nothing to re-run", async () => {
+            const { desktop, host } = await desktopWithHost(ownerId);
+            const { cost, result } = await listIn(desktop.deviceId, [host.deviceId]);
+
+            expect(result).toEqual([]);
+            // The one statement is the pending-call check; the sign-in is mocked in this suite, so its own reads are not in the count.
+            expect(cost.byTable).toEqual({ deviceCalls: 1 });
+        });
+
+        it("lists a call pending only for a held server, whichever position it holds in the list", async () => {
+            const { desktop, host } = await desktopWithHost(ownerId);
+            const second = await registerHost(ownerId, desktop.deviceId, "second-box");
+
+            await as(ownerId).mutation(
+                functions.updateDeviceManifest as never,
+                { ...(await signManifest(second.deviceId, second.secret)), viaDeviceId: desktop.deviceId } as never,
+            );
+
+            const { callId } = await hostCall(ownerId, second.deviceId);
+            const { result } = await listIn(desktop.deviceId, [host.deviceId, second.deviceId]);
+
+            expect(result.map((call) => call.callId)).toEqual([callId]);
+        });
+
+        it("still reads the devices when a call is pending that this sign-in is not handed, and answers as before", async () => {
+            const { desktop } = await desktopWithHost(ownerId);
+
+            await insertGuidanceCall(desktop.deviceId);
+
+            const { cost, result } = await listIn(desktop.deviceId);
+
+            expect(result).toEqual([]);
+            expect(cost.byTable.devices).toBeGreaterThan(0);
+        });
     });
 });
 

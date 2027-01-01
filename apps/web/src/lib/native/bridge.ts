@@ -51,6 +51,8 @@ export interface NativeBridge {
     onSignIn: (handler: () => void) => UnlistenFunction;
     /** Each change of the OS accent colour. Only with the `system-accent` capability. */
     onSystemAccentColor?: (handler: (hex: string | null) => void) => UnlistenFunction;
+    /** The computer woke from sleep; the event carries nothing. Only with the `wake` capability. */
+    onWake?: (handler: () => void) => UnlistenFunction;
     /** Opens a host thread's folder, by ids only. Only with the `open-folder` capability. */
     openFolder?: (request: { deviceId: string; folderId: string; target: string }) => Promise<unknown>;
     openPageWindow: (pageId: string) => Promise<void>;
