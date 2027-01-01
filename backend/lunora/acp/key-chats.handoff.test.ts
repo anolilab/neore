@@ -255,6 +255,34 @@ describe("a conversation that holds a key's prompts, handed to another agent", (
 
             return threadId;
         };
+
+        it.each([
+            ["loaded", { nativeSessionId: "native-1", reattach: { loaded: true } }],
+            ["could not be loaded", { nativeSessionId: "native-2", reattach: { loaded: false } }],
+        ])("holds no Continue of the person's own work to a mode once that session was %s", async (_name, opened) => {
+            const CONTINUE = { own: true, text: "Continue where you left off." };
+            const threadId = await stoppedChat([
+                { kind: "turn_start", text: "x" },
+                { kind: "text", text: "On it." },
+                { kind: "turn_end", reason: "interrupted" },
+            ]);
+
+            await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "session_starting" });
+
+            const { hostSessionId } = await newestSession(threadId);
+
+            await internally(applyHostEvents, {
+                deviceId: state.deviceId,
+                events: [{ ...OFFERS[0], kind: "session_open", ...opened }],
+                sessionId: hostSessionId,
+            } as never);
+            await clear("deviceCalls");
+            await expect(typed(threadId, CONTINUE)).resolves.toMatchObject({ outcome: "sent" });
+
+            await expect(newestSession(threadId)).resolves.toMatchObject({ originPrompted: true });
+            expect(envelopeOf(await firstCall("acp_send")).input).not.toHaveProperty("holdToAsking");
+        });
+
         const DONE = [
             { kind: "turn_start", text: "x" },
             { kind: "text", text: "Done." },

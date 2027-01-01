@@ -8,6 +8,7 @@ import { isContextResetRow } from "../../agent/context-reset-shape";
 import { getMaxMessage } from "../../agent/messages";
 import { extractText } from "../../agent/shared";
 import { promptOriginOf } from "../../chat/lib/attached-text";
+import { isUnclaimedByComputer, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { isNeverSent, isUnreceivedPrompt } from "./unreceived-prompt";
 
 type Row = Doc<"messages">;
@@ -16,8 +17,8 @@ type Message = Parameters<typeof extractText>[0] & Parameters<typeof promptOrigi
 
 /** A chat's sessions read to tell which prompts an agent's own session holds. */
 const MAX_SESSIONS = 50;
-/** The agent's own way to make room: it begins no work, and the work before it goes on. */
-const COMPACT = /^\s*\/compact(?:\s|$)/iu;
+/** Commands of the agents' own that begin no work: they make room or tell something, and the work before them goes on. */
+const NO_WORK = /^\s*\/(?:compact|context|cost|status|usage)(?:\s|$)/iu;
 const PAGE_ROWS = 20;
 const MAX_PAGES = 10;
 /** Of each of the walks below. Rows weigh up to 2 MB, and the same mutation reads more than these. */
@@ -42,12 +43,16 @@ const judge = (row: Row): boolean | undefined => {
 
     const text = extractText(message) ?? "";
 
-    return isContinuePrompt(text) || COMPACT.test(text) || isUnreceivedPrompt(row) ? undefined : false;
+    // Nobody typed a file-event hook's prompt either. It is no stranger's, so it holds nothing, and it ends no hold.
+    const isHook = isUnclaimedByComputer(notTypedMarksOfMessage(message));
+
+    return isContinuePrompt(text) || NO_WORK.test(text) || isHook || isUnreceivedPrompt(row) ? undefined : false;
 };
 
 /**
  * What the agent's own session holds of the chat's prompts: those sent to it, in any of the chat's sessions that loaded it. An agent the chat comes back to loads the one
- * it had, and never saw what another did meanwhile as its own work. `isWhole`: nothing was in it before this chat, as there is in a fork of another chat's.
+ * it had, and never saw what another did meanwhile as its own work. `isWhole`: nothing was in it before this chat, as there is in a fork of another chat's. One that
+ * could not be loaded or forked holds what it was handed alone, which is the chat's path.
  */
 const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row: Row) => boolean; isWhole: boolean }> => {
     const { page: sessions } = await ctx.db.acpSessions.findMany({
@@ -67,7 +72,7 @@ const memoryOf = async (ctx: QueryCtx, session: Session): Promise<{ holds: (row:
 
             return sentTo !== undefined && ownIds.has(sentTo._id);
         },
-        isWhole: first?.restored !== true && first?.resumed !== true,
+        isWhole: first?._id !== sessions.at(-1)?._id || first?.restored !== true || first.forkFallbackAt !== undefined,
     };
 };
 

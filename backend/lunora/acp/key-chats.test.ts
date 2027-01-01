@@ -683,7 +683,7 @@ describe("going on with what nobody typed", () => {
         expect(await signed()).toMatchObject({ holdToAsking: true });
     });
 
-    it("is so for what a lead has its worker go on with", async () => {
+    it("is so for a text the app wrote", async () => {
         const { threadId } = await stopped();
         const session = await firstRow("acpSessions", { threadId });
 
@@ -739,10 +739,13 @@ describe("going on with what nobody typed", () => {
         expect(await signed()).not.toHaveProperty("holdToAsking");
     });
 
-    it("stays so when the person only had the agent make room", async () => {
+    it.each([
+        ["the person had the agent make room", { text: "/compact" }],
+        ["a hook of the computer's sent something", { notTyped: { draft: "computer" }, text: "Run the linter" }],
+    ])("stays so when only %s", async (_name, fields) => {
         const { threadId } = await stopped();
 
-        await answered(await typed(threadId, { text: "/compact" }));
+        await answered(await typed(threadId, fields));
         await goOn(threadId);
 
         expect(await signed()).toMatchObject({ holdToAsking: true });
