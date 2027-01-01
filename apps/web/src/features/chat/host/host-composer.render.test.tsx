@@ -6303,11 +6303,11 @@ describe("asking for changes to a plan", () => {
 
     // With an agent that takes words into its turn, and with one that does not: after a Stop or a failure neither gets them on their own.
     it.each([
-        ["cancelled", {}],
-        ["cancelled", STEERS],
-        ["failed", {}],
-        ["failed", STEERS],
-    ])("holds the words when the turn ends as %s while the decline is out (%j)", async (reason, agent) => {
+        ["cancelled", "queues", {}],
+        ["cancelled", "steers", STEERS],
+        ["failed", "queues", {}],
+        ["failed", "steers", STEERS],
+    ])("holds the words when the turn ends as %s while the decline is out, with an agent that %s", async (reason, _kind, agent) => {
         const user = userEvent.setup();
         const decline = gate();
 
@@ -6329,7 +6329,10 @@ describe("asking for changes to a plan", () => {
         expect(sendCalls()).toHaveLength(0);
     });
 
-    it.each([{}, STEERS])("holds the words when Stop was pressed while the decline was out (%j)", async (agent) => {
+    it.each([
+        ["queues", {}],
+        ["steers", STEERS],
+    ])("holds the words when Stop was pressed while the decline was out, with an agent that %s", async (_kind, agent) => {
         const user = userEvent.setup();
         const decline = gate();
 
