@@ -85,20 +85,23 @@ export const quietRows = (
 
 /** The lines of the patch in a row, in the order they are read. */
 export const linesOfRow = (row: DiffRow): number[] => {
-    if (row.kind === "file" || row.kind === "folded" || row.kind === "gap") {
-        return [];
+    switch (row.kind) {
+        case "file":
+        case "folded":
+        case "gap": {
+            return [];
+        }
+        case "pair": {
+            // An unchanged line is one line, though it is drawn on both sides.
+            return (row.old === row.new ? [row.new] : [row.old, row.new]).filter((at) => at !== null);
+        }
+        case "same": {
+            return [row.new];
+        }
+        default: {
+            return [row.at];
+        }
     }
-
-    if (row.kind === "same") {
-        return [row.new];
-    }
-
-    if (row.kind !== "pair") {
-        return [row.at];
-    }
-
-    // An unchanged line is one line, though it is drawn on both sides.
-    return (row.old === row.new ? [row.new] : [row.old, row.new]).filter((at) => at !== null);
 };
 
 /** Names a row by its lines, so it stays the same row when others come in above it. */
