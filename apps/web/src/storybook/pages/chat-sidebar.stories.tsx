@@ -6,6 +6,7 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { clearAnswers } from "@/features/chat/thread-list/lib/pending-answers";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
+import useFeedbackStore from "@/features/feedback/stores/feedback-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
@@ -269,6 +270,29 @@ export const RecentSearches: Story = {
         await expect(within(list).getAllByRole("option")).toHaveLength(RECENT_SEARCHES.length);
         await userEvent.keyboard("{ArrowDown}{ArrowDown}");
         await expect(within(list).getByRole("option", { name: /refund policy/ })).toHaveAttribute("aria-selected", "true");
+    },
+};
+
+/** "Send feedback" in the account menu opens the dialog, which the app mounts once, at its root. */
+export const SendFeedbackFromTheAccountMenu: Story = {
+    // The dialog's store outlives a story: the next one starts with it closed and never opened.
+    beforeEach: () => () => {
+        useFeedbackStore.setState({ hasOpened: false, isOpen: false });
+    },
+    play: async ({ canvasElement }) => {
+        const page = within(canvasElement.ownerDocument.body);
+
+        // A phone's account menu is at the foot of the chat list's sheet, and its entries are plain buttons.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            await userEvent.click(await page.findByRole("button", { name: /^Toggle chat list/u }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("button", { name: /pro@neore\.test/u }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("button", { name: "Send feedback" }, PAGE_WAIT));
+        } else {
+            await userEvent.click(await page.findByRole("button", { name: "Open user menu" }, PAGE_WAIT));
+            await userEvent.click(await page.findByRole("menuitem", { name: "Send feedback" }, PAGE_WAIT));
+        }
+
+        await expect(await page.findByRole("dialog", { name: "Send feedback" }, PAGE_WAIT)).toBeVisible();
     },
 };
 

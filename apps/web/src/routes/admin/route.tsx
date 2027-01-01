@@ -126,7 +126,7 @@ const RouteComponent = () => {
             >
                 {/* The inset's margins sit inside the viewport height; clip them so the page does not scroll. */}
                 <div className="flex h-dvh w-full overflow-hidden">
-                    <AppSidebar content={sidebarContent} header={sidebarHeader} />
+                    <AppSidebar content={sidebarContent} header={sidebarHeader} railLabel={t`Toggle admin menu`} />
                     <SidebarInset className="bg-surface-main">
                         <SiteHeader
                             themeToggle={<ModeToggle className="text-foreground" />}
