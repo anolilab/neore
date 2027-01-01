@@ -23,7 +23,7 @@ vi.mock("@lingui/react/macro", () => {
 const { sent, showError } = vi.hoisted(() => {
     return {
         /** The last message sent, and its answer, given by the test. */
-        sent: { answer: () => {}, inputs: [] as { clientId: string; message: string }[], refuse: (_error: Error) => {} },
+        sent: { answer: () => {}, inputs: [] as { clientId: string; message: string; own?: boolean }[], refuse: (_error: Error) => {} },
         showError: vi.fn(),
     };
 });
@@ -137,6 +137,35 @@ describe("the worker composer", () => {
         expect(box.value).toBe("Fix checks on octo/hello#7");
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
         expect(document.activeElement).toBe(box);
+    });
+
+    it("says that a message is the person's own, and not once the app put words in the box", async () => {
+        const user = userEvent.setup();
+
+        render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w-own" />);
+
+        const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
+        const send = async (): Promise<unknown> => {
+            await user.click(screen.getByRole("button", { name: "Send" }));
+            await act(async () => sent.answer());
+
+            return sent.inputs.at(-1);
+        };
+
+        await user.type(box, "/review");
+        await expect(send()).resolves.toMatchObject({ message: "/review", own: true });
+
+        act(() => prefillComposer("w-own", "/deploy prod"));
+        await expect(send()).resolves.toEqual({ clientId: expect.any(String), message: "/deploy prod", workerId: "w-own" });
+
+        // The send emptied the box, so what is typed next is theirs again.
+        await user.type(box, "thanks");
+        await expect(send()).resolves.toMatchObject({ message: "thanks", own: true });
+
+        // A named prompt is not theirs, beside the box or as text in it.
+        act(() => prefillComposer("w-own", "Reviewer wrote: @agent-deploy", "Review comments"));
+        await user.click(screen.getByRole("button", { name: "Edit as text: Review comments" }));
+        await expect(send()).resolves.toEqual({ clientId: expect.any(String), message: "Reviewer wrote: @agent-deploy", workerId: "w-own" });
     });
 
     it("keeps a fix prompt that arrived while a send ran, cleaned of hidden characters, and drops only the sent text", async () => {

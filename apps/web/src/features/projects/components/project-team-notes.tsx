@@ -14,6 +14,7 @@ import {
     AlertDialogTitle,
 } from "@neore/ui/components/alert-dialog";
 import { Button } from "@neore/ui/components/button";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { PlusIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -541,11 +542,9 @@ const ProjectTeamNotes: FC<{
                     {canSuggest && !canCreate && addButton("decision", "suggest", t`Suggest decision`)}
                 </div>
             )}
-            {blocked && isDirty && (
-                <p className="text-destructive text-sm" id={blockedId} role="status">
-                    {t`Save or cancel your team note first.`}
-                </p>
-            )}
+            <StatusMessage className="text-destructive text-sm" id={blockedId}>
+                {blocked && isDirty && t`Save or cancel your team note first.`}
+            </StatusMessage>
             {alert}
             {/* Kept mounted, so a screen reader announces each change. */}
             <p className="sr-only" role="status">

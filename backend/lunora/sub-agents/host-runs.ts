@@ -106,6 +106,7 @@ export const sendHostRunTurn = async (ctx: MutationCtx, run: RunDoc, now: number
             context,
             impersonated: run.impersonated,
             origin: undefined,
+            own: run.ownWords,
             session,
             taintedBy: typed ? undefined : LEAD_TASK_TAINT,
             text: promptOf(run),

@@ -633,9 +633,9 @@ export const vMessageDoc = v.object(vMessageDocFields);
  * `vMessageDocFields` does not declare them. `typedText` is the prompt search's index column (`schema.ts`); the search
  * reads it through {@link vTypedPromptRow} only. `copiedFromMessageId` is the fork copy's link to its source row (`cloneMessageBatch`).
  * `maskOwner` names whose terms a shared row's placeholders stand for: the server restores them and no client reads it.
- * `typedHere` says the owner typed a prompt of a chat on a computer (`acp/own-tools-reads.ts` reads it).
+ * `typedHere` says the owner typed a prompt of a chat on a computer (`acp/own-tools-reads.ts` reads it); `ownHere` is the same of one with a command they picked.
  */
-export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "typedHere", "typedText"] as const;
+export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "maskOwner", "ownHere", "typedHere", "typedText"] as const;
 
 /**
  * A row of the typed-words index as the composer's prompt search reads it (`agent/messages.ts#typedTextSearch`,

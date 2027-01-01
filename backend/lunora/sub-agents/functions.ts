@@ -430,6 +430,8 @@ export interface WorkerRunArgs extends CreateSubAgentRunArgs {
     model?: string;
     /** A new worker's name, which is its thread title. */
     name?: string;
+    /** Nothing but what the person typed, in their own sign-in, is in a user-typed dispatch. */
+    ownWords?: boolean;
     /**
      * Where a new worker's runs execute: a coding agent on one of the caller's computers, for a pair that computer offered.
      * A worker keeps the runner its first run had; asking an existing worker for another is refused.
@@ -1010,6 +1012,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         mode: "worker",
         // An existing worker keeps the organization its thread was stamped with, so a follow-up is capped as the first run was.
         organizationId: workerOrganizationId,
+        ...(args.ownWords === true && { ownWords: true as const }),
         parentModel: args.parentModel,
         parentThreadId: parent._id,
         runner: origin?.runner ?? (host ? { deviceId: host.device._id, kind: "host" } : { kind: "headless" }),
@@ -3195,6 +3198,8 @@ export const dispatchToWorker = authMutation
     .input({
         clientId: v.string().max(WORKER_CLIENT_ID_MAX),
         message: v.string().max(SUB_AGENT_TASK_MAX),
+        /** Nothing but what the person typed is in the message (`acp/lib/send-turn.ts`). */
+        own: v.optional(v.boolean()),
         workerId: v.id("threads"),
     })
     .output(vWorkerReceipt)
@@ -3205,10 +3210,12 @@ export const dispatchToWorker = authMutation
             throw new LunoraError("NOT_FOUND", "Worker not found.");
         }
 
+        const isNotOwn = await callerSessionNotOwn(ctx);
         const receipt = await dispatchOrThrow(ctx, {
             childThreadId: args.workerId,
             clientId: args.clientId,
             dispatchedBy: "user",
+            ...(args.own === true && !isNotOwn && { ownWords: true }),
             ...(ctx.user.impersonatedBy && { impersonated: true }),
             // As in `createWorker`: the last fallback after the worker's and the lead's stored organizations.
             ...(ctx.user.activeOrganization?.id && { organizationId: ctx.user.activeOrganization.id }),
@@ -3219,7 +3226,7 @@ export const dispatchToWorker = authMutation
 
         // The worker's report reaches every chat above it: a message from an admin acting as the owner or an extension's grant, or one quoting
         // someone else (`>` lines, which arrive unmarked), is not the owner's words there.
-        if (carriesQuotedLines(args.message) || (await callerSessionNotOwn(ctx))) {
+        if (carriesQuotedLines(args.message) || isNotOwn) {
             await markLeadChain(ctx, args.workerId, Date.now());
         }
 

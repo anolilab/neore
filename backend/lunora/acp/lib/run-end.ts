@@ -24,7 +24,7 @@ const LEFT_OUT: Readonly<Partial<Record<string, RunRefusal>>> = {
 export const NO_ROOM_PHRASES: ReadonlyArray<string> = ["this folder already has as many worktrees as this app keeps", "too many worktrees; remove one first"];
 
 /** What no later run gets past until the person has done something at the computer. */
-const PERSON_CURES: ReadonlySet<string> = new Set(["agent_mode", "names_command", "project_untrusted", "unattended_not_here"]);
+const PERSON_CURES: ReadonlySet<string> = new Set(["agent_mode", "agent_outdated", "names_command", "project_untrusted", "unattended_not_here"]);
 
 const isLeftWithoutWorktree = (session: Session): session is Doc<"acpSessions"> & { worktreeReason: string } =>
     session?.worktreeState === "failed" && session.worktreeReason !== undefined;

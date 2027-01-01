@@ -112,9 +112,7 @@ const OrganizationPolicyDocumentBody = ({ onApply, onOpenChange, policy }: Omit<
                             <p className={checked.ok ? "text-muted-foreground text-xs" : "text-destructive text-xs"} id={`${id}-check`} role="status">
                                 {checked.ok ? t`The document is valid.` : checked.error}
                             </p>
-                            {ignored !== "" && (
-                                <p className="text-warning-foreground text-xs" role="status">{t`No longer used, and left out of the policy: ${ignored}.`}</p>
-                            )}
+                            {ignored !== "" && <p className="text-warning-foreground text-xs">{t`No longer used, and left out of the policy: ${ignored}.`}</p>}
                         </div>
                     </div>
                 </DialogPanel>

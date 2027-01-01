@@ -35,6 +35,7 @@ import type {
     McpServer,
     NewSessionRequest,
     PromptRequest,
+    ResumeSessionRequest,
     SetSessionConfigOptionRequest,
     SetSessionModeRequest,
 } from "@agentclientprotocol/sdk";
@@ -68,6 +69,7 @@ export const METHOD = {
     quotaStatus: "quota/status",
     quotaStatusUpdate: "quota/status_update",
     requestPermission: "session/request_permission",
+    resumeSession: "session/resume",
     sessionUpdate: "session/update",
     setConfigOption: "session/set_config_option",
     setMode: "session/set_mode",
@@ -85,6 +87,7 @@ const AUTH_REQUIRED = -32_000;
 
 const STARTUP_TIMEOUT_MS = 20_000;
 const FORK_TIMEOUT_MS = 120_000;
+const RESUME_TIMEOUT_MS = 60_000;
 
 /** The app's own refusal of an agent that speaks another ACP version: its text is Neore's, never the agent's. */
 export class AgentVersionError extends Error {}
@@ -391,6 +394,19 @@ export const setConfigOption = async (
     const params: SetSessionConfigOptionRequest = { configId, sessionId, value };
 
     return await withTimeout(connection.request(METHOD.setConfigOption, params), timeoutMs, "the agent did not answer", onLate);
+};
+
+/**
+ * `session/resume` of the session that is open, under another `_meta`: the agent goes on in it without telling its history again. `configOptions` (a session options
+ * extension of ACP) are the choices it is to keep, since a new process of the agent's would start with its defaults.
+ */
+export const resumeSession = async (
+    connection: JsonRpcConnection,
+    { configOptions, ...session }: ResumeSessionRequest & { configOptions: { configId: string; value: string }[] },
+): Promise<unknown> => {
+    const params: ResumeSessionRequest & { configOptions: { configId: string; value: string }[] } = { ...session, configOptions };
+
+    return await withTimeout(connection.request(METHOD.resumeSession, params), RESUME_TIMEOUT_MS, "the agent did not resume the session");
 };
 
 /** `session/set_mode`, for an agent that offers modes only through the legacy state. */

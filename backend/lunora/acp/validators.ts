@@ -265,6 +265,7 @@ export type PromptOrigin = Infer<typeof vPromptOrigin>;
 export const vOriginRefusal = v.union(
     v.literal("agent_mode"),
     v.literal("agent_mode_left"),
+    v.literal("agent_outdated"),
     v.literal("already_sent"),
     v.literal("key_revoked"),
     v.literal("key_starts_not_here"),
