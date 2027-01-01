@@ -632,6 +632,38 @@ describe("a delivery", () => {
         await expect(execution(waiting)).resolves.toBeUndefined();
     });
 
+    it.each<[string, "before" | "after"]>([
+        ["and comes back after that", "before"],
+        ["and had come back before that, its agent not heard of yet", "after"],
+    ])("does not start once the secret was replaced, where its computer slept %s", async (_when, slept) => {
+        const { executionId, ids, triggerId } = await atWork();
+        const replaced = async () => await own().mutation(triggers.rotateWebhookSecret as never, { triggerId } as never);
+        const comesBack = async () => await post(ids, [], 1);
+
+        await taken();
+        await post(ids, [{ kind: "turn_start", text: "x" }]);
+        vi.setSystemTime(Date.now() + 4 * MINUTE);
+        await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
+
+        if (slept === "before") {
+            await replaced();
+            await comesBack();
+            await expect(execution(executionId)).resolves.toMatchObject({ status: "failed" });
+        } else {
+            await comesBack();
+            await expect(execution(executionId)).resolves.toMatchObject({ status: "running" });
+            await replaced();
+            await expect(execution(executionId)).resolves.toMatchObject({ status: "stopped" });
+        }
+
+        await expect(rows("persistentStreams", { _id: ids.streamId })).resolves.toMatchObject([{ hostState: "ended" }]);
+
+        // The computer is told to stop it, whichever came first.
+        const cancels = await callsOf("acp_cancel");
+
+        expect(cancels.some(({ status }) => status === "pending")).toBe(true);
+    });
+
     it("goes on waiting where the old secret still counts for a day", async () => {
         const { triggerId } = await atWork();
         const waiting = await arrives(triggerId);
@@ -701,6 +733,20 @@ describe("how a delivery's run ends", () => {
             async (ids) => {
                 await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
                 vi.setSystemTime(Date.now() + MINUTE);
+            },
+            { status: "failed" },
+        ],
+        [
+            "after it had slept and took the stop of the run first",
+            async (ids) => {
+                await post(ids, [{ kind: "turn_start", text: "x" }]);
+                vi.setSystemTime(Date.now() + 4 * MINUTE);
+                await run(async (ctx) => await expireHostStream(ctx, (await ctx.db.get("persistentStreams", ids.streamId)) as never, Date.now()));
+                vi.setSystemTime(Date.now() + MINUTE);
+
+                const [cancel] = await callsOf("acp_cancel");
+
+                await own().mutation(devices.claimDeviceCall as never, { callId: cancel!._id, claimId: "c9", deviceId: state.deviceId } as never);
             },
             { status: "failed" },
         ],

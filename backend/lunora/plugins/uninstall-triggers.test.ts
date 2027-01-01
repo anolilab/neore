@@ -168,6 +168,20 @@ describe("uninstall of triggers", () => {
         expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: begun.installId } }))).toBeNull();
     });
 
+    it("ends what a trigger with an agent on the person's computer has not begun there, as switching it off does", async () => {
+        const { triggerIds } = await installed(1);
+        const [triggerId] = triggerIds;
+        const deviceId = await run(async (context) => await context.db.insert("devices", { createdAt: 1, name: "Laptop", userId: OWNER }));
+        const computerAgent = { agentKey: "claude", agentLabel: "Claude Code", deviceId, deviceName: "Laptop", folderId: "f1", folderLabel: "neore" };
+
+        await run(async (context) => await context.db.patch("triggers", triggerId, { computerAgent }));
+        await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        const trigger = await run(async (context) => await context.db.triggers.findFirst({ where: { _id: triggerId } }));
+
+        expect(trigger.computerFrom).toBeGreaterThan(0);
+    });
+
     it("keeps the links when the slot release fails after the last trigger, so the retry still deletes the trigger", async () => {
         const { installId, triggerIds } = await installed(1);
         const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));

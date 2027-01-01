@@ -38,7 +38,7 @@ interface RunOwner {
     /** A turn that was given up because its computer was silent goes on (`revive.ts`). Only after {@link RunOwner.mayReopen}. */
     reopen: (ctx: MutationCtx, stream: Stream) => Promise<void>;
     settle: (ctx: MutationCtx, stream: Stream, end: RunEnd) => Promise<void>;
-    /** The computer said after the run was settled that its agent never had the prompt (`finish.ts#noteLateReceipt`). */
+    /** The computer said after the run was settled that its agent never had the prompt (`ingest.ts#applyTurnPost`). */
     unreached?: (ctx: MutationCtx, stream: Stream) => Promise<void>;
 }
 

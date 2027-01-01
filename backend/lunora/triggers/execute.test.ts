@@ -1377,4 +1377,14 @@ describe("a webhook that starts an agent on the person's computer", () => {
         expect(names()).not.toContain("admitTriggerRun");
         expect(state.runs).toHaveLength(0);
     });
+
+    it("gives no agent of ours what was accepted for that computer", async () => {
+        const claim = { claimedAt: 1, key: "delivery-1", scope: "trigger-delivery" };
+
+        state.trigger = { ...state.trigger, botId: undefined, computerFrom: 2, type: "webhook" };
+        await run({ claim, computerFrom: 1, payload: "{}", releaseUnlessRun: true });
+
+        expect(names()).toEqual(["recordFilteredExecution", "releaseKey"]);
+        expect(state.runs).toHaveLength(0);
+    });
 });

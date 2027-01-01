@@ -17,6 +17,7 @@ import { agentPromptText } from "../chat/lib/agent-prompt";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import { MAX_LENGTH } from "../lib/validators";
 import { toUserFacingError } from "../chat/lib/user-facing-error";
+import { STALE_DELIVERY } from "./computer";
 import { sendToComputer } from "./computer-start";
 import { isLeftOrganizationRefusal, isModelUnavailableRefusal, PERMANENT_RUN_ERRORS, USER_FIXABLE_RUN_ERRORS } from "./failure-streak";
 import { releaseRetryDelayMs } from "../lib/claim-once";
@@ -265,6 +266,14 @@ export const executeTrigger = internalAction
             }
 
             isSuspended = true;
+        }
+
+        // Accepted for an agent on the person's computer, and the trigger was given back to one of ours since, or the other way round.
+        if (trigger.type === "webhook" && args.computerFrom !== trigger.computerFrom) {
+            await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, { reason: STALE_DELIVERY, triggerId });
+            await giveBack();
+
+            return;
         }
 
         // A bot routine runs on the bot's model, with the bot's instructions ahead of the routine's own.

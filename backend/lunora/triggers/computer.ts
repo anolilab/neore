@@ -122,7 +122,9 @@ export const endUnsent = async (ctx: MutationCtx, trigger: Trigger, reason: stri
     const turns = await liveHostTurns(ctx, trigger.userId);
 
     for (const stream of turns) {
-        const execution = stream.status === "pending" && stream.hostOrigin?.source === "webhook" ? await deliveryOfTurn(ctx, stream) : null;
+        // By what is known of the agent: a turn that was taken up again after its computer slept streams before the agent was heard of.
+        const isUnsent = stream.hostState === "accepted" || stream.hostState === "received";
+        const execution = isUnsent && stream.hostOrigin?.source === "webhook" ? await deliveryOfTurn(ctx, stream) : null;
 
         if (execution?.triggerId === trigger._id) {
             await stopHostTurn(ctx, stream, ctx.now);
@@ -260,10 +262,12 @@ const placeOf = async (ctx: Pick<QueryCtx, "db">, userId: string, id: string): P
     return trigger.enabled || execution?.computer?.isManual === true ? (trigger.computerAgent ?? null) : null;
 };
 
+/** Not once the trigger was changed: it was given up by then, so no change could end it, and the computer may not have handed the prompt over yet. */
 const mayReopen = async (ctx: MutationCtx, stream: Stream): Promise<boolean> => {
     const execution = await deliveryOfTurn(ctx, stream);
+    const trigger = execution?.status === "failed" ? await ctx.db.get("triggers", execution.triggerId) : null;
 
-    return execution?.status === "failed";
+    return trigger !== null && trigger.computerFrom === execution?.computer?.computerFrom;
 };
 
 const reopen = async (ctx: MutationCtx, stream: Stream): Promise<void> => {
