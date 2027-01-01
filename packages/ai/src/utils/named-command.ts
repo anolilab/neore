@@ -31,6 +31,6 @@ export const namesCodexSkill = (text: string): boolean =>
 /** `text` in which no name calls a skill or a plugin of Codex's: a name has to stand right behind its sign, so `$deploy` is written `${deploy}`. */
 export const withoutCodexNames = (text: string): string =>
     text
-        .replaceAll(DOLLAR_LINKS, (link) => link.replace(DOLLAR_NAME, (_whole: string, name: string) => `\${${name}}`))
+        .replaceAll(DOLLAR_LINKS, (link) => link.replaceAll(DOLLAR_NAME, (_whole: string, name: string) => `\${${name}}`))
         .replaceAll(DOLLAR_NAME, (whole: string, name: string) => (isSkillName(name) ? `\${${name}}` : whole))
         .replaceAll(PLUGIN_LINKS, (link) => link.replace("@", "@ "));

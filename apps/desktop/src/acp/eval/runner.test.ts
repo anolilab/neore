@@ -50,7 +50,6 @@ afterEach(() => {
  */
 const FOUR_RUNS_MS = 60_000;
 const TAG_CASE_FOLDER = /^neore-eval-ts-01-tag-case-/u;
-const ENDS_WITH_LAST_LINE = /last\n$/u;
 
 describe("the dry run, end to end through the fake agent", () => {
     it("runs each task N times per arm, in plan order, and records what the runner owns", async () => {
@@ -336,7 +335,7 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
         const records = await runEval({ arms: quiet, budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] });
 
         expect(records[0].detail).toHaveLength(CHECK_OUTPUT_KEPT);
-        expect(records[0].detail).toMatch(ENDS_WITH_LAST_LINE);
+        expect(records[0].detail).toMatch(/last\n$/u);
         expect(records[0].detail).not.toContain("first");
     });
 

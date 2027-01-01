@@ -1,4 +1,3 @@
-import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { draftGeneration, saveWorkerDraft } from "./composer-drafts";
@@ -8,12 +7,12 @@ const STORE_DELAY_MS = 400;
 
 /** What a box needs to keep its draft across a reload. */
 export interface StoredBox {
-    /** Where the text came from, when it begins with words the person did not write. Kept across a reload too. */
-    draftFrom?: () => DraftFrom | undefined;
+    /** Whether nothing but what the person typed, and commands they picked, is in it. Kept across a reload too. */
+    isOwn: () => boolean;
     /** Whether the person typed all of what `read` answers. Kept for the next box, not across a reload. */
     isTyped: () => boolean;
     /** Puts the stored draft into the box. Called only while the box is still empty, so what was typed meanwhile wins. */
-    onRestore: (text: string, draftFrom?: DraftFrom) => void;
+    onRestore: (text: string, isOwn: boolean) => void;
     /** Changes whenever what `read` answers can have changed: the stored copy is written after it. */
     revision: string;
     /** The account the draft belongs to; none, none stored. */
@@ -32,9 +31,9 @@ export interface StoredBox {
 export const useKeptBoxDraft = (threadId: string, read: () => string, stored?: StoredBox): { flush: () => void } => {
     const [generation] = useState(() => draftGeneration());
     const readNow = useEffectEvent(read);
-    const restoreNow = useEffectEvent((text: string, draftFrom?: DraftFrom) => stored?.onRestore(text, draftFrom));
+    const restoreNow = useEffectEvent((text: string, isOwn: boolean) => stored?.onRestore(text, isOwn));
     const isTypedNow = useEffectEvent(() => stored?.isTyped() === true);
-    const draftFromNow = useEffectEvent(() => stored?.draftFrom?.());
+    const isOwnNow = useEffectEvent(() => stored?.isOwn() === true);
     const userId = stored?.userId;
     const revision = stored?.revision;
     const writer = useRef<(() => void) | undefined>(undefined);
@@ -66,10 +65,10 @@ export const useKeptBoxDraft = (threadId: string, read: () => string, stored?: S
 
                 // Only into a box nothing was typed in (or kept in memory for) meanwhile.
                 if (kept !== undefined && readNow() === "") {
-                    restoreNow(kept.text, kept.draftFrom);
+                    restoreNow(kept.text, kept.isOwn);
                 }
 
-                writer.current = () => module.writeBoxDraft(binding, threadId, readNow(), draftFromNow());
+                writer.current = () => module.writeBoxDraft(binding, threadId, readNow(), isOwnNow());
                 writer.current();
 
                 return undefined;
@@ -111,7 +110,7 @@ export const useKeptBoxDraft = (threadId: string, read: () => string, stored?: S
     useEffect(
         () => () => {
             if (draftGeneration() === generation) {
-                saveWorkerDraft(threadId, readNow(), isTypedNow(), draftFromNow());
+                saveWorkerDraft(threadId, readNow(), isTypedNow(), isOwnNow());
             }
         },
         [generation, threadId],

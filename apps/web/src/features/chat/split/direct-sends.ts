@@ -1,4 +1,3 @@
-import type { DraftFrom } from "@neore/backend/not-typed-text";
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { create } from "zustand";
@@ -22,9 +21,9 @@ interface DirectSend {
 
 /** A message that came back after the box that sent it was gone. */
 export interface ReturnedSend {
-    /** Where the text came from, when it begins with words the person did not write. */
-    draftFrom?: DraftFrom;
     error: unknown;
+    /** Nothing but what the person typed, and commands they picked, is in it. */
+    isOwn?: boolean;
     text: string;
 }
 

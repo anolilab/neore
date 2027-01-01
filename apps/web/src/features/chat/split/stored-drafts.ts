@@ -51,6 +51,8 @@ export interface StoredDraft {
     a?: StoredAttachment[];
     /** Text in it the owner did not type came from here (`composerDraftFrom`). */
     o?: DraftFrom;
+    /** A coding agent's or a worker's box: nothing but what the person typed, and commands they picked, is in it. */
+    p?: true;
     r?: ReferenceSelection[];
     t: string;
 }
@@ -156,7 +158,7 @@ const readEntry = (key: string, now = Date.now()): Entry | undefined => {
 
         return parsed.v.t === "" && a.length === 0 && r.length === 0
             ? undefined
-            : { t: parsed.t, v: { a, ...(o !== undefined && { o }), r, t: parsed.v.t }, w: parsed.w };
+            : { t: parsed.t, v: { a, ...(o !== undefined && { o }), ...(parsed.v.p === true && { p: true as const }), r, t: parsed.v.t }, w: parsed.w };
     } catch {
         return undefined;
     }
@@ -805,11 +807,11 @@ export const bindBoxDrafts = (userId: string): BoxDraftBinding => {
 const isBoxBindingLive = ({ generation, marks, userId }: BoxDraftBinding): boolean =>
     draftGeneration(userId) === generation && draftClearMarks(userId).every((mark, index) => mark === "" || mark === marks[index]);
 
-/** What tells one stored box from another: its text, and where that came from. */
-const boxContent = (text: string, draftFrom: DraftFrom | undefined): string => `${draftFrom ?? ""}\u{1}${text}`;
+/** What tells one stored box from another. */
+const boxContent = (text: string, isOwn: boolean): string => `${isOwn ? "own" : ""}\u{1}${text}`;
 
 /** The text stored for `owner`, if the binding is live and the chat is not locked. */
-export const readBoxDraft = (binding: BoxDraftBinding, owner: string): { draftFrom?: DraftFrom; text: string } | undefined => {
+export const readBoxDraft = (binding: BoxDraftBinding, owner: string): { isOwn: boolean; text: string } | undefined => {
     if (!isBoxBindingLive(binding) || state.locked.has(owner)) {
         return undefined;
     }
@@ -821,13 +823,15 @@ export const readBoxDraft = (binding: BoxDraftBinding, owner: string): { draftFr
         return undefined;
     }
 
-    boxMine.set(key, { content: boxContent(entry.v.t, entry.v.o), w: entry.w });
+    const isOwn = entry.v.p === true;
 
-    return { ...(entry.v.o !== undefined && { draftFrom: entry.v.o }), text: entry.v.t };
+    boxMine.set(key, { content: boxContent(entry.v.t, isOwn), w: entry.w });
+
+    return { isOwn, text: entry.v.t };
 };
 
 /** Stores `text` as `owner`'s draft, or removes this page's entry when there is nothing to keep (sent, emptied, too long, a secret). */
-export const writeBoxDraft = (binding: BoxDraftBinding, owner: string, text: string, draftFrom?: DraftFrom): void => {
+export const writeBoxDraft = (binding: BoxDraftBinding, owner: string, text: string, isOwn = false): void => {
     if (!isBoxBindingLive(binding)) {
         return;
     }
@@ -849,15 +853,15 @@ export const writeBoxDraft = (binding: BoxDraftBinding, owner: string, text: str
     const store = storage();
 
     // Unchanged and still there: a clear since (sign-out) took the entry, so the same text is written again.
-    if (store === undefined || (mine?.content === boxContent(text, draftFrom) && readEntry(key)?.w === mine.w)) {
+    if (store === undefined || (mine?.content === boxContent(text, isOwn) && readEntry(key)?.w === mine.w)) {
         return;
     }
 
     const w = newWriteId();
 
     try {
-        store.setItem(key, JSON.stringify({ t: Date.now(), v: { a: [], ...(draftFrom !== undefined && { o: draftFrom }), r: [], t: text }, w }));
-        boxMine.set(key, { content: boxContent(text, draftFrom), w });
+        store.setItem(key, JSON.stringify({ t: Date.now(), v: { a: [], ...(isOwn && { p: true as const }), r: [], t: text }, w }));
+        boxMine.set(key, { content: boxContent(text, isOwn), w });
 
         if (mine === undefined) {
             prune(draftKeyPrefix(binding.userId));

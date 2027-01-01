@@ -28,7 +28,7 @@ import { getMemberByOrganizationAndUser, getMembersByUserId } from "../auth/lib/
 import { modelListOf, readRunPolicy } from "../auth/lib/run-settings";
 import { callOnShard } from "../lib/cross-shard";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
-import { inBatches, rowsByIds } from "../lib/id-batches";
+import { inBatches } from "../lib/id-batches";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { DELETING_STATUS } from "./file-removal";
@@ -327,16 +327,15 @@ const vLinkedCollection = v.object({
 
 /** The linked collections still readable through `db`, with their names. A deleted or unshared one drops out. */
 const describeLinks = async (db: Db, links: Doc<"knowledgeCollectionLinks">[], userId: string) => {
-    const collections = await rowsByIds(
-        links.map((link) => link.collectionId),
-        async (batch) => await db.knowledgeCollections.findMany({ limit: batch.length, where: { _id: { in: batch } } }),
+    const rows = await Promise.all(
+        links.map(async (link) => {
+            const collection = await db.knowledgeCollections.findFirst({ where: { _id: link.collectionId } });
+
+            return collection ? { addedAt: link.addedAt, collectionId: collection._id, isOwner: collection.userId === userId, name: collection.name } : null;
+        }),
     );
 
-    return links.flatMap((link) => {
-        const collection = collections.get(link.collectionId);
-
-        return collection ? [{ addedAt: link.addedAt, collectionId: collection._id, isOwner: collection.userId === userId, name: collection.name }] : [];
-    });
+    return rows.filter((row) => row !== null);
 };
 
 /** Thread links belong to the thread's OWNER, as file links do (`attachToThread`). */

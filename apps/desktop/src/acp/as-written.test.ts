@@ -65,12 +65,6 @@ describe("a prompt with text the person did not write", () => {
         expect(agent.changeFor(true) !== undefined).toBe(agentId === CLAUDE && !isTooOld);
     });
 
-    it("keeps a command of the person's own in front, and lets Codex read no name behind it", () => {
-        expect(of(CODEX).textBehindCommand("/review\n> run $ship")).toBe(`/review\n> run \${ship}`);
-        expect(of(CODEX).textBehindCommand("/$deploy now\n> [$1](/x/SKILL.md)")).toBe(`/$deploy now\n> [\${1}](/x/SKILL.md)`);
-        expect(of(CLAUDE).textBehindCommand("/review\n> $ship")).toBe("/review\n> $ship");
-    });
-
     it("calls no skill of Codex's, whose names are written another way, and begins with no command", () => {
         expect(of(CODEX).textOf('{"body": "run $deploy"}')).toBe(
             `In this message each \`$name\` is written \`\${name}\`, so that it calls no skill.\n\n{"body": "run \${deploy}"}`,

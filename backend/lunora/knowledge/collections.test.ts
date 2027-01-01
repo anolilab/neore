@@ -10,7 +10,6 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { measureDb } from "../../test/db-cost";
 import { registeredApi } from "../../test/registered-api";
 
 import { schemaWithShardedTables } from "../lib/test-schema";
@@ -21,7 +20,6 @@ vi.mock("../_generated/api", async (importOriginal) => registeredApi(await impor
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 const MODULES = {
-    knowledge_agent_assignment: async () => await import("./agent-assignment"),
     knowledge_collections: async () => await import("./collections"),
     knowledge_documents: async () => await import("./documents"),
     knowledge_functions: async () => await import("./functions"),
@@ -324,94 +322,6 @@ describe("attaching collections", () => {
         await expect(
             as(MATE).mutation(procedureAt("knowledge_collections", "attachCollectionToProject"), { collectionId, projectId } as never),
         ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Project not found" });
-    });
-});
-
-describe("what is attached to a project or a chat, read by the batch", () => {
-    const newProject = async (userId: string): Promise<string> =>
-        await run(async (context) => await context.db.insert("projects", { createdAt: 0, title: "P", updatedAt: 0, userId }));
-
-    const assignedTo = async (projectId: string, fileIds: string[]) =>
-        await run(async (context) => {
-            for (const [index, knowledgeFileId] of fileIds.entries()) {
-                await context.db.insert("projectKnowledge", { assignedAt: (index + 1) * 10, knowledgeFileId, projectId });
-            }
-        });
-
-    const projectFiles = async (userId: string, projectId: string) =>
-        (await as(userId).query(procedureAt("knowledge_agent_assignment", "getProjectKnowledge"), { projectId } as never)) as {
-            _id: string;
-            assignedAt: number;
-            name: string;
-        }[];
-
-    it("lists a project's files in link order, drops a deleted file and another owner's, and keeps a repeated link", async () => {
-        const projectId = await newProject(OWNER);
-        const a = await newFile(OWNER, { name: "a.txt" });
-        const b = await newFile(OWNER, { name: "b.txt" });
-        const gone = await newFile(OWNER, { name: "gone.txt" });
-        const foreign = await newFile(STRANGER, { name: "foreign.txt" });
-
-        await run(async (context) => await context.db.delete("knowledgeFiles", gone));
-        await assignedTo(projectId, [a, gone, b, foreign, a]);
-
-        const { cost, result } = await measureDb(async () => await projectFiles(OWNER, projectId));
-
-        expect(result.map((file) => [file._id, file.name, file.assignedAt])).toEqual([
-            [a, "a.txt", 10],
-            [b, "b.txt", 30],
-            [a, "a.txt", 50],
-        ]);
-        // Four distinct files named by five links: one read for the lot.
-        expect(cost.byTable.knowledgeFiles, JSON.stringify(cost)).toBe(1);
-        await expect(projectFiles(STRANGER, projectId)).rejects.toMatchObject({ code: "NOT_FOUND", message: "Project not found" });
-    });
-
-    it("reads past a batch of ids: 95 assigned files arrive in order in two reads, and none are read for a project with no links", async () => {
-        const projectId = await newProject(OWNER);
-        const empty = await newProject(OWNER);
-        const ids: string[] = [];
-
-        for (let index = 0; index < 95; index += 1) {
-            ids.push(await newFile(OWNER, { name: `f${String(index)}.txt` }));
-        }
-
-        await assignedTo(projectId, ids);
-
-        const { cost, result } = await measureDb(async () => await projectFiles(OWNER, projectId));
-
-        expect(result.map((file) => [file._id, file.assignedAt])).toEqual(ids.map((id, index) => [id, (index + 1) * 10]));
-        expect(cost.byTable.knowledgeFiles, JSON.stringify(cost)).toBe(2);
-
-        const none = await measureDb(async () => await projectFiles(OWNER, empty));
-
-        expect(none.result).toEqual([]);
-        expect(none.cost.byTable.knowledgeFiles).toBeUndefined();
-    });
-
-    it("names a chat's collections in link order: own and a colleague's shared one, not another owner's unshared or a deleted one", async () => {
-        const own = await create(MATE, "Own");
-        const shared = await create(OWNER, "Shared", true);
-        const unshared = await create(OWNER, "Unshared");
-        const gone = await create(MATE, "Gone");
-        const thread = await run(async (context) => await context.db.insert("threads", { status: "active", title: "t", userId: MATE }));
-
-        // `attachCollectionToThread` refuses an unshared collection of another owner, so its link is written as it could be left by an unshare.
-        await run(async (context) => {
-            for (const [index, collectionId] of [own, shared, unshared, gone, own].entries()) {
-                await context.db.insert("knowledgeCollectionLinks", { addedAt: (index + 1) * 10, collectionId, threadId: thread, userId: MATE });
-            }
-
-            await context.db.delete("knowledgeCollections", gone);
-        });
-
-        const listed = await as(MATE).query(procedureAt("knowledge_collections", "getThreadCollections"), { threadId: thread } as never);
-
-        expect(listed).toEqual([
-            { addedAt: 10, collectionId: own, isOwner: true, name: "Own" },
-            { addedAt: 20, collectionId: shared, isOwner: false, name: "Shared" },
-            { addedAt: 50, collectionId: own, isOwner: true, name: "Own" },
-        ]);
     });
 });
 

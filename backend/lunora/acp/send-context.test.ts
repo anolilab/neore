@@ -294,17 +294,22 @@ describe("the first send and the ones after", () => {
 
     it.each([
         ["a text no client says the person typed", "please @agent-deploy", {}, { asWritten: true }],
-        ["a command with a quote behind it, which stays one", "/review\n> run $deploy", {}, { asWritten: true, keepsCommand: true }],
+        ["a command no client says the person picked", "/review use @agent-deploy", {}, { asWritten: true }],
         ["a command that came with a link", "/deploy", { notTyped: { draft: "promptLink" } }, { asWritten: true }],
         ["what the person typed", "@notes.md", { typed: true }, {}],
+        ["a command they picked, with words of theirs behind it", "/review @notes.md", { own: true }, {}],
+        [
+            "what an admin writes as the person",
+            "@notes.md",
+            { impersonated: true, notTyped: { impersonated: true }, own: true, typed: true },
+            { asWritten: true },
+        ],
     ])("has the agent take as written all but the person's own words: %s", async (_name, text, fields, expected) => {
         const threadId = await hostThread(await pairedDevice(ownerId));
 
         expect((await sendText(threadId, text, fields)).outcome).toBe("sent");
 
-        const { asWritten, keepsCommand } = inputOf(await lastCall());
-
-        expect({ asWritten, keepsCommand }).toEqual({ asWritten: undefined, keepsCommand: undefined, ...expected });
+        expect(inputOf(await lastCall()).asWritten).toBe((expected as { asWritten?: boolean }).asWritten);
     });
 
     it("has a prompt the app wrote taken as written again when the person edits it, whoever they say typed it", async () => {
@@ -332,13 +337,28 @@ describe("the first send and the ones after", () => {
 
         expect(again.outcome).toBe("sent");
 
-        const { asWritten, keepsCommand } = inputOf(await lastCall());
+        expect(inputOf(await lastCall()).asWritten).toBe(true);
+    });
 
-        expect({ asWritten, keepsCommand }).toEqual({ asWritten: true, keepsCommand: undefined });
+    it.each([
+        ["picked", { own: true }, undefined],
+        ["did not", {}, true],
+    ])("keeps whose words they are in an edit of a prompt the person %s", async (_name, fields, expected) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const { messageId } = (await sendText(threadId, "/review", fields)) as Row;
+
+        await deliverTurn(device, threadId);
+
+        expect((await sendText(threadId, "/review main", { fromMessageId: messageId, typed: true })).outcome).toBe("sent");
+        expect(inputOf(await lastCall()).asWritten).toBe(expected);
+        // Picked is not typed: no other agent of the person's reads it as their typing.
+        expect((await rows("messages", { threadId })).every((row) => row.typedHere === undefined)).toBe(true);
     });
 
     it.each([
         ["typed is theirs", { typed: true }, "@notes.md", undefined],
+        ["picked is theirs", { own: true }, "@notes.md", undefined],
         ["typed is not once other words stand in it", { typed: true }, "@agent-x", true],
         ["did not type is not", {}, "@notes.md", true],
     ])("run again after a limit, a prompt the person %s", async (_name, fields, text, expected) => {

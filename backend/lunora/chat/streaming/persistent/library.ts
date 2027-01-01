@@ -33,7 +33,7 @@ import { type OpenToolProgress, openToolProgress, storedToolProgress, toolProgre
 import { cancelHeldWork, HELD_PAUSE_TTL_MS, releaseHeldWork } from "../../lib/held-run";
 import { discardPausedThreadSecrets, discardThreadSecrets, replyKeyOfStream } from "../../lib/secret-requests";
 import { recordRunEnd } from "../../../public-api/events-log";
-import { openRequestsOfThread } from "../../lib/tool-approval-claim";
+import { findPendingRequestOnLatestTurn } from "../../lib/tool-approval-claim";
 import { ASK_USER_TOOL_NAME } from "../../tools/ask-user-constants";
 import { MAX_LENGTH } from "../../../lib/validators";
 import { lapseHeldSteers } from "../../lib/held-steer";
@@ -943,14 +943,8 @@ const pendingRequestOfStream = async (
         .take(PENDING_REQUEST_ROWS);
     const mine = rows.filter((row) => row.status === "pending" && row.createdAt >= stream._creationTime).toSorted((a, b) => a.createdAt - b.createdAt);
 
-    if (mine.length === 0) {
-        return undefined;
-    }
-
-    const open = await openRequestsOfThread(ctx, stream.threadId as Id<"threads">);
-
     for (const row of mine) {
-        const request = open.get(row.approvalId);
+        const request = await findPendingRequestOnLatestTurn(ctx, stream.threadId as Id<"threads">, row.approvalId);
 
         if (request?.toolCallId) {
             const asked = request.toolName === ASK_USER_TOOL_NAME ? (request.input as { question?: unknown; questions?: unknown } | undefined) : undefined;

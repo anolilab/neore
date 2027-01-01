@@ -115,6 +115,8 @@ export interface SendToHostInput {
     organizationId?: string;
     /** The API key that sends it, if one does (`lib/origin.ts`): said by every caller, since a key's prompt sent without it would be the person's. */
     origin: TurnOrigin | undefined;
+    /** Nothing but what the owner typed, and commands they picked from the agent's list, is in the text (`lib/send-turn.ts`). */
+    own?: boolean;
     plan: "free" | "premium";
     requestId: string;
     /** Add the text to the turn that runs instead of starting one (`lib/steer-turn.ts`): refused as `turn_not_running` when none does. */
@@ -421,6 +423,11 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
     const isEdit = target?.outcome === "ok";
     const sentAgainFrom = args.origin === undefined ? promptOriginOf(sentAgain?.message as Parameters<typeof promptOriginOf>[0]) : undefined;
+    const wasOwn = sentAgain?.typedHere === true || sentAgain?.ownHere === true;
+    const claimsOwn = args.own === true || args.typed === true;
+    // An edit can keep any word of the prompt it replaces. A prompt sent again as it was says for itself whose it is.
+    const isSameAgain = wasOwn && extractText(sentAgain?.message as Parameters<typeof extractText>[0]) === text;
+    const own = isEdit ? claimsOwn && wasOwn : claimsOwn || isSameAgain;
     const queued = await queueHostTurn(
         ctx,
         {
@@ -438,10 +445,10 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
                     : {},
             ),
             origin: args.origin,
+            own,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
             restoreNotice,
             ...(sentAgainFrom !== undefined && { sentAgainFrom }),
-            sentAgainAsTyped: !isEdit && sentAgain?.typedHere === true && extractText(sentAgain.message as Parameters<typeof extractText>[0]) === text,
             session,
             // Whoever sends it, the text is a stranger's.
             taintedBy: mergeTaint(args.taintedBy, sentAgainFrom === undefined ? undefined : ORIGIN_TAINT),
@@ -492,6 +499,8 @@ export const sendToHost = internalMutation
         notTyped: v.optional(vNotTypedMarks),
         // The caller's verified active organization (`getSessionOrganizationForCap`).
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        // The client says so of text that holds a command they picked besides; the marks above still win.
+        own: v.optional(v.boolean()),
         // The caller's tier, as `/chat/start` takes it: the limit a paying account has is its own.
         plan: v.union(v.literal("free"), v.literal("premium")),
         requestId: v.string().max(MAX_LENGTH.id),
@@ -565,6 +574,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     const {
         draftFrom: rawDraftFrom,
         fromMessageId,
+        own,
         requestId,
         steer,
         text: rawText,
@@ -587,6 +597,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         threadId.length > MAX_LENGTH.id ||
         (fromMessageId !== undefined && (typeof fromMessageId !== "string" || fromMessageId.length === 0 || fromMessageId.length > MAX_LENGTH.id)) ||
         (steer !== undefined && (steer !== true || fromMessageId !== undefined)) ||
+        (own !== undefined && typeof own !== "boolean") ||
         (typed !== undefined && typeof typed !== "boolean") ||
         text.trim() === "" ||
         text.length > MAX_SEND_CHARS ||
@@ -640,6 +651,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         impersonated: placed.impersonating === true,
         notTyped,
         organizationId,
+        ...(own === true && { own }),
         plan,
         requestId,
         ...(steer === true && { steer }),

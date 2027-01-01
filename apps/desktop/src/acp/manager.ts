@@ -219,6 +219,12 @@ export interface ManagerOptions {
     cancelGraceMs?: number;
     /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
     checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
+
+    /**
+     * Throws where an agent that runs in the folder may not start its own program again, as a start there would be refused (`session.ts#takeAsWritten`). Absent: the
+     * {@link plan} says so, since this computer's core looks at the project each time it makes one.
+     */
+    checkProject?: (agentKey: string, folder: string) => Promise<void>;
     /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
     connectedServers?: ConnectedServers;
     /** Ends the agent of a run that was quiet for longest (`QuietRuns.makeRoom`): called where {@link ManagerOptions.freePlaces} freed none. */
@@ -236,6 +242,7 @@ export interface ManagerOptions {
     /** Asks which idle sessions have lost their chat and ends those (`HostPoster.checkSessions`): called before a start is refused for want of a place. */
     freePlaces?: () => Promise<void>;
     gate?: PermissionGate;
+
     /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
     gateway?: GatewayTokens;
 
@@ -253,7 +260,6 @@ export interface ManagerOptions {
      * without it the agent would use its own account. Absent (a server's manager): no agent is linked.
      */
     links?: Pick<AgentLinks, "isLinked" | "start">;
-
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
     /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */
@@ -270,6 +276,7 @@ export interface ManagerOptions {
     onRun?: (threadId: string, event: RunEvent) => void;
     /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
     onSavedSession?: (nativeSessionId: string) => void;
+
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
     openPreviewWindow?: (target: OpenablePreview) => PreviewWindowHandle;
 
@@ -278,9 +285,9 @@ export interface ManagerOptions {
      * agent answered, and closed as soon as it ended or its start failed; the core opens only a session its own check of the start announced.
      */
     openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
-
     /** Notes a session that opened on this computer and answers whether an API key began its chat (`origin_sessions.rs`). Absent on a server, where none can. */
     originSessionOpened?: (nativeSessionId: string, opened: { byOrigin: boolean; from: string | undefined; isFork: boolean }) => boolean;
+
     /** Whether a prompt nobody typed began the chat of an agent's saved session, as this computer noted it. */
     originSessionStarted?: (nativeSessionId: string) => boolean;
 
@@ -292,16 +299,10 @@ export interface ManagerOptions {
 
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
-
     /** What sharing an open preview with the person's other devices needs. Absent in a build without a relay: nothing is offered then. */
     previewShare?: Pick<ShareDependencies, "confirm" | "connect" | "domain" | "isDirectOn" | "post">;
     /** What an agent needs to work in a folder without the project's own settings, or undefined where that cannot be said. Absent on a server. */
     projectAlone?: (agentKey: string, folder: string) => Promise<ProjectAlone | undefined>;
-    /**
-     * Throws where an agent that runs in the folder may not start its own program again, as a start there would be refused (`session.ts#takeAsWritten`). Absent: the
-     * {@link plan} says so, since this computer's core looks at the project each time it makes one.
-     */
-    checkProject?: (agentKey: string, folder: string) => Promise<void>;
     /** Whether the project in a folder is what the person accepted of it (`untrusted-project.ts#projectStanding`). Absent on a server, where nothing unwatched starts. */
     projectStanding?: (agentKey: string, folder: string) => Promise<ProjectStanding>;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
@@ -665,14 +666,14 @@ export class AcpManager {
                         ...(recorded && { checkpoints: checkpointsOf(checkpoints, root) }),
                         // Only for a session the backend sees, on this computer: the servers are reached over its loopback address.
                         ...(root !== undefined && this.options.connectedServers !== undefined && { connectedServers: this.options.connectedServers }),
+                        checkProject: async () => {
+                            await (this.options.checkProject ?? this.options.plan)(agentKey, plan.cwd);
+                        },
                         firstParty: plan.firstParty,
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
-                        checkProject: async () => {
-                            await (this.options.checkProject ?? this.options.plan)(agentKey, plan.cwd);
-                        },
                         heldForMove: () => this.moving.has(created.id),
                         ...(this.options.originSessionOpened !== undefined && {
                             isOriginChat: (native, opened) =>
@@ -877,7 +878,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; keepsCommand?: boolean; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);

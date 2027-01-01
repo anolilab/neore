@@ -213,8 +213,6 @@ interface SteerOptions {
 interface QueuedPrompt {
     /** It holds text the person did not write, beside what `origin` and `handoff` say (`as-written.ts`). */
     asWritten?: boolean;
-    /** With `asWritten`: it begins with a command of the person's own all the same, which stays one. */
-    keepsCommand?: boolean;
     /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
     beforeRun?: () => Promise<void>;
     /** The account guidance that rides beside `prompt` for the agent only ({@link AgentSession.send}). */
@@ -312,10 +310,10 @@ export interface SessionOptions {
 
     /** Says what this agent reports it can do. Defaults to the handshake's own (`capabilities.ts`); tests stand in for an agent that reports more. */
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
-    /** Throws where a start of the agent in its project would be refused now (`manager.ts#checkProject`): asked before the agent starts its own program again. */
-    checkProject?: () => Promise<void>;
     /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
     checkpoints?: SessionCheckpoints;
+    /** Throws where a start of the agent in its project would be refused now (`manager.ts#checkProject`): asked before the agent starts its own program again. */
+    checkProject?: () => Promise<void>;
     /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
     connectedServers?: Pick<ConnectedServers, "close" | "open">;
     /** Counts what a prompt of an agent that names no cost took, and answers about what the session cost so far in US dollars (`cost-estimate.ts`). */
@@ -694,6 +692,9 @@ export class AgentSession {
     /** The agent that answered took none of the project's own settings. */
     private isWithoutProject = false;
 
+    /** The mode the agent was in before a change of how it takes prompts that failed, or that left it in another one: the next change asks for it again. */
+    private modeToKeep: string | undefined;
+
     /** How the agent takes the names in a prompt. */
     private readonly asWritten: AsWritten;
 
@@ -1028,6 +1029,8 @@ export class AgentSession {
         if (mode === undefined) {
             throw new Error("the agent offers no modes");
         }
+
+        this.modeToKeep = undefined;
 
         // Before the agent is asked: what it says of the change by itself can come first.
         const settle = this.guard.mode.pick(valueId);
@@ -2130,11 +2133,10 @@ export class AgentSession {
         }
     }
 
-    private run({ asWritten, context, handoff, keepsCommand, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
+    private run({ asWritten, context, handoff, onTurn, origin, prompt, turnId, typed }: QueuedPrompt): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         turn.isAsWritten = asWritten === true || origin !== undefined || handoff !== undefined;
-        turn.keepsCommand = keepsCommand === true && origin === undefined && handoff === undefined;
 
         turn.origin = origin;
 
@@ -2208,7 +2210,7 @@ export class AgentSession {
         const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
         const given = this.textFor(turn, promptText(turn, notes));
         const project = looked?.project;
-        const change = this.asWritten.changeFor(turn.isAsWritten && !turn.keepsCommand);
+        const change = this.asWritten.changeFor(turn.isAsWritten);
 
         if (change !== undefined && !(await this.isReadyAfter(change, turn, { given, project }))) {
             return;
@@ -2258,7 +2260,7 @@ export class AgentSession {
     /** Hands the agent the prompt and waits for its answer. The person's rules end with that, before the turn is over: its commands and its folder are looked after first. */
     private async askAgent(turn: Turn, given: string, context: string | undefined): Promise<unknown> {
         try {
-            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context === undefined || turn.keepsCommand ? context : this.textFor(turn, context)));
+            return await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context === undefined ? undefined : this.textFor(turn, context)));
         } finally {
             this.runTurn.end();
         }
@@ -2688,11 +2690,7 @@ export class AgentSession {
 
     /** What the agent is given of `given`, a part of this turn's prompt. One that nobody typed stays as it came: it is refused when it names a command. */
     private textFor(turn: Turn, given: string): string {
-        if (!turn.isAsWritten || turn.origin !== undefined) {
-            return given;
-        }
-
-        return turn.keepsCommand ? this.asWritten.textBehindCommand(given) : this.asWritten.textOf(given);
+        return turn.isAsWritten && turn.origin === undefined ? this.asWritten.textOf(given) : given;
     }
 
     private async lookAfterOrigin(turn: Turn): Promise<void> {
@@ -2742,14 +2740,18 @@ export class AgentSession {
         this.unsent = turn;
 
         const { said } = this.guard.mode;
-        const mode = modeChoiceOf(this.offered)?.optionId;
+        const choice = modeChoiceOf(this.offered);
+        const mode = this.modeToKeep ?? choice?.current;
         // It judges each choice by those before it, and a model decides which efforts there are.
-        const kept = [...(this.offered.configOptions ?? [])].filter(({ id }) => id !== mode).toSorted((a, b) => Number(b.category === "model") - Number(a.category === "model"));
+        const kept = [...(this.offered.configOptions ?? [])].toSorted((a, b) => Number(b.category === "model") - Number(a.category === "model"));
+
+        // Said as well: an agent whose program did not start once has forgotten the session, and takes the mode from its history, which can be an older and wider one.
+        this.modeToKeep = mode;
 
         try {
             const answer = await resumeSession(this.connection, {
                 configOptions: kept.map(({ currentValue, id }) => {
-                    return { configId: id, value: currentValue };
+                    return { configId: id, value: mode !== undefined && id === choice?.optionId ? mode : currentValue };
                 }),
                 cwd: this.options.folder,
                 mcpServers: this.mcpServers,
@@ -2767,6 +2769,11 @@ export class AgentSession {
                 this.reportOptions();
             }
 
+            if (modeChoiceOf(this.offered)?.current !== mode) {
+                throw new Error("it came back in another mode");
+            }
+
+            this.modeToKeep = undefined;
             change.ended(true);
         } catch (error) {
             change.ended(false);

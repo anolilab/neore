@@ -23,7 +23,6 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { authQuery } from "../lib/crpc";
-import { inBatches } from "../lib/id-batches";
 import { MAX_LENGTH } from "../lib/validators";
 
 const IMAGE_MIME_PREFIX = "image/";
@@ -201,8 +200,8 @@ export const listUserImages = authQuery
                       .order("desc")
                       .take(MAX_DOCUMENT_SCAN);
 
-        // Resolve thread titles in batches: up to 60 vault rows and MAX_DOCUMENT_SCAN
-        // documents may each name a different thread.
+        // Resolve thread titles in a single batch. Both sources may reference
+        // many threads, but typically a handful in practice.
         const threadIds = new Set<string>();
 
         for (const row of vaultImages) {
@@ -219,17 +218,13 @@ export const listUserImages = authQuery
 
         const threadTitleById = new Map<string, string | null>();
 
-        const pages = await Promise.all(
-            inBatches([...threadIds] as Id<"threads">[]).map(
-                async (batch) => await context.db.threads.findMany({ limit: batch.length, where: { _id: { in: batch } } }),
-            ),
-        );
+        await Promise.all(
+            [...threadIds].map(async (tid) => {
+                const thread = await context.db.get("threads", tid as Id<"threads">);
 
-        for (const { page } of pages) {
-            for (const thread of page) {
-                threadTitleById.set(thread._id, thread.title ?? null);
-            }
-        }
+                threadTitleById.set(tid, (thread as { title?: string } | null)?.title ?? null);
+            }),
+        );
 
         // Materialise unified shape. `createdAt` on the returned items
         // always carries `_creationTime` so the in-memory sort matches the

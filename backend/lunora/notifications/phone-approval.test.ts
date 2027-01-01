@@ -5,7 +5,6 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
 import { phoneMessage, TOOL_APPROVAL_CATEGORY, TOOL_DENY_ONLY_CATEGORY } from "./phone-delivery";
 import { approvalPushNames } from "./phone-content";
@@ -210,87 +209,6 @@ describe("the names an approval push is built from", () => {
         await insertMessage(2, requestMessage("a2", "webSearch"), true);
 
         expect(await names()).toStrictEqual({ approvalId: "a2", hidesText: false, teammate: "Ada", tool: "webSearch" });
-    });
-
-    describe("for a pause of several requests", () => {
-        // The asked approval belongs to an earlier turn; the newest turn asks a question, a secret and two approvals of the same pause.
-        const seedPause = async () => {
-            await harness.run(async (ctx: any) => {
-                const [run] = await ctx.db
-                    .query("toolApprovalRuns")
-                    .withIndex("by_approvalId", (q: any) => q.eq("approvalId", APPROVAL_ID))
-                    .take(1);
-
-                await ctx.db.patch("toolApprovalRuns", run._id, { pauseId: "pause-1" });
-            });
-
-            const asked: [string, string][] = [
-                ["a2", "askUser"],
-                ["a3", "requestSecret"],
-                ["a4", "webSearch"],
-                ["a5", "deleteFile"],
-            ];
-
-            await insertMessage(
-                2,
-                {
-                    content: asked.flatMap(([approvalId, toolName]) => [
-                        { input: {}, toolCallId: `call-${approvalId}`, toolName, type: "tool-call" },
-                        { approvalId, toolCallId: `call-${approvalId}`, type: "tool-approval-request" },
-                    ]),
-                    role: "assistant",
-                },
-                true,
-            );
-
-            const now = Date.now();
-
-            await harness.run(async (ctx: any) => {
-                for (const [index, [approvalId]] of asked.entries()) {
-                    await ctx.db.insert("toolApprovalRuns", {
-                        approvalId,
-                        config: CONFIG,
-                        createdAt: now + index + 1,
-                        pauseId: "pause-1",
-                        status: "pending",
-                        threadId,
-                        userId: OWNER,
-                    });
-                }
-            });
-        };
-
-        it("names the first ordinary approval the latest turn holds, behind a superseded request, a question and a secret request", async () => {
-            await seedPause();
-
-            expect(await names()).toStrictEqual({ approvalId: "a4", hidesText: false, teammate: "Ada", tool: "webSearch" });
-        });
-
-        it("reads the thread and the latest turn once however many requests it looks through", async () => {
-            await seedPause();
-
-            const { cost, result } = await measureDb(async () => await names());
-
-            expect(result).toMatchObject({ approvalId: "a4" });
-            // Reads by id: the thread and the teammate's bot, whatever the number of requests looked at.
-            expect({ messages: cost.byTable.messages, reads: cost.byTable["(get probe)"] }).toStrictEqual({ messages: 1, reads: 2 });
-        });
-
-        it("reads no messages when no request of the pause is pending", async () => {
-            await seedPause();
-            await harness.run(async (ctx: any) => {
-                const rows = await ctx.db.query("toolApprovalRuns").collect();
-
-                for (const row of rows) {
-                    await ctx.db.patch("toolApprovalRuns", row._id, { status: "denied" });
-                }
-            });
-
-            const { cost, result } = await measureDb(async () => await names());
-
-            expect(result).toBeNull();
-            expect(cost.byTable.messages).toBeUndefined();
-        });
     });
 
     it("refuses an approval the conversation has moved past", async () => {

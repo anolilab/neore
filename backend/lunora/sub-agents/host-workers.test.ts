@@ -7,7 +7,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { signedIn } from "../../test/signed-in";
+import { signedIn, signedInNotOwn } from "../../test/signed-in";
 
 /** The clock the tests that check a stamp run on. */
 const NOW = 1_800_000_000_000;
@@ -957,6 +957,28 @@ describe("the end of a host turn", () => {
         expect(await runRow(queued.runId)).toMatchObject({ status: "running" });
         expect(await sendCalls()).toHaveLength(2);
         expect((await sessionOf(receipt.workerId)).status).toBe("busy");
+    });
+
+    it.each([
+        ["the client says so", { own: true }, false, undefined],
+        ["somebody says so", {}, false, true],
+        ["it is their own sign-in that does", { own: true }, true, true],
+    ])("has the agent take a message as the person's own word only when %s", async (_name, fields, notOwn, expected) => {
+        const device = await pairedDevice();
+        const receipt = await createHostWorker(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await (notOwn ? await signedInNotOwn(harness, OWNER, "extension") : signedIn(harness, OWNER)).mutation(
+            functions.dispatchToWorker as never,
+            { clientId: "second", message: "/deploy @agent-x", workerId: receipt.workerId, ...fields } as never,
+        );
+        await finishTurn(device, receipt.workerId);
+
+        const inputs = (await sendCalls()).map((call) => JSON.parse(call.input as string) as Row);
+
+        // The lead's task never is.
+        expect(inputs.find(({ text }) => text !== "/deploy @agent-x")).toMatchObject({ asWritten: true });
+        expect(inputs.find(({ text }) => text === "/deploy @agent-x")?.asWritten).toBe(expected);
     });
 
     it("fails a queued message, sending nothing, when its owner leaves the organization while it waits", async () => {

@@ -117,8 +117,8 @@ describe("a prompt that holds text the person did not write", () => {
         expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/prompt"]);
         expect(sent[0]?.params).toEqual({
             _meta: VERBATIM,
-            // The model first: it says which efforts there are. The mode stays by itself.
-            configOptions: [{ configId: "model", value: "sonnet" }, { configId: "effort", value: "low" }],
+            // The model first: it says which efforts there are.
+            configOptions: [{ configId: "model", value: "sonnet" }, { configId: "mode", value: "default" }, { configId: "effort", value: "low" }],
             cwd: "/work",
             mcpServers: [],
             sessionId: "native",
@@ -149,22 +149,25 @@ describe("a prompt that holds text the person did not write", () => {
         expect(sent.map(({ method }) => method)).toEqual(["session/prompt"]);
     });
 
-    it("leaves a command of the person's own in front one, with a quote behind it", async () => {
-        const claude = await open();
+    it("keeps the mode the agent was in, and goes to no agent that came back in another one", async () => {
+        const inMode = (mode: string): Frame => {
+            return { configOptions: [{ ...option("mode", "mode", mode), options: [...CHOICES, { name: "Auto", value: "auto" }] }, option("model", "model", "sonnet")] };
+        };
+        const answers = [inMode("auto"), inMode("default")];
+        const { ended, sent, session } = await open({ resume: (id, write) => write({ id, result: answers.shift() }) });
 
-        claude.session.send("/review\n> @agent-x", { asWritten: true, keepsCommand: true, origin: undefined });
-        await untilEnded(claude.ended);
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        await untilEnded(ended);
 
-        // Claude Code reads no other name in a prompt that begins with a slash.
-        expect(claude.sent.map(({ method }) => method)).toEqual(["session/prompt"]);
-        expect(claude.sent[0]?.params.prompt).toEqual([{ text: "/review\n> @agent-x", type: "text" }]);
+        expect(sent.map(({ method }) => method)).toEqual(["session/resume"]);
+        expect(ended[0]).toMatchObject({ reason: "failed" });
 
-        const codex = await open({ agent: "@agentclientprotocol/codex-acp" });
+        // The mode from before is asked for, not the one it came back in.
+        session.send("> quoted", { asWritten: true, origin: undefined });
+        await untilEnded(ended, 2);
 
-        codex.session.send("/review\n> $ship", { asWritten: true, keepsCommand: true, origin: undefined });
-        await untilEnded(codex.ended);
-
-        expect(codex.sent[0]?.params.prompt).toEqual([{ text: `/review\n> \${ship}`, type: "text" }]);
+        expect(sent.map(({ method }) => method)).toEqual(["session/resume", "session/resume", "session/prompt"]);
+        expect(sent[1]?.params.configOptions).toContainEqual({ configId: "mode", value: "default" });
     });
 
     it.each([
