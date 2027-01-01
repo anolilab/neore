@@ -10,7 +10,7 @@ export const Route = createFileRoute("/auth/sign-in")({
     component: RouteComponent,
     head: ({ match }) => {
         return {
-            meta: seo({ noIndex: true, title: match.context.i18n._(msg`Sign In`) }),
+            meta: seo({ noIndex: true, title: match.context.i18n._(msg`Sign in`) }),
         };
     },
 });

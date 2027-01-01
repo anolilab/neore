@@ -70,18 +70,18 @@ const TeamCell = ({ className, classNames, refetchTeams, team }: TeamCellPropert
                     <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => setIsMembersDialogOpen(true)}>
                             <UsersIcon className={classNames?.icon} />
-                            {t`Manage Members`}
+                            {t`Manage members`}
                         </DropdownMenuItem>
 
                         <DropdownMenuItem onClick={() => setIsLeaveDialogOpen(true)} variant="destructive">
                             <SignOutIcon className={classNames?.icon} />
-                            {t`Leave Team`}
+                            {t`Leave team`}
                         </DropdownMenuItem>
 
                         {isOwner && (
                             <DropdownMenuItem onClick={() => setIsDeleteDialogOpen(true)} variant="destructive">
                                 <TrashIcon className={classNames?.icon} />
-                                {t`Delete Team`}
+                                {t`Delete team`}
                             </DropdownMenuItem>
                         )}
                     </DropdownMenuContent>

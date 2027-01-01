@@ -128,7 +128,10 @@ const RouteComponent = () => {
                 <div className="flex h-dvh w-full overflow-hidden">
                     <AppSidebar content={sidebarContent} header={sidebarHeader} />
                     <SidebarInset className="bg-surface-main">
-                        <SiteHeader themeToggle={<ModeToggle className="text-foreground" />} trigger={<SidebarTrigger className="ml-2" name="left" />}>
+                        <SiteHeader
+                            themeToggle={<ModeToggle className="text-foreground" />}
+                            trigger={<SidebarTrigger className="ml-2" name="left" side="left" />}
+                        >
                             <Breadcrumb>
                                 <BreadcrumbList className="gap-1 text-sm">
                                     {breadcrumbItems.map((item, index) => (

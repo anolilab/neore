@@ -1247,8 +1247,13 @@ const runChatStartOnShard = async (
     }
 
     // Reads the documents' text under a budget for the run's final model, and puts it at the front of the message. Once: the first call
-    // takes the pending documents.
-    const attachDocuments = async (model: string, options: DocumentBudgetOptions = {}): Promise<Response | undefined> => {
+    // takes the pending documents. `budgetOptions` is asked only when there is one.
+    const attachDocuments = async (
+        model: string,
+        budgetOptions: () => Promise<DocumentBudgetOptions> = async () => {
+            return {};
+        },
+    ): Promise<Response | undefined> => {
         const pending = [...pendingDocuments];
 
         pendingDocuments.length = 0;
@@ -1256,6 +1261,8 @@ const runChatStartOnShard = async (
         if (pending.length === 0) {
             return undefined;
         }
+
+        const options = await budgetOptions();
 
         try {
             assertAttachWindow();
@@ -1463,7 +1470,8 @@ const runChatStartOnShard = async (
     if (contentType === "text") {
         const refused = await attachDocuments(
             effectiveModel,
-            await documentBudgetOptions(context, { auto: body.autoModel === true && !isAnonymous, model: effectiveModel, threadId: validThreadId, userId }),
+            async () =>
+                await documentBudgetOptions(context, { auto: body.autoModel === true && !isAnonymous, model: effectiveModel, threadId: validThreadId, userId }),
         );
 
         if (refused) {

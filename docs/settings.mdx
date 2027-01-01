@@ -11,24 +11,19 @@ Customize your Neore Chat experience with comprehensive settings for account man
 
 Access settings from the dashboard navigation or use `Ctrl+,` (Mac: `Cmd+,`) if available.
 
-Settings open in a modal with four groups in the sidebar:
+Settings open in a modal with six groups in the sidebar:
 
 | Group | Pages |
 |---|---|
-| **App** | Customization, Keyboard Shortcuts |
-| **Chat** | Personalization, System Prompts, Knowledge Base, Models, Agent, MCP Servers, API Keys |
-| **Account** | Account, Security, API Keys, Organizations, Organization, Billing, Members |
-| **Privacy** | Privacy & Data, Shared by you |
+| **App** | Customization, Keyboard shortcuts |
+| **Chat** | Personalization, System prompts, Knowledge base, Models, Archived chats |
+| **Agents** | Agent, Sub-agent roles, Tool permissions, Bots, Triggers |
+| **Connections** | Connectors, Messenger, MCP servers, Provider keys, Devices, Diagnostics |
+| **Account** | Account, Security, Usage, Billing, API keys, Organizations, Organization, Members, Teams |
+| **Privacy** | Privacy & data, Shared by you |
 
-A few settings pages are not yet listed in that sidebar and are reached by URL:
-
-| Page | URL |
-|---|---|
-| Triggers | `/dashboard/settings/chat/triggers` |
-| Usage | `/dashboard/settings/chat/usage` |
-| Model filters | `/dashboard/settings/chat/model-filters` |
-| Connectors (messenger) | `/dashboard/settings/connectors` |
-| Teams | `/dashboard/settings/auth/teams` |
+**Provider keys** are your keys to other companies' models and tools. **API keys** under **Account** let your own programs
+use Neore.
 
 ## Account Settings
 
@@ -59,7 +54,7 @@ A few settings pages are not yet listed in that sidebar and are reached by URL:
 
 **Password Change Process:**
 1. Navigate to Settings → Account
-2. Click "Change Password"
+2. Click "Change password"
 3. Enter current password
 4. Enter new password
 5. Confirm new password
@@ -119,7 +114,7 @@ See [Authentication](/docs/authentication#two-factor-authentication-2fa).
 ### System Prompts
 
 A library of named system prompts you can reuse. Access at
-**Settings → Chat → System Prompts**.
+**Settings → Chat → System prompts**.
 
 **Features:**
 - Create, edit and delete named presets
@@ -158,8 +153,7 @@ Restrict which models and providers may be used. Reached at
 
 ### Usage
 
-Token usage and cost reporting. Reached at `/dashboard/settings/chat/usage` —
-this page is not yet linked from the settings sidebar. The same figures, and
+Token usage and cost reporting, at **Settings → Account → Usage**. The same figures, and
 what is left of today's limits, are in the terminal with
 [`neore usage`](/docs/api#the-neore-cli).
 
@@ -224,8 +218,8 @@ once.
 ### Connectors
 
 Connect messenger platforms so you can chat with the AI from Telegram, Slack or
-Discord. Reached at `/dashboard/settings/connectors` — this page is not yet
-linked from the settings sidebar.
+Discord, at **Settings → Connections → Messenger**. **Connectors** beside it links
+the apps and Git servers an agent may use.
 
 See [Messenger Integration](/docs/messenger).
 
@@ -267,7 +261,7 @@ An organization can set a time for its own chats too, see [Organizations](/organ
 ### Devices
 
 Let the AI use shared folders, a shell and local MCP servers on your own
-computer through the Neore desktop app. Access at **Settings → Chat → Devices**.
+computer through the Neore desktop app. Access at **Settings → Connections → Devices**.
 
 **Features:**
 - Pair the computer the desktop app runs on (**Use this computer for agent tools**)
@@ -280,13 +274,13 @@ Every action is approved on the computer itself. See [Devices](/docs/devices).
 ### MCP servers
 
 Connect external Model Context Protocol (MCP) servers to give the AI access to
-additional tools and interactive UIs. Access at **Settings → Chat → MCP Servers**.
+additional tools and interactive UIs. Access at **Settings → Connections → MCP servers**.
 
 See [MCP Servers](/docs/mcp) for full setup and configuration instructions.
 
 ### Agent
 
-Choose how the agent works. Access at **Settings → Chat → Agent**. The agent always works in steps, also with all of these off.
+Choose how the agent works. Access at **Settings → Agents → Agent**. The agent always works in steps, also with all of these off.
 
 | Setting | What it does | Good for |
 |---|---|---|
@@ -327,13 +321,13 @@ agent on its own, for up to 25 steps. Results appear in your chat list.
 
 **Creating a trigger:**
 
-1. Open `/dashboard/settings/chat/triggers`.
-2. Click **New Trigger**.
+1. Open **Settings → Agents → Triggers**.
+2. Click **New trigger**.
 3. Enter a name and optional description.
 4. Select the trigger type (Schedule, Webhook, or Event).
 5. Configure type-specific settings (cron expression, timezone, etc.).
 6. Optionally set a system prompt and input template.
-7. Click **Create Trigger**.
+7. Click **Create trigger**.
 8. Enable the trigger with the toggle switch.
 
 **Managing triggers:**
@@ -351,7 +345,7 @@ See [Triggers](/docs/triggers) for full documentation including webhook setup an
 ### Knowledge Base
 
 Upload documents to give the AI persistent context for your conversations.
-Access at **Settings → Chat → Knowledge Base**.
+Access at **Settings → Chat → Knowledge base**.
 
 **Features:**
 - Upload PDFs, DOCX, TXT, Markdown, and other text files
@@ -407,7 +401,7 @@ See [Voice](/docs/voice).
 
 **Split View:**
 - Off by default. Opens up to three chats side by side, each with its own tabs. Saved for this browser only.
-- **Scrolling Panes**, under **Labs**, needs Split View. Each chat keeps its width and the row scrolls sideways, so up to eight fit. Drag a chat's right edge, or focus it and press the arrow keys, to change its width; double-click it to reset. The overview above the row names every open chat, and picking one brings it into view. A chat you have scrolled away from loads again when you come back; its reply keeps running meanwhile. Turn it off and the open chats stay, sharing the row.
+- **Scrolling panes**, under **Labs**, needs Split View. Each chat keeps its width and the row scrolls sideways, so up to eight fit. Drag a chat's right edge, or focus it and press the arrow keys, to change its width; double-click it to reset. The overview above the row names every open chat, and picking one brings it into view. A chat you have scrolled away from loads again when you come back; its reply keeps running meanwhile. Turn it off and the open chats stay, sharing the row.
 
 **Code Blocks (Appearance):**
 - **Line numbers in code blocks**: off by default
@@ -460,7 +454,7 @@ saved chats from the phone.
 - Search and commands
 
 **Customization:**
-1. Navigate to Settings → Keyboard Shortcuts
+1. Navigate to Settings → Keyboard shortcuts
 2. Click on shortcut to edit
 3. Press new key combination
 4. Save changes
@@ -477,7 +471,7 @@ See [Keyboard Shortcuts](/docs/keyboard-shortcuts) for detailed information.
 ### Bring Your Own Key (BYOK)
 
 Use your own API keys for AI providers, search tools, and messenger bots.
-Access at **Settings → API Keys**.
+Access at **Settings → Connections → Provider keys**.
 
 **Supported provider keys:**
 - **AI providers** — OpenRouter, Groq, xAI and Requesty for chat models; Anthropic for Claude Code and OpenAI for Codex
@@ -497,8 +491,8 @@ lets you use your own quotas and billing instead of the platform's.
 - Control access permissions
 
 **Creating API Keys:**
-1. Navigate to Settings → API Keys
-2. Click "Create API Key"
+1. Navigate to Settings → Account → API keys
+2. Click "Create API key"
 3. Set name and permissions
 4. Copy key immediately (shown once)
 5. Store securely
@@ -624,7 +618,7 @@ Each row says who can reach it, with what access, since when and until when, and
 
 **Delete Account:**
 1. Navigate to Settings → Account
-2. Scroll to "Delete Account"
+2. Scroll to "Delete account"
 3. Confirm deletion
 4. Account permanently removed
 
@@ -652,24 +646,16 @@ Each row says who can reach it, with what access, since when and until when, and
 
 ### Setting up the agent
 
-1. Go to Settings → Chat → Agent
+1. Go to Settings → Agents → Agent
 2. Turn on **Decide by itself**, so a hard task gets what it needs
 3. Turn on the others only if you want them for every task
 
 ### Customizing Keyboard Shortcuts
 
-1. Navigate to Settings → Keyboard Shortcuts
+1. Navigate to Settings → Keyboard shortcuts
 2. Click on any shortcut to edit
 3. Press your preferred key combination
 4. Save changes
-
-### Managing API Keys
-
-1. Go to Settings → API Keys
-2. Click "Create API Key"
-3. Name your key and set permissions
-4. Copy key immediately (shown once)
-5. Store securely
 
 ## Troubleshooting
 
@@ -709,7 +695,7 @@ Access comprehensive privacy and data management tools:
 - DPO contact information
 
 **Access:**
-1. Navigate to Settings → Privacy & Data
+1. Navigate to Settings → Privacy & data
 2. Manage all privacy settings in one place
 3. Exercise your GDPR rights
 

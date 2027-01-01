@@ -96,7 +96,7 @@ const MessengerPage: FC = () => {
     return (
         <SettingsCard
             description={t`Connect your messenger platforms to chat with AI directly from Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams or WeChat. Messages appear in your chat list with the platform tag.`}
-            title={t`Messenger Integration`}
+            title={t`Messenger integration`}
         >
             {isLoading ? (
                 <div className="text-muted-foreground py-3 text-sm">{t`Loading messenger connections...`}</div>

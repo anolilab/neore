@@ -159,7 +159,7 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
         <div className="border-border/50 space-y-4 py-3 not-first:border-t">
             <div className="flex items-center justify-between">
                 <Heading className="text-sm font-medium" fallbackLevel={4}>
-                    {isEditing ? t`Edit MCP Server` : t`Add MCP Server`}
+                    {isEditing ? t`Edit MCP server` : t`Add MCP server`}
                 </Heading>
                 <Button aria-label={t`Close`} onClick={onCancel} size="sm" variant="ghost">
                     <XIcon aria-hidden="true" className="size-4" />
@@ -197,7 +197,7 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
                                 return { ...previous, name: e.target.value };
                             })
                         }
-                        placeholder={t`My MCP Server`}
+                        placeholder={t`My MCP server`}
                         value={formData.name}
                     />
                 </div>
@@ -215,8 +215,8 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
                         }
                         value={formData.protocol}
                     >
-                        <option value="http">{t`Streamable HTTP (Recommended)`}</option>
-                        <option value="sse">{t`Server-Sent Events (SSE)`}</option>
+                        <option value="http">{t`Streamable HTTP (recommended)`}</option>
+                        <option value="sse">{t`Server-sent events (SSE)`}</option>
                     </select>
                 </div>
             </div>
@@ -239,7 +239,7 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
 
             <div className="space-y-2">
                 <Label className="text-xs" htmlFor="mcp-icon">
-                    {t`Icon URL (Optional)`}
+                    {t`Icon URL (optional)`}
                 </Label>
                 <div className="flex items-center gap-2">
                     <Input
@@ -271,10 +271,10 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
             {/* Headers */}
             <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                    <Label className="text-xs">{t`Headers (Optional)`}</Label>
+                    <Label className="text-xs">{t`Headers (optional)`}</Label>
                     <Button className="h-7 text-xs" onClick={handleAddHeader} size="sm" variant="ghost">
                         <PlusIcon aria-hidden="true" className="mr-1 size-3" />
-                        {t`Add Header`}
+                        {t`Add header`}
                     </Button>
                 </div>
                 {formData.headers.map((header, index) => (
@@ -325,13 +325,13 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
                     ) : (
                         <PlugChargingIcon aria-hidden="true" className="mr-2 size-3.5" />
                     )}
-                    {t`Test Connection`}
+                    {t`Test connection`}
                 </Button>
                 <Button onClick={onCancel} size="sm" variant="outline">
                     {t`Cancel`}
                 </Button>
                 <Button onClick={onSave} size="sm">
-                    {isEditing ? t`Update Server` : t`Add Server`}
+                    {isEditing ? t`Update server` : t`Add server`}
                 </Button>
             </div>
         </div>

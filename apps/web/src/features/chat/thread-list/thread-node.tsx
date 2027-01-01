@@ -1345,7 +1345,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     }}
                     onOpenChange={setShowDeleteDialog}
                     open={showDeleteDialog}
-                    title={t`Delete Chat`}
+                    title={t`Delete chat`}
                 />
             )}
             {lockMode !== null && (

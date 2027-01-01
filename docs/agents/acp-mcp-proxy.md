@@ -54,7 +54,7 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 `acp/own-tools.ts` is one more server in the same list (id `neore`, key `NEORE_TOOLS_KEY` in `codingAgentServers`, which neither a saved
 server nor a connected app can produce), answered by the backend alone: no outside server, no token.
 
-- **Off until the person turns it on** (web: Settings → Chat → Devices, `CodingAgentSwitch` with `neoreTools`). `setCodingAgentServer` always
+- **Off until the person turns it on** (web: Settings → Connections → Devices, `CodingAgentSwitch` with `neoreTools`). `setCodingAgentServer` always
   knows the key, so another server's switch never drops it.
 - **Reads, and one write.** The person's chats (`list_chats`, `read_chat`) and the pull requests LINKED to the agent's chat (`read_pull_request`,
   `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`). The one tool that changes something is

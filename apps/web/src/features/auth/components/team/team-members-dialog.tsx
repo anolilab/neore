@@ -56,7 +56,7 @@ const TeamMembersDialog = ({ className: _className, classNames, onOpenChange, re
             <Dialog onOpenChange={onOpenChange} {...properties}>
                 <DialogContent className={cn("max-w-lg", classNames?.dialog?.content)}>
                     <DialogHeader className={classNames?.dialog?.header}>
-                        <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Team Members`}</DialogTitle>
+                        <DialogTitle className={cn("text-lg md:text-xl", classNames?.title)}>{t`Team members`}</DialogTitle>
 
                         <DialogDescription className={cn("text-xs md:text-sm", classNames?.description)}>
                             <Trans>
@@ -69,7 +69,7 @@ const TeamMembersDialog = ({ className: _className, classNames, onOpenChange, re
                         {isOwner && (
                             <Button className="w-full" onClick={() => setIsAddMemberDialogOpen(true)} variant="outline">
                                 <PlusIcon className="mr-2 size-4" />
-                                {t`Add Member`}
+                                {t`Add member`}
                             </Button>
                         )}
 

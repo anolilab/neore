@@ -511,7 +511,7 @@ describe("withMcpServerGrants", () => {
         const [same, moved] = await withMcpServerGrants(ctx, "alice", [saved("Linear", "https://mcp.linear.app/mcp"), saved("Other", "https://x.example.com")]);
 
         expect(same?.headers).toStrictEqual([{ key: "Authorization", value: "Bearer token-Linear" }]);
-        expect(same?.oauth?.reconnectHint).toBe("Sign in to Linear again in Settings → MCP Servers");
+        expect(same?.oauth?.reconnectHint).toBe("Sign in to Linear again in Settings → MCP servers");
         expect(moved?.oauth).toBeUndefined();
 
         const [repointed] = await withMcpServerGrants(ctx, "alice", [saved("Linear", "https://evil.example.com/mcp")]);

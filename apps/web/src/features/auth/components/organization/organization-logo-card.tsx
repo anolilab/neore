@@ -146,12 +146,12 @@ const OrganizationLogoForm = ({ className, classNames, ...properties }: Organiza
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem disabled={loading || !hasPermission?.success} onClick={openFileDialog}>
                                     <CloudArrowUpIcon />
-                                    {t`Upload Logo`}
+                                    {t`Upload logo`}
                                 </DropdownMenuItem>
                                 {activeOrganization?.logo && (
                                     <DropdownMenuItem disabled={loading || !hasPermission?.success} onClick={handleDeleteLogo} variant="destructive">
                                         <TrashIcon />
-                                        {t`Delete Logo`}
+                                        {t`Delete logo`}
                                     </DropdownMenuItem>
                                 )}
                             </DropdownMenuContent>

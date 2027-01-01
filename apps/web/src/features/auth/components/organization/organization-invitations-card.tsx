@@ -32,7 +32,7 @@ const OrganizationInvitationsCard = ({ className, classNames, ...properties }: S
             classNames={classNames}
             description={t`Invitations waiting for a response`}
             isPending={isPending}
-            title={t`Pending Invitations`}
+            title={t`Pending invitations`}
             {...properties}
         >
             <CardContent className={cn("grid gap-1.5", classNames?.content)}>

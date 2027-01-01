@@ -114,7 +114,7 @@ const ContextUsageMeter: FC<ContextUsageMeterProps> = ({ className, contextWindo
             />
             <TooltipContent align="end" side="top">
                 <div className="space-y-1.5">
-                    <div className="font-medium">{t`Context Usage`}</div>
+                    <div className="font-medium">{t`Context usage`}</div>
                     <div className="text-muted-foreground text-xs">
                         {t`${formatTokenCount(usedTokens, i18n.locale)} of ${formatTokenCount(contextWindow, i18n.locale)} ${plural(usedTokens, { one: "token used", other: "tokens used" })} (${formatPercent(percentage, i18n.locale)}%)`}
                     </div>

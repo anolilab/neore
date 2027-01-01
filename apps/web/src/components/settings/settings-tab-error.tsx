@@ -24,7 +24,7 @@ const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, on
             </div>
             <Button onClick={onRetry} size="sm" variant="outline">
                 <ArrowsClockwiseIcon className="mr-2 h-4 w-4" />
-                {t`Try Again`}
+                {t`Try again`}
             </Button>
             {chunkFailed ? (
                 <Button

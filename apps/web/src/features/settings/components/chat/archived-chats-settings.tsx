@@ -220,7 +220,7 @@ const ArchivedChatsSettings: FC = () => {
                         <AlertDescription className="flex items-center justify-between gap-3">
                             {t`Could not load archived chats.`}
                             <Button onClick={retry} size="sm" variant="outline">
-                                {t`Try Again`}
+                                {t`Try again`}
                             </Button>
                         </AlertDescription>
                     </Alert>

@@ -97,7 +97,7 @@ const OrganizationNameForm = ({ className, classNames, ...properties }: Settings
                     {...properties}
                 >
                     <CardContent className={classNames?.content}>
-                        <SettingsFieldRow description={t`Change your organization's display name`} title={t`Organization Name`}>
+                        <SettingsFieldRow description={t`Change your organization's display name`} title={t`Organization name`}>
                             {isPending ? (
                                 <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                             ) : (
@@ -106,7 +106,7 @@ const OrganizationNameForm = ({ className, classNames, ...properties }: Settings
                                         <field.FormItem>
                                             <field.FormControl>
                                                 <Input
-                                                    aria-label={t`Organization Name`}
+                                                    aria-label={t`Organization name`}
                                                     autoComplete="organization"
                                                     className={classNames?.input}
                                                     disabled={isSubmitting || !hasPermission?.success}
@@ -143,7 +143,7 @@ const OrganizationNameCard = ({ className, classNames, ...properties }: Settings
         return (
             <SettingsCard actionLabel={t`Save`} className={className} classNames={hideCardHeader(classNames)} isPending {...properties}>
                 <CardContent className={classNames?.content}>
-                    <SettingsFieldRow description={t`Change your organization's display name`} title={t`Organization Name`}>
+                    <SettingsFieldRow description={t`Change your organization's display name`} title={t`Organization name`}>
                         <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                     </SettingsFieldRow>
                 </CardContent>

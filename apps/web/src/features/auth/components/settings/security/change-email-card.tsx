@@ -136,7 +136,7 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                         {...properties}
                     >
                         <CardContent className={classNames?.content}>
-                            <SettingsFieldRow description={t`Update your account email address`} title={t`Email Address`}>
+                            <SettingsFieldRow description={t`Update your account email address`} title={t`Email address`}>
                                 {isPending ? (
                                     <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                                 ) : (
@@ -145,7 +145,7 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                                             <field.FormItem>
                                                 <field.FormControl>
                                                     <Input
-                                                        aria-label={t`Email Address`}
+                                                        aria-label={t`Email address`}
                                                         autoComplete="email"
                                                         className={classNames?.input}
                                                         disabled={isSubmitting}
@@ -183,12 +183,12 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                         }}
                     >
                         <SettingsCard
-                            actionLabel={t`Resend Verification Email`}
+                            actionLabel={t`Resend verification email`}
                             className={className}
                             classNames={classNames}
                             description={t`Please check your email and click the verification link`}
                             disabled={resendDisabled}
-                            title={t`Verify Your Email`}
+                            title={t`Verify your email`}
                             {...properties}
                         />
                     </form>
