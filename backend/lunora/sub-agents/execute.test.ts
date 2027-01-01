@@ -159,7 +159,8 @@ describe("a worker's runs", () => {
         const first = await dispatch({ toolCallId: "call-1" });
 
         await execute(first._id);
-        await harness.run(async (ctx: any) => await ctx.db.patch("threads", leadId, { runner: "host" }));
+        // The mark is the worker's own, off its first run: one the person made from such a chat is theirs, and is told.
+        await harness.run(async (ctx: any) => await ctx.db.patch("subAgentRuns", first._id, { leadOnComputer: true }));
 
         const second = await dispatch({ childThreadId: first.childThreadId, clientId: "client-1", task: "And the second part?" });
 

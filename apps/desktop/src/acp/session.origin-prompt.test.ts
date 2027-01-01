@@ -53,6 +53,7 @@ const open = async ({
     firstParty,
     fork,
     gate = { outcome: "cancelled" },
+    hasToAsk,
     hold = false,
     isOriginChat,
     open: opened,
@@ -74,6 +75,7 @@ const open = async ({
     fork?: string;
     /** What the core says of each request. */
     gate?: { outcome: "cancelled" | "expired" };
+    hasToAsk?: true;
     hold?: boolean;
     isOriginChat?: SessionOptions["isOriginChat"];
     open: Frame;
@@ -211,6 +213,7 @@ const open = async ({
             },
         },
         ...fork !== undefined && { forkSessionId: fork },
+        ...hasToAsk === true && { hasToAsk },
         ...isOriginChat !== undefined && { isOriginChat },
         onChange: () => {},
         onRun,
@@ -556,6 +559,27 @@ describe("a key's message and the person's own", () => {
             { typed: false, user: "of a key" },
             { typed: true, user: "typed" },
         ]);
+    });
+});
+
+describe("a session that an agent asked for", () => {
+    const starting = async (agent: string, set?: (value: string) => Frame | undefined) =>
+        await opened({ agent, hasToAsk: true, open: { configOptions: [modeOption(agent, MODES[agent]?.decides[0] ?? "")] }, set });
+
+    it.each([CLAUDE, CODEX])("is put in the mode in which its agent asks before it is open to a prompt: %s", async (agent) => {
+        const rig = await starting(agent);
+
+        expect(rig.sent.filter(({ method }) => method === "session/set_config_option").map(({ params }) => params.value)).toStrictEqual([MODES[agent]?.asks[0]]);
+        expect(rig.told).toHaveLength(1);
+    });
+
+    it("does not open when its agent refuses that mode, or is one nobody knows to ask", async () => {
+        const refuses = (): Frame => {
+            return { error: { code: -32_603, message: "no" } };
+        };
+
+        await expect(starting(CLAUDE, refuses)).rejects.toThrow("could not be put in a mode in which it asks you first");
+        await expect(opened({ agent: "some-other-agent", hasToAsk: true, open: {} })).rejects.toThrow("could not be put in a mode in which it asks you first");
     });
 });
 

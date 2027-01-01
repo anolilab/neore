@@ -59,7 +59,7 @@ export interface RequestedStartDependencies {
     log: (message: string, error: unknown) => void;
 
     manager: () => {
-        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; model?: StartModel; nativeSessionId?: string; sessionId: string; startedByOrigin?: boolean; threadId: string; unwatched?: boolean }, assertStillWanted?: () => void) => Promise<string>;
+        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { asks?: boolean; folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; model?: StartModel; nativeSessionId?: string; sessionId: string; startedByOrigin?: boolean; threadId: string; unwatched?: boolean }, assertStillWanted?: () => void) => Promise<string>;
         /** Says one of the app's own lines in the thread's session: to the chat, and to the agent with `isForAgent`. */
         tellThread: (threadId: string, note: string, options: { isForAgent: boolean }) => void;
     };
@@ -209,6 +209,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
 
             const start = async (unwatched: boolean): Promise<string> => await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
                 ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
+                ...(command.asks === true && { asks: true }),
                 ...(command.model !== undefined && { model: command.model }),
                 ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
                 folderId: command.folderId,

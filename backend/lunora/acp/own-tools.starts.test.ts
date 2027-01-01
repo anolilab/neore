@@ -26,12 +26,16 @@ vi.mock("../lib/cross-shard", async () => {
 
 const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
 const { call, output, post, ready, reset, turn, turnOn } = await ownToolsFixtures();
+const { finishHostTurn } = await import("./lib/finish");
 const { createFollowUpFromComputer } = await import("../chat/follow-ups");
 const { createRun, finishRun, postRunResult } = await import("../sub-agents/functions");
+const { MIN_ASKING_START_PROTOCOL } = await import("../devices/lib/constants");
 const { updateDeviceManifest } = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { listBuiltInTools } = await import("../chat/lib/tool-builder");
 const { PUBLIC_LOOKUP_TOOLS, SUB_AGENT_MAX_PER_RUN } = await import("../sub-agents/logic");
+const { claimRound } = await import("../tasks/internal");
+const { getTaskRunLimits } = await import("../tasks/scope");
 
 const VOUCHED = { ownWordsTurnId: "t1" };
 const WORKER = { task: "Compare the two parsers and say which is faster.", where: "cloud" };
@@ -85,9 +89,17 @@ const followUps = async (followUpsEnabled: boolean) =>
     });
 
 /** The computer says it is there, and offers the agent and folder of the seeded session. */
-const online = async (device: Paired) => {
+const online = async (device: Paired, hostProtocol = MIN_ASKING_START_PROTOCOL) => {
     const offer = { agentKey: "neore", agentLabel: "Neore", folderId: FOLDER, folderLabel: "neore" };
-    const payload = JSON.stringify({ acpOffers: [offer], deviceId: device.deviceId, issuedAt: Date.now(), kind: "manifest", tools: [], v: 1 });
+    const payload = JSON.stringify({
+        acpOffers: [offer],
+        deviceId: device.deviceId,
+        issuedAt: Date.now(),
+        kind: "manifest",
+        protocol: hostProtocol,
+        tools: [],
+        v: 1,
+    });
 
     await state.harness
         .withIdentity({ userId: device.userId } as never)
@@ -103,12 +115,12 @@ const startNow = async (threadId: string, over: Row = {}): Promise<Row> =>
         async (ctx) =>
             await ctx.runMutation(createRun, {
                 dispatchedBy: "lead",
+                fromComputer: { turnId: "t1", wasAsked: true },
                 leadTools: [...PUBLIC_LOOKUP_TOOLS],
                 parentThreadId: threadId,
                 persistent: true,
                 task: WORKER.task,
                 toolCallId: `host-mcp:${String(Math.random())}`,
-                unasked: false,
                 userId: state.owner,
                 ...over,
             }),
@@ -282,6 +294,7 @@ describe("a worker", () => {
             toolAllowlist: [...PUBLIC_LOOKUP_TOOLS],
             userId: state.owner,
         });
+        expect(worker.leadOnComputer).toBe(true);
         // No id of a message and no mark of typing: nothing reads the task as the person's own words.
         expect(worker.clientId).toBeUndefined();
         expect(worker.ownWords).toBeUndefined();
@@ -332,6 +345,27 @@ describe("a worker", () => {
 
         expect(stream).toBeDefined();
         expect(stream?.hostOwnWords).toBeUndefined();
+    });
+
+    it("opens in the mode in which its agent asks, in every session of its chat, and not at all where the app is too old to see to it", async () => {
+        const { device } = await begun();
+
+        await online(device, MIN_ASKING_START_PROTOCOL - 1);
+        await expect(approve(device, "start_worker", HERE)).resolves.toMatchObject({
+            json: { result: { isError: true, structuredContent: { message: expect.stringContaining("out of date"), status: "refused" } } },
+        });
+        await nothingStarted();
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_ASKING_START_PROTOCOL }));
+        await approve(device, "start_worker", HERE);
+
+        const worker = await onlyRow("subAgentRuns");
+        const session = await rowOfChat("acpSessions", worker.childThreadId);
+        const calls = await rows("deviceCalls");
+        const started = calls.find((row) => row.toolName === "acp_start" && row.threadId === worker.childThreadId);
+
+        expect(session?.asks).toBe(true);
+        expect(JSON.parse(started?.input as string)).toMatchObject({ asks: true });
     });
 
     it("says so when this computer cannot take one, and starts nothing", async () => {
@@ -397,38 +431,59 @@ describe("a worker", () => {
         const { threadId } = await begun();
 
         // One the person was asked about needs a turn; one on their Auto needs their own words.
+        const isOver = { error: expect.stringContaining("is over") };
+        const at = (turnId: string, wasAsked = true) => {
+            return { fromComputer: { turnId, wasAsked } };
+        };
+
         await turn(threadId, "t2", { ownWords: false });
-        await expect(startNow(threadId, { unasked: true })).resolves.toMatchObject({ error: expect.stringContaining("turn is over") });
+        await expect(startNow(threadId, at("t2", false))).resolves.toMatchObject(isOver);
+        // The turn it was admitted in, and no other; a call that says none is none.
+        await expect(startNow(threadId, at("t1"))).resolves.toMatchObject(isOver);
+        await expect(startNow(threadId, { fromComputer: undefined })).resolves.toMatchObject(isOver);
         await turn(threadId, "t3", { impersonated: true });
-        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("turn is over") });
+        await expect(startNow(threadId, at("t3"))).resolves.toMatchObject(isOver);
         await turn(threadId, "t4", { origin: { marksSession: false, of: { id: "k1", kind: "api_key", name: "CI" } } });
-        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("turn is over") });
+        await expect(startNow(threadId, at("t4"))).resolves.toMatchObject(isOver);
 
         const last = await turn(threadId, "t5");
+        const own = at("t5");
+
+        // Another account's, by its own id.
+        await expect(startNow(threadId, { ...own, userId: state.other })).resolves.toMatchObject({ error: expect.stringContaining("Only the owner") });
 
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { tags: ["sub-agent", "worker"] }));
-        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("cannot start workers") });
+        await expect(startNow(threadId, own)).resolves.toMatchObject({ error: expect.stringContaining("cannot start workers") });
         await run(async (ctx) => {
             await ctx.db.patch("threads", threadId, { tags: ["chat", "host"] });
             await ctx.db.patch("persistentStreams", last, { status: "done" });
         });
-        await expect(startNow(threadId)).resolves.toMatchObject({ error: expect.stringContaining("No turn is running") });
+        await expect(startNow(threadId, own)).resolves.toMatchObject(isOver);
         await nothingStarted();
+
+        // A worker's chat that lost its tag is one by the run that made it.
+        await run(async (ctx) => {
+            await ctx.db.patch("persistentStreams", last, { status: "streaming" });
+            await ctx.db.insert("subAgentRuns", {
+                childThreadId: threadId,
+                createdAt: 1,
+                depth: 1,
+                mode: "worker",
+                parentThreadId: "p",
+                status: "running",
+                task: "x",
+                updatedAt: 1,
+                userId: state.owner,
+            });
+        });
+        await expect(startNow(threadId, own)).resolves.toMatchObject({ error: expect.stringContaining("cannot start workers") });
     });
 
-    it("stays out of the shared folder when its chat works in a worktree: it gets one of its own, or does not start", async () => {
+    it("stays out of the shared folder when its chat works in a worktree: it gets one of its own", async () => {
         const { device } = await begun();
 
         await online(device);
         await patchSession({ worktreeId: "0a1b2c3d" });
-
-        // This computer's app is too old to make one.
-        await expect(approve(device, "start_worker", HERE)).resolves.toMatchObject({
-            json: { result: { isError: true, structuredContent: { status: "refused" } } },
-        });
-        await nothingStarted();
-
-        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: 100 }));
         await expect(approve(device, "start_worker", HERE)).resolves.toMatchObject({ json: { result: { structuredContent: { status: "started" } } } });
 
         const worker = await onlyRow("subAgentRuns");
@@ -458,12 +513,20 @@ describe("a worker", () => {
         });
         expect(await posted()).toEqual([]);
 
+        const waiting = await onlyRow("subAgentRuns");
+
+        // The end of the turn has it looked at right away.
         await run(async (ctx) => {
             const [stream] = await ctx.db.query("persistentStreams").collect();
 
-            await ctx.db.patch("persistentStreams", stream._id, { status: "done" });
-            await postRunResult(ctx, runId as Id<"subAgentRuns">, 1);
+            await finishHostTurn(ctx, stream, { reason: "finished" }, Date.now());
         });
+
+        const released = await onlyRow("subAgentRuns");
+
+        expect(released.postCheckAt).toBeLessThan(waiting.postCheckAt);
+
+        await run(async (ctx) => await postRunResult(ctx, runId as Id<"subAgentRuns">, 1));
         expect(await posted()).toEqual([expect.stringContaining("The second one.")]);
     });
 });
@@ -520,6 +583,17 @@ describe("a follow-up", () => {
 
         const task = await onlyRow("tasks");
 
+        expect(task.fromComputer).toBe(true);
+
+        // The limit goes with an edit that takes it away; what the runs get does not.
+        await run(async (ctx) => await ctx.db.patch("tasks", task._id, { activeCycle: "c1", scope: null, status: "queued" }));
+        await expect(run(async (ctx) => await ctx.runQuery(getTaskRunLimits, { taskId: task._id, userId: state.owner }))).resolves.toMatchObject({
+            tools: [...PUBLIC_LOOKUP_TOOLS],
+        });
+        await expect(
+            run(async (ctx) => await ctx.runMutation(claimRound, { cycle: "c1", origin: "schedule", round: 0, taskId: task._id })),
+        ).resolves.toMatchObject({ fromComputer: true });
+
         expect(task).toMatchObject({
             createdBy: "agent",
             cronExpression: TASK.cron,
@@ -544,7 +618,10 @@ describe("a follow-up", () => {
         await expect(call(device, "schedule_follow_up", REMINDER, VOUCHED)).resolves.toMatchObject(NOT_THEIR_WORDS);
         // Nor by the write itself.
         await expect(
-            run(async (ctx) => await ctx.runMutation(createFollowUpFromComputer, { ...REMINDER, threadId, toolCallId: "c1", userId: state.owner })),
+            run(
+                async (ctx) =>
+                    await ctx.runMutation(createFollowUpFromComputer, { ...REMINDER, threadId, toolCallId: "c1", turnId: "t1", userId: state.owner }),
+            ),
         ).resolves.toMatchObject({ status: "refused" });
         await nothingStarted();
     });

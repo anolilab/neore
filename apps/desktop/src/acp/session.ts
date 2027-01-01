@@ -349,6 +349,8 @@ export interface SessionOptions {
      * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
      */
     guidanceMayBeHeld?: boolean;
+    /** The session opens in the mode in which its agent asks the person, or not at all: an agent started it (`start_worker`), and the person was told that it asks. */
+    hasToAsk?: true;
     /** Whether the session is held for a move: the agent begins no turn of its own then, since its session is about to be replaced. */
     heldForMove?: () => boolean;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
@@ -940,12 +942,7 @@ export class AgentSession {
 
             this.replayEarlyUpdates();
 
-            const { forkSessionId, resumeSessionId } = this.options;
-            const isOriginChat = this.options.isOriginChat?.(agentSessionId, { from: resumeSessionId ?? forkSessionId, isFork: forkSessionId !== undefined }) === true;
-
-            if (isOriginChat) {
-                await this.guard.takeMode();
-            }
+            await this.takeAskingMode(agentSessionId);
 
             // What the agent offered is known now, so the report says whether it has models, reasoning effort and modes.
             if (this.report !== undefined) {
@@ -1888,6 +1885,20 @@ export class AgentSession {
         }
 
         return this.adoptOpened(sessionId, response);
+    }
+
+    /** Puts a chat that the person did not begin in the mode in which its agent asks them. One an agent asked for does not open in any other. */
+    private async takeAskingMode(agentSessionId: string): Promise<void> {
+        const { agentLabel, forkSessionId, hasToAsk, resumeSessionId } = this.options;
+        const isOriginChat = this.options.isOriginChat?.(agentSessionId, { from: resumeSessionId ?? forkSessionId, isFork: forkSessionId !== undefined }) === true;
+
+        if (isOriginChat || hasToAsk === true) {
+            await this.guard.takeMode();
+        }
+
+        if (hasToAsk === true && !this.guard.mode.asks) {
+            throw new Error(`${agentLabel} could not be put in a mode in which it asks you first, so it was not started`);
+        }
     }
 
     /** Puts the opened session on the model it was started for, or ends the start (`start-model-taker.ts`). */

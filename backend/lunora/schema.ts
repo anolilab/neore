@@ -396,6 +396,8 @@ export const schema = defineSchema({
         agentStateSeq: v.optional(v.number()),
         // When the computer was told to end this session's agent because the chat was in the trash (`acp/lib/session-over.ts`): restored, it stays ended.
         agentStoppedAt: v.optional(v.number()),
+        // An agent started the chat, not the person: each session of it opens in the mode in which its agent asks them, or not at all.
+        asks: v.optional(v.literal(true)),
         // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
@@ -5127,6 +5129,8 @@ export const schema = defineSchema({
         hostTurnId: v.optional(v.string()),
         // An admin acting as the person sent the dispatch, or started the reply that did: a computer is sent no account guidance with it.
         impersonated: v.optional(v.literal(true)),
+        // A coding agent on a computer started the worker (`acp/own-tools.ts`): its runs are told nothing of the person's. Every run of the worker carries it.
+        leadOnComputer: v.optional(v.literal(true)),
         // Set when the loop of a run that was stopped while running is known to be gone (it reported, or the
         // reaper fired): until then it may still write into the worker's thread, so the next message waits.
         loopExitedAt: v.optional(v.number()),

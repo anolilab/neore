@@ -2065,6 +2065,13 @@
           "optional": true,
           "unique": false
         },
+        "asks": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "awaitingForkResult": {
           "kind": "boolean",
           "nullable": false,
@@ -38900,6 +38907,13 @@
           "unique": false
         },
         "impersonated": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
+        "leadOnComputer": {
           "kind": "literal",
           "nullable": false,
           "optional": true,

@@ -417,6 +417,13 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, told: HostTu
 
     await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text, hostStop));
 
+    // What workers of this chat answered waited for the turn to end (`postRunResult`).
+    if (another === undefined) {
+        const { releaseHeldResults } = await import("../../sub-agents/functions");
+
+        await releaseHeldResults(ctx, stream.threadId);
+    }
+
     if (stream.hostOrigin?.kind === "unattended") {
         const isStopped = end.reason === "stopped" || end.reason === "cancelled";
 

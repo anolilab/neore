@@ -142,16 +142,18 @@ limits, the daily limit) and the person's Off hold. On top of them:
 
 - **In the cloud** it gets `PUBLIC_LOOKUP_TOOLS`, as its lead's tools: search and read the public web. None of the person's servers, connections, memories, files
   or chats, and no tool that starts an agent. What the person set to Ask or Off is not there either, since nobody is at the run. Nor is it told who the person is
-  (`claimRun`'s `leadOnComputer`: no profile, no custom instructions, no location): it can open any address, so what its prompt holds could leave with one. That
-  holds for every later message to it too.
+  (`subAgentRuns.leadOnComputer`: no profile, no custom instructions, no location; language and time zone stay): it can open any address, so what its prompt holds
+  could leave with one. Each run copies the mark from the worker's first, so a message the person sends it later is no different.
 - **On this computer** it gets a session with the asking session's own agent and folder (`own-tools-workers.ts#workerPlace`): the agent names no computer, agent or
   folder. A chat that works in a git worktree keeps its worker out of the shared folder: it gets a worktree of its own, or does not start. It asks every time, on
-  Auto too, as in a cloud chat. Its prompt is signed as untrusted on every count (`LEAD_TASK_TAINT`), so the computer offers no
+  Auto too, as in a cloud chat. The session **opens in the mode in which its agent asks the person** (a start's signed `asks`, protocol 26, `acpSessions.asks`; the
+  desktop's `OriginGuard.takeMode`), or not at all: an agent's own starting mode can decide by itself, which would be wider than the chat that asked. So it is not
+  for an agent whose asking mode is not known (`asking-mode.ts`), nor for an older desktop app. Its prompt is signed as untrusted on every count (`LEAD_TASK_TAINT`), so the computer offers no
   "Always allow" there, and its turns are never noted as the person's own words.
 - **A turn starts at most `SUB_AGENT_MAX_PER_RUN`** (`computerLeadProblem`, in the admission), ended ones included, and a worker's own chat starts none. So on
   Auto one message of the person leads to a bounded number of runs, one level deep.
-- **The write decides again** (`computerLeadProblem`): the turn that runs by then must not be an admin's or one nobody typed, and for a start on Auto it has to be
-  one of the person's own words.
+- **The write decides again** (`computerLeadProblem`): only in the very turn the call was admitted in, while it runs, and for a start on Auto only if that is one of
+  the person's own words. A call that names no turn starts nothing.
 - **The result is posted in the chat for the person**, after the agent's turn, however long that goes on. The agent is not told it.
 
 **A follow-up** (`schedule_follow_up`, the cloud's `scheduleFollowUp`) is made by the cloud's one write (`chat/follow-ups.ts`): the person's setting for
@@ -161,7 +163,8 @@ follow-ups, their own private chat, text stored as it was shown, no secret, at m
   judged: outside one that both the computer and the backend call the person's own words, it is refused and nobody is asked. The write reads the turn again
   (`runsOnOwnWords`).
 - Its runs are told nothing of the person's, no profile and no memory (`fromComputer` on the task or trigger, which nothing takes back). A task's get
-  `PUBLIC_LOOKUP_TOOLS` alone (`tasks.scope`, which the person can see and change); a reminder's have no tools, as always.
+  `PUBLIC_LOOKUP_TOOLS` alone (`tasks.scope`, which the person can see and change; one that names no tools falls back to these, never to all); a reminder's have no
+  tools, as always.
 
 Neither is there in a session or a turn that an API key, a webhook or a schedule began.
 

@@ -75,6 +75,14 @@ describe("a start the backend asked for", () => {
         expect(finished).toHaveBeenCalledTimes(1);
     });
 
+    it("tells the session that its agent has to ask, where the start says so", async () => {
+        const { deps, startSession } = dependenciesFor(async (command) => command.folderPath);
+
+        await runRequestedStart({ ...COMMAND, asks: true }, deps);
+
+        expect(startSession.mock.calls[0]?.[3]).toMatchObject({ asks: true });
+    });
+
     it("runs the agent in the worktree and never in the approved folder when the start asked for one", async () => {
         const { deps, startSession } = dependenciesFor(async () => "/code/repo.neore-worktrees/0a1b2c3d");
 

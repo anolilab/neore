@@ -137,6 +137,8 @@ export const admitHostMcpRequest = internalMutation
                 isOwnWords: v.boolean(),
                 outcome: v.literal("admitted"),
                 threadId: v.union(v.string(), v.null()),
+                // The chat's newest turn, which the call was judged by. A write that decides by it again holds it to this one.
+                turnId: v.union(v.string(), v.null()),
             }),
             v.object({ outcome: v.literal("limited") }),
             v.object({
@@ -165,6 +167,7 @@ export const admitHostMcpRequest = internalMutation
         const isNewToUs = session === null && args.nonce === undefined;
         let threadId: string | null = null;
         let isOwnWords = false;
+        let turnId: string | null = null;
         let asksAlways = session?.originPrompted === true;
 
         if (!isNewToUs) {
@@ -190,6 +193,7 @@ export const admitHostMcpRequest = internalMutation
                 return { outcome: "refused" as const, reason: "not_allowed" as const };
             }
 
+            turnId = turn?.hostTurnId ?? null;
             // A turn nobody typed says so itself, whatever its session holds. One that is over says nothing of a session that began clean after it.
             asksAlways ||= turn !== null && isLiveStream(turn) && turn.hostOrigin !== undefined;
             isOwnWords = args.ownWordsTurnId !== undefined && turn?.hostTurnId === args.ownWordsTurnId && isInOwnWords(turn, judged);
@@ -213,5 +217,6 @@ export const admitHostMcpRequest = internalMutation
             isOwnWords,
             outcome: "admitted" as const,
             threadId,
+            turnId,
         };
     });

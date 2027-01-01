@@ -98,7 +98,7 @@
   catalog (`buildRoleCatalog`: names, scopes, modes, never the instructions) is added only when the run has the delegate tool (`chat/execute.ts`);
   `loadRunContext` reads it only when asked (`roleCatalog: true`). It leaves out a role `roleModelRefusal` refuses for
   the running user, since `createRun` would refuse it.
-- **A lead on a computer** (`computerLeadProblem`; `acp/own-tools.ts#start_worker`) is a chat of a coding agent: a tool call there starts only so many workers a turn, none from a worker's chat, and a cloud worker of it gets `PUBLIC_LOOKUP_TOOLS` alone.
+- **A lead on a computer** (`computerLeadProblem`; `acp/own-tools.ts#start_worker`) is a chat of a coding agent: a tool call there starts only so many workers a turn, only in the turn it was admitted in (`fromComputer`), none from a worker's chat; a cloud worker of it gets `PUBLIC_LOOKUP_TOOLS` alone and no profile (`leadOnComputer`, copied to every run). A result waits for the end of a computer turn, which releases it.
 - **What may still start** — `readDelegationRoom` (the `checkLimits` tool) answers from the admission's own checks (`admitDelegator`, `oneShotCaps`,
   `subAgentCapProblem`) and charges nothing. A new reason to refuse a start goes in one of them, not beside the charge. A tool list that names a
   delegate tool keeps `checkLimits` (`applyToolAllowlist`); a bot's or a task's own selection is not widened.

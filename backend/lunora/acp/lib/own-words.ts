@@ -26,9 +26,12 @@ export const isInOwnWords = (turn: Doc<"persistentStreams">, { session, userId }
     session.restored !== true &&
     taintOfSession(session).length === 0;
 
-/** The same of the turn that runs in the chat now, for a write that decides by it: read again there, since a turn can end or another begin after the admission. */
-export const runsOnOwnWords = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<boolean> => {
+/** The same of the turn a call was admitted in, for a write that decides by it: read again there, since a turn can end or another begin after the admission. */
+export const runsOnOwnWords = async (
+    ctx: Pick<QueryCtx, "db">,
+    { threadId, turnId, userId }: { threadId: Id<"threads">; turnId: string; userId: string },
+): Promise<boolean> => {
     const [session, turn] = await Promise.all([sessionOfThread(ctx, threadId), newestHostTurn(ctx, threadId)]);
 
-    return session !== null && session.userId === userId && turn !== null && isInOwnWords(turn, { session, userId });
+    return session !== null && session.userId === userId && turn?.hostTurnId === turnId && isInOwnWords(turn, { session, userId });
 };

@@ -296,12 +296,13 @@ export const createFollowUp = internalMutation
  * read whole, so its runs reach nothing of theirs: no profile and no memory (`fromComputer`), a task's the public lookups alone, a reminder's no tools.
  */
 export const createFollowUpFromComputer = internalMutation
-    .input(vApprovedCall)
+    // `turnId`: the turn the call was admitted in.
+    .input({ ...vApprovedCall, turnId: v.string() })
     .output(vFollowUpResult)
     .mutation(
-        async ({ args, ctx }) =>
-            await createApproved(ctx, args, {
-                judgeWords: async (thread) => ((await runsOnOwnWords(ctx, thread._id, args.userId)) ? undefined : NOT_OWN_WORDS),
+        async ({ args: { turnId, ...call }, ctx }) =>
+            await createApproved(ctx, call, {
+                judgeWords: async (thread) => ((await runsOnOwnWords(ctx, { threadId: thread._id, turnId, userId: call.userId })) ? undefined : NOT_OWN_WORDS),
                 place: "computer",
                 taskTools: PUBLIC_LOOKUP_TOOLS,
             }),

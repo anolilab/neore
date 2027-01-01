@@ -258,7 +258,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
         // A start on a computer asks in every mode, as in a cloud chat (`delegate-to-sub-agent.ts#needsApproval`).
         asks: ({ where }) => (where === "cloud" ? "unless_auto" : "always"),
         builtin: "delegateToSubAgent",
-        description: `Start a worker: another agent that does one self-contained task in a chat of its own, which the person can open and message. It sees nothing of this chat, so task has to say everything it needs. Its result is posted in this chat for the PERSON: you are not told it and cannot wait for it, so never say what it found. At most ${String(SUB_AGENT_MAX_PER_RUN)} can be started for one message of the person, and a worker starts none. ${ASKED} One on this computer is asked about every time.`,
+        description: `Start a worker: another agent that does one self-contained task in a chat of its own, which the person can open and message. It sees nothing of this chat, so task has to say everything it needs. Its result is posted in this chat for the PERSON: you are not told it and cannot wait for it, so never say what it found. At most ${String(SUB_AGENT_MAX_PER_RUN)} can be started in one turn, and a worker starts none. ${ASKED} One on this computer is asked about every time.`,
         input: startWorkerInputSchema,
         inputSchema: schemaOf(startWorkerInputSchema),
         isOffered: async (ctx, { threadId, userId }) =>
@@ -544,6 +544,7 @@ const startWorker = async (ctx: ShardContext, scope: CallScope, input: z.infer<t
     // The call's id, and no id of a message, is what says the task is the agent's text: it is framed, marked and sent as such (`sub-agents/host-runs.ts`).
     const created = await ctx.runMutation(internal.sub_agents.functions.createRun, {
         dispatchedBy: "lead",
+        fromComputer: { turnId: scope.turnId, wasAsked: scope.wasAsked },
         ...(input.where === "this_computer" && { host: place }),
         leadTools: [...PUBLIC_LOOKUP_TOOLS],
         ...(input.name !== undefined && { name: input.name }),
@@ -551,7 +552,6 @@ const startWorker = async (ctx: ShardContext, scope: CallScope, input: z.infer<t
         persistent: true,
         task: input.task,
         toolCallId: scope.callId,
-        unasked: !scope.wasAsked,
         userId: scope.userId,
     });
 
@@ -570,6 +570,7 @@ const scheduleFollowUp = async (ctx: ShardContext, scope: CallScope, input: z.in
         ...input,
         threadId: scope.threadId as Id<"threads">,
         toolCallId: scope.callId,
+        turnId: scope.turnId,
         userId: scope.userId,
     });
 
@@ -586,6 +587,8 @@ interface CallScope {
     /** The person's sensitive terms, masked in chat text as in anything a model is sent; read only by a chat tool. */
     mask: () => Promise<SensitiveTermMask | undefined>;
     threadId: string;
+    /** The turn the call was admitted in; empty when the chat had none. */
+    turnId: string;
     userId: string;
     /** The person said yes to this call. Else it runs on their Auto. */
     wasAsked: boolean;
@@ -602,7 +605,7 @@ export const answerOwnTools = async (
      * As the admission found them. `asksAlways`: the session holds what an API key sent, so nothing runs unasked. `isOwnWords`: the person's own words began the turn
      * that runs, so their Auto counts for a tool that changes something.
      */
-    who: { asksAlways: boolean; deviceId: string; isOwnWords: boolean; threadId: string | null; userId: string },
+    who: { asksAlways: boolean; deviceId: string; isOwnWords: boolean; threadId: string | null; turnId: string | null; userId: string },
 ): Promise<OwnAnswer> => {
     // A session not saved yet has no chat to judge by: it may see the list, and calls nothing (below).
     const access = await readAccess(ctx, who);
@@ -688,6 +691,7 @@ export const answerOwnTools = async (
         deviceId: who.deviceId,
         mask: async () => await readSensitiveTermMask(ctx, who.userId),
         threadId: who.threadId,
+        turnId: who.turnId ?? "",
         userId: who.userId,
         wasAsked: mode === "ask",
     };
