@@ -191,6 +191,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
             >
                 {notice && (
                     // An archived worker's input is disabled: its notice is where focus lands when a handoff opens this chat.
+                    // repo-rule-disable-next-line live-region-mounted-with-its-message -- a focus target for a handoff: it takes focus only with its text, so it cannot stay mounted empty
                     <p
                         className="text-muted-foreground mb-2 text-xs"
                         data-focus-fallback={archived ? "" : undefined}
