@@ -37,7 +37,7 @@ import { getThreadListDataBatchHandler, readThreadRelationship, threadForViewer 
 import { liteAuthQuery } from "../lib/crpc";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
-import { viewRowsFor } from "./sensitive-terms-store";
+import { viewRowsForCaller } from "./sensitive-terms-store";
 import { readChildThreads } from "./lib/child-threads";
 import { readThreadParticipants, type ThreadParticipants } from "./lib/thread-participants";
 import { loadChatFiles, type ReferenceRow, referenceFileIds, withTurnFileIds } from "./lib/message-reference-ids";
@@ -153,7 +153,7 @@ export const getThreadWithData = liteAuthQuery
         // no person's terms.
         const rawMessages = {
             ...listedMessages,
-            page: rowsForViewer(await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page), userId),
+            page: rowsForViewer(await viewRowsForCaller(context, thread, userId, listedMessages.page), userId),
         };
 
         // `Doc<"messages">[]` vs the parameter's wire shape: `toUIMessages`

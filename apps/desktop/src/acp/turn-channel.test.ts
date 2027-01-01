@@ -94,6 +94,28 @@ describe("a call's output and its status waiting to be posted", () => {
     });
 });
 
+describe("a turn whose events were dropped while the backend was out of reach", () => {
+    it.each([
+        ["says so on its end", 40, true],
+        ["says nothing when none was", 1, undefined],
+    ] as const)("%s", async (_name, count, dropped) => {
+        vi.useFakeTimers();
+        const { host, posts } = recordingHost();
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+
+        // Nothing is posted between these: past the cap on waiting output, later events are not taken.
+        for (let index = 0; index < count; index += 1) {
+            channel.enqueue({ id: `c${String(index)}`, kind: "tool", status: "completed", title: "x".repeat(500_000), toolKind: "edit" });
+        }
+
+        channel.end("finished");
+        await vi.advanceTimersByTimeAsync(600_000);
+        channel.stop();
+
+        expect(posts.flat().find((event) => event.kind === "turn_end")).toStrictEqual({ kind: "turn_end", reason: "finished", ...(dropped && { dropped }) });
+    });
+});
+
 describe("when the backend has recorded a turn's start", () => {
     it("is told only once the post that carries `turn_start` is acknowledged", async () => {
         vi.useFakeTimers();

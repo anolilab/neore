@@ -4,13 +4,15 @@
  * (`chat/execute.ts`). Server-only: `redactPreferences` keeps the column out of every client view and the audit
  * history leaves it out.
  */
-import { withholdOwnerOnlyParts } from "./lib/private-tool-results";
+import { carriesOwnerOnlyPart, withholdOwnerOnlyParts } from "./lib/private-tool-results";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import { readRunPolicy, runSetting } from "../auth/lib/run-settings";
+import { standingOfSignIn } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
+import { authLogger } from "../lib/logger";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { callOnShard } from "../lib/cross-shard";
@@ -205,6 +207,62 @@ export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: un
 
         return [viewMessageRow(row, viewer ?? "", own ?? [])];
     });
+};
+
+type CallerContext = Pick<QueryCtx, "auth" | "db" | "now">;
+
+/** The answer for one request: a procedure that reads several pages asks once. */
+const signInAnswers = new WeakMap<CallerContext, Promise<boolean>>();
+
+/**
+ * Whether the request's sign-in is the person's own, read only when a row would be shown to them in full. An admin acting as the
+ * person (`session.impersonatedBy`) is not. A web session that cannot be read as theirs (gone, expired, another user's, or the read
+ * failed) is not either: an unclear state keeps the terms masked. A sign-in that names no web session is an app's grant or an API
+ * key, which are never an admin's (no grant or key is made while impersonating); `authQuery` reads them as the person's own too.
+ */
+export const signInIsTheirs = (context: CallerContext, userId: string): Promise<boolean> => {
+    let answer = signInAnswers.get(context);
+
+    if (!answer) {
+        answer = (async () => {
+            const identity = await context.auth.getIdentity();
+
+            if (typeof identity?.sessionId !== "string") {
+                return true;
+            }
+
+            try {
+                const standing = await standingOfSignIn(context, { signIn: identity.sessionId, userId, viaGrant: false });
+
+                return standing !== null && standing !== "impersonated";
+            } catch (error) {
+                authLogger.warn("[auth] could not read the caller's session for masked terms", { error });
+
+                return false;
+            }
+        })();
+        signInAnswers.set(context, answer);
+    }
+
+    return answer;
+};
+
+/**
+ * Stored rows as the caller of a `liteAuthQuery` reads them, as `viewRowsFor` does. That caller's user cannot say whether an admin is
+ * acting as them, so the session is read only when a row would be shown to them in full: one of their own masked rows, or a call only
+ * the owner may read, in a thread they own. A page with none reads no session; the rest read it once per request. An impersonating or
+ * unclear sign-in reads as a reader with no person.
+ */
+export const viewRowsForCaller = async <ROW extends { maskOwner?: string; message?: unknown; reasoning?: string; text?: string; threadId?: string }>(
+    context: CallerContext,
+    thread: Pick<Doc<"threads">, "userId">,
+    userId: string,
+    rows: ROW[],
+): Promise<ROW[]> => {
+    const ownsThread = thread.userId === userId;
+    const restores = rows.some((row) => row.maskOwner === userId || (ownsThread && carriesOwnerOnlyPart(row)));
+
+    return await viewRowsFor(context, restores && !(await signInIsTheirs(context, userId)) ? null : userId, rows);
 };
 
 /**

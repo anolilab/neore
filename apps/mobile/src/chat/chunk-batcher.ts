@@ -44,20 +44,27 @@ export const appendTexts = <R extends ShownRow>(rows: R[], texts: ReadonlyMap<st
     });
 };
 
+/**
+ * The shortest time between two updates of a streaming reply. Every update lays the whole reply out again, so the work
+ * grows with its length; ten a second still reads as live text, and is a sixth of the updates a 60 Hz frame clock allows.
+ */
+export const MIN_FLUSH_GAP_MS = 100;
+
 export interface ChunkBatcher {
-    /** Queues `text` for the row `id`; the first chunk after a flush schedules the next one. */
+    /** Queues `text` for the row `id`; the first chunk after a quiet spell is drawn in the next frame, later ones when the gap is over. */
     add: (id: string, text: string) => void;
-    /** Stops listening to the send's abort signal: called once the reply has settled. */
+    /** Applies what is queued, then stops listening to the send's abort signal: called once the reply has settled, however it ended. */
     detach: () => void;
-    /** Drops what is queued and the scheduled flush: for a send that was stopped. */
+    /** Drops what is queued and what is scheduled: for a send that was stopped. */
     discard: () => void;
-    /** Applies what is queued now, in one update: before a steer starts a new row and when the reply ends. */
+    /** Applies what is queued now, in one update: before a steer starts a new row. */
     flush: () => void;
 }
 
 /**
- * Collects streamed chunks and applies them at most once per frame. A reply arrives in many small deltas, often several
- * between two frames; each applied on its own would render the screen once per delta.
+ * Collects streamed chunks and applies them in one update. The first text after a quiet spell is drawn in the next
+ * frame; what arrives within `MIN_FLUSH_GAP_MS` of an update waits for the gap to end, so a fast stream draws about ten
+ * times a second, not once per frame or once per delta.
  */
 export const createChunkBatcher = ({
     apply,
@@ -77,6 +84,7 @@ export const createChunkBatcher = ({
 }): ChunkBatcher => {
     let pending = new Map<string, string>();
     let frame: number | undefined;
+    let gap: ReturnType<typeof setTimeout> | undefined;
 
     const cancelScheduled = () => {
         if (frame === undefined) {
@@ -85,6 +93,11 @@ export const createChunkBatcher = ({
 
         cancelFrame(frame);
         frame = undefined;
+    };
+
+    const cancelGap = () => {
+        clearTimeout(gap);
+        gap = undefined;
     };
 
     const flush = () => {
@@ -100,8 +113,21 @@ export const createChunkBatcher = ({
         apply(texts);
     };
 
+    // An update from a frame or from the end of a gap opens the next gap; what arrives inside it waits for its end.
+    const flushTimed = () => {
+        flush();
+        gap = setTimeout(() => {
+            gap = undefined;
+
+            if (pending.size > 0) {
+                flushTimed();
+            }
+        }, MIN_FLUSH_GAP_MS);
+    };
+
     const discard = () => {
         cancelScheduled();
+        cancelGap();
         pending = new Map();
     };
 
@@ -114,12 +140,17 @@ export const createChunkBatcher = ({
             }
 
             pending.set(id, (pending.get(id) ?? "") + text);
-            frame ??= requestFrame(() => {
-                frame = undefined;
-                flush();
-            });
+
+            if (gap === undefined) {
+                frame ??= requestFrame(() => {
+                    frame = undefined;
+                    flushTimed();
+                });
+            }
         },
         detach: () => {
+            flush();
+            cancelGap();
             signal?.removeEventListener("abort", discard);
         },
         discard,

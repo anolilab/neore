@@ -47,7 +47,8 @@ const onOpenChanges = () => {};
 const onOpenFile = vi.fn<(file: ChatFile) => Promise<OpenOutcome>>();
 /** Commits of the chat: rows have no state of their own, so the list commits exactly when the screen renders. */
 const screenRenders = { count: 0 };
-const frame: { run?: () => void } = {};
+/** A frame as the tests model it: 16 ms on the fake clock. */
+const FRAME_MS = 16;
 const wiring: { batcher?: ChunkBatcher } = {};
 
 const countScreenRender = () => {
@@ -66,14 +67,10 @@ const Chat = ({ initial }: { initial: ShownRow[] }) => {
             apply: (texts) => {
                 setRows((current) => appendTexts(current, texts));
             },
-            cancelFrame: () => {
-                frame.run = undefined;
+            cancelFrame: (handle) => {
+                clearTimeout(handle);
             },
-            requestFrame: (callback) => {
-                frame.run = callback;
-
-                return 1;
-            },
+            requestFrame: (callback) => Number(setTimeout(callback, FRAME_MS)),
         }),
     );
 
@@ -96,6 +93,7 @@ describe(MessageRowView, () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
 
     beforeEach(() => {
+        vi.useFakeTimers();
         // React reads this to allow `act` outside a testing library.
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
         mounted.container = document.createElement("div");
@@ -103,9 +101,11 @@ describe(MessageRowView, () => {
     });
 
     afterEach(() => {
+        wiring.batcher?.discard();
         act(() => {
             mounted.root?.unmount();
         });
+        vi.useRealTimers();
         textRenders.length = 0;
         screenRenders.count = 0;
     });
@@ -122,7 +122,7 @@ describe(MessageRowView, () => {
         }
 
         act(() => {
-            frame.run?.();
+            vi.advanceTimersByTime(FRAME_MS);
         });
 
         expect(mounted.container?.textContent).toContain("Because it is.");
@@ -130,6 +130,39 @@ describe(MessageRowView, () => {
         expect(textRenders.filter((text) => text === "Why?")).toHaveLength(1);
         expect(textRenders.filter((text) => text === "An earlier answer")).toHaveLength(1);
         expect(textRenders.filter((text) => text === "Because it is.")).toHaveLength(1);
+    });
+
+    it("draws a fast 14,000-character reply at most about ten times a second, each time only its own row, and ends with all of it", () => {
+        const piece = "abcdefghijklmnopqrst";
+        const pieces = 700;
+        const everyMs = 43;
+        const seconds = (pieces * everyMs) / 1000;
+
+        act(() => {
+            mounted.root?.render(<Chat initial={[row("question", "Why?"), row("older", "An earlier answer"), row("reply", "")]} />);
+        });
+
+        // One `act` per step: a single one around the whole stream would merge every update into one render.
+        for (let index = 0; index < pieces; index += 1) {
+            act(() => {
+                wiring.batcher?.add("reply", piece);
+            });
+            act(() => {
+                vi.advanceTimersByTime(everyMs);
+            });
+        }
+
+        act(() => {
+            wiring.batcher?.flush();
+        });
+
+        const replyRenders = textRenders.filter((text) => text.startsWith(piece));
+
+        expect(mounted.container?.textContent).toContain(piece.repeat(pieces));
+        expect(replyRenders.length).toBeLessThanOrEqual(Math.ceil(seconds * 10) + 2);
+        expect(screenRenders.count).toBe(replyRenders.length + 1);
+        expect(textRenders.filter((text) => text === "Why?")).toHaveLength(1);
+        expect(textRenders.filter((text) => text === "An earlier answer")).toHaveLength(1);
     });
 
     it("shows an agent's files: a picture drawn from a file of ours, a document as a card that says why it could not be opened", async () => {

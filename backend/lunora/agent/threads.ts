@@ -77,7 +77,7 @@ import { isInOrganizationScope, SEARCH_INTERNAL_FIELDS } from "./thread-search-p
 export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
     // The palette-search vector ids are internal (`agent/thread-search.ts`): no client reads them.
     // The owed-merge flag and its saved scan place are the sweep's bookkeeping (`source-control/pr-state.ts`): no client reads them.
-    // The suggestion dispatch's leases are server bookkeeping too (`agent/followup-suggestions.ts` reads them off the row itself).
+    // The suggestion grant-removal hold (and a request lease an older version wrote here) is server bookkeeping too (`agent/followup-suggestions.ts`).
     const result = omit(thread, [
         "parentThreadIds",
         // The run counter is a stop's bookkeeping (`agent/table-writes.ts#takeThreadRunSeq`): no client reads it.

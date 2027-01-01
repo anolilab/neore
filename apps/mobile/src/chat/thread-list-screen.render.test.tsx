@@ -8,13 +8,17 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { threadChanges } from "@/chat/thread-menu/thread-changes";
+import { createOfflineCache } from "@/offline/cache";
 import { ResumeContext } from "@/offline/resume-tick";
+import { createTestDatabase } from "@/offline/test-database";
 
 import ThreadListScreen from "../../app/index";
 
 interface ListedThread {
     _creationTime: number;
     _id: string;
+    lastReplyAt?: number;
+    lastViewedAt?: number;
     snoozedUntil?: number;
     status: string;
     title: string;
@@ -28,12 +32,18 @@ const harness = vi.hoisted(() => {
         isDone: true,
         /** How many reads of the list were asked for. */
         listReads: 0,
+        /** Holds each read of a chat's messages until the test lets it go. */
+        pageGate: undefined as (() => Promise<void>) | undefined,
+        /** The chats whose newest messages were read, in order. */
+        pagesRead: [] as string[],
         /** Whether a read of the list waits, and what lets it go. */
         readGate: undefined as (() => Promise<void>) | undefined, refuse: false, threads: [] as unknown[] };
 });
 
 const stable = vi.hoisted(() => {
     return {
+        /** Whether the app is in front. */
+        appState: "active",
         client: {
             action: async (_reference: unknown, args: unknown) => {
                 harness.calls.push(args);
@@ -50,8 +60,16 @@ const stable = vi.hoisted(() => {
 
                 return args.threadIds ? { deletedCount: args.threadIds.length, success: true } : { applied: true };
             },
-            query: async (_reference: unknown, args?: { paginationOpts?: unknown }) => {
+            query: async (_reference: unknown, args?: { paginationOpts?: unknown; threadId?: string }) => {
                 const { isDone, threads: page } = harness;
+
+                // The messages of one chat: the chat screen's read, which the list's read ahead makes too.
+                if (args?.threadId !== undefined) {
+                    harness.pagesRead.push(args.threadId);
+                    await harness.pageGate?.();
+
+                    return { continueCursor: null, isDone: true, page: [{ _creationTime: 10, id: `${args.threadId}-1`, parts: [{ text: `Reply of ${args.threadId}`, type: "text" }], role: "assistant", status: "success" }] };
+                }
 
                 if (args?.paginationOpts !== undefined) {
                     harness.listReads += 1;
@@ -64,7 +82,9 @@ const stable = vi.hoisted(() => {
         },
         /** Whether the list is the screen on top. */
         isFocused: true,
-        offline: { cache: undefined, isOffline: false, refreshTick: 0, reportRead: () => {} },
+        /** What the phone reports of its network. */
+        network: { isConnected: true, type: "WIFI" } as { isConnected: boolean; type: string },
+        offline: { cache: undefined as unknown, isOffline: false, refreshTick: 0, reportRead: () => {} },
         router: { push: () => {} },
         session: { hasToken: true, status: "signed-in", user: { id: "u1" } },
         statuses: new Map(),
@@ -87,7 +107,9 @@ vi.mock(import("react-native"), () => ({
         addEventListener: () => {
             return { remove: () => {} };
         },
-        currentState: "active",
+        get currentState() {
+            return stable.appState;
+        },
     },
     FlatList: ({ data, keyExtractor, ListHeaderComponent, renderItem }: { data: unknown[]; keyExtractor: (item: unknown) => string; ListHeaderComponent: ReactNode; renderItem: (info: { item: unknown }) => ReactNode }) => (
             <div>
@@ -129,6 +151,16 @@ vi.mock(import("expo-router"), () => ({
     useRouter: () => stable.router,
 } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- the build config is read from Expo's native constants
+vi.mock(import("@/lib/config"), () => {
+    const config = { appUrl: "https://app", gatewayUrl: "https://gateway", lunoraUrl: "https://lunora" };
+
+    return { loadConfig: () => config } as never;
+});
+
+// eslint-disable-next-line no-restricted-syntax -- the network state is a native module
+vi.mock(import("expo-network"), () => ({ getNetworkStateAsync: async () => stable.network } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module: no swipe choice was stored
 vi.mock(import("expo-secure-store"), () => ({ getItemAsync: async () => null, setItemAsync: async () => {} } as never));
 
@@ -158,17 +190,26 @@ const chat = (id: string, over: Partial<ListedThread> = {}): ListedThread => {
     return { _creationTime: 1000 - (id.codePointAt(0) ?? 0), _id: id, status: "active", title: `Chat ${id}`, ...over };
 };
 
+/** The list with the app's `resume` count: it moves once for each return to the front. */
+const showList = (root: Root, resume: number) => {
+    act(() => {
+        root.render(createElement(ResumeContext, { value: resume }, createElement(ThreadListScreen)));
+    });
+};
+
+/** Lets what the screen has started settle, then runs `check` until it holds. */
+const until = async (check: () => Promise<void> | void) => {
+    await vi.waitFor(async () => {
+        await act(async () => {
+            await Promise.resolve();
+        });
+        await check();
+    });
+};
+
 describe("the chat list's swipes", () => {
     const mounted: { container: HTMLElement; root: Root } = {} as never;
     const content = () => mounted.container.textContent ?? "";
-    const until = async (check: () => void) => {
-        await vi.waitFor(async () => {
-            await act(async () => {
-                await Promise.resolve();
-            });
-            check();
-        });
-    };
     const press = async (label: string, check: () => void) => {
         act(() => {
             [...mounted.container.querySelectorAll("button")].find((button) => button.textContent === label)?.click();
@@ -190,6 +231,8 @@ describe("the chat list's swipes", () => {
         harness.gate = undefined;
         harness.isDone = true;
         harness.listReads = 0;
+        harness.pageGate = undefined;
+        harness.pagesRead = [];
         harness.readGate = undefined;
         harness.refuse = false;
         stable.isFocused = true;
@@ -332,11 +375,7 @@ describe("the chat list's swipes", () => {
     });
 
     describe("when the app comes back to the front", () => {
-        const show = (resume: number) => {
-            act(() => {
-                mounted.root.render(createElement(ResumeContext, { value: resume }, createElement(ThreadListScreen)));
-            });
-        };
+        const show = (resume: number) => showList(mounted.root, resume);
 
         it("reads the list once more, and keeps the rows on screen meanwhile", async () => {
             harness.threads = [chat("a")];
@@ -382,5 +421,152 @@ describe("the chat list's swipes", () => {
             show(2);
             await until(() => expect(harness.listReads).toBe(2));
         });
+    });
+});
+
+describe("the chat list's read ahead", () => {
+    const mounted: { container: HTMLElement; root: Root } = {} as never;
+    const show = (resume: number) => showList(mounted.root, resume);
+    /** What the list and its read ahead do with nothing left to wait for: they only take microtasks. */
+    const flush = async () => {
+        for (let turn = 0; turn < 60; turn += 1) {
+            // eslint-disable-next-line no-await-in-loop -- each turn lets the next step of the reads run
+            await act(async () => {
+                await Promise.resolve();
+            });
+        }
+    };
+    /** A finished chat with a reply nobody has looked at. */
+    const unread = (id: string, over: Partial<ListedThread> = {}): ListedThread => chat(id, { lastReplyAt: 500, lastViewedAt: 100, ...over });
+    let database = createTestDatabase();
+    const saved = async (id: string) => {
+        const rows = await (stable.offline.cache as { loadMessages: (id: string) => Promise<{ text: string }[]> }).loadMessages(id);
+
+        return rows.map(({ text }) => text);
+    };
+
+    beforeEach(async () => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        harness.calls = [];
+        harness.isDone = true;
+        harness.listReads = 0;
+        harness.pageGate = undefined;
+        harness.pagesRead = [];
+        harness.readGate = undefined;
+        stable.appState = "active";
+        stable.isFocused = true;
+        stable.network = { isConnected: true, type: "WIFI" };
+        database = createTestDatabase();
+
+        const cache = createOfflineCache(database);
+
+        await cache.bindOwner("u1");
+        stable.offline.cache = cache.forOwner("u1");
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root.unmount();
+        });
+        stable.offline.cache = undefined;
+        stable.offline.isOffline = false;
+        database.close();
+    });
+
+    it("reads and saves the newest messages of a finished, unread chat once the list is shown, and marks nothing read", async () => {
+        harness.threads = [unread("a"), chat("b", { lastReplyAt: 500, lastViewedAt: 900 })];
+        show(0);
+        await until(async () => expect(await saved("a")).toStrictEqual(["Reply of a"]));
+
+        expect(harness.pagesRead).toStrictEqual(["a"]);
+        // No write of any kind: the chat stays unread, its row does not move, no alert goes away.
+        expect(harness.calls).toStrictEqual([]);
+    });
+
+    it("does not read a chat again when the app returns to the front with the list as it was", async () => {
+        harness.threads = [unread("a")];
+        show(0);
+        await until(async () => expect(await saved("a")).toStrictEqual(["Reply of a"]));
+
+        show(1);
+        await until(() => expect(harness.listReads).toBe(2));
+        await flush();
+
+        expect(harness.pagesRead).toStrictEqual(["a"]);
+    });
+
+    it.each([
+        [
+            "on a mobile connection",
+            () => {
+                stable.network = { isConnected: true, type: "CELLULAR" };
+            },
+        ],
+        [
+            "with the app in the background",
+            () => {
+                stable.appState = "background";
+            },
+        ],
+        [
+            "offline",
+            () => {
+                stable.offline.isOffline = true;
+            },
+        ],
+        [
+            "while another screen covers the list",
+            () => {
+                stable.isFocused = false;
+            },
+        ],
+    ])("reads nothing %s", async (_situation, apply) => {
+        harness.threads = [unread("a")];
+        apply();
+        show(0);
+        await until(() => expect(harness.listReads).toBe(1));
+        await flush();
+
+        expect(harness.pagesRead).toStrictEqual([]);
+    });
+
+    it("drops the read under way, and saves nothing of it, when another screen covers the list", async () => {
+        const held = Promise.withResolvers<void>();
+
+        harness.pageGate = async () => await held.promise;
+        harness.threads = [unread("a"), unread("b")];
+        show(0);
+        await until(() => expect(harness.pagesRead).toStrictEqual(["a"]));
+
+        // A chat was tapped: its screen is on top now.
+        stable.isFocused = false;
+        show(0);
+        held.resolve();
+        await flush();
+
+        expect(harness.pagesRead).toStrictEqual(["a"]);
+        expect(await saved("a")).toStrictEqual([]);
+    });
+
+    it("saves nothing of a read under way once the person signs out", async () => {
+        const held = Promise.withResolvers<void>();
+
+        harness.pageGate = async () => await held.promise;
+        harness.threads = [unread("a"), unread("b")];
+        show(0);
+        await until(() => expect(harness.pagesRead).toStrictEqual(["a"]));
+
+        const { session } = stable;
+
+        stable.session = { hasToken: false, status: "signed-out", user: undefined as never };
+        show(0);
+        held.resolve();
+        await flush();
+        stable.session = session;
+
+        expect(harness.pagesRead).toStrictEqual(["a"]);
+        expect(await saved("a")).toStrictEqual([]);
     });
 });
