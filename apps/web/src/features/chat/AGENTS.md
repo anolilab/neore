@@ -16,7 +16,7 @@ apps/web/src/features/chat/
 │   └── adapters/       # lunora-attachment-adapter.ts (upload + size limits)
 ├── thread/             # Composer and message UI (message-item.tsx; what a message's menu holds: message-more-menu.tsx)
 ├── thread-list/        # Sidebar thread list (hierarchical-thread-list.tsx, hooks/, stores/); the list never shows a search: `search/` does, over the chat or on a phone's own screen
-├── sidebar/            # thread-sidebar.tsx: right panel tabs summary, prompts, variables, pins
+├── sidebar/            # thread-sidebar.tsx: right panel tabs. host-context-rows.tsx: a coding chat's rows, owner-only because they hang on getHostSession; changes are the newest reply's, never a sum
 ├── pins/               # pins-sidebar-tab.tsx, pin-item.tsx
 ├── tags/               # Thread tagging system
 ├── collections/        # A person's named sets of their own chats: menus, dialogs, "Archive all" (backend: chat/collections)

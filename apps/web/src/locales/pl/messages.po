@@ -420,9 +420,11 @@ msgstr "{0, plural, one {# plik nie ma diffu do przeszukania.} few {# pliki nie 
 msgid "{0, plural, one {# file was not read this time} other {# files were not read this time}}: import again to add the rest."
 msgstr "{0, plural, one {# plik nie został tym razem odczytany} few {# pliki nie zostały tym razem odczytane} many {# plików nie zostało tym razem odczytanych} other {# pliku nie odczytano tym razem}}: zaimportuj ponownie, aby dodać resztę."
 
+#. placeholder {0}: changes.files.length
 #. placeholder {0}: files.length
 #. placeholder {0}: listed.length
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"
@@ -2406,6 +2408,7 @@ msgstr "{path}, wiersz {0}"
 msgid "{path}, old file, line {0}"
 msgstr "{path}, stary plik, wiersz {0}"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
@@ -8249,6 +8252,7 @@ msgstr "Burza mózgów"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Branch"
@@ -24564,6 +24568,10 @@ msgstr "Nie można użyć jego pól: {problem}"
 msgid "Its folder was not removed."
 msgstr "Jego folder nie został usunięty."
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Its own copy of the folder"
+msgstr "Własna kopia folderu"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Właściciel edytował tę procedurę, więc nie można jej edytować ani usunąć, gdy działasz jako on lub ona."
@@ -25268,6 +25276,10 @@ msgstr "najnowszy"
 msgid "Latest and most capable from Kling"
 msgstr "Najnowszy i najbardziej zaawansowany model Kling"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Latest changes"
+msgstr "Ostatnie zmiany"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Latest Codex generation with improved capabilities"
 msgstr "Najnowsza generacja Codex z ulepszonymi możliwościami"
@@ -25543,6 +25555,10 @@ msgstr "Lewo"
 #: src/features/projects/components/team-note-form.tsx
 msgid "Left empty, it is today."
 msgstr "Puste pole oznacza dzisiaj."
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Left on your agent's plan"
+msgstr "Pozostało w planie twojego agenta"
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 msgid "Left organization successfully"
@@ -32642,6 +32658,7 @@ msgstr "Otwórz bieżący URL"
 msgid "Open device settings"
 msgstr "Otwórz ustawienia urządzenia"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Otwórz diff"
@@ -40904,6 +40921,10 @@ msgstr "Serwery przez SSH"
 msgid "Service"
 msgstr "Usługa"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Session"
+msgstr "Sesja"
+
 #: src/features/organization-security/components/security-card.tsx
 msgid "Session and address limits"
 msgstr "Limity sesji i adresów"
@@ -41380,6 +41401,10 @@ msgstr "Pokazuj działania dla zaznaczonego tekstu"
 msgid "Show all"
 msgstr "Pokaż wszystko"
 
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Show all ({count})"
+msgstr "Pokaż wszystko ({count})"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Show all {changes}"
 msgstr "Pokaż wszystkie ({changes})"
@@ -41668,6 +41693,10 @@ msgstr "Panel boczny"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side question"
 msgstr "Pytanie poboczne"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Side questions"
+msgstr "Pytania poboczne"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Side questions are not available for this chat, or the question is too long."
@@ -54035,6 +54064,10 @@ msgstr "WeChat Token"
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Wed"
 msgstr "Śr"
+
+#: src/features/chat/sidebar/host-context-rows.tsx
+msgid "Week"
+msgstr "Tydzień"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Weekdays at {time} ({zone})"
