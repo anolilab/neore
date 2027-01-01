@@ -177,5 +177,6 @@ export const hostCheckOf = (calls: CheckCalls | undefined): HostCheck | undefine
     const result = (["failed", "unknown", "passed"] as const).find((candidate) => runs.some((run) => run.result === candidate)) ?? "none";
     const labels = [...new Set(runs.filter((run) => run.result === result).map((run) => run.label))];
 
+    // repo-rule-disable-next-line slice-splits-surrogate-pair -- an array of labels, not text
     return { labels: labels.slice(0, MAX_LABELS), result };
 };
