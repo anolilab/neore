@@ -3529,6 +3529,8 @@ export const schema = defineSchema({
         // waiting on the person for, which keep the reaper off the stream: a permission request's id as posted (escaped where it reads like a question's), and a form question's
         // as `question:<seq>:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
         hostEndReason: v.optional(vHostEndReason),
+        // A worker's result waits for the turn to end (`sub-agents/functions.ts#postRunResult`), which has it looked at then.
+        hostHoldsResults: v.optional(v.literal(true)),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
         // Why the turn left the caller behind that origin no whole answer (`acp/lib/finish.ts`), as a code and, for `agent_mode`, the name of the mode to choose; unset
@@ -3547,8 +3549,6 @@ export const schema = defineSchema({
         // The `seq` of the chunk that asked each form question of the turn, and of the one that ended it, so the turn's end reads exactly those however
         // long the turn was (`acp/lib/question-record.ts`). At most as many as a reply keeps.
         hostQuestionSlots: v.optional(v.array(v.object({ asked: v.number(), ended: v.optional(v.number()) }))),
-        // A worker's result waits for the turn to end (`sub-agents/functions.ts#postRunResult`), which has it looked at then.
-        hostHoldsResults: v.optional(v.literal(true)),
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),
