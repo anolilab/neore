@@ -143,7 +143,7 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                         </div>
                     )}
                     {!nodeExecutions && expanded && (
-                        <div className="text-muted-foreground flex items-center gap-1.5 py-2 text-xs" role="status">
+                        <div className="text-muted-foreground flex items-center gap-1.5 py-2 text-xs">
                             <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                             <Trans>Loading node details...</Trans>
                         </div>
@@ -200,7 +200,7 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
             {/* Content */}
             <ScrollArea className="flex-1">
                 {isLoading && (
-                    <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm" role="status">
+                    <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm">
                         <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                         <Trans>Loading...</Trans>
                     </div>

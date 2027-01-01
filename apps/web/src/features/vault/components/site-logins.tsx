@@ -9,6 +9,7 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { KeyIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FetchQueryOptions, Mutation, QueryClient } from "@tanstack/react-query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -483,7 +484,7 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
             )}
 
             {impersonation === "impersonating" && (
-                <p className="text-muted-foreground text-sm" role="status">{t`Site logins can't be saved, changed or deleted while impersonating.`}</p>
+                <p className="text-muted-foreground text-sm">{t`Site logins can't be saved, changed or deleted while impersonating.`}</p>
             )}
 
             {logins.length > 0 && (
@@ -619,9 +620,9 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
                             <p className="text-muted-foreground text-xs" id={teammatesId}>
                                 {t`Your own chats can always use it. A bot's chats can use it only when you tick that bot here. Shared, public, group and messenger chats never can.`}
                             </p>
-                            {atTeammateLimit && (
-                                <p className="text-muted-foreground text-xs" role="status">{t`A login can name at most ${MAX_TEAMMATES} bots.`}</p>
-                            )}
+                            <StatusMessage className="text-muted-foreground text-xs">
+                                {atTeammateLimit && t`A login can name at most ${MAX_TEAMMATES} bots.`}
+                            </StatusMessage>
                             {bots.map((bot) => {
                                 const checked = draft.teammateIds.includes(bot._id as Id<"bots">);
 

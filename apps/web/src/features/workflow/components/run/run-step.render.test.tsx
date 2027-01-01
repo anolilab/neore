@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunStepRow } from "./run-step";
 import RunStep from "./run-step";
 
+const LOADING_RESULT = /Loading the result/u;
+
 vi.mock("@lingui/core/macro", () => {
     return {
         msg: (strings: TemplateStringsArray) => {
@@ -109,7 +111,7 @@ describe("a step of a run", () => {
 
         open();
         expect(onOpen).toHaveBeenCalledOnce();
-        expect(screen.getByRole("status").textContent).toContain("Loading the result");
+        expect(screen.getByText(LOADING_RESULT)).toBeTruthy();
     });
 
     it("lets nobody edit what a branch chose", () => {

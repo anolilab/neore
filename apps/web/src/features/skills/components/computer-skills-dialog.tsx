@@ -309,6 +309,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                         </p>
                     )}
                     {saved && (
+                        // repo-rule-disable-next-line live-region-mounted-with-its-message -- kept empty as the last child of this `space-y-4` column it would add a gap above itself
                         <ul aria-label={t`Result`} className="surface-well space-y-1 rounded-lg p-3 text-sm" role="status">
                             {saved.map((outcome) => (
                                 <li key={outcome.key}>
