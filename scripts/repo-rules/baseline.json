@@ -450,20 +450,16 @@
         "backend/lunora/auth/AGENTS.md": 3,
         "backend/lunora/chat/AGENTS.md": 14,
         "backend/lunora/coding-agents/AGENTS.md": 1,
-        "backend/lunora/connectors/AGENTS.md": 2,
-        "backend/lunora/devices/AGENTS.md": 1,
-        "backend/lunora/lib/AGENTS.md": 2,
+        "backend/lunora/connectors/AGENTS.md": 1,
+        "backend/lunora/lib/AGENTS.md": 1,
         "backend/lunora/memory/AGENTS.md": 6,
-        "backend/lunora/messenger/AGENTS.md": 2,
         "backend/lunora/notifications/AGENTS.md": 1,
         "backend/lunora/projects/AGENTS.md": 2,
         "backend/lunora/source-control/AGENTS.md": 1,
         "backend/lunora/sub-agents/AGENTS.md": 2,
-        "backend/lunora/triggers/AGENTS.md": 2,
         "backend/lunora/usage/AGENTS.md": 1,
         "backend/lunora/vault/AGENTS.md": 2,
-        "packages/device-core/AGENTS.md": 5,
-        "services/llm-gateway/AGENTS.md": 1
+        "packages/device-core/AGENTS.md": 5
     },
     "pixel-text-size": {
         "apps/web/src/features/chat/thread/composer-mcp-selector.tsx": 5
