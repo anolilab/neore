@@ -3,16 +3,19 @@
 import { useLingui } from "@lingui/react/macro";
 import { allowSays } from "@neore/ai/utils/permission-options";
 import { markUnseen, REQUEST_KINDS, requestHidesText } from "@neore/ai/utils/unseen-text";
+import { Button } from "@neore/ui/components/button";
 import { CapCodeBlocksContext } from "@neore/ui/hooks/use-streamdown-appearance";
 import { ShieldWarningIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
-import { useId, useMemo } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 
 import { RequestButton } from "@/features/chat/requests/request-control";
 import HostMarkdown from "@/features/develop/components/host-markdown";
 
 import { CutBoxes, describedBy, RequestBox, RequestTextBox, useCutBoxes } from "../requests/request-box";
 import { spelled, UnseenText, UnseenWarning } from "../requests/unseen-text";
+import type { PlanChangesField } from "./plan-changes";
+import PlanChangesForm from "./plan-changes-form";
 import { hidesText } from "./plan-hides-text";
 import QuotePlanButton from "./quote-plan-button";
 
@@ -44,7 +47,26 @@ export interface PendingRequest {
 /** What a card sends: one of the agent's own options, or a decline that names none (the computer says no for the agent as its own window does). */
 export type PermissionAnswer = { decline: true } | { optionId: string };
 
-const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAnswer) => void; request: PendingRequest }> = ({ busy, onAnswer, request }) => {
+/** "Ask for changes", given for a request with a plan. Whoever draws the card keeps the words (`plan-changes.ts`). */
+export interface PlanChangesControls {
+    /** The open field, or `undefined` while the card shows its buttons. */
+    field?: PlanChangesField;
+    /** Closes the field. Once the plan is declined, or gone, the words go to the message box. */
+    onClose: () => void;
+    onOpen: () => void;
+    /** Declines the plan with `decline`, then gives the agent the words. */
+    onSend: (decline: PermissionAnswer) => void;
+    onText: (text: string) => void;
+}
+
+interface CardProps {
+    busy: boolean;
+    changes?: PlanChangesControls;
+    onAnswer: (answer: PermissionAnswer) => void;
+    request: PendingRequest;
+}
+
+const PermissionRequestCard: FC<CardProps> = ({ busy, changes, onAnswer, request }) => {
     const { t } = useLingui();
     const planId = useId();
     const warningId = useId();
@@ -55,6 +77,34 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
     const reject = request.options.find((option) => option.kind === "reject_once");
     const allowSaid = allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan });
     const allowName = allowSaid === undefined ? undefined : spelled(allowSaid, REQUEST_KINDS.options);
+    const declineAnswer: PermissionAnswer = reject === undefined ? { decline: true } : { optionId: reject.optionId };
+    // A plan is started rather than allowed; what is sent is the same one-time allow.
+    const allowLabel = request.plan === undefined ? t`Allow once` : t({ context: "plan answer", message: "Start" });
+    const field = changes?.field;
+    const isFieldOpen = field !== undefined;
+    const askRef = useRef<HTMLButtonElement>(null);
+    const returnsFocus = useRef(false);
+    const focusesField = useRef(false);
+
+    // Cancel takes the field away from under the focus: it goes back to the button that opened it.
+    useEffect(() => {
+        if (isFieldOpen || !returnsFocus.current) {
+            return;
+        }
+
+        returnsFocus.current = false;
+        askRef.current?.focus();
+    }, [isFieldOpen]);
+
+    // The press that opens the field puts the focus in it; a field that only comes back with its chat takes none.
+    const focusOpened = useCallback((form: HTMLDivElement | null) => {
+        if (!form || !focusesField.current) {
+            return;
+        }
+
+        focusesField.current = false;
+        form.querySelector("textarea")?.focus();
+    }, []);
     // The computer and the server leave out an option that ends the agent's permission checks: with no other, a plan cannot be accepted.
     const isBypassOnly =
         allow === undefined &&
@@ -136,36 +186,65 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                         {t`This session was resumed on your computer. Neore does not know everything it read before.`}
                     </p>
                 )}
-                {allowName !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`Allowing it means, in the agent's words: ${allowName}`}</p>}
+                {allowName !== undefined && (
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        {request.plan === undefined
+                            ? t`Allowing it means, in the agent's words: ${allowName}`
+                            : t`Starting it means, in the agent's words: ${allowName}`}
+                    </p>
+                )}
                 {isBypassOnly && (
                     <p className="text-warning-foreground mt-1 text-xs" role="note">
                         {t`This agent offers no safe way to accept the plan once. You can only decline it.`}
                     </p>
                 )}
-                <div className="mt-2 flex gap-2">
-                    {allow !== undefined && (
-                        <RequestButton
-                            answer="primary"
-                            aria-describedby={describedBy(hasHidden && warningId, request.resumed === true && resumedId, ...noteIds)}
-                            disabled={busy}
-                            onClick={() => onAnswer({ optionId: allow.optionId })}
-                            size="sm"
-                            type="button"
-                        >
-                            {t`Allow once`}
+                {field === undefined ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        <RequestButton answer="refuse" disabled={busy} onClick={() => onAnswer(declineAnswer)} size="sm" type="button" variant="outline">
+                            {t`Decline`}
                         </RequestButton>
-                    )}
-                    <RequestButton
-                        answer="refuse"
-                        disabled={busy}
-                        onClick={() => onAnswer(reject === undefined ? { decline: true } : { optionId: reject.optionId })}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                    >
-                        {t`Decline`}
-                    </RequestButton>
-                </div>
+                        {changes !== undefined && (
+                            <Button
+                                disabled={busy}
+                                onClick={() => {
+                                    focusesField.current = true;
+                                    changes.onOpen();
+                                }}
+                                ref={askRef}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                            >
+                                {t`Ask for changes`}
+                            </Button>
+                        )}
+                        {allow !== undefined && (
+                            <RequestButton
+                                answer="primary"
+                                aria-describedby={describedBy(hasHidden && warningId, request.resumed === true && resumedId, ...noteIds)}
+                                disabled={busy}
+                                onClick={() => onAnswer({ optionId: allow.optionId })}
+                                size="sm"
+                                type="button"
+                            >
+                                {allowLabel}
+                            </RequestButton>
+                        )}
+                    </div>
+                ) : (
+                    <PlanChangesForm
+                        busy={busy}
+                        field={field}
+                        formRef={focusOpened}
+                        onClose={() => {
+                            // Words that move to the message box take the focus with them.
+                            returnsFocus.current = !(field.isDeclined || field.isGone) || field.text.trim() === "";
+                            changes?.onClose();
+                        }}
+                        onSend={() => changes?.onSend(declineAnswer)}
+                        onText={(text) => changes?.onText(text)}
+                    />
+                )}
             </CutBoxes>
         </li>
     );

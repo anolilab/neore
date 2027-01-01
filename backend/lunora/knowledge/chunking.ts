@@ -4,13 +4,12 @@
  * testable without the pipeline around it.
  */
 
+import { type Fence, nextFence, OPEN_FENCE_RE } from "../lib/code-fence";
 import { codePointBoundary } from "../lib/cut-text";
 
 const BLANK_LINE_RE = /\n\s*\n/;
 const WHITESPACE_RE = /\s+/;
 const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
-const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
-const CLOSE_FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 /** `===` or `---` under a line: a setext heading of level 1 or 2. */
 const SETEXT_UNDERLINE_RE = /^ {0,3}(=+|-+)[ \t]*$/;
 const LIST_ITEM_RE = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
@@ -428,53 +427,6 @@ const parseHeading = (line: string): Heading | null => {
     const match = HEADING_RE.exec(line);
 
     return match ? { level: (match[1] ?? "").length, title: headingTitle(match[2] ?? "") } : null;
-};
-
-/** A fenced code block: its marker character and the length of its opening run. */
-interface Fence {
-    char: string;
-    length: number;
-}
-
-/**
- * The fence a line opens, if any. A backtick fence's info string may not contain a
- * backtick: that line is inline code (`` ```a`b` ``), not a fence.
- */
-const openingFence = (line: string): Fence | null => {
-    const match = OPEN_FENCE_RE.exec(line);
-
-    if (!match) {
-        return null;
-    }
-
-    const marker = match[1] ?? "";
-    const info = line.slice(match[0].length);
-
-    if (marker.startsWith("`") && info.includes("`")) {
-        return null;
-    }
-
-    return { char: marker.charAt(0), length: marker.length };
-};
-
-/**
- * CommonMark closes a fence only with the same character, at least as long as the
- * opening run, and nothing after it but spaces. A longer block (````) therefore
- * holds a ``` line as code, and a ``` line with an info string is code too.
- */
-const closesFence = (line: string, fence: Fence): boolean => {
-    const marker = CLOSE_FENCE_RE.exec(line)?.[1] ?? "";
-
-    return marker.charAt(0) === fence.char && marker.length >= fence.length;
-};
-
-/** The fence state after `line`: opened outside a fence, closed by its closer inside one. */
-const nextFence = (fence: Fence | null, line: string): Fence | null => {
-    if (fence === null) {
-        return openingFence(line);
-    }
-
-    return closesFence(line, fence) ? null : fence;
 };
 
 /** Pushes `heading` onto the path (dropping the deeper or equal ones first) and returns the path as `"A > B"`. */

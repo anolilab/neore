@@ -49,6 +49,8 @@ export const createHostStream = async (
         messageId: string;
         /** What sent the prompt, when nobody typed it (`acp/lib/origin.ts`), and whether this prompt is what marked the session. */
         origin?: { marksSession: boolean; of: PromptOrigin };
+        /** The person's own words, and nothing else, began the turn (`persistentStreams.hostOwnWords`). */
+        ownWords?: boolean;
         regenerate?: boolean;
         threadId: Id<"threads">;
         turnId: string;
@@ -56,8 +58,21 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, messageId, origin, regenerate, threadId, turnId, userId } =
-        stream;
+    const {
+        carriesHandoff,
+        carriesRestoreNotice,
+        context,
+        hostState,
+        impersonated,
+        keepArchived,
+        messageId,
+        origin,
+        ownWords,
+        regenerate,
+        threadId,
+        turnId,
+        userId,
+    } = stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
     const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
@@ -75,6 +90,7 @@ export const createHostStream = async (
         ...(impersonated && { hostImpersonated: true }),
         ...(origin !== undefined && { hostOrigin: storedOrigin(origin.of) }),
         ...(origin?.marksSession === true && { hostOriginMarked: true }),
+        ...(ownWords === true && { hostOwnWords: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(carriesRestoreNotice && { carriesRestoreNotice: true }),
         ...(context && { contextDigest: context.digest, contextStamp: context.stamp }),

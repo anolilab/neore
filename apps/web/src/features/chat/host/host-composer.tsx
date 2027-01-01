@@ -13,7 +13,7 @@ import { capabilityOf, followUpControl, isAvailable } from "@neore/ai/capabiliti
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
 import type { HostSendError, SteerVerdict } from "@neore/client-runtime";
-import { MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
+import { appendParagraph, MAX_HOST_PROMPT_CHARS, useUnlockProof, withoutParagraph, withoutSentPrefix } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { StatusMessage } from "@neore/ui/components/status-message";
 import cn from "@neore/ui/utils/cn";
@@ -61,6 +61,7 @@ import DiffCommentsDraft from "./diff-comments-draft";
 import { caretAfterRemoval } from "./host-caret";
 import HostClone from "./host-clone";
 import HostContextRow from "./host-context-row";
+import HostFileOverlap from "./host-file-overlap";
 import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
@@ -89,11 +90,13 @@ import useHostSendErrorMessages from "./host-send-errors";
 import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
+import { planChangesWords, usePlanChanges } from "./plan-changes";
 import { formatReportedCost } from "./reported-cost";
 import { addToTurn, dropSteer, forgetOtherSteerAttempts, hasSteerAttempt, heldSteerWords, mergeReturnedSteers, returnSteer, useSteers } from "./steer-attempts";
 import { SteerWatcher } from "./steer-watcher";
 import { holdHostQueue, onQueueHeld, queueHoldsOf, stopHostChat } from "./stop-host-chat";
 import { useHostBox } from "./use-host-box";
+import usePlanChangeCards from "./use-plan-changes";
 
 /** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
 const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
@@ -328,11 +331,20 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const [steeringNow, setSteeringNow] = useState(false);
     // Words added to the turn are kept outside the box (`steer-attempts.ts`), each until the computer is known to have taken its call.
     const steers = useSteers(threadId);
+    // The words of "Ask for changes", written in a plan's card rather than in the box (`plan-changes.ts`).
+    const planChanges = usePlanChanges(threadId);
+    const isSendingPlanWords = Object.values(planChanges).some((entry) => entry.isSending);
     // Whether the computer's agent takes a message while it works (the desktop's report, `followUp: steer`): then "Add to this turn" is offered beside the queue.
     const { data: capabilities } = useQuery(crpc.acp.functions.getThreadCapabilities.queryOptions(running ? { threadId: id } : skipToken));
     const canAddToTurn = followUpControl(capabilities) === "steer";
     const cancel = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions());
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
+    // "Ask for changes" holds the message box back until its decline is answered: offline it is refused at once (`networkMode` keeps TanStack
+    // from pausing it first), never kept for the reconnect.
+    const planDecline = useMutation({
+        ...crpc.acp.remote.answerHostPermission.mutationOptions(undefined, { onlineOnly: true }),
+        networkMode: "always",
+    });
 
     const messages = useHostSendErrorMessages();
 
@@ -390,6 +402,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const move = usePromptQueueStore((state) => state.move);
     const [editing, setEditing] = useState<{ id: string; text: string } | undefined>(undefined);
     const boxRef = useRef<HTMLTextAreaElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<HTMLTextAreaElement>(null);
 
     // Opening an editor moves focus into it; closing one returns focus to the composer (Save and Cancel do that).
@@ -434,6 +447,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const machineRef = useRef<HostQueueState>(INITIAL_HOST_QUEUE);
     const [machine, setMachine] = useState<HostQueueState>(INITIAL_HOST_QUEUE);
 
+    // How often a turn ended, or was stopped, in a way that holds the queue: counted also while nothing is queued.
+    const pausingEnds = useRef(0);
+
     const applyEffect = (effect: HostQueueEffect) => {
         const queued = usePromptQueueStore.getState().queues[threadId]?.items.length ?? 0;
 
@@ -454,6 +470,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 break;
             }
             case "pause": {
+                pausingEnds.current += 1;
+
                 // With nothing queued there is nothing to hold, and a pause would hold the next message the person queues.
                 if (queued > 0) {
                     setPaused(threadId, true);
@@ -572,10 +590,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // not what a later send of the same text means. Not while a request is out, which still needs its id for a retry.
     useEffect(() => {
         // A render that trails the box (words just put back into it) judges nothing: the next one does.
-        if (!steeringNow && cleanPromptText(box.read()) === trimmed) {
-            forgetOtherSteerAttempts(threadId, composed, trimmed);
+        if (steeringNow || cleanPromptText(box.read()) !== trimmed) {
+            return;
         }
-    }, [box, composed, steeringNow, threadId, trimmed]);
+
+        // Words still in a plan's card are held there as the box holds its own: a retry of them keeps its id.
+        forgetOtherSteerAttempts(threadId, composed, trimmed, ...planChangesWords(planChanges));
+    }, [box, composed, planChanges, steeringNow, threadId, trimmed]);
     const status = session?.status;
     // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
     // session that is still being made, since the row is written with the thread.
@@ -980,7 +1001,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // While a turn runs, a send depends on the interrupt setting: nothing is sent until the setting has loaded. A failed read
     // is not a pending one; the setting then reads as its default, which queues.
     // Not while words are being added to the turn: the same text queued meanwhile would run again after it.
-    const canSubmit = canWrite && !sending && !steeringNow && (!running || !userSettings.isPending);
+    const canSubmit = canWrite && !sending && !steeringNow && !isSendingPlanWords && (!running || !userSettings.isPending);
     // Send is off only for that wait, so the person is told what it waits for.
     const waitsForSetting = canWrite && !sending && running && userSettings.isPending;
 
@@ -1038,6 +1059,23 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         box.edit("");
     };
 
+    /**
+     * Puts a message at the head of the queue and answers its id there. Not the id of a direct send of the same text whose answer was lost:
+     * the running turn may be that very send, and a resend under its id would come back as its duplicate, so the text would never run. The
+     * lost send's id is spent, so a later send of the same text is not taken for it either.
+     */
+    const putNext = (message: { own?: true; text: string; typed?: true }): string | undefined => {
+        const lost = directSendOf(threadId, message.text);
+
+        if (lost !== undefined) {
+            settleDirectSend(threadId, lost.id);
+        }
+
+        enqueueNext(threadId, { attachments: [], ...message });
+
+        return usePromptQueueStore.getState().queues[threadId]?.items[0]?.id;
+    };
+
     /** Interrupt and send: the text goes to the head of the queue, then the running reply is stopped, so it goes next. */
     const interrupt = () => {
         // The same command check as the send's: both buttons reach the queue through here, and `/fork` must never be queued.
@@ -1047,22 +1085,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        // An interrupt is a send of its own: words an earlier add may have left an id for are not what it means.
-        forgetOtherSteerAttempts(threadId);
+        // An interrupt is a send of its own: words an earlier add may have left an id for are not what it means. A card's words stay held.
+        forgetOtherSteerAttempts(threadId, ...planChangesWords(planChanges));
 
         const wasPaused = usePromptQueueStore.getState().queues[threadId]?.paused === true;
-
-        // Not the id of a direct send whose answer was lost: the reply stopped here may be that very send, and a resend under
-        // its id would come back as a duplicate of the stopped turn, so the text would never run. The text gets a new id, and
-        // the lost send's id is spent, so a later send of the same text is not taken for it either.
-        const lost = directSendOf(threadId, composed);
-
-        if (lost !== undefined) {
-            settleDirectSend(threadId, lost.id);
-        }
-
-        enqueueNext(threadId, { attachments: [], ...(isAllOwn() && { own: true }), text: composed, ...(isAllTyped() && { typed: true }) });
-        const interruptId = usePromptQueueStore.getState().queues[threadId]?.items[0]?.id;
+        const interruptId = putNext({ ...(isAllOwn() && { own: true }), text: composed, ...(isAllTyped() && { typed: true }) });
 
         box.sent("");
         dropQuotes(quotes.map((quote) => quote.id));
@@ -1077,7 +1104,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // A direct send whose answer was lost may be it too: its text sent again later would reuse its id and never run.
         const tried = directMayBeTaken || usePromptQueueStore.getState().queues[threadId]?.items.some((item) => item.tried === true) === true;
 
-        return cancel.isPending || blocked || starting || moving
+        return cancel.isPending || blocked || starting || moving || isSendingPlanWords
             ? undefined
             : sendNowAction(state, { itemId, running: isTurnLive(state, liveStreamId), tried });
     };
@@ -1182,7 +1209,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         keepDraftNow();
         setSteeringNow(true);
 
-        const outcome = await addToTurn({ send: sendHostMessage, threadId, words });
+        const outcome = await addToTurn({ keep: planChangesWords(planChanges), send: sendHostMessage, threadId, words });
 
         directSend.current = undefined;
         setSteeringNow(false);
@@ -1521,33 +1548,100 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // An edit that looks filled but is only hidden characters cleans to nothing: Save is off, and the note says why.
     const onlyHidden = editing !== undefined && editing.text.trim() !== "" && cleanPromptText(editing.text) === "";
 
-    const answerRequest = (request: PendingRequest, choice: PermissionAnswer) => {
-        answer.mutate(
-            // The card shows the plan whole and says that a session was resumed, which the server asks of whoever allows it.
-            {
-                ...choice,
-                ...(request.plan !== undefined && { planShown: true as const }),
-                ...(request.resumed === true && { resumedShown: true as const }),
-                requestId: request.requestId,
-                threadId: id,
-            },
-            {
-                onError: () => toast.error(t`Could not send your answer.`),
-                onSuccess: (result) => {
-                    if (!result.sent) {
-                        toast.error(result.reason === "not_waiting" ? t`That request is no longer waiting.` : messages[result.reason ?? "busy"]);
-                    }
-                },
-            },
-        );
+    const answerArgs = (request: PendingRequest, choice: PermissionAnswer) => {
+        // The card shows the plan whole and says that a session was resumed, which the server asks of whoever allows it.
+        return {
+            ...choice,
+            ...(request.plan !== undefined && { planShown: true as const }),
+            ...(request.resumed === true && { resumedShown: true as const }),
+            requestId: request.requestId,
+            threadId: id,
+        };
     };
+    /** Why an answer the server did not take was not sent. */
+    const answerRefusal = (reason: "busy" | "not_waiting" | "offline" | "outdated" | undefined) =>
+        reason === "not_waiting" ? t`That request is no longer waiting.` : messages[reason ?? "busy"];
+    const answerRequest = (request: PendingRequest, choice: PermissionAnswer) => {
+        answer.mutate(answerArgs(request, choice), {
+            onError: () => toast.error(t`Could not send your answer.`),
+            onSuccess: (result) => {
+                if (!result.sent) {
+                    toast.error(answerRefusal(result.reason));
+                }
+            },
+        });
+    };
+
+    /**
+     * A declined plan's words go next in the queue: at once where nothing runs, else when the turn ends well. Putting them there lifts a
+     * pause, so the person's own is set again, and so is the hold of a Stop or a failure since Send (`isHeld`).
+     */
+    const queuePlanWords = (words: string, isHeld: boolean) => {
+        const wasPaused = usePromptQueueStore.getState().queues[threadId]?.paused === true;
+
+        putNext({ text: words, typed: true });
+
+        if (wasPaused || isHeld) {
+            setPaused(threadId, true);
+        }
+    };
+
+    const planCards = usePlanChangeCards({
+        boxTexts: () => [composed, cleanPromptText(box.read())],
+        canAddToTurn,
+        decline: async (request, choice) => {
+            const result = await planDecline.mutateAsync(answerArgs(request, choice)).catch(() => undefined);
+
+            if (result === undefined) {
+                return t`Could not send your answer.`;
+            }
+
+            return result.sent ? undefined : answerRefusal(result.reason);
+        },
+        isAdding: steeringNow,
+        keepInBox: (words) => {
+            box.pick(appendParagraph(box.read(), words));
+            boxRef.current?.focus();
+        },
+        // A turn that runs has requests of its own to read, and they may still be out.
+        loaded: loaded && !running,
+        onSent: () => {
+            // The card took the focus with it. Whoever works somewhere else by now, in another pane perhaps, keeps theirs.
+            const active = document.activeElement;
+            const wasInCard = active !== null && active.closest("[data-request-card]") !== null && rootRef.current?.contains(active) === true;
+
+            if (active === null || active === document.body || wasInCard) {
+                boxRef.current?.focus();
+            }
+        },
+        queueNext: queuePlanWords,
+        takesCommand: (words) => {
+            // `/fork` is the app's command and never goes to the agent: it says why it cannot run now, and the plan is not declined.
+            if (!ownsFork || !isForkAttempt(words)) {
+                return false;
+            }
+
+            runForkCommand();
+
+            return true;
+        },
+        threadId,
+        waiting,
+        watchForHold: () => {
+            const holds = queueHoldsOf(threadId);
+            const pauses = pausingEnds.current;
+
+            // A box that has gone sees no Stop and no end any more.
+            return () => isGone.current || queueHoldsOf(threadId) !== holds || pausingEnds.current !== pauses;
+        },
+    });
 
     // What the person is busy with keeps the box open, and opens it when it is put there from elsewhere (`thread/composer-fold.tsx`). A
     // field that is off takes no click that could open it, so its box does not fold.
-    const keepsOpen = text.trim() !== "" || quotes.length > 0 || editing !== undefined || forkOpen || blocked;
+    const keepsOpen = text.trim() !== "" || quotes.length > 0 || editing !== undefined || forkOpen || blocked || planCards.requests.length > 0;
 
     return (
-        <div className={cn("not-prose relative flex w-full flex-col gap-2", className)}>
+        <div className={cn("not-prose relative flex w-full flex-col gap-2", className)} ref={rootRef}>
             <DiffCommentsDraft takesFocus threadId={threadId} />
             {session?.withoutProject === true && (
                 <p className="text-muted-foreground text-sm">
@@ -1602,14 +1696,16 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 {computerOutdated && t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
             </StatusMessage>
             <DeviceLoadWarnings device={devices?.find((device) => device._id === session?.deviceId)} />
+            <HostFileOverlap overlaps={session?.fileOverlaps} threadId={threadId} />
             <div className={COMPOSER_TRAY}>
                 <div className="flex flex-col gap-2 not-empty:pb-2">
                     <RequestKeys>
-                        {waiting !== undefined && waiting.length > 0 && (
+                        {planCards.requests.length > 0 && (
                             <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
-                                {waiting.map((request) => (
+                                {planCards.requests.map((request) => (
                                     <PermissionRequestCard
-                                        busy={answer.isPending}
+                                        busy={answer.isPending || planDecline.isPending}
+                                        changes={planCards.changesFor(request)}
                                         key={request.requestId}
                                         onAnswer={(choice) => answerRequest(request, choice)}
                                         request={request}

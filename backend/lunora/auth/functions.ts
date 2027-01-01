@@ -41,6 +41,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { callerRestrictsFull } from "../chat/lib/new-chat-mode";
 import { normalizeSearchDomainBlocklist } from "../chat/tools/search-domains";
 import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, MAX_BACKUP_MODELS, storedBackupModels } from "../chat/lib/backup-model";
+import { allowsSuchToolAnew, NOT_YOURS_TO_ALLOW } from "../chat/lib/tool-permissions";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "../chat/lib/paid-model";
 import { normalizeModelNicknames } from "./lib/model-nicknames";
 import { callerSessionNotOwn } from "./lib/caller-session";
@@ -1269,6 +1270,11 @@ export const updateAIUserPreferences = authMutation
         // their chats and sent what they type: refused. Removing one is not.
         if (options.args.mcpServers && addsOrChangesMcpServer(options.args.mcpServers, stored?.mcpServers) && (await callerSessionNotOwn(ctx))) {
             throw new LunoraError("FORBIDDEN", "MCP servers cannot be added or changed while impersonating or from a browser extension");
+        }
+
+        // The same for a tool that acts as the person: their Auto for it holds for a coding agent on their computer too (`acp/lib/own-tool-gate.ts`).
+        if (options.args.toolPermissions && allowsSuchToolAnew(stored?.toolPermissions, options.args.toolPermissions) && (await callerSessionNotOwn(ctx))) {
+            throw new LunoraError("FORBIDDEN", NOT_YOURS_TO_ALLOW);
         }
 
         // What is kept per saved server follows the list when the settings page sends one.

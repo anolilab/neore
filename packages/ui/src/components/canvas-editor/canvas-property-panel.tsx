@@ -41,6 +41,7 @@ interface ObjectProperties {
 
 interface CanvasPropertyPanelProps {
     canvas: Canvas | null;
+    className?: string;
     darkMode?: boolean;
 }
 
@@ -138,7 +139,7 @@ const PropertySelect: FC<{
 // Main Component
 // ---------------------------------------------------------------------------
 
-const CanvasPropertyPanel: FC<CanvasPropertyPanelProps> = memo(({ canvas, darkMode }) => {
+const CanvasPropertyPanel: FC<CanvasPropertyPanelProps> = memo(({ canvas, className, darkMode }) => {
     const { t } = useLingui();
     const [selected, setSelected] = useState<FabricObject | null>(null);
     const [props, setProps] = useState<ObjectProperties | null>(null);
@@ -181,6 +182,8 @@ const CanvasPropertyPanel: FC<CanvasPropertyPanelProps> = memo(({ canvas, darkMo
         canvas.on("object:scaling", onModified);
         canvas.on("object:moving", onModified);
         canvas.on("object:rotating", onModified);
+        // The panel may open with something selected already.
+        onSelect();
 
         return () => {
             canvas.off("selection:created", onSelect);
@@ -209,7 +212,7 @@ const CanvasPropertyPanel: FC<CanvasPropertyPanelProps> = memo(({ canvas, darkMo
 
     if (!props || !selected) {
         return (
-            <div className={cn("border-border bg-card text-card-foreground flex w-56 flex-col border-l p-3", darkMode && "dark")}>
+            <div className={cn("border-border bg-card text-card-foreground flex w-56 flex-col border-l p-3", darkMode && "dark", className)}>
                 <p className="text-center text-xs opacity-70">{t`Select an object to edit its properties`}</p>
             </div>
         );
@@ -220,7 +223,7 @@ const CanvasPropertyPanel: FC<CanvasPropertyPanelProps> = memo(({ canvas, darkMo
     const isRect = props.type === "Rect";
 
     return (
-        <div className={cn("border-border bg-card text-card-foreground flex w-56 flex-col gap-3 overflow-y-auto border-l p-3", darkMode && "dark")}>
+        <div className={cn("border-border bg-card text-card-foreground flex w-56 flex-col gap-3 overflow-y-auto border-l p-3", darkMode && "dark", className)}>
             {/* Object type label */}
             <div className="border-b pb-2">
                 <span className="text-xs font-medium tracking-wider uppercase">{props.type}</span>

@@ -4,9 +4,12 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
+import { refuseNotOwnSession } from "../auth/lib/caller-session";
 import { saveUserSettings } from "../auth/lib/preference-writes";
 import { isServerChoiceKey, serverKeyOf } from "../bots/tool-selectors";
+import { isLiveStream } from "../chat/streaming/persistent/host";
 import { DEVICE_SIGNATURE_WINDOW_MS } from "../devices/lib/constants";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimOnce } from "../lib/claim-once";
@@ -17,6 +20,7 @@ import { MAX_CODING_AGENT_SERVERS } from "./lib/connected-servers";
 import { NEORE_TOOLS_KEY } from "./lib/own-tools-key";
 import { judgeOpenSession } from "./lib/open-session";
 import { hostOrganizationRefusalCode } from "./lib/organization-cap";
+import { taintOfSession } from "./lib/session-taint";
 
 /** A key holds a server's encoded address: up to nine characters for one of the address, and its kind. */
 const MAX_SERVER_KEY = MAX_LENGTH.url * 9 + 16;
@@ -46,6 +50,10 @@ export const setCodingAgentServer = authMutation
 
         if (ctx.user.impersonatedBy) {
             throw new LunoraError("FORBIDDEN", "Not available while acting as another person.");
+        }
+
+        if (allowed) {
+            await refuseNotOwnSession(ctx, "Only the person can allow this, in their own sign-in.");
         }
 
         // Never echo the key back: it holds a server's address.
@@ -105,17 +113,47 @@ const NONCE_SCOPE = "host-mcp-call";
 const NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
 
 /**
+ * Whether the person's own words alone began this turn of theirs, as far as is stored here. Every doubt says no: the turn is over, somebody or something else
+ * sent its prompt, an admin acting as the person did, the agent's session was forked or loaded with what nobody here knows it read (`restored`, whose requests only
+ * the computer's window allows), or a taint of it is on record (`taintOfSession`). A quote in an earlier prompt leaves none: whether
+ * work on that can still go on, the computer knows, and then vouches for no turn.
+ */
+const isInOwnWords = (turn: Doc<"persistentStreams">, { session, userId }: { session: Doc<"acpSessions">; userId: string }): boolean =>
+    turn.hostOwnWords === true &&
+    turn.userId === userId &&
+    isLiveStream(turn) &&
+    turn.hostOrigin === undefined &&
+    turn.hostImpersonated !== true &&
+    session.restored !== true &&
+    taintOfSession(session).length === 0;
+
+/**
  * Lets one request of a paired computer through, or says why not: the per-device limit (keyed by the VERIFIED device, so a forged request spends
  * nobody's budget), the session and its chat (`judgeOpenSession`), the organization's cap on agents on a computer, and, for a call, its nonce, so a
  * signed call that is sent again never runs again. A session the backend does not know yet (typed on the computer: its row is made once the agent
  * has opened) may read the list of servers and tools, and call nothing.
+ *
+ * `ownWordsTurnId`: the turn the computer vouches for as begun by the person's own words, which it alone knows in full (a "Continue" is taken as the prompt
+ * before it was). It is believed only together with what is stored here of that very turn ({@link isInOwnWords}).
  */
 export const admitHostMcpRequest = internalMutation
-    .input({ deviceId: v.string().max(MAX_LENGTH.id), nonce: v.optional(v.string().max(MAX_LENGTH.id)), sessionId: v.string().max(MAX_LENGTH.id) })
+    .input({
+        deviceId: v.string().max(MAX_LENGTH.id),
+        nonce: v.optional(v.string().max(MAX_LENGTH.id)),
+        ownWordsTurnId: v.optional(v.string().max(MAX_LENGTH.id)),
+        sessionId: v.string().max(MAX_LENGTH.id),
+    })
     .output(
         v.union(
             // `asksAlways`: the session holds what an API key sent, so its agent asks about every call, one that only reads included.
-            v.object({ allowed: v.array(v.string()), asksAlways: v.boolean(), outcome: v.literal("admitted"), threadId: v.union(v.string(), v.null()) }),
+            // `isOwnWords`: the person's own words began the turn that runs, for certain. Without it their Auto lifts nothing of a tool that changes something.
+            v.object({
+                allowed: v.array(v.string()),
+                asksAlways: v.boolean(),
+                isOwnWords: v.boolean(),
+                outcome: v.literal("admitted"),
+                threadId: v.union(v.string(), v.null()),
+            }),
             v.object({ outcome: v.literal("limited") }),
             v.object({
                 outcome: v.literal("refused"),
@@ -142,6 +180,7 @@ export const admitHostMcpRequest = internalMutation
         const session = device ? await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: args.sessionId } }) : null;
         const isNewToUs = session === null && args.nonce === undefined;
         let threadId: string | null = null;
+        let isOwnWords = false;
 
         if (!isNewToUs) {
             const judged = await judgeOpenSession(ctx, session, device);
@@ -169,6 +208,8 @@ export const admitHostMcpRequest = internalMutation
             if (args.nonce !== undefined && turn?.hostImpersonated === true) {
                 return { outcome: "refused" as const, reason: "not_allowed" as const };
             }
+
+            isOwnWords = args.ownWordsTurnId !== undefined && turn?.hostTurnId === args.ownWordsTurnId && isInOwnWords(turn, judged);
         } else if (!device?.encryptedSecret || device.viaDeviceId !== undefined || device.transport !== undefined) {
             return { outcome: "refused" as const, reason: "unknown_session" as const };
         } else if (await isAccountDeletionUnderway(ctx, device.userId)) {
@@ -183,5 +224,11 @@ export const admitHostMcpRequest = internalMutation
 
         const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
 
-        return { allowed: settings?.codingAgentServers ?? [], asksAlways: session?.originPrompted === true, outcome: "admitted" as const, threadId };
+        return {
+            allowed: settings?.codingAgentServers ?? [],
+            asksAlways: session?.originPrompted === true,
+            isOwnWords,
+            outcome: "admitted" as const,
+            threadId,
+        };
     });

@@ -95,7 +95,7 @@ import {
     moveSharedPinRouteOf,
 } from "./account-merge";
 import { eraseChatSnapshotsBatch } from "../chat/gdpr";
-import { claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
+import { CLAIM_PURGE_BATCH, claimHeld, claimKey, purgeExpiredClaims, releaseKey } from "./claim-once";
 import { CLEANUP_ADMISSION_MS, eraseWaitUntil, erasureStateOf, insertCleanupMarker, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
 import { schemaWithShardedTables } from "./test-schema";
@@ -5527,6 +5527,14 @@ describe("mergeGuestInto across two real shards", () => {
     // The suggestion request's claim stays on the guest's shard (`idempotencyClaims` is not moved): a chat copied while one is in flight
     // carries its lease on the row, so the new shard's lock and deletes refuse until it lapses, as the row lease did before the claim.
     describe("a suggestion request in flight on a guest's chat", () => {
+        // A claim's life is compared with the clock, so the clock is fixed.
+        beforeEach(() => {
+            vi.useFakeTimers({ now: 1_900_000_000_000, toFake: ["Date"] });
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
         const takeClaim = async (merge: ReturnType<typeof twoShards>, id: string, live = true) =>
             await merge.shards.guest.run(async (context: any) => {
                 const claimedAt = Date.now();
@@ -5602,6 +5610,35 @@ describe("mergeGuestInto across two real shards", () => {
                 expect(before.rows[0]).not.toHaveProperty("followupDispatch");
                 expect(after.rows[0]).toMatchObject({ followupDispatch: { requestId: "reply-1" } });
                 expect(after.digests).toStrictEqual(before.digests);
+            } finally {
+                merge.close();
+            }
+        });
+
+        it("finds a chat's lease behind more claims of other chats than one purge batch", async () => {
+            const merge = twoShards();
+
+            try {
+                const id = (await merge.shards.guest.run(async (context: any) => await context.db.insert("threads", thread("crowded")))) as string;
+
+                await merge.shards.guest.run(async (context: any) => {
+                    // "!" sorts before every id, so these come first in `(scope, key)` order.
+                    for (let index = 0; index <= CLAIM_PURGE_BATCH; index += 1) {
+                        await context.db.insert("idempotencyClaims", {
+                            claimedAt: 0,
+                            expiresAt: 1,
+                            key: `!${String(index).padStart(4, "0")}`,
+                            scope: "followup-dispatch",
+                        });
+                    }
+                });
+                await takeClaim(merge, id);
+
+                const { rows } = (await merge.shards.guest.run(
+                    async (context: any) => await context.runQuery(listShardRowsToClear, { from: "guest", table: "threads" }),
+                )) as { rows: Row[] };
+
+                expect(rows[0]).toMatchObject({ followupDispatch: { requestId: "reply-1" } });
             } finally {
                 merge.close();
             }

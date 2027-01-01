@@ -1093,6 +1093,23 @@ describe("whether the owner typed a prompt a computer saves", () => {
         expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
     });
 
+    it.each([
+        ["what they typed in the agent's window", { typed: true }, true],
+        ["a hook's prompt, an older desktop's or words handed back from a running turn, which say nothing", {}, undefined],
+        ["a prompt that had an earlier conversation in front of it", { carriesHandoff: true, typed: true }, undefined],
+        ["a turn the agent began itself", { ownTurn: true, typed: true }, undefined],
+    ])("notes the turn as begun by the person's own words alone for nothing but them: %s", async (_name, said, expected) => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START("ownTurn" in said ? "" : undefined), TEXT("ok")], firstSeq: 0, threadId, turnId: "t1", ...said });
+
+        const stream = await streamFor("t1");
+
+        expect(stream).not.toBeNull();
+        expect(stream?.hostOwnWords).toBe(expected);
+    });
+
     it("is refused as anything but a yes or a no", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

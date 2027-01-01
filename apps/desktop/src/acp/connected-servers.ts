@@ -39,6 +39,12 @@ export interface ServerCaller {
     ask: (question: ServerCallQuestion) => Promise<ServerCallAnswer>;
     /** Whether a turn the person started runs: outside one no call is made, asked about or not. */
     isRunning: () => boolean;
+
+    /**
+     * The turn that runs, when the person's own words alone began what the agent does in it, and nothing of this call has to be kept from being sent unasked.
+     * Undefined at any doubt: the backend then asks about every call that changes something, whatever the person set.
+     */
+    ownWordsTurnId: (input: Record<string, unknown>) => string | undefined;
 }
 
 export interface ConnectedServersOptions extends SignedPostOptions {
@@ -469,7 +475,15 @@ export class ConnectedServers {
             // eslint-disable-next-line no-await-in-loop -- each round answers the one before
             const { body, status } = await this.post(
                 sessionId,
-                { ...call, nonce: randomUUID(), request: "call", server: server.id, ...approved !== undefined && { approved } },
+                {
+                    ...call,
+                    // One that is undefined is left out of the post.
+                    approved,
+                    nonce: randomUUID(),
+                    ownWordsTurnId: session.caller.ownWordsTurnId(call.arguments),
+                    request: "call",
+                    server: server.id,
+                },
                 CALL_TIMEOUT_MS,
             );
 

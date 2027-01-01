@@ -20,6 +20,7 @@ import { revealHidden } from "@/lib/reveal-hidden";
 
 import type { FoundLine } from "./agent-diff-search";
 import AgentDiffSearch, { foundInDiff, useDialogSearch } from "./agent-diff-search";
+import { AskAboutLinesContext, useAskAboutLines } from "./ask-about-lines";
 import type { ChangePlace, ChangesSinceReview, FileSinceReview, TurnSinceReview } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
 import DiffFileNoteContext from "./diff-file-note-context";
@@ -258,7 +259,8 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
     const [isOpen, setIsOpen] = useState(false);
     // The change a comment's row asked for; none when the dialog was opened for all of them.
     const [asked, setAsked] = useState<ChangePlace | undefined>();
-    const { onOpenChange, search } = useDialogSearch(setIsOpen);
+    const { closeDialog, onOpenChange, search } = useDialogSearch(setIsOpen);
+    const { ask, isAsking, onOpenChangeComplete } = useAskAboutLines(threadId, closeDialog);
     const [diffs, setDiffs] = useState<HTMLDivElement | null>(null);
     const opener = useRef<HTMLButtonElement>(null);
     const rowsId = useId();
@@ -330,8 +332,8 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                     ))}
                 </ul>
             </div>
-            <Dialog onOpenChangeWithDetails={onOpenChange} open={isOpen}>
-                <DialogContent className="max-w-3xl" finalFocus={opener}>
+            <Dialog onOpenChangeComplete={onOpenChangeComplete} onOpenChangeWithDetails={onOpenChange} open={isOpen}>
+                <DialogContent className="max-w-3xl" finalFocus={() => !isAsking() && opener.current}>
                     <DialogHeader>
                         <DialogTitle>
                             <Trans>Changes since this review</Trans>
@@ -357,16 +359,18 @@ const ReviewFollowUp: FC<{ isLast?: boolean; message: UIMessage }> = ({ isLast =
                                         search={search}
                                     />
                                 )}
-                                {turns.map((turn) => (
-                                    <TurnChanges
-                                        focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}
-                                        found={foundInDiff(search.found, turn.messageId)}
-                                        key={turn.messageId}
-                                        startsOpen={turn.messageId === startsOpen}
-                                        threadId={commentThreadId}
-                                        turn={turn}
-                                    />
-                                ))}
+                                <AskAboutLinesContext value={ask}>
+                                    {turns.map((turn) => (
+                                        <TurnChanges
+                                            focusPath={asked?.messageId === turn.messageId ? asked.path : undefined}
+                                            found={foundInDiff(search.found, turn.messageId)}
+                                            key={turn.messageId}
+                                            startsOpen={turn.messageId === startsOpen}
+                                            threadId={commentThreadId}
+                                            turn={turn}
+                                        />
+                                    ))}
+                                </AskAboutLinesContext>
                             </div>
                         </div>
                         {commentThreadId !== undefined && <DiffCommentsDraft threadId={commentThreadId} />}

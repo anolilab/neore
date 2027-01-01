@@ -6,7 +6,7 @@
  *
  *   { v: 1, kind: "turn", check: "mcp", deviceId, issuedAt, sessionId, request: "servers" }
  *   { …, request: "tools", server }
- *   { …, request: "call", server, tool, arguments, nonce, approved? }
+ *   { …, request: "call", server, tool, arguments, nonce, approved?, ownWordsTurnId? }
  *
  * Only servers the person allowed for coding agents are named or reached, narrowed further by the chat's project, the chat's own list, a teammate's
  * access and a bot's tools, as a chat run and the MCP App proxy (`chat/lib/mcp-apps.ts`) are. A tool that needs the person's word is not run: the answer
@@ -65,7 +65,7 @@ type ThreadAccess = Awaited<ReturnType<typeof readThreadAccess>>;
 type HostMcpRequest =
     | { request: "servers" }
     | { request: "tools"; server: string }
-    | { approved?: string; arguments: Record<string, unknown>; nonce: string; request: "call"; server: string; tool: string };
+    | { approved?: string; arguments: Record<string, unknown>; nonce: string; ownWordsTurnId?: string; request: "call"; server: string; tool: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -97,8 +97,18 @@ const readRequest = (claimed: Record<string, unknown>): HostMcpRequest | null =>
     const tool = textField(claimed.tool, MAX_LENGTH.short);
     const approved = claimed.approved === undefined ? undefined : textField(claimed.approved, MAX_LENGTH.id);
 
-    return claimed.request === "call" && nonce !== null && tool !== null && approved !== null && isRecord(claimed.arguments)
-        ? { arguments: claimed.arguments, nonce, request: "call", server, tool, ...(approved !== undefined && { approved }) }
+    const ownWordsTurnId = claimed.ownWordsTurnId === undefined ? undefined : textField(claimed.ownWordsTurnId, MAX_LENGTH.id);
+
+    return claimed.request === "call" && nonce !== null && tool !== null && approved !== null && ownWordsTurnId !== null && isRecord(claimed.arguments)
+        ? {
+              arguments: claimed.arguments,
+              nonce,
+              request: "call",
+              server,
+              tool,
+              ...(approved !== undefined && { approved }),
+              ...(ownWordsTurnId !== undefined && { ownWordsTurnId }),
+          }
         : null;
 };
 
@@ -369,7 +379,10 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
     const admitted = await ctx.runMutation(internal.acp.connected_servers.admitHostMcpRequest, {
         deviceId,
         sessionId,
-        ...(asked.request === "call" && { nonce: asked.nonce }),
+        ...(asked.request === "call" && {
+            nonce: asked.nonce,
+            ...(asked.ownWordsTurnId !== undefined && { ownWordsTurnId: asked.ownWordsTurnId }),
+        }),
     });
 
     if (admitted.outcome === "limited") {
@@ -399,7 +412,13 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
     // Neore's own tools, answered here alone (`own-tools.ts`).
     if (asked.server === NEORE_TOOLS_SERVER_ID) {
         const answer = ownTools
-            ? await answerOwnTools(ctx, asked, { asksAlways: admitted.asksAlways, deviceId, threadId: admitted.threadId, userId })
+            ? await answerOwnTools(ctx, asked, {
+                  asksAlways: admitted.asksAlways,
+                  deviceId,
+                  isOwnWords: admitted.isOwnWords,
+                  threadId: admitted.threadId,
+                  userId,
+              })
             : { error: "server_not_allowed", status: 403 as const };
 
         if ("error" in answer) {

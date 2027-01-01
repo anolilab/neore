@@ -21,6 +21,7 @@ let answers: (fields: Asked) => Promise<{ body: unknown; status?: number }> | { 
 let questions: ServerCallQuestion[];
 let servers: ConnectedServers;
 let isRunning: boolean;
+let ownWordsTurnId: string | undefined;
 
 const BEARER_OF_32_BYTES = /^Bearer [\w-]{43}$/u;
 const TEMPORARY = path.join(tmpdir(), "neore-mcp-");
@@ -60,6 +61,7 @@ const open = async (answer: (question: ServerCallQuestion) => Promise<ServerCall
             return await answer(question);
         },
         isRunning: () => isRunning,
+        ownWordsTurnId: () => ownWordsTurnId,
     })) as McpServerStdio[];
     const [first] = given;
     const { file, url } = first === undefined ? { file: "", url: "" } : environment(first);
@@ -101,6 +103,7 @@ beforeEach(() => {
     asked = [];
     questions = [];
     isRunning = true;
+    ownWordsTurnId = undefined;
     answers = ({ request }) => {
         if (request === "servers") {
             return { body: { servers: [TRACKER, { id: "server:Tracker", name: "tracker!" }] } };
@@ -245,6 +248,30 @@ describe("a call", () => {
         const nonces = asked.filter(({ request }) => request === "call").map(({ nonce }) => nonce);
 
         expect(new Set(nonces).size).toBe(2);
+    });
+
+    it("names the turn the session vouches for as it is at each post, and none when there is none", async () => {
+        answers = ({ approved, request }) => {
+            if (request === "servers") {
+                return { body: { servers: [TRACKER] } };
+            }
+
+            return { body: approved === "f1" ? { outcome: "ran", result: { content: [] } } : { fingerprint: "f1", outcome: "ask", server: "Tracker" } };
+        };
+        ownWordsTurnId = "t1";
+
+        const { headers, url } = await open(async () => {
+            ownWordsTurnId = undefined;
+
+            return "allowed";
+        });
+
+        await post(url, headers, call(1));
+
+        const [first, second] = asked.filter(({ request }) => request === "call");
+
+        expect(first).toMatchObject({ ownWordsTurnId: "t1" });
+        expect(second).not.toHaveProperty("ownWordsTurnId");
     });
 
     it("is never sent again when the person says no, and says so to the agent", async () => {

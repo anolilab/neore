@@ -26,6 +26,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [msg`privacy`, msg`name`, msg`email`, msg`mask`], label: msg`Hide personal information`, section: msg`Privacy` },
         { keywords: [msg`rtl`, msg`ltr`, msg`right to left`, msg`layout`], label: msg`Text direction`, section: msg`Appearance` },
         { keywords: [msg`oled`, msg`amoled`, msg`true black`, msg`theme`], label: msg`Dark mode background`, section: msg`Appearance` },
+        { keywords: [msg`wide`, msg`column`, msg`line length`], label: msg`Chat width`, section: msg`Appearance` },
         { keywords: [msg`enter`, msg`submit`, msg`shift+enter`, msg`send button`], label: msg`Send message behavior`, section: msg`Behavior` },
         {
             keywords: [msg`tab`, msg`suggestion`, msg`suggested prompt`, msg`next prompt`, msg`ghost text`],
@@ -61,7 +62,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [msg`hotkey`, msg`shortcut`, msg`clipboard`], label: msg`Copy last code block`, section: msg`Keyboard shortcuts` },
         { keywords: [msg`hotkey`, msg`shortcut`, msg`thinking`], label: msg`Increase reasoning effort`, section: msg`Keyboard shortcuts` },
         { keywords: [msg`hotkey`, msg`shortcut`, msg`thinking`], label: msg`Decrease reasoning effort`, section: msg`Keyboard shortcuts` },
-        { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Chat list`, section: msg`Keyboard shortcuts` },
+        { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Chat list or admin menu`, section: msg`Keyboard shortcuts` },
         { keywords: [msg`hotkey`, msg`shortcut`, msg`toggle`], label: msg`Chat details`, section: msg`Keyboard shortcuts` },
     ],
     "auth-account": [],
