@@ -175,6 +175,7 @@ const KBAttachmentButton: FC<KBAttachmentButtonProps> = ({ label, threadId }) =>
                                 >
                                     <BookOpenIcon className="h-4 w-4" />
                                     {attachedCount > 0 && (
+                                        // repo-rule-disable-next-line pixel-text-size -- a count laid over an icon, 14px across
                                         <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-bold">
                                             {attachedCount}
                                         </span>
@@ -193,7 +194,7 @@ const KBAttachmentButton: FC<KBAttachmentButtonProps> = ({ label, threadId }) =>
 
                     {collections && collections.length > 0 && (
                         <div className="border-b p-2">
-                            <p className="text-muted-foreground px-2 pb-1 text-[11px] font-medium tracking-wide uppercase">{t`Collections`}</p>
+                            <p className="text-muted-foreground px-2 pb-1 text-xs font-medium tracking-wide uppercase">{t`Collections`}</p>
                             <div className="max-h-40 space-y-1 overflow-y-auto">
                                 {collections.map((collection) => {
                                     const isAttached = attachedCollectionIds.has(collection._id as string);
@@ -220,7 +221,7 @@ const KBAttachmentButton: FC<KBAttachmentButtonProps> = ({ label, threadId }) =>
                                             </div>
                                             <BooksIcon aria-hidden="true" className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
                                             <span className="min-w-0 flex-1 truncate">{collection.name}</span>
-                                            {!collection.isOwner && <span className="text-muted-foreground text-[10px]">{t`shared`}</span>}
+                                            {!collection.isOwner && <span className="text-muted-foreground text-xs">{t`shared`}</span>}
                                         </button>
                                     );
                                 })}

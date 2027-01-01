@@ -4,10 +4,13 @@
  * The host posts its events, and each event takes the `seq` the host gave it instead of the next free one
  * (`addChunk` stamps its own). The stored `seq` is the claim that makes a redelivered post a no-op.
  */
-import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
+import { HOST_ANSWER_WAIT_MS, HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
+import type { PromptOrigin } from "../../../acp/validators";
 import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
+import { storedOrigin } from "../../../acp/lib/stored-origin";
 import { sessionOfThread } from "../../../acp/lib/sessions";
 import { dropWorkCheckpoint } from "../../../acp/lib/drop-work-checkpoint";
+import { cancelLimitContinue } from "../../../acp/lib/limit-continue";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
@@ -32,7 +35,7 @@ export const isLiveStream = (stream: Pick<Stream, "status">): boolean => stream.
  * sibling of the earlier one. The reaper window starts now.
  */
 export const createHostStream = async (
-    ctx: Pick<MutationCtx, "db">,
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
     stream: {
         carriesHandoff?: boolean;
         carriesRestoreNotice?: boolean;
@@ -44,6 +47,8 @@ export const createHostStream = async (
         /** Nobody asked for the turn, so a chat put away stays away (a request that waits for the person brings it back). */
         keepArchived?: boolean;
         messageId: string;
+        /** What sent the prompt, when nobody typed it (`acp/lib/origin.ts`), and whether this prompt is what marked the session. */
+        origin?: { marksSession: boolean; of: PromptOrigin };
         regenerate?: boolean;
         threadId: Id<"threads">;
         turnId: string;
@@ -51,7 +56,8 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, messageId, regenerate, threadId, turnId, userId } = stream;
+    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, messageId, origin, regenerate, threadId, turnId, userId } =
+        stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
     const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
@@ -67,6 +73,8 @@ export const createHostStream = async (
         userId,
         ...(regenerate && { hostRegenerate: true }),
         ...(impersonated && { hostImpersonated: true }),
+        ...(origin !== undefined && { hostOrigin: storedOrigin(origin.of) }),
+        ...(origin?.marksSession === true && { hostOriginMarked: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(carriesRestoreNotice && { carriesRestoreNotice: true }),
         ...(context && { contextDigest: context.digest, contextStamp: context.stamp }),
@@ -74,8 +82,12 @@ export const createHostStream = async (
 
     await noteShardDue(ctx, expiresAt);
     await patchThread(ctx.db, threadId, { status: "running", updatedAt: now }, { keepArchived });
-    // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next.
-    await dropWorkCheckpoint(ctx, await sessionOfThread(ctx, threadId));
+    // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next,
+    // and a chat that has a newer turn is not continued by itself from an older one.
+    const session = await sessionOfThread(ctx, threadId);
+
+    await dropWorkCheckpoint(ctx, session);
+    await cancelLimitContinue(ctx, session);
 
     return streamId;
 };
@@ -93,7 +105,7 @@ export const updateHostStream = async (
     changes: {
         expiresAt?: number;
         hostState?: HostState;
-        pending?: string[];
+        pending?: { ids: string[]; now: number };
         planSeq?: number;
         questionSlots?: Stream["hostQuestionSlots"];
         streaming: boolean;
@@ -110,7 +122,14 @@ export const updateHostStream = async (
             status: changes.streaming ? "streaming" : undefined,
         }),
         // `patchRow` removes a key set to `undefined`: only the permission list is ever meant to go.
-        ...(pending !== undefined && (pending.length > 0 ? { hostPendingPermissions: pending } : { hostPendingPermissions: undefined })),
+        ...(pending !== undefined &&
+            (pending.ids.length > 0
+                ? {
+                      hostPendingPermissions: pending.ids,
+                      // Nobody is there: the person is told until when, from the first that waits. One answered of several leaves the earlier time, never a later one.
+                      ...(stream.hostOrigin?.kind === "unattended" && { hostWaitsUntil: stream.hostWaitsUntil ?? pending.now + HOST_ANSWER_WAIT_MS }),
+                  }
+                : { hostPendingPermissions: undefined, hostWaitsUntil: undefined })),
     });
 };
 
@@ -230,7 +249,7 @@ export const endHostStream = async (
         hostEndReason: end.reason,
         hostState: "ended",
         status: end.status,
-        ...(stream.hostPendingPermissions !== undefined && { hostPendingPermissions: undefined }),
+        ...(stream.hostPendingPermissions !== undefined && { hostPendingPermissions: undefined, hostWaitsUntil: undefined }),
     });
 
     // A turn that ends with a request still waiting closes that pause: its inbox row, if the grace period wrote one, is read.

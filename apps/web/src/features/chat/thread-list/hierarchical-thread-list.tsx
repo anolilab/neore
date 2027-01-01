@@ -45,16 +45,16 @@ import applyDragEnd from "./apply-drag-end";
 import CollectionDropTarget from "./components/collection-drop-target";
 import ThreadGroupRenderer from "./components/thread-group-renderer";
 import { KeyboardSelectionProvider } from "./contexts/keyboard-selection-context";
-import { SearchQueryContext } from "./contexts/search-query-context";
+import type { RowProject } from "./contexts/thread-row-hints-context";
 import { GroupProjectContext, GroupToReviewContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
 import { WaitingDetailsProvider } from "./contexts/waiting-details-context";
 import GroupHeader from "./group-header";
+import { useComputers } from "./hooks/use-computers";
 import useKeyboardNavigation from "./hooks/use-keyboard-navigation";
 import useStableCallback from "./hooks/use-stable-callback";
 import useThreadGroups from "./hooks/use-thread-groups";
 import useThreadHandlers from "./hooks/use-thread-handlers";
 import useThreadListKeyboard from "./hooks/use-thread-list-keyboard";
-import { recordCurrentSearch } from "./lib/recent-searches";
 import { CLOUD_RUNNER } from "./lib/runner-filter";
 import { ancestorsOf, countSections, EMPTY_SECTION_COUNTS, filterGroupsBySection, groupsToOpenOnPick, sameSectionCounts } from "./lib/section-filter";
 import { renameFocusTarget } from "./rename-focus-target";
@@ -479,15 +479,10 @@ const HierarchicalThreadList: FC<
     collapsedProjects,
     currentThreadId,
     expandedThreads: storedExpandedThreads,
-    isSearchError = false,
-    isSearchLoading,
     isSelectionMode,
     lastSelectedIndex,
     loadingStates,
-    messageSearchResults,
     onExitSelectionMode,
-    searchQuery,
-    searchType,
     selectedCategory,
     selectedThreadIds,
     setLastSelectedIndex,
@@ -495,7 +490,6 @@ const HierarchicalThreadList: FC<
     setSelectedThreadIds,
     setShowKeyboardHelp,
     threadRelationships,
-    threadSearchResults,
     toggleExpanded,
     toggleGroupCollapsed,
 }) => {
@@ -542,29 +536,17 @@ const HierarchicalThreadList: FC<
         threadGroups: allThreadGroups,
         threadsData,
         pinnedThreads,
-    } = useThreadGroups(
-        collapsedGroups,
-        collapsedProjects,
-        searchQuery,
-        searchType,
-        selectedCategory,
-        threadRelationships,
-        threadSearchResults,
-        messageSearchResults,
-        currentThreadId,
-    );
+    } = useThreadGroups(collapsedGroups, collapsedProjects, selectedCategory, threadRelationships, currentThreadId);
 
     // The collections' sections: the dialogs they open name a collection and count its chats from these.
     const collectionGroups = useMemo(() => allThreadGroups.filter((group) => group.collection !== undefined), [allThreadGroups]);
     const { fileThreads } = useCollectionActions();
 
-    // The section bar's choice. A search looks through every thread, so while one is typed or shown the filter stands aside.
+    // The section bar's choice.
     const sectionFilter = useThreadListUIStore(selectSectionFilter);
     const sectionsToOpen = useThreadListUIStore((state) => state.sectionsToOpen);
     const setSectionCounts = useThreadListUIStore((state) => state.setSectionCounts);
-    const typedSearchQuery = useThreadListUIStore((state) => state.searchQuery);
     const runnerFilter = useThreadListUIStore((state) => state.selectedRunner);
-    const isSearching = searchQuery.trim() !== "" || typedSearchQuery.trim() !== "";
 
     // Groups the filter shows pass through as the same objects, so the rows under them do not re-render. Drag-and-drop works on
     // `allThreadGroups`: an order built from the filtered groups would drop the hidden threads from it.
@@ -588,8 +570,8 @@ const HierarchicalThreadList: FC<
     }, [allThreadGroups, sectionsToOpen, threadsData, toggleGroupCollapsed]);
 
     const filteredGroups = useMemo(
-        () => (isSearching ? allThreadGroups : filterGroupsBySection(allThreadGroups, sectionFilter, currentThreadId)),
-        [allThreadGroups, currentThreadId, isSearching, sectionFilter],
+        () => filterGroupsBySection(allThreadGroups, sectionFilter, currentThreadId),
+        [allThreadGroups, currentThreadId, sectionFilter],
     );
 
     // A group kept only for the open thread shows the path down to it, even past a branch collapsed by hand.
@@ -611,11 +593,10 @@ const HierarchicalThreadList: FC<
         return new Set([...storedExpandedThreads, ...path]);
     }, [currentThreadId, filteredGroups, storedExpandedThreads]);
 
-    // A selection made while searching spans every section; once search closes, the rows the section hides drop out of it, so
-    // bulk delete never takes a thread the list no longer shows. Collapsed groups still count as shown. While searching the list
-    // is the results alone (none while they load), so a selection gathered across searches is left alone until search closes.
+    // The rows a section hides drop out of the selection, so bulk delete never takes a thread the list no longer shows. Collapsed groups
+    // still count as shown.
     useEffect(() => {
-        if (isSearching || !threadsData || selectedThreadIds.size === 0) {
+        if (!threadsData || selectedThreadIds.size === 0) {
             return;
         }
 
@@ -630,7 +611,7 @@ const HierarchicalThreadList: FC<
         if ([...selectedThreadIds].some((id) => !shown.has(id))) {
             setSelectedThreadIds((previous) => new Set([...previous].filter((id) => shown.has(id))));
         }
-    }, [filteredGroups, isSearching, selectedThreadIds, setSelectedThreadIds, threadsData]);
+    }, [filteredGroups, selectedThreadIds, setSelectedThreadIds, threadsData]);
 
     // The same groups keep the same list: a new array re-derives every row's inputs (the pull request counts' ids among them) for nothing.
     // Adjusted during render, as `previousInputs` in the list's owner does, so the list and the groups change together.
@@ -645,16 +626,12 @@ const HierarchicalThreadList: FC<
     // The bar's counts are the loaded rows of the unfiltered list; the dock beside the list reads them from the store.
     // With no list loaded (a switch to another organization still on its way) the counts are none, not the last list's.
     useEffect(() => {
-        if (isSearching) {
-            return;
-        }
-
         const counts = threadsData ? countSections(allThreadGroups) : EMPTY_SECTION_COUNTS;
 
         if (!sameSectionCounts(counts, useThreadListUIStore.getState().sectionCounts)) {
             setSectionCounts(counts);
         }
-    }, [allThreadGroups, isSearching, setSectionCounts, threadsData]);
+    }, [allThreadGroups, setSectionCounts, threadsData]);
 
     // Create a map of projectId to project data for quick lookup
     const projectsMap = useMemo(() => {
@@ -681,7 +658,7 @@ const HierarchicalThreadList: FC<
         // A saved default may name a model Cloudflare removed: the row compares it as the model that now runs it.
         return new Set([DEFAULT_CHAT_MODEL, ...Object.values(saved).flatMap((model) => (typeof model === "string" ? [resolveRetiredModelId(model)] : []))]);
     }, [aiPreferences, preferencesFailed]);
-    // The project list is one page. When it is cut, the projects of the rows on screen (search results included, collapsed
+    // The project list is one page. When it is cut, the projects of the rows on screen (collapsed
     // groups and closed branches not) that the page lacks are read by id, a few at most: each costs a request.
     const { hasMore: projectListCut } = useProjectList();
     // A string first: the shown groups are rebuilt on every thread switch, and a new array each time would re-render every row.
@@ -711,30 +688,32 @@ const HierarchicalThreadList: FC<
         return [...ids].slice(0, MAX_UNLISTED_PROJECT_LOOKUPS).join(",");
     }, [expandedThreads, filteredGroups, projectListCut, projectsMap]);
     const unlistedProjectIds = useMemo(() => (unlistedProjectIdsKey ? unlistedProjectIdsKey.split(",") : []), [unlistedProjectIdsKey]);
-    // Serialised, so the hints below change only when a title does, not on every render; JSON keeps any title intact.
-    const unlistedTitlesKey = useQueries({
-        combine: (results) => JSON.stringify(results.map((query) => query.data?.title ?? null)),
+    // Serialised, so the hints below change only when a project does, not on every render; JSON keeps any title intact.
+    const unlistedProjectsKey = useQueries({
+        combine: (results) => JSON.stringify(results.map(({ data }) => (data ? { color: data.color, icon: data.icon, title: data.title } : null))),
         queries: unlistedProjectIds.map((projectId) => crpc.projects.functions.getProject.queryOptions({ projectId: projectId as Id<"projects"> })),
     });
+    const computers = useComputers(allThreadGroups);
     const rowHints = useMemo(() => {
-        const projectTitles = new Map<string, string>();
+        const rowProjects = new Map<string, RowProject>();
 
+        // One name for the project, not its parts: the React compiler skips a component with a pattern in a loop's head.
         for (const [projectId, project] of projectsMap) {
-            projectTitles.set(projectId, project.title);
+            rowProjects.set(projectId, { color: project.color, icon: project.icon, title: project.title });
         }
 
-        const unlistedTitles = JSON.parse(unlistedTitlesKey) as (string | null)[];
+        const unlistedProjects = JSON.parse(unlistedProjectsKey) as (RowProject | null)[];
 
         unlistedProjectIds.forEach((projectId, index) => {
-            const title = unlistedTitles[index];
+            const project = unlistedProjects[index];
 
-            if (title) {
-                projectTitles.set(projectId, title);
+            if (project?.title) {
+                rowProjects.set(projectId, project);
             }
         });
 
-        return { defaultModels, projectTitles };
-    }, [defaultModels, projectsMap, unlistedProjectIds, unlistedTitlesKey]);
+        return { computers, defaultModels, projects: rowProjects };
+    }, [computers, defaultModels, projectsMap, unlistedProjectIds, unlistedProjectsKey]);
 
     const handleEditProject = useCallback(
         (projectId: string) => {
@@ -931,8 +910,6 @@ const HierarchicalThreadList: FC<
         flattenedThreads,
         navigate: useCallback(
             ({ threadId }: { threadId: string }) => {
-                recordCurrentSearch();
-
                 // Use startTransition to make thread switch non-blocking
                 startTransition(() => {
                     void navigate({
@@ -1234,7 +1211,7 @@ const HierarchicalThreadList: FC<
 
     // Show empty state if no threads (check threadGroups to include temporary threads)
     // A section filter that hides every row is not an empty account: say what is empty, and keep the bar (in the dock) to change it.
-    if (threadGroups.length === 0 && allThreadGroups.length > 0 && !searchQuery.trim()) {
+    if (threadGroups.length === 0 && allThreadGroups.length > 0) {
         return (
             <>
                 <div className="text-muted-foreground px-3 py-8 text-center text-sm">
@@ -1246,7 +1223,7 @@ const HierarchicalThreadList: FC<
     }
 
     // Nor is a computer with no chats, or an account that only works on computers.
-    if (threadGroups.length === 0 && !searchQuery.trim() && runnerFilter !== undefined) {
+    if (threadGroups.length === 0 && runnerFilter !== undefined) {
         if (isRunnerPending) {
             return (
                 <>
@@ -1275,51 +1252,12 @@ const HierarchicalThreadList: FC<
         );
     }
 
-    if (threadGroups.length === 0 && !searchQuery.trim()) {
+    if (threadGroups.length === 0) {
         return (
             <>
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
                     <p className="text-muted-foreground">{t`No chats yet`}</p>
                     <p className="text-muted-foreground text-xs">{t`Start a new conversation to create your first chat`}</p>
-                    <p className="text-muted-foreground mt-2 text-xs">{t`Press ? for keyboard shortcuts`}</p>
-                </div>
-                {threadHandlers.confirmDialog}
-            </>
-        );
-    }
-
-    // Show empty state for search results
-    if (threadGroups.length === 0 && searchQuery.trim() && isSearchError) {
-        return (
-            <>
-                <div className="text-muted-foreground px-3 py-8 text-center text-sm">
-                    <p role="alert">{t`Search failed for "${searchQuery}". Try again.`}</p>
-                    <p className="text-muted-foreground mt-2 text-xs">{t`Press ? for keyboard shortcuts`}</p>
-                </div>
-                {threadHandlers.confirmDialog}
-            </>
-        );
-    }
-
-    if (threadGroups.length === 0 && searchQuery.trim()) {
-        const message = searchType === "threads" ? t`No chats found for` : t`No messages found for`;
-
-        return (
-            <>
-                <div className="text-muted-foreground px-3 py-8 text-center text-sm">
-                    {isSearchLoading ? (
-                        <div className="flex items-center justify-center gap-2">
-                            <CircleNotchIcon className="h-4 w-4 animate-spin" />
-                            <span>{t`Searching...`}</span>
-                        </div>
-                    ) : (
-                        <>
-                            <p>{`${message} "${searchQuery}"`}</p>
-                            <p className="mt-1 text-xs">
-                                {searchType === "threads" ? t`Try searching in chat titles or summaries` : t`Try searching in message content`}
-                            </p>
-                        </>
-                    )}
                     <p className="text-muted-foreground mt-2 text-xs">{t`Press ? for keyboard shortcuts`}</p>
                 </div>
                 {threadHandlers.confirmDialog}
@@ -1479,84 +1417,82 @@ const HierarchicalThreadList: FC<
         <PullRequestCountsProvider threadIds={visibleThreadIds}>
             <WaitingDetailsProvider enabled={waitingDetailsReady && hasWaitingThread}>
                 <KeyboardSelectionProvider threadId={keyboardThreadId}>
-                    <SearchQueryContext value={searchQuery}>
-                        <ThreadRowHintsContext value={rowHints}>
-                            <div
-                                className="focus-visible:ring-ring/50 relative flex flex-col gap-2 rounded-md outline-none focus-visible:ring-2"
-                                ref={listRootReference}
-                                tabIndex={-1}
-                            >
-                                {isSelectionMode && (
-                                    <SelectionToolbar
-                                        isAllSelected={isAllSelected}
-                                        onClearSelection={handleClearSelection}
-                                        onDeleteSelected={handleBulkDelete}
-                                        onDone={onExitSelectionMode}
-                                        onSelectAll={handleSelectAll}
-                                        onSelectByDate={handleSelectByDate}
-                                        onUnpinSelected={handleBulkUnpin}
-                                        pinnedCount={selectedPinnedIds.length}
-                                        selectedCount={selectedThreadIds.size}
-                                        selectedThreadIds={selectedIdList}
+                    <ThreadRowHintsContext value={rowHints}>
+                        <div
+                            className="focus-visible:ring-ring/50 relative flex flex-col gap-2 rounded-md outline-none focus-visible:ring-2"
+                            ref={listRootReference}
+                            tabIndex={-1}
+                        >
+                            {isSelectionMode && (
+                                <SelectionToolbar
+                                    isAllSelected={isAllSelected}
+                                    onClearSelection={handleClearSelection}
+                                    onDeleteSelected={handleBulkDelete}
+                                    onDone={onExitSelectionMode}
+                                    onSelectAll={handleSelectAll}
+                                    onSelectByDate={handleSelectByDate}
+                                    onUnpinSelected={handleBulkUnpin}
+                                    pinnedCount={selectedPinnedIds.length}
+                                    selectedCount={selectedThreadIds.size}
+                                    selectedThreadIds={selectedIdList}
+                                />
+                            )}
+                            <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd} sensors={sensors}>
+                                {renderThreadGroups()}
+                            </DndContext>
+                            {hasOpenedProjectForm && (
+                                <Suspense fallback={null}>
+                                    <ProjectFormDialog
+                                        editingProject={editingProject}
+                                        onClose={() => setShowProjectFormDialog(false)}
+                                        open={showProjectFormDialog}
                                     />
-                                )}
-                                <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd} sensors={sensors}>
-                                    {renderThreadGroups()}
-                                </DndContext>
-                                {hasOpenedProjectForm && (
-                                    <Suspense fallback={null}>
-                                        <ProjectFormDialog
-                                            editingProject={editingProject}
-                                            onClose={() => setShowProjectFormDialog(false)}
-                                            open={showProjectFormDialog}
-                                        />
-                                    </Suspense>
-                                )}
-                                <DeleteConfirmationDialog
-                                    description={t`This will permanently delete the project and all associated chats. This action cannot be undone.`}
-                                    isDeleting={isDeletingProject}
-                                    itemName={projectToDelete?.name}
-                                    onConfirm={handleConfirmDeleteProject}
+                                </Suspense>
+                            )}
+                            <DeleteConfirmationDialog
+                                description={t`This will permanently delete the project and all associated chats. This action cannot be undone.`}
+                                isDeleting={isDeletingProject}
+                                itemName={projectToDelete?.name}
+                                onConfirm={handleConfirmDeleteProject}
+                                onOpenChange={(open) => {
+                                    if (!open) {
+                                        setProjectToDelete(null);
+                                    }
+                                }}
+                                open={!!projectToDelete}
+                                title={t`Delete Project`}
+                            />
+                            {threadHandlers.confirmDialog}
+                            <CollectionDialogs groups={collectionGroups} />
+                            {snoozeThread && (
+                                <SnoozeUntilDialog
+                                    key={snoozeThread.threadId}
                                     onOpenChange={(open) => {
                                         if (!open) {
-                                            setProjectToDelete(null);
+                                            setSnoozeThreadId(null);
                                         }
                                     }}
-                                    open={!!projectToDelete}
-                                    title={t`Delete Project`}
+                                    open
+                                    previous={snoozeThread}
+                                    restoreFocus={() => renameFocusTarget(listRootReference.current, snoozeThread.threadId)}
+                                    threadId={snoozeThread.threadId}
                                 />
-                                {threadHandlers.confirmDialog}
-                                <CollectionDialogs groups={collectionGroups} />
-                                {snoozeThread && (
-                                    <SnoozeUntilDialog
-                                        key={snoozeThread.threadId}
-                                        onOpenChange={(open) => {
-                                            if (!open) {
-                                                setSnoozeThreadId(null);
-                                            }
-                                        }}
-                                        open
-                                        previous={snoozeThread}
-                                        restoreFocus={() => renameFocusTarget(listRootReference.current, snoozeThread.threadId)}
-                                        threadId={snoozeThread.threadId}
-                                    />
-                                )}
-                                {renameThread && !isThreadLocked(renameThread.lockedAt) && (
-                                    <RenameThreadDialog
-                                        onOpenChange={(open) => {
-                                            if (!open) {
-                                                setRenameThreadId(null);
-                                            }
-                                        }}
-                                        open
-                                        restoreFocus={() => renameFocusTarget(listRootReference.current, renameThread.threadId)}
-                                        storedTitle={renameThread.storedTitle ?? renameThread.title}
-                                        threadId={renameThread.threadId}
-                                    />
-                                )}
-                            </div>
-                        </ThreadRowHintsContext>
-                    </SearchQueryContext>
+                            )}
+                            {renameThread && !isThreadLocked(renameThread.lockedAt) && (
+                                <RenameThreadDialog
+                                    onOpenChange={(open) => {
+                                        if (!open) {
+                                            setRenameThreadId(null);
+                                        }
+                                    }}
+                                    open
+                                    restoreFocus={() => renameFocusTarget(listRootReference.current, renameThread.threadId)}
+                                    storedTitle={renameThread.storedTitle ?? renameThread.title}
+                                    threadId={renameThread.threadId}
+                                />
+                            )}
+                        </div>
+                    </ThreadRowHintsContext>
                 </KeyboardSelectionProvider>
             </WaitingDetailsProvider>
         </PullRequestCountsProvider>

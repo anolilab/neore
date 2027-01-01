@@ -192,7 +192,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                 {error && (
                                     <motion.div
                                         animate={{ opacity: 1, x: 0 }}
-                                        className="bg-destructive/10 border-destructive/20 text-destructive flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                                        className="bg-destructive/10 border-destructive/30 text-destructive flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
                                         initial={{ opacity: 0, x: -10 }}
                                         transition={{ duration: 0.2 }}
                                     >
@@ -204,7 +204,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                 {!isOnline && (
                                     <motion.div
                                         animate={{ opacity: 1, x: 0 }}
-                                        className="bg-warning/10 border-warning/20 text-warning flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                                        className="bg-warning/10 border-warning/30 text-warning-foreground flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
                                         initial={{ opacity: 0, x: -10 }}
                                         transition={{ duration: 0.2 }}
                                     >
@@ -216,7 +216,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                 {retryCount > 0 && (
                                     <motion.div
                                         animate={{ opacity: 1 }}
-                                        className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300"
+                                        className="border-info/30 bg-info/10 text-info-foreground rounded-md border px-3 py-2 text-sm"
                                         initial={{ opacity: 0 }}
                                         transition={{ duration: 0.2 }}
                                     >

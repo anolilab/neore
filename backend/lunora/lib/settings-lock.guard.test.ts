@@ -27,8 +27,10 @@ const ACTIVE_ORGANIZATION = /^(?:ctx|context)\.user\.activeOrganization\?\.id \?
 const WRITERS_WITHOUT_ORGANIZATION: ReadonlySet<string> = new Set([
     "consumeAsMcpHeader",
     "consumeAsProviderKey",
-    // The project's delete (an internal mutation) drops its owner's own choice of servers.
-    "eraseProjectToolChoiceOf",
+    // A project's copy (an internal mutation) takes the copier's own choice of skills along.
+    "copyProjectSkillChoice",
+    // The project's delete (an internal mutation) drops its owner's own choices of servers and skills.
+    "eraseProjectChoicesOf",
     // Only takes an allow back, with the server it was for. No policy may hold that up.
     "forgetCodingAgentServers",
     "pruneExpiredToolPermissionGrants",
@@ -108,6 +110,7 @@ const SIGNED_IN_WRITERS: ReadonlyArray<string> = [
     "saveCustomProvider",
     "setCodingAgentServer",
     "setLowRiskTrustedServer",
+    "setProjectSkillChoice",
     "setProjectToolChoice",
     "setTaskEmailEnabled",
     "updateBrowserSettings",

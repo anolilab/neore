@@ -1,11 +1,14 @@
 import { lstat } from "node:fs/promises";
 
+import type { BaseRequest } from "./base/fetch";
+import type { BaseFetch } from "./base/note";
+import { baseNote } from "./base/note";
 import type { StartHandoff, StartWorktree } from "./commands";
 import type { Fetched, Received } from "./handoff/receive";
 import { ReceiveFailed } from "./handoff/receive";
 import type { AcpView, AcpWorktree } from "./types";
 import type { ContainerIdentity, CreateRequest, CreateResult } from "./worktree";
-import { bringBack, createWorktree, inspectWorktree, isHalfRemoved, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { bringBack, createWorktree, removeWorktree, settleRemoval, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import { placesTaken, registeredWorktree } from "./worktree-registry";
 
 /**
@@ -42,10 +45,16 @@ export interface WorktreeStartRequest {
 }
 
 export interface WorktreeStartDependencies {
+    /** What the fetch before a new worktree came to ({@link fetchNewBase}). */
+    baseFetch?: BaseFetch;
     create?: (request: CreateRequest) => Promise<CreateResult>;
     isFolder?: (path: string) => Promise<boolean>;
+    /** The start is a run's that nobody is there for: a worktree it makes goes by itself once it holds nothing of its own. */
+    isUnattended?: boolean;
     /** Told that this start made a checkout: a new worktree, or one made again from the thread's branch. Never for a folder that was there. */
     onNewCheckout?: () => void;
+    /** Given the line that says why a new worktree starts from a commit that is not the newest (`CreateResult.startNote`). */
+    onStartNote?: (note: string) => void;
     remove?: typeof removeWorktree;
     /** The work another computer pushed, fetched before ({@link fetchWork}); a start that needs some and comes without is refused. */
     work?: Fetched;
@@ -99,7 +108,7 @@ const containerOf = (known: AcpWorktree | undefined): ContainerIdentity | undefi
 
 /**
  * Finds what the app stopped in the middle of. A folder that an undo left under its other name is still the thread's: it is never taken for one that is
- * gone. One whose removal was begun is the thread's again when all of it is there; what git left of one is no place to work in.
+ * gone. One whose removal was begun is the thread's again once git deletes no more and all of it is there: until then it is no place to work in.
  */
 const findAgain = async (known: AcpWorktree, folderPath: string, core: WorktreeStartCore): Promise<void> => {
     const request = { container: { dev: known.containerDev, ino: known.containerIno }, folderPath, id: known.id };
@@ -114,19 +123,26 @@ const findAgain = async (known: AcpWorktree, folderPath: string, core: WorktreeS
         return;
     }
 
-    const inspection = await inspectWorktree(request);
+    const state = await settleRemoval(request);
 
-    if (inspection.status === "unreadable" || isHalfRemoved(inspection)) {
-        throw new WorktreeStartFailed(WORKTREE_PHRASES.not_a_worktree);
+    if (state === "leftovers" || state === "waiting") {
+        throw new WorktreeStartFailed(state === "leftovers" ? WORKTREE_PHRASES.not_a_worktree : WORKTREE_PHRASES.git_failed);
     }
 
-    if (inspection.status !== "missing") {
+    if (state === "whole") {
         core.acpWorktreeRemoving(known.folderId, known.id, false);
     }
 };
 
-/** The approved folder in a worktree's place, for one that is no repository with a commit. It would not hold the work a start names, so such a start fails. */
-const inFolder = (folder: string, reason: "no_commits" | "not_a_repository", received: Received | undefined): StartFolder => {
+/**
+ * The approved folder in a worktree's place, for one that is no repository with a commit. It would not hold the work a start names, so such a start fails,
+ * and so does one that takes nothing but a worktree.
+ */
+const inFolder = (folder: string, reason: "no_commits" | "not_a_repository", received: Received | undefined, { only }: StartWorktree): StartFolder => {
+    if (only === true) {
+        throw new WorktreeStartFailed(WORKTREE_PHRASES.no_repository);
+    }
+
     if (received !== undefined) {
         throw new WorktreeStartFailed(WORKTREE_PHRASES.git_failed);
     }
@@ -154,6 +170,28 @@ export const fetchWork = async (
     }
 };
 
+/**
+ * Fetches the branch a NEW worktree starts from, over the network, so it too is called before the folder's lock is taken. None for a start that has a
+ * commit of its own to start from: the thread's branch, the branch a fork is of, or the work of another computer. None with the folder's switch off.
+ */
+export const fetchNewBase = async (
+    { folderId, folderPath, worktree }: StartFolderRequest,
+    core: Pick<WorktreeStartCore, "acpView">,
+    fetchBranch: (request: BaseRequest) => Promise<BaseFetch | undefined>,
+): Promise<BaseFetch | undefined> => {
+    if (worktree === undefined || (worktree.baseBranch ?? worktree.branch ?? worktree.handoff) !== undefined) {
+        return undefined;
+    }
+
+    const view = JSON.parse(core.acpView()) as AcpView;
+
+    if (registeredWorktree(view, folderId, worktree.id) !== undefined || view.startFromLocal?.includes(folderId) === true) {
+        return undefined;
+    }
+
+    return await fetchBranch({ folderPath, startBranches: worktree.startBranches ?? [] });
+};
+
 /** The fetched work on a local branch, for a start that names some and whose thread has no branch of its own yet. */
 const placeWork = async (handoff: StartHandoff | undefined, ownBranch: string | undefined, work: Fetched | undefined): Promise<Received | undefined> => {
     if (handoff === undefined || ownBranch !== undefined) {
@@ -170,6 +208,47 @@ const placeWork = async (handoff: StartHandoff | undefined, ownBranch: string | 
         throw new WorktreeStartFailed(phraseOf(error));
     }
 };
+
+/** What the core judged when the start came can have been taken back while something was fetched: then nothing is made, not even a branch. */
+const requireApproved = (view: AcpView, { agentKey, folderId }: WorktreeStartRequest): void => {
+    if (view.consents.every((consent) => !(consent.agentKey === agentKey && consent.folderId === folderId))) {
+        throw new WorktreeStartFailed(WORKTREE_PHRASES.folder_not_approved);
+    }
+
+    if (view.folderFeatures?.[folderId]?.worktrees !== true) {
+        throw new WorktreeStartFailed("worktrees are off for that folder");
+    }
+};
+
+/** What the chat is told of the commit a new branch starts from: why it is not the newest one, and for one of several chats with the same task which it is. */
+const noteOf = (created: Extract<CreateResult, { status: "created" }>, { only }: StartWorktree, ownBranch: string | undefined): string | undefined =>
+    created.startNote ?? (only === true && ownBranch === undefined ? baseNote(created.base) : undefined);
+
+/** Says that this start made a checkout, and what there is to say of the commit it starts from. */
+const tellMade = (note: string | undefined, { onNewCheckout, onStartNote }: WorktreeStartDependencies): void => {
+    onNewCheckout?.();
+
+    if (note !== undefined) {
+        onStartNote?.(note);
+    }
+};
+
+/** What the core is told of a checkout this start made, as `WorktreeRegistration` in `acp_worktree.rs` reads it. */
+const registrationOf = (
+    { branch, container }: Extract<CreateResult, { status: "created" }>,
+    { folderId, threadId, worktree }: WorktreeStartRequest,
+    isUnattended: boolean,
+): string =>
+    JSON.stringify({
+        branch,
+        containerDev: container.dev,
+        containerIno: container.ino,
+        folderId,
+        id: worktree.id,
+        ...(worktree.run !== undefined && { runId: worktree.run }),
+        threadId,
+        ...(isUnattended && { unattended: true }),
+    });
 
 /**
  * Finds or makes the worktree a start asked for, registers it with the core, and returns the folder the agent runs in (the core's own path for
@@ -207,9 +286,12 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     const baseBranch = received?.branch ?? worktree.baseBranch;
     let created: CreateResult;
 
+    requireApproved(view, request);
+
     try {
         created = await (dependencies.create ?? createWorktree)({
             ...(baseBranch !== undefined && { baseBranch }),
+            baseFetch: dependencies.baseFetch,
             ...(container !== undefined && { container }),
             folderPath,
             id: worktree.id,
@@ -222,13 +304,11 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     if (created.status === "not_created") {
-        return inFolder(folderPath, created.reason, received);
+        return inFolder(folderPath, created.reason, received, worktree);
     }
 
     try {
-        core.acpWorktreeRegister(
-            JSON.stringify({ branch: created.branch, containerDev: created.container.dev, containerIno: created.container.ino, folderId, id: worktree.id, threadId }),
-        );
+        core.acpWorktreeRegister(registrationOf(created, request, dependencies.isUnattended === true));
     } catch (error) {
         // Made but not registered, so no session may run there: the clean folder is taken away again (best effort; the branch stays).
         try {
@@ -241,7 +321,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     await received?.drop();
-    dependencies.onNewCheckout?.();
+    tellMade(noteOf(created, worktree, ownBranch), dependencies);
 
     return { branch: created.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };
 };
@@ -257,7 +337,7 @@ export interface StartFolderRequest {
 
 /**
  * The folder a start's agent runs in: the approved folder for a start that asked for no worktree, the thread's worktree (or, for a folder that
- * is no repository with a commit, the approved folder itself, as the session then records) for one that did. The one place a start's folder is
+ * is no repository with a commit, the approved folder itself, as the session then records, unless the start takes `only` a worktree) for one that did. The one place a start's folder is
  * chosen: a start that asked for a worktree gets no other answer than this function's, and its failure starts no agent. A server's start never
  * takes one (its files are on another machine, and the core refuses it too).
  */

@@ -34,6 +34,8 @@ const MAX_RESULTS = 5;
 export const RERANK_CANDIDATES = MAX_RESULTS * 3;
 
 interface RankedChunk {
+    /** Its file was added from a sign-in not the owner's own (`knowledgeFiles.addedByOthersAt`): a hit from it marks the chat. */
+    addedByOthers?: true;
     chunkId: string;
     chunkIndex: number;
     content: string;
@@ -156,6 +158,7 @@ const searchVectorLeg = async (
 };
 
 const vHit = v.object({
+    addedByOthers: v.optional(v.literal(true)),
     chunkId: v.string(),
     chunkIndex: v.number(),
     content: v.string(),
@@ -168,6 +171,7 @@ const vHit = v.object({
 });
 
 type Hit = {
+    addedByOthers?: true;
     chunkId: string;
     chunkIndex: number;
     content: string;
@@ -189,6 +193,7 @@ export const fuseSearchLegs = (vectorHits: ReadonlyArray<RankedChunk>, keywordHi
         .slice(0, limit)
         .map(({ item, score }) => {
             return {
+                ...(item.addedByOthers === true && { addedByOthers: true as const }),
                 chunkId: item.chunkId,
                 chunkIndex: item.chunkIndex,
                 content: item.content,
@@ -475,8 +480,20 @@ export const searchKnowledgeBase = async (
     // 4. Fuse by rank, then let the reranker reorder the candidates. `score` is an
     // RRF score either way: comparable within one response, not across.
     const candidates = mergeResultLists(lists, RERANK_CANDIDATES);
+    const hits = applyRerank(candidates, workersAi.rerank ? await rerankCandidates(ctx, args.query, candidates) : null);
 
-    return applyRerank(candidates, workersAi.rerank ? await rerankCandidates(ctx, args.query, candidates) : null);
+    // A passage from a collection another member shared is their words, and so is one from a file a sign-in not the owner's own added
+    // (`addedByOthers`): the chat it is read for (and every chat above a sub-agent's) is marked before any hit is returned, so whatever
+    // reads it, the prompt, the tool or a side question, cannot leave the chat clean. A chunk id seen in a shared list counts as theirs,
+    // even should the same id also be one of this shard's.
+    const sharedChunks = new Set(lists.slice(1).flatMap((list) => list.map((hit) => hit.chunkId)));
+
+    if (args.threadId && hits.some((hit) => hit.addedByOthers === true || sharedChunks.has(hit.chunkId))) {
+        await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: args.threadId, userId: args.userId });
+    }
+
+    // The flag has done its work here: no caller hands it on, and the model's tool output stays as it was.
+    return hits.map(({ addedByOthers: _addedByOthers, ...hit }) => hit);
 };
 
 export const search = internalAction

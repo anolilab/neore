@@ -25,9 +25,8 @@ const fakeDocument = {
 
 describe("a command put in an element with its hidden characters in place", () => {
     it("makes each one an element of its own, named for a reader, and keeps the words between", () => {
-        const { alarm, nodes } = unseenNodes("ls \u{202E}evil", {}, fakeDocument);
+        const nodes = unseenNodes("ls \u{202E}evil", "command", fakeDocument);
 
-        expect(alarm).toBe(true);
         expect(nodes).toHaveLength(3);
         expect(nodes[0]).toStrictEqual({ text: "ls " });
 
@@ -40,41 +39,21 @@ describe("a command put in an element with its hidden characters in place", () =
     });
 
     it("shows a typed `U+202E` as plain text, never as a mark", () => {
-        const { alarm, nodes } = unseenNodes("echo <U+202E>", {}, fakeDocument);
-
-        expect(alarm).toBe(false);
-        expect(nodes).toStrictEqual([{ text: "echo <U+202E>" }]);
+        expect(unseenNodes("echo <U+202E>", "command", fakeDocument)).toStrictEqual([{ text: "echo <U+202E>" }]);
     });
 
-    it("marks a joiner inside a Persian word, without an alarm", () => {
-        const { alarm, nodes } = unseenNodes("\u{645}\u{6CC}\u{200C}\u{62E}", {}, fakeDocument);
+    it("marks a joiner inside a Persian word quietly", () => {
+        const nodes = unseenNodes("\u{645}\u{6CC}\u{200C}\u{62E}", "command", fakeDocument);
 
-        expect(alarm).toBe(false);
         expect((nodes[1] as FakeMark).className).toBe("unseen quiet");
     });
-});
 
-describe("a text of very many hidden characters", () => {
-    it("draws a bounded number of nodes and writes the rest as text, where each mark stands, with the warning", () => {
-        const { alarm, nodes } = unseenNodes(`${"\u{200B}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{200B}b\u{200B}c`, {}, fakeDocument);
-
-        expect(nodes.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
-        expect(alarm).toBe(true);
-        expect((nodes.at(-1) as { text: string }).text.endsWith("; rm a<U+200B>b<U+200B>c")).toBe(true);
-    });
-
-    it("does not warn for many quiet marks that nothing is wrong with", () => {
-        const { alarm, nodes } = unseenNodes(`${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{A0}b`, {}, fakeDocument);
+    it("draws a bounded number of nodes, says so, and writes the rest as text where each mark stands", () => {
+        const nodes = unseenNodes(`${"a\u{E000}".repeat(100_000)}ls \u{202E}evil`, "command", fakeDocument);
+        const rest = (nodes.at(-1) as { text: string }).text;
 
         expect(nodes.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
-        expect(alarm).toBe(false);
-    });
-
-    it("bounds a text of scattered marks too, and keeps an alarm that comes late", () => {
-        const { alarm, nodes } = unseenNodes(`${"a\u{E000}".repeat(100_000)}ls \u{202E}evil`, {}, fakeDocument);
-
-        expect(nodes.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
-        expect(alarm).toBe(true);
-        expect((nodes.at(-1) as { text: string }).text).toContain("ls <U+202E>evil");
+        expect(rest).toContain("too many hidden characters to mark each one");
+        expect(rest).toContain("ls <U+202E>evil");
     });
 });

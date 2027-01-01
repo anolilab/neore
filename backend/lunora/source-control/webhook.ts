@@ -21,7 +21,7 @@ import { secretsMatch, sha256Hex } from "../lib/crypto";
 import { decryptKey } from "../lib/encryption";
 import { onRoutedShard } from "../lib/http-shard";
 import { checkRateLimit } from "../lib/rate-limiter";
-import { readBodyWithin } from "../lib/sign-request";
+import { readBodyWithin } from "../lib/read-body";
 import { MAX_WEBHOOK_BODY_BYTES } from "../triggers/filters";
 import { verifyHmacSignature } from "../triggers/http";
 import type { HostDriver } from "./driver";

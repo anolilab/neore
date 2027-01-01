@@ -124,6 +124,25 @@ export const canonicalSkillValue = (value: unknown): string => JSON.stringify(me
 /** Whether two stored values of a skill say the same, however they were written. */
 export const sameSkillValue = (a: unknown, b: unknown): boolean => canonicalSkillValue(a) === canonicalSkillValue(b);
 
+/**
+ * Whether `skill` holds text someone other than `userId` may have written: a skill they do not own, one shared with an organization now
+ * (its admins, and its members at `edit`, may rewrite it), one someone else wrote into (`othersWroteAt`: a write by another, an accepted
+ * suggestion, a fork of another's), a plugin's, whose text its publisher wrote, and one imported from a file or a repository (a teammate's
+ * bundle is saved as an upload): any of those may be a member of the person's organization. A run that reads such a skill marks its chat
+ * (`executor.ts`), and a fork of one keeps saying so (`marketplace.ts#forkSkill`).
+ */
+export const skillHoldsOthersText = (
+    userId: string,
+    skill: Pick<SkillAccessTarget, "userId" | "visibility"> & { othersWroteAt?: number; pluginInstallId?: string; source: { type: string } },
+): boolean =>
+    skill.userId !== userId ||
+    skillVisibility(skill) === "organization" ||
+    skill.othersWroteAt !== undefined ||
+    skill.pluginInstallId !== undefined ||
+    skill.source.type === "plugin" ||
+    skill.source.type === "upload" ||
+    skill.source.type === "github";
+
 /** Deleting and re-scoping a skill are the owner's alone. */
 export const isSkillOwner = (skill: SkillAccessTarget, subject: SkillAccessSubject): boolean => skill.userId === subject.userId;
 

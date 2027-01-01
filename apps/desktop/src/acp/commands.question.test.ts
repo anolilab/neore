@@ -34,6 +34,7 @@ const core = (prepared: AcpCommand) => {
             JSON.stringify({ payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, outcome }), signature: "signed" }),
         acpSignDetail: () => "",
         acpSignList: () => "",
+        pairingEpoch: () => 0,
     };
 };
 

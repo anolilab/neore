@@ -794,6 +794,16 @@ const eraseAccount: WorkflowConfig<DeletionParams, void>["handler"] = async (wor
         async (round) =>
             await context.run(internal.devices.gdpr.deleteUserDevices, { userId: args.userId }, { dedupId: stepDedupId(scope, "delete-user-devices", round) }),
     );
+    // What the coding agents on their computers used. A computer that still posts writes nothing once the deletion has begun (`agent-usage/ingest.ts`).
+    await drain(
+        "delete-user-agent-usage",
+        async (round) =>
+            await context.run(
+                internal.agent_usage.gdpr.deleteUserAgentUsage,
+                { userId: args.userId },
+                { dedupId: stepDedupId(scope, "delete-user-agent-usage", round) },
+            ),
+    );
     // The gateway's own rows for the user (their tokens, reservations, usage, jobs and cached replies) go in pages, each its own retried
     // step, until the gateway says it is complete; the ledger rows that name those tokens go with the sessions below.
     await drain(

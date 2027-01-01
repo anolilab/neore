@@ -40,13 +40,13 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
     return (
         <div className="flex w-full flex-col gap-5">
             <div className="flex flex-col gap-1">
-                <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-50">{t`Sign in`}</h1>
-                <p className="text-sm text-gray-600 dark:text-gray-400">{t`Enter your credentials to continue`}</p>
+                <h1 className="text-foreground text-xl font-semibold">{t`Sign in`}</h1>
+                <p className="text-muted-foreground text-sm">{t`Enter your credentials to continue`}</p>
             </div>
 
             {error && (
                 <div
-                    className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
+                    className="border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm"
                     role="alert"
                 >
                     <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -56,18 +56,16 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
 
             <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
                 <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300" htmlFor="login-email">
+                    <label className="text-foreground text-sm font-medium" htmlFor="login-email">
                         {t`Email`}
                     </label>
                     <input
                         autoComplete="email"
                         className={cn(
-                            "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900",
-                            "placeholder:text-gray-400",
-                            "focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none",
+                            "w-full rounded-lg border-input bg-background text-foreground border px-3 py-2 text-sm",
+                            "placeholder:text-muted-foreground",
+                            "focus:border-ring focus:ring-ring/20 focus:ring-2 focus:outline-none",
                             "disabled:cursor-not-allowed disabled:opacity-50",
-                            "dark:border-gray-600 dark:bg-gray-800 dark:text-gray-50 dark:placeholder:text-gray-500",
-                            "dark:focus:border-blue-400 dark:focus:ring-blue-400/20",
                         )}
                         disabled={isDisabled}
                         id="login-email"
@@ -80,19 +78,17 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300" htmlFor="login-password">
+                    <label className="text-foreground text-sm font-medium" htmlFor="login-password">
                         {t`Password`}
                     </label>
                     <div className="relative">
                         <input
                             autoComplete="current-password"
                             className={cn(
-                                "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-10 text-sm text-gray-900",
-                                "placeholder:text-gray-400",
-                                "focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none",
+                                "w-full rounded-lg border-input bg-background text-foreground border px-3 py-2 pr-10 text-sm",
+                                "placeholder:text-muted-foreground",
+                                "focus:border-ring focus:ring-ring/20 focus:ring-2 focus:outline-none",
                                 "disabled:cursor-not-allowed disabled:opacity-50",
-                                "dark:border-gray-600 dark:bg-gray-800 dark:text-gray-50 dark:placeholder:text-gray-500",
-                                "dark:focus:border-blue-400 dark:focus:ring-blue-400/20",
                             )}
                             disabled={isDisabled}
                             id="login-password"
@@ -104,7 +100,7 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
                         />
                         <button
                             aria-label={showPassword ? t`Hide password` : t`Show password`}
-                            className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
+                            className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex items-center px-3"
                             onClick={() => setShowPassword((previous) => !previous)}
                             tabIndex={-1}
                             type="button"
@@ -117,8 +113,8 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
                 <button
                     className={cn(
                         "flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium",
-                        "bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800",
-                        "focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none",
+                        "bg-primary text-primary-label hover:bg-primary-hover",
+                        "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
                         "disabled:cursor-not-allowed disabled:opacity-60",
                         "transition-colors",
                     )}
@@ -133,18 +129,17 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
             {onSignInWithGoogle && (
                 <>
                     <div className="flex items-center gap-3">
-                        <div className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
-                        <span className="text-xs text-gray-600 dark:text-gray-400">{t`or`}</span>
-                        <div className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
+                        <div className="bg-border h-px flex-1" />
+                        <span className="text-muted-foreground text-xs">{t`or`}</span>
+                        <div className="bg-border h-px flex-1" />
                     </div>
 
                     <button
                         className={cn(
-                            "flex w-full items-center justify-center gap-2.5 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700",
-                            "hover:bg-gray-50 active:bg-gray-100",
-                            "focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2 focus-visible:outline-none",
+                            "border-border bg-card text-foreground flex w-full items-center justify-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm font-medium",
+                            "hover:bg-muted",
+                            "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
                             "disabled:cursor-not-allowed disabled:opacity-60",
-                            "dark:hover:bg-gray-750 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200",
                             "transition-colors",
                         )}
                         disabled={isDisabled}

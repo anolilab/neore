@@ -16,7 +16,7 @@ Settings open in a modal with four groups in the sidebar:
 | Group | Pages |
 |---|---|
 | **App** | Customization, Keyboard Shortcuts |
-| **Chat** | Personalization, System Prompts, Knowledge Base, Default Models, Models, Agent, MCP Servers, API Keys |
+| **Chat** | Personalization, System Prompts, Knowledge Base, Models, Agent, MCP Servers, API Keys |
 | **Account** | Account, Security, API Keys, Organizations, Organization, Billing, Members |
 | **Privacy** | Privacy & Data, Shared by you |
 
@@ -129,23 +129,31 @@ A library of named system prompts you can reuse. Access at
 
 See [Prompts](/docs/prompts#system-prompt-presets) for details.
 
+### Models
+
+**Settings → Chat → Models** has three parts:
+
+- **Your models**: which models show in the model picker, and the order and nicknames of your favorites
+- **Defaults**: which model is used for what
+- **Restrictions**: which models and providers may not be used
+
 ### Default Models
 
 Pick which model is used by default for each kind of generation. Access at
-**Settings → Chat → Default Models**.
+**Settings → Chat → Models → Defaults**.
 
 Separate defaults are configurable for **text**, **image** and **video**. Leaving
 one unset falls back to the system default.
 
-### Model Filters
+### Model Restrictions
 
 Restrict which models and providers may be used. Reached at
-**Settings → Chat → Model Restrictions** (`/dashboard/settings/chat/model-filters`).
+**Settings → Chat → Models → Restrictions** (`/dashboard/settings/chat/model-filters`).
 
 **Features:**
 - Region restrictions — limit which regions models may be hosted in, for GDPR and data-residency requirements
 - Block specific models or providers outright
-- Hide a whole lab from the model picker: use the hide button on a lab in the picker, and restore it under **Hidden in Model Picker** on this page. Hidden labs are removed from the picker only; a current or default model from a hidden lab still works.
+- Hide a whole lab from the model picker: use the hide button on a lab in the picker, and restore it under **Hidden in the model picker** on this page. Hidden labs are removed from the picker only; a current or default model from a hidden lab still works.
 - Clear all rules at once
 
 ### Usage
@@ -178,8 +186,27 @@ what is left of today's limits, are in the terminal with
   it also shows the plan of each coding agent's own account, such as the
   5-hour and weekly limits of Claude Code, with the time the agent
   reported them. Those figures come from the agent and stay on your
-  computer. The assistant can read your limits in a chat too, with
+  computer. The **Limits** tab of the usage page shows the same, with a
+  line on a bar for where even use would be by now, and says whether a
+  limit lasts until its reset at the pace so far, where the time of the
+  reset is known and something is left. The usage box in the app's
+  sidebar shows the limit that runs out first; hover it to see all of
+  them, or click it to open that tab. If your ChatGPT plan has resets
+  for Codex, that tab says how many are left and can use one, which clears
+  the limits at once. The desktop app asks you first, since it cannot be
+  undone. If you let a computer [read what your agents used](/docs/devices#show-what-your-agents-used-on-your-usage-page),
+  that tab in its desktop app also says what Claude Code and Codex used there in
+  the 5-hour window so far. The assistant can
+  read your limits in a chat too, with
   [Check Limits](/docs/tools#your-limits-in-a-chat)
+- **Coding agents** — what Claude Code, Codex, Pi and OpenCode used on your own computers,
+  in Neore and outside it. This tab of the usage page is there only when at
+  least one of your computers reports it. It adds up all your computers, or
+  shows one of them, with the cost, the tokens and the answers of each model
+  and when each computer last reported. The costs are estimates at list
+  prices, not what you paid, and are never charged. A model without a known
+  price makes a total read "At least". These figures are not part of the
+  **Cost** and **Tokens** tabs
 - Budget alerts that notify or block when a usage metric crosses a threshold
 
 **What counts as a reply:** the activity heatmap and the skill
@@ -217,7 +244,7 @@ See [Messenger Integration](/docs/messenger).
 
 **Auto-archive:** pinned chats, chats in a pinned project, chats with a reply still being generated and temporary chats are never archived. Archived chats stay searchable.
 
-**Auto-archive merged chats:** a chat is archived when its linked pull request merges. The assistant can keep a chat open when work is left to do after the merge. You see that choice in the chat's context panel, under **Pull requests**, and can change it there: your choice always wins. It does not affect the archive for inactive chats.
+**Auto-archive merged chats:** a chat is archived when its linked pull request merges. A reply you have not read, which may ask you something, keeps the chat until you read it; the chat is archived about ten minutes later, so you have time to answer. The assistant can keep a chat open when work is left to do after the merge. You see that choice in the chat's context panel, under **Pull requests**, and can change it there: your choice always wins. It does not affect the archive for inactive chats.
 
 **Summarise long chats (off by default):** the assistant reads the most recent part of a chat. With this on, once a long chat has sat idle for a few minutes, its older messages are condensed into short notes the assistant keeps in mind, so early decisions are not forgotten. It uses a small amount of credits, is never done for temporary, locked or no-history chats, and turning it off deletes the summaries already made. A recurring task that adds each run to the same chat is condensed right after a run instead, when that costs less than sending the whole chat again at the next one; that counts as one message of your daily limit. The notes are reference material for the assistant, never instructions, and they are part of your data export.
 
@@ -257,58 +284,27 @@ additional tools and interactive UIs. Access at **Settings → Chat → MCP Serv
 
 See [MCP Servers](/docs/mcp) for full setup and configuration instructions.
 
-### Agent Capabilities
+### Agent
 
-Configure advanced AI agent modules that enhance response quality for complex tasks. Access at **Settings → Chat → Agent Capabilities**.
+Choose how the agent works. Access at **Settings → Chat → Agent**. The agent always works in steps, also with all of these off.
 
-:::info
-The agent loop is always active for all conversations — it provides systematic task execution (analyze → plan → execute → validate). The settings below control optional specialized modules layered on top.
-:::
-
-**Task Planning Module**
-
-Breaks complex tasks into numbered steps with progress tracking. The AI will create an explicit plan before executing multi-step work.
-
-- Best for: multi-step development tasks, feature implementation, refactoring, system design
-- Enable when: your request has 3+ distinct steps or dependencies between steps
-
-**Knowledge Module**
-
-Applies domain-specific best practices, patterns, and proven approaches to responses.
-
-- Best for: technical work requiring expertise (coding, architecture, data modeling)
-- Enable when: you want the AI to follow established patterns and apply professional standards
-
-**Data Source Module**
-
-Prioritizes authoritative sources and validates data quality. The AI cross-references information and is more rigorous about factual accuracy.
-
-- Best for: research tasks, fact-checking, competitive analysis, data gathering
-- Enable when: accuracy and source quality matter
-
-**Auto-Detect Task Complexity**
-
-When enabled, the system automatically analyzes your message and enables the appropriate modules — you don't need to configure them manually. Manual module toggles act as a minimum baseline that auto-detection can only add to, never remove.
-
-| Your message | Auto-detected | Result |
+| Setting | What it does | Good for |
 |---|---|---|
-| "What is 2+2?" | Simple | No extra modules |
-| "Build an auth system" | Coding, complex | Planner + Knowledge |
-| "Research AI trends" | Research | Knowledge + Data Source |
+| **Make a plan first** | Splits a big task into steps and shows how far it is | Work with three or more steps |
+| **Follow best practices** | Works by proven methods and guidelines of the field | Code, architecture, data |
+| **Check sources** | Prefers reliable sources and checks facts | Research and comparisons |
+| **Add pictures and videos** | Shows matching pictures and videos when the agent searches | Search answers |
+| **Decide by itself** | Turns on the first three for a task that needs them, also when they are off | Most people |
 
-**Token Cost**
+**Decide by itself** only adds: what you turned on yourself stays on.
 
-Modules add tokens to each conversation's system prompt (applied once, not per message):
-
-| Configuration | System tokens |
+| Your message | What it turns on |
 |---|---|
-| Base (agent loop only) | ~2,300 |
-| + Task Planning | ~2,500 |
-| + Knowledge | ~2,600 |
-| + Data Source | ~2,700 |
-| All modules | ~2,900 |
+| "What is 2+2?" | Nothing |
+| "Build an auth system" | Plan and best practices |
+| "Research AI trends" | Best practices and sources |
 
-Enable only what you need — Auto-Detect Task Complexity is the most efficient approach for most users.
+The first three settings add about 100 to 200 tokens each to a chat, once, not for every message.
 
 ### Triggers
 
@@ -417,6 +413,15 @@ See [Voice](/docs/voice).
 - **Line numbers in code blocks**: off by default
 - **Limit height of long code blocks**: on by default. Blocks longer than 24 lines scroll inside a fixed height until you select **Show all lines**
 - Tables in replies have an enlarge button that opens them in a dialog
+
+### Notifications on the phone
+
+The phone app shows a notification also while you use it, but not one that only
+repeats the chat you have on screen: a finished reply, or a coding agent's
+request or question, which waits there above the message box. You still get it
+for any other chat, while the app is in the background and while the phone or
+the app is locked. A request the open chat cannot show, such as a tool approval
+in a cloud chat, always comes as a notification.
 
 ### App lock on the phone
 
@@ -645,12 +650,11 @@ Each row says who can reach it, with what access, since when and until when, and
 3. Set default model for new chats
 4. Configure model-specific settings
 
-### Configuring Agent Capabilities
+### Setting up the agent
 
-1. Go to Settings → Chat → Agent Capabilities
-2. Enable **Auto-Detect Task Complexity** for hands-free module management
-3. Or manually enable specific modules (Planner, Knowledge, Data Source) as your baseline
-4. Both can be active — manual toggles set the minimum, auto-detection adds on top
+1. Go to Settings → Chat → Agent
+2. Turn on **Decide by itself**, so a hard task gets what it needs
+3. Turn on the others only if you want them for every task
 
 ### Customizing Keyboard Shortcuts
 

@@ -105,6 +105,42 @@ describe("search_memory", () => {
         expect(modelText(output)).toMatch(NOT_SEARCHED);
     });
 
+    it("marks the chat before it hands the model a memory a sign-in not the owner's own wrote, and never passes the flag on", async () => {
+        const context = { ...contextWith(async () => "UTC"), runMutation: vi.fn(async () => null) };
+
+        context.runAction.mockResolvedValue([...FOUND, { ...FOUND[0]!, memory: "Likes coffee", memoryId: "m2", othersWrote: true }] as never);
+
+        const output = (await run(context)) as { memories: Record<string, unknown>[] };
+
+        expect(context.runMutation).toHaveBeenCalledWith(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: "thread-1", userId: "user-1" });
+        expect(output.memories.map((memory) => memory.memory)).toStrictEqual(["Likes tea", "Likes coffee"]);
+        expect(output.memories.some((memory) => "othersWrote" in memory)).toBe(false);
+    });
+
+    it("marks nothing for memories the owner wrote, and returns no memory when the mark fails", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const plain = { ...contextWith(async () => "UTC"), runMutation: vi.fn(async () => null) };
+
+        try {
+            await run(plain);
+
+            expect(plain.runMutation).not.toHaveBeenCalled();
+
+            const failing = {
+                ...contextWith(async () => "UTC"),
+                runMutation: vi.fn(async () => {
+                    throw new Error("shard unavailable");
+                }),
+            };
+
+            failing.runAction.mockResolvedValue([{ ...FOUND[0]!, othersWrote: true }] as never);
+
+            await expect(run(failing)).resolves.toStrictEqual({ memories: [] });
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
     it("refuses with no chat to check", async () => {
         const context = { ...contextWith(async () => "UTC"), threadId: undefined };
 

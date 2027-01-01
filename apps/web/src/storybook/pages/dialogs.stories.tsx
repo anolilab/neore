@@ -407,7 +407,7 @@ export const RunOpen: Story = {
 
 // Tasks
 
-const GoalFormEdit = () => <GoalFormDialog editingGoal={TASK_BOARD.goals[0]} onClose={noop} onSubmit={noopAsync} open />;
+const GoalFormEdit = () => <GoalFormDialog editingGoal={TASK_BOARD.goals[0]} goals={TASK_BOARD.goals} onClose={noop} onSubmit={noopAsync} open />;
 const GoalFormNew = () => <GoalFormDialog onClose={noop} onSubmit={noopAsync} open />;
 const TaskFormEdit = () => (
     <TaskFormDialog editingTask={TASK_BOARD.tasks[0]} goals={TASK_BOARD.goals} onClose={noop} onSubmit={noopAsync} open tasks={TASK_BOARD.tasks} />

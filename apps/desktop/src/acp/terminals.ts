@@ -246,6 +246,9 @@ export class SessionTerminals {
     /** Starts asked of the core and not answered yet: they hold a slot, and the session ending must catch them. */
     private starting = 0;
 
+    /** Commands the core has started, however soon they ended. */
+    private started = 0;
+
     private closed = false;
 
     public constructor(
@@ -272,8 +275,11 @@ export class SessionTerminals {
         return count;
     }
 
-    /** The shells of the commands that still run, which are no children of the agent. */
-    public runningPids(): number[] {
+    /**
+     * The shells of the commands that still run, which are no children of the agent, and how many commands no longer do:
+     * what an ended one used is in no process any more.
+     */
+    public processTrees(): { commandsEnded: number; pids: number[] } {
         const pids: number[] = [];
 
         for (const terminal of this.open.values()) {
@@ -284,7 +290,7 @@ export class SessionTerminals {
             }
         }
 
-        return pids;
+        return { commandsEnded: this.started - pids.length, pids };
     }
 
     /** Terminals made and not yet released. */
@@ -320,6 +326,8 @@ export class SessionTerminals {
         } finally {
             this.starting -= 1;
         }
+
+        this.started += 1;
 
         if (this.closed) {
             // The session (or the turn) ended while the command was starting: nothing may be left running.

@@ -10,10 +10,12 @@ import { bindLastThreadOwner } from "../chat/last-thread-store";
 import { unsentKeeper } from "../chat/unsent-keeper";
 import { withCatch } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
+import { sweepKeptRecordings } from "../voice/kept-recordings";
 import type { ScopedCache } from "./cache";
 import { canWrite, INITIAL_CONNECTIVITY, isOffline as isOfflineState, isReachable, reduceConnectivity } from "./connectivity";
 import { getOfflineCache } from "./database";
 import { OfflineContext } from "./offline-context";
+import { settleQuietly } from "./quietly";
 import { createReconnectRefresher, renewTokenThenRefresh } from "./reconnect";
 
 /** While offline for a reason the device cannot report (a server that does not answer), read again this often. */
@@ -115,6 +117,7 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
         let stopKeeping: (() => void) | undefined;
 
         sweepChatFiles();
+        settleQuietly(sweepKeptRecordings);
 
         const open = async (owner: string) => {
             // Like the cache, the saved chat to reopen accepts saves from this account only.

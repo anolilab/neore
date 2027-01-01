@@ -43,17 +43,18 @@ import type { SplitSide } from "@/features/develop/components/split-rows";
 import { drawRows, takeCopySide } from "@/features/develop/components/split-rows";
 import { useIsSideBySide } from "@/features/develop/lib/use-is-side-by-side";
 import { handleReviewKey } from "@/features/keyboard/lib/review-keys";
+import { revealHidden } from "@/lib/reveal-hidden";
 
 import DiffFileNote from "./diff-file-note";
 import ReviewKeysHint from "./review-keys-hint";
 import SideBySideToggle from "./side-by-side-toggle";
 
 const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
-    add: "bg-emerald-500/10",
+    add: "bg-success/10",
     context: undefined,
     header: "text-muted-foreground font-medium",
     hunk: "text-muted-foreground",
-    remove: "bg-red-500/10",
+    remove: "bg-destructive/10",
 };
 
 interface Selection {
@@ -133,7 +134,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
     const range = rangeOf(selected);
     const kindWord: Record<PatchLineKind, string> = { add: t`added`, context: t`unchanged`, header: "", hunk: "", remove: t`removed` };
     const boxRange = boxLines && rangeOf(linesBetween(file, boxLines));
-    const boxLabelOf = (rangeLabel: string): string => t`Comment on ${file.path}, lines ${rangeLabel}`;
+    const boxLabelOf = (rangeLabel: string): string => t`Comment on ${revealHidden(file.path).text}, lines ${rangeLabel}`;
     const isSelectionInBox = mine !== undefined && boxLines?.anchor === mine.anchor && boxLines.head === mine.head;
     const rangeLabel = range ? describeRange(range, kindWord.remove) : "";
     const full = useDiffDraftFull(threadId);
@@ -369,7 +370,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
 
     return (
         <section
-            aria-label={t`Changes to ${file.path}`}
+            aria-label={t`Changes to ${revealHidden(file.path).text}`}
             className="surface-flat focus-visible:ring-ring scroll-mt-4 overflow-hidden rounded-xl outline-none focus-visible:ring-2"
             data-diff-file={file.path}
             data-review-file=""
@@ -377,16 +378,23 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
             tabIndex={-1}
         >
             <div className="border-border/50 flex flex-wrap items-center justify-between gap-x-2 border-b px-3 py-1">
-                <h3 className="min-w-0 truncate font-mono text-xs font-medium">{file.path}</h3>
+                <h3 className="min-w-0 truncate font-mono text-xs font-medium">{revealHidden(file.path).text}</h3>
                 <DiffFileNote path={file.path} />
-                <Button aria-label={t`Comment on file ${file.path}`} onClick={() => open(fileBox)} ref={fileFormOpener} size="xs" type="button" variant="ghost">
+                <Button
+                    aria-label={t`Comment on file ${revealHidden(file.path).text}`}
+                    onClick={() => open(fileBox)}
+                    ref={fileFormOpener}
+                    size="xs"
+                    type="button"
+                    variant="ghost"
+                >
                     <ChatCircleDotsIcon aria-hidden="true" className="size-3.5" />
                     <Trans>Comment on file</Trans>
                 </Button>
             </div>
             <div data-wrap={isSideBySide ? "" : undefined}>
                 <div
-                    aria-label={t`Lines of ${file.path}`}
+                    aria-label={t`Lines of ${revealHidden(file.path).text}`}
                     aria-multiselectable="true"
                     className="grid overflow-x-auto font-mono text-xs leading-5"
                     data-copy-side={isSideBySide ? "new" : undefined}
@@ -422,7 +430,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                     <DiffCommentForm
                         box={fileBox}
                         full={full}
-                        label={t`Comment on the whole file ${file.path}`}
+                        label={t`Comment on the whole file ${revealHidden(file.path).text}`}
                         onCancel={closeFileForm}
                         onSubmit={(text) => {
                             const stored = useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, text });
@@ -533,7 +541,7 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
             >
                 {files.map((file, index) => (
                     <span
-                        aria-label={file.path === undefined ? undefined : t`Changes to ${file.path}`}
+                        aria-label={file.path === undefined ? undefined : t`Changes to ${revealHidden(file.path).text}`}
                         className="focus-visible:outline-ring grid scroll-mt-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid"
                         data-diff-file={file.path}
                         data-review-file=""

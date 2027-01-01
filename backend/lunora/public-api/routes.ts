@@ -25,8 +25,10 @@ import type { KeyMemories } from "../memory/key-reads";
 import { SEARCH_MAX_RESULTS } from "../memory/retrieve-ranking";
 import { verifyStreamToken } from "../chat/streaming/persistent/stream-token";
 import { isSelectableTextModel } from "@neore/ai/models";
-import { PublicApiError } from "./errors";
+import { COMPUTER_ROUTES } from "./computer-routes";
+import { type ApiErrorCode, PublicApiError } from "./errors";
 import type { ApiKeyIdentity } from "./identity";
+import { ID_PATTERN, idParameter } from "./path-ids";
 import { decodeNativeCursor, encodeNativeCursor, paginateArray, parseLimit } from "./pagination";
 import {
     zChatCompletedSchema,
@@ -76,6 +78,7 @@ import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard
 import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard";
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import type { TaskScope } from "../tasks/scope";
+import type { TaskLastEnd } from "../tasks/validators";
 import type { PrecheckConfig } from "../triggers/validators";
 import { collectUnlockedThreads } from "./thread-page";
 import { readUsage } from "./usage";
@@ -129,6 +132,8 @@ export interface RouteDefinition {
     path: string;
     /** Query-string schema (documented; parsed by the handler that needs it). */
     query?: z.ZodObject;
+    /** What this route alone refuses with, and why (documented in the OpenAPI output, each under the status of its code). */
+    refuses?: Readonly<Partial<Record<ApiErrorCode, string>>>;
     /** `ndjson` for streaming routes; otherwise the JSON body schema. */
     response: z.ZodType | "ndjson";
     /** Every listed scope is required. Empty = any valid key. */
@@ -138,23 +143,11 @@ export interface RouteDefinition {
     successStatus?: number;
     summary: string;
     tag: string;
-    /** The body takes a `clientMessageId`: a retry answers 409 `chat_start_in_progress` or 422 `client_message_id_reused` (documented in the OpenAPI output). */
+    /** The body takes a `clientMessageId`: a retry answers the first send's ids, or 422 `client_message_id_reused` (documented in the OpenAPI output). */
     takesClientMessageId?: boolean;
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-
-const ID_PATTERN = /^[\w-]{1,64}$/u;
-
-const idParameter = (input: RouteInput, name: string): string => {
-    const value = input.params[name] ?? "";
-
-    if (!ID_PATTERN.test(value)) {
-        throw new PublicApiError("invalid_request", `\`${name}\` is not a valid id.`);
-    }
-
-    return value;
-};
 
 const nullable = <T>(value: T | null | undefined): T | null => value ?? null;
 
@@ -178,6 +171,9 @@ export const resolveChatModel = (requested: string | undefined): string => {
 
     return fallback.id;
 };
+
+/** Where a send to a chat on a computer goes instead. */
+const COMPUTER_ROUTE_HINT = "Send to it with POST /computer-chats/{threadId}/messages, which needs a key with computer_chats:write.";
 
 /**
  * Translate `runChatStart`'s bespoke error bodies — written for the web client —
@@ -213,7 +209,7 @@ const chatStartError = (status: number, body: { code?: string; error?: string; m
     }
 
     if (status === 409 && body.error === "HOST_RUN_THREAD") {
-        return new PublicApiError("host_thread_read_only", body.message ?? "This thread runs on a paired computer and cannot be written to over the API.");
+        return new PublicApiError("host_thread_read_only", `This thread runs on a paired computer. ${COMPUTER_ROUTE_HINT}`);
     }
 
     if (status === 401) {
@@ -461,11 +457,13 @@ const toThread = (thread: {
 interface BoardTask {
     _id: unknown;
     attemptCount: number;
+    computerAgent: { agentLabel: string; deviceName: string; folderLabel: string } | null;
     createdAt: number;
     cronExpression: string | null;
     dependsOn: unknown[];
     goalId: unknown;
     instructions: string;
+    lastEnd: TaskLastEnd | null;
     lastError: string | null;
     lastRunThreadId: unknown;
     lastSkippedAt: number | null;
@@ -491,12 +489,18 @@ interface BoardTask {
 const toPublicTask = (task: BoardTask) => {
     return {
         attemptCount: task.attemptCount,
+        computerAgent: task.computerAgent && {
+            agent: task.computerAgent.agentLabel,
+            computer: task.computerAgent.deviceName,
+            folder: task.computerAgent.folderLabel,
+        },
         createdAt: task.createdAt,
         cronExpression: task.cronExpression,
         dependsOn: task.dependsOn as string[],
         goalId: task.goalId as string | null,
         id: task._id as string,
         instructions: task.instructions,
+        lastEnd: task.lastEnd,
         lastError: task.lastError,
         lastRunThreadId: task.lastRunThreadId as string | null,
         lastSkippedAt: task.lastSkippedAt,
@@ -793,7 +797,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
                 when: "no-threadId",
             },
             {
-                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer is read-only here and answers host_thread_read_only. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer answers host_thread_read_only: use send_computer_message for it. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
                 tool: "send_message",
                 when: "threadId",
@@ -802,6 +806,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         method: "post",
         operationId: "createChat",
         path: "/chat",
+        refuses: { chat_start_in_progress: "a send with this `clientMessageId` is still saving" },
         response: z.union([zChatStartedSchema, zChatCompletedSchema]),
         scopes: [["chat", "write"]],
         successStatus: 202,
@@ -956,7 +961,10 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
 
             // A coding agent's turn belongs to the paired computer, as everything else on such a thread does here.
             if (isHostRunThread(thread)) {
-                throw new PublicApiError("host_thread_read_only", "This thread runs on a paired computer. Stop it from the app.");
+                throw new PublicApiError(
+                    "host_thread_read_only",
+                    "This thread runs on a paired computer. Stop a run an API key started with POST /computer-chats/{threadId}/runs/{streamId}/stop, any other from the app.",
+                );
             }
 
             // A lock that lands after the read above is refused by the procedure: not found too, as a locked thread is.
@@ -987,7 +995,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         mayRefuseHostThread: true,
         mcp: [
             {
-                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops. If it already ended as the thread's latest run, nothing is stopped and the answer is stopped: false with its final status, so a retry is safe; if a newer run or edit replaced it the answer is run_superseded, and an unknown id is not_found. A thread that runs on a paired computer answers host_thread_read_only. A run that is still live answers conflict while another reply is running in the thread, or in a group chat. ${USER_DATA_NOTE}`,
+                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops. If it already ended as the thread's latest run, nothing is stopped and the answer is stopped: false with its final status, so a retry is safe; if a newer run or edit replaced it the answer is run_superseded, and an unknown id is not_found. A thread that runs on a paired computer answers host_thread_read_only: use stop_computer_run for it. A run that is still live answers conflict while another reply is running in the thread, or in a group chat. ${USER_DATA_NOTE}`,
                 tool: "stop_run",
             },
         ],
@@ -1166,11 +1174,18 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
                     runs: runs.map((run) => {
                         return {
                             completedAt: run.completedAt,
+                            computer: run.computer && {
+                                agent: run.computer.agentLabel,
+                                computer: run.computer.deviceName,
+                                counts: run.computer.counts,
+                                folder: run.computer.folderLabel,
+                            },
                             error: run.error,
                             finalAnswer: run.finalAnswer,
                             id: run._id as string,
                             origin: run.origin,
                             round: run.round,
+                            skipped: run.skipped,
                             startedAt: run.startedAt,
                             status: run.status,
                             threadId: run.threadId as string | null,
@@ -1643,6 +1658,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         summary: "Stop a workflow run",
         tag: "Workflows",
     },
+    ...COMPUTER_ROUTES,
 ];
 
 /** `/threads/{threadId}` → `/threads/:threadId`, for hono. */

@@ -343,7 +343,7 @@ catalogs:
   react:
     # `apps/mobile`'s compiler check (`react-compiler.test.ts`) runs the compiler through this; Metro's
     # own transform uses babel-preset-expo's copy. Kept on the 7.x line the compiler needs.
-    "@babel/core": 7.29.13
+    "@babel/core": 7.29.21
     # An optional peer of `@lingui/core` and `@lingui/react`: both import it, and nothing else in the tree installs it, so
     # without it every module that loads either one fails with "Cannot find package 'babel-plugin-macros'".
     babel-plugin-macros: 3.1.0
@@ -394,6 +394,7 @@ catalogs:
     # earlier majors: look at an existing diagram in the web build after a bump. 13.0.0 was not compared by eye.
     mermaid: 13.0.0
   tanstack:
+    "@tanstack/charts": 1.6.1
     "@tanstack/eslint-plugin-query": 5.108.9
     "@tanstack/eslint-plugin-router": 1.163.0
     "@tanstack/form-core": 1.33.6
@@ -619,7 +620,7 @@ overrides:
   # against the other, so the hook returns null and any UI component using it
   # crashes with "Cannot destructure property ... as it is null". The data grid
   # was the visible casualty. One copy only.
-  "@babel/types": 8.1.6
+  "@babel/types": 8.1.8
   "@hono/node-server@<1.19.10": ">=1.19.10"
   "@hono/node-server@<2.1.6": ">=2.1.6"
   # GHSA-6gmq-8vp8-gcm6, and the two 0.8.x entries this replaces. One range, not
@@ -635,11 +636,15 @@ overrides:
   # (@expo/config, @bacons/apple-targets and workbox-build at build or prebuild time, e2b in its template builder)
   # call `glob`/`glob.sync`/`globSync` with options 14 keeps.
   glob@>=9.0.0 <14.0.6: ^14.0.6
-  # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 are fixed only in minimatch 11, which has no `makeRe`. The range
-  # starts at 7 so the CJS default export that 3.x consumers load stays.
-  minimatch@>=7.0.0 <11.0.8: ^11.0.8
+  # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 are fixed only in minimatch 11, which has no `makeRe`, and
+  # GHSA-p9q2-3w37-w9wr in 11.0.25. The range starts at 7 so the CJS default export that 3.x consumers load stays.
+  minimatch@>=7.0.0 <11.0.25: ^11.0.25
   # Releases before 4.20.4 import `makeRe` from minimatch, and `@anolilab/eslint-config` pins 4.17.1.
   eslint-plugin-import-x: ^4.20.4
+  # html-minifier-next is deprecated: its author goes on as html-minifier, where 5.6.1 fixes GHSA-8hjf-fpv2-qp3w,
+  # GHSA-rhj3-8v7v-9x9v, GHSA-64vc-xmc6-68xc and GHSA-w94h-pxwq-2r67, which html-minifier-next will not get. Only
+  # @visulima/packem and its rollup plugin ask for it, at build time, and only for `minify`, which both export.
+  html-minifier-next: "npm:html-minifier@5.6.5"
   # parse5 >=7.0.0 <8.1.1 carries GHSA-wp8c-jm64-5g84 (denial of service through incorrect low-surrogate pairing),
   # fixed in 8.1.1. The 7.x copy was jsdom 26's `^7.2.1` (fabric's optional Node-side dependency). parse5 8 is
   # ESM-only: jsdom 26 `require()`s it, which needs Node >= 22.12 (CI runs 22 and 24), and the calls it makes

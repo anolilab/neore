@@ -12,7 +12,19 @@
  * job that only posts) from exfiltrating anything.
  */
 
-export const API_RESOURCES = ["chat", "threads", "skills", "tasks", "knowledge", "memories", "models", "triggers", "usage", "workflows"] as const;
+export const API_RESOURCES = [
+    "chat",
+    "threads",
+    "skills",
+    "tasks",
+    "knowledge",
+    "memories",
+    "models",
+    "triggers",
+    "usage",
+    "workflows",
+    "computer_chats",
+] as const;
 
 export type ApiResource = (typeof API_RESOURCES)[number];
 
@@ -27,8 +39,9 @@ export type ApiScopes = Partial<Record<ApiResource, ApiAction[]>>;
  * The resources a key created without scopes can read. Spelled out rather than
  * derived from `API_RESOURCES`: a new resource would otherwise be granted to every
  * key a client that predates scopes mints. `triggers` and `workflows` start paid
- * runs, and `usage` tells what the account spends and on which projects, so they
- * are granted only when a key asks for them by name.
+ * runs, `usage` tells what the account spends and on which projects, and
+ * `computer_chats` reaches a coding agent on the person's computer, so they are
+ * granted only when a key asks for them by name.
  */
 const DEFAULT_READ_RESOURCES = ["chat", "threads", "skills", "tasks", "knowledge", "memories", "models"] as const satisfies ReadonlyArray<ApiResource>;
 

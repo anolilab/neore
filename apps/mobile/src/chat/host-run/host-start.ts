@@ -22,6 +22,7 @@ export const startHostTurn = async ({
     prompt,
     text,
     threadId,
+    typed,
     ...options
 }: {
     backendUrl: string;
@@ -32,12 +33,14 @@ export const startHostTurn = async ({
     prompt: string;
     text: HostRunText;
     threadId: string;
+    /** The person typed all of the prompt in the message box. */
+    typed: boolean;
 }): Promise<StartedChat> => {
     if (prompt.length > MAX_HOST_PROMPT_CHARS) {
         throw new ChatError(text.too_large, { code: "too_large", isRefusal: true });
     }
 
-    const result = await postHostMessage({ draftFrom, requestId: clientMessageId, text: prompt, threadId }, { ...options, token: async () => jwt });
+    const result = await postHostMessage({ draftFrom, requestId: clientMessageId, text: prompt, threadId, ...typed && { typed } }, { ...options, token: async () => jwt });
 
     if (!result.ok) {
         throw new ChatError(text[result.error], { code: THREAD_CODES[result.error] ?? result.error, isRefusal: result.error !== "unreachable" });

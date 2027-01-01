@@ -15,6 +15,8 @@ import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 const handed = vi.hoisted(() => {
     return {
         file: [] as unknown[],
+        /** The way in for the app's text, per popup. */
+        onInsert: {} as Record<string, (from: number, to: number, text: string) => void>,
         onPrepend: (_text: string): void => {},
         onReplace: (_from: number, _to: number, _text: string): void => {},
         slash: [] as unknown[],
@@ -22,41 +24,13 @@ const handed = vi.hoisted(() => {
     };
 });
 
-vi.mock("@lingui/react/macro", () => {
-    return {
-        useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
-        },
-    };
-});
+const kit = await vi.hoisted(async () => await import("./composer-tiptap-editor-test-kit"));
 
-vi.mock("@/features/auth/hooks/use-user-settings", () => {
-    return {
-        useUserSettings: () => {
-            return { data: null };
-        },
-    };
-});
-
-vi.mock("@/features/chat/core/hooks/use-favorite-models", () => {
-    return {
-        default: () => {
-            return { favoriteModelIds: [] };
-        },
-    };
-});
-
-vi.mock("@/hooks/use-feature-flagged-models", () => {
-    return { default: () => [] };
-});
-
-vi.mock("@lingui/core/macro", () => {
-    return {
-        msg: (strings: TemplateStringsArray) => {
-            return { id: strings.join("") };
-        },
-    };
-});
+vi.mock("@lingui/react/macro", () => kit.lingui);
+vi.mock("@/features/auth/hooks/use-user-settings", () => kit.noUserSettings);
+vi.mock("@/features/chat/core/hooks/use-favorite-models", () => kit.noFavoriteModels);
+vi.mock("@/hooks/use-feature-flagged-models", () => kit.noFlaggedModels);
+vi.mock("@lingui/core/macro", () => kit.linguiCore);
 
 // The signed-out composer's chrome around the input row; the input row and editor stay real.
 vi.mock("@/features/chat/thread/composer", () => {
@@ -71,14 +45,25 @@ vi.mock("@/features/chat/thread/thread-welcome-suggestions", () => {
     return { default: () => null };
 });
 
-vi.mock("@/features/layout/components/sidebar-shortcut", () => {
-    return { NAV_LINK_DEFS: [] };
+vi.mock("@/features/layout/lib/nav-places", () => {
+    return { visiblePlaces: () => [] };
 });
 
 vi.mock("./slash-command-popup", () => {
     return {
-        default: ({ match, onPrepend, onReplace }: { match: unknown; onPrepend: (text: string) => void; onReplace: typeof handed.onReplace }) => {
+        default: ({
+            match,
+            onInsert,
+            onPrepend,
+            onReplace,
+        }: {
+            match: unknown;
+            onInsert: typeof handed.onReplace;
+            onPrepend: (text: string) => void;
+            onReplace: typeof handed.onReplace;
+        }) => {
             handed.slash.push(match);
+            handed.onInsert.slash = onInsert;
             handed.onPrepend = onPrepend;
             handed.onReplace = onReplace;
 
@@ -89,8 +74,9 @@ vi.mock("./slash-command-popup", () => {
 
 vi.mock("./file-mention-popup", () => {
     return {
-        default: ({ match }: { match: unknown }) => {
+        default: ({ match, onInsert }: { match: unknown; onInsert: typeof handed.onReplace }) => {
             handed.file.push(match);
+            handed.onInsert.file = onInsert;
 
             return null;
         },
@@ -98,14 +84,13 @@ vi.mock("./file-mention-popup", () => {
 });
 
 // Its reads are covered in `file-mention-popup.prefetch.render.test.tsx`; here it would need a query client and auth.
-vi.mock("./use-mention-prefetch", () => {
-    return { default: () => false };
-});
+vi.mock("./use-mention-prefetch", () => kit.noMentionPrefetch);
 
 vi.mock("./variable-autocomplete-popup", () => {
     return {
-        default: ({ match }: { match: unknown }) => {
+        default: ({ match, onInsert }: { match: unknown; onInsert: typeof handed.onReplace }) => {
             handed.variable.push(match);
+            handed.onInsert.variable = onInsert;
 
             return null;
         },
@@ -209,6 +194,44 @@ describe("ComposerTiptapEditor suggestions", () => {
     });
 });
 
+describe("what a menu of the editor does to the claim that the person typed the draft", () => {
+    beforeAll(() => {
+        Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+        Range.prototype.getBoundingClientRect = () => new DOMRect();
+    });
+
+    const pick = async (choose: () => void) => {
+        const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
+        const { isComposerTyped } = await import("@/features/chat/core/utils/draft-origin");
+        const ref = createRef<ComposerTiptapEditorRef>();
+
+        useChatUIStore.getState().reset();
+        render(<ComposerTiptapEditor onChange={useChatUIStore.getState().editComposerText} onSubmit={() => {}} ref={ref} value="" />);
+        await typeInto(ref, "ask /x");
+        expect(isComposerTyped()).toBe(true);
+        act(choose);
+
+        return { isTyped: isComposerTyped(), text: useChatUIStore.getState().composerText };
+    };
+
+    it.each([
+        ["a saved prompt or a skill", () => handed.onInsert.slash!(5, 7, "Review the diff"), "ask Review the diff"],
+        ["a skill put in front", () => handed.onPrepend("/review "), "/review ask /x"],
+        ["a participant's handle", () => handed.onInsert.file!(5, 7, "@anna "), "ask @anna "],
+        ["a variable", () => handed.onInsert.variable!(5, 7, "{{name}}"), "ask {{name}}"],
+    ])("ends it with %s", async (_name, insert, text) => {
+        await expect(pick(insert)).resolves.toEqual({ isTyped: false, text });
+    });
+
+    it.each([
+        ["an emoji", "🐶"],
+        ["the next step of a command", "/prompt "],
+        ["nothing in place of the match", ""],
+    ])("keeps it with %s", async (_name, replacement) => {
+        await expect(pick(() => handed.onReplace(5, 7, replacement))).resolves.toEqual({ isTyped: true, text: `ask ${replacement}` });
+    });
+});
+
 describe("ComposerTiptapEditor paste", () => {
     const pasteInto = (element: HTMLElement, text: string) => {
         const event = new Event("paste", { bubbles: true, cancelable: true });
@@ -235,6 +258,33 @@ describe("ComposerTiptapEditor paste", () => {
         pasteInto(view.container.querySelector(".ProseMirror") as HTMLElement, "pasted");
 
         expect(ref.current!.getEditor()!.getText()).toBe(expected);
+    });
+
+    it("no longer vouches for a draft that an undo brought back after a send cleared it", async () => {
+        const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
+        const { isComposerTyped } = await import("@/features/chat/core/utils/draft-origin");
+        const ref = createRef<ComposerTiptapEditorRef>();
+        const editor = (value: string) => (
+            <ComposerTiptapEditor onChange={useChatUIStore.getState().editComposerText} onSubmit={() => {}} ref={ref} value={value} />
+        );
+
+        useChatUIStore.getState().setComposerText("from the app");
+
+        const { rerender } = render(editor("from the app"));
+
+        await waitFor(() => expect(ref.current?.getEditor()?.getText()).toBe("from the app"));
+        act(() => useChatUIStore.getState().clearComposer());
+        // Its own step, as a send some time later is.
+        act(() => ref.current!.getEditor()!.view.dispatch(closeHistory(ref.current!.getEditor()!.state.tr)));
+        rerender(editor(""));
+        expect(isComposerTyped()).toBe(true);
+
+        act(() => {
+            ref.current!.getEditor()!.commands.undo();
+        });
+
+        expect(ref.current!.getEditor()!.getText()).toBe("from the app");
+        expect(isComposerTyped()).toBe(false);
     });
 
     it("pastes converted text inside a line with its blank lines, as one undo step, and spots Ctrl+Shift+V", async () => {

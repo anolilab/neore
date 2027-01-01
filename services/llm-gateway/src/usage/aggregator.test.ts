@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { d1FromSqlite, migratedDatabase } from "../__tests__/helpers/sqlite-d1.js";
 import type { AppEnv } from "../env.js";
-import { UsageAggregator } from "./aggregator.js";
+import { sumByDay, UsageAggregator } from "./aggregator.js";
 
 const NOW = Date.UTC(2026, 9, 19, 12, 0, 0);
 
@@ -155,6 +155,37 @@ describe("UsageAggregator.getUserUsage", () => {
         const summary = await t.aggregator.getUserUsage("user-1", 30);
 
         expect(summary.totalRequests).toBe(1);
+    });
+});
+
+describe("UsageAggregator.getUserUsageInRanges", () => {
+    const berlin = (day: number) => {
+        return { from: Date.UTC(2026, 9, day - 1, 22), name: `2026-10-${String(day)}`, to: Date.UTC(2026, 9, day, 22) };
+    };
+
+    it("files a call under the range it falls in, from its first second to its last", async () => {
+        log(
+            { cost: 1, createdAt: "2026-10-17 21:59:59" },
+            { cost: 2, createdAt: "2026-10-17 22:00:00" },
+            { cost: 4, createdAt: "2026-10-18 21:59:59", prompt: 10 },
+            { cost: 8, createdAt: "2026-10-18 22:00:00", model: "model-b" },
+            { cost: 16, createdAt: "2026-10-18 23:00:00", user: "user-2" },
+        );
+
+        expect(await t.aggregator.getUserUsageInRanges("user-1", [berlin(18), berlin(19)])).toEqual([
+            { completionTokens: 0, costMicrodollars: 6, date: "2026-10-18", modelId: "model-a", promptTokens: 10, requestCount: 2 },
+            { completionTokens: 0, costMicrodollars: 8, date: "2026-10-19", modelId: "model-b", promptTokens: 0, requestCount: 1 },
+        ]);
+    });
+
+    it("answers 91 ranges in one read", async () => {
+        log({ cost: 5, createdAt: at(1) });
+
+        const ranges = Array.from({ length: 91 }, (_, index) => {
+            return { from: NOW - (index + 1) * 86_400_000, name: `r${String(index)}`, to: NOW - index * 86_400_000 };
+        });
+
+        expect(await t.aggregator.getUserUsageInRanges("user-1", ranges)).toMatchObject([{ costMicrodollars: 5, date: "r0" }]);
     });
 });
 
@@ -334,5 +365,165 @@ describe("UsageAggregator.cleanupOldUsageLogs", () => {
 
         expect(await t.aggregator.cleanupOldUsageLogs()).toBe(2);
         expect(await t.aggregator.cleanupOldUsageLogs()).toBe(0);
+    });
+});
+
+// What the daily numbers can be built from. These pin the facts the per-day answer relies on.
+describe("usage_daily and usage_log together", () => {
+    it("the daily cron (00:05 UTC) sums the days that ended, whole, and leaves the one that has just begun", async () => {
+        vi.setSystemTime(Date.UTC(2026, 9, 19, 0, 5, 0));
+
+        log(
+            { cost: 40, createdAt: "2026-10-16 12:00:00" },
+            { cost: 9, createdAt: "2026-10-18 00:02:00" },
+            { cost: 700, createdAt: "2026-10-18 23:30:00" },
+            { cost: 5, createdAt: "2026-10-19 00:01:00" },
+        );
+
+        // As `index.ts` calls it, two nights in a row: a day summed again is replaced, not added.
+        await t.aggregator.materializeFinishedDays();
+        await t.aggregator.materializeFinishedDays();
+
+        expect(daily().toSorted((first, second) => String(first["date"]).localeCompare(String(second["date"])))).toEqual([
+            expect.objectContaining({ date: "2026-10-16", request_count: 1, total_cost_microdollars: 40 }),
+            expect.objectContaining({ date: "2026-10-18", request_count: 2, total_cost_microdollars: 709 }),
+        ]);
+    });
+
+    it("sums a day whole before its calls are deleted, whatever an earlier run wrote for it", async () => {
+        const night = (day: number): void => {
+            vi.setSystemTime(Date.UTC(2026, 9, day, 0, 5, 0));
+        };
+
+        night(19);
+        // Day 90: one call in the first minutes, which an earlier job summed alone, and one it never saw.
+        log({ cost: 9, createdAt: at(90, "00:02:00") }, { cost: 700, createdAt: at(90, "23:30:00") });
+
+        const day = dayOf(90);
+
+        await t.aggregator.materializeDailyAggregates(day);
+        t.db.prepare("UPDATE usage_daily SET request_count = 1, total_cost_microdollars = 9").run();
+
+        for (const date of [19, 20]) {
+            night(date);
+            await t.aggregator.materializeFinishedDays();
+            await t.aggregator.cleanupOldUsageLogs();
+        }
+
+        expect(t.db.prepare("SELECT COUNT(*) AS n FROM usage_log").get()).toEqual({ n: 0 });
+        expect(daily()).toEqual([expect.objectContaining({ date: day, request_count: 2, total_cost_microdollars: 709 })]);
+    });
+
+    it("finds a day's calls by index, not by reading the whole log", () => {
+        const plan = t.db
+            .prepare(
+                "EXPLAIN QUERY PLAN SELECT user_id FROM usage_log WHERE created_at >= ? AND created_at < DATE(?, '+1 day') GROUP BY user_id, org_id, model_id",
+            )
+            .all("2026-10-18", "2026-10-18")
+            .map((step) => String(step["detail"]));
+
+        expect(plan).toContainEqual(expect.stringContaining("SEARCH usage_log USING INDEX idx_usage_log_created_at"));
+    });
+
+    it("keeps every raw row of the last 90 days, so a 90-day read sees every day, summed or not", async () => {
+        log({ cost: 1, createdAt: at(89) }, { cost: 2, createdAt: at(45) }, { cost: 4, createdAt: at(1) });
+
+        for (const daysAgo of [89, 45, 1]) {
+            await t.aggregator.materializeDailyAggregates(dayOf(daysAgo));
+        }
+
+        await t.aggregator.cleanupOldUsageLogs();
+
+        expect(await t.aggregator.getUserUsage("user-1", 90)).toMatchObject({ totalCostMicrodollars: 7, totalRequests: 3 });
+    });
+
+    it("misses a day only once its raw rows are past the 90 days", async () => {
+        log({ cost: 1, createdAt: at(120) }, { cost: 4, createdAt: at(1) });
+        await t.aggregator.materializeDailyAggregates(dayOf(120));
+        await t.aggregator.cleanupOldUsageLogs();
+
+        // The summed day is still in `usage_daily`, but no window `getUserUsage` can be asked for reaches it.
+        expect(daily()).toEqual([expect.objectContaining({ date: dayOf(120), request_count: 1 })]);
+        expect(await t.aggregator.getUserUsage("user-1", 90)).toMatchObject({ totalRequests: 1 });
+    });
+
+    it("returns no per-day breakdown", async () => {
+        log({ cost: 1, createdAt: at(1) });
+
+        expect(await t.aggregator.getUserUsage("user-1")).not.toHaveProperty("dailyBreakdown");
+    });
+});
+
+describe("UsageAggregator.getUserDailyUsage", () => {
+    it("gives requests, tokens and cost per day and model, oldest first", async () => {
+        log(
+            { completion: 5, cost: 10, createdAt: at(2, "23:59:59"), model: "model-b", prompt: 1 },
+            { completion: 50, cost: 100, createdAt: at(1, "01:00:00"), model: "model-a", prompt: 500 },
+            { completion: 25, cost: 200, createdAt: at(1, "20:00:00"), model: "model-a", prompt: 10 },
+            { completion: 7, cost: 1, createdAt: at(1, "20:00:01"), model: "model-b", prompt: 3 },
+        );
+
+        expect(await t.aggregator.getUserDailyUsage("user-1")).toEqual([
+            { completionTokens: 5, costMicrodollars: 10, date: dayOf(2), modelId: "model-b", promptTokens: 1, requestCount: 1 },
+            { completionTokens: 75, costMicrodollars: 300, date: dayOf(1), modelId: "model-a", promptTokens: 510, requestCount: 2 },
+            { completionTokens: 7, costMicrodollars: 1, date: dayOf(1), modelId: "model-b", promptTokens: 3, requestCount: 1 },
+        ]);
+    });
+
+    it("adds up to the totals of getUserUsage for the same window, whatever usage_daily holds", async () => {
+        log(
+            { completion: 5, cost: 10, createdAt: at(89, "00:00:00"), model: "model-b", prompt: 1 },
+            { completion: 50, cost: 100, createdAt: at(40), error: "timeout", prompt: 500 },
+            { completion: 25, cost: 200, createdAt: at(40, "20:00:00"), orgId: "org-1", prompt: 10 },
+            { completion: 7, cost: 1, createdAt: at(0, "11:00:00"), model: "model-c", prompt: 3 },
+            { cost: 999, createdAt: at(10), user: "user-2" },
+        );
+        // A stale, partial roll-up of one day must change nothing.
+        await t.aggregator.materializeDailyAggregates(dayOf(40));
+        t.db.prepare("UPDATE usage_daily SET request_count = 1, total_cost_microdollars = 1").run();
+
+        expect(await t.aggregator.getUserUsage("user-1", 90)).toMatchObject({
+            byModel: { "model-a": { cost: 300, requests: 2, tokens: 585 } },
+            totalCostMicrodollars: 311,
+            totalRequests: 4,
+        });
+
+        for (const days of [7, 30, 90]) {
+            const rows = await t.aggregator.getUserDailyUsage("user-1", days);
+            const summary = await t.aggregator.getUserUsage("user-1", days);
+            const sum = (pick: (row: (typeof rows)[number]) => number): number => rows.reduce((total, row) => total + pick(row), 0);
+
+            expect(sum((row) => row.requestCount)).toBe(summary.totalRequests);
+            expect(sum((row) => row.costMicrodollars)).toBe(summary.totalCostMicrodollars);
+            expect(sum((row) => row.promptTokens)).toBe(summary.totalPromptTokens);
+            expect(sum((row) => row.completionTokens)).toBe(summary.totalCompletionTokens);
+
+            for (const [modelId, model] of Object.entries(summary.byModel)) {
+                expect(rows.filter((row) => row.modelId === modelId).reduce((total, row) => total + row.costMicrodollars, 0)).toBe(model.cost);
+            }
+        }
+    });
+
+    it("reads the same window as getUserUsage", async () => {
+        log({ createdAt: at(3) }, { createdAt: at(20) }, { createdAt: at(60) }, { createdAt: at(120) });
+
+        expect(await t.aggregator.getUserDailyUsage("user-1", 7)).toHaveLength(1);
+        expect(await t.aggregator.getUserDailyUsage("user-1", 30)).toHaveLength(2);
+        expect(await t.aggregator.getUserDailyUsage("user-1", 90)).toHaveLength(3);
+    });
+
+    it("is empty for a person without usage", async () => {
+        log({ createdAt: at(1), user: "user-2" });
+
+        expect(await t.aggregator.getUserDailyUsage("user-1")).toEqual([]);
+    });
+
+    it("sums into per-day rows that match", async () => {
+        log({ cost: 1, createdAt: at(2), prompt: 1 }, { cost: 2, createdAt: at(1), model: "model-b", prompt: 2 }, { cost: 4, createdAt: at(1), prompt: 4 });
+
+        expect(sumByDay(await t.aggregator.getUserDailyUsage("user-1"))).toEqual([
+            { completionTokens: 0, costMicrodollars: 1, date: dayOf(2), promptTokens: 1, requestCount: 1 },
+            { completionTokens: 0, costMicrodollars: 6, date: dayOf(1), promptTokens: 6, requestCount: 2 },
+        ]);
     });
 });

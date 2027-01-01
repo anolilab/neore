@@ -8,7 +8,7 @@ interface WidgetSkeletonProps {
     variant: "weather" | "places" | "currency";
 }
 
-const Shimmer: FC<{ className?: string }> = ({ className }) => <div className={cn("animate-pulse rounded bg-gray-200 dark:bg-gray-700", className)} />;
+const Shimmer: FC<{ className?: string }> = ({ className }) => <div className={cn("bg-muted animate-pulse rounded", className)} />;
 
 const WidgetSkeleton: FC<WidgetSkeletonProps> = ({ className, variant }) => {
     if (variant === "weather") {

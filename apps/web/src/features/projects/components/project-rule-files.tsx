@@ -486,6 +486,8 @@ const ProjectRuleFiles: FC<{
     const importDiscard = useRef<AbortController | undefined>(undefined);
     // Bumped by each import that adds drafts: a save it lands during keeps them, and does not say the list is saved.
     const importsApplied = useRef(0);
+    // How many of those a save carried or Discard dropped: a save holding any after it tells the backend the list holds imported text.
+    const importsSettled = useRef(0);
     // Bumped by each import that leaves a note, drafts or not: a save it lands during keeps the note.
     const importNotes = useRef(0);
 
@@ -574,7 +576,7 @@ const ProjectRuleFiles: FC<{
             const shown = paths.toSorted((left, right) => left.localeCompare(right)).slice(0, NAMED_LEFT_OUT);
 
             return new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(
-                more > 0 ? [...shown, plural(more, { one: "# more", other: "# more" })] : shown,
+                more > 0 ? [...shown, t({ message: plural(more, { one: "# more", other: "# more" }) })] : shown,
             );
         };
         const skippedCount = skipped.length;
@@ -859,9 +861,13 @@ const ProjectRuleFiles: FC<{
         const keep = keptLegacyId === undefined ? {} : { keepContext: true };
         const importsBefore = importsApplied.current;
         const notesBefore = importNotes.current;
+        // Imported text is not the owner's own words: the backend marks the project (`ruleFilesByOthersAt`).
+        const imported = importsBefore > importsSettled.current ? { imported: true } : {};
 
         try {
-            const written = await saved.mutateAsync({ ...args, ...keep, revision: baseRevision, ruleFiles });
+            const written = await saved.mutateAsync({ ...args, ...imported, ...keep, revision: baseRevision, ruleFiles });
+
+            importsSettled.current = Math.max(importsSettled.current, importsBefore);
 
             // The list as written shows at once, before any read lands: the cached one is the list from before the save.
             queryClient.setQueryData(listOptions.queryKey, (current: typeof data) => withSavedFiles(current, written, keptLegacyId));
@@ -1065,6 +1071,7 @@ const ProjectRuleFiles: FC<{
                                         importGeneration.current += 1;
                                         importDiscard.current?.abort();
                                         importDiscard.current = undefined;
+                                        importsSettled.current = importsApplied.current;
                                         setImporting(false);
                                         setDraft(null);
                                         setImportNote("");

@@ -7,7 +7,8 @@ import { CalendarDotsIcon, EyeIcon, GitBranchIcon, LightningIcon, PencilSimpleIc
 import { useScheduleLabel } from "../hooks/use-schedule-label";
 import { useWaitLabel } from "../hooks/use-wait-label";
 import type { BoardTask } from "../lib/task-board";
-import { isInFlight } from "../lib/task-board";
+import { isInFlight, shownStatusOf } from "../lib/task-board";
+import { TaskComputerLines } from "./task-computer";
 import TaskSchedulePaused from "./task-schedule-paused";
 import { TaskStatusBadge } from "./task-status";
 
@@ -25,6 +26,7 @@ interface TaskCardProps {
     onOpen: () => void;
     onRun: () => void;
     parentTitle?: string;
+    /** Off in a column that says it already. One that differs from the column's is shown in any case. */
     showStatus?: boolean;
     skillName?: string;
     task: BoardTask;
@@ -51,6 +53,7 @@ const TaskCard = ({
     const canCancel = inFlight || task.status === "blocked";
     const canRun = RUNNABLE.has(task.status);
     const { title } = task;
+    const shownStatus = shownStatusOf(task);
 
     return (
         <article aria-label={title} className="surface-raised space-y-2 rounded-lg p-3 text-sm">
@@ -60,11 +63,12 @@ const TaskCard = ({
                         {title}
                     </button>
                 </h3>
-                {showStatus && <TaskStatusBadge status={task.status} />}
+                {(showStatus || shownStatus !== task.status) && <TaskStatusBadge status={shownStatus} />}
             </div>
 
             <ul className="text-muted-foreground space-y-1 text-xs">
                 {task.createdBy === "agent" && <li>{t`Set up by the assistant, with your approval`}</li>}
+                {task.computerAgent && <TaskComputerLines agent={task.computerAgent} run={task.computerRun} />}
                 {parentTitle && (
                     <li className="flex items-center gap-1">
                         <GitBranchIcon aria-hidden className="size-3" />
@@ -101,6 +105,7 @@ const TaskCard = ({
             {task.status === "failed" && task.lastError && task.lastError !== task.schedulePausedReason && (
                 <p className="text-destructive line-clamp-2 text-xs">{task.lastError}</p>
             )}
+            {task.status === "todo" && task.lastError && <p className="text-muted-foreground line-clamp-2 text-xs">{task.lastError}</p>}
             {(task.status === "done" || task.status === "needs_review") && task.resultSummary && (
                 <p className="text-muted-foreground line-clamp-3 text-xs">{task.resultSummary}</p>
             )}

@@ -44,6 +44,7 @@ import {
     GitBranchIcon,
     GitDiffIcon,
     GitPullRequestIcon,
+    HardDrivesIcon,
     HourglassIcon,
     LaptopIcon,
     LockIcon,
@@ -87,21 +88,21 @@ import { createLunoraQueryOptions, useCRPC, useLunora } from "@/lib/lunora/crpc"
 import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
 
+import AgentMark from "./agent-mark";
 import ReviewApproval from "./components/review-approval";
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
 import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./contexts/thread-row-hints-context";
 import { useWaitingDetail } from "./contexts/waiting-details-context";
 import useCanHover from "./hooks/use-can-hover";
 import { useConfirmBeforeDelete } from "./hooks/use-confirm-before-delete";
+import { useFormatElapsed } from "./hooks/use-format-elapsed";
 import useMinuteClock from "./hooks/use-minute-clock";
 import { useThreadStateActions } from "./hooks/use-thread-state-actions";
-import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { usePendingAnswerOf } from "./lib/pending-answers";
-import { recordCurrentSearch } from "./lib/recent-searches";
 import { hasUnreadReply, hasUnseenReply, waitOf } from "./lib/thread-state-rules";
-import MessageSearchMatches from "./message-search-matches";
+import ProjectTile from "./project-tile";
 import { SnoozeLabel, SnoozeWakeMark } from "./snooze-marks";
 import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
@@ -111,7 +112,6 @@ import ThreadOptionsMenu from "./thread-options-menu";
 import ThreadParticipantsMark, { useSharedWithLabel } from "./thread-participants";
 import ThreadStatusIcon, { NEEDS_YOU_TEXT_CLASS } from "./thread-status-icon";
 import type { BranchNode, LoadingStates } from "./types";
-import { isLinkedHit } from "./utilities";
 
 // Lazy: a dialog opened on demand.
 const MoveToProjectDialog = lazy(() => import("@/features/projects/components/move-to-project-dialog"));
@@ -159,20 +159,6 @@ const getArchiveTooltip = (isArchiving: boolean, status: string | undefined): Me
     }
 
     return status === "archived" ? msg`Unarchive chat` : msg`Archive chat`;
-};
-
-const shortDateFormats = new Map<string, Intl.DateTimeFormat>();
-
-/** One formatter per locale for the "older than a week" date, shared by every row instead of built on each render. */
-const shortDateFormat = (locale: string): Intl.DateTimeFormat => {
-    let format = shortDateFormats.get(locale);
-
-    if (!format) {
-        format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
-        shortDateFormats.set(locale, format);
-    }
-
-    return format;
 };
 
 /** Its own component, so that only a row with a badge reads the word for it. */
@@ -326,9 +312,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isUnlocked = isLocked && unlockProof !== undefined;
     // A locked chat shows no title: the list never has one for it.
     const displayTitle = isLocked ? t`Locked chat` : node.title;
-    const pullRequestNumber = node.linkedPullRequest?.number;
-    // `#12`, or a tracker's own `ENG-12`: the project path is left to the title and the screen reader, as the pull request badge does.
-    const issue = node.linkedIssue?.slice(Math.max(node.linkedIssue.lastIndexOf("#"), 0));
     // The row actions repeat for every thread, so each name carries the thread it acts on.
     const named = (action: string) => t`${action}: ${displayTitle}`;
     // Read after mount: the shell exists only in the browser, and the server render must match the first client render.
@@ -354,8 +337,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasDraft = useChatHasDraft(node.threadId) && splitViewEnabled;
     // On a page with no chat open there is no split view to add a pane to: the chat opens as the page's own, then.
     const handleOpenInSplitView = useCallback(() => {
-        recordCurrentSearch();
-
         const open = async () => {
             let result: PaneOpenResult | undefined;
 
@@ -385,7 +366,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasChildren = node?.children?.length > 0;
     const isComparisonParent = hasChildren && node.children?.some((child: any) => child.branchType === "comparison");
     const isExpanded = expandedThreads.has(node.threadId);
-    const isRootThread = node?.depth === 0 && node.linkedChild !== true;
+    const isRootThread = node?.depth === 0;
 
     const isPinning = loadingStates.pinning.has(node.threadId);
     const isDeleting = loadingStates.deleting.has(node.threadId);
@@ -443,32 +424,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     // By the stored state, not the dot: the open chat has no dot, and can still be marked.
     const isUnseen = hasUnseenReply(node);
 
-    // The short form a row's time shows: now, 5m, 2h, 3d, then the date.
-    const formatElapsed = (elapsed: Elapsed): string => {
-        switch (elapsed.kind) {
-            case "date": {
-                return shortDateFormat(i18n.locale).format(elapsed.value);
-            }
-            case "day": {
-                const days = elapsed.value;
-
-                return t`${days}d`;
-            }
-            case "hour": {
-                const hours = elapsed.value;
-
-                return t`${hours}h`;
-            }
-            case "minute": {
-                const minutes = elapsed.value;
-
-                return t`${minutes}m`;
-            }
-            default: {
-                return t`now`;
-            }
-        }
-    };
+    const formatElapsed = useFormatElapsed();
 
     const formatRemainingTime = useCallback(
         (expiresAt?: number): string | null => {
@@ -701,7 +657,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <DropdownMenuItem
                     aria-label={named(t`Open in new window`)}
                     onClick={() => {
-                        recordCurrentSearch();
                         void openThreadWindow(node.threadId);
                     }}
                 >
@@ -872,18 +827,19 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         );
     const sharedWith = useSharedWithLabel(node.participants);
     const sharedWithId = useId();
-    const linkedBadgeId = useId();
     const timeLabel = formatElapsed(describeElapsed(lastActiveAt, clock));
     const isArchived = node.status === "archived";
     const hasTags = node.tags !== undefined && node.tags.length > 0;
     const hasCategory = node.category !== undefined && node.category !== "" && node.category !== "general";
-    const hasMatches = node.relevantMessages !== undefined && node.relevantMessages.length > 0;
     const isHostRun = node.runner === "host";
-    // What tells this thread from the next: its project (unless the section already is that project) and its model (unless it is the
-    // one a new chat starts on, which every other row would only repeat). A locked chat shows nothing about itself.
-    const { defaultModels, projectTitles } = useThreadRowHints();
+    // What tells this thread from the next: its project (unless the section already is that project), the computer and the agent it runs on, and its
+    // model (unless it is the one a new chat starts on, which every other row would only repeat). A locked chat shows nothing about itself.
+    const { computers, defaultModels, projects } = useThreadRowHints();
     const groupProjectId = useGroupProjectId();
-    const projectName = !isLocked && node.projectId && node.projectId !== groupProjectId ? projectTitles.get(node.projectId) : undefined;
+    const project = !isLocked && node.projectId && node.projectId !== groupProjectId ? projects.get(node.projectId) : undefined;
+    // A locked chat, and one whose computer is not known, says only that it runs on one. One whose computer's name is still on its way draws no name.
+    const computer = isLocked || node.hostDeviceId === undefined ? { isServer: false, name: t`Runs on your computer` } : computers.get(node.hostDeviceId);
+    const ComputerIcon = computer?.isServer === true ? HardDrivesIcon : LaptopIcon;
     // After an agent switch the agent's model is the one the thread runs on; a thread on your computer runs the coding agent's own.
     const runModel = node.activeAgent?.model ?? node.model;
     const isAutoModel = node.autoModel === true && node.activeAgent === undefined;
@@ -899,8 +855,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         modelName = isAutoModel ? t`Auto` : (cachedModelName ?? runModel?.split("/").pop() ?? runModel);
     }
 
-    const detail = [projectName, modelName].filter(Boolean).join(" · ");
-    const hasDetail = detail !== "";
     const hasMeta =
         hasChildren ||
         hasTags ||
@@ -914,10 +868,38 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         node.snoozeWake !== undefined ||
         isTemporary ||
         isArchived ||
-        !!node.source ||
-        hasMatches;
+        !!node.source;
     // Only a row with something to say gets the second line: a plain chat on the default model stays one line.
-    const hasSecondLine = hasMeta || hasDetail;
+    const hasSecondLine = hasMeta || modelName !== undefined;
+
+    // The end of the row's first line, whichever that is: when the chat last moved, and what there is to press.
+    const lineEnd = (
+        <>
+            {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
+            <span className="flex shrink-0 items-center gap-1.5 group-focus-within/action-item:invisible group-hover/action-item:invisible group-has-[[data-popup-open]]/action-item:invisible [@media(hover:none)]:group-focus-within/action-item:visible [@media(hover:none)]:group-hover/action-item:visible">
+                {node.participants !== undefined && sharedWith !== undefined && <ThreadParticipantsMark label={sharedWith} participants={node.participants} />}
+                {/* In front of the time, so the times of all rows end on one line. */}
+                {isUnread && (
+                    <>
+                        {!(isInToReview && isRootThread) && <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />}
+                        <span className="sr-only">{t`Unread`}</span>
+                    </>
+                )}
+                <time
+                    className={cn("text-xs tabular-nums", needsYou === undefined ? "text-muted-foreground" : NEEDS_YOU_TEXT_CLASS)}
+                    dateTime={new Date(lastActiveAt).toISOString()}
+                >
+                    {timeLabel}
+                </time>
+            </span>
+
+            {/* A touch screen has no hover to reveal the action strip: the options menu shows there by itself, in the row's flow, so it
+                takes room from the title instead of covering it, and the rest of the strip stays hidden. */}
+            {/* A reply in flight keeps its stop button in reach on a touch screen too, beside the options menu. */}
+            {renderStopButton("hidden [@media(hover:none)]:contents")}
+            <ThreadOptionsMenu {...optionsMenuProps} className="hidden [@media(hover:none)]:contents" open={isOptionsMenuOpen && !canHover} />
+        </>
+    );
 
     const content = (
         <div
@@ -951,8 +933,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     return;
                 }
 
-                recordCurrentSearch();
-
                 // The title is a link and navigates by itself.
                 if ((e.target as HTMLElement).closest("a")) {
                     return;
@@ -980,7 +960,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             // A pointer shortcut: keyboard users reach the title link (and the row's buttons), so the row takes no role.
             role="presentation"
         >
-            {!isDeleting && !loadingStates.reordering && !isSelectionMode && !isLinkedHit(node) && (
+            {!isDeleting && !loadingStates.reordering && !isSelectionMode && (
                 <div
                     aria-label={named(t`Reorder`)}
                     // A 24 px tall target at the card's left edge; its icon sits in the card's padding, so the text does not move.
@@ -993,7 +973,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 </div>
             )}
 
-            {/* Line 1: what the thread is called and when it last moved. */}
+            {/* Above the title, only where the section does not name the project itself. */}
+            {project !== undefined && (
+                <div className="text-muted-foreground flex h-[18px] min-w-0 items-center gap-1.5 text-xs">
+                    <ProjectTile className="size-4 rounded-[4px]" color={project.color} icon={project.icon} />
+                    <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                    {lineEnd}
+                </div>
+            )}
+
+            {/* What the thread is called, and when it last moved unless the line above says so. */}
             <div className="flex h-5 min-w-0 items-center gap-1.5">
                 {isSelectionMode && (
                     <Checkbox
@@ -1018,7 +1007,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <Tooltip>
                     <TooltipTrigger
                         render={
-                            <span className="text-foreground flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-[13.5px]">
+                            <span className="text-foreground flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-sm">
                                 {isStreaming && <ThreadStatusIcon status="running" threadId={node.threadId} />}
                                 {needsYou !== undefined && <ThreadStatusIcon status={needsYou} threadId={node.threadId} />}
                                 {isFailed && <ThreadStatusIcon status="error" threadId={node.threadId} />}
@@ -1031,41 +1020,19 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 ) : (
                                     // The title is the row's keyboard target: the row itself holds no role, so the link is what Tab reaches.
                                     <Link
-                                        // What a search named tells apart chats linked to the same number in different repositories.
                                         aria-describedby={
-                                            [isLinkedHit(node) && linkedBadgeId, sharedWith !== undefined && sharedWithId, hasWaitingNote && waitingNoteId]
-                                                .filter(Boolean)
-                                                .join(" ") || undefined
+                                            [sharedWith !== undefined && sharedWithId, hasWaitingNote && waitingNoteId].filter(Boolean).join(" ") || undefined
                                         }
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
                                             isUnread && "font-medium",
                                         )}
-                                        onAuxClick={(event) => {
-                                            // The middle button opens the chat in a new tab and fires no click.
-                                            if (event.button === 1) {
-                                                recordCurrentSearch();
-                                            }
-                                        }}
                                         params={{ threadId: node.threadId }}
                                         search={{}}
                                         to="/chat/$threadId"
                                     >
                                         {displayTitle}
                                     </Link>
-                                )}
-                                {node.linkedPullRequest && (
-                                    <span className="text-muted-foreground shrink-0 text-xs" id={linkedBadgeId} title={node.linkedPullRequest.repository}>
-                                        {t`PR #${pullRequestNumber}`}
-                                        <span className="sr-only">{` ${node.linkedPullRequest.repository}`}</span>
-                                    </span>
-                                )}
-                                {/* A thread both matched is listed once, as its pull request's. */}
-                                {node.linkedIssue !== undefined && (
-                                    <span className="text-muted-foreground shrink-0 text-xs" id={linkedBadgeId} title={node.linkedIssue}>
-                                        {t`Issue ${issue}`}
-                                        {issue !== node.linkedIssue && <span className="sr-only">{` ${node.linkedIssue}`}</span>}
-                                    </span>
                                 )}
                                 {isOpenInSplit && (
                                     <span
@@ -1116,34 +1083,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {needsYou !== undefined && (answerWaiting === undefined ? waitingFor : answerWaitingText)}
                 </span>
 
-                {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
-                <span className="flex shrink-0 items-center gap-1.5 group-focus-within/action-item:invisible group-hover/action-item:invisible group-has-[[data-popup-open]]/action-item:invisible [@media(hover:none)]:group-focus-within/action-item:visible [@media(hover:none)]:group-hover/action-item:visible">
-                    {node.participants !== undefined && sharedWith !== undefined && (
-                        <ThreadParticipantsMark label={sharedWith} participants={node.participants} />
-                    )}
-                    {/* In front of the time, so the times of all rows end on one line. */}
-                    {isUnread && (
-                        <>
-                            {!(isInToReview && isRootThread) && <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />}
-                            <span className="sr-only">{t`Unread`}</span>
-                        </>
-                    )}
-                    <time
-                        className={cn("text-xs tabular-nums", needsYou === undefined ? "text-muted-foreground" : NEEDS_YOU_TEXT_CLASS)}
-                        dateTime={new Date(lastActiveAt).toISOString()}
-                    >
-                        {timeLabel}
-                    </time>
-                </span>
-
-                {/* A touch screen has no hover to reveal the action strip: the options menu shows there by itself, in the row's flow, so it
-                    takes room from the title instead of covering it, and the rest of the strip stays hidden. */}
-                {/* A reply in flight keeps its stop button in reach on a touch screen too, beside the options menu. */}
-                {renderStopButton("hidden [@media(hover:none)]:contents")}
-                <ThreadOptionsMenu {...optionsMenuProps} className="hidden [@media(hover:none)]:contents" open={isOptionsMenuOpen && !canHover} />
+                {project === undefined && lineEnd}
             </div>
 
-            {/* Line 2: what is attached to it. */}
+            {/* Under the title: where it runs and what is attached to it. */}
             {hasSecondLine && (
                 <div className="text-muted-foreground flex h-[18px] min-w-0 items-center gap-1.5 text-xs">
                     {/* First, so it stays in sight on a narrow row: it is why the chat is back. */}
@@ -1166,14 +1109,14 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         </button>
                     )}
                     {isHostRun && (
-                        <span className="inline-flex shrink-0 items-center gap-1">
-                            <LaptopIcon aria-hidden="true" className="size-3" />
-                            {t`Runs on your computer`}
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <ComputerIcon aria-hidden="true" className="size-3 shrink-0" />
+                            <span className="truncate">{computer?.name}</span>
                         </span>
                     )}
                     {hasTags && node.tags && <ThreadTagChips tags={node.tags} />}
                     {hasCategory && (
-                        <Badge className="h-4 px-1.5 text-[10px] capitalize" variant="secondary">
+                        <Badge className="h-4 px-1.5 capitalize" variant="secondary">
                             {categoryLabel ? i18n._(categoryLabel) : node.category}
                         </Badge>
                     )}
@@ -1197,13 +1140,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         </Tooltip>
                     )}
                     {isArchived && <ArchiveIcon aria-hidden="true" className="size-3 shrink-0" />}
-                    {hasDetail && <span className="min-w-0 truncate">{detail}</span>}
+                    {modelName !== undefined && <span className="min-w-0 truncate">{modelName}</span>}
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                        {hasMatches && (
-                            <span className="bg-primary/10 text-primary-text shrink-0 rounded-full px-1.5 py-0.5 text-xs">
-                                <Plural one="# match" other="# matches" value={node.relevantMessages?.length ?? 0} />
-                            </span>
-                        )}
                         {/* Messenger platform badge */}
                         {node.source && (
                             <Tooltip>
@@ -1212,7 +1150,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                         <span
                                             aria-label={t`Messages from ${sourceName}`}
                                             className={cn(
-                                                "flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium",
+                                                "flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs leading-none font-medium",
                                                 MESSENGER_BADGES[node.source]?.className ?? "bg-muted text-muted-foreground",
                                             )}
                                             role="img"
@@ -1224,6 +1162,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 />
                                 <TooltipContent>{t`Messages from ${sourceName}`}</TooltipContent>
                             </Tooltip>
+                        )}
+                        {/* Last, so the agents of all rows stand in one column under the times. */}
+                        {isHostRun && !isLocked && node.hostAgentKey !== undefined && (
+                            <AgentMark agentKey={node.hostAgentKey} label={node.hostAgentLabel ?? node.hostAgentKey} />
                         )}
                     </span>
                 </div>
@@ -1464,8 +1406,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         }
 
                         if (!isSelectionMode) {
-                            recordCurrentSearch();
-
                             if (isActive) {
                                 return;
                             }
@@ -1492,11 +1432,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 >
                     {content}
                 </div>
-            )}
-
-            {/* Only a message search's results carry matches. */}
-            {!isSelectionMode && node.relevantMessages && node.relevantMessages.length > 0 && (
-                <MessageSearchMatches matches={node.relevantMessages} threadId={node.threadId} />
             )}
 
             {hasOpenedMoveToProject && (

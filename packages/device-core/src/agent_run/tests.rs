@@ -319,6 +319,10 @@ fn a_program_the_desktop_took_over_is_in_a_unit_of_its_own() {
     assert!(sys::is_app_unit(&below("app-org.kde.okular@4f1c.service")));
     assert!(sys::is_app_unit(&below("app-gnome-code-123.scope/tab-1")));
     assert!(!sys::is_app_unit(&below("dbus.service")));
+    // The desktop gives each agent a scope of its own (`apps/desktop/src/acp/agent-scope.ts`): what runs there is still the agent's.
+    assert!(!sys::is_app_unit(&below(
+        "app-neore.slice/app-neore-agents.slice/neore-agent-0123456789abcdef.scope"
+    )));
     assert!(!sys::is_app_unit(
         b"0::/user.slice/user-1000.slice/session-2.scope\n"
     ));

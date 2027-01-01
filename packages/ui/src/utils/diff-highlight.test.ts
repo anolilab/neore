@@ -156,11 +156,13 @@ describe(readableOnDiff, () => {
     const surfaces = { dark: ["#08090a", "#1d2024", mix("#23262b", 0.4, "#1a1c20")], light: ["#ffffff", mix("#e9e9e6", 0.4, "#f4f4f2")] };
     const accent = { dark: "#f4f4f2", light: "#0e0f11" };
     const card = { dark: "#1d2024", light: "#ffffff" };
-    const tints = ["#00bc7d", "#fb2c36", "#ff2056"]; // emerald-500, red-500, rose-500
+    // `--success` and `--destructive` of each mode, as hex.
+    const tintsOf = { dark: ["#00bc7d", "#ff877f"], light: ["#00bc7d", "#c20011"] };
 
     it.each(CODE_THEME_NAMES)("keeps every colour of %s at 4.5:1 on plain, tinted and selected lines", (name) => {
         const theme = resolveCodeTheme(name, "dark");
         const { type } = theme;
+        const tints = tintsOf[type];
         const backgrounds = [
             ...surfaces[type],
             ...surfaces[type].flatMap((surface) => tints.map((tint) => mix(tint, 0.1, surface))),

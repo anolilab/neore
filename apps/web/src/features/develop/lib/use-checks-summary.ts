@@ -16,23 +16,32 @@ export const useChecksSummary = (capabilities: HostCapabilityReportInput) => {
         const waiting = rollup.waiting.length > 0 ? t`Waiting for ${rollup.waiting.join(", ")}.` : "";
         const withWaiting = (running: string) => [rollup.pending > 0 ? running : "", waiting].filter(Boolean).join(" ");
         const plainSummaries = {
-            failing: plural(rollup.failing, { one: "# check is failing", other: "# checks are failing" }),
+            failing: t({ message: plural(rollup.failing, { one: "# check is failing", other: "# checks are failing" }) }),
             none: "",
             passing: t`All checks passed.`,
-            pending: withWaiting(plural(rollup.pending, { one: "# check is still running", other: "# checks are still running" })),
+            pending: withWaiting(t({ message: plural(rollup.pending, { one: "# check is still running", other: "# checks are still running" }) })),
         };
         const requiredSummaries = {
-            failing: plural(rollup.failing, { one: "# required check is failing", other: "# required checks are failing" }),
+            failing: t({ message: plural(rollup.failing, { one: "# required check is failing", other: "# required checks are failing" }) }),
             none: "",
             passing: t`All required checks passed.`,
-            pending: withWaiting(plural(rollup.pending, { one: "# required check is still running", other: "# required checks are still running" })),
+            pending: withWaiting(
+                t({ message: plural(rollup.pending, { one: "# required check is still running", other: "# required checks are still running" }) }),
+            ),
         };
         const unsureSummaries = {
-            failing: plural(rollup.failing, { one: "# required or unknown check is failing", other: "# required or unknown checks are failing" }),
+            failing: t({
+                message: plural(rollup.failing, { one: "# required or unknown check is failing", other: "# required or unknown checks are failing" }),
+            }),
             none: "",
             passing: t`All required or unknown checks passed.`,
             pending: withWaiting(
-                plural(rollup.pending, { one: "# required or unknown check is still running", other: "# required or unknown checks are still running" }),
+                t({
+                    message: plural(rollup.pending, {
+                        one: "# required or unknown check is still running",
+                        other: "# required or unknown checks are still running",
+                    }),
+                }),
             ),
         };
         let summaries = plainSummaries;
@@ -45,7 +54,7 @@ export const useChecksSummary = (capabilities: HostCapabilityReportInput) => {
         return {
             optional:
                 knowsRequired && rollup.optionalFailing > 0
-                    ? plural(rollup.optionalFailing, { one: "# optional check failed.", other: "# optional checks failed." })
+                    ? t({ message: plural(rollup.optionalFailing, { one: "# optional check failed.", other: "# optional checks failed." }) })
                     : "",
             summary: rollup.state === "passing" && !rollup.complete ? t`No failures in the checks shown.` : summaries[rollup.state],
         };

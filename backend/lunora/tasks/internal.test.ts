@@ -14,19 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchById } from "../lib/patch";
 import schema from "../schema";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
-import { DAILY_LIMIT_MESSAGE, ANONYMOUS_TASKS_MESSAGE } from "./account";
-import {
-    CODING_AGENT_CAPPED_MESSAGE,
-    checkDueTasks,
-    claimRound,
-    completeRound,
-    getTaskToolProject,
-    recordRunNotice,
-    releaseHeldTasks,
-    runProjectFor,
-    runThreadProblem,
-} from "./internal";
+import { ANONYMOUS_TASKS_MESSAGE, DAILY_LIMIT_MESSAGE, DAILY_LIMIT_SCHEDULE_MESSAGE } from "./account";
+import { checkDueTasks, claimRound, completeRound, getTaskToolProject, recordRunNotice, releaseHeldTasks, runProjectFor, runThreadProblem } from "./internal";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { CLOSED_WHEN_DUE_MESSAGE, CODING_AGENT_CAPPED_MESSAGE } from "./claim";
 import { MAX_RECURRENCES_PER_USER_PER_SWEEP } from "./logic";
 
 // `user` is a `.global()` (D1) table the in-memory harness cannot write, so the
@@ -116,6 +107,7 @@ type Harness = ReturnType<typeof lunoraTest>;
 const USER = "user-a";
 const UNVERIFIED_RE = /verification could not run/u;
 const TASK_UNREADABLE_RE = /could not be read/u;
+const PAUSED_RE = /^Paused after 3 failed runs in a row/u;
 const MODEL_GONE_RE = /no longer available/u;
 const FAIL = { pass: false, reasons: ["Missing the summary"], repairInstructions: "Add a summary" };
 const PASS = { pass: true, reasons: ["All criteria met"] };
@@ -153,6 +145,14 @@ const inbox = async (): Promise<{ outcome?: string; title: string; type: string 
             .map(({ outcome, title, type }: any) => {
                 return { outcome, title, type };
             });
+    });
+
+/** What the owner's inbox rows say. */
+const noticeBodies = async (): Promise<(string | undefined)[]> =>
+    await harness.run(async (ctx: any) => {
+        const rows = await ctx.db.query("notifications").collect();
+
+        return rows.map(({ body }: any) => body);
     });
 
 const statusOf = async (id: string): Promise<string> => await getTask(id).then((row) => row.status);
@@ -329,12 +329,13 @@ describe("repair loop", () => {
         const taskId = await insertTask({ activeCycle: "c1", cronExpression: "0 9 * * *", nextRunAt: 1000, recurring: true, status: "queued" });
         const claimed = await claim(taskId, 0);
 
-        expect(await complete({ outcome: { error: "You left.", kind: "error", stopsRecurrence: true }, runId: claimed.runId })).toBe("failed");
+        expect(await complete({ outcome: { counts: "permanent", error: "You left.", kind: "error" }, runId: claimed.runId })).toBe("failed");
 
         const task = await getTask(taskId);
 
-        expect(task).toMatchObject({ cronExpression: "0 9 * * *", lastError: "You left.", status: "failed" });
+        expect(task).toMatchObject({ cronExpression: "0 9 * * *", lastError: "You left.", schedulePaused: { reason: "You left." }, status: "failed" });
         expect("nextRunAt" in task).toBe(false);
+        expect(await noticeBodies()).toStrictEqual(["Paused. You left."]);
     });
 });
 
@@ -1119,9 +1120,13 @@ describe("claim refusals", () => {
 
         const task = await getTask(taskId);
 
-        expect(task).toMatchObject({ cronExpression: "0 9 * * *", lastError: LEFT_ORGANIZATION_MESSAGE, status: "failed" });
+        expect(task).toMatchObject({
+            cronExpression: "0 9 * * *",
+            lastError: LEFT_ORGANIZATION_MESSAGE,
+            schedulePaused: { reason: LEFT_ORGANIZATION_MESSAGE },
+            status: "failed",
+        });
         expect("nextRunAt" in task).toBe(false);
-        // Its schedule ended for good, so the owner is told once.
         expect(await inbox()).toStrictEqual([{ outcome: "failure", title: "Summary", type: "task" }]);
     });
 
@@ -1141,7 +1146,7 @@ describe("claim refusals", () => {
         const task = await getTask(taskId);
 
         // The permanent stop wins: the model's refusal alone would keep the schedule for now.
-        expect(task).toMatchObject({ lastError: LEFT_ORGANIZATION_MESSAGE, status: "failed" });
+        expect(task).toMatchObject({ lastError: LEFT_ORGANIZATION_MESSAGE, schedulePaused: { reason: LEFT_ORGANIZATION_MESSAGE }, status: "failed" });
         expect("nextRunAt" in task).toBe(false);
     });
 
@@ -1256,6 +1261,7 @@ describe("claim refusals", () => {
 describe("stuck blocked tasks", () => {
     const DAY = 24 * 60 * 60_000;
     const T0 = Date.UTC(2026, 10, 6, 12, 30);
+    const STOPPED = { by: "computer", how: "stopped" };
 
     beforeEach(() => {
         vi.useFakeTimers({ now: T0, toFake: ["Date"] });
@@ -1406,6 +1412,63 @@ describe("stuck blocked tasks", () => {
         await sweepAt(T0 + 2 * DAY);
 
         expect(await stuckNotices()).toStrictEqual([{ outcome: undefined, title: "Broken", type: "task_stuck" }]);
+    });
+
+    it.each([
+        ["nothing starts it again: looks daily", {}, T0 + 3 * DAY],
+        ["it repeats: looks after its next slot", { nextRunAt: T0 + 5 * DAY, recurring: true }, T0 + 6 * DAY],
+    ])("does not notify a task behind one that was stopped, and %s", async (_what, more, next) => {
+        const stopped = await insertTask({ lastEnd: STOPPED, status: "todo", stuckCheckAt: T0 + 4 * DAY, title: "Stopped", updatedAt: T0, ...more });
+        const taskId = await insertTask({ dependsOn: [stopped], status: "blocked", stuckCheckAt: T0 + 2 * DAY, title: "Waiting", updatedAt: T0 });
+
+        await sweepAt(T0 + 2 * DAY);
+
+        expect(await stuckNotices()).toStrictEqual([]);
+        await expect(getTask(taskId)).resolves.toMatchObject({ stuckCheckAt: next });
+    });
+
+    it.each([
+        ["nobody answered it", { lastError: "It was stopped: nobody answered." }],
+        ["the owner stopped it themselves", {}],
+    ])("asks about a stopped task after 2 and 7 days and never about the one behind it: %s", async (_what, more) => {
+        const stopped = await insertTask({ lastEnd: STOPPED, status: "todo", stuckCheckAt: T0 + 2 * DAY, title: "Stopped", updatedAt: T0, ...more });
+
+        await insertTask({ dependsOn: [stopped], status: "blocked", stuckCheckAt: T0 + 2 * DAY, title: "Behind", updatedAt: T0 });
+
+        for (const [day, sent] of [
+            [2, 1],
+            [3, 1],
+            [7, 2],
+            [8, 2],
+            [9, 2],
+        ] as const) {
+            await sweepAt(T0 + day * DAY);
+
+            const told = await stuckNotices();
+
+            expect(told.map(({ title }) => title)).toStrictEqual(["Stopped", "Stopped"].slice(0, sent));
+        }
+    });
+
+    it("leaves a task alone that the owner stopped and nothing waits behind, and asks about one that comes to wait for it later", async () => {
+        const stopped = await insertTask({ lastEnd: STOPPED, status: "todo", stuckCheckAt: T0 + 2 * DAY, title: "Stopped", updatedAt: T0 });
+
+        await sweepAt(T0 + 2 * DAY);
+        await expect(getTask(stopped)).resolves.not.toHaveProperty("stuckCheckAt");
+        await insertTask({ dependsOn: [stopped], status: "blocked", stuckCheckAt: T0 + 5 * DAY, title: "Later", updatedAt: T0 + 3 * DAY });
+        await sweepAt(T0 + 5 * DAY);
+
+        expect(await stuckNotices()).toStrictEqual([{ outcome: undefined, title: "Later", type: "task_stuck" }]);
+    });
+
+    it("never asks about a task that is only not started", async () => {
+        const taskId = await insertTask({ status: "todo", stuckCheckAt: T0 + 2 * DAY, title: "Idea", updatedAt: T0 });
+
+        await insertTask({ dependsOn: [taskId], status: "todo", title: "Next", updatedAt: T0 });
+        await sweepAt(T0 + 2 * DAY);
+
+        expect(await stuckNotices()).toStrictEqual([]);
+        await expect(getTask(taskId)).resolves.not.toHaveProperty("stuckCheckAt");
     });
 
     it("asks once more at 7 idle days, and not again within that episode", async () => {
@@ -1580,7 +1643,7 @@ describe("a recurring task whose rounds are refused at their start", () => {
                 });
         });
 
-    it("records each slot, tells the owner once, and pauses the schedule at the third until they turn it back on", async () => {
+    it("records and tells the cause once, and pauses the schedule at the third slot until they turn it back on", async () => {
         const taskId = await insertTask({ ...daily, model: "not-a-registry-model" });
 
         await serveSlot(taskId, 1);
@@ -1588,7 +1651,7 @@ describe("a recurring task whose rounds are refused at their start", () => {
 
         const refused = { error: expect.stringMatching(MODEL_GONE_RE), origin: "schedule", status: "error" };
 
-        expect(await runsOf(taskId)).toStrictEqual([refused, refused]);
+        expect(await runsOf(taskId)).toStrictEqual([refused]);
         expect(await inbox()).toHaveLength(1);
         expect(await getTask(taskId)).toHaveProperty("nextRunAt");
 
@@ -1600,8 +1663,47 @@ describe("a recurring task whose rounds are refused at their start", () => {
         expect(paused).not.toHaveProperty("nextRunAt");
         expect(await inbox()).toHaveLength(2);
 
-        await serveSlot(taskId, 4);
-        expect(await runsOf(taskId)).toHaveLength(3);
+        // Nothing more comes of it: no slot, no row, and no notice that it is stuck.
+        for (const day of [4, 6, 12]) {
+            await serveSlot(taskId, day);
+        }
+
+        expect(await runsOf(taskId)).toHaveLength(1);
+        expect(await inbox()).toHaveLength(2);
+    });
+
+    it("leaves a paused task that was still watched as stuck alone", async () => {
+        const taskId = await insertTask({ ...daily, nextRunAt: undefined, schedulePaused: { at: 1, reason: "x" }, status: "failed", stuckCheckAt: START });
+
+        await serveSlot(taskId, 3);
+
+        expect(await getTask(taskId)).not.toHaveProperty("stuckCheckAt");
+        expect(await inbox()).toStrictEqual([]);
+    });
+
+    it("pauses after three runs in a row that failed for a reason only the owner can cure, started ones included", async () => {
+        const taskId = await insertTask(daily);
+
+        // The second run fails for a reason that passes: it neither counts nor starts the count again.
+        for (const [day, outcome] of [
+            [1, { counts: "user-fixable", error: "Plan needed.", kind: "error" }],
+            [2, { error: "Timeout.", kind: "error" }],
+            [3, { counts: "user-fixable", error: "Plan needed.", kind: "error" }],
+            [4, { counts: "user-fixable", error: "Plan needed.", kind: "error" }],
+        ] as const) {
+            expect(await serveSlot(taskId, day)).toBe(true);
+
+            const runId = await harness.run(async (ctx: any) => {
+                const rows = await ctx.db.query("taskRuns").collect();
+
+                return rows.find((row: any) => row.status === "running")._id;
+            });
+
+            await complete({ outcome, runId });
+        }
+
+        expect(await getTask(taskId)).toMatchObject({ schedulePaused: { reason: "Plan needed." }, status: "failed" });
+        expect(await noticeBodies()).toStrictEqual(["Plan needed.", "Timeout.", "Plan needed.", expect.stringMatching(PAUSED_RE)]);
     });
 
     it("never pauses for a spent daily limit, and says so once until a run starts again", async () => {
@@ -1613,14 +1715,15 @@ describe("a recurring task whose rounds are refused at their start", () => {
             expect(await serveSlot(taskId, day)).toBe(false);
         }
 
-        expect(await getTask(taskId)).toMatchObject({ lastError: DAILY_LIMIT_MESSAGE, nextRunAt: expect.any(Number) });
+        expect(await getTask(taskId)).toMatchObject({ lastError: DAILY_LIMIT_SCHEDULE_MESSAGE, nextRunAt: expect.any(Number) });
+        expect(await runsOf(taskId)).toHaveLength(1);
 
         const notices = await inbox();
 
         expect(notices.filter((notice) => notice.title === "Digest")).toHaveLength(1);
 
         expect(await serveSlot(taskId, 5)).toBe(true);
-        expect(await getTask(taskId)).not.toHaveProperty("startRefusals");
+        expect(await getTask(taskId)).not.toHaveProperty("runStreak");
     });
 
     it("lets a suspended owner's slots pass, and ends a round that was already queued without a failure", async () => {
@@ -1639,12 +1742,40 @@ describe("a recurring task whose rounds are refused at their start", () => {
         expect(await inbox()).toStrictEqual([]);
     });
 
+    it("leaves word for a suspended owner's return of a task that does not repeat and came due", async () => {
+        suspended.add(USER);
+
+        const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
+
+        expect(await claim(taskId, 0)).toBeNull();
+        expect(await getTask(taskId)).toMatchObject({ status: "todo" });
+        expect(await noticeBodies()).toStrictEqual([CLOSED_WHEN_DUE_MESSAGE]);
+    });
+
+    it.each([
+        ["schedule", 0, "schedule"],
+        ["manual", 0, "manual"],
+        ["schedule", 1, "repair"],
+    ] as const)("queues a round that waited out a pause again as what it was (%s, after %i rounds: %s)", async (cycleOrigin, rounds, origin) => {
+        const taskId = await insertTask({ activeCycle: "c1", cycleOrigin, status: rounds === 0 ? "queued" : "running" });
+
+        await harness.run(async (ctx: any) => {
+            if (rounds > 0) {
+                await ctx.db.insert("taskRuns", { cycle: "c1", origin: cycleOrigin, round: 0, startedAt: 1, status: "failed", taskId, userId: USER });
+            }
+
+            await releaseHeldTasks(ctx, USER);
+        });
+
+        expect(roundJobs().at(-1)?.args).toMatchObject({ origin, round: rounds, taskId });
+    });
+
     it("counts nothing and sends nothing for a run the person started", async () => {
         const taskId = await insertTask({ ...daily, activeCycle: "c1", model: "not-a-registry-model", status: "queued" });
 
         await claim(taskId, 0);
 
-        expect(await getTask(taskId)).not.toHaveProperty("startRefusals");
+        expect(await getTask(taskId)).toMatchObject({ runStreak: { count: 0, logged: ["model"] } });
         expect(await inbox()).toStrictEqual([]);
         expect(await runsOf(taskId)).toMatchObject([{ origin: "manual", status: "error" }]);
     });

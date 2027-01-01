@@ -15,6 +15,7 @@ import { promisify } from "node:util";
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { app, dialog, ipcMain, session, View, webContents as allContents, WebContentsView } from "electron";
 
+import { showNative } from "../ask-native.js";
 import { markAsDownloaded } from "../copy-file.js";
 import { guarded } from "../guarded.js";
 import { reportLoadFailure } from "../load-failure.js";
@@ -294,6 +295,13 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     clearDownloads(downloads.folder);
 
     const panel = new BrowserPanel({
+        distrust: async (profile, origin) => {
+            const ses = profileSession(profile, downloads);
+
+            siteAccess.distrustCertificate(profile, origin);
+            // A connection that is open would go on serving pages, unasked.
+            await Promise.all([ses.clearAuthCache(), ses.closeAllConnections()]);
+        },
         now: Date.now,
         onChange: () => {
             const contents = current?.panel.controls.webContents;
@@ -373,6 +381,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             driver,
             id,
             isAsking: () => page.state().question !== undefined,
+            isRefused: () => page.state().certificate === "refused",
             load: async (url) => await page.load(url),
             url: () => page.state().url,
         };
@@ -554,6 +563,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     handle(BROWSER_CHANNEL.answer, (id, questionId, answer) => panel.answer(tabId(id), tabId(questionId), readAnswer(answer)));
     handle(BROWSER_CHANNEL.hold, (id, isHeld) => agents.hold(tabId(id), isHeld === true));
     handle(BROWSER_CHANNEL.revokeAccess, (id) => panel.revokeAccess(tabId(id)));
+    handle(BROWSER_CHANNEL.distrust, async (id) => await panel.distrust(tabId(id)));
     handle(BROWSER_CHANNEL.find, (id, text, forward) => panel.search(tabId(id), tabId(text).slice(0, MAX_FIND), forward !== false));
     handle(BROWSER_CHANNEL.height, (height) => {
         if (typeof height === "number") {
@@ -576,7 +586,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         told.isOpen = true;
 
         try {
-            await dialog.showMessageBox({ detail: (error as Error).message, message: "The browser panel was not signed out", type: "error" });
+            await showNative(undefined, { detail: (error as Error).message, message: "The browser panel was not signed out", type: "error" });
         } finally {
             told.isOpen = false;
         }

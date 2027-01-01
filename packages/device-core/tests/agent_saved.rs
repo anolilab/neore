@@ -637,7 +637,7 @@ fn a_call_is_in_the_record_before_it_runs_and_its_result_is_added_when_it_ends()
     // The process could end here: what is in the file is a call that was started and has no result.
     assert_eq!(
         kinds_of(&saved, &session),
-        ["header", "cfg", "prompt", "assistant", "start"]
+        ["header", "cfg", "prompt", "cost", "assistant", "start"]
     );
 
     let_go.send(()).unwrap();
@@ -648,9 +648,11 @@ fn a_call_is_in_the_record_before_it_runs_and_its_result_is_added_when_it_ends()
             "header",
             "cfg",
             "prompt",
+            "cost",
             "assistant",
             "start",
             "result",
+            "cost",
             "assistant",
             "end"
         ]
@@ -678,7 +680,7 @@ fn a_pipe_that_closes_while_a_call_runs_leaves_it_with_no_result_so_a_load_marks
     // No made-up "cancelled" result, and no end of turn: the call may have finished.
     assert_eq!(
         kinds_of(&saved, &session),
-        ["header", "cfg", "prompt", "assistant", "start"]
+        ["header", "cfg", "prompt", "cost", "assistant", "start"]
     );
 
     let after = Mock::start(vec![a_text("checked", "end_turn")]);
@@ -726,6 +728,7 @@ fn a_call_that_was_cancelled_keeps_its_result_in_the_record() {
             "header",
             "cfg",
             "prompt",
+            "cost",
             "assistant",
             "start",
             "result",
@@ -1376,4 +1379,124 @@ fn the_binary_offers_load_session_and_sweeps_what_is_past_the_retention_cap_at_s
         true
     );
     assert_eq!(saved.ids(), vec![fresh]);
+}
+
+// What a session cost is saved with it, so a loaded one goes on counting from there.
+
+/// The agent with a price: a reply of `a_text` or `a_tool` (10 tokens in, 5 out) then costs [`CALL`] dollars.
+fn priced(mock: &Mock, folder: &Folder) -> Config {
+    let mut config = agent(mock, folder).0;
+
+    config.price = Some((3e-6, 15e-6));
+
+    config
+}
+
+const CALL: f64 = 0.000105;
+
+/// The cost of each usage update so far, `None` for one that names none.
+fn costs(client: &Client) -> Vec<Option<f64>> {
+    client
+        .updates()
+        .iter()
+        .filter(|update| update["sessionUpdate"] == "usage_update")
+        .map(|update| update["cost"]["amount"].as_f64())
+        .collect()
+}
+
+/// Loads `session` in a new process that answers one more prompt with text, and gives that process.
+fn gone_on(saved: &Folder, session: &str) -> Client {
+    let mock = Mock::start(vec![a_text("more", "end_turn")]);
+    let mut client = Client::start(priced(&mock, saved));
+
+    initialize(&mut client);
+    load(&mut client, session);
+    client.drive(session, "go on", true);
+
+    client
+}
+
+#[test]
+fn a_loaded_session_goes_on_from_what_it_had_cost() {
+    let (_dir, saved) = folder("cost");
+    let mock = Mock::start(vec![
+        a_tool("c1", "say", r#"{"say":"hello"}"#, "tool_use"),
+        a_text("all done", "end_turn"),
+    ]);
+    let mut client = Client::start(priced(&mock, &saved));
+    let session = client.open();
+
+    client.drive(&session, "first", true);
+    assert_eq!(costs(&client), [Some(CALL), Some(2.0 * CALL)]);
+    client.close_input();
+    assert!(client.has_stopped(Duration::from_secs(5)));
+
+    assert_eq!(costs(&gone_on(&saved, &session)), [Some(3.0 * CALL)]);
+    assert_eq!(costs(&gone_on(&saved, &session)), [Some(4.0 * CALL)]);
+}
+
+#[test]
+fn an_empty_reply_that_is_asked_for_again_was_paid_for_too() {
+    let (_dir, saved) = folder("cost-empty");
+    let mock = Mock::start(vec![a_text("", "end_turn"), a_text("there", "end_turn")]);
+    let mut client = Client::start(priced(&mock, &saved));
+    let session = client.open();
+
+    client.drive(&session, "first", true);
+    assert_eq!(costs(&client), [Some(CALL), Some(2.0 * CALL)]);
+}
+
+#[test]
+fn a_turn_that_was_cut_off_keeps_what_its_calls_cost() {
+    let (_dir, saved) = folder("cost-cut-off");
+    let mock = Mock::start(vec![a_tool("g1", "gate", "{}", "tool_use")]);
+    let mut config = priced(&mock, &saved);
+    let (running, let_go) = gate(&mut config);
+    let mut client = Client::start(config);
+    let session = client.open();
+
+    client.prompt(&session, "open the gate");
+    running.recv_timeout(WAIT).expect("the call did not start");
+    client.close_input();
+    assert!(client.has_stopped(Duration::from_secs(15)));
+    let_go.send(()).unwrap();
+
+    assert_eq!(costs(&gone_on(&saved, &session)), [Some(2.0 * CALL)]);
+}
+
+#[test]
+fn a_record_whose_replies_have_no_cost_claims_none_for_the_session() {
+    let (_dir, saved) = folder("cost-unknown");
+    // An older build saved the first turn, and in the second record a turn after one of this build's.
+    let old = saved_as(
+        &saved,
+        vec![config_line("anthropic:m1"), prompt("one"), said("1"), end()],
+    );
+    let mixed = saved_as(
+        &saved,
+        vec![
+            config_line("anthropic:m1"),
+            prompt("one"),
+            json!({ "t": "cost", "picoUsd": 105_000_000 }),
+            said("1"),
+            end(),
+            prompt("two"),
+            said("2"),
+            end(),
+        ],
+    );
+
+    for session in [old, mixed] {
+        let client = gone_on(&saved, &session);
+        let update = client
+            .updates()
+            .into_iter()
+            .find(|update| update["sessionUpdate"] == "usage_update")
+            .unwrap();
+
+        assert!(update.get("cost").is_none(), "{update}");
+        assert!(update["_meta"]["neore/costUnknown"].is_string(), "{update}");
+        // It stays so: the replies with no cost are still in the record.
+        assert_eq!(costs(&gone_on(&saved, &session)), [None]);
+    }
 }

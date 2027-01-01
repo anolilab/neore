@@ -222,7 +222,7 @@ jobs:
             - name: "Upload code coverage to codecov"
               if: "env.HAS_CODECOV_TOKEN == 'true'"
               continue-on-error: true
-              uses: "codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5" # v7.1.1
+              uses: "codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32" # v7.2.0
               with:
                   token: "${{ secrets.CODECOV_TOKEN }}"
                   fail_ci_if_error: false
@@ -930,7 +930,7 @@ jobs:
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_gateway --test agent_guard --test agent_patch --test agent_notes --test agent_loop_guard --test agent_steer --test agent_search --test agent_outline_plan --test agent_process --test agent_parallel --test agent_parallel_tools --test agent_session --test agent_context --test agent_result_cap --test agent_saved --test agent_hardening --test agent_standalone --test agent_conformance --test agent_start --test agent_host_stdio --test host_forget_sessions --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_gateway --test agent_guard --test agent_patch --test agent_notes --test agent_loop_guard --test agent_steer --test agent_search --test agent_outline_plan --test agent_process --test agent_parallel --test agent_parallel_tools --test agent_session --test agent_permission_requests --test agent_context --test agent_result_cap --test agent_saved --test agent_hardening --test agent_standalone --test agent_conformance --test agent_start --test agent_host_stdio --test host_forget_sessions --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::"
 
             # The addon's own tests (its terminal and slot handling). Its test binary does not link on
             # Windows (the N-API symbols are the host's), where the addon is built and smoke-tested by the desktop job instead.
@@ -1118,7 +1118,7 @@ jobs:
                       expect: "container"
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -1248,6 +1248,11 @@ jobs:
 
             - name: "Package the unpacked Linux app"
               run: "pnpm --filter @neore/desktop exec electron-builder --dir --linux --x64 --config electron-builder.yml --publish never"
+
+            # The e2e suite runs the unpackaged app, which reads its pages from a folder and not from the asar.
+            - name: "Open the packaged app's local pages"
+              timeout-minutes: 5
+              run: "xvfb-run -a pnpm --filter @neore/desktop run smoke:packaged"
 
     # The macOS half of the desktop check. It builds the addon and the shell bundles and runs the
     # smoke test, and stops there: no installer, no signing, nothing published. A break that only
@@ -1390,6 +1395,14 @@ jobs:
                   NEORE_REQUIRE_AGENT_BIN: "1"
               run: "pnpm --filter @neore/desktop exec vitest run src/acp/agent-binary.test.ts src/acp/agent-platform.test.ts src/acp/process.tree.test.ts src/acp/process.secrets.test.ts src/acp/shell-policy.test.ts"
 
+            # What Windows says of a folder, a read-only file or a file in the way differs from every other system.
+            - name: "Run the state file tests (Windows)"
+              run: "pnpm --filter @neore/desktop exec vitest run src/state-file.test.ts src/atomic-file.test.ts"
+
+            # Git for Windows spells paths its own way, runs ssh through its own shell and has no process groups. The remote is a folder.
+            - name: "Run the tests of the fetch before a worktree (Windows)"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/base src/acp/git-group.test.ts src/acp/handoff/scratch.test.ts"
+
             # The host bundle's Windows target: built as the release builds it (no keyring, with the agent), after proving the
             # keyring check would refuse the pairing half, then run once: the shipped binary carries the agent and ends
             # when its input does. The binary is NOT Authenticode signed (the owner's step; `host-bundle.mjs` says so).
@@ -1420,6 +1433,10 @@ jobs:
             - name: "Check node-pty sits outside the asar"
               run: "pnpm --filter @neore/desktop run smoke:artifacts -- --unpacked-only"
 
+            - name: "Open the packaged app's local pages"
+              timeout-minutes: 5
+              run: "pnpm --filter @neore/desktop run smoke:packaged"
+
             # Launches the real shell: a terminal opens, runs a command and survives a reload, and every
             # shell is gone after quit. Only the terminal cases run here; the rest of the suite is not green yet.
             - name: "Run the terminal end-to-end tests"
@@ -1441,7 +1458,7 @@ jobs:
                 os: ["ubuntu-24.04", "windows-latest"]
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -1451,7 +1468,7 @@ jobs:
                   persist-credentials: false
 
             - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
                   node-version: "22"
@@ -1489,7 +1506,7 @@ jobs:
                       target: "x86_64-pc-windows-msvc"
         steps:
             - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
               with:
                   egress-policy: "audit"
 
@@ -1499,7 +1516,7 @@ jobs:
                   persist-credentials: false
 
             - name: "Setup resources and environment"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              uses: "anolilab/workflows/step/setup@253eede9bf0602a89f9ad137fcaacf24c3853419" # v26.1.1
               with:
                   enable-nx-cache: "false" # no Nx in this repo: the cache never hits
                   node-version: "22"

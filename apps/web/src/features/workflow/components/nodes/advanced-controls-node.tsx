@@ -118,7 +118,7 @@ const AdvancedControlsNodeComponent = (props: NodeProps<Node<AdvancedControlsNod
                         thumbLabel={t`CFG Scale`}
                         value={[data.cfgScale ?? 7]}
                     />
-                    <p className="text-muted-foreground text-[10px]">
+                    <p className="text-muted-foreground text-xs">
                         <Trans>Higher = more prompt adherence, Lower = more creativity</Trans>
                     </p>
                 </div>
@@ -176,7 +176,7 @@ const AdvancedControlsNodeComponent = (props: NodeProps<Node<AdvancedControlsNod
                         <span className="text-muted-foreground text-xs">{data.steps ?? 30}</span>
                     </div>
                     <Slider className="nodrag" max={150} min={10} onValueChange={handleStepsChange} step={5} thumbLabel={t`Steps`} value={[data.steps ?? 30]} />
-                    <p className="text-muted-foreground text-[10px]">
+                    <p className="text-muted-foreground text-xs">
                         <Trans>More steps = higher quality, longer generation</Trans>
                     </p>
                 </div>
@@ -188,7 +188,7 @@ const AdvancedControlsNodeComponent = (props: NodeProps<Node<AdvancedControlsNod
                             <Trans>Seed</Trans>
                         </Label>
                         <div className="flex items-center gap-2">
-                            <span className="text-muted-foreground text-[10px]">
+                            <span className="text-muted-foreground text-xs">
                                 <Trans>Random</Trans>
                             </span>
                             <Switch
@@ -221,7 +221,7 @@ const AdvancedControlsNodeComponent = (props: NodeProps<Node<AdvancedControlsNod
                             </Button>
                         </div>
                     )}
-                    <p className="text-muted-foreground text-[10px]">
+                    <p className="text-muted-foreground text-xs">
                         <Trans>Same seed = reproducible results</Trans>
                     </p>
                 </div>
@@ -243,7 +243,7 @@ const AdvancedControlsNodeComponent = (props: NodeProps<Node<AdvancedControlsNod
                         thumbLabel={t`CLIP Skip`}
                         value={[data.clipSkip ?? 0]}
                     />
-                    <p className="text-muted-foreground text-[10px]">
+                    <p className="text-muted-foreground text-xs">
                         <Trans>Skip CLIP layers (0 = none, 1-2 = more stylized)</Trans>
                     </p>
                 </div>

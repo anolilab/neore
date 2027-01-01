@@ -150,7 +150,7 @@ const ChatLifecycleControls: FC = () => {
                         {t`Auto-archive merged chats`}
                     </Label>
                     <p className="text-muted-foreground text-sm" id="auto-archive-merged-chats-description">
-                        {t`Archive a chat when its linked ${requestNoun} is merged. Archived chats stay searchable.`}
+                        {t`Archive a chat when its linked ${requestNoun} is merged. A chat with a reply you have not read stays until you read it. Archived chats stay searchable.`}
                     </p>
                 </div>
                 <Switch

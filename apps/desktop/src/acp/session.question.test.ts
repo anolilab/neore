@@ -10,7 +10,7 @@ import { AcpManager } from "./manager";
 import type { PermissionGate } from "./permission";
 import { spawnAgent } from "./process";
 import type { QuestionAsk, QuestionGate, QuestionOutcome } from "./question";
-import { Scratch } from "./testing/harness";
+import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 
 /** Stands in for the core's queue: records what is asked and lets the test answer it. */
 class HandGate implements QuestionGate {
@@ -127,8 +127,7 @@ const make = (options: { env?: Record<string, string>; permissions?: PermissionG
 
     return new AcpManager({
         appVersion: "9.9.9",
-        // Every agent here answers a cancel. One that is only slow to, on a busy machine, must not be ended for it.
-        cancelGraceMs: 10_000,
+        cancelGraceMs: CANCEL_ANSWERED_MS,
         ...(options.permissions !== undefined && { gate: options.permissions }),
         hostInfo: () => {
             return { folderId: "f1", folderLabel: "neore" };

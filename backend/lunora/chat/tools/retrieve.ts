@@ -9,10 +9,10 @@ import { internal } from "../../_generated/internal";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { EXA_API_KEY, FIRECRAWL_API_KEY } from "../../env";
-import { readHtmlPage } from "../../lib/html-page";
 import { checkRateLimit } from "../../lib/rate-limiter";
+import { readPage } from "./read-page";
 import toonEncodeOutput from "./toon-encode";
-import { fetchWithTimeout, formatError, readPageText, truncateText, withRetry } from "./utilities";
+import { fetchWithTimeout, formatError, truncateText, withRetry } from "./utilities";
 
 /** The time one page has to answer, its body included. */
 const PAGE_TIMEOUT_MS = 30_000;
@@ -280,14 +280,16 @@ const retrieveWithFetch = async (url: string): Promise<RetrievedContent | null> 
             return null;
         }
 
-        const { note, text: html } = await readPageText(response, startedAt, PAGE_TIMEOUT_MS);
+        const page = await readPage(response, startedAt, PAGE_TIMEOUT_MS);
 
-        const page = readHtmlPage(html);
+        if (!page) {
+            return null;
+        }
 
         return {
             content: truncateText(page.text, 10_000),
             description: page.description,
-            ...(note && { note }),
+            ...(page.note && { note: page.note }),
             title: page.title ?? url,
             type: detectContentType(url),
             url,

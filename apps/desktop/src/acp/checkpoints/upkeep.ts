@@ -184,10 +184,16 @@ export class StoreUpkeep {
             index = await store.readIndexStrictly();
         } catch (error) {
             // It names no checkpoint any more, and none in the store is newer than the file.
-            if (error instanceof SyntaxError || error instanceof TypeError) {
+            if (error instanceof TypeError) {
                 await this.dropUnreadable(root, store);
             }
 
+            return undefined;
+        }
+
+        const damagedAt = index === undefined ? await store.lastDamaged() : undefined;
+
+        if (damagedAt !== undefined && this.options.clock() - damagedAt <= this.limits.ms) {
             return undefined;
         }
 
@@ -221,7 +227,7 @@ export class StoreUpkeep {
         // A repack that was stopped can have left a lock of git behind, which would fail every ref removal below.
         await removeStaleLocks(store);
 
-        const { freed, kept } = await trim(store, store.gitFor(undefined), records, this.options.clock(), this.limits);
+        const { freed, kept } = await trim(store, store.gitFor(undefined), index, this.options.clock(), this.limits);
 
         if (kept.length < records.length) {
             await store.writeIndex({ ...index, checkpoints: kept });
@@ -309,6 +315,21 @@ export class StoreUpkeep {
     private async dropOldest(store: CheckpointStore): Promise<boolean> {
         const plain = store.gitFor(undefined);
         const index = await store.readIndexStrictly();
+
+        // What no record names goes before any checkpoint that can still be restored.
+        if (index?.orphans !== undefined) {
+            index.orphans = undefined;
+
+            const { freed, kept: named } = await trim(store, plain, index, this.options.clock(), this.limits);
+
+            index.checkpoints = named;
+            await store.writeIndex(index);
+
+            if (freed) {
+                return true;
+            }
+        }
+
         const kept = index === undefined ? undefined : await fitting(store, plain, index.checkpoints, this.limits.bytes);
 
         if (index === undefined || kept === undefined) {
@@ -316,7 +337,7 @@ export class StoreUpkeep {
         }
 
         // What stays is what `trim` keeps: time passed during the repack, and a checkpoint that has become too old goes with the rest.
-        const trimmed = await trim(store, plain, kept, this.options.clock(), this.limits);
+        const trimmed = await trim(store, plain, { checkpoints: kept }, this.options.clock(), this.limits);
 
         index.checkpoints = trimmed.kept;
         await store.writeIndex(index);

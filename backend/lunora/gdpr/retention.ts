@@ -5,6 +5,7 @@
  *
  * - `usageDaily` — the usage page's per-day rollup. Kept {@link USAGE_DAILY_RETENTION_DAYS}
  *   days: a year of history plus a month, so "this month last year" still reads.
+ * - `agentUsageDaily` — what coding agents used on the person's computers (`agent-usage/`). Kept as long as `usageDaily`: one page shows both.
  * - `subAgentRuns` — a delegation's task text and answer. The answer was posted
  *   into the parent thread when the run finished, so the finished run row is
  *   bookkeeping; kept {@link SUB_AGENT_RUN_RETENTION_DAYS} days. Runs still
@@ -21,6 +22,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internalMutation } from "../_generated/server";
+import { pruneAgentUsageBefore } from "../agent-usage/gdpr";
 import { noteShardDue, setRetentionDue } from "../lib/shard-housekeeping";
 import { RETENTION_MS as EVENT_RETENTION_MS } from "../public-api/events-log";
 import { pruneSubAgentRunsBefore } from "../sub-agents/gdpr";
@@ -68,10 +70,11 @@ export const retentionDueAfterPrune = (now: number, oldest: { ledgerAt?: number;
 
 export const pruneRetainedActivity = internalMutation
     .input({})
-    .output(v.object({ organizationReplies: v.number(), subAgentRuns: v.number(), usageDaily: v.number() }))
+    .output(v.object({ agentUsageDaily: v.number(), organizationReplies: v.number(), subAgentRuns: v.number(), usageDaily: v.number() }))
     .mutation(async ({ ctx }) => {
         const { now } = ctx;
-        const [usageDaily, organizationReplies, subAgentRuns] = await Promise.all([
+        const [agentUsageDaily, usageDaily, organizationReplies, subAgentRuns] = await Promise.all([
+            pruneAgentUsageBefore(ctx, usageDailyCutoffDate(now), RETENTION_BATCH),
             pruneUsageDaysBefore(ctx, usageDailyCutoffDate(now), RETENTION_BATCH),
             // The organization ledger keeps the daily rollup's window (`usage/gdpr.ts`, `pruneOrganizationRepliesBefore`).
             pruneOrganizationRepliesBefore(ctx, now - USAGE_DAILY_RETENTION_DAYS * DAY_MS, RETENTION_BATCH),
@@ -82,13 +85,14 @@ export const pruneRetainedActivity = internalMutation
         // never pruned, so its expiry would never pass.
         // From the primary: a lagging replica that misses a row left would leave the shard with no wake for it.
         const oldestDays = await ctx.db.usageDaily.findMany({ consistency: "primary", limit: 1, orderBy: [{ date: "asc" }] });
+        const oldestAgentDays = await ctx.db.agentUsageDaily.findMany({ consistency: "primary", limit: 1, orderBy: [{ date: "asc" }] });
         const oldestLedgerRows = await ctx.db.usageOrganizationReplies.findMany({ consistency: "primary", limit: 1, orderBy: [{ at: "asc" }] });
         const oldestEvents = await ctx.db.mcpEvents.findMany({ consistency: "primary", limit: 1, orderBy: [{ createdAt: "asc" }] });
-        const [oldestDay] = oldestDays.page;
+        const [usageDate] = [...oldestDays.page, ...oldestAgentDays.page].map((row) => row.date).toSorted((a, b) => a.localeCompare(b));
         const [oldestLedgerRow] = oldestLedgerRows.page;
         const [oldestEvent] = oldestEvents.page;
         // The Events log (`public-api/events.ts`) shares this shard's one retention time, so its oldest event's expiry counts too.
-        const usageDue = retentionDueAfterPrune(now, { ledgerAt: oldestLedgerRow?.at, usageDate: oldestDay?.date });
+        const usageDue = retentionDueAfterPrune(now, { ledgerAt: oldestLedgerRow?.at, usageDate });
         const eventDue = oldestEvent === undefined ? undefined : oldestEvent.createdAt + EVENT_RETENTION_MS;
         const dues = [usageDue, eventDue].filter((due): due is number => due !== undefined);
         const expiresAt = dues.length === 0 ? undefined : Math.min(...dues);
@@ -106,5 +110,5 @@ export const pruneRetainedActivity = internalMutation
             throw new LunoraError("INTERNAL", "The shard's retention wake could not be written; the prune is retried");
         }
 
-        return { organizationReplies, subAgentRuns, usageDaily };
+        return { agentUsageDaily, organizationReplies, subAgentRuns, usageDaily };
     });

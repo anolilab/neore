@@ -111,8 +111,8 @@ describe(applyGatewayDeduction, () => {
 
     it("charges only the fee for byok and keeps the full cost on the row", async () => {
         expect(await apply(report({ billingMode: "byok", byokFeeRate: 0.1 }))).toBe("deducted");
-        expect(credits.usedCredits).toBe(3);
-        expect(deductions[0]).toMatchObject({ billingMode: "byok", costMicrodollars: 25_000, creditsDeducted: 3 });
+        expect(credits.usedCredits).toBe(2.5);
+        expect(deductions[0]).toMatchObject({ billingMode: "byok", costMicrodollars: 25_000, creditsDeducted: 2.5 });
     });
 
     it("charges nothing for custom endpoints", async () => {

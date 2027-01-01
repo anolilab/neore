@@ -76,6 +76,17 @@ export class RequestTelemetry {
     }
 
     /**
+     * True once the root span has ended, or when no root was ever started.
+     * Work recorded inside a request or queue message leaves its export to the
+     * owner of the root span (the middleware or queue consumer): flushing while
+     * the root is still open would split one invocation's spans and metrics into
+     * racy, duplicate exports.
+     */
+    get rootEnded(): boolean {
+        return this.rootSpan === undefined || this.rootSpan.endTimeNs !== undefined;
+    }
+
+    /**
      * Start a new span. Returns a handle the caller passes to `endSpan`.
      * When the collector is unconfigured this is a no-op that still returns
      * a span handle so callers don't need to check `enabled` everywhere.

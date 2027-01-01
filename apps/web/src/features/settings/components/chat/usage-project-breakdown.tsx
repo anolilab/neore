@@ -5,7 +5,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useState } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
@@ -35,6 +35,8 @@ interface UsageProjectBreakdownProps {
     backfilling: boolean;
     /** The usage page's selected window, in days. */
     days: number;
+    /** What stands around the table: a card, or a section of the usage page. */
+    frame?: FC<{ children?: ReactNode; description?: ReactNode; title?: ReactNode }>;
 }
 
 interface ProjectRow {
@@ -53,7 +55,7 @@ const REMOVED_PROJECTS_KEY = "removed-projects";
  * Replies, tokens and spend per project over the page's selected window: the caller's own, with what no project accounts for (the
  * parts add up to the total), and — for an organization's admins — the active organization's projects summed over its members.
  */
-const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, days }) => {
+const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, days, frame: Frame = SettingsCard }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const { authClient } = useAuth();
@@ -156,7 +158,7 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
     const truncated = active.data?.truncated === true;
 
     return (
-        <SettingsCard
+        <Frame
             description={
                 showing === "mine"
                     ? t`Replies, tokens and spend per project for the selected period`
@@ -261,7 +263,7 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
                     </p>
                 )}
             </div>
-        </SettingsCard>
+        </Frame>
     );
 };
 

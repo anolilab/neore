@@ -125,15 +125,15 @@ const getHexByteClass = (byte: number | undefined, isHovered: boolean): string =
         return "text-transparent";
     }
 
-    return isHovered ? "rounded bg-yellow-200 dark:bg-yellow-800" : "text-gray-700 dark:text-gray-300";
+    return isHovered ? "bg-foreground/15 rounded" : "text-foreground";
 };
 
 const getAsciiByteClass = (isHovered: boolean, isPrintable: boolean): string => {
     if (isHovered) {
-        return "rounded bg-yellow-200 dark:bg-yellow-800";
+        return "bg-foreground/15 rounded";
     }
 
-    return isPrintable ? "text-gray-700 dark:text-gray-300" : "text-gray-600 dark:text-gray-400";
+    return isPrintable ? "text-foreground" : "text-muted-foreground";
 };
 
 const HexRow: FC<{
@@ -143,9 +143,9 @@ const HexRow: FC<{
     offset: number;
     onHoverByte: (index: number | null) => void;
 }> = memo(({ bytes, bytesPerRow, hoveredByte, offset, onHoverByte }) => (
-    <div className="flex items-center font-mono text-xs leading-5 hover:bg-gray-50 dark:hover:bg-gray-800/30">
+    <div className="hover:bg-muted/50 flex items-center font-mono text-xs leading-5">
         {/* Offset */}
-        <span className="w-20 flex-shrink-0 text-gray-600 select-none dark:text-gray-400">{offsetToHex(offset)}</span>
+        <span className="text-muted-foreground w-20 flex-shrink-0 select-none">{offsetToHex(offset)}</span>
 
         {/* Hex bytes */}
         <span className="mr-4 flex-shrink-0">
@@ -168,7 +168,7 @@ const HexRow: FC<{
         </span>
 
         {/* ASCII */}
-        <span className="border-l border-gray-200 pl-2 text-gray-600 dark:border-gray-700 dark:text-gray-400">
+        <span className="border-border text-muted-foreground border-l pl-2">
             {Array.from({ length: bytes.length }, (_, i) => {
                 const byteIndex = offset + i;
                 const byte = bytes[i] ?? 0;
@@ -235,7 +235,7 @@ const HexViewer: FC<HexViewerProps> = memo(({ bytesPerRow = 16, className, data,
     return (
         <div className={`overflow-auto ${className ?? ""}`}>
             {/* Header */}
-            <div className="mb-2 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+            <div className="text-muted-foreground mb-2 flex items-center gap-2 text-xs">
                 <span>
                     <Plural one="# byte" other="# bytes" value={bytes.length} />
                 </span>
@@ -254,7 +254,7 @@ const HexViewer: FC<HexViewerProps> = memo(({ bytesPerRow = 16, className, data,
             </div>
 
             {/* Column headers */}
-            <div className="mb-1 flex items-center border-b border-gray-200 pb-1 font-mono text-xs text-gray-600 select-none dark:border-gray-700 dark:text-gray-400">
+            <div className="border-border text-muted-foreground mb-1 flex items-center border-b pb-1 font-mono text-xs select-none">
                 <span className="w-20 flex-shrink-0">{t`Offset`}</span>
                 <span className="mr-4 flex-shrink-0">
                     {Array.from({ length: bytesPerRow }, (_, i) => (
@@ -263,7 +263,7 @@ const HexViewer: FC<HexViewerProps> = memo(({ bytesPerRow = 16, className, data,
                         </span>
                     ))}
                 </span>
-                <span className="border-l border-gray-200 pl-2 dark:border-gray-700">ASCII</span>
+                <span className="border-border border-l pl-2">ASCII</span>
             </div>
 
             {/* Hex rows */}
@@ -274,7 +274,7 @@ const HexViewer: FC<HexViewerProps> = memo(({ bytesPerRow = 16, className, data,
             {/* Show more button */}
             {!showAll && totalRows > maxInitialRows && (
                 <div className="mt-2 text-center">
-                    <button className="text-xs text-blue-700 hover:text-blue-900 dark:text-blue-400" onClick={() => setShowAll(true)} type="button">
+                    <button className="text-primary-text text-xs underline underline-offset-2" onClick={() => setShowAll(true)} type="button">
                         {t`Show up to ${rowLimit} rows (${byteCount} bytes)`}
                     </button>
                 </div>

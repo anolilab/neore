@@ -9,6 +9,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { authMutation, authQuery, internalMutation, internalQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { recordSharingEventAfterWrite } from "../sharing-history/record";
@@ -19,8 +20,8 @@ import { admitOrganization, systemDb } from "../lib/rls/scope";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { roleConfigRefusal } from "../sub-agents/role-settings";
-import { withRole } from "../sub-agents/roles";
-import { vSubAgentRoleConfig, vSubAgentRoleName } from "../sub-agents/validators";
+import { withProjectRole, writesNewInstructions } from "../sub-agents/roles";
+import { vSubAgentRoleName, vUserSubAgentRoleConfig } from "../sub-agents/validators";
 import { eraseProjectRepositories } from "./gdpr";
 import {
     DEFAULT_COUNTER_URL,
@@ -334,8 +335,11 @@ export const getProjectContextForRun = internalQuery
         v.union(
             v.null(),
             v.object({
-                // Someone other than the run's user owns the project, so only they could have written its text (`mayEditProject`).
-                foreignOwner: v.boolean(),
+                /**
+                 * Someone other than the run's user may have written the project's text: another member owns it, so only they edit it
+                 * (`mayEditProject`), or its owner accepted a rule file another member suggested (`ruleFilesByOthersAt`).
+                 */
+                byOthers: v.boolean(),
                 instructions: v.array(v.object({ content: v.string(), description: v.string(), id: v.string(), title: v.string() })),
                 text: v.union(v.string(), v.null()),
                 textWithoutInstructions: v.optional(v.string()),
@@ -365,7 +369,10 @@ export const getProjectContextForRun = internalQuery
             }
         }
 
-        return { ...projectRunContext(context, projectId, files, paths), foreignOwner: !mayEditProject(project, userId) };
+        return {
+            ...projectRunContext(context, projectId, files, paths),
+            byOthers: !mayEditProject(project, userId) || project.ruleFilesByOthersAt !== undefined,
+        };
     });
 
 /**
@@ -441,6 +448,11 @@ export const setProjectRuleFiles = authMutation
     // file's pattern count are bounded loosely here and held to their limits by `normalizeRuleFiles`, whose refusal names
     // the file and the limit (`RULE_FILE_REFUSALS`) where this one would be a generic invalid argument.
     .input({
+        /**
+         * The list holds files imported since the editor's last save (a repository, a computer, an upload): words the owner may not have
+         * written, so the project reads as another's from now on (`ruleFilesByOthersAt`). Only ever makes the save stricter.
+         */
+        imported: v.optional(v.boolean()),
         keepContext: v.optional(v.boolean()),
         projectId: v.id("projects"),
         revision: v.string().max(MAX_LENGTH.short),
@@ -473,7 +485,7 @@ export const setProjectRuleFiles = authMutation
             revision: v.string(),
         }),
     )
-    .mutation(async ({ args: { keepContext = false, projectId, revision, ruleFiles }, ctx: context }) => {
+    .mutation(async ({ args: { imported = false, keepContext = false, projectId, revision, ruleFiles }, ctx: context }) => {
         const { userId } = context.user;
         const project = await projectWithEditableSettings(context, projectId, userId, { primary: true });
 
@@ -482,6 +494,8 @@ export const setProjectRuleFiles = authMutation
         }
 
         return await commitRuleFiles(context, project, {
+            // Imported text, or a save from a sign-in not the owner's own (an admin's, an extension's), is not the owner's words.
+            byOthers: imported || (await callerSessionNotOwn(context)),
             keepContext,
             prepare: (current) => {
                 if (revision !== ruleFilesRevision(current)) {
@@ -637,6 +651,8 @@ export const createProject = authMutation
         const project = await context.runMutation(internal.agent.projects.createProject, {
             ...args,
             ...location,
+            // A `context` a sign-in not the owner's own writes (an admin's, an extension's) is not the owner's words.
+            ...(args.context !== undefined && args.context !== "" && (await callerSessionNotOwn(context)) && { ruleFilesByOthersAt: context.now }),
             userId,
         });
 
@@ -656,7 +672,7 @@ export const createProject = authMutation
  */
 export const setProjectSubAgentRole = authMutation
     .use(rateLimit("projects/update"))
-    .input({ config: v.union(vSubAgentRoleConfig, v.null()), projectId: v.id("projects"), role: vSubAgentRoleName })
+    .input({ config: v.union(vUserSubAgentRoleConfig, v.null()), projectId: v.id("projects"), role: vSubAgentRoleName })
     .output(v.null())
     .mutation(async ({ args: { config, projectId, role }, ctx: context }) => {
         const { userId } = context.user;
@@ -674,7 +690,11 @@ export const setProjectSubAgentRole = authMutation
             throw new LunoraError("BAD_REQUEST", refusal);
         }
 
-        await writeProjectSubAgentRoles(context.db, project, withRole(project.subAgentRoles ?? undefined, role, config), context.now);
+        // Instructions written from a sign-in not the owner's own (an admin's, an extension's) are not the owner's words: the role is
+        // marked, and stays so (`withProjectRole`).
+        const byOthers = writesNewInstructions(config, project.subAgentRoles?.[role]) && (await callerSessionNotOwn(context));
+
+        await writeProjectSubAgentRoles(context.db, project, withProjectRole(project, role, config, byOthers), context.now);
         context.log.event("projects.set_sub_agent_role", { cleared: config === null, projectId, role });
 
         return null;
@@ -708,6 +728,8 @@ export const updateProject = authMutation
         assertOwnOrganizationId(context.user, patch.organizationId);
 
         const updatedProject = await context.runMutation(internal.agent.projects.updateProject, {
+            // A `context` a sign-in not the owner's own writes (an admin's, an extension's) is not the owner's words.
+            ...(patch.context !== undefined && (await callerSessionNotOwn(context)) && { contextByOthers: true }),
             patch: {
                 ...patch,
                 color: typeof patch.color === "string" ? patch.color : undefined,

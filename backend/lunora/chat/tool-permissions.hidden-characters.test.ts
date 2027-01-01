@@ -205,6 +205,18 @@ describe("a remembered answer for a call with a hidden character", () => {
         expect(jobsQueueMessages.filter((message) => message.body.functionPath.includes("continueAfterToolApproval"))).toHaveLength(0);
     });
 
+    it.each([
+        ["a soft hyphen", "Be\u{AD}richt"],
+        ["a lone carriage return", "one\rtwo"],
+    ])("holds a call with %s to the same rule, though a call that would run unasked is not stopped for it", async (_name, query) => {
+        await pause("webSearch", { query }, "approval-1");
+
+        await expect(answer("approval-1", "always")).rejects.toThrow(HIDDEN_REFUSAL);
+        await expect(answer("approval-1", "approve", "push-action")).rejects.toThrow(HIDDEN_REFUSAL);
+        expect(await pending("approval-1")).toBe(true);
+        expect(await storedPermission()).toEqual([]);
+    });
+
     it("lets the phone's alert approve a plain call", async () => {
         await pause("webSearch", { query: "plain text" }, "approval-1");
 
@@ -229,5 +241,6 @@ describe("a remembered answer for a call with a hidden character", () => {
 
         await expect(answer("approval-1", "always")).resolves.toMatchObject({ alreadyResolved: false });
         expect(await pending("approval-1")).toBe(false);
+        expect(await storedPermission()).toHaveLength(1);
     });
 });

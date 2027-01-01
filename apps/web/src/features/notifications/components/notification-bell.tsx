@@ -119,7 +119,7 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
                     {unreadCount > 0 && (
                         <span
                             aria-hidden="true"
-                            className="bg-destructive text-background absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums"
+                            className="bg-destructive text-background absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums"
                         >
                             {badge}
                         </span>

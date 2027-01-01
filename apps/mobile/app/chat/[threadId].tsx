@@ -1,4 +1,3 @@
-import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import type { SavedHostSteer } from "@neore/backend/acp/host-steers";
 import type { HostStop } from "@neore/backend/acp/host-stop";
@@ -7,6 +6,7 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
+import { promptOriginOf } from "@neore/chat-ui/utils/prompt-origin";
 import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -67,17 +67,23 @@ import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { postAddToTurn } from "@/chat/host-run/post-add";
-import { hostRunText } from "@/chat/host-run/text";
+import { RunGroup } from "@/chat/host-run/run-group";
+import { registerWaitingSend } from "@/chat/host-run/stop-host-chat";
+import { hostRunText, hostStopText, sentByText } from "@/chat/host-run/text";
+import { useHistoryLoad } from "@/chat/host-run/use-history-load";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
 import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
+import { JumpControls } from "@/chat/own-messages/jump-controls";
+import { isOwnPrompt, ownTextOf } from "@/chat/own-messages/own-text";
+import { ownMessagesText } from "@/chat/own-messages/text";
+import { useMessageList } from "@/chat/own-messages/use-message-list";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
 import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useKeptPrompts, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
-import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
 import type { SendSession } from "@/chat/send-sessions";
 import { sendSessions } from "@/chat/send-sessions";
 import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWithRetries } from "@/chat/start-send";
@@ -108,6 +114,7 @@ import { DEFAULT_CHAT_MODEL } from "@/lib/defaults";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { streamingFetch } from "@/lib/streaming-fetch";
+import { useChatOnScreen } from "@/notifications/chat-on-screen";
 import { offerPhonePush } from "@/notifications/use-phone-push";
 import { MAX_MESSAGES_PER_THREAD } from "@/offline/cache";
 import { mergeRows } from "@/offline/merge";
@@ -188,8 +195,10 @@ const ERROR_CODE = /^\w+$/u;
 
 /** A failed reply with no words of its own says why: a turn that never reached its computer, for one. A code is for the app, not to read. */
 const withFailure = (text: string, { error, hostStop, status }: { error?: string; hostStop?: HostStop; status: string }): string => {
-    if (text === "" && hostStop !== undefined) {
-        return hostRunText()[`stop_${hostStop}`];
+    const stopText = hostStop === undefined ? undefined : hostStopText(hostStop);
+
+    if (text === "" && stopText !== undefined) {
+        return stopText;
     }
 
     if (text !== "" || status !== "failed" || !error || ERROR_CODE.test(error)) {
@@ -203,6 +212,7 @@ const withFailure = (text: string, { error, hostStop, status }: { error?: string
 const toRow = (
     message: {
         _creationTime: number;
+        agentName?: string;
         error?: string;
         hostChanges?: AgentChanges;
         hostQuestions?: SavedHostQuestion[];
@@ -221,6 +231,11 @@ const toRow = (
     const files = filesOf(message.parts, loadConfig().lunoraUrl, message.role);
     const voiceTranscript = voiceTranscriptOf(message.parts);
     const text = displayTextOf(message.parts, isFilePart);
+    // Beside the agent's own words, never in them; with none, the reason is the row's text (`withFailure`).
+    const origin = promptOriginOf(message.parts);
+    const stopNote = text !== "" && message.hostStop !== undefined ? hostStopText(message.hostStop) ?? message.error : undefined;
+    // A prompt that nobody typed says in the same place what sent it.
+    const note = origin === undefined ? stopNote : sentByText(origin);
 
     return {
         createdAt: message._creationTime,
@@ -232,11 +247,11 @@ const toRow = (
         id: message.id,
         ...hasClearDivider(message.parts) && { isClear: true as const },
         ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
+        ...isOwnPrompt(message, readerId) && { ownText: ownTextOf({ files, parts: message.parts, voiceTranscript }) },
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
-        // Beside the agent's own words, never in them; with none, the reason is the row's text.
-        ...message.hostStop !== undefined && text !== "" && { stopNote: hostRunText()[`stop_${message.hostStop}`] },
+        ...note !== undefined && { note },
         syncedAt,
         text: withFailure(text, message),
         threadId,
@@ -257,7 +272,7 @@ const localRowIds = (): { assistantId: string; userId: string } => {
 const localRow = (id: string, role: string, threadId: string, text: string): Row => {
     const now = Date.now();
 
-    return { createdAt: now, id, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
+    return { createdAt: now, id, ...role === "user" && { ownText: text }, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
 };
 
 /**
@@ -337,6 +352,7 @@ const startSend = async ({
     model,
     prompt,
     target,
+    typed,
 }: {
     clientMessageId: string;
     draftFrom: DraftFrom | undefined;
@@ -348,6 +364,8 @@ const startSend = async ({
     model: string;
     prompt: string;
     target: string | undefined;
+    /** The message box's own words, all of them typed; not the app's (Continue, the comments on a diff) nor a prompt that came back. */
+    typed: boolean;
 }): Promise<StartedChat> => {
     const { gatewayUrl, lunoraUrl } = loadConfig();
 
@@ -357,7 +375,7 @@ const startSend = async ({
             throw new ChatError(attachmentText().cloudOnly, { isRefusal: true });
         }
 
-        return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
+        return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target, typed });
     }
 
     return await startChat({ body: { clientMessageId, draftFrom, fileIds, model, prompt, threadId: target }, fetch, gatewayUrl, jwt });
@@ -434,7 +452,7 @@ const Chat = () => {
     // chat before stops. A newest-page read does not move it: the fill goes on from what that read left.
     const fillEpoch = useRef(0);
     // At most one fill at a time (`createFillRunner`): a refresh that lands mid-fill does not start a second one.
-    const [fillRunner] = useState(createFillRunner<string>);
+    const [fillRunner] = useState(createFillRunner<string, (history: ChatHistory<Row>) => boolean>);
     // Whether this chat is the one on screen: a read that lands after another chat was pushed over it must not save it.
     const isFocusedRef = useRef(false);
     const [threadId, setThreadId] = useState<string | undefined>(routeThreadId === NEW_THREAD ? undefined : routeThreadId);
@@ -473,7 +491,7 @@ const Chat = () => {
     const { isUploading, items: attached } = useAttachmentList(attachments);
     const { add: addFiles, adding } = useAddFiles(attachments);
     const [sending, setSending] = useState(false);
-    // Set while a send waits for its computer's agent to open (up to `SESSION_STARTING_WAIT_MS`): what ends the wait and gives the message back.
+    // Set while a send waits for its computer's agent to open (up to `SESSION_STARTING_WAIT_MS`, longer while it loads a long chat): what ends the wait and gives the message back.
     const [cancelHeld, setCancelHeld] = useState<(() => void) | undefined>();
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
@@ -491,9 +509,6 @@ const Chat = () => {
     const returned = useReturnedPrompts(returnedPrompts, chatKey);
     const resending = useResendingPrompts(returnedPrompts);
     const kept = useKeptPrompts(returnedPrompts);
-    const listRef = useRef<LegendListRef>(null);
-    // Whether the list shows its last message: the jump button shows whenever it does not, and while a reply streams.
-    const [isAtEnd, setIsAtEnd] = useState(true);
     const insets = useSafeAreaInsets();
     const [keyboardShown, setKeyboardShown] = useState(false);
     // The header sits above this view, so the keyboard offset is the view's distance from the window top.
@@ -671,11 +686,11 @@ const Chat = () => {
     // down to as far back as a chat opened before. "Load older messages" waits meanwhile. It runs through `fillRunner`,
     // which says whether it may go on (`isCurrent`): still this chat, and no fill asked for another.
     const fillOlderRows = useCallback(
-        async (id: string, isCurrent: () => boolean) => {
+        async (id: string, isCurrent: () => boolean, isDone: ((history: ChatHistory<Row>) => boolean) | undefined) => {
             const startedAt = Date.now();
             const end = loadingOwner.begin();
 
-            await withFinally(
+            return await withFinally(
                 async () =>
                     await fillHistory({
                         // A failure of this fill shows as "Load older messages" shows it; one the screen moved on from does not.
@@ -691,6 +706,7 @@ const Chat = () => {
                                 isCurrent,
                             ),
                         isCurrent,
+                        isDone,
                         read: readHistory,
                         save: (run) => {
                             if (isCurrent()) {
@@ -703,6 +719,14 @@ const Chat = () => {
             );
         },
         [cache, loadingOwner, readHistory, readOlderPage, writeHistory],
+    );
+    const requestFill = useCallback(
+        async (id: string, isDone?: (history: ChatHistory<Row>) => boolean) => {
+            const epoch = fillEpoch.current;
+
+            return await fillRunner.request({ fill: fillOlderRows, isCurrent: () => fillEpoch.current === epoch, isDone, key: id });
+        },
+        [fillOlderRows, fillRunner],
     );
 
     // The newest page loads first, in one request, and is painted at once; older pages follow (`fillOlderRows`), and
@@ -771,9 +795,7 @@ const Chat = () => {
                     });
 
                     if (requiresFill(readHistory())) {
-                        const epoch = fillEpoch.current;
-
-                        settleQuietly(fillRunner.request({ fill: fillOlderRows, isCurrent: () => fillEpoch.current === epoch, key: id }));
+                        settleQuietly(requestFill(id));
                     }
 
                     setError(withoutRefusal);
@@ -797,7 +819,7 @@ const Chat = () => {
                 }
             }
         },
-        [accountId, cache, fillOlderRows, fillRunner, readHistory, clearRefusedScreen, reportRead, showRefused, stopWrites, writeHistory],
+        [accountId, cache, readHistory, clearRefusedScreen, reportRead, requestFill, showRefused, stopWrites, writeHistory],
     );
 
     // One older page: the rest of a hole first, then below the run (`nextOlderCursor`).
@@ -916,6 +938,9 @@ const Chat = () => {
     const savedDraft = useDraftSource({ cache, chatKey, isRefused, isUnsaved: unsavedParameter !== undefined || share !== undefined, threadId });
     const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
+
+    // What this chat shows by itself raises no alert over it.
+    useChatOnScreen({ isFocused, isRefused: isChatRefused, threadId: readableThreadId });
 
     // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
     useMarkViewed({ getClient, isAppActive, isFocused, isReplying: stopping.isRunning, isSending: sending, threadId: readableThreadId });
@@ -1080,10 +1105,10 @@ const Chat = () => {
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
         // Typed text is a resend of an item of this very chat (a new chat has its own key) that named the same target: two new chats never share a send.
         // The app's own words are never one: the same words later ask for another turn.
-        const typed = isFixed || files.length > 0 ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
+        const sameText = isFixed || files.length > 0 ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
         // A unique match in this chat's own queue is a resend whatever chat the item first named: it keeps that target (below), so the
         // server binds the id to the request it first saw.
-        const resent = from ?? typed;
+        const resent = from ?? sameText;
 
         // Another screen is already resending this item: its answer settles it, and no second request starts beside it.
         if (resent && returnedPrompts.resending().has(resent.id)) {
@@ -1099,6 +1124,7 @@ const Chat = () => {
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
         const draftFrom = resent === undefined ? message.draftFrom : resent.draftFrom;
+        const isTyped = composed?.isTyped === true && draftFrom === undefined;
         // The server binds the id to the model as well: a resend names the one its first send did, whatever the app uses by now.
         const model = resent?.model ?? DEFAULT_CHAT_MODEL;
         const fileIds = files.length === 0 ? undefined : files.map(({ id }) => id);
@@ -1143,9 +1169,12 @@ const Chat = () => {
         const endTries = () => {
             tries.abort();
         };
+        let stopWaiting: (() => void) | undefined;
         const showHeld = (isHeld: boolean) => {
             // A state setter calls a function it is given, so the callback goes in as the result of one.
             setCancelHeld(isHeld ? () => endTries : undefined);
+            stopWaiting?.();
+            stopWaiting = isHeld && target !== undefined ? registerWaitingSend(target, endTries) : undefined;
         };
 
         controller.signal.addEventListener("abort", endTries, { once: true });
@@ -1176,7 +1205,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     try {
-                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, model, prompt, target });
+                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, model, prompt, target, typed: isTyped });
                     } catch (attemptError) {
                         showHeld(isSessionStarting(attemptError));
 
@@ -1188,6 +1217,7 @@ const Chat = () => {
                         throw attemptError;
                     }
                 },
+                isLoading: host.isLoadingHistory,
                 signal: tries.signal,
                 // Cut short when the send is stopped, so a stopped send settles at once, not after its retry delay.
                 sleep: async (ms) => {
@@ -1195,7 +1225,7 @@ const Chat = () => {
                 },
             }));
 
-            setCancelHeld(undefined);
+            showHeld(false);
 
             // The start answered, so the server has the message: its record is done, even if the screen was left meanwhile.
             returnedPrompts.remove(recordId);
@@ -1393,23 +1423,10 @@ const Chat = () => {
             () => {
                 sendSession.end();
                 returnedPrompts.endSend(recordId);
-                setCancelHeld(undefined);
+                showHeld(false);
                 setSending(false);
             },
         );
-    };
-
-    // The last known geometry of the list. The end is recomputed whenever any of it changes, not only on a scroll.
-    const metrics = useRef({ contentHeight: 0, layoutHeight: 0, offsetY: 0 });
-    const updateIsAtEnd = () => {
-        setIsAtEnd(isScrolledToEnd(metrics.current));
-    };
-
-    const onListScroll = (event: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => {
-        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-
-        metrics.current = { contentHeight: contentSize.height, layoutHeight: layoutMeasurement.height, offsetY: contentOffset.y };
-        updateIsAtEnd();
     };
 
     const olderHeader
@@ -1422,7 +1439,7 @@ const Chat = () => {
                 onPress={loadOlder}
                 style={{ padding: 12 }}
             >
-                <Text style={{ textAlign: "center" }}>{isLoadingOlder ? "Loading older messages..." : "Load older messages"}</Text>
+                <Text style={{ textAlign: "center" }}>{isLoadingOlder ? ownMessagesText().looking : ownMessagesText().loadOlder}</Text>
             </Pressable>
             )
             : undefined;
@@ -1441,6 +1458,12 @@ const Chat = () => {
         }
     }, []);
     const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
+    const { hasRoom, isAtEnd, jump, listRef, onContentSizeChange, onRoomLayout, onScroll, toEnd } = useMessageList({
+        announce: announceWhenShown,
+        fill: async (isDone) => threadId !== undefined && await requestFill(threadId, isDone) === "filled",
+        readHistory,
+        rows: shownRows,
+    });
     // Stable, so a memoised row is not re-rendered for a new handler.
     const openFile = useCallback(async (file: ChatFile) => await openThreadFile(threadId ?? routeThreadId, file, () => isFocusedRef.current && !isRefused.current), [routeThreadId, threadId]);
     const openChanges = useCallback(
@@ -1464,9 +1487,10 @@ const Chat = () => {
     const composerControl = controlWhile(isUploading, composer);
     const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason) ?? adding;
     const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading || adding !== undefined;
-    // Nothing runs while a message is held, so the row above the box is free to say so, with the way out of the wait.
-    const heldStop = cancelHeld && { control: { disabled: false, reason: undefined }, isStopping: false, onStop: cancelHeld, words: { label: hostText.cancelSendLabel, replying: hostText.heldSend, stop: hostText.cancelSend } };
-    const composerStop = stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : heldStop;
+    // Nothing runs while the agent opens its session, so the row above the box is free to say so, with the way out of the wait.
+    const opening = useHistoryLoad({ announce: announceWhenShown, cancelHeld, client: getClient, control: cancelControl, session: host.shown, text: hostText, threadId: readableThreadId });
+    const composerStop = stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : opening.stop;
+    const stopNotice = stopping.notice ?? opening.notice;
     const suggestion = useSuggestedPrompt({
         client: getClient,
         isRunning: sending || stopping.isRunning,
@@ -1507,7 +1531,7 @@ const Chat = () => {
         }
 
         settleQuietly(send({ files: [], isComments: true, text }));
-        settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
+        toEnd();
     };
 
     // Deleted (or locked) elsewhere while it is open: the server is asked, since a sign-in that lapsed reads the same here. What it says is
@@ -1543,25 +1567,7 @@ const Chat = () => {
             {/* Keyed by the account too: another account's sign-in starts the link afresh, with none of the last one's answers. */}
             {threadId === undefined ? null : <BrowserLink key={`${accountId ?? "none"}:${threadId}`} threadId={threadId} />}
             <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={topOffset} style={{ flex: 1 }}>
-                <View
-                    onLayout={(event) => {
-                        const { contentHeight, layoutHeight } = metrics.current;
-                        const { height } = event.nativeEvent.layout;
-                        // Without content there is no end to stay at.
-                        const wasAtEnd = contentHeight > 0 && layoutHeight > 0 && isScrolledToEnd(metrics.current);
-
-                        // The message box opening with the keyboard, or closing, changes this room: a list that was at its end stays there. Its offset
-                        // is set to the end it is moving to, so a second change right behind the first (box, then keyboard) still counts as at the end.
-                        if (wasAtEnd && height !== layoutHeight) {
-                            settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
-                            metrics.current = { ...metrics.current, offsetY: Math.max(0, contentHeight - height) };
-                        }
-
-                        metrics.current = { ...metrics.current, layoutHeight: height };
-                        updateIsAtEnd();
-                    }}
-                    style={{ flex: 1 }}
-                >
+                <View onLayout={onRoomLayout} style={{ flex: 1 }}>
                     <LegendList
                         data={shownRows}
                         estimatedItemSize={72}
@@ -1579,39 +1585,27 @@ const Chat = () => {
                             />
                           )}
                         ListHeaderComponent={olderHeader}
-                        onContentSizeChange={(_width, height) => {
-                            metrics.current = { ...metrics.current, contentHeight: height };
-                            updateIsAtEnd();
-                        }}
-                        onScroll={onListScroll}
+                        // What is being read stays where it is while older messages come in above it.
+                        maintainVisibleContentPosition
+                        onContentSizeChange={onContentSizeChange}
+                        onScroll={onScroll}
+                        onUserScroll={jump.letGo}
                         ref={listRef}
                         renderItem={renderRow}
                     />
-                    {shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming: sending || stopping.isHost })
-                        ? (
-                        <Pressable
-                            accessibilityLabel={scrollToLatestLabel(sending)}
-                            accessibilityRole="button"
-                            onPress={() => settleQuietly(listRef.current?.scrollToEnd({ animated: true }))}
-                            style={{
-                                alignItems: "center",
-                                alignSelf: "center",
-                                backgroundColor: COLORS.paper,
-                                borderColor: COLORS.line,
-                                borderRadius: 22,
-                                borderWidth: 1,
-                                bottom: 12,
-                                justifyContent: "center",
-                                minHeight: 44,
-                                minWidth: 44,
-                                paddingHorizontal: 16,
-                                position: "absolute",
-                            }}
-                        >
-                            <Text style={{ fontWeight: "600" }}>{scrollToLatestText(sending)}</Text>
-                        </Pressable>
-                        )
-                        : null}
+                    <JumpControls
+                        canLoadOlder={canLoadOlder}
+                        hasRoom={hasRoom}
+                        isAtEnd={isAtEnd}
+                        isLoadingOlder={isLoadingOlder}
+                        isStreaming={sending || stopping.isHost}
+                        isWorking={sending}
+                        jump={jump}
+                        key={threadId ?? NEW_THREAD}
+                        onLoadOlder={() => settleQuietly(loadOlder())}
+                        onToEnd={() => toEnd({ isAsked: true })}
+                        rows={shownRows}
+                    />
                 </View>
                 {error
                     ? (
@@ -1620,10 +1614,10 @@ const Chat = () => {
                     </Text>
                     )
                     : null}
-                {stopping.notice
+                {stopNotice
                     ? (
                     <Text accessibilityRole="alert" style={{ color: COLORS.error, padding: 12 }}>
-                        {stopping.notice}
+                        {stopNotice}
                     </Text>
                     )
                     : null}
@@ -1659,6 +1653,15 @@ const Chat = () => {
                     onContinue={() => settleQuietly(send({ files: [], isFixed: true, text: hostText.continuePrompt }))}
                     session={host.shown}
                     text={hostText}
+                />
+                <RunGroup
+                    announce={announceWhenShown}
+                    client={getClient}
+                    isStopDisabled={cancelControl.disabled}
+                    onOpen={(target) => router.push(`/chat/${target}`)}
+                    session={host.shown}
+                    text={hostText}
+                    threadId={readableThreadId}
                 />
                 <CommentsDraft
                     chat={chatKey}

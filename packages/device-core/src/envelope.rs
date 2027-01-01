@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::hmac::{constant_time_eq, hmac_sha256, to_hex};
+use super::state_file::{self, State};
 use super::store;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub enum Domain {
     Service,
     /// A post about a dev server the computer shares with its owner's other devices (`/hosts/preview`).
     Preview,
+    /// What coding agents used on this computer, in numbers, or the deletion of it (`/hosts/agent-usage`, `token_usage/wire.rs`).
+    AgentUsage,
     /// The backend's word that this device was removed from the account, signed at the removal (`removal_notice_holds`).
     Removed,
 }
@@ -55,6 +58,7 @@ impl Domain {
             Domain::Load => "neore-device:load:v1\n",
             Domain::Service => "neore-device:service:v1\n",
             Domain::Preview => "neore-device:preview:v1\n",
+            Domain::AgentUsage => "neore-device:agent_usage:v1\n",
             Domain::Removed => "neore-device:removed:v1\n",
         }
     }
@@ -83,6 +87,90 @@ pub struct Signed {
     pub signature: String,
 }
 
+/// What made a call that the person did not: nobody typed what it brings. It is part of what is signed, and rides in an envelope of its own version: a build
+/// from before it reads `v: 1` alone and refuses the call, where an unknown field would be dropped and the prompt run as the person's.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CallOrigin {
+    pub kind: OriginKind,
+    /// What it goes by, shown to the person: an API key's name.
+    pub name: String,
+    /// The id the switch for this kind had on the computer when the backend read it: a call signed under an earlier switch-on is refused.
+    pub switch_id: String,
+    /// It made the chat this call belongs to, and the call is part of making it.
+    #[serde(default)]
+    pub starts_chat: bool,
+    /// Which of the person's own arrangements started a run. Named by [`OriginKind::Unattended`] alone, and always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<RunSource>,
+    /// A run's prompt leaves before this or not at all: one that waited past its time belongs to work nobody expects any more. Named with `source`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leave_by: Option<u64>,
+}
+
+/// Each has a switch of its own on the computer ([`crate::engine::DeviceState::origin_refusal`]) and refusals of its own (`acp_call.rs`): both match on it, so a new
+/// one does not compile until it has them.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OriginKind {
+    ApiKey,
+    /// Something the person arranged earlier, which starts work while they are away: [`RunSource`].
+    Unattended,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RunSource {
+    /// What it waited for was done.
+    Dependency,
+    /// The person said "run now", and is not there for what it asks.
+    Manual,
+    Schedule,
+    Webhook,
+    /// Something that happened in an app the person connected.
+    Event,
+    PullRequest,
+}
+
+/// The calls that can have an origin.
+const ORIGIN_TOOLS: [&str; 2] = ["acp_send", "acp_start"];
+const ORIGIN_NAME_MAX: usize = 200;
+
+/// How long after the backend made a call its run may still begin. It bounds what the desktop has to read as a number, too.
+pub const RUN_AHEAD_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// The id of one switch-on ([`CallOrigin::switch_id`]).
+pub(crate) fn new_switch_id() -> Result<String, String> {
+    crate::random::hex::<16>().map_err(|_| "no random number could be read".to_owned())
+}
+
+impl CallOrigin {
+    /// Whether the envelope's version, origin and tool belong together: `v: 1` names no origin, `v: 2` names one, and only on a start or a send.
+    fn fits(call: &CallEnvelope) -> bool {
+        match (call.v, &call.origin) {
+            (1, None) => true,
+            (2, Some(origin)) => {
+                ORIGIN_TOOLS.contains(&call.tool.as_str())
+                    && (1..=crate::acp_call::ID_MAX).contains(&call.call_id.len())
+                    && !origin.switch_id.is_empty()
+                    && origin.name.len() <= ORIGIN_NAME_MAX
+                    && !origin.name.chars().any(char::is_control)
+                    && match origin.kind {
+                        OriginKind::ApiKey => origin.source.is_none() && origin.leave_by.is_none(),
+                        OriginKind::Unattended => {
+                            origin.source.is_some()
+                                && call.issued_at <= call.expires_at
+                                && origin.leave_by.is_some_and(|leave_by| {
+                                    leave_by <= call.issued_at.saturating_add(RUN_AHEAD_MS)
+                                })
+                        }
+                    }
+            }
+            _ => false,
+        }
+    }
+}
+
 /// A call the backend signed for this device.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +189,9 @@ pub struct CallEnvelope {
     pub shell_jobs: bool,
     pub kind: String,
     pub nonce: String,
+    /// Who asked, when it was not the person in the app. Only ever with `v: 2`, see [`CallOrigin::fits`].
+    #[serde(default)]
+    pub origin: Option<CallOrigin>,
     #[serde(default)]
     pub tainted_by: Vec<String>,
     /// The agent that asks, and its name: which browser profile it uses. Absent for the plain assistant, and from an older backend.
@@ -121,6 +212,10 @@ pub struct CallEnvelope {
 /// Envelopes further ahead than this are refused — the backend never issues
 /// one past its 5-minute deadline; the rest is clock skew.
 pub const MAX_ENVELOPE_AHEAD_MS: u64 = 15 * 60 * 1000;
+
+/// Stands in a history that was damaged for the calls it held, until the last of them has expired: no call is accepted before. No call has an
+/// empty nonce ([`verify_call`]).
+const LOST: &str = "";
 
 /// Nonces seen, kept until their envelope would have expired anyway. A persisted
 /// set reloads them, so a restart cannot replay an envelope still inside its window.
@@ -149,21 +244,49 @@ impl NonceSet {
         set
     }
 
+    /// How long no call is accepted yet, since one that already ran could be among those a damaged history held. The end is limited to what it can
+    /// be from now on: it was written by this computer's clock, which may have run ahead then.
+    pub fn wait_left(&mut self, now: u64) -> Option<u64> {
+        let until = self.entries.get_mut(LOST)?;
+
+        *until = (*until).min(now + MAX_ENVELOPE_AHEAD_MS);
+
+        Some(until.saturating_sub(now)).filter(|left| *left > 0)
+    }
+
     fn read(&mut self, now: u64) {
         let Some(path) = &self.path else {
             return;
         };
 
         match store::load_nonces(path) {
-            Ok(mut entries) => {
-                entries.retain(|_, expiry| *expiry > now);
-                self.entries = entries;
-                self.unread = false;
+            Ok(State::Damaged) => {
+                self.entries = HashMap::from([(LOST.to_owned(), now + MAX_ENVELOPE_AHEAD_MS)]);
+
+                // Written down, so a restart does not begin the wait anew. This run waits all the same.
+                let _ = store::save_nonces(path, &self.entries);
+            }
+            Ok(state) => {
+                self.entries = state.value().unwrap_or_default();
+                self.entries.retain(|_, expiry| *expiry > now);
+
+                let written = self.entries.get(LOST).copied();
+
+                // Limited for the next start as well, which would begin the wait anew otherwise.
+                if self.wait_left(now).is_some() && self.entries.get(LOST).copied() != written {
+                    if let Some(path) = &self.path {
+                        let _ = store::save_nonces(path, &self.entries);
+                    }
+                }
             }
             Err(error) => {
                 eprintln!("[device-core] the calls seen before could not be read: {error}");
+
+                return;
             }
         }
+
+        self.unread = false;
     }
 
     /// [`persisted`](Self::persisted) for a caller that must not run on a lost history: a stored file that cannot be
@@ -195,7 +318,7 @@ impl NonceSet {
 
         self.entries.retain(|_, expiry| *expiry > now);
 
-        if self.entries.contains_key(nonce) {
+        if self.wait_left(now).is_some() || self.entries.contains_key(nonce) {
             return false;
         }
 
@@ -204,7 +327,7 @@ impl NonceSet {
         if let Some(path) = &self.path {
             let saved = store::save_nonces(path, &self.entries).and_then(|()| {
                 if self.sync_folder {
-                    store::sync_folder_of(path)
+                    state_file::sync_folder_of(path)
                 } else {
                     Ok(())
                 }
@@ -230,7 +353,15 @@ impl NonceSet {
 /// 14: a start's `worktree.startBranches`, the backend's `MIN_START_BRANCH_PROTOCOL`.
 /// 15: a send's `steer: { turnId }`, words added to the running turn, the backend's `MIN_STEER_PROTOCOL`.
 /// 16: a steer's `report: true`, the backend takes the steer events (`steer`, `steer_outcome`), the backend's `MIN_STEER_EVENT_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 16;
+/// 17: a start's `resumed: true`, a resumed chat whose requests may be allowed from another device, the backend's `MIN_RESUMED_ALLOW_PROTOCOL`.
+/// 18: a start's `worktree.only` and an offer's `worktreesLeft`, the backend's `MIN_WORKTREE_ONLY_PROTOCOL`.
+/// 19: a start's `model`, taken before the first prompt or nothing is sent, the backend's `MIN_START_MODEL_PROTOCOL`.
+/// 20: `acp_retire` and a start's `worktree.run`, the backend's `MIN_RETIRE_PROTOCOL`.
+/// 21: what the agents use, for a page on another device (`acp_usage_read`, `acp_usage_stop`), the backend's `MIN_USAGE_PROTOCOL`.
+/// 22: a call an API key made (`v: 2` with an `origin`) and the manifest's `keyStarts`, the backend's `MIN_KEY_START_PROTOCOL`.
+/// 23: a run nobody is there for (an `origin` of kind `unattended`) and the manifest's `unattended`. Nothing sent such a run to it.
+/// 24: a run says too that the person started it, or that it waited for another one (`RunSource`), the backend's `MIN_UNATTENDED_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 24;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;
@@ -250,6 +381,14 @@ pub fn clock_hint(issued_at: u64, now: u64) -> String {
     )
 }
 
+/// Why no call is accepted yet, and for about how long.
+pub fn wait_words(left: u64) -> String {
+    let minutes = left.div_ceil(60_000);
+    let unit = if minutes == 1 { "minute" } else { "minutes" };
+
+    format!("the list of requests this computer already ran was damaged, so it accepts none for about {minutes} {unit}: one of them could run a second time")
+}
+
 pub fn verify_call(
     secret: &str,
     device_id: &str,
@@ -260,7 +399,10 @@ pub fn verify_call(
     let call = verify_call_unrecorded(secret, device_id, signed, now)?;
 
     if call.nonce.is_empty() || !nonces.insert(&call.nonce, call.expires_at, now) {
-        return Err("the request was already used or could not be recorded".into());
+        return Err(nonces.wait_left(now).map_or_else(
+            || "the request was already used or could not be recorded".into(),
+            wait_words,
+        ));
     }
 
     Ok(call)
@@ -282,7 +424,7 @@ pub fn verify_call_unrecorded(
     let call: CallEnvelope =
         serde_json::from_str(&signed.payload).map_err(|_| "the request is malformed")?;
 
-    if call.v != 1 || call.kind != "call" || call.device_id != device_id {
+    if !CallOrigin::fits(&call) || call.kind != "call" || call.device_id != device_id {
         return Err("the request is not for this device".into());
     }
 
@@ -453,6 +595,14 @@ mod tests {
         assert_eq!(
             sign(SECRET, Domain::Preview, r#"{"v":1,"kind":"preview"}"#),
             "7d73471ae58622b95c1610cbb786b7b1c802fe86d4d622a0e2ea3413879d2a2a"
+        );
+        assert_eq!(
+            sign(
+                SECRET,
+                Domain::AgentUsage,
+                r#"{"v":1,"kind":"agent_usage"}"#
+            ),
+            "e658189cc9d75fde05f5ac22bd79f2fe6c1e37299dde8b56a1f3a21fe1853adb"
         );
         assert_eq!(
             sign(SECRET, Domain::Removed, r#"{"v":1,"kind":"removed"}"#),
@@ -776,6 +926,69 @@ mod tests {
 
         assert!(!nonces.insert(&nonce, 10_000, 1_000));
         assert!(nonces.insert(&fresh_nonce(), 10_000, 1_000));
+    }
+
+    #[test]
+    fn after_a_damaged_history_no_call_is_accepted_until_the_old_ones_expired() {
+        let (_dir, path) = nonce_file("damaged");
+        let over = 1_000 + MAX_ENVELOPE_AHEAD_MS;
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+
+        assert!(!NonceSet::persisted(&path, 1_000).insert(&fresh_nonce(), over, 1_000));
+
+        // Nor after a restart, which does not begin the wait anew.
+        let mut nonces = NonceSet::persisted(&path, 2_000);
+
+        assert!(!nonces.insert(&fresh_nonce(), over, 2_000));
+        assert!(nonces.insert(&fresh_nonce(), over + 10_000, over));
+    }
+
+    #[test]
+    fn a_wait_written_by_a_clock_that_ran_ahead_is_no_longer_than_any_other() {
+        let day = 24 * 60 * 60 * 1000;
+        let start = 10 * day;
+
+        // Corrected before the next start, and corrected while the app runs.
+        for restarts in [true, false] {
+            let (_dir, path) = nonce_file(&format!("ahead-{restarts}"));
+
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "{ not json").unwrap();
+
+            let mut nonces = NonceSet::persisted(&path, start + day);
+
+            if restarts {
+                nonces = NonceSet::persisted(&path, start);
+            }
+
+            assert!(!nonces.insert(&fresh_nonce(), start + 1, start));
+
+            // A later start does not begin it anew either.
+            if restarts {
+                nonces = NonceSet::persisted(&path, start + MAX_ENVELOPE_AHEAD_MS - 1);
+            }
+
+            let over = start + MAX_ENVELOPE_AHEAD_MS;
+
+            assert!(!nonces.insert(&fresh_nonce(), over + 1, over - 1));
+            assert!(nonces.insert(&fresh_nonce(), over + 1, over));
+        }
+    }
+
+    #[test]
+    fn a_refusal_during_the_wait_says_why_and_for_how_long() {
+        let (_dir, path) = nonce_file("wait-words");
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+
+        let mut nonces = NonceSet::persisted(&path, 1_000);
+        let left = nonces.wait_left(1_000 + 60_000).unwrap();
+
+        assert!(wait_words(left).contains("was damaged, so it accepts none for about 14 minutes"));
+        assert_eq!(nonces.wait_left(1_000 + MAX_ENVELOPE_AHEAD_MS), None);
     }
 
     #[test]

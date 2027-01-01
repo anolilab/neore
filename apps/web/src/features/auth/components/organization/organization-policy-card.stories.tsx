@@ -12,7 +12,7 @@ import OrganizationPolicyCard from "./organization-policy-card";
 
 /** A policy that keeps search on vector search: the search models and `cloudflare` are listed beside the chat models. */
 const CHAT_MODEL = "grok-4-1-fast";
-const MODEL_IDS = ["mistralai/devstral-2512", CHAT_MODEL, "bge-m3", "bge-reranker-base"];
+const MODEL_IDS = ["mistralai/mistral-large-2512", CHAT_MODEL, "bge-m3", "bge-reranker-base"];
 
 const POLICY: OrganizationPolicy = {
     maxThreadMode: "supervised",

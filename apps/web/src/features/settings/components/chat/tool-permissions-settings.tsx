@@ -13,7 +13,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
-import { mcpNameKey, storedToolMode } from "@neore/backend/chat/mcp-tool-key";
+import { describeToolKey, mcpNameKey, storedToolMode } from "@neore/backend/chat/mcp-tool-key";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
@@ -169,14 +169,6 @@ const ToolGroup: FC<ToolGroupProps> = ({ description, error, grants, isSaving, o
     );
 };
 
-/** `mcp:<server>:<tool>` / `connector:<slug>:<tool>` / `builtin:<tool>` to a name a person reads. */
-const describeGrantKey = (key: string): { server?: string; tool: string } => {
-    const [source, ...rest] = mcpNameKey(key).split(":");
-    const tool = rest.at(-1) ?? key;
-
-    return source === "builtin" || rest.length < 2 ? { tool } : { server: rest.slice(0, -1).join(":"), tool };
-};
-
 interface TimedAllowsProps {
     grants: Record<string, number>;
     isRevoking: boolean;
@@ -204,11 +196,15 @@ const TimedAllows: FC<TimedAllowsProps> = ({ grants, isRevoking, onRevoke }) => 
 
     return (
         <SettingsCard
-            description={t`These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name.`}
+            description={
+                active.some(([key]) => key.startsWith("mcp:"))
+                    ? t`These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name.`
+                    : t`These tools run without asking until the time shown. Revoke one to be asked again from your next message.`
+            }
             title={t`Allowed for a limited time`}
         >
             {active.map(([key, expiresAt]) => {
-                const { server, tool } = describeGrantKey(key);
+                const { server, tool } = describeToolKey(key);
                 const until = i18n.date(new Date(expiresAt), { dateStyle: "short", timeStyle: "short" });
 
                 return (
@@ -258,7 +254,7 @@ const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isManaged, isSaving, 
                     id={detailsId}
                 >{t`Before a connected tool set to Ask pauses the chat, a short model check reads the call. Everything it does not clear still asks you. Off by default.`}</span>
             }
-            title={<Label className="text-[15px] font-semibold" htmlFor={switchId}>{t`Let a quick check approve low-risk calls`}</Label>}
+            title={<Label className="text-sm font-semibold" htmlFor={switchId}>{t`Let a quick check approve low-risk calls`}</Label>}
         >
             <div className="flex items-start justify-between gap-4 py-3">
                 <Collapsible className="min-w-0 flex-1">
@@ -318,7 +314,7 @@ const MediaMaskSetting: FC<MediaMaskProps> = ({ checked, isManaged, isSaving, no
                     id={detailsId}
                 >{t`The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default.`}</span>
             }
-            title={<Label className="text-[15px] font-semibold" htmlFor={switchId}>{t`Keep sensitive terms out of image, video, music and speech`}</Label>}
+            title={<Label className="text-sm font-semibold" htmlFor={switchId}>{t`Keep sensitive terms out of image, video, music and speech`}</Label>}
         >
             <div className="flex items-start justify-end gap-4 py-3">
                 <Switch

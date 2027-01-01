@@ -25,7 +25,7 @@ import { assertSettingsWritable } from "./lib/preference-writes";
 import { forgetGoneServers } from "../acp/lib/coding-agent-server-rows";
 import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
 import { mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
-import { newCredentialedMcpServerNames } from "./lib/mcp-url-credentials";
+import { addsOrChangesMcpServer } from "./lib/mcp-server-changes";
 import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
 import { getMembersByUserId, getOrganization, getUser } from "./lib/better-auth-queries";
@@ -43,13 +43,14 @@ import { normalizeSearchDomainBlocklist } from "../chat/tools/search-domains";
 import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, MAX_BACKUP_MODELS, storedBackupModels } from "../chat/lib/backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "../chat/lib/paid-model";
 import { normalizeModelNicknames } from "./lib/model-nicknames";
+import { callerSessionNotOwn } from "./lib/caller-session";
 import { changesPersonalization, PERSONALIZATION_FIELDS } from "./lib/personalization";
 import { applyPersonTimeZone } from "./lib/person-time-zone";
 import { isValidShortcut } from "./lib/shortcut";
 import { assertTimeZone } from "../lib/schedule-zone";
 import { roleConfigRefusal } from "../sub-agents/role-settings";
-import { withRole } from "../sub-agents/roles";
-import { vSubAgentRoleConfig, vSubAgentRoleName } from "../sub-agents/validators";
+import { storedRoleConfig, withRole, writesNewInstructions } from "../sub-agents/roles";
+import { vSubAgentRoleName, vUserSubAgentRoleConfig } from "../sub-agents/validators";
 
 /** Any context an auth helper may be called from. */
 type AnyAuthContext = QueryContext | MutationContext | ActionContext;
@@ -228,7 +229,7 @@ const assertBackupModelsAllowed = async (context: MutationContext, userId: strin
 /** Stands for the person's background model when their settings could not be read: set, so nothing is sent to a cloud model on a guess. */
 const UNREAD_BACKGROUND_MODEL = "unread";
 
-const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, ctx: context }: { args: Record<string, unknown>; ctx: MutationContext }) => {
+const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, ctx: context }: { args: Record<string, unknown>; ctx: AuthMutationCtx }) => {
     const user = await getSessionUser(context);
     const userId = user?.userId;
 
@@ -265,27 +266,6 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         } else {
             toStore[fieldName] = value;
         }
-    }
-
-    let endedAllows: string[] = [];
-
-    // What is kept per saved server follows the list when the Settings page sends one.
-    if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
-        const servers = toStore.mcpServers as { headers?: { key: string; value: string }[]; name: string; url: string }[];
-        const credentialed = newCredentialedMcpServerNames(servers, (settings as { mcpServers?: { name: string; url: string }[] } | null)?.mcpServers);
-
-        if (credentialed.length > 0) {
-            throw new LunoraError("BAD_REQUEST", `Put credentials in a header, not in the address of an MCP server: ${credentialed.join(", ")}`);
-        }
-
-        const following = await columnsFollowingServers(
-            { ...settings, ...toStore } as Partial<Doc<"aiUserPreferences">>,
-            servers,
-            (settings as { mcpServers?: { name: string; url: string }[] } | null)?.mcpServers,
-        );
-
-        Object.assign(toStore, following.columns);
-        ({ endedAllows } = following);
     }
 
     const savedKeyPurposes = Object.keys(inputArguments).filter((k) => KEY_INPUT_FIELDS.has(k));
@@ -369,9 +349,22 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         await forgetGoneServers(context, userId, toStore.mcpServers as { url: string }[]);
     }
 
-    // Words an admin acting as the user put into their system prompt mark the row for good (`auth/lib/personalization.ts`).
-    if (tableName === "userSettings" && user?.impersonatedBy && changesPersonalization(settings as Record<string, unknown> | null, toStore)) {
+    // Words put into the user's system prompt from a sign-in not their own (an admin acting as them, a browser extension's grant) mark the
+    // row for good (`auth/lib/personalization.ts`).
+    if (tableName === "userSettings" && changesPersonalization(settings as Record<string, unknown> | null, toStore) && (await callerSessionNotOwn(context))) {
         toStore.personalizationByImpersonator = true;
+    }
+
+    // Title instructions reach no run, only the titles the tools that list chats hand on: their own mark, which the personalization review
+    // ("Keep as mine") never shows and so never clears.
+    if (
+        tableName === "userSettings" &&
+        Object.hasOwn(toStore, "threadTitleInstructions") &&
+        (toStore.threadTitleInstructions ?? "") !== ((settings as { threadTitleInstructions?: string } | null)?.threadTitleInstructions ?? "") &&
+        (settings as { titleInstructionsByOthersAt?: number } | null)?.titleInstructionsByOthersAt === undefined &&
+        (await callerSessionNotOwn(context))
+    ) {
+        toStore.titleInstructionsByOthersAt = context.now;
     }
 
     if (settings) {
@@ -397,8 +390,6 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
     if (tableName === "userSettings" && (ideasTurnedOff || memoryTurnedOff)) {
         await runAfterOnShard(context.scheduler, 0, internal.tasks.suggestions.eraseUserTaskSuggestions, { before: now, userId }, userId);
     }
-
-    return { endedAllows };
 };
 
 // Generic over the table, so `getAIUserPreferences` returns
@@ -1153,7 +1144,7 @@ export const updateUserSettings = authMutation
  */
 export const setSubAgentRole = authMutation
     .use(rateLimit("settings/update"))
-    .input({ config: v.union(vSubAgentRoleConfig, v.null()), role: vSubAgentRoleName })
+    .input({ config: v.union(vUserSubAgentRoleConfig, v.null()), role: vSubAgentRoleName })
     .output(v.null())
     .mutation(async ({ args: { config, role }, ctx }) => {
         const { userId } = ctx.user;
@@ -1168,7 +1159,11 @@ export const setSubAgentRole = authMutation
             .query("userSettings")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .unique();
-        const subAgentRoles = withRole(settings?.subAgentRoles ?? undefined, role, config);
+        const previous = settings?.subAgentRoles?.[role];
+        // Instructions written from a sign-in not the user's own (an admin acting as them, an extension's grant) are not their words: the
+        // role is marked, and stays so (`storedRoleConfig`).
+        const byOthers = writesNewInstructions(config, previous) && (await callerSessionNotOwn(ctx));
+        const subAgentRoles = withRole(settings?.subAgentRoles ?? undefined, role, storedRoleConfig(config, previous, byOthers));
 
         if (settings) {
             await patchRow(ctx.db, "userSettings", settings, { subAgentRoles });
@@ -1184,7 +1179,7 @@ export const setSubAgentRole = authMutation
 /**
  * The user's review of personalization an admin wrote while acting as them: "Keep as mine" drops
  * `personalizationByImpersonator`, so it counts as their own words again (`auth/lib/personalization.ts`). An own edit
- * never clears the mark; only this does, and never from an impersonated session.
+ * never clears the mark; only this does, and only from the user's own sign-in (`callerSessionNotOwn`).
  */
 export const keepPersonalization = authMutation
     .use(rateLimit("settings/update"))
@@ -1201,8 +1196,9 @@ export const keepPersonalization = authMutation
     })
     .output(v.null())
     .mutation(async ({ args: { seen }, ctx }) => {
-        if (ctx.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "Personalization cannot be kept as the user's while impersonating");
+        // Only the user's own sign-in: an admin acting as them or a browser extension's grant would clear a mark they may have set.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "Personalization cannot be kept as the user's while impersonating or from a browser extension");
         }
 
         const settings = await ctx.db
@@ -1254,11 +1250,25 @@ export const updateAIUserPreferences = authMutation
     .output(v.object({ endedAllows: v.array(v.string()) }))
     .mutation(async (options) => {
         const { ctx } = options;
-        const result = await settingsUpsert("aiUserPreferences", options);
+        const stored = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
+            .unique();
+
+        // A server added or changed from a sign-in not the user's own (an admin acting as them, an extension's grant) would be offered to
+        // their chats and sent what they type: refused. Removing one is not.
+        if (options.args.mcpServers && addsOrChangesMcpServer(options.args.mcpServers, stored?.mcpServers) && (await callerSessionNotOwn(ctx))) {
+            throw new LunoraError("FORBIDDEN", "MCP servers cannot be added or changed while impersonating or from a browser extension");
+        }
+
+        // What is kept per saved server follows the list when the settings page sends one.
+        const { columns, endedAllows } = await columnsFollowingServers(stored, options.args);
+
+        await settingsUpsert("aiUserPreferences", { args: { ...options.args, ...columns }, ctx });
 
         ctx.log.event("auth.update_ai_user_preferences", { fieldCount: Object.keys(options.args).length });
 
-        return result;
+        return { endedAllows };
     });
 
 export const getAIUserPreferences = query.input({}).query(async (options) => await settingsGet("aiUserPreferences", options));
@@ -1284,6 +1294,9 @@ export const initializeUserSettings = authMutation
             .unique();
 
         const updates: { location?: string; personalizationByImpersonator?: true; timezone?: string } = {};
+        // The location reaches the system prompt: one sent from a sign-in not the user's own (an admin acting as them, a browser
+        // extension's grant) marks it (`auth/lib/personalization.ts`). Read only when a location may be written.
+        const locationByOthers = Boolean(location) && !existingSettings?.location && (await callerSessionNotOwn(context));
 
         if (existingSettings) {
             // If settings exist, update timezone and location if not set
@@ -1294,8 +1307,7 @@ export const initializeUserSettings = authMutation
             if (location && !existingSettings.location) {
                 updates.location = location;
 
-                // The location reaches the system prompt: an admin acting as the user marks it (`auth/lib/personalization.ts`).
-                if (context.user.impersonatedBy) {
+                if (locationByOthers) {
                     updates.personalizationByImpersonator = true;
                 }
             }
@@ -1309,7 +1321,7 @@ export const initializeUserSettings = authMutation
                 timezone,
                 userId,
                 ...(location && { location }),
-                ...(location && context.user.impersonatedBy && { personalizationByImpersonator: true as const }),
+                ...(locationByOthers && { personalizationByImpersonator: true as const }),
             });
         }
 
@@ -1377,6 +1389,8 @@ export const getUserPreferencesQuery = internalQuery
             threadSummariesEnabled: v.boolean(),
             threadTitleInstructions: v.optional(v.string()),
             timezone: v.optional(v.string()),
+            /** `threadTitleInstructions` were written from a sign-in not the user's own (`titleInstructionsByOthersAt`). */
+            titleInstructionsByOthers: v.boolean(),
         }),
     )
     .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx: context }) => {
@@ -1412,6 +1426,7 @@ export const getUserPreferencesQuery = internalQuery
                 threadSummariesEnabled: managed.threadSummariesEnabled,
                 threadTitleInstructions: userSettings?.threadTitleInstructions ?? undefined,
                 timezone: userSettings?.timezone ?? undefined,
+                titleInstructionsByOthers: userSettings?.titleInstructionsByOthersAt !== undefined,
             };
         } catch {
             return {
@@ -1436,6 +1451,7 @@ export const getUserPreferencesQuery = internalQuery
                 threadSummariesEnabled: false,
                 threadTitleInstructions: undefined,
                 timezone: undefined,
+                titleInstructionsByOthers: false,
             };
         }
     });

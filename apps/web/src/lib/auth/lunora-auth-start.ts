@@ -1,7 +1,7 @@
 import { LunoraClient } from "@lunora/client";
 import type { ArgsOf, FunctionReference, ReturnOf } from "@lunora/react";
 import type { SessionAuthStatus } from "@neore/client-runtime";
-import { installBearer, isRetryableStatus } from "@neore/client-runtime";
+import { installBearer, isRetryableStatus, tokenExpiry } from "@neore/client-runtime";
 import React from "react";
 
 import { sendForVisitor, visitorFetch } from "./visitor-fetch";
@@ -117,24 +117,6 @@ const getSessionCookie = (headers: Headers, config: { cookieName: string; cookie
     return getCookie(`${cookiePrefix}.${cookieName}`) ?? getCookie(`${cookiePrefix}-${cookieName}`);
 };
 
-const decodeJwtPayload = (token: string): { exp?: number } => {
-    const parts = token.split(".");
-
-    if (parts.length !== 3 || !parts[1]) {
-        return {};
-    }
-
-    const base64 = parts[1].replaceAll("-", "+").replaceAll("_", "/");
-
-    try {
-        const json = atob(base64);
-
-        return JSON.parse(json) as { exp?: number };
-    } catch {
-        return {};
-    }
-};
-
 /**
  * Seconds-since-epoch at which a cached copy of this token must stop being used.
  *
@@ -143,7 +125,7 @@ const decodeJwtPayload = (token: string): { exp?: number } => {
  * `clockTolerance: 0` — so those tokens are rejected server-side.
  */
 export const cacheExpiryFor = (token: string, toleranceSeconds: number): number => {
-    const { exp } = decodeJwtPayload(token);
+    const exp = tokenExpiry(token);
 
     if (!exp) {
         // No expiry claim means no idea when it dies: don't cache it.
@@ -188,7 +170,7 @@ const lastKnownToken = (cacheKey: string | undefined): string | undefined => {
         return undefined;
     }
 
-    const { exp } = decodeJwtPayload(entry.token);
+    const exp = tokenExpiry(entry.token);
 
     return exp !== undefined && exp - LAST_KNOWN_TOKEN_MARGIN_SECONDS > nowSeconds() ? entry.token : undefined;
 };

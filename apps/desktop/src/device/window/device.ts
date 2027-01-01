@@ -14,6 +14,8 @@ import { promptHeading, promptOrigin } from "../prompt-origin";
 import { deletedNote, removalNote } from "../saved-sessions";
 import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView, TouchIdAnswer } from "../types";
 import { initAcp } from "./acp-page";
+import { initAgentUsage } from "./agent-usage-card";
+import { initUsageSources, SOURCE_TEXT, sourceBoxId, SWITCH_QUESTION } from "./agent-usage-sources";
 import { initBrowser } from "./browser-card";
 import { ipcMessage } from "./dom";
 import type { ConfirmedUnder } from "./guidance-switch";
@@ -22,12 +24,18 @@ import { initInference } from "./inference-panel";
 import { initLoadCard } from "./load-card";
 import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
+import { initPages, setPageNote, switchesOn } from "./pages";
 import { initPreviewDirect } from "./preview-direct";
 import { noteForRoot } from "./root-note";
+import type { ScrollBox } from "./scroll-box";
+import { describeWith, scrollBox } from "./scroll-box";
+import { confirmOnEnter, isSecretPrompt } from "./secret-field";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 import { routeText, serverRoutes } from "./server-routes";
+import { sudoDetail } from "./sudo-prompt";
 import { touchIdStatus } from "./touch-id-text";
+import { initUsageSwitch } from "./usage-switch";
 
 /** Buttons stay disabled this long after a prompt appears, so a click meant for another window cannot land on "Allow". */
 const CLICK_THROUGH_GUARD_MS = 800;
@@ -115,18 +123,29 @@ const guardClicks = (id: number): void => {
 const showHiddenWarning = (isHidden: boolean): void => {
     setHidden("prompt-hidden", !isHidden);
     setText("prompt-hidden", UNSEEN_WARNING);
+    describeWith($("once"), "prompt-hidden", isHidden);
+};
 
-    if (isHidden) {
-        $("once").setAttribute("aria-describedby", "prompt-hidden");
+/** The two texts of a prompt, each with its line for a text that is longer than its block. Made once: a prompt fills the same blocks as the last one. */
+const promptBoxes: ScrollBox[] = [];
+
+const initPromptBoxes = (): void => {
+    for (const [id, label] of [
+        ["prompt-detail", "What will happen"],
+        ["prompt-input", "Exact input"],
+    ] as const) {
+        const box = scrollBox($(id), label, [$("once"), $("always"), $("prompt-touch-id")]);
+
+        $(id).after(box.note);
+        promptBoxes.push(box);
     }
 };
 
 const renderPrompt = (prompt: Prompt | null): void => {
     state.current = prompt;
     setHidden("prompt", !prompt);
-    setHidden("settings", Boolean(prompt));
-    // A device approval takes the whole window; the agents come back when it is answered.
-    setHidden("acp", Boolean(prompt));
+    // A device approval takes the whole window; the pages come back when it is answered.
+    setHidden("app", Boolean(prompt));
     setText("prompt-error", "");
     clearInterval(state.expiryTimer);
 
@@ -140,7 +159,10 @@ const renderPrompt = (prompt: Prompt | null): void => {
 
     setHidden("prompt-warning", true);
     setHidden("prompt-hidden", true);
-    $("once").removeAttribute("aria-describedby");
+    $("prompt-detail").className = "";
+    describeWith($("once"), "prompt-hidden", false);
+    // Only a call has an exact input.
+    setText("prompt-input", "");
     setHidden("prompt-sandbox", true);
     setHidden("prompt-input-box", true);
     setHidden("prompt-secret-box", true);
@@ -249,16 +271,8 @@ const renderPrompt = (prompt: Prompt | null): void => {
             );
             setHidden("prompt-warning", !body.refused);
             setText("prompt-warning", "sudo did not accept the last password.");
-            setText(
-                "prompt-detail",
-                [
-                    body.command,
-                    `in ${body.folder}`,
-                    // Where the administrator gave sudo folders of its own to look in, it may find another file of that name there.
-                    ...body.program === null ? [] : [`found as ${body.program}`],
-                    ...body.edits ? ["The agent chooses the editor, so it decides what is written to these files."] : [],
-                ].join("\n"),
-            );
+            setText("prompt-detail", sudoDetail(body));
+            $("prompt-detail").className = "whole";
             setHidden("prompt-secret-box", false);
             setText("prompt-secret-label", "Your password on this computer");
             setHidden("prompt-keep-box", false);
@@ -297,6 +311,10 @@ const renderPrompt = (prompt: Prompt | null): void => {
         }
     }
 
+    for (const box of promptBoxes) {
+        box.measure();
+    }
+
     guardClicks(prompt.id);
 
     // The core drops an expired prompt without an event, so a queued one behind it would stay hidden. Ask once
@@ -325,11 +343,9 @@ const renderPrompt = (prompt: Prompt | null): void => {
 
     tick();
     state.expiryTimer = setInterval(tick, 1000);
-    $(isSecretPrompt(body.kind) ? "prompt-secret" : "deny").focus();
+    // A long command stays at its beginning: its end is what the way to the field leads past.
+    $(isSecretPrompt(body.kind) ? "prompt-secret" : "deny").focus({ preventScroll: body.kind === "sudo" });
 };
-
-/** Whether the answer is typed text. */
-const isSecretPrompt = (kind: Prompt["body"]["kind"]): boolean => kind === "passphrase" || kind === "sudo";
 
 const refreshPrompt = async (): Promise<void> => {
     renderPrompt(await globalThis.neoreDevice.promptCurrent());
@@ -415,14 +431,7 @@ const useTouchId = async (): Promise<void> => {
 $("deny").addEventListener("click", () => answer("deny"));
 $("prompt-touch-id").addEventListener("click", () => useTouchId());
 $("once").addEventListener("click", () => confirmPrompt());
-$("prompt-secret").addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key !== "Enter" || $("once").hasAttribute("disabled")) {
-        return;
-    }
-
-    event.preventDefault();
-    confirmPrompt();
-});
+confirmOnEnter($("prompt-secret"), { confirm: confirmPrompt, current: () => state.current, isHeld: () => $("once").hasAttribute("disabled") });
 $("always").addEventListener("click", () => answer("always"));
 
 // ─── Settings ───────────────────────────────────────────────────────────────
@@ -1051,6 +1060,20 @@ const renderTouchIdSwitch = (view: SettingsView): void => {
     setHidden("sudo-touch-id-error", failed === undefined);
 };
 
+/** Off stops what comes next; what already runs is the person's to end. */
+const offerToStopKeyTurns = async (): Promise<void> => {
+    const running = state.settings?.keyTurns ?? 0;
+    const [messages, run, them] = running === 1 ? ["message", "runs or waits", "it"] : ["messages", "run or wait", "them"];
+
+    if (
+        state.settings?.keyStarts === false
+        && running > 0
+        && (await globalThis.neoreDevice.confirm(`${String(running)} ${messages} from API keys still ${run} on this computer. Stop ${them} now?`))
+    ) {
+        await globalThis.neoreDevice.stopKeyTurns();
+    }
+};
+
 /** The switches that let agents use what this app drives, or what is the person's. The core refuses one if the pairing changed while the question was open. */
 const AGENT_SWITCHES = [
     {
@@ -1072,6 +1095,18 @@ const AGENT_SWITCHES = [
         setting: "acpSshAgent",
         withoutPairing: true,
     },
+    {
+        id: "agent-usage",
+        question: SWITCH_QUESTION,
+        setting: "agentUsage",
+    },
+    {
+        afterOff: offerToStopKeyTurns,
+        id: "key-starts",
+        question:
+            "Let your API keys start coding agents on this computer and write to your chats here? Whoever holds such a key decides what the agent is asked to do. What it asks you is answered in this window only, but what its own settings let it do, it does without asking.",
+        setting: "keyStarts",
+    },
 ] as const;
 
 const renderAgentSwitches = (view: SettingsView): void => {
@@ -1081,10 +1116,45 @@ const renderAgentSwitches = (view: SettingsView): void => {
         ($(id) as HTMLInputElement).checked = view[setting];
         // An agent this window starts needs no account, unlike the agents of the app's chats.
         ($(id) as HTMLInputElement).disabled = !view.paired && !("withoutPairing" in rest);
+
+        if (!("withoutPairing" in rest)) {
+            setHidden(`${id}-unpaired`, view.paired);
+        }
+
         setText(`${id}-error`, failed === undefined ? "" : failureText(failed, state.unverified));
         setHidden(`${id}-error`, failed === undefined);
     }
 };
+
+/** A box that is agreed to in a question first. `changeOf` is what it saves; its failure is kept under `id`. */
+const changeAfterQuestion = async (event: Event, { changeOf, id, question }: { changeOf: (allowed: boolean) => Record<string, unknown>; id: string; question: string }): Promise<void> => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (allowed && (confirmed === undefined || !(await globalThis.neoreDevice.confirm(question)))) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { ...changeOf(allowed), ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, id);
+};
+
+/** The state below the switch for what coding agents used. */
+const renderAgentUsage = initAgentUsage();
+
+const renderUsageSources = initUsageSources(async (source, event) => {
+    await changeAfterQuestion(event, {
+        changeOf: (allowed) => {
+            return { agentUsageSources: { [source]: allowed } };
+        },
+        id: sourceBoxId(source),
+        question: SOURCE_TEXT[source].question,
+    });
+});
 
 const pairingText = (view: SettingsView): string => {
     if (!view.paired) {
@@ -1098,6 +1168,26 @@ const pairingText = (view: SettingsView): string => {
         : `Paired with ${account}.`;
 };
 
+const NETWORK_NOTES: Record<SettingsView["shellNetwork"], string> = { dependencies: "common dependencies only", off: "no network", on: "network on" };
+
+const counted = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
+
+/** The list of pages says what is set on each. */
+const notePages = (): void => {
+    if (state.settings === null) {
+        return;
+    }
+
+    const { hosts, mcpServers, roots, sandboxUnavailable, shellNetwork } = state.settings;
+    const { all, on } = switchesOn("permissions");
+    const sandbox = sandboxUnavailable === null ? NETWORK_NOTES[shellNetwork] : "no sandbox here";
+    const servers = [...hosts.length === 0 ? [] : [`${String(hosts.length)} over SSH`], ...mcpServers.length === 0 ? [] : [`${String(mcpServers.length)} local`]];
+
+    setPageNote("folders", `${roots.length === 0 ? "No shared folder" : counted(roots.length, "shared folder", "shared folders")}, ${sandbox}`);
+    setPageNote("permissions", `${String(on)} of ${String(all)} on`);
+    setPageNote("servers", servers.length === 0 ? "None yet" : servers.join(", "));
+};
+
 const renderSettings = (): void => {
     if (state.settings === null) {
         return;
@@ -1109,6 +1199,7 @@ const renderSettings = (): void => {
 
     setText("storage-note", view.storageNote ?? "");
     setHidden("storage-note", view.storageNote === null);
+    setHidden("go-on-without", view.canGoOnWithout !== true);
     setText("pairing", pairingText(view));
     setHidden("pairing", view.settingsUnread);
     setHidden("unpair", !view.paired);
@@ -1137,6 +1228,16 @@ const renderSettings = (): void => {
     renderSudoSwitch(view);
     renderTouchIdSwitch(view);
     renderAgentSwitches(view);
+    renderUsageSources({
+        failureOf: (source) => {
+            const failed = state.guidanceErrors.message(sourceBoxId(source));
+
+            return failed === undefined ? undefined : failureText(failed, state.unverified);
+        },
+        isOn: view.agentUsage,
+        ticked: view.agentUsageSources,
+    });
+    void renderAgentUsage();
 
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
@@ -1185,6 +1286,7 @@ const renderSettings = (): void => {
     );
     setText("audit-path", `Full log: ${view.auditPath}`);
     renderFilesHosts();
+    notePages();
 
     // Only when the redraw took the focus away and nothing else has it since.
     if (focused !== undefined && focused !== "" && (document.activeElement === document.body || document.activeElement === null)) {
@@ -1273,6 +1375,7 @@ const renderFilesHosts = (): void => {
     files.roots = key;
 
     select.disabled = hosts.length === 0;
+    setHidden("files-tree", hosts.length === 0);
     setText("files-path", hosts.length === 0 ? "Connect a server to browse it." : files.folder ?? "Shared folders");
 };
 
@@ -1615,21 +1718,22 @@ $("sudo-touch-id-forget").addEventListener("click", () =>
     }, "sudo-touch-id"),
 );
 
-for (const { id, question, setting } of AGENT_SWITCHES) {
+for (const { id, question, setting, ...rest } of AGENT_SWITCHES) {
     $(id).addEventListener("change", async (event) => {
-        const checkbox = event.target as HTMLInputElement;
-        const allowed = checkbox.checked;
-        const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+        // Read first: a question that is declined unticks the box too.
+        const isTakenOff = !(event.target as HTMLInputElement).checked;
 
-        if (allowed && (confirmed === undefined || !(await globalThis.neoreDevice.confirm(question)))) {
-            checkbox.checked = false;
+        await changeAfterQuestion(event, {
+            changeOf: (allowed) => {
+                return { [setting]: allowed };
+            },
+            id,
+            question,
+        });
 
-            return;
+        if (isTakenOff && "afterOff" in rest) {
+            await rest.afterOff();
         }
-
-        await update(() => {
-            return { [setting]: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
-        }, id);
     });
 }
 
@@ -1656,6 +1760,10 @@ $("shell-network").addEventListener("change", async (event) => {
     await update(() => {
         return { shellNetwork: tier };
     });
+});
+
+$("go-on-without").addEventListener("click", () => {
+    hostAction(() => globalThis.neoreDevice.filesGoOnWithout(), (said) => said);
 });
 
 $("copy-diagnostics").addEventListener("click", () => {
@@ -1787,6 +1895,8 @@ globalThis.neoreDevice.onChanged(async () => {
         input.setSelectionRange(focused.start, focused.end);
     }
 });
+initPromptBoxes();
+initPages();
 globalThis.neoreDevice.onPromptQueued(() => refreshPrompt());
 // The dialog for a finger takes the focus and gives it back: what is typed, ticked and said for the question that is still there stays.
 window.addEventListener("focus", async () => {
@@ -1804,6 +1914,7 @@ initAcp();
 initMcpImport();
 initLoadCard();
 initMcpCommands();
-initBrowser();
+initBrowser(notePages);
 initPreviewDirect();
+initUsageSwitch();
 initInference();

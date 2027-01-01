@@ -142,6 +142,17 @@ button:disabled {
 
 #status[data-error] {
     color: var(--error);
+    /* Why a page was refused is read whole. */
+    height: auto;
+    min-height: 14px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+#insecure {
+    color: var(--error);
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 [hidden] {
@@ -150,7 +161,8 @@ button:disabled {
 
 #find-bar,
 #agent,
-#access {
+#access,
+#exception {
     align-items: center;
     display: flex;
     gap: 4px;
@@ -215,8 +227,10 @@ button:disabled {
 
 .actions button,
 #agent button,
-#access button {
+#access button,
+#exception button {
     border: 1px solid var(--border);
+    flex-shrink: 0;
     padding: 2px 12px;
 }
 

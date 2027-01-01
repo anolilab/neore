@@ -20,8 +20,8 @@ use serde_json::Value;
 
 use super::openai::OpenAi;
 use super::provider::{
-    fetch_models, http_agent, Completion, Delta, Limits, ModelInfo, Provider, ProviderError,
-    Request,
+    fetch_models, http_agent, CachePrice, Completion, Delta, Limits, ModelInfo, Provider,
+    ProviderError, Request,
 };
 use super::secrets::Vars;
 use crate::agent_policy::{asks_for_gateway, MODEL_ROUTE_NAME};
@@ -149,6 +149,10 @@ fn entry(model: &Value) -> Option<ModelInfo> {
             .into(),
         context: model.get("context_window").and_then(Value::as_u64),
         price: per_token("input_per_million").zip(per_token("output_per_million")),
+        cache_price: CachePrice {
+            read: per_token("cached_input_per_million"),
+            write: per_token("cache_write_per_million"),
+        },
     })
 }
 
@@ -317,6 +321,29 @@ mod tests {
         assert_eq!(found.id, "m1");
         assert_eq!(found.context, Some(200_000));
         assert_eq!(found.price, Some((0.000003, 0.000015)));
+        assert_eq!(found.cache_price, CachePrice::default());
+
+        // Each cache price is taken where the list has it, and one alone is no price for the other.
+        let cached = |pricing: Value| {
+            entry(&json!({ "id": "m1", "pricing": pricing }))
+                .unwrap()
+                .cache_price
+        };
+
+        assert_eq!(
+            cached(json!({ "cached_input_per_million": 0, "cache_write_per_million": 3.75 })),
+            CachePrice {
+                read: Some(0.0),
+                write: Some(0.00000375)
+            }
+        );
+        assert_eq!(
+            cached(json!({ "cached_input_per_million": 0.5 })),
+            CachePrice {
+                read: Some(0.0000005),
+                write: None
+            }
+        );
         // No price is no price, never zero: a cost would otherwise read as free.
         assert_eq!(entry(&json!({ "id": "m2" })).unwrap().price, None);
         assert!(entry(&json!({ "name": "no id" })).is_none());
@@ -330,6 +357,7 @@ mod tests {
             name: id.into(),
             context: None,
             price: Some((1.0, 2.0)),
+            cache_price: CachePrice::default(),
         };
         let mut ranked = vec![
             (4, priced("a-budget")),

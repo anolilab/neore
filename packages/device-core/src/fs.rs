@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 use crate::media::{self, Kind};
 
 pub mod batch;
+pub mod git_store;
 mod replace;
 pub mod writer;
 
@@ -135,6 +136,9 @@ fn is_name_surrogate(tag: u32) -> bool {
 #[derive(Clone, Copy)]
 enum Open {
     Read,
+    /// [`Open::Read`] of a file another program goes on using: on Windows it may rename or delete it meanwhile.
+    #[cfg_attr(not(feature = "keychain"), allow(dead_code))]
+    Shared,
     /// Fails if the name exists.
     Create,
     /// An existing file to read and write, left as it is: how [`replace`] opens what it replaces. A file that may only be
@@ -346,7 +350,7 @@ mod confined {
         let dir = open_dir(roots, parent, false)?;
         let flags = match how {
             // Non-blocking so a FIFO swapped in cannot hang the open.
-            Open::Read => libc::O_RDONLY | libc::O_NONBLOCK,
+            Open::Read | Open::Shared => libc::O_RDONLY | libc::O_NONBLOCK,
             Open::Create => libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
             Open::Change => libc::O_RDWR | libc::O_NONBLOCK,
             Open::Probe => libc::O_WRONLY,
@@ -735,8 +739,14 @@ mod confined {
 
     pub fn open_file(roots: &[PathBuf], path: &Path, how: Open) -> io::Result<File> {
         match how {
-            Open::Read => {
-                let file = options(false).open(path)?;
+            Open::Read | Open::Shared => {
+                let mut options = options(false);
+
+                if matches!(how, Open::Shared) {
+                    options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
+                }
+
+                let file = options.open(path)?;
 
                 confirm(&file, roots)?;
 
@@ -1180,6 +1190,12 @@ pub fn make_dir(raw: &str) -> Result<Value, String> {
 /// handle's real path must still lie inside a root.
 pub(crate) fn open_confined(roots: &[PathBuf], path: &Path) -> io::Result<fs::File> {
     confined::open_file(roots, path, Open::Read)
+}
+
+/// [`open_confined`] for a file that belongs to another running program, which can still rename or delete it.
+#[cfg(feature = "keychain")]
+pub(crate) fn open_shared(roots: &[PathBuf], path: &Path) -> io::Result<fs::File> {
+    confined::open_file(roots, path, Open::Shared)
 }
 
 /// Whether this platform's usual volume has one file for `A.txt` and `a.txt` (as `protect.rs` judges names).

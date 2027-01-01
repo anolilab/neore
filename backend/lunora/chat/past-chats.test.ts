@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { internalQuery } from "../lib/crpc";
 import schema from "../schema";
+import { WORDS_MARK_VERSION } from "../agent/others-words";
 import { typedTextColumn } from "../agent/shared";
 import { searchPastChats } from "./past-chats";
 import { appWrittenTextPart } from "./lib/attached-text";
@@ -63,10 +64,20 @@ const insertPrompt = (
     });
 };
 
+/** A chat its owner started by typing, so it holds their words alone (`wordsMarkVersion`) unless `fields` say otherwise. */
 const insertThread = (
     context: any,
-    fields: { botId?: string; externalThreadId?: string; isPublic?: boolean; lockedAt?: number; tags?: string[]; title: string; userId?: string },
-) => context.db.insert("threads", { model: "gpt-4o", status: "active", tags: ["chat"], userId: OWNER, ...fields });
+    fields: {
+        botId?: string;
+        externalThreadId?: string;
+        isPublic?: boolean;
+        lockedAt?: number;
+        othersWordsAt?: number;
+        tags?: string[];
+        title: string;
+        userId?: string;
+    },
+) => context.db.insert("threads", { model: "gpt-4o", status: "active", tags: ["chat"], userId: OWNER, wordsMarkVersion: WORDS_MARK_VERSION, ...fields });
 
 /** An untagged chat (as a branch, side chat or import is created), with one link per entry of `links`, in order. */
 const insertUntaggedThread = async (
@@ -80,6 +91,7 @@ const insertUntaggedThread = async (
         status: "active",
         title,
         userId: OWNER,
+        wordsMarkVersion: WORDS_MARK_VERSION,
         ...(options.createdBy !== undefined && { createdBy: options.createdBy }),
     });
 
@@ -106,6 +118,30 @@ const searchIn = (harness: ReturnType<typeof lunoraTest>, args: { limit?: number
     harness.run(async (context: any) => (await context.runQuery(searchPastChats, { now: NOW, userId: OWNER, ...args })) as Result);
 
 describe("searchPastChats", () => {
+    it("says when a title it hands back is of a chat that may hold another person's words, and not for the owner's own", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const current = await harness.run(async (context: any) => {
+                await withMemory(context);
+
+                const here = await insertThread(context, { title: "Today" });
+                const own = await insertThread(context, { title: "Own trip" });
+                const renamed = await insertThread(context, { othersWordsAt: 1, title: "Renamed by a reader" });
+
+                await insertPrompt(context, { text: "Lisbon on my own", threadId: own });
+                await insertPrompt(context, { text: "Porto once shared", threadId: renamed });
+
+                return here;
+            });
+
+            expect(await searchIn(harness, { query: "Lisbon", threadId: current })).not.toHaveProperty("othersTitles");
+            expect(await searchIn(harness, { query: "Porto", threadId: current })).toMatchObject({ othersTitles: true });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("returns the caller's own typed words from their other private chats, with title, send time and excerpt", async () => {
         const harness = lunoraTest(schema as never);
 
@@ -893,8 +929,10 @@ describe("searchPastChats with a pull request or issue reference", () => {
                 return { current: here, lent: shared };
             });
 
+            // Another reader wrote in "Listed": its title may be theirs, so the run's chat is to be marked.
             expect(await searchIn(harness, { query: "#12", threadId: current })).toStrictEqual({
                 hits: [{ linked: "pull request octo/hello#12", sentAt: SENT_AT, snippet: "my own words", title: "Listed" }],
+                othersTitles: true,
             });
             expect(await searchIn(harness, { query: "#12", threadId: lent })).toStrictEqual({ hits: [], unavailable: "not_private" });
 

@@ -62,6 +62,16 @@ describe("rankMemories", () => {
         expect(rank([candidate("a", { lastConfirmedAt: NOW - 30 * DAY })], [["a", 0.5]])[0]!.score).toBeCloseTo(0.6, 10);
     });
 
+    it("flags a memory a sign-in not the owner's own wrote, and only that one", () => {
+        const ranked = rank(
+            [candidate("own"), candidate("others", { othersWroteAt: 1 }), candidate("unset", { othersWroteAt: null })],
+            at({ others: 0.9, own: 0.9, unset: 0.9 }),
+        );
+
+        expect(Object.fromEntries(ranked.map((m) => [m.memoryId, m.othersWrote]))).toStrictEqual({ others: true, own: undefined, unset: undefined });
+        expect(ranked.find((m) => m.memoryId === "own")).not.toHaveProperty("othersWrote");
+    });
+
     it("scores a pinned memory as always fresh, and unset confidence and importance as 70 and 50", () => {
         const [pinned] = rank([candidate("a", { confidence: null, importance: undefined, lastConfirmedAt: NOW - 900 * DAY, pinned: true })], [["a", 0.5]]);
 

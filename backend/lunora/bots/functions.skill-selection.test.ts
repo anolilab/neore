@@ -161,7 +161,11 @@ describe("a bot's skill set", () => {
             invocation: null,
         });
         // A slug naming no skill at all is ordinary text.
-        await expect(resolve({ botThreadId: threadId, skillSlug: "etc" })).resolves.toStrictEqual({ enabledSkills: [expect.anything()], invocation: null });
+        await expect(resolve({ botThreadId: threadId, skillSlug: "etc" })).resolves.toStrictEqual({
+            enabledSkills: [expect.anything()],
+            invocation: null,
+            othersWrote: false,
+        });
         // In a plain chat the off skill stays off.
         await expect(resolve({ skillSlug: "deploy" })).resolves.toMatchObject({ error: expect.stringContaining("not enabled"), invocation: null });
     });

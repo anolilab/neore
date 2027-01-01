@@ -10,11 +10,14 @@ import type { Infer } from "lunorash/server";
 import { withoutUndefined } from "../lib/patch";
 import { isTaskModelAllowed } from "../tasks/logic";
 
-import type { vSubAgentRoleConfig, vSubAgentRoleName, vSubAgentRoles, vSubAgentRunRole } from "./validators";
+import type { vSubAgentRoleName, vSubAgentRoles, vSubAgentRunRole, vUserSubAgentRoleConfig, vUserSubAgentRoles } from "./validators";
 
 export type SubAgentRoleName = Infer<typeof vSubAgentRoleName>;
-export type SubAgentRoleConfig = Infer<typeof vSubAgentRoleConfig>;
-export type SubAgentRoles = Infer<typeof vSubAgentRoles>;
+/** A role with its mark (`instructionsByOthers`): as the user stores it, and as a project's reads with `subAgentRolesByOthers` applied. */
+export type SubAgentRoleConfig = Infer<typeof vUserSubAgentRoleConfig>;
+export type SubAgentRoles = Infer<typeof vUserSubAgentRoles>;
+/** A project's roles as stored: the marks are beside them (`projects.subAgentRolesByOthers`). */
+export type ProjectSubAgentRoles = Infer<typeof vSubAgentRoles>;
 export type SubAgentRunRole = Infer<typeof vSubAgentRunRole>;
 
 /** In the order the settings and the catalog list them. */
@@ -73,7 +76,13 @@ export const mergeSubAgentRoles = (user: SubAgentRoles | undefined, project: Sub
     const merged: SubAgentRoles = {};
 
     for (const name of SUB_AGENT_ROLE_NAMES) {
-        const fields: SubAgentRoleConfig = { ...setFields(user?.[name]), ...setFields(project?.[name]) };
+        // The mark goes with the instructions it was set for: the scope whose instructions win decides it.
+        const instructionsFrom = project?.[name]?.instructions === undefined ? user?.[name] : project[name];
+        const fields = withoutUndefined({
+            ...setFields(user?.[name]),
+            ...setFields(project?.[name]),
+            instructionsByOthers: instructionsFrom?.instructionsByOthers,
+        }) as SubAgentRoleConfig;
 
         if (Object.keys(fields).length > 0) {
             merged[name] = fields;
@@ -110,6 +119,7 @@ If the user asks you to do the work yourself, do it here instead. Use only the r
 const runRoleOf = (config: SubAgentRoleConfig, name: SubAgentRoleName): SubAgentRunRole => {
     return {
         ...(config.instructions?.trim() && { instructions: config.instructions.slice(0, ROLE_INSTRUCTIONS_MAX) }),
+        ...(config.instructions?.trim() && config.instructionsByOthers === true && { instructionsByOthers: true as const }),
         ...(config.model && { model: config.model }),
         name,
         ...(config.reasoningEffort !== undefined && { reasoningEffort: config.reasoningEffort }),
@@ -148,6 +158,13 @@ export const resolveHostRoleLaunch = (roles: SubAgentRoles, name: SubAgentRoleNa
     return { role: runRoleOf(roles[name] ?? {}, name) };
 };
 
+/**
+ * Whether a run's role instructions are words not the running user's own: a project owner's, or written from a sign-in not their
+ * writer's own. The run's report carries them to the lead chat, so a run on them marks the lead chain (`agent/others-words.ts`).
+ */
+export const roleInstructionsByOthers = (role: SubAgentRunRole | undefined): boolean =>
+    Boolean(role?.instructions) && (role?.instructionsBy === "projectOwner" || role?.instructionsByOthers === true);
+
 /** The block a role adds to the sub-agent's system text: the built-in standard, then the user's own instructions. */
 export const roleSystemText = (role: SubAgentRunRole): string => {
     const parts = [`ROLE: ${role.name}\n${ROLE_INSTRUCTIONS[role.name]}`];
@@ -165,6 +182,26 @@ export const roleSystemText = (role: SubAgentRunRole): string => {
     return parts.join("\n\n");
 };
 
+/** Whether saving `config` over `previous` writes instructions the role did not hold: the save a sign-in not the owner's own marks. */
+export const writesNewInstructions = (config: SubAgentRoleConfig | null, previous: SubAgentRoleConfig | undefined): boolean =>
+    Boolean(config?.instructions?.trim()) && config?.instructions !== previous?.instructions;
+
+/**
+ * `config` as a scope stores it over `previous`: `instructionsByOthers` is the server's alone, so a client's is dropped. The stored
+ * mark stays through every later save (only clearing the role drops it), and `byOthers` (a sign-in not the owner's own wrote
+ * {@link writesNewInstructions}) sets it.
+ */
+export const storedRoleConfig = (config: SubAgentRoleConfig | null, previous: SubAgentRoleConfig | undefined, byOthers: boolean): SubAgentRoleConfig | null => {
+    if (config === null) {
+        return null;
+    }
+
+    const fields = withoutUndefined({ ...config, instructionsByOthers: undefined }) as SubAgentRoleConfig;
+    const marked = previous?.instructionsByOthers === true || byOthers;
+
+    return marked && Object.keys(fields).length > 0 ? { ...fields, instructionsByOthers: true } : fields;
+};
+
 /** `roles` with one role replaced, or removed for `null`; an empty result is `{}`, never `undefined`, so a patch keeps it. */
 export const withRole = (roles: SubAgentRoles | undefined, name: SubAgentRoleName, config: SubAgentRoleConfig | null): SubAgentRoles => {
     const next: SubAgentRoles = { ...roles };
@@ -176,4 +213,39 @@ export const withRole = (roles: SubAgentRoles | undefined, name: SubAgentRoleNam
     }
 
     return next;
+};
+
+/** A project's roles with the mark of each role `byOthers` names put back on it, as {@link mergeSubAgentRoles} reads a scope. */
+export const projectRolesWithMarks = (
+    roles: ProjectSubAgentRoles | undefined,
+    byOthers: ReadonlyArray<SubAgentRoleName> | undefined,
+): SubAgentRoles | undefined => {
+    if (!roles || !byOthers?.length) {
+        return roles;
+    }
+
+    return Object.fromEntries(
+        Object.entries(roles).map(([name, config]) => [name, byOthers.includes(name as SubAgentRoleName) ? { ...config, instructionsByOthers: true } : config]),
+    ) as SubAgentRoles;
+};
+
+/**
+ * A project's roles and marks once `config` is saved for `name`, under the rules of {@link storedRoleConfig}. The marks are kept
+ * beside the roles (`projects.subAgentRolesByOthers`), never in them: `projects` is `.global()`, so its role shape stays as it was.
+ */
+export const withProjectRole = (
+    project: { subAgentRoles?: ProjectSubAgentRoles | null; subAgentRolesByOthers?: ReadonlyArray<SubAgentRoleName> | null },
+    name: SubAgentRoleName,
+    config: SubAgentRoleConfig | null,
+    byOthers: boolean,
+): { byOthers: SubAgentRoleName[]; roles: ProjectSubAgentRoles } => {
+    const marked = projectRolesWithMarks(project.subAgentRoles ?? undefined, project.subAgentRolesByOthers ?? undefined);
+    const roles = withRole(marked, name, storedRoleConfig(config, marked?.[name], byOthers));
+
+    return {
+        byOthers: SUB_AGENT_ROLE_NAMES.filter((role) => roles[role]?.instructionsByOthers === true),
+        roles: Object.fromEntries(
+            Object.entries(roles).map(([role, fields]) => [role, withoutUndefined({ ...fields, instructionsByOthers: undefined })]),
+        ) as ProjectSubAgentRoles,
+    };
 };

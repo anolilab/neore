@@ -27,7 +27,8 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+
+use crate::hmac::digest_of;
 
 /// The identical failing step that is warned about, and the one that ends the turn.
 const WARN_REPEAT: usize = 3;
@@ -127,8 +128,10 @@ impl LoopGuard {
         }
 
         let step = Step {
-            call: key_of(&[call.tool, &call.arguments.text]),
-            failure: key_of(&[&failure_text(call.result, call.arguments, self.windows)]),
+            call: digest_of(&[call.tool.as_bytes(), call.arguments.text.as_bytes()]),
+            failure: digest_of(&[
+                failure_text(call.result, call.arguments, self.windows).as_bytes()
+            ]),
         };
 
         if self.steps.len() == STOP_ALTERNATE {
@@ -175,17 +178,6 @@ fn alternation(steps: &VecDeque<Step>) -> usize {
     }
 
     length
-}
-
-fn key_of(parts: &[&str]) -> Key {
-    let mut hash = Sha256::new();
-
-    for part in parts {
-        hash.update((part.len() as u64).to_le_bytes());
-        hash.update(part.as_bytes());
-    }
-
-    hash.finalize().into()
 }
 
 /// A model's path as one spelling: a leading `./` is nothing, and where paths are case-insensitive and either separator

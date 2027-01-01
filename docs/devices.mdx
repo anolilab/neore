@@ -113,14 +113,89 @@ a device, edit its name in the list.
 
 A coding agent runs on a paired computer, not in the web app. Install one in the desktop app: its local device window lists the agents Neore can install, and an agent is installable only when its download publishes a checksum. Then approve the agent for a folder on that computer. The install itself happens only in the desktop app. Once a paired computer that is online offers an approved agent, Settings → Chat → Devices shows a Start button for it, which opens a session in that folder from the browser.
 
+While an agent works, the ring under the message box shows how full its context is. Point at it for the cost of the session. Claude Code names its cost itself. Codex does not, so Neore works out about what the session would cost at the model's list prices and calls it an estimate. It is not a bill: on a flat plan you do not pay it, and it leaves out faster speeds, the higher price of very long prompts, and the agent's own helpers.
+
 The coding setup checklist at the top of that page tracks the three steps: pair a computer, add an SSH server, and install a coding agent. A step completes by itself once your devices show it, and you can skip a step and resume it later.
+
+### Send one message to several agents
+
+From a new chat, one message can go to two or three coding agents on your computer, so you can compare what they do.
+
+1. In the new chat's **More** menu, open **Where it runs** and choose **Several agents…**
+2. Choose a folder and two or three of the agents you approved for it, or one agent on several of its models (**Choose
+   models of** the agent), then **Use these agents**. A line above the message
+   box says where the message goes. **Change agents** opens the choice again, and the cross sends to the cloud instead.
+3. Write the message and send it. Each agent gets a chat of its own with the message in it. The chats open side by side when
+   [split view](/docs/settings) is on; otherwise the first one opens and the others are in your chat list.
+
+What to know before you send:
+
+- **Each agent works in a git worktree of its own**, whatever the project's option says. **Worktrees** must be on for the
+  folder ([Give each chat its own copy of the repository](#give-each-chat-its-own-copy-of-the-repository)), and the desktop
+  app must be up to date. An agent never starts in the folder itself: when the folder is not a git repository with a commit,
+  its chat says so and nothing runs.
+- **You can choose a model for each agent**, and the same agent more than once on different models, three in all. The list is
+  what the agent itself last reported on that computer, so it can be old, and an agent that has not run there yet has none:
+  start it once in a chat of its own. Without a model, an agent runs on its own default.
+- **A chosen model is used or nothing is sent.** If the agent does not offer it any more or does not take it, for example
+  because your plan does not include it, the agent is not started, and its chat says so. The chat keeps its model when it goes
+  on later: after a restart of the app, in a fork, on another computer. If you change the model in the chat, it keeps the new one.
+  Before a chat goes to another computer with its files, the agent there must have reported the model once.
+- **Each agent uses its own account or plan**, so the message and the work count for each of them.
+- **A folder holds ten worktrees.** The dialog says how many are left, as the computer last reported it.
+- **They work at the same time.** They share one download of the newest commit when they start together, but a setup script
+  you approved runs once for each of them. The dialog shows a warning when the computer is already low on memory or busy.
+- **Each chat says which commit it starts from.** They can differ when somebody pushes between two starts. Changes in your
+  folder that are not committed are in none of them.
+- **No files.** Attachments and chats linked with `@` cannot go to an agent on your computer. Quoted text goes along. A
+  secret is handled as in any message: you are asked before it is sent. A command such as `/name` reaches the agent as
+  text, and does not run a skill of your Neore account.
+
+An agent that cannot start keeps none of the others back. If the start is refused, no chat is made for it: you are told why,
+and your message stays in the new chat with only that agent chosen, so you can send it again. If no answer came, for example
+because your connection dropped, Neore says so. Sending the same message again then starts no agent twice. If the computer
+accepted the start and the agent then could not run, for example because it is signed out, its chat says so. Permissions,
+questions and **Stop** work in each chat as usual, and every agent needs the same approvals as one you start alone.
+
+Each of these chats shows how many agents got the message, under its message box (on the phone, above it). Open it to see where
+each one stands, to go to another chat, or to show them side by side again. **Stop all** stops every one that is working, starting or
+set to continue later. If one cannot be stopped, or the computer cannot be reached, you are told which, and the others stop all the
+same. A message that still waited in one of them is not sent: it stays there for you to send.
+
+On the web and in the desktop app, **Compare changes** in the same list shows the files the agents changed, with a column for each
+agent. Open a file to see what each of them made of it, next to each other. It works with your computer off, and also for a chat whose
+folder is gone. It lists what each agent wrote with its own editing tools, turn by turn. Files an agent changed through a shell command
+are not listed. While an agent still works, press **Refresh** to read them again.
+
+When you have chosen, open that list in the chat you want and press **Keep this one**, on the web, in the desktop app or on the
+phone. Neore first says what happens to each of the others, and does nothing until you agree:
+
+1. Its agent is stopped.
+2. What is not committed is committed to the chat's own branch. Your repository's commit hooks run, and nothing is pushed.
+3. Its worktree is removed. The branch and its commits stay.
+4. The chat is archived, and says the branch and the commit its work is on.
+
+The chat you keep goes on as it is. A worktree stays, and its chat says why, when the commit is refused, when a program such as a
+development server still runs in it, or when it holds something that would be lost, such as an ignored `.env` file, a file hidden from
+git, a repository of its own, or a commit that is on no branch, which the chat names. Fix that, then
+press **Keep this one** again: Neore goes on with the ones that are left. If your computer is not online, nothing happens to the others.
+
+If the Neore app on that computer is older, if **Worktrees** is off for the folder, if the agents were started before the app was
+updated, or if the chat you keep works on another computer now, the others are stopped and archived, but their folders stay. Remove them in the desktop app's device window.
+
+Hands-free voice mode and voice notes are off while agents are chosen. A message you send from the desktop app's Quick Composer
+still goes to the cloud.
+
+On the phone these are ordinary chats in your list. You cannot start several agents from there.
 
 ### When a message gets no answer
 
 An agent can decline a message, reach a limit of its own, or end its turn
-without a word. The chat then says which of these happened, on the web and on
-the phone, below whatever the agent did write. Your message stays, and you can
-send another one.
+without a word. If the computer cannot reach Neore for a long time, the answer
+itself can get lost. The chat then says which of these happened, on the web and
+on the phone, below whatever the agent did write. Your message stays, and you
+can send another one. A command of the agent, such as `/compact`, may end
+without a word, and the chat then adds nothing.
 
 ### When an agent continues on its own
 
@@ -137,6 +212,12 @@ send, or **Continue**, goes on in the same chat with the same agent, computer, f
 session when it can, and otherwise gets the conversation again. It is told that its last turn was cut off and that background
 work it had started was stopped. Nothing is sent until you send something. The same holds when an agent exits by itself, and when
 it does not stop after you press Stop. A chat you closed on purpose, a removed computer and a deleted chat do not come back.
+
+Loading a long chat can take minutes. The chat says so meanwhile, on the phone too, and a message you send waits until the agent is
+ready. Neore waits as long as the history still arrives, up to 15 minutes. If the agent says nothing for two
+minutes, or reaches that limit, it starts afresh and gets the conversation again. **Stop** ends the loading. A message that
+waited is kept and not sent; your next one goes to a fresh agent, which gets the conversation again. You can also end it on the computer itself, with **End session** in the
+device window.
 
 ### Files an agent names in its reply
 
@@ -190,7 +271,8 @@ sheet. It is being rolled out, so you may not see it yet.
    to write the text.
 3. Press **Commit and push**. Your computer makes the commit and pushes the branch. It
    says the branch was pushed only when the computer says so. **Stop** asks the computer to
-   stop; a commit already made or a push already sent is not undone.
+   stop; a commit already made or a push already sent is not undone. Your repository's own
+   hooks run as always, however much they print. All of it may take four minutes.
 4. Enter a title and a description, then press **Open the pull request**. It is opened with
    your own sign-in on the Git host, and a link to it is shown. If that sign-in is missing
    or has expired, it names the host to connect again in Settings; the branch stays
@@ -207,9 +289,23 @@ the chat.
 
 A coding agent can go on with a session it had saved, for example when you switch
 back to it or after the app on that computer was restarted. Neore does not know
-everything such a session has read. Its requests for permission can therefore be
-allowed only in Neore on that computer. On the web and on the phone you can
-decline them.
+everything such a session has read, so the request says that it comes from a
+resumed session.
+
+- **When the app was restarted, or the agent ended by itself**, and the agent goes
+  on with its own session, you can allow the requests on the computer, on the web
+  and in the phone app, one at a time. The phone's notification offers only
+  **Deny**: open the chat to allow.
+- **In every other case** the requests can be allowed only in Neore on that
+  computer, and you can decline them on the web and on the phone. This is so when
+  Neore knows that the session was given content from outside your own words, when
+  the agent could not load its session and was given the conversation instead,
+  when you switched back to the agent, when the chat was forked or its session was
+  imported, when the agent was started again because it did not answer Stop, and
+  when Neore kept no record of what an older session was given.
+
+The app on the computer has to be up to date for this. With an older one, you
+allow the requests of a resumed chat on the computer.
 
 A message you send while the agent starts again waits, and goes out by itself
 once the agent is ready. To take it back, remove it from the queue on the web, or
@@ -222,6 +318,28 @@ so, with the minutes since its last sign. Neore does not stop it: it may still
 be working. Wait, or press Stop. The line goes when the agent moves again. A
 command that still runs, a question or permission that waits for you, and a
 computer that is offline do not count as silence.
+
+### How much your coding agents use
+
+While a coding agent runs, the desktop app notes once a minute how much processor time and memory the programs of each chat
+use. It keeps 7 days of that on the computer itself: numbers, and the names of the three heaviest programs of a time when the
+computer was slow, never what they do or which files they open. Measuring takes far less than a second of processor time an hour.
+
+**Settings → Chat → Diagnostics** shows it. **Now** lists each chat
+with what its programs use, and what ended chats left running. **History** shows when this computer was slow in the last 7 days, and
+what ran then. "Other apps" is everything that Neore did not start. A chat you locked is listed without its title.
+
+**Stop** beside a chat stops its reply, ends its agent and the programs it started, and frees their memory. The chat and its files stay,
+and your next message starts the agent again. **Stop** beside a leftover ends what an ended chat left running. Neore asks first, and
+asks again before it forces a program that does not end by itself.
+
+You can open the same page in a browser, on another computer and in the mobile app (**Your computers → See what slows your computer
+down**), and choose one of your computers there. It must be on, with Neore open and up to date. Only while that page is open does it
+send the page what its programs use: their names and numbers. Neore's servers pass that on, delete it as soon as the page has read it,
+and after a minute at the latest. Servers you reach over SSH are not measured yet.
+
+To turn the 7 days off, open the desktop app's own settings window and clear **Keep 7 days of what the coding agents use**. That
+deletes what was kept, and so does unpairing the computer.
 
 ### Use your connected apps and MCP servers
 
@@ -241,9 +359,10 @@ Your sign-in stays with Neore: the agent asks, Neore makes the call, and the age
 
 A coding agent on your own computer can also read what you typed in your Neore chats and the pull requests of its chat. This is off until you switch on **Let coding agents read my chats and pull requests** under **Settings → Chat → Devices**, then start a new chat with the agent.
 
-- It reads your own chats in the same space as its chat (the same organization, or your personal chats), within the projects the computer may use. It never sees a chat shared with others, a group chat, a public, locked or trashed chat, a chat a helper agent, a task or an automation works in, a pull request's chat, a chat that runs on a computer, a copy of someone else's chat, or another person's chat
+- It reads your own chats in the same space as its chat (the same organization, or your personal chats), within the projects the computer may use. It never sees a chat shared with others, a group chat, a public, locked or trashed chat, a chat a helper agent, a task or an automation works in, a pull request's chat, a copy of someone else's chat, or another person's chat
 - It reads only the pull requests linked to its own chat, with your source-control account, and their failing checks
-- It reads what you typed, never the replies, and names each chat by the start of your first message, never by its title. Anything you did not type yourself is left out: a teammate's or a guest's words, quotes you forwarded, a message put back from someone else. Your sensitive terms stay hidden
+- It reads what you typed. In a cloud chat that never held anyone else's words it reads the assistant's replies too. It names each chat by the start of your first message, never by its title. Anything you did not type yourself is left out: a teammate's or a guest's words, quotes you forwarded, a message put back from someone else. Your sensitive terms stay hidden
+- In a chat with a coding agent on one of your computers it reads only the messages you typed yourself, in the agent's window on that computer, on the web or on your phone, and only if the first message is one of them. It never reads that agent's replies, what a hook sent, an imported session, a message with a quote or a slash command from the list in it, or anything from before Neore recorded who typed a message
 - It can start a watch on a pull request linked to its chat, and nothing else. You are asked every time, and the answer is never remembered; only **Off** for **Watch Pull Request** removes it. In a chat on a computer a watch tells you, in your inbox and on your phone, when the pull request changes. It does not wake the agent. The agent cannot stop a watch; you do, in the app
 - Reading follows the **Ask** or **Off** you set for **List Chats**, **Read Pull Request** and **Read Failing Checks**
 - What an agent reads, it can send anywhere it can reach from your computer. Switch it on only for agents you trust
@@ -253,12 +372,13 @@ A coding agent on your own computer can also read what you typed in your Neore c
 On your own computer, Claude and Codex can use the plan you already
 have. You sign in to the agent itself, not to Neore: the login stays in
 the agent's own storage on that computer, and Neore never reads or
-stores it. Coding agents run on macOS and Linux; Windows is not
-supported yet.
+stores it. What is left of the plan is on the **Limits** tab of the usage page. Claude and Codex run on macOS and Linux. On Windows only Neore's own
+agent runs for now.
 
 First install the agent. In the desktop app, open
 **Settings → Chat → Devices → Shared folders and local servers…** and
-find **Agent registry** under **Coding agents**. Search for `Claude` or
+find **Agent registry** under **Coding agents** (in a small window, choose
+**Add or set up coding agents**). Search for `Claude` or
 `Codex` and click **Install…**. Codex also needs Node.js on the computer.
 
 A newer version of an agent is a new program: approve it for your folders again. If
@@ -299,6 +419,17 @@ Once the agent is signed in, click **Approve a folder…** and then
   reached, the agent stops. You can wait until the limit resets, or
   continue the chat with another agent or a cloud model, which is billed
   to that account.
+- If the agent says when its limit resets, you can choose **Continue when
+  the limit resets** under the stopped reply, on the web or in the desktop
+  app. A minute after that time, your message is sent to the same agent
+  once more. It is off unless you choose it, for that one stop, and you can
+  cancel it until then. If the desktop app was closed and opened again, the
+  chat picks its agent up first. It is also dropped when you send something
+  else, switch the agent, clear the context, move the chat to a worktree or
+  continue it on another computer. Nothing is sent if the chat is archived,
+  locked or paused at that time, if the agent's session has ended for another
+  reason, or if your computer cannot be reached. The reply then says so, and
+  you can run your message again yourself.
 - Your provider decides which plans include this use, so check its terms.
 - If you add `ANTHROPIC_API_KEY` under **Environment variables** in the
   same window, Claude uses that key instead of your plan, and Anthropic
@@ -322,7 +453,9 @@ project has any, Neore asks **Trust the agent settings?** once, names the files,
 starts Claude, Codex and the other agents there only after you say yes.
 
 - Trust a project only if you trust everyone who can change it. You are asked once:
-  later changes to these files are trusted too.
+  later changes to these files are trusted too. Only a message from
+  [an API key](#starts-from-api-keys) is refused after a change, until you choose
+  **Look again** beside the folder.
 - The answer is for the approved folder and its worktrees. Change it at any time with
   **Trust its agent settings** beside the folder, under **Coding agents** in the
   desktop app. For a server, the button is beside the folder in the server's section.
@@ -367,10 +500,57 @@ worktree; close them before you remove one. Also on Windows, a worktree whose
 that were due to go and stayed, and says why.
 
 Do not save files in a worktree while it is being removed: they go with it. If the
-computer goes off meanwhile, or git cannot delete a file, the next cleanup finishes
-the job where it safely can. Otherwise the window says that the removal stopped
-halfway. Everything you committed is still on the branch; open the folder, take out
-what you need and delete it yourself. It does not count as one of the ten.
+app or the computer stops meanwhile, or git cannot delete a file, the next cleanup
+looks again. No chat works in the worktree while git still deletes it. If every
+committed file is still there, it is an ordinary worktree again. Otherwise the
+window says that the removal stopped halfway. Everything you committed is still on
+the branch; open the folder, take out what you need and delete it yourself. It does
+not count as one of the ten.
+
+#### Where a new worktree starts
+
+Before it makes a new worktree, the desktop app fetches the branch the chat
+starts from, so the agent does not work on old code. That is the project's
+[default branch](/docs/projects#repositories-and-their-default-branch) for the
+repository, or else the branch your folder is on.
+
+- **Your own commits always count.** If your branch has commits that the remote
+  does not have, the worktree starts from your branch. Otherwise it starts from
+  the newest commit on the remote.
+- **Only that branch is fetched.** Your branches, files, staged changes and
+  stashes stay as they are. Your git then shows the newer state of that one
+  branch as `origin/…`, as after a fetch of your own. If you push with
+  `--force-with-lease`, look at that branch first: git compares with the state that
+  was fetched last.
+- **It does not hold up the chat.** The app waits for it 15 seconds at most. If it
+  does not work, the worktree starts from the commit your computer has, and the
+  chat says which one and why. A fetch that takes longer goes on for up to two
+  minutes, so that your next chat has it.
+
+It fetches from the remote named `origin`, on GitHub, GitLab, Bitbucket or
+Codeberg over https or ssh, or on Azure DevOps over https. A repository on another
+server, or behind an ssh host alias, starts from what your computer has.
+
+You did not start this fetch yourself, so for a private repository it uses only a
+sign-in that normally works without asking you:
+
+- over ssh, a key without a passphrase, or on macOS and Linux a key in the agent
+  that comes with ssh. The agent of a password manager, a security key and a smart
+  card are not used. On Windows no agent is used, because the app cannot tell the
+  one of ssh from a password manager's.
+- over https, GitHub's or GitLab's command line tool, Git Credential Manager (on
+  Linux only with its `cache` or `plaintext` store), or git's `store` and `cache`
+  helpers. A password in the macOS keychain (`osxkeychain`) is not used.
+
+In two cases your system can still ask: you locked the keychain in which one of
+these tools keeps its token, or you added an ssh key with `ssh-add -c`.
+
+A chat that continues, a fork, and a chat you move to a worktree or to another
+computer start from their own commit. Nothing newer is fetched for them.
+
+To turn it off for a folder, clear **Fetch before a new worktree** beside
+**Worktrees** in the desktop app's window. It stays off, also after you unpair the
+computer or take the folder's agents away.
 
 ### Keep copies of your files for each turn
 
@@ -407,8 +587,9 @@ A coding agent on your computer has no terminal to type a password in, so a comm
 
 - Your password stays on your computer: Neore's servers, the chat and the agent never get it. The app keeps it in memory only, unless you save it for Touch ID (below).
 - The app runs the command itself once your password is accepted. The agent gets only what the command prints.
+- What you see is what runs: the window names the program by its file, for example `/usr/bin/apt`. The agent's own settings do not reach the command. It runs with the system's own folders for programs and with root's home folder, so a tool that reads your settings or starts other tools of yours by name may need their full paths.
 - You are asked each time. Tick **Use it again in this chat without asking** to let the same agent use it until it stops, for 8 hours at most.
-- A command you allow this way has full control of your computer, and with the box ticked so has every later one in that chat. Every use is written to the device's activity log on your computer: the agent, the folder and the program, never its arguments.
+- A command you allow this way has full control of your computer, and with the box ticked so has every later one in that chat. After you cancel, the agent has to wait 10 seconds before it can ask again. Every use is written to the device's activity log on your computer: the agent, the folder and the program, never its arguments.
 - It is off by default, and off again when you pair or unpair. It is not available for Neore's own agent, for agents on a server you reach over SSH, or on Windows.
 
 #### Use Touch ID instead of typing
@@ -420,6 +601,80 @@ On a Mac with Touch ID you can save the password and give it with your finger. T
 - Anyone whose fingerprint is set up for your user on this Mac can use it.
 - **Forget the saved password** deletes it. It is also deleted when you turn off either switch, when you pair or unpair, when a fingerprint is added or removed, and when `sudo` fails with it.
 - Saving, deleting and every use are written to the activity log on your computer, never the password.
+
+### Show what your agents used on your usage page
+
+Turn on **Show what coding agents used on this computer** in the desktop
+app's settings window to have your usage page count them, also when you use them
+in a terminal, outside Neore. It is off by default, each computer has its own switch,
+and only that window can turn it on: not the web app and not Neore's servers.
+
+Under the switch are three ticks. **Claude Code and Codex** share one, which is set
+when you turn the switch on. **Pi** and **OpenCode** stay off until you tick them, also if you
+turned the switch on before they were there, and the app asks you first and says which folder it reads.
+Only the logs of what is ticked are read. Taking a tick off deletes what this computer sent
+of the agents it stands for and leaves the others' numbers as they are. With no tick left, all it sent is
+deleted and it no longer shows on the usage page.
+
+While it is on:
+
+- **It reads** the usage lines of the logs the ticked agents keep themselves: `.claude`
+  and `.codex` in your home folder, and `.pi/agent/sessions` for Pi. If you moved those
+  folders with `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` or
+  `PI_CODING_AGENT_SESSION_DIR` in your shell, set the same variable for coding agents in
+  the settings window too, since the app does not see your shell's. A folder you chose only
+  in Pi's own settings (`sessionDir`) or on its command line is not found.
+- **For OpenCode it reads a database**, `opencode.db` (and `opencode-*.db`) in
+  `.local/share/opencode` in your home folder, also on Windows, or where `XDG_DATA_HOME` or
+  `OPENCODE_DB` says, and the message files that versions before 1.2 left beside it. Your
+  chats are in the same database. The app takes out of it only times, providers, models, token
+  counts, the kind of each entry (an answer, a summary, a title), how it ended, and ids. The
+  provider, the kind, the end and the ids decide what counts and are not sent. It never takes
+  what was written, changes nothing there and never keeps OpenCode waiting.
+- **It sends** numbers for each day and model: tokens, answers, an estimated cost at the
+  makers' list prices, whether they were used in Neore or outside it, and a check code,
+  with which the same logs on two of your computers count once. A model that is not on the public price list is sent as "other".
+- **It never sends** what you or an agent wrote, file names, folders, projects or the ids
+  of sessions.
+
+The first time an agent is ticked it goes back 90 days, and then it looks every hour while the app runs. The
+agents delete their old logs (Claude Code after 30 days, unless you changed that), so
+older days may be missing. The window shows when it last sent, and how many files and lines
+could not be read; **Count and send now** does it at once.
+
+Pi can ask models of many makers and your own. One under a name that is not on the price list, as
+most of a reseller's and your own have, is counted as "other", without a cost. The summaries Pi writes
+when it shortens a chat, and what its tools use, name no model and count as unknown. A
+sub-agent of Pi is counted from its own session if Pi kept one, else from what the chat that
+started it says.
+
+OpenCode can run Claude Code for you. Those answers are in Claude Code's own logs, so they are
+counted as Claude Code's, outside Neore, if that is ticked, and not at all if it is not. The summaries
+OpenCode has Claude Code write when it shortens a chat are in no such log and count as OpenCode's. The titles
+OpenCode gives your chats name no model and count as unknown. If a new version of
+OpenCode keeps its numbers in a way the app does not know yet, the window says that the
+database could not be read, and what was sent before stays as it is.
+
+Sessions you started in Neore are counted as Neore's, and so is one you began in a
+terminal and continued in Neore. Sessions from before this version of the app, and from
+before you paired the computer with another account, count as outside Neore.
+
+The **Limits** tab of the usage page, opened in the desktop app on that computer, then also
+says what Claude Code and Codex each used there in the 5-hour window that is running: the tokens and
+about what they cost at list prices, by model when you open the line. Your plan's percentage
+counts every computer and the web, this line only the one you are at, so the limit
+cannot be worked out from it. When the agent has not said when its window ends, the line
+gives the times found in the logs ("since about 14:05, until about 19:05"), and there is none
+when the logs do not settle them, and none for Pi and OpenCode, which have no plan of their own. There is none either for an agent you added twice when the two
+may use different accounts, since the logs do not say whose they are. The page asks at most once a minute while the tab is on screen, and
+these numbers are not sent to Neore's servers or stored.
+
+Turning the switch off, or a tick, stops a count that is running and deletes what this computer
+sent, of every agent or of those the tick stands for.
+If the computer is offline, the app asks again until your account confirms it, also after a
+restart, and the window says so meanwhile. It stops asking after 30 days in which your
+account only answered that it does not know this computer, and at the latest 400 days
+after you turned it off, when the numbers are deleted by themselves. Pairing or unpairing turns it off as well.
 
 ## Approving actions
 
@@ -473,25 +728,40 @@ hyphen, a carriage return. In a command they can make the text on the
 screen read differently from what runs.
 
 The window therefore shows each such character where it stands, as its
-code (for example `<U+202E>`), and a line says that the text contains
-hidden characters. The command that runs is never changed. Letters with
-accents, right-to-left words, a joiner between emoji, and a joiner inside a
-word of a script that needs it are not a warning; the joiner is still
-shown as a code. So are characters that look like nothing but are not
-spaces (the braille blank, private-use characters), and, in a command or
-a path only, look-alike spaces such as the no-break space; and a byte
-order mark at the very start of a file. In words and in files a no-break
-space is left as it is: French and Japanese need it. In words (not in a
-command or a path) a joiner or non-joiner beside a letter of Persian, Indic
-and similar scripts, a zero-width space between Thai, Lao, Burmese or Khmer
-letters, and a direction mark beside Hebrew or Arabic letters are shown
-without a warning too. A very long text with many such characters is drawn
-with the first part as codes in place and the rest as plain text with each
-one written out as `<U+200B>`; the warning is then always shown.
+code (for example `<U+202E>`), and a line says that the request contains
+hidden characters. The command that runs is never changed.
+
+Ordinary writing is not a warning:
+
+- **Accents and right-to-left words** are left as they are.
+- **Marks a language needs** are shown as their code, without a warning: a
+  joiner in a Persian or Indic word, a zero-width space between Thai or
+  Khmer words, a direction mark beside a Hebrew or Arabic letter or on a
+  line that starts with one, a byte order mark at the very start of a file.
+- **Spaces such as the no-break space** are left as they are in words and in
+  files, where French and Japanese need them.
+
+A command or a path is read more strictly. There a no-break space and the
+invisible parts of an emoji are shown too, without a warning, and a direction
+mark, a zero-width space or a `\r\n` line end always warns. In the
+arguments of a tool a command or a path warns for the same things as words do,
+but a direction mark needs a Hebrew or Arabic letter right beside it.
+
+If a text has more than about a thousand such marks, the window shows the rest
+of it as one text with the codes written in it, and says so. That alone is not
+a warning.
 
 A request with hidden characters never offers **Always allow**, it asks
 **even if you already always-allowed the tool**, and a coding agent's
 request with them is never part of "Approve all".
+
+### A request longer than its box
+
+A long command, plan or set of arguments scrolls inside its box, and macOS
+may draw no scroll bar. When something is out of view, a line under the box
+says so, for example _"40 lines. Scroll to read all of it."_ A screen reader
+reads the same line with the Allow button. You see it in the app, on the web
+and in the approval window. On the phone the whole card scrolls and nothing in it is cut.
 
 If a file is longer than the window shows, the start and the end are shown
 with a line saying how many bytes lie between them. Hidden characters in
@@ -509,20 +779,22 @@ whenever the computer is paired again.
 
 Both are managed only in the desktop app's own settings window — never
 from the web page. Open it from **Settings → Chat → Devices** with
-**Shared folders and local servers…**.
+**Shared folders and local servers…**. It opens on the agents that run,
+with the other settings one click away. **Find a setting** searches all
+of them, and a wider window shows the list of pages beside the open one.
 
-**Shared folders**
+**Shared folders** (under **Folders and sandbox**)
 
 - Click **Choose folder…** to pick a folder, or type a path and click
   **Add**
 - Click **Remove** next to a folder to stop sharing it
 
-**Local MCP servers**
+**Local MCP servers** (under **Servers and tools**)
 
 Add an MCP server that runs on your computer over standard input and
 output:
 
-1. Enter a **Name** and the **Command** (for example `npx`)
+1. Open **Add a server** and enter a **Name** and the **Command** (for example `npx`)
 2. Enter the **Arguments, one per line** and, if needed, the
    **Environment, one KEY=value per line**
 3. Click **Add server**
@@ -677,6 +949,22 @@ machine only connects out to Neore; it opens no port.
 If you remove the machine in the web app, it stops by itself. Run
 `neore-host unpair` on it to erase its secret and its rules.
 
+## A page with an untrusted certificate in the browser panel
+
+The desktop app's browser panel does not open an `https` page whose certificate your computer does not trust. The server on your own
+computer often has such a certificate. The panel then says what is wrong, for which address, and whose the certificate says it is:
+
+- **Don't open** leaves the page closed. A web page cannot bring the question up again; you can, with **Reload** or by entering the address.
+- **Open anyway** opens this one address (host and port) with this one certificate. If the server shows another certificate later, the
+  panel asks again.
+
+While such a page is open, the address row says **Not secure**. **Take back** closes the page in all tabs. The panel also forgets your
+choice when you quit Neore or clear the browser profile.
+
+You cannot go on when the certificate was withdrawn or is too weak, or when the site has asked browsers never to open it without a
+trusted one. A page that another page redirects you to is not opened either: enter its address yourself. Agents cannot open such pages, also
+not one you have opened.
+
 ## Limits
 
 | Limit                                          | Value           |
@@ -698,6 +986,162 @@ told the device is offline.
 Device actions cost nothing extra: you pay only for the assistant's
 reply, as in any chat.
 
+## Starts from API keys
+
+An [API key](/docs/api#chats-on-your-computers) with the
+`computer_chats` permission can start a coding agent on your computer
+and send messages to your chats there. This is off until
+you turn on **Let my API keys start agents and write to them** in the
+desktop app's device window, on that computer. In the web app you can
+see it under **Settings → Chat → Devices** and turn it off, but not on.
+Pairing or unpairing the computer turns it off.
+
+Whoever holds the key decides what the agent is asked to do, so Neore
+treats the message as one you did not type:
+
+- **Every request of the agent waits in the device window.** You
+  cannot allow it from the web or your phone; you can decline it there.
+  This stays so for messages you type later in the same chat. `/clear`
+  ends it, because it opens a fresh agent.
+- **The agent must be in a mode that asks you.** Claude Code gets such
+  a message only in its mode **Manual** and Codex only in **Read-only**.
+  Other agents get none, because Neore cannot be sure that they ask. For
+  a chat you already have, choose the mode first: open the chat in the
+  device window on that computer and pick it under **Mode**. Codex needs
+  that each time its chat is opened again, even when it shows the mode
+  already, because it does not say who answers its questions. A chat the
+  key starts is put in the mode for you, and your own chats keep theirs.
+- **An agent that leaves that mode is stopped** while it works on such a
+  message, and the chat says so. Only a mode you pick in the device window
+  yourself is left alone.
+- **It must not name a slash command or a skill.** One can allow tools in
+  advance, and the agent takes its name in a message as your own word. A
+  message that begins with `/` is refused, and for Codex also one with a
+  name behind a dollar sign (`$deploy`). You can still type such a message
+  yourself.
+- **The project must be as you trusted it.** Files in a project can tell a
+  coding agent to run something or allow it in advance: hooks, MCP servers,
+  rules, agents, skills and commands. An agent reads some of them again while
+  it runs, so a `git pull` could bring one nobody looked at. If any is new or
+  changed since you [trusted the project](#trust-a-projects-agent-settings),
+  a message to one of your own chats is refused. Choose **Look again** beside
+  the folder in the device window: Neore names what is new, changed or gone,
+  and asks. The same goes once for a project you trusted while starts from
+  API keys were off.
+- **A chat that a key starts works without the project's own settings.**
+  The project's hooks, MCP servers, commands, skills and agents are not
+  loaded there, so nothing a pull brings can run unasked. The agent is told to
+  read `CLAUDE.md` and `AGENTS.md` itself. Claude still keeps to what the
+  project forbids. This stays so when you go on in that chat; start one
+  yourself to work with the project's settings.
+- **Nothing is sent again by itself.** After a usage limit, a message from
+  a key does not go on when the limit resets. You can run it again.
+- **Your apps and MCP servers ask too**, even for a tool that only reads.
+- **Only folders you approved** for that agent on that computer, and at
+  most three messages from API keys at once.
+- The chat names the key beside the message, and the computer shows a
+  notice when a key starts an agent.
+
+What you allowed an agent yourself still holds, and it does that without
+asking: the rules, agents and hooks in its settings in your home folder and
+in a project you trust. For example, if `~/.claude/agents` has an agent with
+`permissionMode: acceptEdits`, it writes files without a question, also when
+a message from a key set it to work. Most agents read files without a
+question. A key that may also read gets the agent's reply.
+
+Turning the switch off stops what comes next. What already runs goes
+on: the device window tells you how many there are and offers to stop
+them. If you revoke the key, messages the computer has not taken yet are
+not run.
+
+It works on a computer with the desktop app, not on a server you added
+over SSH or a machine paired by code.
+
+## Starts from your tasks
+
+A [task](/docs/triggers) can be worked by a coding agent on your own
+computer, also while you are away: by its schedule, when you press
+**Run**, or when the tasks it waited for are done. This is off until you
+allow it, for each agent in each folder:
+
+1. In the desktop app's settings window, on that computer, go to **Coding
+   agents → Agents** (in a small window, choose **Add or set up coding
+   agents**) and approve the folder for the agent.
+2. Turn on **Worktrees** for the folder, under **Coding agents → Folder
+   features**.
+3. Tick **May be started without me** below the agent, beside the folder.
+4. In the web app, open **Tasks**, make a task, and choose **An agent on
+   my computer** under **Assigned to**. Pairs that cannot be chosen are
+   listed too, each with what is missing.
+
+In the web app you can see the switch under **Settings → Chat →
+Devices** and turn it off, but not on. Pairing or unpairing the computer
+turns it off.
+
+What a run is like:
+
+- **Each run is a new chat and does not know the earlier ones.** Write
+  what it needs into the instructions. It must not name a slash command
+  or a skill.
+- **It works in a worktree of its own**, so it does not touch what you
+  have open in the folder.
+- **It works without the project's own settings:** its hooks, MCP
+  servers, commands, skills and agents are not loaded. The agent is told
+  to read `CLAUDE.md` and `AGENTS.md` itself.
+- **What it asks for waits for you in the device window on that
+  computer.** You cannot allow it from the web or your phone. A question
+  the agent asks you as a form can be answered in the chat too. If nobody answers for
+  30 minutes, the run is stopped and the task is free for its next run.
+  You can go on in the chat.
+- **Nothing checks the result.** The task says **Finished** and not **Done**,
+  and how many files your rules let the agent change. Look at the changes in the chat before you
+  build or run anything there. You can commit them or open a pull request
+  there too.
+- **Only you can set up, change or start such a task**, signed in to the
+  Neore app. An API key, the browser extension or an admin acting as you
+  cannot. A task that waited for others starts by itself only when a
+  schedule or you yourself began them.
+
+### Let a run change files without asking
+
+Below the switch you can tick rules for that agent and folder. They hold
+only in a chat that a run started, only for its first message, and only in
+the run's own worktree.
+
+- **Change files without asking** is there for Claude Code and for
+  Neore's own agent. Settings, keys, hooks and other files that act by
+  themselves still wait for you.
+- **Commands and reading the linked pull request always wait for you.**
+  There is no rule for them yet, and none at all for Codex, which does not
+  say what becomes of a file. The window says so under the switch.
+
+What you allowed an agent yourself, in its own settings, it does without
+asking, here as in any chat. Neore cannot see those rules.
+
+### When a run is skipped
+
+A computer that is off, or has three runs at work, is waited for up to 15
+minutes. After that the run is skipped and not made up for. It is skipped
+at once when the switch or the worktrees are off, when 24 runs have
+started on that computer within 24 hours, or when the folder has no room
+for another run. Runs that are skipped in a row for the same
+reason give you one notice, and one row in the task's history. When only
+you can solve the reason, the schedule pauses at the third one.
+
+### Room for more runs
+
+A folder has room for ten worktrees, and each run that changed something
+keeps one. The task says how many more runs there is room for. To make room, open the
+chats of earlier runs and commit or discard what they changed, or delete
+the chats you do not need. A worktree goes by itself a day after its run
+when nobody wrote in the chat and nothing is in it. The branch stays.
+
+The agent of a run is ended after an hour without work, so that other
+agents find a place. You can go on in its chat at any time.
+
+It works on a computer with the desktop app, not on a server you added
+over SSH or a machine paired by code.
+
 ## Where devices work
 
 Device tools are only offered in **your own private chats**, while
@@ -710,7 +1154,8 @@ you are in the chat. They are never offered in:
   runs
 
 This keeps other people's text, and runs nobody is watching, away
-from your computer.
+from your computer. The one exception is a coding agent that you allowed
+[your tasks](#starts-from-your-tasks) to start.
 
 ## Activity
 
@@ -722,7 +1167,8 @@ Requests that followed outside content are marked
 **After outside content**.
 
 The desktop app keeps its own log of every decision, shown under
-**Recent activity** in its settings window, with the path of the full
+**Recent activity** in its settings window (under **Activity and
+data**), with the path of the full
 log file.
 
 ## Continue a chat on another computer
@@ -774,8 +1220,8 @@ What to know before you push:
 Both computers need the Neore desktop app on macOS or Linux, up to
 date and online. The remote must be on GitHub, GitLab, Bitbucket or
 Codeberg, over https or ssh, or on Azure DevOps over https. On the other computer, turn on
-**Worktrees** for the folder under **Folder features** in the desktop
-app's window.
+**Worktrees** for the folder under **Coding agents → Folder features**
+in the desktop app's window.
 
 ## Removing a device
 
@@ -796,7 +1242,11 @@ You can end a pairing from either side:
 - **From the computer** — click **Unpair this computer** in the
   desktop app's settings window. The saved agent sessions the app
   opened, on this computer and on the servers it can reach, are
-  deleted.
+  deleted, and so is what it sent about
+  [the use of your coding agents](#show-what-your-agents-used-on-your-usage-page).
+  For that last part the app keeps the pairing's key, and uses it for nothing
+  else, until your account confirms the deletion or the app
+  [stops asking](#show-what-your-agents-used-on-your-usage-page).
 
 ## Troubleshooting
 
@@ -810,6 +1260,18 @@ read
 - **Solution:** Your pairing, folders and servers are still in the file, and Neore
   saves nothing over it. Quit Neore and start it again. If the message stays, check
   that no backup or virus scanner holds `device.json` in Neore's data folder.
+
+**Issue:** The desktop app says that some of its files could not be read or were
+damaged, and a coding agent does not start
+- **Solution:** Neore cannot tell whether that agent was linked to a server of your own,
+  or whether this computer was removed from your account, so it starts nothing on a guess.
+  The message names each file, where it is and why it cannot be used. A file that could
+  not be read is still whole: quit Neore and start it again. A copy of a damaged one is
+  kept with the ending `.damaged`.
+  What you set again, such as the link of one agent, works at once. For everything else
+  the file may have held, Neore keeps refusing until you choose **Go on without these
+  files** in the device window. It then treats what was lost as never set: an agent you
+  had linked to your own server and did not link again starts on its own account.
 
 **Issue:** The assistant does not use my computer
 - **Solution:** Check that the device shows **Online** — the desktop

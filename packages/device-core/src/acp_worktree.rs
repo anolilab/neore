@@ -20,6 +20,7 @@ use serde_json::Value;
 use crate::acp::AcpConsent;
 use crate::actions::now_ms;
 use crate::engine::DeviceState;
+use crate::project_settings::files::TrustedFiles;
 use crate::store::Settings;
 
 /// The most worktrees this computer registers, and the most for one folder.
@@ -78,7 +79,66 @@ pub struct AcpWorktree {
     /// Git is deleting the folder, or stopped halfway: no session runs there, and it takes none of the folder's places.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removing: bool,
+    /// The run of the chat it was made for, when that chat is one of several one message was sent to (`acp_retire.rs`). Unset for any other, and for one
+    /// made before this computer kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
     pub thread_id: String,
+    /// Set while it is that of a run nobody was there for, and nobody has written in its chat: the app takes it away by itself then, a day after the run and only
+    /// when it holds nothing (`apps/desktop/src/acp/worktree-sweep.ts`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unattended: Option<WorktreeRun>,
+    /// Where its work is, written with [`Self::removing`] right before git deletes and gone with that mark: once the folder is gone, nothing else says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<WorktreeWork>,
+}
+
+/// What is known of the run a worktree was made for, by the clock on the wall.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeRun {
+    /// Its last sign of life. While it is at work, the latest it can be: an app that stops meanwhile leaves no other word of its end.
+    pub alive_at: u64,
+    /// When its prompt left: what is newer in the folder is the run's. Unset until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began_at: Option<u64>,
+}
+
+/// The longest a turn lasts: the backend ends it then (`HOST_TURN_MAX_MS` in `backend/lunora/acp/lib/constants.ts`).
+const RUN_MAX_MS: u64 = 6 * 60 * 60 * 1000;
+
+impl WorktreeRun {
+    fn starting(now: u64) -> Self {
+        WorktreeRun {
+            alive_at: now + RUN_MAX_MS,
+            began_at: None,
+        }
+    }
+}
+
+/// What the app tells of the run a worktree was made for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunEvent {
+    /// Its prompt left.
+    Begins,
+    /// Its agent has nothing to do any more.
+    Rests,
+    /// Somebody wrote in its chat: from now on it is a worktree like any other.
+    Taken,
+}
+
+/// The branch the work of a worktree is on, and that branch's commit.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeWork {
+    pub branch: String,
+    pub commit: String,
+}
+
+impl WorktreeWork {
+    pub(crate) fn is_valid(&self) -> bool {
+        valid_branch(&self.branch) && valid_commit(&self.commit)
+    }
 }
 
 /// A folder with worktrees that an update of `agent_key` took the approval of ([`drop_updated_approvals`]).
@@ -107,7 +167,11 @@ pub struct WorktreeRegistration {
     pub container_ino: String,
     pub folder_id: String,
     pub id: String,
+    #[serde(default)]
+    pub run_id: Option<String>,
     pub thread_id: String,
+    #[serde(default)]
+    pub unattended: bool,
 }
 
 /// A change to one folder's switches. Turning one on names the pairing epoch the window read (`SettingsUpdate`).
@@ -117,13 +181,17 @@ pub struct FolderFeaturesUpdate {
     pub checkpoints: Option<bool>,
     pub files: Option<bool>,
     pub folder_id: String,
+    pub start_from_local: Option<bool>,
     pub worktrees: Option<bool>,
 }
 
 impl FolderFeaturesUpdate {
     /// Whether this update turns something on, which is what the epoch rule guards.
     pub(crate) fn enables(&self) -> bool {
-        self.worktrees == Some(true) || self.files == Some(true) || self.checkpoints == Some(true)
+        self.worktrees == Some(true)
+            || self.files == Some(true)
+            || self.checkpoints == Some(true)
+            || self.start_from_local == Some(false)
     }
 }
 
@@ -145,6 +213,13 @@ pub struct StartWorktree {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handoff: Option<StartHandoff>,
     pub id: String,
+    /// The approved folder itself is no answer: when it is no repository with a commit, nothing starts, where a start without this
+    /// opens in the folder. Set for a chat that is one of several with the same task, so no two of them share a folder.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only: bool,
+    /// The run the chat is one of, kept with the worktree: only one that has it can be retired when the person keeps another chat of that run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
     /// The branches the project's repositories start from, for a NEW worktree: the desktop takes the one whose repository is this folder's own
     /// remote, where the folder has that branch, and the folder's own commit otherwise. Never set together with another way to name a start.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -202,11 +277,13 @@ pub(crate) fn project_trusted(settings: &Settings, folder_id: &str) -> bool {
         .is_some_and(|features| features.agent_settings)
 }
 
-/// Sets or takes back the trust in a project's own agent settings. The folder must be one an agent is approved for.
+/// Sets or takes back the trust in a project's own agent settings. The folder must be one an agent is approved for. `files` is what the person was shown
+/// of them; without it the project is trusted for what they type, and for nothing an API key sends.
 pub(crate) fn trust_project(
     settings: &mut Settings,
     folder_id: &str,
     trusted: bool,
+    files: Option<TrustedFiles>,
 ) -> Result<(), String> {
     if !settings
         .acp_consents
@@ -221,6 +298,13 @@ pub(crate) fn trust_project(
         .entry(folder_id.to_owned())
         .or_default()
         .agent_settings = trusted;
+
+    match files.filter(|_| trusted) {
+        Some(files) => settings
+            .acp_project_files
+            .insert(folder_id.to_owned(), files),
+        None => settings.acp_project_files.remove(folder_id),
+    };
 
     Ok(())
 }
@@ -324,6 +408,33 @@ pub(crate) fn consent_for_id(
     }
 }
 
+/// The worktree registered under this folder and id, whatever its folder's switch and approvals say: for what judges those itself.
+pub(crate) fn registered_as<'a>(
+    settings: &'a Settings,
+    folder_id: &str,
+    id: &str,
+) -> Option<&'a AcpWorktree> {
+    settings
+        .acp_worktrees
+        .iter()
+        .find(|known| known.folder_id == folder_id && known.id == id)
+}
+
+/// Whether the folder has a whole worktree that was made for this chat of this run.
+pub(crate) fn run_holds(
+    settings: &Settings,
+    folder_id: &str,
+    run_id: &str,
+    thread_id: &str,
+) -> bool {
+    settings.acp_worktrees.iter().any(|known| {
+        known.folder_id == folder_id
+            && known.run_id.as_deref() == Some(run_id)
+            && known.thread_id == thread_id
+            && !known.removing
+    })
+}
+
 /// The registered worktree at `canonical` (any agent), with the approval of its folder: what decides whether a terminal
 /// could start there without naming an agent.
 pub(crate) fn worktree_at(settings: &Settings, canonical: &str) -> Option<SessionRoot> {
@@ -338,6 +449,22 @@ pub(crate) fn worktree_at(settings: &Settings, canonical: &str) -> Option<Sessio
 /// Eight lower-case hex digits: the id becomes a folder name and a branch name, so nothing else is taken.
 pub fn valid_id(id: &str) -> bool {
     id.len() == 8 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A commit's whole id, SHA-1 or SHA-256.
+pub(crate) fn valid_commit(commit: &str) -> bool {
+    matches!(commit.len(), 40 | 64)
+        && commit
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The id of a send to several agents, as the backend checks it: hex digits and dashes, 36 of them.
+pub(crate) fn valid_run(run: &str) -> bool {
+    run.len() == 36
+        && run
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'-'))
 }
 
 /// A branch name git takes, and a short one: `git check-ref-format` without git.
@@ -385,6 +512,28 @@ pub(crate) fn worktree_path(consent_path: &str, id: &str) -> Result<PathBuf, Str
     Ok(parent.join(container).join(id))
 }
 
+/// How many worktrees `folder_id` may still get: what is left of its own places and of the computer's.
+pub(crate) fn places_left(settings: &Settings, folder_id: &str) -> usize {
+    let taken = settings
+        .acp_worktrees
+        .iter()
+        .filter(|known| !known.removing)
+        .count();
+
+    MAX_PER_FOLDER
+        .saturating_sub(places_taken(settings, folder_id))
+        .min(MAX_WORKTREES.saturating_sub(taken))
+}
+
+/// How many `folder_id` has.
+pub(crate) fn places_taken(settings: &Settings, folder_id: &str) -> usize {
+    settings
+        .acp_worktrees
+        .iter()
+        .filter(|known| !known.removing && known.folder_id == folder_id)
+        .count()
+}
+
 /// Whether the registry may hold worktree `id` of `folder_id` for `thread_id`: the entry is this thread's own, or there is none and both caps
 /// have room. The one rule a start and a registration share, with the one set of phrases.
 fn admission(
@@ -400,24 +549,8 @@ fn admission(
     {
         Some(known) if known.thread_id != thread_id => Err(START_OTHER_THREAD),
         Some(_) => Ok(()),
-        None => {
-            let in_folder = settings
-                .acp_worktrees
-                .iter()
-                .filter(|known| known.folder_id == folder_id && !known.removing)
-                .count();
-            let overall = settings
-                .acp_worktrees
-                .iter()
-                .filter(|known| !known.removing)
-                .count();
-
-            if in_folder >= MAX_PER_FOLDER || overall >= MAX_WORKTREES {
-                Err(START_TOO_MANY)
-            } else {
-                Ok(())
-            }
-        }
+        None if places_left(settings, folder_id) == 0 => Err(START_TOO_MANY),
+        None => Ok(()),
     }
 }
 
@@ -445,7 +578,7 @@ pub(crate) fn start_worktree(
     if request.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "id" | "branch" | "baseBranch" | "handoff" | "startBranches"
+            "id" | "branch" | "baseBranch" | "handoff" | "only" | "run" | "startBranches"
         )
     }) {
         return Err(START_INVALID.into());
@@ -482,6 +615,18 @@ pub(crate) fn start_worktree(
         Some(_) => return Err(START_INVALID.into()),
     };
 
+    let only = match request.get("only") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
+    let run = match request.get("run") {
+        None => None,
+        Some(Value::String(run)) if valid_run(run) => Some(run.clone()),
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
     if !worktrees_on(settings, folder_id) {
         return Err(START_OFF.into());
     }
@@ -503,6 +648,8 @@ pub(crate) fn start_worktree(
         branch,
         handoff,
         id: id.to_owned(),
+        only,
+        run,
         start_branches,
     }))
 }
@@ -666,6 +813,9 @@ pub(crate) fn prune(settings: &mut Settings) {
         .cloned()
         .collect();
 
+    settings
+        .acp_project_files
+        .retain(|folder_id, _| features.get(folder_id).is_some_and(|on| on.agent_settings));
     settings.folder_features = features;
     settings.acp_updated_folders = updated;
     settings.acp_worktrees = worktrees;
@@ -682,6 +832,16 @@ pub(crate) fn apply_features(
         .any(|consent| consent.folder_id == update.folder_id)
     {
         return Err("that folder is not approved for any agent".into());
+    }
+
+    match update.start_from_local {
+        Some(true) => {
+            settings.start_from_local.insert(update.folder_id.clone());
+        }
+        Some(false) => {
+            settings.start_from_local.remove(&update.folder_id);
+        }
+        None => {}
     }
 
     if update.worktrees.is_some() || update.files.is_some() || update.checkpoints.is_some() {
@@ -858,6 +1018,26 @@ pub(crate) fn git_access(consent_path: &str, worktree: &Path) -> Result<GitAcces
 }
 
 impl DeviceState {
+    /// Changes the list of worktrees, and has the offers sent again when the folder takes more or fewer than before: they say how many.
+    fn change_places<T>(
+        &self,
+        folder_id: &str,
+        change: impl FnOnce(&mut Settings) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let (changed, is_other) = self.change_settings(|settings| {
+            let before = places_left(settings, folder_id);
+            let changed = change(settings)?;
+
+            Ok((changed, places_left(settings, folder_id) != before))
+        })?;
+
+        if is_other {
+            self.emit(crate::engine::Event::Changed);
+        }
+
+        Ok(changed)
+    }
+
     /// Records a worktree the desktop made for a thread. Refused unless the folder is approved and its switch is on, the
     /// id and the names are well-formed, and the disk shows what the request says: the folder this app made as the
     /// container, and a linked worktree of the approved folder at the path made here. Not reachable from the window's
@@ -871,6 +1051,7 @@ impl DeviceState {
             || !valid_thread_id(&request.thread_id)
             || !valid_number(&request.container_dev)
             || !valid_number(&request.container_ino)
+            || !request.run_id.as_deref().is_none_or(valid_run)
         {
             return Err(REFUSED.into());
         }
@@ -899,11 +1080,14 @@ impl DeviceState {
             id: request.id,
             path: path.to_string_lossy().into_owned(),
             removing: false,
+            run_id: request.run_id,
             thread_id: request.thread_id,
+            unattended: request.unattended.then(|| WorktreeRun::starting(now_ms())),
+            work: None,
         };
 
         // Judged again under the lock: the switch or the approval can have gone while the disk was read.
-        self.change_settings(|settings| {
+        self.change_places(&entry.folder_id, |settings| {
             if !worktrees_on(settings, &entry.folder_id)
                 || !settings
                     .acp_consents
@@ -920,7 +1104,14 @@ impl DeviceState {
                 .iter_mut()
                 .find(|known| known.folder_id == entry.folder_id && known.id == entry.id)
             {
-                Some(known) => *known = entry.clone(),
+                // What a worktree was made for stays: a later start of the chat may come without it, and none can change it.
+                Some(known) => {
+                    *known = AcpWorktree {
+                        run_id: known.run_id.take().or_else(|| entry.run_id.clone()),
+                        unattended: known.unattended.or(entry.unattended),
+                        ..entry.clone()
+                    }
+                }
                 None => settings.acp_worktrees.push(entry.clone()),
             }
 
@@ -930,28 +1121,74 @@ impl DeviceState {
         Ok(entry)
     }
 
+    /// Notes what the run of this chat did, on the worktree made for it. `false` when there is none, or somebody wrote in the chat before.
+    pub fn acp_worktree_run(&self, thread_id: &str, event: RunEvent) -> Result<bool, String> {
+        let is_its =
+            |known: &AcpWorktree| known.thread_id == thread_id && known.unattended.is_some();
+
+        // Asked for every message of every chat: nothing is written where nothing changes.
+        if !self.settings().acp_worktrees.iter().any(is_its) {
+            return Ok(false);
+        }
+
+        self.change_settings(|settings| {
+            let now = now_ms();
+
+            for known in settings
+                .acp_worktrees
+                .iter_mut()
+                .filter(|known| is_its(known))
+            {
+                known.unattended = known.unattended.and_then(|run| match event {
+                    RunEvent::Begins => Some(WorktreeRun {
+                        began_at: Some(now),
+                        ..WorktreeRun::starting(now)
+                    }),
+                    RunEvent::Rests => Some(WorktreeRun {
+                        alive_at: now,
+                        ..run
+                    }),
+                    RunEvent::Taken => None,
+                });
+            }
+
+            Ok(true)
+        })
+    }
+
     /// Marks a worktree whose folder the desktop is about to have git delete, or takes the mark back. It is on disk before
-    /// this returns, so a computer that goes off meanwhile still knows. `false` when there is no such entry.
+    /// this returns, so a computer that goes off meanwhile still knows. `work` is where its work is, when the desktop has looked: it is kept with the
+    /// mark and goes with it. `false` when there is no such entry.
     pub fn acp_worktree_removing(
         &self,
         folder_id: &str,
         id: &str,
         removing: bool,
+        work: Option<WorktreeWork>,
     ) -> Result<bool, String> {
-        self.change_settings(|settings| {
+        if !work.as_ref().is_none_or(WorktreeWork::is_valid) {
+            return Err(REFUSED.into());
+        }
+
+        self.change_places(folder_id, |settings| {
             let known = settings
                 .acp_worktrees
                 .iter_mut()
                 .find(|known| known.folder_id == folder_id && known.id == id);
 
-            Ok(known.map(|known| known.removing = removing).is_some())
+            Ok(known
+                .map(|known| {
+                    known.removing = removing;
+                    known.work = work.filter(|_| removing);
+                })
+                .is_some())
         })
     }
 
     /// Forgets a worktree, after the desktop removed its folder (or found it gone), and with a folder's last one what an
     /// agent's update had kept for it. Nothing is deleted here. `false` when there was no such entry.
     pub fn acp_worktree_unregister(&self, folder_id: &str, id: &str) -> Result<bool, String> {
-        self.change_settings(|settings| {
+        self.change_places(folder_id, |settings| {
             let before = settings.acp_worktrees.len();
 
             settings

@@ -9,6 +9,7 @@
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import { vRunCounts } from "../acp/validators";
 import { vPrecheckCursor } from "../triggers/validators";
 
 export const vTaskStatus = v.union(
@@ -25,7 +26,39 @@ export const vGoalStatus = v.union(v.literal("active"), v.literal("completed"), 
 
 export const vTaskRunOrigin = v.union(v.literal("manual"), v.literal("dependency"), v.literal("schedule"), v.literal("retry"), v.literal("repair"));
 
-export const vTaskRunStatus = v.union(v.literal("running"), v.literal("passed"), v.literal("failed"), v.literal("error"), v.literal("cancelled"));
+/** Who began the chain of tasks a cycle belongs to: `owner`, the person on their own sign-in or a schedule; `other`, any other sign-in or key of theirs. */
+export const vTaskBegunBy = v.union(v.literal("owner"), v.literal("other"));
+
+export type TaskBegunBy = Infer<typeof vTaskBegunBy>;
+
+/** Who works a task (`worker.ts#workerOf`). */
+export const vTaskWorker = v.union(v.literal("chat"), v.literal("cloud"), v.literal("computer"));
+
+export type TaskWorker = Infer<typeof vTaskWorker>;
+
+/**
+ * How the last run ended, and who worked it then: the task may have another worker since. `done` of a computer was checked by nobody. `stopped`: it was ended before it was
+ * done and nothing is broken, so the task is free again.
+ */
+export const vTaskLastEnd = v.object({ by: vTaskWorker, how: v.union(v.literal("done"), v.literal("failed"), v.literal("stopped")) });
+
+export type TaskLastEnd = Infer<typeof vTaskLastEnd>;
+
+export type TaskRunOrigin = "dependency" | "manual" | "repair" | "retry" | "schedule";
+
+/**
+ * `finished`: a coding agent on the person's computer ended its turn, and nothing checked the result. `skipped`: slots in a row that such a task could not use,
+ * for one and the same reason (`vTaskSkippedRow`).
+ */
+export const vTaskRunStatus = v.union(
+    v.literal("running"),
+    v.literal("passed"),
+    v.literal("failed"),
+    v.literal("error"),
+    v.literal("cancelled"),
+    v.literal("finished"),
+    v.literal("skipped"),
+);
 
 /** Tools a run went without because nobody was there to approve them: the first names, and how many more. */
 export const vUnavailableTools = v.object({ more: v.number(), names: v.array(v.string()) });
@@ -48,6 +81,8 @@ export const vVerdict = v.object({
  * (`nothing_new`), its model gate found nothing to do (`nothing_to_do`), the check
  * could not be finished (`check_failed`), or the task was edited while it was being
  * checked (`check_edited`).
+ *
+ * `computer_…`: a task for a coding agent on the person's computer (`tasks/computer-place.ts`) could not use the slot there.
  */
 export const vTaskSkipReason = v.union(
     v.literal("still_running"),
@@ -59,7 +94,72 @@ export const vTaskSkipReason = v.union(
     v.literal("check_failed"),
     v.literal("check_edited"),
     v.literal("account_closed"),
+    v.literal("computer_offline"),
+    v.literal("computer_busy"),
+    v.literal("computer_day_full"),
+    v.literal("computer_late"),
+    v.literal("computer_no_room"),
+    v.literal("computer_switch_off"),
+    v.literal("computer_not_approved"),
+    v.literal("computer_worktrees_off"),
+    v.literal("computer_limited"),
+    v.literal("computer_outdated"),
+    v.literal("computer_removed"),
 );
+
+/**
+ * The coding agent on one of the person's own computers that works the task, in a folder they approved there. The labels are what it was called when it was
+ * chosen, for a pair that is gone since.
+ */
+export const vTaskComputerAgent = v.object({
+    agentKey: v.string().max(128),
+    agentLabel: v.string().max(200),
+    deviceId: v.id("devices"),
+    deviceName: v.string().max(200),
+    folderId: v.string().max(128),
+    folderLabel: v.string().max(200),
+});
+
+export type TaskComputerAgent = Infer<typeof vTaskComputerAgent>;
+
+/** The same as a client chooses it: the labels are read from the computer's own report. */
+export const vTaskComputerAgentInput = v.object({ agentKey: v.string().max(128), deviceId: v.string().max(128), folderId: v.string().max(128) });
+
+/** The cycle that waits for its computer: why, until when, and when the next look is. */
+export const vTaskComputerWait = v.object({
+    cycle: v.string(),
+    lookAt: v.number(),
+    reason: v.union(v.literal("computer_offline"), v.literal("computer_busy")),
+    until: v.number(),
+});
+
+/** Where the round under way stands on its computer. */
+export const vTaskComputerRun = v.union(
+    v.object({ reason: v.union(v.literal("computer_busy"), v.literal("computer_offline")), state: v.literal("waiting_for_computer"), until: v.number() }),
+    v.object({ state: v.literal("running"), threadId: v.union(v.string(), v.null()) }),
+    // The agent asked something, and the run is stopped at `until`. A request can be allowed at that computer alone; a question of its own can be answered in the chat too.
+    v.object({
+        answerIn: v.union(v.literal("chat"), v.literal("window")),
+        state: v.literal("waiting_for_person"),
+        threadId: v.union(v.string(), v.null()),
+        until: v.number(),
+    }),
+);
+
+export type TaskComputerRun = Infer<typeof vTaskComputerRun>;
+
+/** A run on a computer, by the names of then, with the turn it is (`streamId`). */
+export const vTaskRunComputer = v.object({
+    agentLabel: v.string(),
+    counts: v.optional(vRunCounts),
+    deviceId: v.id("devices"),
+    deviceName: v.string(),
+    folderLabel: v.string(),
+    streamId: v.optional(v.id("persistentStreams")),
+});
+
+/** The slots one `skipped` row stands for: how many, and the latest. */
+export const vTaskSkippedRow = v.object({ count: v.number(), lastAt: v.number(), reason: vTaskSkipReason });
 
 /** Why a round was refused before it ran (`claimRound`). */
 export const vTaskStartRefusal = v.union(

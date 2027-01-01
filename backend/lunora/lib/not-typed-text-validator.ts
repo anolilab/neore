@@ -19,6 +19,7 @@ export const vNotTypedDraft = v.union(
     v.literal("organizationValue"),
     v.literal("collaborator"),
     v.literal("extension"),
+    v.literal("computer"),
 );
 
 /** A send's `draftFrom` (`not-typed-text.ts#DraftFrom`): a draft's source, or `impersonated`. */

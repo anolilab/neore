@@ -247,10 +247,6 @@ vi.mock("@/features/projects/components/move-to-project-dialog", () => {
     return { default: () => null };
 });
 
-vi.mock("./message-search-matches", () => {
-    return { default: () => null };
-});
-
 vi.mock("./sortable-thread-item", () => {
     return { default: vi.fn(() => null) };
 });
@@ -266,7 +262,7 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 
 /** The thread whose options menu the list has open, as the context-menu key sets it. */
 const uiState = vi.hoisted(() => {
-    return { optionsMenuThreadId: null as string | null, searchQuery: "" };
+    return { optionsMenuThreadId: null as string | null };
 });
 
 vi.mock("./stores/thread-list-ui-store", () => {
@@ -277,7 +273,7 @@ vi.mock("./stores/thread-list-ui-store", () => {
                 selector({ optionsMenuThreadId: uiState.optionsMenuThreadId, setOptionsMenuThreadId: () => {}, setRenameThreadId: () => {} }),
             {
                 getState: () => {
-                    return { searchQuery: uiState.searchQuery, searchType: "threads" };
+                    return {};
                 },
             },
         ),
@@ -285,7 +281,6 @@ vi.mock("./stores/thread-list-ui-store", () => {
 });
 
 const { default: ThreadNode } = await import("./thread-node");
-const { readRecentSearches, startRecentSearches } = await import("./lib/recent-searches");
 const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
@@ -346,7 +341,6 @@ const baseProps = {
         threadId: "t1",
         title: "Quarterly plan",
     },
-    searchQuery: "",
     selectedThreadIds: new Set<string>(),
     toggleExpanded: () => {},
     updateThread: () => {},
@@ -368,52 +362,6 @@ const RowHost = () => {
 
 // jsdom has no layout, so nothing has a client rect; the focus-handoff helpers ask whether a control is drawn (`thread-search-target.ts`).
 Object.defineProperty(Element.prototype, "getClientRects", { configurable: true, value: () => [{}] });
-
-describe("ThreadNode opened from a search", () => {
-    afterEach(() => {
-        cleanup();
-        uiState.optionsMenuThreadId = null;
-        vi.unstubAllGlobals();
-        uiState.searchQuery = "";
-        localStorage.clear();
-    });
-
-    it("keeps the search as its title link opens the chat, and nothing when no search runs", () => {
-        const stop = startRecentSearches("alice");
-
-        render(<ThreadNode {...baseProps} />);
-        fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
-
-        expect(readRecentSearches("alice")).toStrictEqual([]);
-
-        uiState.searchQuery = "quarter";
-        fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
-
-        expect(readRecentSearches("alice")).toStrictEqual([{ query: "quarter", type: "threads" }]);
-
-        // The middle button opens a new tab, which is no click.
-        uiState.searchQuery = "plan";
-        fireEvent(screen.getByRole("link", { name: "Quarterly plan" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
-
-        expect(readRecentSearches("alice")[0]).toStrictEqual({ query: "plan", type: "threads" });
-
-        stop();
-    });
-
-    it("keeps nothing as a row action is used, which opens no chat", () => {
-        const stop = startRecentSearches("alice");
-
-        uiState.searchQuery = "quarter";
-        renderWithMenu(<ThreadNode {...baseProps} />);
-        // Clicks in the menu bubble to the row through React, past the portal.
-        fireEvent.click(screen.getByRole("menuitem", { name: "Create branch: Quarterly plan" }));
-        fireEvent.click(screen.getByRole("button", { name: EXPAND_BRANCHES_NAME }));
-
-        expect(readRecentSearches("alice")).toStrictEqual([]);
-
-        stop();
-    });
-});
 
 describe("ThreadNode delete confirmation", () => {
     beforeEach(() => {
@@ -491,20 +439,6 @@ describe("ThreadNode", () => {
 
         expect(screen.queryByLabelText(LINKED_PULL_REQUESTS)).toBeNull();
         linkedPullRequests.count = 0;
-    });
-
-    it("says which pull request a search named when the thread is linked to it", () => {
-        const { unmount } = render(<ThreadNode {...baseProps} node={{ ...baseProps.node, linkedPullRequest: { number: 4127, repository: "octo/hello" } }} />);
-
-        // The repository is the badge's title and, for a screen reader, part of the title link's description.
-        expect(screen.getByTitle("octo/hello").textContent).toBe("PR #4127 octo/hello");
-        expect(screen.getByRole("link", { name: "Quarterly plan" }).getAttribute("aria-describedby")).toBe(screen.getByTitle("octo/hello").id);
-        expect(screen.queryByLabelText("Reorder: Quarterly plan")).toBeNull();
-        unmount();
-
-        render(<ThreadNode {...baseProps} />);
-
-        expect(screen.queryByTitle("octo/hello")).toBeNull();
     });
 
     it.each(["Expand branches", "Pin chat", "Archive chat"])("names the %s button after its thread", (action) => {
@@ -785,7 +719,14 @@ describe("ThreadNode", () => {
         const renderIn = (node: object, { defaultModels = [DEFAULT], group }: { defaultModels?: string[] | null; group?: string } = {}) =>
             render(
                 <ThreadRowHintsContext
-                    value={{ defaultModels: defaultModels === null ? undefined : new Set(defaultModels), projectTitles: new Map([["p1", "Q1 Launch"]]) }}
+                    value={{
+                        computers: new Map([
+                            ["d-laptop", { isServer: false, name: "MacBook Pro" }],
+                            ["d-server", { isServer: true, name: "nova" }],
+                        ]),
+                        defaultModels: defaultModels === null ? undefined : new Set(defaultModels),
+                        projects: new Map([["p1", { color: "#2f6df2", title: "Q1 Launch" }]]),
+                    }}
                 >
                     <GroupProjectContext value={group}>
                         <ThreadNode {...baseProps} node={{ ...plain, ...node }} />
@@ -833,7 +774,8 @@ describe("ThreadNode", () => {
         it("names the project of a row that sits outside its project's section, with the model when that differs", () => {
             renderIn({ model: OTHER, projectId: "p1" });
 
-            expect(screen.getByText("Q1 Launch · deep-model-2")).toBeTruthy();
+            expect(screen.getByText("Q1 Launch")).toBeTruthy();
+            expect(screen.getByText("deep-model-2")).toBeTruthy();
         });
 
         it("leaves the project out inside its own section, which names it already", () => {
@@ -848,6 +790,47 @@ describe("ThreadNode", () => {
             expect(screen.getByText("Runs on your computer")).toBeTruthy();
             expect(screen.getByText("Q1 Launch")).toBeTruthy();
             expect(screen.queryByText("deep-model-2")).toBeNull();
+        });
+
+        const CLAUDE = { hostAgentKey: "claude", hostAgentLabel: "Claude Code", runner: "host" };
+
+        it("names the computer and the agent of a chat that runs on one", () => {
+            const { unmount } = renderIn({ ...CLAUDE, hostDeviceId: "d-laptop" });
+
+            expect(screen.getByText("MacBook Pro")).toBeTruthy();
+            expect(screen.getByText("Claude Code")).toBeTruthy();
+            expect(screen.queryByText("Runs on your computer")).toBeNull();
+            unmount();
+
+            renderIn({ ...CLAUDE, hostAgentKey: "in-house", hostAgentLabel: "In-house agent", hostDeviceId: "d-server" });
+
+            expect(screen.getByText("nova")).toBeTruthy();
+            expect(screen.getByText("In-house agent")).toBeTruthy();
+        });
+
+        it("says no name while the computer's is on its way, so none shows and goes", () => {
+            renderIn({ ...CLAUDE, hostDeviceId: "d-unknown" });
+
+            expect(screen.queryByText("Runs on your computer")).toBeNull();
+            expect(screen.getByText("Claude Code")).toBeTruthy();
+        });
+
+        it("says when a chat last moved once, on whichever line comes first", () => {
+            const { unmount } = renderIn({ projectId: "p1" });
+
+            expect(screen.getAllByRole("time")).toHaveLength(1);
+            unmount();
+            renderIn({ projectId: "p1" }, { group: "p1" });
+
+            expect(screen.getAllByRole("time")).toHaveLength(1);
+        });
+
+        it("keeps a locked chat on a computer to that", () => {
+            renderIn({ ...CLAUDE, hostDeviceId: "d-laptop", lockedAt: 1, projectId: "p1" });
+
+            expect(screen.getByText("Runs on your computer")).toBeTruthy();
+            expect(screen.queryByText("MacBook Pro")).toBeNull();
+            expect(screen.queryByText("Claude Code")).toBeNull();
         });
 
         it("shows nothing about a locked chat", () => {

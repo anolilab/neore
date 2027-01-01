@@ -69,8 +69,8 @@ const ACTION_ICONS: Record<string, FC<{ className?: string }>> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-    active: "text-green-800 dark:text-green-400",
-    failed: "text-red-700 dark:text-red-400",
+    active: "text-success-foreground",
+    failed: "text-destructive",
 };
 
 const STATUS_LABELS: Record<string, MessageDescriptor> = {
@@ -185,31 +185,20 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
     const { i18n, t } = useLingui();
     const [isExpanded, setIsExpanded] = useState(true);
     const isActive = session.status === "active";
-    const statusColor = STATUS_COLORS[session.status] ?? "text-gray-600 dark:text-gray-400";
+    const statusColor = STATUS_COLORS[session.status] ?? "text-muted-foreground";
     const startedAgo = formatRelativeTime(i18n, session.startedAt);
     const lastActivityAgo = formatRelativeTime(i18n, session.lastActivityAt);
     const statusLabel = STATUS_LABELS[session.status];
 
     return (
-        <div
-            className={cn(
-                "overflow-hidden rounded-lg border",
-                isActive
-                    ? "border-blue-200 bg-blue-50/50 dark:border-blue-800/50 dark:bg-blue-950/20"
-                    : "border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/50",
-                className,
-            )}
-        >
+        <div className={cn("overflow-hidden rounded-lg border", isActive ? "border-info/30 bg-info/10" : "border-border bg-muted/50", className)}>
             {/* ── Header ─────────────────────────────────────────────── */}
             <div className="flex items-center justify-between px-3 py-2">
                 <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setIsExpanded(!isExpanded)} type="button">
-                    <GlobeIcon
-                        aria-hidden="true"
-                        className={cn("size-4 shrink-0", isActive ? "text-blue-700 dark:text-blue-400" : "text-gray-600 dark:text-gray-400")}
-                    />
-                    <span className="truncate text-sm font-medium text-gray-800 dark:text-gray-200">{t`Browser Session`}</span>
-                    <span className={cn("flex items-center gap-1 text-[11px]", statusColor)}>
-                        {isActive && <span className="inline-block size-1.5 animate-pulse rounded-full bg-green-500" />}
+                    <GlobeIcon aria-hidden="true" className={cn("size-4 shrink-0", isActive ? "text-info-foreground" : "text-muted-foreground")} />
+                    <span className="text-foreground truncate text-sm font-medium">{t`Browser Session`}</span>
+                    <span className={cn("flex items-center gap-1 text-xs", statusColor)}>
+                        {isActive && <span className="bg-success inline-block size-1.5 animate-pulse rounded-full" />}
                         {statusLabel ? i18n._(statusLabel) : session.status}
                     </span>
                 </button>
@@ -218,7 +207,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                     {session.currentUrl && (
                         <a
                             aria-label={t`Open current URL`}
-                            className="rounded p-1 text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
+                            className="text-muted-foreground hover:text-foreground rounded p-1"
                             href={session.currentUrl}
                             rel="noopener noreferrer"
                             target="_blank"
@@ -231,9 +220,9 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                         <button
                             aria-label={t`Stop browser session`}
                             className={cn(
-                                "flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
-                                "text-red-700 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/40",
-                                "focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none",
+                                "flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+                                "text-destructive hover:bg-destructive/10",
+                                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
                                 "transition-colors",
                             )}
                             onClick={onTerminate}
@@ -246,7 +235,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
 
                     <button
                         aria-label={isExpanded ? t`Collapse browser panel` : t`Expand browser panel`}
-                        className="rounded p-1 text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
+                        className="text-muted-foreground hover:text-foreground rounded p-1"
                         onClick={() => setIsExpanded(!isExpanded)}
                         type="button"
                     >
@@ -259,8 +248,8 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                 <>
                     {/* ── Current URL ─────────────────────────────────── */}
                     {session.currentUrl && (
-                        <div className="border-t border-gray-200/60 px-3 py-1.5 dark:border-gray-700/60">
-                            <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-400">
+                        <div className="border-border/60 border-t px-3 py-1.5">
+                            <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
                                 <GlobeIcon aria-hidden="true" className="size-3 shrink-0" />
                                 <span className="truncate">{session.currentUrl}</span>
                             </div>
@@ -269,10 +258,10 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
 
                     {/* ── Screenshot preview ──────────────────────────── */}
                     {latestScreenshot && (
-                        <div className="border-t border-gray-200/60 p-2 dark:border-gray-700/60">
+                        <div className="border-border/60 border-t p-2">
                             <img
                                 alt={t`Browser screenshot`}
-                                className="w-full rounded-md border border-gray-200 dark:border-gray-700"
+                                className="border-border w-full rounded-md border"
                                 src={`data:image/png;base64,${latestScreenshot}`}
                             />
                         </div>
@@ -280,9 +269,9 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
 
                     {/* ── Action log ───────────────────────────────────── */}
                     {actions.length > 0 && (
-                        <div className="border-t border-gray-200/60 dark:border-gray-700/60">
+                        <div className="border-border/60 border-t">
                             <div className="px-3 py-1.5">
-                                <span className="text-[10px] font-semibold text-gray-600 uppercase dark:text-gray-400">
+                                <span className="text-muted-foreground text-xs font-semibold uppercase">
                                     {t`Action Log`} ({actions.length})
                                 </span>
                             </div>
@@ -291,24 +280,21 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                                     const Icon = getActionIcon(action.action);
 
                                     return (
-                                        <li className="flex items-start gap-1.5 py-0.5 text-[11px]" key={action._id}>
+                                        <li className="flex items-start gap-1.5 py-0.5 text-xs" key={action._id}>
                                             {action.success ? (
-                                                <CheckCircleIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-green-500" />
+                                                <CheckCircleIcon aria-hidden="true" className="text-success-foreground mt-0.5 size-3 shrink-0" />
                                             ) : (
-                                                <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-red-700 dark:text-red-400" />
+                                                <WarningCircleIcon aria-hidden="true" className="text-destructive mt-0.5 size-3 shrink-0" />
                                             )}
-                                            <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-gray-600 dark:text-gray-400" />
+                                            <Icon aria-hidden="true" className="text-muted-foreground mt-0.5 size-3 shrink-0" />
                                             <span
-                                                className={cn(
-                                                    "min-w-0 flex-1 truncate",
-                                                    action.success ? "text-gray-600 dark:text-gray-300" : "text-red-700 dark:text-red-400",
-                                                )}
+                                                className={cn("min-w-0 flex-1 truncate", action.success ? "text-muted-foreground" : "text-destructive")}
                                                 title={action.errorMessage ?? undefined}
                                             >
                                                 {formatAction(i18n, action.action, action.target)}
                                                 {action.errorMessage && ` — ${action.errorMessage}`}
                                             </span>
-                                            <span className="shrink-0 text-gray-600 dark:text-gray-400">{formatDuration(action.durationMs)}</span>
+                                            <span className="text-muted-foreground shrink-0">{formatDuration(action.durationMs)}</span>
                                         </li>
                                     );
                                 })}
@@ -317,13 +303,13 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                     )}
 
                     {/* ── Session timing ───────────────────────────────── */}
-                    <div className="flex items-center gap-3 border-t border-gray-200/60 px-3 py-1.5 text-[10px] text-gray-600 dark:border-gray-700/60 dark:text-gray-400">
+                    <div className="border-border/60 text-muted-foreground flex items-center gap-3 border-t px-3 py-1.5 text-xs">
                         <span className="flex items-center gap-1">
                             <ClockIcon aria-hidden="true" className="size-3" />
                             {t`Started ${startedAgo}`}
                         </span>
                         {session.lastActivityAt !== session.startedAt && <span>{t`Last activity ${lastActivityAgo}`}</span>}
-                        {session.errorMessage && <span className="text-red-700 dark:text-red-400">{session.errorMessage}</span>}
+                        {session.errorMessage && <span className="text-destructive">{session.errorMessage}</span>}
                     </div>
                 </>
             ) : null}
@@ -341,16 +327,11 @@ export const BrowserToolStatus = memo(({ action, className, url }: { action: str
     const { i18n } = useLingui();
 
     return (
-        <div
-            className={cn(
-                "flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800/50 dark:bg-blue-950/30",
-                className,
-            )}
-        >
-            <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin text-blue-700 dark:text-blue-400" />
+        <div className={cn("border-info/30 bg-info/10 flex items-center gap-2.5 rounded-lg border px-3 py-2", className)}>
+            <CircleNotchIcon aria-hidden="true" className="text-info-foreground size-4 animate-spin" />
             <div className="min-w-0 flex-1">
-                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{formatAction(i18n, action, url)}</span>
-                {url && action === "navigate" && <p className="truncate text-[11px] text-blue-700 dark:text-blue-400">{url}</p>}
+                <span className="text-info-foreground text-sm font-medium">{formatAction(i18n, action, url)}</span>
+                {url && action === "navigate" && <p className="text-info-foreground truncate text-xs">{url}</p>}
             </div>
         </div>
     );

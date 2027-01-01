@@ -446,7 +446,7 @@ fn injected_exchange_error() -> io::Result<()> {
 }
 
 /// A name for the new text beside the file. No two writes share one, of this process or another.
-fn staged_name() -> String {
+pub(super) fn staged_name() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);

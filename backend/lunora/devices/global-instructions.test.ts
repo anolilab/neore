@@ -4,6 +4,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { impersonation, sessionFrom } = vi.hoisted(() => {
     // Set while a test acts as an admin impersonating the signed-in user.
@@ -54,7 +55,7 @@ const insertUser = async () =>
 
 /** A paired desktop that just sent its signed manifest, so it is online. */
 const pairedDesktop = async (userId: string, viaDeviceId?: string) => {
-    const { deviceId, secret } = (await as(userId).mutation(
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
         functions.registerDevice as never,
         { name: "Laptop", platform: "linux", ...(viaDeviceId !== undefined && { viaDeviceId }) } as never,
     )) as { deviceId: string; secret: string };

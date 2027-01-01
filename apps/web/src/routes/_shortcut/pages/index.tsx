@@ -10,7 +10,7 @@ const PagesIndex = () => {
             <div aria-hidden="true" className="surface-well flex size-12 items-center justify-center rounded-xl">
                 <FileTextIcon className="size-6" />
             </div>
-            <h1 className="text-foreground text-[15px] font-semibold">{t`Pages`}</h1>
+            <h1 className="text-foreground text-sm font-semibold">{t`Pages`}</h1>
             <p>{t`Pick a page on the left, or create one with the + button.`}</p>
         </div>
     );

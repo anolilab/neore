@@ -23,13 +23,17 @@ export interface NativeDroppedFile {
 export interface NativeBridge {
     /** What each coding agent last said is used of its plan (`agent-quotas.ts`). Only with the `agent-quotas` capability. */
     agentQuotas?: () => Promise<unknown>;
+    /** How many resets the plans of this computer's Codex agents have left (`agent-resets.ts`). Only with the `agent-resets` capability. */
+    agentResets?: () => Promise<unknown>;
+    /** What the agents used here in the five hours that go on now (`agent-usage-window.ts`). Only with the `agent-usage-window` capability. */
+    agentUsageWindow?: () => Promise<unknown>;
     capabilities: ReadonlyArray<string>;
     /** Puts a file of the app on the clipboard as a file (`copy-file.ts`). Only with the `copy-file` capability. */
     copyFile?: (request: { name: string; url: string }) => Promise<unknown>;
     device?: NativeDeviceRelay;
     /** The OS accent colour as `#rrggbb`, or `null` when the OS has none. Only with the `system-accent` capability. */
     getSystemAccentColor?: () => Promise<string | null>;
-    /** The page's own questions to this computer, apart from the signed device relay. Each member only with its own capability (`mcp-import`, `host-files`, `inference-servers`). */
+    /** The page's own questions to this computer, apart from the signed device relay. Each member only with its own capability (`mcp-import`, `host-files`, `inference-servers`, `usage`). */
     hostLocal?: NativeHostLocal;
     /** Which targets can open a folder of this computer. Only with the `open-folder` capability. */
     listOpenTargets?: (request: { deviceId: string }) => Promise<unknown>;
@@ -61,6 +65,8 @@ export interface NativeBridge {
     takePendingFiles?: () => Promise<NativeDroppedFile[]>;
     takePendingNavigate?: () => Promise<string | undefined>;
     takePendingSignIn: () => Promise<NativeSignIn | undefined>;
+    /** Uses one reset of an agent's plan, after the shell asked the person (`agent-resets.ts`). Only with the `agent-resets` capability. */
+    useAgentReset?: (id: string) => Promise<unknown>;
 }
 
 /** A shared preview as the backend named it (`acp.preview.openPreviewView`). The shell checks every field again. */
@@ -136,6 +142,10 @@ export interface NativeHostLocal {
     hostFiles?: (request: NativeHostFilesRequest) => Promise<NativeHostFilesReply>;
     inferenceServers?: () => Promise<unknown>;
     mcpImport?: (request: NativeMcpImportRequest) => Promise<unknown>;
+    /** What the coding agents here use, now or in the past week (`device-usage.ts`). Only with the `usage` capability. */
+    usage?: (view: string) => Promise<unknown>;
+    /** Ends the agent of a session, or what an ended one left running; without a session, all of what ended ones left. */
+    usageStop?: (request: { force: boolean; sessionId?: string }) => Promise<unknown>;
 }
 
 /** A reply shorter than this finished while the user was probably still watching. */

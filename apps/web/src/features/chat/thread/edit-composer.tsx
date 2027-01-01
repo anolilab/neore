@@ -14,6 +14,7 @@ import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import { editableTextOf, splitAttachedParts } from "@neore/backend/attached-parts";
 import type { Id } from "@neore/backend/dataModel";
 import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
+import { hasNotTypedMarks } from "@neore/backend/not-typed-text";
 import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
 import { draftFromSent, MAX_HOST_PROMPT_CHARS, parseDiffComments } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
@@ -27,6 +28,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useChatActions, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { notTypedMarksOf } from "@/features/chat/core/utils/draft-origin";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 import useHostEdit from "@/features/chat/host/use-host-edit";
 import type { UIMessage } from "@/lib/agent";
@@ -103,7 +105,7 @@ const TextEditComposer: FC<EditComposerProps & { isHostPrompt: boolean }> = ({ i
     const save = async (text: string): Promise<boolean> => {
         if (isHostPrompt) {
             // The toast says why the computer could not take it.
-            return await sendFromHere(text);
+            return await sendFromHere(text, attached.length === 0 && !hasNotTypedMarks(notTypedMarksOf(message)));
         }
 
         if (message.role !== "assistant") {
@@ -174,11 +176,11 @@ const TextEditComposer: FC<EditComposerProps & { isHostPrompt: boolean }> = ({ i
             initial={{ opacity: 0, scale: 0.95, y: -10 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
         >
-            <div className="outline-border bg-sidebar-foreground flex w-full flex-col items-start justify-end rounded-lg px-2.5 outline backdrop-blur-md transition-shadow focus-within:shadow-md dark:border-neutral-700 dark:outline-[#181818]!">
+            <div className="outline-border bg-sidebar-foreground flex w-full flex-col items-start justify-end rounded-lg px-2.5 outline backdrop-blur-md transition-shadow focus-within:shadow-md dark:outline-[#181818]!">
                 <div className="flex w-full flex-row items-center justify-center gap-2">
                     <button
                         aria-label={t`Add attachment`}
-                        className="text-foreground mb-0 flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-gray-100 dark:text-white dark:hover:bg-gray-800"
+                        className="text-foreground hover:bg-muted mb-0 flex size-8 shrink-0 items-center justify-center rounded-md"
                         disabled
                         type="button"
                     >

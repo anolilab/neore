@@ -3,7 +3,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
-import { isMarketplaceSkill, isSkillOwner } from "./access";
+import { isMarketplaceSkill, isSkillOwner, skillHoldsOthersText } from "./access";
 import { FREE_SKILL_LIMIT, MAX_SLUG_LENGTH } from "./constants";
 import { invalidateSkillsCache } from "./cache";
 import { forkSlug, isValidRating, summarizeRatings } from "./marketplace-logic";
@@ -58,6 +58,37 @@ const toSummary = (skill: Doc<"skills">, stats: Doc<"skillStats"> | null) => {
     };
 };
 
+/** Reads every displayed skill's stats in one query; an empty list reads nothing. */
+const loadSkillStats = async (ctx: QueryContext, skillIds: Id<"skills">[]): Promise<Map<string, Doc<"skillStats">>> => {
+    const bySkillId = new Map<string, Doc<"skillStats">>();
+
+    if (skillIds.length === 0) {
+        return bySkillId;
+    }
+
+    const { page } = await ctx.db.skillStats.findMany({ where: { skillId: { in: skillIds } } });
+
+    for (const stats of page) {
+        const skillId = stats.skillId as string;
+
+        // `findFirst` returned one row per skill; keep the first when duplicate stats rows exist.
+        if (!bySkillId.has(skillId)) {
+            bySkillId.set(skillId, stats);
+        }
+    }
+
+    return bySkillId;
+};
+
+const toSummaries = async (ctx: QueryContext, skills: Doc<"skills">[]) => {
+    const stats = await loadSkillStats(
+        ctx,
+        skills.map((skill) => skill._id),
+    );
+
+    return skills.map((skill) => toSummary(skill, stats.get(skill._id as string) ?? null));
+};
+
 // ============================================================================
 // Public Marketplace Queries
 // ============================================================================
@@ -81,13 +112,9 @@ export const browseSkills = authQuery
 
         const skills = filtered.slice(0, limit + 1);
 
-        const skillsWithStats = await Promise.all(
-            skills.slice(0, limit).map(async (skill) => toSummary(skill, await ctx.db.skillStats.findFirst({ where: { skillId: skill._id } }))),
-        );
-
         return {
             hasMore: skills.length > limit,
-            skills: skillsWithStats,
+            skills: await toSummaries(ctx, skills.slice(0, limit)),
         };
     });
 
@@ -132,9 +159,7 @@ export const searchMarketplaceSkills = async (ctx: QueryContext, rawQuery: strin
         return true;
     });
 
-    return await Promise.all(
-        merged.slice(0, limit).map(async (skill) => toSummary(skill, await ctx.db.skillStats.findFirst({ where: { skillId: skill._id } }))),
-    );
+    return await toSummaries(ctx, merged.slice(0, limit));
 };
 
 /**
@@ -314,6 +339,8 @@ export const forkSkill = authMutation
             icon: skill.icon,
             instructions: skill.instructions,
             name: `${skill.name} (fork)`,
+            // Text a run would read as another's: the fork's source is `official`, so only this mark keeps saying so.
+            ...(skillHoldsOthersText(userId, skill) && { othersWroteAt: now }),
             slug: forkSlug(skill.slug, now, MAX_SLUG_LENGTH),
             source: {
                 originalSkillId: skillId as string,

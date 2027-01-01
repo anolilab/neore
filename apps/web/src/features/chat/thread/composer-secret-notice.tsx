@@ -24,7 +24,7 @@ export const ComposerSecretNotice = ({ children, onRemove, onSave, onSendAnyway 
     const openSettings = useOpenSettings();
 
     return (
-        <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-sm text-amber-700 dark:text-amber-400">
+        <div className="text-warning-foreground flex flex-wrap items-center gap-2 px-3 pb-2 text-sm">
             <span role="alert">{t`This looks like a secret. Save it, remove it, or send it anyway.`}</span>
             {children}
             <Button onClick={onSave ?? (() => openSettings("chat-api-keys"))} size="sm" type="button" variant="outline">

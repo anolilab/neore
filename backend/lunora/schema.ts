@@ -21,19 +21,25 @@ import {
     vCheckpointStateRecord,
     vGatewayTokenState,
     vHostEndReason,
+    vPromptOrigin,
     vHostEvent,
     vHostState,
     vLastRestore,
     vHandoffReason,
     vHandoffState,
+    vLimitContinue,
     vMoveMarker,
+    vRetireMarker,
     vPreviewShare,
     vStartFailure,
+    vStartModel,
     vStoppedBy,
     vWorktreeState,
 } from "./acp/validators";
+import { agentsClearedUpToFields, usageRowFields } from "./agent-usage/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
 import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
+import { othersWordsMessageTriggers, othersWordsThreadTriggers } from "./agent/others-words";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
@@ -50,6 +56,7 @@ import {
     vAcpOffer,
     vAgentAuth,
     vAttemptState,
+    vUsageProblem,
     vDeviceCallPhase,
     vDeviceCallStatus,
     vDeviceManifestTool,
@@ -57,6 +64,7 @@ import {
     vDeviceTaintSource,
     vDeviceTransport,
     vLoadAgent,
+    vUnattendedSwitch,
 } from "./devices/validators";
 import { embed } from "./embed";
 import { vFeedbackKind } from "./feedback/validators";
@@ -96,11 +104,13 @@ import { pullRequestEventTriggers } from "./source-control/pr-event-triggers";
 import { vSkillConfig } from "./skills/validators";
 import {
     vDispatchSource,
+    vSubAgentRoleName,
     vSubAgentRoles,
     vSubAgentRunMode,
     vSubAgentRunner,
     vSubAgentRunRole,
     vSubAgentRunStatus,
+    vUserSubAgentRoles,
     vWorkerPolicy,
 } from "./sub-agents/validators";
 import {
@@ -108,7 +118,13 @@ import {
     vTaskRunDestination,
     vTaskScope,
     vTaskRunNoticeReason,
+    vTaskComputerAgent,
+    vTaskComputerWait,
+    vTaskLastEnd,
+    vTaskRunComputer,
+    vTaskBegunBy,
     vTaskRunOrigin,
+    vTaskSkippedRow,
     vTaskRunStatus,
     vTaskGiven,
     vTaskLook,
@@ -397,6 +413,9 @@ export const schema = defineSchema({
         contextStamp: v.optional(v.string()),
         createdAt: v.number(),
         deviceId: v.id("devices"),
+        // The chats one send started together, each with an agent of its own (`acp/fan-out.ts`): the same random id on each. Every later session of such a chat
+        // keeps it, and each of them runs in a worktree or not at all. Unset on every other session.
+        fanOutId: v.optional(v.string()),
         folderId: v.string(),
         folderLabel: v.string(),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
@@ -416,6 +435,12 @@ export const schema = defineSchema({
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
+        // The owner asked for this chat to continue when its usage limit resets (`acp/usage-limit-continue.ts`). Removed by the job,
+        // a cancel, the next turn and a switch.
+        limitContinue: v.optional(vLimitContinue),
+        // The model the person chose before the agent ran (`acp/lib/start-model.ts`): every later session of the agent in this chat is started on the one it was
+        // on last. Unset: the agent's own choice.
+        model: v.optional(vStartModel),
         // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
         // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
         move: v.optional(vMoveMarker),
@@ -435,6 +460,9 @@ export const schema = defineSchema({
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // A prompt nobody typed reached this session or one it took over from (`acp/lib/origin.ts`): its agent asks about every call to
+        // a server of the person's, one that only reads included. Goes with the taint: a `/clear` ends it.
+        originPrompted: v.optional(v.literal(true)),
         // The dev server the computer shares with its owner's other devices (`acp/lib/preview.ts`), only while it does: its port, the computer's and the
         // relay's random names for the share, when it began and when the computer was last heard of. Never an address, a path or a title.
         preview: v.optional(vPreviewShare),
@@ -444,14 +472,23 @@ export const schema = defineSchema({
         // every later session of the thread follows it. Written only by a later change that moves a thread; unset: the reopen goes where any later session would.
         reopenInFolder: v.optional(v.boolean()),
         // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
-        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
+        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one, or `resumed`.
         restored: v.optional(v.boolean()),
         // Files were put back from a checkpoint and the agent has not been told yet: the next prompt sent from the app carries the one fixed notice
         // (`acp/lib/restore-notice.ts`), and the turn's `turn_start` clears this (`carriesRestoreNotice`). Set by a restore that ended `restored` or
         // `partly_restored`; a restore cannot end while a turn is live, so no turn is in flight when it is set.
         restoreNoticePending: v.optional(v.boolean()),
+        // The app stopped and the chat goes on in the agent session Neore itself had open (`acp_start` with `resumed`): its requests may be allowed from another
+        // device, with a word that Neore does not know everything it read. Only for a computer whose core knows the key; never beside `restored`.
+        resumed: v.optional(v.boolean()),
+        // The person kept another chat of this one's run (`acp/keep-one.ts`): how giving this one up stands, on the session it ended.
+        retire: v.optional(vRetireMarker),
+        // Its start was made for something nobody typed (`acp/lib/origin.ts`): how that start ends says nothing of the chat to the person's own next message.
+        startedForOrigin: v.optional(v.literal(true)),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
+        // A caller whose message waited for that start was told why it failed (`acp/key-chats.ts`): the next message starts the agent again.
+        startFailureTold: v.optional(v.literal(true)),
         status: vAcpSessionStatus,
         // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
         // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same
@@ -465,6 +502,8 @@ export const schema = defineSchema({
         threadId: v.id("threads"),
         updatedAt: v.number(),
         userId: v.string(),
+        // Its agent works without the project's own settings, as its computer said when it opened: the chat says so.
+        withoutProject: v.optional(v.literal(true)),
         // The thread's own git worktree on the computer, when the session was started to run in one. `worktreeId` is eight hex digits of the thread's
         // id and is carried by every session of the thread (`acp/lib/worktree.ts`); `worktreeBranch` is the branch the computer reported (at most 100
         // characters, validated); `worktreeState` and `worktreeReason` (a fixed phrase, only while `failed`) say where it stands. Never a path, a commit
@@ -479,6 +518,8 @@ export const schema = defineSchema({
         // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
         .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
+        // The chats of one send to several agents (`acp/fan-out.ts`).
+        .index("by_userId_fanOutId", ["userId", "fanOutId"])
         // The sessions of one person that share a dev server now (`acp/preview.ts`).
         .index("by_userId_previewUntil", ["userId", "previewUntil"])
         // Also serves "every session of a device" (a revoke reads the prefix).
@@ -528,6 +569,30 @@ export const schema = defineSchema({
         .index("by_state_deadline", ["state", "deadline"])
         .index("by_startedAt", ["startedAt"])
         .index("by_userId", ["userId"]),
+
+    // What a coding agent used on one day with one model on one of the person's own computers, in Neore or outside it (`agent-usage/`). Counted
+    // on the computer from the agent's own logs and posted by it, only while its owner has that on there. Numbers and names of a closed form: never
+    // text, a path or an id of a log. No credit, limit or quota reads it. Kept as long as `usageDaily`.
+    agentUsageDaily: defineTable({
+        ...usageRowFields,
+        // The person's calendar day, YYYY-MM-DD.
+        date: v.string(),
+        deviceId: v.id("devices"),
+        // When the computer signed the post the row came in: what a switch-off deletes is told from what comes after it by this.
+        issuedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        // The usage page, the export and the erasure.
+        .index("by_user_date", ["userId", "date"])
+        // One computer on the page, and the day a post replaces.
+        .index("by_user_device_date", ["userId", "deviceId", "date"])
+        // What a computer sent up to its switch-off.
+        .index("by_user_device_issued", ["userId", "deviceId", "issuedAt"])
+        // The same of one agent, up to when that was taken off.
+        .index("by_user_device_agent_issued", ["userId", "deviceId", "agent", "issuedAt"])
+        // The retention sweep (`gdpr/retention.ts`), which serves a whole shard.
+        .index("by_date", ["date"]),
 
     aiUserPreferences: defineTable({
         // Opt-in quick check that approves low-risk `ask` tool calls (chat/lib/low-risk-approval.ts). Absent = off.
@@ -751,13 +816,18 @@ export const schema = defineSchema({
      * pointing at it falls back to the plain assistant (`bots/functions.ts`).
      */
     bots: defineTable({
+        /**
+         * When a run in a chat that did not hold only its owner's words first used the bot's computer (`bots/computers.ts#noteBotComputerUse`):
+         * every chat with the bot shares that computer, so whatever such a run saved there may be read back in any of them. Never cleared.
+         */
+        computerByOthersAt: v.optional(v.number()),
         computerEnabled: v.boolean(),
         createdAt: v.number(),
         description: v.optional(v.string()),
         // A new chat with the bot starts in this project when its owner can still read it (`chat/functions.ts#createThread`).
         homeProjectId: v.optional(v.id("projects")),
         instructions: v.string(),
-        // Set when an admin acting as the owner wrote the name or instructions (both reach the system prompt), and kept:
+        // Set when a sign-in not the owner's own (an admin acting as them, an extension's grant) wrote the name or instructions (both reach the system prompt), and kept:
         // they are not the owner's words, so a run as this bot gets no saved login (`vault/site-login-turn.ts`).
         instructionsByImpersonator: v.optional(v.literal(true)),
         model: v.string(),
@@ -1426,6 +1496,8 @@ export const schema = defineSchema({
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
+        // What made the call, when it was not the person (`acp/lib/origin.ts`): judged again when the computer takes it, so an API key revoked meanwhile starts nothing.
+        origin: v.optional(vPromptOrigin),
         output: v.optional(v.string()),
         // Where a `claimed` call is on the device, from its SIGNED progress
         // reports (`reportDeviceCallProgress`): the approval window shows it,
@@ -1455,6 +1527,7 @@ export const schema = defineSchema({
         .index("by_threadId_jobExpiresAt", ["threadId", "jobExpiresAt"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
+
     /**
      * better-auth `deviceAuthorization` plugin: one row per CLI sign-in code
      * (`auth/cli-device-auth.ts`). Short-lived (30 minutes) and deleted when the
@@ -1464,6 +1537,8 @@ export const schema = defineSchema({
      * requesting machine calls itself, reduced to host-name characters).
      */
     deviceCode: defineTable({
+        // The web sign-in that approved the code, which the code dies with.
+        approvedSessionId: v.optional(v.string()),
         clientId: v.optional(v.string()),
         deviceCode: v.string(),
         expiresAt: v.number(),
@@ -1496,7 +1571,6 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_codeId", ["userId", "codeId"])
         .index("by_revokedAt", ["revokedAt"]),
-
     // A paired install of the desktop shell (`devices/`, `apps/desktop`). The
     // secret signs calls and verifies results; it is removed on revoke, so a
     // revoked row can sign nothing. `manifest` is the device's verified tools.
@@ -1511,6 +1585,17 @@ export const schema = defineSchema({
         acpRemoteSignIn: v.optional(v.boolean()),
         // What each coding agent last said about its account (`devices/lib/auth-end.ts`): state, methods and when, no token or link.
         agentAuth: v.optional(v.array(vAgentAuth).max(50)),
+        // The computer's reports of what its coding agents used (`agent-usage/ingest.ts`): the signed time of the last accepted post, which orders
+        // them; that of the last switch-off, up to which nothing it sent counts; the same for a single agent that was taken off since; and when it last
+        // reported, unset while it is switched off.
+        agentUsage: v.optional(
+            v.object({
+                agentsClearedUpTo: v.optional(v.object(agentsClearedUpToFields)),
+                clearedUpTo: v.optional(v.number()),
+                issuedAt: v.number(),
+                reportedAt: v.optional(v.number()),
+            }),
+        ),
         // Set by the registration that creates the row, cleared once its owner alert is written (`devices/lib/register.ts`).
         // The housekeeping sweep announces any still set, so an alert never depends on the caller staying around to make it.
         alertPending: v.optional(v.boolean()),
@@ -1529,10 +1614,16 @@ export const schema = defineSchema({
         folderRepoKeys: v.optional(v.array(v.object({ folderId: v.string().max(128), key: v.string().max(32) }))),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
+        // The computer's own switch for starts from API keys, from the signed manifest (`keyStarts`): the id of this switch-on, unset while it is off. A
+        // switch-off made in the web keeps the id it was made for (`keyStartsOffFor`), so only the computer's window turns it on again. Read through `keySwitchOf`.
+        keyStarts: v.optional(v.string().max(64)),
+        keyStartsOffFor: v.optional(v.string().max(64)),
         lastSeenAt: v.optional(v.number()),
         // The coding agent session that used the most when the latest load report raised its memory or processor warning
         // (`devices/lib/load-agents.ts`): replaced or cleared with `loadWarnings`. Display only.
         loadAgents: v.optional(v.object({ highCpu: v.optional(vLoadAgent), lowMemory: v.optional(vLoadAgent) })),
+        // The start of the id of the turn each of those sessions ran when it was measured: the one a Stop may end.
+        loadAgentTurns: v.optional(v.object({ highCpu: v.optional(v.string().max(8)), lowMemory: v.optional(v.string().max(8)) })),
         // Low memory, low disk, busy processor: booleans from the computer's signed load report on its latest heartbeat
         // (`devices/lib/load.ts`), cleared by a beat that raises none. Display only; no agent reads them.
         loadReportedAt: v.optional(v.number()),
@@ -1549,14 +1640,38 @@ export const schema = defineSchema({
         projectIds: v.optional(v.array(v.id("projects"))),
         revokedAt: v.optional(v.number()),
         transport: v.optional(vDeviceTransport),
+        // The agents that may be started in a folder while nobody is there, from the signed manifest (`unattended`): the id of each switch-on, set in the computer's
+        // own window alone. A switch-off made in the web keeps the id it was made for (`unattendedOffFor`). Read through `unattendedSwitchOf`.
+        unattended: v.optional(v.array(vUnattendedSwitch)),
+        unattendedOffFor: v.optional(v.array(v.string().max(64))),
         userId: v.string(),
         viaDeviceId: v.optional(v.id("devices")),
         // The approved folders whose worktrees switch the computer's own window has on, from the signed manifest (ids only). Read through `folderFactsOf`.
         worktreeFolders: v.optional(v.array(v.string().max(128))),
+        // How many more worktrees each of those folders takes, from the same manifest: for a person to see before several agents start, never to decide a start.
+        worktreesLeft: v.optional(v.array(v.object({ folderId: v.string().max(128), left: v.number() }))),
     })
         .shardBy("userId")
         .index("by_userId", ["userId"])
         .index("by_alertPending", ["alertPending"]),
+
+    // What a computer answered to a Diagnostics page on another device (`devices/usage.ts`): names of programs, figures and session ids, for the one page
+    // that asked. Deleted by it once read, and after a minute at the latest (`devices/lib/usage-end.ts`). Never in the export, and not in `AUDIT_TABLES`.
+    deviceUsageAnswers: defineTable({
+        // The document the computer signed; absent when there is none.
+        answer: v.optional(v.string()),
+        answeredAt: v.number(),
+        // Not a reference: the row of a read is gone when its answer is there.
+        callId: v.string(),
+        deviceId: v.id("devices"),
+        problem: v.optional(vUsageProblem),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_callId", ["callId"])
+        .index("by_deviceId", ["deviceId"])
+        .index("by_answeredAt", ["answeredAt"])
+        .index("by_userId", ["userId"]),
 
     // Ported 1:1 from the audit-history component schema. Read by
     // GDPR (`listUserActivity`, `getDocumentAtTime`) and the canvas version
@@ -2337,6 +2452,9 @@ export const schema = defineSchema({
         .index("by_organizationId", ["organizationId"]),
 
     knowledgeFiles: defineTable({
+        // Added from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`): not their words, so a run that reads a hit
+        // from it marks its chat (`knowledge/retrieve.ts`). Set by the insert only, never cleared.
+        addedByOthersAt: v.optional(v.number()),
         chunkCount: v.optional(v.number()),
         // Unset = uncategorised. Always one of the owner's own collections.
         collectionId: v.optional(v.id("knowledgeCollections")),
@@ -2363,6 +2481,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_status", ["userId", "status"])
         .index("by_userId_collectionId", ["userId", "collectionId"])
+        .index("by_userId_storageKey", ["userId", "storageKey"])
         .index("by_vaultFileId", ["vaultFileId"]),
 
     // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.
@@ -2373,7 +2492,7 @@ export const schema = defineSchema({
         // One scope: a bot's, a project's, or neither (the user's own). Never both (`saveLearnedSkill`).
         botId: v.optional(v.id("bots")),
         createdAt: v.number(),
-        // An admin acting as the owner changed it: it is not the owner's edit, so it does not lock the procedure.
+        // A sign-in not the owner's own (an admin acting as them, an extension's grant) changed it: not the owner's edit, so it does not lock the procedure.
         editedByImpersonator: v.optional(v.literal(true)),
         // When the run that made it, or the last one that read it, used it: the cap evicts the least recently used.
         lastUsedAt: v.number(),
@@ -2526,6 +2645,9 @@ export const schema = defineSchema({
         // Unset = the person's own memory, usable in every chat. Set = used only in a run in that organization, by a current
         // member: it is never injected, searched, merged, revised or compressed outside it.
         organizationId: v.optional(v.string()),
+        // When a sign-in not the owner's own (an admin acting as them, a browser extension's grant) first wrote its text, or that of a row
+        // compressed, promoted or merged into it. A run that reads it marks its chat (`agent/others-words-mark.ts`). Never cleared.
+        othersWroteAt: v.optional(v.number()),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
         // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
@@ -2678,6 +2800,9 @@ export const schema = defineSchema({
         invalid: v.number(),
         // The batch that runs next; only that batch may be claimed.
         nextBatch: v.number(),
+        // The file came from a sign-in not the owner's own (an admin acting as them, a browser extension's grant): every batch's rows are
+        // marked (`memories.othersWroteAt`).
+        othersWrote: v.optional(v.literal(true)),
         status: v.union(v.literal("preparing"), v.literal("queued"), v.literal("running"), v.literal("done"), v.literal("failed")),
         tooLong: v.number(),
         // Entries read from the file: kept, duplicate, too long and invalid.
@@ -2750,6 +2875,10 @@ export const schema = defineSchema({
         text: v.optional(v.string()),
         threadId: v.id("threads"),
         tool: v.boolean(),
+        // A prompt of a chat on a computer its owner provably typed: in the agent's window on that computer, or in the web app's or the phone's
+        // composer in their own sign-in. Unset means not typed (a hook's prompt, an imported turn, an older app, a row from before the column).
+        // Server-only; a copy of the row does not carry it.
+        typedHere: v.optional(v.boolean()),
         // What the person typed into a user message (`agent/shared.ts#typedTextColumn`: no attachment, quote or placeholder),
         // written beside `text` on insert, edit and rewrite. Only the composer's prompt search reads it, through
         // `typed_text_search`; `text` stays the message as it was sent. Unset on every other row.
@@ -2784,7 +2913,9 @@ export const schema = defineSchema({
         .searchIndex("text_search", { field: "text", filterFields: ["userId", "threadId"] })
         .searchIndex("typed_text_search", { field: "typedText", filterFields: ["userId"] })
         // A deleted user turn can drop its thread below the palette search's turn gate (`agent/thread-search-triggers.ts`).
-        .triggers((t) => threadSearchMessageTriggers(t))
+        .triggers((t) => {
+            return { ...threadSearchMessageTriggers(t), ...othersWordsMessageTriggers(t) };
+        })
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),
@@ -3348,6 +3479,13 @@ export const schema = defineSchema({
         hostEndReason: v.optional(vHostEndReason),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
+        // Why the turn left the caller behind that origin no whole answer (`acp/lib/finish.ts`), as a code and, for `agent_mode`, the name of the mode to choose; unset
+        // when it did, or was stopped. No text of the computer's: that is the chat's alone.
+        hostKeyFailure: v.optional(v.object({ code: v.string(), mode: v.optional(v.string()) })),
+        // What sent this turn's prompt, when nobody typed it (`acp/lib/origin.ts`).
+        hostOrigin: v.optional(vPromptOrigin),
+        // This prompt is what marked its session (`acpSessions.originPrompted`), so the mark goes again when the agent never got it.
+        hostOriginMarked: v.optional(v.literal(true)),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),
@@ -3363,6 +3501,8 @@ export const schema = defineSchema({
         hostRevivedAt: v.optional(v.number()),
         hostState: v.optional(vHostState),
         hostTurnId: v.optional(v.string()),
+        // Until when the turn of a run nobody is there for waits for the person, from the first of the requests that are open: the computer stops it then.
+        hostWaitsUntil: v.optional(v.number()),
         // How many times the run was resumed after its worker died (`interrupted.ts`); capped, the next one fails the run.
         interruptions: v.optional(v.number()),
         messageId: v.string(),
@@ -3790,6 +3930,11 @@ export const schema = defineSchema({
          */
         ruleFileOrgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"))),
         // When that level last became `suggest`. A suggestion made before it belongs to an earlier period and is void.
+        /**
+         * When the owner first accepted a rule file another member suggested (`projects/rule-file-proposals.ts`): the project's text then holds
+         * their words, so a run reads it as another's (`getProjectContextForRun`'s `byOthers`). Set before the rules are written, never cleared.
+         */
+        ruleFilesByOthersAt: v.optional(v.number()),
         ruleFileSuggestingSince: v.optional(v.number()),
         // The runner a new thread here starts on by default: the computer, agent and folder id of its last host thread (`acp/lib/project-runner.ts`).
         // Personal projects only; an organization project keeps each person's default on `userSettings.projectRunnerDefaults`. The folder path never leaves the desktop.
@@ -3803,6 +3948,9 @@ export const schema = defineSchema({
         runnerThreadId: v.optional(v.string()),
         // Per-project overrides of the owner's sub-agent roles (`sub-agents/roles.ts`).
         subAgentRoles: v.optional(vSubAgentRoles),
+        // The roles whose instructions a sign-in not the owner's own wrote (`setProjectSubAgentRole`): a run on them marks its lead chat.
+        // Kept once set, dropped with the role. Beside the roles, not in them: no `defineMigration` reaches this `.global()` table.
+        subAgentRolesByOthers: v.optional(v.array(vSubAgentRoleName)),
         title: v.string(),
         updatedAt: v.optional(v.number()),
         userId: v.optional(v.string()),
@@ -3878,8 +4026,8 @@ export const schema = defineSchema({
         // Who wrote the words (`content`, variable defaults), from the session, never from input
         // (`prompts/content-author.ts`): an org member can edit a teammate's prompt and an impersonating admin writes
         // under the user's id, so `userId` does not say whose words it holds. `contentBy` is the last writer;
-        // `contentByOthers` and `contentByImpersonator` are set once anyone else, or anyone impersonated, wrote part of
-        // them, and only a restore clears them. Unset on rows from before them.
+        // `contentByOthers` and `contentByImpersonator` are set once anyone else, or any sign-in not the writer's own (an
+        // impersonating admin, an extension's grant), wrote part of them, and only a restore clears them. Unset on rows from before them.
         contentBy: v.optional(v.string()),
         contentByImpersonator: v.optional(v.boolean()),
         contentByOthers: v.optional(v.boolean()),
@@ -4044,11 +4192,14 @@ export const schema = defineSchema({
                 baseKey: v.optional(v.string()),
                 baselined: v.optional(v.boolean()),
                 checksHeadSha: v.optional(v.string()),
+                checksRepeats: v.optional(v.number()),
                 conflictHeadSha: v.optional(v.string()),
                 extended: v.optional(v.boolean()),
+                failedChecks: v.optional(v.array(v.string())),
                 headSha: v.optional(v.string()),
                 lastWakeAt: v.optional(v.number()),
                 merged: v.optional(v.boolean()),
+                noChecksSince: v.optional(v.number()),
                 noteAt: v.optional(v.number()),
                 passedHeadSha: v.optional(v.string()),
                 rebaseHeadSha: v.optional(v.string()),
@@ -4057,6 +4208,7 @@ export const schema = defineSchema({
                 startedAt: v.number(),
                 // Set when the person stopped the watch, or the pull request ended it. A stopped watch is kept, not removed.
                 stoppedAt: v.optional(v.number()),
+                uncheckedHeadSha: v.optional(v.string()),
                 wakes: v.optional(v.number()),
             }),
         ),
@@ -4081,6 +4233,7 @@ export const schema = defineSchema({
                     v.literal("rebase"),
                     v.literal("review"),
                     v.literal("settled"),
+                    v.literal("unchecked"),
                 ),
             ),
         ),
@@ -4122,6 +4275,7 @@ export const schema = defineSchema({
                     rebase: v.optional(v.string()),
                     review: v.optional(v.string()),
                     settled: v.optional(v.string()),
+                    unchecked: v.optional(v.string()),
                 }),
                 // The order of the chat's newest message when the turn started: a turn that fails or is fenced is rolled back to it, so its prompt
                 // and any partial reply leave no trace and a retry does not repeat them in the chat.
@@ -4141,6 +4295,7 @@ export const schema = defineSchema({
                         v.literal("rebase"),
                         v.literal("review"),
                         v.literal("settled"),
+                        v.literal("unchecked"),
                     ),
                 ),
                 run: v.optional(v.string()),
@@ -4731,6 +4886,12 @@ export const schema = defineSchema({
          */
         orgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"), v.literal("edit"))),
         organizationId: v.optional(v.string()),
+        /**
+         * When someone other than the owner first wrote any of it: a write by an organization admin or a member at `edit`, an accepted
+         * suggestion, or the fork of another's skill. A run then reads its text as another's (`skills/executor.ts#skillsHoldOthersText`),
+         * whatever its sharing is now. Never cleared.
+         */
+        othersWroteAt: v.optional(v.number()),
         pluginInstallId: v.optional(v.string()),
         pluginMarker: v.optional(v.string()),
         // Set while a plugin update holds the skill aside (its slug moved, not counted toward the free limit) until its removal or restore.
@@ -5005,6 +5166,8 @@ export const schema = defineSchema({
      */
     taskRuns: defineTable({
         completedAt: v.optional(v.number()),
+        // Where a run of a coding agent on the person's computer is, and what it left there in numbers (`tasks/computer.ts`).
+        computer: v.optional(vTaskRunComputer),
         cycle: v.string(),
         error: v.optional(v.string()),
         finalAnswer: v.optional(v.string()),
@@ -5012,6 +5175,8 @@ export const schema = defineSchema({
         round: v.number(),
         // The limits the task had when this round was claimed: what the run could use, whatever the task says since.
         scope: v.optional(vTaskScope),
+        // Set exactly on a `skipped` row: one for all the slots in a row that passed for one reason.
+        skipped: v.optional(vTaskSkippedRow),
         startedAt: v.number(),
         status: vTaskRunStatus,
         taskId: v.id("tasks"),
@@ -5036,17 +5201,28 @@ export const schema = defineSchema({
         checksFirst: v.optional(v.boolean()),
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
         codingAgent: v.optional(vCodingAgentAssignment),
+        // Set when a coding agent on the person's own computer works the task (`tasks/computer.ts`). Only the person's own sign-in sets, changes or starts one.
+        computerAgent: v.optional(vTaskComputerAgent),
+        // The queued cycle waits for that computer.
+        computerWait: v.optional(vTaskComputerWait),
         createdAt: v.number(),
         // "agent" when the chat agent proposed this task and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),
         // Recurrence, in the trigger schedule format (5-field cron), read in `timezone`.
         cronExpression: v.optional(v.string()),
+        // Who began the chain the current cycle belongs to, or the last one, or whoever approved its result. A task on a computer that waits for this one starts by itself
+        // only behind `owner`.
+        cycleBegunBy: v.optional(vTaskBegunBy),
+        // What asked for the current cycle, or the last one: a round that waited out a pause goes on as what it was.
+        cycleOrigin: v.optional(vTaskRunOrigin),
         // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
         deliverTo: v.optional(v.id("messengerConnections")),
         dependsOn: v.array(v.id("tasks")),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
+        // How the last run ended and who worked it, until the next one is asked for. Unset too where a person decided on the result, or no run came to an end.
+        lastEnd: v.optional(vTaskLastEnd),
         lastError: v.optional(v.string()),
         // Why the last run did not go where the task says, and when (`vTaskRunNoticeReason`); cleared by a run that did.
         lastRunNotice: v.optional(v.object({ at: v.number(), reason: vTaskRunNoticeReason })),
@@ -5089,7 +5265,10 @@ export const schema = defineSchema({
         reviewNote: v.optional(v.string()),
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
-        // Set while the schedule is off because its runs could not start (`nextRunAt` is unset with it), until the owner turns it back on.
+        // The runs in a row that only the owner can cure, until one succeeds (`count`), and since a round last started, the causes that
+        // have a row in the run history (`logged`) and the one the owner was last told of (`tasks/schedule-pause.ts`).
+        runStreak: v.optional(v.object({ count: v.number(), logged: v.optional(v.array(vTaskStartRefusal)), told: v.optional(vTaskStartRefusal) })),
+        // Set while the schedule is off because its runs could not start or failed (`nextRunAt` is unset with it), until the owner turns it back on.
         schedulePaused: v.optional(v.object({ at: v.number(), reason: v.string() })),
         // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
         scope: v.optional(vTaskScope),
@@ -5099,7 +5278,7 @@ export const schema = defineSchema({
         // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
         // which outlives the once-only claim (`chat/follow-ups.ts`).
         sourceToolCallId: v.optional(v.string()),
-        // The rounds refused in a row since one last started: how many only the owner can cure, and the cause they were last told of.
+        // Replaced by `runStreak`: nothing reads or writes it. Rows of before still hold it, and dropping a column takes a migration.
         startRefusals: v.optional(v.object({ count: v.number(), told: vTaskStartRefusal })),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).
@@ -5309,6 +5488,9 @@ export const schema = defineSchema({
         // A lucide icon's name, drawn in the collection's colour in place of its dot. Unset shows the dot.
         icon: v.optional(v.string()),
         name: v.string(),
+        // When the agent named it from a chat that did not hold only the person's words (`chat/sidebar-agent.ts`): the tools that list
+        // names hand it on as another's. Never cleared.
+        nameByOthersAt: v.optional(v.number()),
         pinnedAt: v.optional(v.number()),
         // The whole section takes a light shade of the colour, not only its mark.
         tinted: v.optional(v.boolean()),
@@ -5683,6 +5865,12 @@ export const schema = defineSchema({
         // Set once a switch on this thread stores a handoff (`chat/agent-switch.ts`): unset, a reply never
         // walks the path looking for one (`agent/agent-switch.ts#handoffAboveOf`).
         hasHandoff: v.optional(v.boolean()),
+        // The coding agent and the paired computer of the chat's newest session, for its row in the list. A copy: a session row is written on every
+        // report of a running agent, so the list does not read it. Kept by whatever opens a session (`agent/table-writes.ts#setThreadHost`). Unset on a
+        // cloud chat. Owner-only state (`OWNER_STATE_KEYS`).
+        hostAgentKey: v.optional(v.string()),
+        hostAgentLabel: v.optional(v.string()),
+        hostDeviceId: v.optional(v.id("devices")),
         // A command the agent left running on a paired computer waits for the person, at the latest until then: when the last command
         // of the chat will have ended (`devices/person-wait.ts`). Removed once it goes on or ends.
         inputNeededUntil: v.optional(v.number()),
@@ -5726,6 +5914,8 @@ export const schema = defineSchema({
         orgSharedWith: v.optional(v.string()),
         // The marker of the share that set `orgSharedWith`, fresh with every share write and kept in the row (`threadShares.shareId`): a queued clear removes the field only if it still carries the marker it was told to remove, so a share written meanwhile survives it.
         orgShareId: v.optional(v.string()),
+        // When the chat first took in words its owner did not write; set once, never cleared (`agent/others-words.ts`). Server-only.
+        othersWordsAt: v.optional(v.number()),
         parentThreadIds: v.optional(v.array(v.string())),
         // How much of a cloud run the owner leaves unasked (`chat/lib/thread-permission-mode.ts`). Unset = "auto", today's
         // behaviour. Never set on a host thread, whose approvals keep their own rules.
@@ -5800,6 +5990,8 @@ export const schema = defineSchema({
         userId: v.optional(v.string()),
         // User turns on the thread, kept by the messages triggers (`agent/thread-search-triggers.ts`): the palette's turn gate reads it.
         userTurnCount: v.optional(v.number()),
+        // The others-words mark version a chat a person started by typing was created under (`agent/others-words.ts`). Server-only.
+        wordsMarkVersion: v.optional(v.number()),
         // Which sources may dispatch to this lead's workers; unset = the lead and the user.
         workerPolicy: v.optional(vWorkerPolicy),
     })
@@ -5837,7 +6029,13 @@ export const schema = defineSchema({
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
-            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t), ...mergedArchiveTriggers(t) };
+            return {
+                ...threadSearchTriggers(t),
+                ...groupSkillIndexTriggers(t),
+                ...shareCardTriggers(t),
+                ...mergedArchiveTriggers(t),
+                ...othersWordsThreadTriggers(t),
+            };
         })
         .relations((r) => {
             return {
@@ -6523,7 +6721,7 @@ export const schema = defineSchema({
         newChatsTemporary: v.optional(v.boolean()),
         nickname: v.optional(v.string()),
         onboardingCompleted: v.optional(v.boolean()),
-        // Set when an admin acting as the user wrote a personalization field that reaches the system prompt
+        // Set when a sign-in not the user's own (an admin acting as them, an extension's grant) wrote a personalization field that reaches the system prompt
         // (`auth/lib/personalization.ts`), and kept: a run with it gets no saved login. Server-written only.
         personalizationByImpersonator: v.optional(v.literal(true)),
         profession: v.optional(v.string()),
@@ -6540,6 +6738,9 @@ export const schema = defineSchema({
                 }),
             ),
         ),
+        // Which skills the chats of each project use for this person, keyed by project id. Absent = every skill they have switched on; a list = only
+        // those (empty = none). Written by `setProjectSkillChoice` (`projects/skill-choice.ts`).
+        projectSkillChoices: v.optional(v.record(v.string(), v.array(v.string()))),
         // Which MCP servers and connected apps the chats of each project use for this person, keyed by project id; the values are server keys
         // (`bots/tool-selectors.ts`: `mcp=<address>`, `connector=<slug>`), so they can carry an address and are read only by the person's own runs.
         // Absent = every server; a list = only those (empty = none). Written only by `setProjectToolChoice` (`projects/tool-choice.ts`).
@@ -6572,7 +6773,7 @@ export const schema = defineSchema({
         // A chat whose reply is paused by a usage limit is snoozed until the reset time. Absent = off.
         snoozeUntilUsageLimitReset: v.optional(v.boolean()),
         // A model and instructions per kind of delegated work (`sub-agents/roles.ts`).
-        subAgentRoles: v.optional(vSubAgentRoles),
+        subAgentRoles: v.optional(vUserSubAgentRoles),
         // Opt-in email when a task or trigger run finishes with a result (`notifications/task-email.ts`). Absent = off.
         taskEmailEnabled: v.optional(v.boolean()),
         // Seconds a teammate's message into this person's running reply waits for their veto: 0 to 60, absent = 8, 0 = never
@@ -6584,6 +6785,9 @@ export const schema = defineSchema({
         // How the user wants thread titles worded; appended to the title prompt (`chat/functions.ts#createTitleChat`). Blank or absent = none.
         threadTitleInstructions: v.optional(v.string().max(MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH)),
         timezone: v.optional(v.string()),
+        // Set when a sign-in not the user's own (an admin acting as them, a browser extension's grant) changed `threadTitleInstructions`,
+        // and kept: a title written with them marks its chat (`agent/others-words.ts`). Server-written only.
+        titleInstructionsByOthersAt: v.optional(v.number()),
         userId: v.string(),
         // Default voice for spoken replies (`voice/speech.ts`); a skill's own voice wins. Absent = the model's default.
         voiceModeVoice: v.optional(v.string()),

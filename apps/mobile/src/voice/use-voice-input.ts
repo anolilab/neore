@@ -443,13 +443,35 @@ export const useVoiceInput = ({ chatKey, onText }: { chatKey: string | undefined
 
     // What an earlier run of the app left for this chat.
     useEffect(() => {
-        const kept = chatKey === undefined || press.current !== undefined ? undefined : takeKeptRecording(chatKey);
+        if (chatKey === undefined || press.current !== undefined) {
+            return undefined;
+        }
 
-        if (kept !== undefined) {
+        let isLeft = false;
+        const offer = async () => {
+            const kept = await takeKeptRecording(chatKey);
+
+            if (kept === undefined) {
+                return;
+            }
+
+            // The box went to another chat, or a recording began, while it was looked for: it waits for the next time.
+            if (isLeft || press.current !== undefined) {
+                letGo(kept.uri);
+
+                return;
+            }
+
             press.current = { ...newPress(), ...kept };
             setPhase("failed");
             setError(KEPT_MESSAGE);
-        }
+        };
+
+        settleQuietly(offer);
+
+        return () => {
+            isLeft = true;
+        };
     }, [chatKey]);
 
     const start = useCallback(async () => {

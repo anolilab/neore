@@ -48,13 +48,14 @@ import { canBeQuiet } from "./quiet";
 import type { TimeZoneMode } from "../lib/schedule-zone";
 import { inPersonZone, resolveScheduleZone, vTimeZoneMode } from "../lib/schedule-zone";
 import { resolveTimeZone } from "../lib/zoned-time";
-import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./schedule";
+import { findNextCronTime, isHourlyOrSlowerCronExpression, TRIGGER_BATCH_SIZE } from "./schedule";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardActivity, noteShardDue } from "../lib/shard-housekeeping";
 import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notifyQuietly } from "../notifications/notify";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
@@ -756,6 +757,12 @@ export const createTrigger = authMutation
         // re-parse here to recover the `"schedule" | "webhook" | "event"` union the
         // `triggers` table declares.
         const triggerType = triggerTypeSchema.parse(args.type);
+
+        if (triggerType === "webhook") {
+            // The secret outlives the sign-in. Before the insert, whose route is a write no refusal takes back.
+            await requireLiveSignIn(context, { apiKey: "allowed" });
+        }
+
         const { plaintextSecret, triggerId } = await insertTrigger(
             context,
             { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
@@ -812,6 +819,11 @@ export const createPluginTrigger = internalMutation
         await rateLimitGuard({ ...ctx, rateLimitKey: "triggers/create", user: { plan, userId } } as never);
 
         const type = triggerTypeSchema.parse(fields.type);
+
+        if (type === "webhook") {
+            await requireLiveSignIn(ctx);
+        }
+
         const { plaintextSecret, triggerId } = await insertTrigger(ctx, { now: ctx.now, userId }, { ...fields, type }, { pluginInstallId, pluginMarker });
 
         ctx.log.event("triggers.create_trigger", { hasWebhookSecret: plaintextSecret !== undefined, type });
@@ -1202,6 +1214,9 @@ export const rotateWebhookSecret = authMutation
             throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a secret");
         }
 
+        // The secret outlives the sign-in.
+        await requireLiveSignIn(context);
+
         const keepOld = args.keepOldFor24h === true && trigger.webhookSecret !== undefined;
         const plaintextSecret = crypto.randomUUID();
         const previousSecretExpiresAt = keepOld ? context.now + WEBHOOK_SECRET_OVERLAP_MS : null;
@@ -1475,16 +1490,15 @@ export const getDueScheduleTriggers = internalQuery
     // received untyped rows and read `cronExpression` / `inputTemplate` through
     // `as any` — on real columns, so the casts were noise, but the same shape
     // would have silently read `undefined` off a renamed field.
-    .query(async ({ args: { now }, ctx }): Promise<Doc<"triggers">[]> => {
-        // Get all enabled triggers with nextTriggerAt <= now
-        const triggers = await ctx.db
-            .query("triggers")
-            .withIndex("by_enabled_nextTriggerAt", (q) => q.eq("enabled", true).lte("nextTriggerAt", now))
-            .collect();
-
-        // Filter to schedule type only
-        return triggers.filter((t) => t.type === "schedule");
-    });
+    .query(
+        async ({ args: { now }, ctx }): Promise<Doc<"triggers">[]> =>
+            // At most one batch plus the row that says another batch is left. The schedule index keeps due event
+            // watchers from crowding schedules out of the read, and the bound keeps the scan independent of their count.
+            await ctx.db
+                .query("triggers")
+                .withIndex("by_type_enabled_nextTriggerAt", (q) => q.eq("type", "schedule").eq("enabled", true).lte("nextTriggerAt", now))
+                .take(TRIGGER_BATCH_SIZE + 1),
+    );
 
 export const updateTriggerStats = internalMutation
     .input({

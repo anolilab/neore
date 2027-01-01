@@ -53,14 +53,14 @@ const ComposerLongTextPrompt: FC<ComposerLongTextPromptProps> = ({ minLines = 10
                     initial={{ height: 0, opacity: 0, y: -10 }}
                     transition={{ duration: 0.2, ease: "easeOut" }}
                 >
-                    <div className="mx-2 mb-2 flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-2.5 dark:border-blue-900/30 dark:bg-blue-950/20">
-                        <FileTextIcon className="size-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                    <div className="border-info/30 bg-info/10 mx-2 mb-2 flex items-center gap-2 rounded-md border p-2.5">
+                        <FileTextIcon className="text-info-foreground size-4 shrink-0" />
                         <div className="flex-1 text-sm">
-                            <span className="font-medium text-blue-900 dark:text-blue-100">{t`Long text detected`}</span>
-                            <span className="ml-1 text-blue-700 dark:text-blue-300">{t`Convert to attachment for better readability?`}</span>
+                            <span className="text-foreground font-medium">{t`Long text detected`}</span>
+                            <span className="text-muted-foreground ml-1">{t`Convert to attachment for better readability?`}</span>
                         </div>
                         <Button
-                            className="h-7 shrink-0 text-xs text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-blue-900/30 dark:hover:text-blue-300"
+                            className="text-info-foreground hover:bg-info/10 hover:text-info-foreground h-7 shrink-0 text-xs"
                             onClick={handleConvert}
                             size="sm"
                             variant="ghost"
@@ -69,7 +69,7 @@ const ComposerLongTextPrompt: FC<ComposerLongTextPromptProps> = ({ minLines = 10
                         </Button>
                         <button
                             aria-label={t`Dismiss`}
-                            className="shrink-0 rounded-sm p-1 text-blue-600 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30"
+                            className="text-info-foreground hover:bg-info/10 shrink-0 rounded-sm p-1"
                             onClick={handleDismiss}
                             type="button"
                         >

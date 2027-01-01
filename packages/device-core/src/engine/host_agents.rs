@@ -90,6 +90,7 @@ pub(crate) fn host_agent_views(host: &Host) -> Vec<AcpAgentView> {
             install: None,
             key: agent.key.clone(),
             label: agent.label.clone(),
+            program: crate::acp::program_of(agent),
         })
         .collect()
 }
@@ -167,6 +168,8 @@ fn apply_update(host: &mut Host, update: AcpUpdate) -> Result<(), String> {
                     folder_id,
                     folder_label: folder_label(&path),
                     folder_path: path,
+                    starts_unattended: None,
+                    unattended_rules: crate::request_rules::Rules::default(),
                 });
             }
         }
@@ -222,7 +225,10 @@ fn apply_update(host: &mut Host, update: AcpUpdate) -> Result<(), String> {
                     .into(),
             );
         }
-        AcpUpdate::TrustProject { folder_id, trusted } => {
+        // The files a yes covers are kept for this computer's projects alone: no API key reaches a server.
+        AcpUpdate::TrustProject {
+            folder_id, trusted, ..
+        } => {
             if !host.acp_consents.iter().any(|c| c.folder_id == folder_id) {
                 return Err("that folder is not approved for any agent on this server".into());
             }
@@ -728,6 +734,8 @@ mod tests {
                 folder_id: folder_id("/srv/app"),
                 folder_label: "app".into(),
                 folder_path: "/srv/app".into(),
+                starts_unattended: None,
+                unattended_rules: crate::request_rules::Rules::default(),
             }],
             acp_context: false,
             acp_trusted_projects: Default::default(),
@@ -1085,6 +1093,7 @@ mod tests {
             state.host_acp_update(
                 host,
                 AcpUpdate::TrustProject {
+                    files: None,
                     folder_id: folder_id.to_owned(),
                     trusted,
                 },
@@ -1147,6 +1156,7 @@ mod tests {
             .host_acp_update(
                 host,
                 AcpUpdate::TrustProject {
+                    files: None,
                     folder_id: folder_id("/srv/app"),
                     trusted: true,
                 },

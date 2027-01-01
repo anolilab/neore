@@ -18,7 +18,6 @@
  * after the user cancelled all resolve to a no-op rather than a second run or a
  * clobbered status. Cancelling is just clearing the token.
  */
-import { MODEL_LOOKUP } from "@neore/ai/models";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -27,7 +26,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
-import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notify, notifyQuietly } from "../notifications/notify";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { patchById, withoutUndefined } from "../lib/patch";
@@ -36,31 +34,27 @@ import { threadSharedWithOthers } from "../agent/live-grant";
 import type { SkillContext } from "../skills/executor";
 import { prepareSkillInvocation } from "../skills/executor";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
-import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
-import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
 import { MAX_LENGTH } from "../lib/validators";
-import { isAccountClosed, isClosedByDirectory } from "../organization-security/access-rows";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { vSkillConfig } from "../skills/validators";
-import type { RunOutcome } from "../triggers/failure-streak";
-import { advanceStreak, pausedNoticeBody } from "../triggers/failure-streak";
-import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
-import { committedCheck, isLookUnderWay, queueTaskLook, quotingThread, RELEASED_CHECK, skipPatch } from "./check-state";
-import { pauseScopeOf, pauseScopeOfThread } from "../chat/lib/pause-scope";
+import { isLookUnderWay, queueTaskLook, quotingThread, skipPatch } from "./check-state";
+import { liveComputerTurn } from "./computer-rounds";
+import { admitRound, claimableTask } from "./claim";
+import { begunByOf, BY_SCHEDULE, isTaskPaused, loadUserTasks, releaseTask, startTask, statusMap } from "./cycle";
 import type { TaskRunNoticeReason, TaskSkipReason, TaskStatus } from "./logic";
+import { taskLink } from "./link";
 import {
-    canTransition,
     decideAfterVerdict,
     FINAL_ANSWER_MAX,
-    findUnblockedDependents,
     initialRunStatus,
-    isTaskModelAllowed,
     MAX_RECURRENCES_PER_USER_PER_SWEEP,
-    MAX_TASKS_PER_USER,
     nextRecurrenceAt,
     latestSlotAtOrBefore,
     pickFairRecurrences,
     isPassingFallback,
+    isStopped,
+    isWatched,
     pickRunThread,
     waitEndsAt,
     recurrenceSkipReason,
@@ -72,13 +66,13 @@ import {
     STUCK_RETRY_MS,
     stuckNoticeDue,
 } from "./logic";
-import type { TaskStartRefusal } from "./validators";
+import { failedTaskPatch, failTask, finishTask, nextWait, notifyTaskRound, summarise } from "./round-end";
+import { afterStart } from "./schedule-pause";
+import { workerOf } from "./worker";
 import { MAX_UNAVAILABLE_TOOLS_LISTED, vTaskGivenPart, vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { projectRunContext, writableProject } from "../projects/functions";
 import { readProjectRuleFiles } from "../projects/rule-file-rows";
-
-export type TaskRunOrigin = "dependency" | "manual" | "repair" | "retry" | "schedule";
 
 /** Rows per sweep, per kind. */
 const SWEEP_BATCH = 25;
@@ -101,58 +95,14 @@ const STALE_MESSAGE = {
     running: "The run stopped responding and was abandoned. Try running the task again.",
 } as const;
 
-/** Why a task's round counts as dead (`updatedAt` is its last sign of life), or `undefined` when it does not. */
-const staleRoundMessage = (task: Doc<"tasks">, now: number): string | undefined =>
-    (task.status === "queued" || task.status === "running") && task.updatedAt < now - STALE_AFTER_MS[task.status] ? STALE_MESSAGE[task.status] : undefined;
-
-const RESULT_SUMMARY_MAX = 600;
-
-/** Every task the user owns, bounded by the per-user ceiling. */
-export const loadUserTasks = async (ctx: QueryCtx, userId: string): Promise<Doc<"tasks">[]> =>
-    await ctx.db
-        .query("tasks")
-        .withIndex("by_user_and_status", (q) => q.eq("userId", userId))
-        .take(MAX_TASKS_PER_USER);
-
-export const statusMap = (tasks: ReadonlyArray<Doc<"tasks">>): Map<string, TaskStatus> => new Map(tasks.map((task) => [task._id as string, task.status]));
-
-/** Mints a new cycle and schedules its first round. The caller has checked the transition. */
-export const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, origin: TaskRunOrigin, now: number): Promise<void> => {
-    const cycle = crypto.randomUUID();
-
-    await patchById(ctx.db, "tasks", task._id, { activeCycle: cycle, lastError: undefined, status: "queued", updatedAt: now });
-    // Jobs queue, not the scheduler (`lib/job-queue.ts`); a redelivery is refused by `claimRound`.
-    await enqueueJob(internal.tasks.execute.runTaskRound, { cycle, origin, round: 0, taskId: task._id });
-};
-
 /**
- * The next start of a task that waits after each run (`waitAfterRunMinutes`), counted from `now`, the moment its run ended. Every write
- * that ends a run spreads this; a task on a clock schedule gets nothing, as its slot is already set. Also wakes the shard for it.
- *
- * A wait whose end nobody armed is not lost: the sweep never leaves such a task without a `nextRunAt` (`checkDueTasks`). Only a stopped
- * one has none, and it stays stopped.
+ * Why a task's round counts as dead (`updatedAt` is its last sign of life), or `undefined` when it does not. One whose agent is at work on the person's computer is alive
+ * however long: its turn says when it ends, or is given up for silence (`acp/lib/reap.ts`).
  */
-export const nextWait = async (ctx: MutationCtx, task: Doc<"tasks">, now: number): Promise<{ nextRunAt?: number }> => {
-    if (task.waitAfterRunMinutes === undefined || task.nextRunAt === undefined) {
-        return {};
-    }
+const deadRoundMessage = async (ctx: Pick<QueryCtx, "db">, task: Doc<"tasks">, now: number): Promise<string | undefined> => {
+    const isSilent = (task.status === "queued" || task.status === "running") && task.updatedAt < now - STALE_AFTER_MS[task.status];
 
-    const nextRunAt = waitEndsAt(task.waitAfterRunMinutes, now);
-
-    await noteShardDue(ctx, nextRunAt, task.userId);
-
-    return { nextRunAt };
-};
-
-/** Whether a pause holds the task: everything of its owner's, or the bot of the chat it would continue. */
-export const isTaskPaused = async (ctx: Pick<QueryCtx, "db">, task: Doc<"tasks">): Promise<boolean> => {
-    if ((await pauseScopeOf(ctx, { userId: task.userId })) !== undefined) {
-        return true;
-    }
-
-    const continued = task.runDestination === undefined || task.runDestination === "new_thread" ? undefined : task.lastRunThreadId;
-
-    return continued !== undefined && (await pauseScopeOfThread(ctx, continued, task.userId)) !== undefined;
+    return isSilent && (await liveComputerTurn(ctx, task)) === undefined ? STALE_MESSAGE[task.status as "queued" | "running"] : undefined;
 };
 
 /**
@@ -178,10 +128,16 @@ export const releaseHeldTasks = async (ctx: MutationCtx, userId: string): Promis
             if (runs.every((run) => run.status !== "running")) {
                 // The wait was not silence: the stale sweep counts from now.
                 await patchById(ctx.db, "tasks", task._id, { updatedAt: ctx.now });
-                await enqueueJob(internal.tasks.execute.runTaskRound, { cycle: task.activeCycle, origin: "manual", round: runs.length, taskId: task._id });
+                await enqueueJob(internal.tasks.execute.runTaskRound, {
+                    cycle: task.activeCycle,
+                    // As it was queued: a slot of the schedule that waited is still nobody's own click.
+                    origin: runs.length > 0 ? "repair" : (task.cycleOrigin ?? "manual"),
+                    round: runs.length,
+                    taskId: task._id,
+                });
             }
         } else if (task.status === "blocked" && task.dependsOn.length > 0 && task.dependsOn.every((id) => statusById.get(id) === "done")) {
-            await queueCycle(ctx, task, "dependency", ctx.now);
+            await releaseTask(ctx, task, begunByOf(task, tasks), ctx.now);
         } else if (
             task.waitAfterRunMinutes !== undefined &&
             task.nextRunAt !== undefined &&
@@ -196,69 +152,13 @@ export const releaseHeldTasks = async (ctx: MutationCtx, userId: string): Promis
     }
 };
 
-/**
- * Asks `task` to run: queued when its dependencies are done, `blocked` until
- * they are otherwise. Returns the status it landed in, or `undefined` when the
- * task is not in a state that may start.
- */
-export const startTask = async (
-    ctx: MutationCtx,
-    task: Doc<"tasks">,
-    origin: TaskRunOrigin,
-    statusById: ReadonlyMap<string, TaskStatus>,
-    now: number,
-): Promise<"blocked" | "queued" | undefined> => {
-    const target = initialRunStatus(task.dependsOn, statusById);
-
-    if (!canTransition(task.status, target)) {
-        return undefined;
-    }
-
-    if (target === "blocked") {
-        await patchById(ctx.db, "tasks", task._id, {
-            activeCycle: undefined,
-            status: "blocked",
-            stuckCheckAt: firstStuckCheckAt(now),
-            updatedAt: now,
-        });
-        await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-
-        return "blocked";
-    }
-
-    await queueCycle(ctx, task, origin, now);
-
-    return "queued";
-};
-
-/** After `completed` is done: queue every blocked dependent it was the last thing holding back. */
-export const promoteDependents = async (ctx: MutationCtx, completed: Doc<"tasks">, now: number): Promise<void> => {
-    const tasks = await loadUserTasks(ctx, completed.userId);
-    const statusById = statusMap(tasks);
-
-    statusById.set(completed._id as string, "done");
-
-    const unblocked = new Set(findUnblockedDependents(completed._id as string, tasks, statusById));
-
-    for (const task of tasks) {
-        // A paused owner's dependents stay blocked and start when the pause ends (`releaseHeldTasks`).
-        if (unblocked.has(task._id as string) && !(await isTaskPaused(ctx, task))) {
-            await queueCycle(ctx, task, "dependency", now);
-        } else if (task.status === "blocked" && task.dependsOn.includes(completed._id)) {
-            // Still waiting on another dependency, but this one moved: progress, so the stuck clock restarts.
-            await patchById(ctx.db, "tasks", task._id, { stuckCheckAt: firstStuckCheckAt(now), updatedAt: now });
-            await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-        }
-    }
-};
-
 /** Most tasks read when following a blocked task's dependencies to what it waits on. */
 const WAIT_SCAN_MAX = 20;
 
 /**
  * What a blocked task waits on, followed through its dependencies and the blocked tasks between them (at most
- * `WAIT_SCAN_MAX` tasks are read). `owner` when the chain ends in a `needs_review` task or a failed task that nothing
- * retries; `slot` when it ends in a failed recurring task, which the schedule runs again at that time.
+ * `WAIT_SCAN_MAX` tasks are read). `owner` when the chain ends in a `needs_review` task or one that failed or was stopped and that nothing
+ * starts again; `slot` when it ends in such a task that repeats, which the schedule runs again at that time.
  */
 const waitOf = async (ctx: MutationCtx, dependsOn: ReadonlyArray<string>): Promise<{ owner: boolean; slot?: number }> => {
     const seen = new Set<string>();
@@ -281,7 +181,8 @@ const waitOf = async (ctx: MutationCtx, dependsOn: ReadonlyArray<string>): Promi
             continue;
         }
 
-        switch (dependency.status) {
+        // One the owner stopped before anything waited behind it is asked about no more (`isHalted`): then this one is.
+        switch (isStopped(dependency) && isWatched(dependency) ? "failed" : dependency.status) {
             case "blocked": {
                 queue.push(...dependency.dependsOn);
 
@@ -312,7 +213,29 @@ const waitOf = async (ctx: MutationCtx, dependsOn: ReadonlyArray<string>): Promi
 };
 
 /**
- * Asks the owner, once per level and stuck episode, about a blocked or failed task that has made no progress for 2 or
+ * Whether the sweep has something to ask about a task it watches. One that was stopped has when nobody answered it. One the owner stopped themselves is their own decision,
+ * unless something waits behind it, which nothing would tell of otherwise.
+ */
+const isHalted = async (ctx: MutationCtx, task: Doc<"tasks">): Promise<boolean> => {
+    if (task.status !== "todo") {
+        return true;
+    }
+
+    if (!isStopped(task)) {
+        return false;
+    }
+
+    if (task.lastError !== undefined) {
+        return true;
+    }
+
+    const owned = await loadUserTasks(ctx, task.userId);
+
+    return owned.some(({ dependsOn, status }) => status === "blocked" && dependsOn.includes(task._id));
+};
+
+/**
+ * Asks the owner, once per level and stuck episode, about a blocked, failed or stopped task that has made no progress for 2 or
  * 7 days (`STUCK_NOTICE_DAYS`). Only tasks whose `stuckCheckAt` has come due are read, so a task whose notices are
  * out costs nothing until its episode changes. A blocked task waiting, through its dependencies, on the owner's review
  * or on a failed task is looked at again daily, so the owner is asked once about the task that needs them, not about
@@ -327,8 +250,15 @@ const escalateStuckTasks = async (ctx: MutationCtx, now: number): Promise<void> 
             .take(SWEEP_BATCH);
 
         for (const task of due) {
-            // A failed recurring task runs again at its next slot, so the owner has nothing to decide yet: look after that slot.
-            if (task.status === "failed" && task.recurring && task.nextRunAt !== undefined) {
+            // Its owner was told when the schedule paused, and there is nothing newer to say. Nor is there of a task that is only not started.
+            if ((task.status !== "blocked" && task.schedulePaused !== undefined) || !(await isHalted(ctx, task))) {
+                await patchById(ctx.db, "tasks", task._id, { stuckCheckAt: undefined });
+
+                continue;
+            }
+
+            // A failed or stopped recurring task runs again at its next slot, so the owner has nothing to decide yet: look after that slot.
+            if (task.status !== "blocked" && task.recurring && task.nextRunAt !== undefined) {
                 await recheckStuckTask(ctx, task, Math.max(task.nextRunAt, now) + STUCK_OWNER_RECHECK_MS);
 
                 continue;
@@ -359,7 +289,7 @@ const escalateStuckTasks = async (ctx: MutationCtx, now: number): Promise<void> 
                     // lock screen shows nothing more than the title (`notifications/AGENTS.md`).
                     await notify(ctx, {
                         dedupeKey: `task-stuck:${task._id}:${task.updatedAt}:${days}`,
-                        link: "/tasks",
+                        link: taskLink(task._id),
                         title: task.title,
                         type: "task_stuck",
                         userId: task.userId,
@@ -397,105 +327,12 @@ const recheckStuckTask = async (ctx: MutationCtx, task: Doc<"tasks">, at: number
     await noteShardDue(ctx, at, task.userId);
 };
 
-const summarise = (answer: string | undefined): string | undefined => {
-    if (!answer) {
-        return undefined;
-    }
-
-    const trimmed = answer.trim();
-
-    return trimmed.length > RESULT_SUMMARY_MAX ? `${trimmed.slice(0, RESULT_SUMMARY_MAX - 1)}…` : trimmed;
-};
-
 // ─── Runner hand-offs ────────────────────────────────────────────────────────
-
-/** Takes a schedule out of the due index and says why; its times are kept (`resumeTaskSchedule` starts it again). */
-const pausedSchedule = (reason: string, now: number) => {
-    return { nextRunAt: undefined, schedulePaused: { at: now, reason } };
-};
-
-/**
- * What every path that fails a task writes: the error, and no `resultSummary`,
- * so an earlier run's result is never shown as the outcome of the one that
- * failed (`tasks/AGENTS.md`). The earlier answer stays on its own `taskRuns` row.
- */
-const failedTaskPatch = (lastError: string, now: number) => {
-    return {
-        ...RELEASED_CHECK,
-        activeCycle: undefined,
-        lastError,
-        resultSummary: undefined,
-        status: "failed" as const,
-        stuckCheckAt: firstStuckCheckAt(now),
-        updatedAt: now,
-    };
-};
-
-/** How each refusal counts toward the pause of a schedule (`triggers/failure-streak.ts`): a daily limit passes by itself. */
-const REFUSAL_OUTCOME: Record<TaskStartRefusal, RunOutcome> = {
-    account: "user-fixable",
-    coding_agent_cap: "user-fixable",
-    daily_limit: "transient",
-    left_organization: "permanent",
-    model: "user-fixable",
-};
-
-/**
- * Ends a cycle before its round runs: the task fails with the reason, and the run history gets a row for it, so a slot that could not
- * start leaves a trace. A round the person did not start themselves also tells them, once per cause until a round starts again, and
- * counts toward the pause of the schedule. A paused schedule keeps its times and has no `nextRunAt` until the person turns it back on.
- */
-const refuseRound = async (
-    ctx: MutationCtx,
-    task: Doc<"tasks">,
-    { cycle, origin, round }: { cycle: string; origin: TaskRunOrigin; round: number },
-    cause: TaskStartRefusal,
-    lastError: string,
-): Promise<void> => {
-    const { now } = ctx;
-    const outcome = REFUSAL_OUTCOME[cause];
-    const startedByPerson = origin === "manual" || origin === "retry";
-    const before = task.startRefusals;
-    const { pause, streak } = advanceStreak(before?.count ?? 0, startedByPerson && outcome !== "permanent" ? "transient" : outcome);
-    const pausesSchedule = pause && task.nextRunAt !== undefined;
-
-    await ctx.db.insert("taskRuns", {
-        completedAt: now,
-        cycle,
-        error: lastError,
-        origin,
-        round,
-        startedAt: now,
-        status: "error",
-        taskId: task._id,
-        userId: task.userId,
-    });
-    await patchById(ctx.db, "tasks", task._id, {
-        ...failedTaskPatch(lastError, now),
-        ...(pausesSchedule ? pausedSchedule(lastError, now) : await nextWait(ctx, task, now)),
-        ...(!startedByPerson && { startRefusals: { count: streak, told: cause } }),
-    });
-    await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-
-    if (pausesSchedule || (!startedByPerson && before?.told !== cause)) {
-        await notifyQuietly(ctx, {
-            body: pausesSchedule ? pausedNoticeBody(lastError, outcome === "permanent", "task") : lastError,
-            dedupeKey: `task-refused:${task._id}:${cycle}`,
-            emailOutcome: true,
-            link: "/tasks",
-            outcome: "failure",
-            title: task.title,
-            type: "task",
-            userId: task.userId,
-        });
-    }
-};
-
-/** Why a coding-agent task cannot start under its organization's cap, which an agent on its own would get past. */
-export const CODING_AGENT_CAPPED_MESSAGE = "Your organization's tool policy does not allow a coding agent to run on its own, so this task cannot start one.";
 
 const vClaim = v.union(
     v.null(),
+    /** A coding agent on the person's computer works the round: `computer-start.ts#startComputerRound` claims it and sends it there. */
+    v.object({ onComputer: v.literal(true) }),
     v.object({
         codingAgent: v.optional(vCodingAgentAssignment),
         /** Writes the divider that marks the run's start; the first round of a fresh-context run only. */
@@ -538,13 +375,13 @@ const vClaim = v.union(
  *   deletion workflow is about to remove the task, and a run now would write a
  *   thread behind the step that erased the user's threads;
  * - the account is suspended: the task goes back to rest with the reason, which
- *   is no failure of its own;
+ *   is no failure of its own; one that does not repeat leaves a notice for the owner's return;
  * - the account is anonymous, the task's model is no longer allowed, or a daily
  *   limit is spent: the task fails with the reason;
- * - the task belongs to an organization its owner has left: it fails and stops
- *   recurring; or it is a coding-agent task under a cap below `auto`: it fails.
+ * - the task belongs to an organization its owner has left: it fails and its schedule
+ *   pauses; or it is a coding-agent task under a cap below `auto`: it fails.
  *
- * How a failure here is recorded, told and counted: {@link refuseRound}.
+ * How a failure here is recorded, told and counted: `claim.ts`.
  *
  * The daily limits are charged here, in the claim's transaction, so a retried
  * or duplicate action cannot charge twice and a refused round charges nothing.
@@ -553,90 +390,19 @@ export const claimRound = internalMutation
     .input({ cycle: v.string(), origin: vTaskRunOrigin, round: v.number(), taskId: v.id("tasks") })
     .output(vClaim)
     .mutation(async ({ args: { cycle, origin, round, taskId }, ctx }) => {
-        const task = await ctx.db.get("tasks", taskId);
+        const task = await claimableTask(ctx, { cycle, round, taskId });
 
-        if (!task || task.activeCycle !== cycle) {
+        if (task === null) {
             return null;
         }
 
-        const expected: TaskStatus = round === 0 ? "queued" : "running";
+        // Judged, charged and sent in one transaction of its own, or room that is there now would be gone by the time it is used.
+        if (workerOf(task) === "computer") {
+            return { onComputer: true as const };
+        }
 
-        if (task.status !== expected) {
+        if (!(await admitRound(ctx, task, { cycle, origin, round }))) {
             return null;
-        }
-
-        const existing = await ctx.db
-            .query("taskRuns")
-            .withIndex("by_cycle_and_round", (q) => q.eq("cycle", cycle).eq("round", round))
-            .first();
-
-        if (existing) {
-            return null;
-        }
-
-        if (await isAccountDeletionUnderway(ctx, task.userId)) {
-            await patchById(ctx.db, "tasks", task._id, { ...RELEASED_CHECK, activeCycle: undefined, status: "todo", updatedAt: ctx.now });
-
-            return null;
-        }
-
-        // Paused: the round is not claimed or charged, and `releaseHeldTasks` queues it again.
-        if (await isTaskPaused(ctx, task)) {
-            return null;
-        }
-
-        const account = await loadTaskAccount(ctx, task.userId);
-        const problem = taskAccessProblem(account);
-
-        // Closed by an organization's directory: the pause of everything is on its way (`chat/pause-scope.ts`), and holds this round like the others.
-        if (account?.isClosed && (await isClosedByDirectory(ctx, task.userId))) {
-            return null;
-        }
-
-        if (account?.isClosed) {
-            await patchById(ctx.db, "tasks", task._id, {
-                ...RELEASED_CHECK,
-                ...(await nextWait(ctx, task, ctx.now)),
-                activeCycle: undefined,
-                lastError: problem,
-                status: "todo",
-                updatedAt: ctx.now,
-            });
-
-            return null;
-        }
-
-        const refuse = async (cause: TaskStartRefusal, message: string): Promise<null> => {
-            await refuseRound(ctx, task, { cycle, origin, round }, cause, message);
-
-            return null;
-        };
-
-        if (problem || !account) {
-            return await refuse("account", problem ?? "Your account no longer exists.");
-        }
-
-        // The organization's checks come before the model's and the charge, so a refused round costs nothing. An owner who
-        // left the organization stops the task at once (it fails the same way every time); a cap below `auto` counts toward the
-        // pause, since the organization may raise it. A coding agent approves its own tools, so only the `auto` cap, with no `supervised` thread mode ceiling, lets one start.
-        if (task.organizationId) {
-            if (!(await getMemberByOrganizationAndUser(ctx, task.organizationId, task.userId, "primary"))) {
-                return await refuse("left_organization", LEFT_ORGANIZATION_MESSAGE);
-            }
-
-            if (task.codingAgent && !(await organizationAllowsUnattendedRuns(ctx, task.organizationId))) {
-                return await refuse("coding_agent_cap", CODING_AGENT_CAPPED_MESSAGE);
-            }
-        }
-
-        // After the organization's checks: an owner who left stops the task for good, which an unavailable model (refused
-        // for this round only) must not hide, or every later slot would try it again.
-        if (task.model && !isTaskModelAllowed(task.model, (id) => MODEL_LOOKUP.get(id))) {
-            return await refuse("model", `The model '${task.model}' is no longer available for tasks. Pick another model and run the task again.`);
-        }
-
-        if (!(await chargeRound(ctx, task.userId, account))) {
-            return await refuse("daily_limit", DAILY_LIMIT_MESSAGE);
         }
 
         let repair: { previousAnswer?: string; reasons: string[]; repairInstructions?: string } | undefined;
@@ -664,7 +430,12 @@ export const claimRound = internalMutation
             userId: task.userId,
         });
 
-        await patchById(ctx.db, "tasks", task._id, { attemptCount: task.attemptCount + 1, startRefusals: undefined, status: "running", updatedAt: now });
+        await patchById(ctx.db, "tasks", task._id, {
+            attemptCount: task.attemptCount + 1,
+            runStreak: afterStart(task.runStreak),
+            status: "running",
+            updatedAt: now,
+        });
 
         const goal = task.goalId ? await ctx.db.get("goals", task.goalId) : null;
         const { destination, notice, project } = await resolveRunPlace(ctx, task, round);
@@ -938,57 +709,11 @@ export const getTaskForVerification = internalQuery
  *   rounds being spent on a verifier that is down.
  */
 const vRoundOutcome = v.union(
-    // `stopsRecurrence`: no later round can succeed (the owner left the task's organization), so the schedule ends here.
-    v.object({ error: v.string(), kind: v.literal("error"), stopsRecurrence: v.optional(v.literal(true)) }),
+    // `counts`: how it counts toward the pause of the schedule (`run-error.ts#failureOutcome`); absent when it says nothing about the task.
+    v.object({ counts: v.optional(v.union(v.literal("permanent"), v.literal("user-fixable"))), error: v.string(), kind: v.literal("error") }),
     v.object({ finalAnswer: v.string(), kind: v.literal("verified"), verdict: vVerdict }),
     v.object({ finalAnswer: v.string(), kind: v.literal("unverified") }),
 );
-
-/**
- * The inbox entry for a round that ended: done (success), failed, or waiting
- * for review (a failure the user decides on). Deduped per run, since a queue
- * redelivery can reach `completeRound` twice — its status check stops the
- * second write, and the key stops a second notification regardless.
- */
-const notifyTaskRound = async (
-    ctx: MutationCtx,
-    task: Doc<"tasks">,
-    run: Doc<"taskRuns">,
-    outcome: "failure" | "success",
-    detail: string | undefined,
-    threadId: string | undefined,
-    // A round that stopped for the person's review reads `failure` in the inbox but is not a failure to push: it waits for them.
-    waitsForPerson = false,
-): Promise<void> => {
-    await notifyQuietly(ctx, {
-        dedupeKey: `task:${run._id}`,
-        emailOutcome: Boolean(detail),
-        // A finished run opens its chat, where the result is. A run that needs review or failed is
-        // acted on from the tasks board, where its review controls are, so that link stays.
-        link: outcome === "success" && threadId ? `/chat/${threadId}` : "/tasks",
-        outcome,
-        title: task.title,
-        type: "task",
-        userId: task.userId,
-        ...(detail && { body: detail }),
-        ...(waitsForPerson && { waitsForPerson }),
-    });
-
-    // Only a finished run that has a chat; the link and name are generic (`notifications/messenger-delivery.ts`). A round settles
-    // once and nothing settles it again, so an announcement whose schedule failed is dropped, not retried (a routine's run, which a
-    // redelivered settlement reaches again, keeps it owed instead).
-    if (outcome === "success" && threadId && task.deliverTo) {
-        await queueMessengerDelivery(ctx, {
-            connectionId: task.deliverTo,
-            kind: "task",
-            name: task.title,
-            runKey: run._id,
-            sourceId: task._id,
-            threadId,
-            userId: task.userId,
-        });
-    }
-};
 
 /**
  * Finishes a claimed round and decides what happens next: done (and unblock
@@ -1006,7 +731,8 @@ export const completeRound = internalMutation
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("taskRuns", args.runId);
 
-        if (!run || run.status !== "running") {
+        // One on the person's computer ends as its turn does (`computer.ts`).
+        if (!run || run.status !== "running" || run.computer !== undefined) {
             return null;
         }
 
@@ -1024,19 +750,16 @@ export const completeRound = internalMutation
         }
 
         const lastRunThreadId = args.keepLastThread ? task.lastRunThreadId : (args.threadId ?? task.lastRunThreadId);
+        const threadId = args.threadId ?? run.threadId;
         const keptThread = { lastRunThreadId, precheckThreadId: quotingThread(task, { lastRunThreadId, ranIn: args.threadId }) };
+
+        const ended = { run, task, taskPatch: keptThread, threadId };
 
         if (outcome.kind === "error") {
             const error = outcome.error.slice(0, 2000);
 
             await ctx.db.patch("taskRuns", run._id, { ...runResult, error, status: "error" });
-            await patchById(ctx.db, "tasks", task._id, {
-                ...failedTaskPatch(error, now),
-                ...keptThread,
-                ...(outcome.stopsRecurrence === true && task.nextRunAt !== undefined ? pausedSchedule(error, now) : await nextWait(ctx, task, now)),
-            });
-            await noteShardDue(ctx, firstStuckCheckAt(now), task.userId);
-            await notifyTaskRound(ctx, task, run, "failure", error, args.threadId ?? run.threadId);
+            await failTask(ctx, ended, { error, leaves: "failed", outcome: outcome.counts ?? "transient" });
 
             return "failed";
         }
@@ -1076,29 +799,16 @@ export const completeRound = internalMutation
                 ...(await nextWait(ctx, task, now)),
                 activeCycle: undefined,
                 resultSummary: summarise(finalAnswer),
+                runStreak: undefined,
                 status: "needs_review",
                 updatedAt: now,
             });
-            await notifyTaskRound(ctx, task, run, "failure", summarise(finalAnswer), args.threadId ?? run.threadId, true);
+            await notifyTaskRound(ctx, task, run, "failure", summarise(finalAnswer), threadId, { waitsForPerson: true });
 
             return "needs_review";
         }
 
-        const done = { ...task, status: "done" as const };
-
-        await patchById(ctx.db, "tasks", task._id, {
-            ...committedCheck(task, now),
-            ...keptThread,
-            ...(await nextWait(ctx, task, now)),
-            activeCycle: undefined,
-            lastError: undefined,
-            resultSummary: summarise(finalAnswer),
-            reviewNote: undefined,
-            status: "done",
-            updatedAt: now,
-        });
-        await promoteDependents(ctx, done, now);
-        await notifyTaskRound(ctx, task, run, "success", summarise(finalAnswer), args.threadId ?? run.threadId);
+        await finishTask(ctx, ended, { answer: finalAnswer });
 
         return "done";
     });
@@ -1209,7 +919,7 @@ export const checkDueTasks = internalMutation
                 body: message,
                 dedupeKey: `task-stale:${task._id}:${cycle ?? String(task.updatedAt)}`,
                 emailOutcome: true,
-                link: "/tasks",
+                link: taskLink(task._id),
                 outcome: "failure",
                 title: task.title,
                 type: "task",
@@ -1225,9 +935,14 @@ export const checkDueTasks = internalMutation
 
             for (const task of stale) {
                 // A round that waits out a pause is not dead.
-                if (!(await isTaskPaused(ctx, task))) {
-                    await failStaleTask(task, STALE_MESSAGE[status]);
+                if (await isTaskPaused(ctx, task)) {
+                    continue;
                 }
+
+                const dead = await deadRoundMessage(ctx, task, now);
+
+                // An agent at work on a computer is looked at again after the same time.
+                await (dead === undefined ? ctx.db.patch("tasks", task._id, { updatedAt: now }) : failStaleTask(task, dead));
             }
         }
 
@@ -1253,7 +968,7 @@ export const checkDueTasks = internalMutation
 
             let task = dueTask;
             const paused = await isTaskPaused(ctx, task);
-            const stale = paused ? undefined : staleRoundMessage(task, now);
+            const stale = paused ? undefined : await deadRoundMessage(ctx, task, now);
 
             if (dueTask.waitAfterRunMinutes !== undefined && (stale !== undefined || task.status === "queued" || task.status === "running")) {
                 // No slot passed: the wait starts when the run ends, and a dead round ends here. Until then this only moves the next look,
@@ -1326,7 +1041,7 @@ export const checkDueTasks = internalMutation
                 continue;
             }
 
-            const landed = await startTask(ctx, task, "schedule", statusById, now);
+            const landed = await startTask(ctx, task, BY_SCHEDULE, statusById, now);
 
             if (landed) {
                 statusById.set(task._id as string, landed);

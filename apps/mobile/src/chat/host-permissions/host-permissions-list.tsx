@@ -1,6 +1,7 @@
 import { allowSays } from "@neore/ai/utils/permission-options";
-import type { UnseenKind, UnseenPiece as UnseenPieceOf } from "@neore/ai/utils/unseen-text";
-import { markUnseen } from "@neore/ai/utils/unseen-text";
+import type { UnseenKind, UnseenPiece } from "@neore/ai/utils/unseen-text";
+import { markUnseen, REQUEST_KINDS, requestHidesText, unseenName } from "@neore/ai/utils/unseen-text";
+import { useMemo } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
@@ -9,7 +10,7 @@ import { settleQuietly } from "@/offline/quietly";
 
 import type { HostPermission, PermissionChoice, PermissionClient } from "./api";
 import { allowChoice, declineChoice, isCommandMissing, isPlanMissing } from "./api";
-import { planPieces } from "./plan-pieces";
+import { planBlocks } from "./plan-blocks";
 import type { HostPermissionText } from "./text";
 import type { HostPermissionsState, PermissionCardState } from "./use-host-permissions";
 import { useHostPermissions } from "./use-host-permissions";
@@ -17,15 +18,20 @@ import { useHostPermissions } from "./use-host-permissions";
 /** The part of the window the requests may take: a long command scrolls inside this, so the message box stays in view. */
 const WINDOW_SHARE = 0.5;
 
-/** One piece of an agent's text: plain words, or a hidden character written as its code (`U+202E`), alarming or quiet. */
-const UnseenPiece = ({ piece }: { piece: UnseenPieceOf }) => {
-    if (piece.kind === "text") {
-        return <Text>{piece.text}</Text>;
+/** One piece of an agent's text: plain words, a hidden character written as its code (`U+202E`), or the rest of a text with too many of them. */
+const Piece = ({ folded, piece }: { folded: string; piece: UnseenPiece }) => {
+    if (piece.kind !== "mark") {
+        return (
+            <Text>
+                {piece.kind === "folded" && <Text style={{ fontStyle: "italic" }}>{`[${folded}] `}</Text>}
+                {piece.text}
+            </Text>
+        );
     }
 
     return (
         <Text
-            accessibilityLabel={piece.label}
+            accessibilityLabel={unseenName(piece.codePoint)}
             style={{ backgroundColor: piece.alarm ? COLORS.error : COLORS.edge, color: piece.alarm ? "#ffffff" : undefined, fontSize: 11 }}
         >
             {` ${piece.label} `}
@@ -38,19 +44,20 @@ const UnseenPiece = ({ piece }: { piece: UnseenPieceOf }) => {
  * that has those letters typed in it cannot pass for one. Display only: what is answered is never read back from here. `writingDirection`
  * keeps a right-to-left letter from turning the words around it.
  */
-const UnseenText = ({ bold, kind, mono, text }: { bold?: boolean; kind?: UnseenKind; mono?: boolean; text: string }) => (
+const UnseenPieces = ({ bold, folded, mono, pieces }: { bold?: boolean; folded: string; mono?: boolean; pieces: UnseenPiece[] }) => (
     <Text selectable style={{ fontFamily: mono === true ? "monospace" : undefined, fontSize: bold === true ? 14 : 12, fontWeight: bold === true ? "600" : undefined, writingDirection: "ltr" }}>
-        {markUnseen(text, { kind }).pieces.map((piece, index) => (
+        {pieces.map((piece, index) => (
             // eslint-disable-next-line react-x/no-array-index-key -- the pieces of one text never move
-            <UnseenPiece key={index} piece={piece} />
+            <Piece folded={folded} key={index} piece={piece} />
         ))}
     </Text>
 );
 
-/** Whether anything the agent wrote on a card holds a hidden character that nothing explains (a joiner inside a word does not count). */
-const hasHiddenText = (request: HostPermission): boolean =>
-    [request.tool, request.target, request.command, request.folder].some((text) => text !== undefined && markUnseen(text).hasAlarm)
-    || [request.plan, ...request.options.map((option) => option.name)].some((text) => text !== undefined && markUnseen(text, { kind: "prose" }).hasAlarm);
+const UnseenText = ({ bold, folded, kind, mono, text }: { bold?: boolean; folded: string; kind: UnseenKind; mono?: boolean; text: string }) => {
+    const { pieces } = useMemo(() => markUnseen(text, { kind }), [kind, text]);
+
+    return <UnseenPieces bold={bold} folded={folded} mono={mono} pieces={pieces} />;
+};
 
 const AnswerButton = ({ hint, isDisabled, label, onPress, tool }: { hint?: string; isDisabled: boolean; label: string; onPress: () => void; tool: string }) => (
     <Pressable
@@ -101,20 +108,32 @@ const declineOnlyNote = (request: HostPermission, text: HostPermissionText): str
     return request.plan !== undefined && allowChoice(request) === undefined ? text.bypassOnly : undefined;
 };
 
+/** What a person has to know to allow the request, which the Allow button carries too. */
+const allowHint = (request: HostPermission, hasHidden: boolean, text: HostPermissionText): string | undefined => {
+    const lines = [...hasHidden ? [text.hidden] : [], ...request.resumed === true ? [text.resumed] : []];
+
+    return lines.length === 0 ? undefined : lines.join(" ");
+};
+
 /** The agent's plan, whole and as it was written: Markdown is not drawn, so nothing in it (a comment, a link's address) can hide. */
-const PlanText = ({ plan, title }: { plan: string; title: string }) => (
-    <View style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, gap: 4, padding: 8 }}>
-        <Text accessibilityRole="header" style={{ fontSize: 12, fontWeight: "600" }}>
-            {title}
-        </Text>
-        <View>
-            {planPieces(plan).map((piece, index) => (
-                // eslint-disable-next-line react-x/no-array-index-key -- the pieces of one plan never move
-                <UnseenText key={index} kind="prose" text={piece} />
-            ))}
+const PlanText = ({ folded, plan, title }: { folded: string; plan: string; title: string }) => {
+    // Marked before it is cut: what a character means can stand on the other side of the cut.
+    const blocks = useMemo(() => planBlocks(markUnseen(plan, { kind: REQUEST_KINDS.plan }).pieces), [plan]);
+
+    return (
+        <View style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, gap: 4, padding: 8 }}>
+            <Text accessibilityRole="header" style={{ fontSize: 12, fontWeight: "600" }}>
+                {title}
+            </Text>
+            <View>
+                {blocks.map((pieces, index) => (
+                    // eslint-disable-next-line react-x/no-array-index-key -- the blocks of one plan never move
+                    <UnseenPieces folded={folded} key={index} pieces={pieces} />
+                ))}
+            </View>
         </View>
-    </View>
-);
+    );
+};
 
 interface CardProps {
     canWrite: boolean;
@@ -129,31 +148,33 @@ const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardPro
     const allow = allowChoice(request);
     const allowSaid = allow && allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan });
     // The agent's own words for what the allow means: its hidden characters are written out, since they are drawn in a sentence.
-    const allowName = allowSaid === undefined ? undefined : markUnseen(allowSaid, { kind: "prose" }).plain;
+    const allowName = allowSaid === undefined ? undefined : markUnseen(allowSaid, { kind: REQUEST_KINDS.options }).plain;
     const note = declineOnlyNote(request, text);
     const isDisabled = !canWrite || card.send !== "idle";
-    const hasHidden = hasHiddenText(request);
-    const toolName = markUnseen(request.tool).plain;
+    // A server that does not say leaves it to the card.
+    const hasHidden = request.hidesText ?? requestHidesText(request);
+    const toolName = markUnseen(request.tool, { kind: REQUEST_KINDS.tool }).plain;
 
     return (
         <View style={{ borderColor: COLORS.edge, borderRadius: 10, borderWidth: 1, gap: 6, padding: 12 }}>
             <Text style={{ fontSize: 12 }}>{text.asks}</Text>
-            <UnseenText bold text={request.tool} />
+            <UnseenText bold folded={text.folded} kind={REQUEST_KINDS.tool} text={request.tool} />
             {hasHidden && (
                 <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, fontSize: 12 }}>
                     {text.hidden}
                 </Text>
             )}
-            {request.target === undefined ? null : <UnseenText mono text={request.target} />}
-            {request.command === undefined ? null : <UnseenText mono text={request.command} />}
-            {request.plan === undefined ? null : <PlanText plan={request.plan} title={text.plan} />}
-            {request.folder === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.inFolder, { folder: markUnseen(request.folder).plain })}</Text>}
+            {request.target === undefined ? null : <UnseenText folded={text.folded} kind={REQUEST_KINDS.target} mono text={request.target} />}
+            {request.command === undefined ? null : <UnseenText folded={text.folded} kind={REQUEST_KINDS.command} mono text={request.command} />}
+            {request.plan === undefined ? null : <PlanText folded={text.folded} plan={request.plan} title={text.plan} />}
+            {request.folder === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.inFolder, { folder: markUnseen(request.folder, { kind: REQUEST_KINDS.folder }).plain })}</Text>}
             {allowName === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.allowMeans, { option: allowName })}</Text>}
             {note === undefined ? null : <Text style={{ fontSize: 12 }}>{note}</Text>}
+            {request.resumed === true ? <Text style={{ fontSize: 12 }}>{text.resumed}</Text> : null}
             {card.failure === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{card.failure}</Text>}
             {card.send === "sent" ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12 }}>{text.sent}</Text> : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {allow === undefined ? null : <AnswerButton hint={hasHidden ? text.hidden : undefined} isDisabled={isDisabled} label={text.allow} onPress={() => onAnswer(allow)} tool={toolName} />}
+                {allow === undefined ? null : <AnswerButton hint={allowHint(request, hasHidden, text)} isDisabled={isDisabled} label={text.allow} onPress={() => onAnswer(allow)} tool={toolName} />}
                 <AnswerButton isDisabled={isDisabled} label={text.decline} onPress={() => onAnswer(declineChoice(request))} tool={toolName} />
             </View>
         </View>

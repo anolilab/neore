@@ -259,14 +259,14 @@ const PresentationViewer = ({
         );
     } else if (error) {
         slideBody = (
-            <div className="flex h-full flex-col items-center justify-center bg-gradient-to-b from-white to-zinc-50 px-6 py-12 dark:from-zinc-950 dark:to-zinc-900">
-                <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-b from-zinc-100 to-zinc-50 shadow-inner dark:from-zinc-800/40 dark:to-zinc-900/60">
-                    <WarningIcon className="h-10 w-10 text-zinc-500 dark:text-zinc-400" />
+            <div className="bg-background flex h-full flex-col items-center justify-center px-6 py-12">
+                <div className="bg-muted mb-6 flex h-20 w-20 items-center justify-center rounded-full">
+                    <WarningIcon className="text-muted-foreground h-10 w-10" />
                 </div>
-                <h3 className="mb-2 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+                <h3 className="text-foreground mb-2 text-xl font-semibold">
                     <Trans>Error</Trans>
                 </h3>
-                <p className="max-w-md text-center text-sm text-zinc-500 dark:text-zinc-400">{error}</p>
+                <p className="text-muted-foreground max-w-md text-center text-sm">{error}</p>
             </div>
         );
     } else if (isLoading) {
@@ -281,14 +281,14 @@ const PresentationViewer = ({
         );
     } else if (slides.length === 0) {
         slideBody = (
-            <div className="flex h-full flex-col items-center justify-center bg-gradient-to-b from-white to-zinc-50 px-6 py-12 dark:from-zinc-950 dark:to-zinc-900">
-                <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-b from-zinc-100 to-zinc-50 shadow-inner dark:from-zinc-800/40 dark:to-zinc-900/60">
-                    <PresentationIcon className="h-10 w-10 text-zinc-500 dark:text-zinc-400" />
+            <div className="bg-background flex h-full flex-col items-center justify-center px-6 py-12">
+                <div className="bg-muted mb-6 flex h-20 w-20 items-center justify-center rounded-full">
+                    <PresentationIcon className="text-muted-foreground h-10 w-10" />
                 </div>
-                <h3 className="mb-2 text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+                <h3 className="text-foreground mb-2 text-xl font-semibold">
                     <Trans>No slides found</Trans>
                 </h3>
-                <p className="max-w-md text-center text-sm text-zinc-500 dark:text-zinc-400">
+                <p className="text-muted-foreground max-w-md text-center text-sm">
                     <Trans>This presentation doesn&apos;t have any slides yet.</Trans>
                 </p>
             </div>
@@ -298,15 +298,15 @@ const PresentationViewer = ({
     return (
         <Card className="bg-card flex h-full flex-col gap-0 overflow-hidden rounded-none border-0 p-0 py-0 shadow-none">
             {showHeader && (
-                <CardHeader className="h-14 space-y-2 border-b bg-zinc-50/80 p-2 px-4 backdrop-blur-sm dark:bg-zinc-900/80">
+                <CardHeader className="bg-muted/50 h-14 space-y-2 border-b p-2 px-4 backdrop-blur-sm">
                     <div className="flex flex-row items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <div className="relative flex-shrink-0 rounded-lg border border-zinc-300 bg-zinc-200/60 p-2 dark:border-zinc-700 dark:bg-zinc-900">
-                                <PresentationIcon className="h-5 w-5 text-zinc-500 dark:text-zinc-400" />
+                            <div className="border-border bg-muted relative flex-shrink-0 rounded-lg border p-2">
+                                <PresentationIcon className="text-muted-foreground h-5 w-5" />
                             </div>
                             <div className="flex items-center gap-2">
-                                <CardTitle className="text-base font-medium text-zinc-900 dark:text-zinc-100">{presentationTitle}</CardTitle>
-                                {isStreaming && <span className="inline-block h-3 w-3 animate-spin rounded-full border border-blue-300 border-t-blue-500" />}
+                                <CardTitle className="text-foreground text-base font-medium">{presentationTitle}</CardTitle>
+                                {isStreaming && <span className="border-info/30 border-t-info inline-block h-3 w-3 animate-spin rounded-full border" />}
                             </div>
                         </div>
 
@@ -365,7 +365,7 @@ const PresentationViewer = ({
                 <div className="text-muted-foreground font-mono text-xs">
                     {isStreaming && (
                         <span className="flex items-center gap-1.5">
-                            <span className="inline-block h-2 w-2 animate-spin rounded-full border border-blue-300 border-t-blue-500" />
+                            <span className="border-info/30 border-t-info inline-block h-2 w-2 animate-spin rounded-full border" />
                             {streamingSlideNumber ? t`Slide ${streamingSlideNumber}` : t`Generating...`}
                         </span>
                     )}

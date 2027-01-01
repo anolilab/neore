@@ -13,7 +13,8 @@ import type { FC } from "react";
 
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
-import { spelled } from "../host/unseen-text";
+import { RequestBox } from "../requests/request-box";
+import { spelled } from "../requests/unseen-text";
 
 /** The saved call's moves, or `null` when it is not such a call (a card never guesses). */
 export const readChatMoves = (input: unknown): ChatMove[] | null => {
@@ -64,7 +65,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
     }
 
     const chats = new Map(names.chats.map((chat) => [chat.id, chat]));
-    const collections = new Map(names.collections.map((collection) => [collection.id, spelled(collection.name)]));
+    const collections = new Map(names.collections.map((collection) => [collection.id, spelled(collection.name, "prose")]));
 
     const wordsOf = ({ collectionId, move, newCollection, until, untilPullRequestChange }: ChatMove): string => {
         switch (move) {
@@ -73,7 +74,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
             }
             case "file": {
                 if (newCollection) {
-                    const name = spelled(newCollection.name);
+                    const name = spelled(newCollection.name, "prose");
 
                     return t`Put in a new collection, “${name}”`;
                 }
@@ -122,13 +123,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
     return (
         <div className="mt-2 space-y-2 text-sm">
             {/* Focusable so a keyboard user can scroll the whole list before approving it. */}
-            <div
-                aria-label={t`Changes to your chats`}
-                className="surface-well max-h-64 space-y-2 overflow-auto rounded-lg p-2"
-                role="region"
-                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
-                tabIndex={0}
-            >
+            <RequestBox aria-label={t`Changes to your chats`} className="surface-well max-h-64 rounded-lg p-2 [&>div]:space-y-2">
                 {moves.map((move, index) => (
                     <div key={index}>
                         <p className="font-medium">{wordsOf(move)}</p>
@@ -141,7 +136,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
                         </ul>
                     </div>
                 ))}
-            </div>
+            </RequestBox>
             <p className="text-muted-foreground text-xs">{t`Nothing is deleted. You can undo each of these in the sidebar.`}</p>
         </div>
     );

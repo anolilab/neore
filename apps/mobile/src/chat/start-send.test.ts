@@ -7,6 +7,7 @@ import {
     afterStart,
     clientMessageIdFor,
     replyStreamOf,
+    SESSION_STARTING_WAIT_MS,
     START_IN_PROGRESS_RETRY_MS,
     START_IN_PROGRESS_WAIT_MS,
     START_UNKNOWN_RETRY_DELAYS_MS,
@@ -74,6 +75,16 @@ describe(startWithRetries, () => {
         await expect(startWithRetries({ attempt, ...clock })).resolves.toBe(STARTED);
         expect(attempt).toHaveBeenCalledTimes(3);
         expect(clock.sleeps).toStrictEqual([START_IN_PROGRESS_RETRY_MS, START_IN_PROGRESS_RETRY_MS]);
+    });
+
+    it("holds it for as long as the agent loads a long chat, and counts the wait for the session from there", async () => {
+        const clock = fakeClock();
+        const loadedAt = 10 * 60_000;
+        const attempt = vi.fn<() => Promise<StartedChat>>().mockRejectedValue(STARTING);
+
+        await expect(startWithRetries({ attempt, isLoading: () => clock.now() < loadedAt, ...clock })).rejects.toBe(STARTING);
+        expect(clock.now()).toBeGreaterThanOrEqual(loadedAt + SESSION_STARTING_WAIT_MS - START_IN_PROGRESS_RETRY_MS);
+        expect(clock.now()).toBeLessThan(loadedAt + SESSION_STARTING_WAIT_MS + START_IN_PROGRESS_RETRY_MS);
     });
 
     it("gives the message back when the session does not open in time, or cannot start", async () => {

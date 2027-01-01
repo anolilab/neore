@@ -17,7 +17,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
-import { getOrCreateSandbox } from "../chat/tools/sandbox-node";
+import { withChatComputer } from "../chat/tools/sandbox-node";
 import { E2B_API_KEY } from "../env";
 
 ("use node");
@@ -37,8 +37,8 @@ interface PtyCommandArgs {
 
 /**
  * Runs one command in the PTY of the thread's sandbox. A bot thread with a computer
- * attaches to the bot's computer, as the shell and file tools do. Nothing here closes
- * a session: an idle bot computer is paused by the cleanup job, never terminated.
+ * attaches to the bot's computer, as the shell and file tools do, and its use is noted again before the output goes back
+ * (`withChatComputer`). Nothing here closes a session: an idle bot computer is paused by the cleanup job, never terminated.
  */
 export const runPtyCommand = async (context: ActionCtx, args: PtyCommandArgs) => {
     if (!E2B_API_KEY) {
@@ -50,121 +50,121 @@ export const runPtyCommand = async (context: ActionCtx, args: PtyCommandArgs) =>
     const rows = args.rows ?? DEFAULT_ROWS;
     const startTime = Date.now();
 
-    const { sandbox, sessionId } = await getOrCreateSandbox(context, userId, threadId);
+    return await withChatComputer(context, { threadId, userId }, async ({ sandbox, sessionId }) => {
+        let accumulatedOutput = "";
+        let lastFlushLength = 0;
+        let isFlushInProgress = false;
+        let isFlushQueued = false;
 
-    let accumulatedOutput = "";
-    let lastFlushLength = 0;
-    let isFlushInProgress = false;
-    let isFlushQueued = false;
+        /**
+         * Flush accumulated output as a sandbox action delta.
+         * Uses a guard to prevent concurrent flushes from racing.
+         */
+        const flushOutput = async () => {
+            if (isFlushInProgress) {
+                isFlushQueued = true;
 
-    /**
-     * Flush accumulated output as a sandbox action delta.
-     * Uses a guard to prevent concurrent flushes from racing.
-     */
-    const flushOutput = async () => {
-        if (isFlushInProgress) {
-            isFlushQueued = true;
+                return;
+            }
 
-            return;
-        }
+            isFlushInProgress = true;
 
-        isFlushInProgress = true;
+            try {
+                while (accumulatedOutput.length > lastFlushLength) {
+                    const newContent = accumulatedOutput.slice(lastFlushLength);
+
+                    lastFlushLength = accumulatedOutput.length;
+
+                    await context.runMutation(internal.sandbox.functions.logAction, {
+                        action: "pty",
+                        command: `[stream delta] ${newContent.length} chars`,
+                        durationMs: Date.now() - startTime,
+                        sessionId,
+                        stdout: newContent.slice(0, MAX_STREAM_CHUNK_SIZE),
+                        success: true,
+                    });
+
+                    if (!isFlushQueued) {
+                        break;
+                    }
+
+                    isFlushQueued = false;
+                }
+            } finally {
+                isFlushInProgress = false;
+            }
+        };
 
         try {
-            while (accumulatedOutput.length > lastFlushLength) {
-                const newContent = accumulatedOutput.slice(lastFlushLength);
+            const effectiveTimeout = Math.min(timeoutMs ?? 300_000, 300_000);
 
-                lastFlushLength = accumulatedOutput.length;
+            // Use E2B's PTY-like command execution
+            // E2B SDK provides terminal support via commands.run with envs
+            const result = await sandbox.commands.run(command, {
+                cwd: "/home/user",
+                envs: {
+                    COLUMNS: String(cols),
+                    FORCE_COLOR: "1",
+                    LINES: String(rows),
+                    TERM: "xterm-256color",
+                },
+                onStderr: (data) => {
+                    accumulatedOutput += data;
 
-                await context.runMutation(internal.sandbox.functions.logAction, {
-                    action: "pty",
-                    command: `[stream delta] ${newContent.length} chars`,
-                    durationMs: Date.now() - startTime,
-                    sessionId,
-                    stdout: newContent.slice(0, MAX_STREAM_CHUNK_SIZE),
-                    success: true,
-                });
+                    if (accumulatedOutput.length - lastFlushLength >= MAX_STREAM_CHUNK_SIZE) {
+                        void flushOutput();
+                    }
+                },
+                onStdout: (data) => {
+                    accumulatedOutput += data;
 
-                if (!isFlushQueued) {
-                    break;
-                }
+                    // Batch output — flush every chunk
+                    if (accumulatedOutput.length - lastFlushLength >= MAX_STREAM_CHUNK_SIZE) {
+                        void flushOutput();
+                    }
+                },
+                timeoutMs: effectiveTimeout,
+            });
 
-                isFlushQueued = false;
-            }
-        } finally {
-            isFlushInProgress = false;
+            // Final flush of remaining output
+            await flushOutput();
+
+            const durationMs = Date.now() - startTime;
+
+            await context.runMutation(internal.sandbox.functions.logAction, {
+                action: "pty",
+                command: command.slice(0, 10_000),
+                durationMs,
+                exitCode: result.exitCode,
+                sessionId,
+                stdout: accumulatedOutput.slice(0, 50_000),
+                success: result.exitCode === 0,
+            });
+
+            return {
+                exitCode: result.exitCode,
+                output: accumulatedOutput.slice(0, 50_000),
+                totalChars: accumulatedOutput.length,
+            };
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+
+            await context.runMutation(internal.sandbox.functions.logAction, {
+                action: "pty",
+                command: command.slice(0, 10_000),
+                durationMs: Date.now() - startTime,
+                sessionId,
+                stderr: errorMessage,
+                success: false,
+            });
+
+            return {
+                error: errorMessage,
+                exitCode: 1,
+                output: accumulatedOutput.slice(0, 50_000),
+            };
         }
-    };
-
-    try {
-        const effectiveTimeout = Math.min(timeoutMs ?? 300_000, 300_000);
-
-        // Use E2B's PTY-like command execution
-        // E2B SDK provides terminal support via commands.run with envs
-        const result = await sandbox.commands.run(command, {
-            cwd: "/home/user",
-            envs: {
-                COLUMNS: String(cols),
-                FORCE_COLOR: "1",
-                LINES: String(rows),
-                TERM: "xterm-256color",
-            },
-            onStderr: (data) => {
-                accumulatedOutput += data;
-
-                if (accumulatedOutput.length - lastFlushLength >= MAX_STREAM_CHUNK_SIZE) {
-                    void flushOutput();
-                }
-            },
-            onStdout: (data) => {
-                accumulatedOutput += data;
-
-                // Batch output — flush every chunk
-                if (accumulatedOutput.length - lastFlushLength >= MAX_STREAM_CHUNK_SIZE) {
-                    void flushOutput();
-                }
-            },
-            timeoutMs: effectiveTimeout,
-        });
-
-        // Final flush of remaining output
-        await flushOutput();
-
-        const durationMs = Date.now() - startTime;
-
-        await context.runMutation(internal.sandbox.functions.logAction, {
-            action: "pty",
-            command: command.slice(0, 10_000),
-            durationMs,
-            exitCode: result.exitCode,
-            sessionId,
-            stdout: accumulatedOutput.slice(0, 50_000),
-            success: result.exitCode === 0,
-        });
-
-        return {
-            exitCode: result.exitCode,
-            output: accumulatedOutput.slice(0, 50_000),
-            totalChars: accumulatedOutput.length,
-        };
-    } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-
-        await context.runMutation(internal.sandbox.functions.logAction, {
-            action: "pty",
-            command: command.slice(0, 10_000),
-            durationMs: Date.now() - startTime,
-            sessionId,
-            stderr: errorMessage,
-            success: false,
-        });
-
-        return {
-            error: errorMessage,
-            exitCode: 1,
-            output: accumulatedOutput.slice(0, 50_000),
-        };
-    }
+    });
 };
 
 const executePtyCommand = internalAction

@@ -25,6 +25,12 @@ export interface AgentLogEntry {
     violation?: string;
 }
 
+/**
+ * How long a stopped agent may take to answer, for a test whose agents all do. One that is only slow to, on a busy machine, must not be ended for
+ * it; a test about an agent that never answers names a short time of its own.
+ */
+export const CANCEL_ANSWERED_MS = 10_000;
+
 export class Scratch {
     public readonly dir = mkdtempSync(path.join(tmpdir(), "neore-acp-test-"));
 

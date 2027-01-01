@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { pastModelOf } from "@neore/ai/models";
 import { OWNER_REQUEST_OPEN_CODE } from "@neore/backend/chat/owner-guard-codes";
 import { PAUSED_CODE } from "@neore/backend/chat/paused-code";
 
@@ -58,11 +59,11 @@ const useComparisonRefusalMessage = () => {
             return undefined;
         }
 
+        const listed = (id: string) => models.find((candidate) => candidate.id === id);
         // The names the columns show (`comparison-view.tsx`).
+        const nameOf = (model: string): string => userSettings?.modelNicknames?.[model] || pastModelOf(model, listed).name || model;
         const namesOf = (group: typeof failed): string =>
-            new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(
-                group.map(({ model }) => userSettings?.modelNicknames?.[model] || models.find((candidate) => candidate.id === model)?.name || model),
-            );
+            new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(group.map(({ model }) => nameOf(model)));
         const reasonsOf = (group: typeof failed): string[] => [...new Set(group.map(({ error }) => asSentence(reasonOf(error))))];
         const refused = failed.filter(({ notAdded }) => !notAdded);
         const notAdded = failed.filter(({ notAdded: isNotAdded }) => isNotAdded);

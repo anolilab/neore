@@ -9,7 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
-import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
+import { isWorkerDraftTyped, peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 
 import ComposerPlace, { ComposerNewChatActions } from "./composer-context";
 import ComposerOptionsOverflow from "./composer-options-overflow";
@@ -333,6 +334,43 @@ describe("new chat context row", () => {
 
         expect(cloud.getAttribute("aria-checked")).toBe("true");
         expect(screen.getByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+    });
+
+    it("offers a choice of several agents, says when it is made, and Cloud ends it", async () => {
+        const user = userEvent.setup();
+
+        useFanOutStore.setState({ isPicking: false, pick: undefined });
+        render(<ComposerContext busy={false} textMode />);
+        await user.click(await screen.findByRole("button", { name: "Where it runs: Cloud" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Several agents…" }));
+
+        expect(useFanOutStore.getState().isPicking).toBe(true);
+        expect(state.start).not.toHaveBeenCalled();
+
+        act(() =>
+            useFanOutStore.setState({
+                isPicking: false,
+                pick: {
+                    account: { epoch: useDraftTaskStore.getState().epoch, userId: "me" },
+                    agents: [],
+                    deviceId: "d1",
+                    deviceName: "",
+                    folderId: "f1",
+                    folderLabel: "",
+                },
+            }),
+        );
+
+        const chosen = await screen.findByRole("button", { name: "Where it runs: Several agents" });
+
+        act(() => useFanOutStore.setState({ active: { agentLabel: "Codex", at: 1, of: 2 } }));
+        expect(chosen.hasAttribute("disabled")).toBe(true);
+        act(() => useFanOutStore.setState({ active: undefined }));
+
+        await user.click(chosen);
+        await user.click(await screen.findByRole("menuitemcheckbox", { name: "Cloud" }));
+
+        expect(useFanOutStore.getState().pick).toBeUndefined();
     });
 
     it("does not list a computer that is offline", async () => {
@@ -1066,6 +1104,7 @@ describe("new chat context row", () => {
     it("seeds the host chat with a copy of the text captured at the pick, and leaves the new-chat draft untouched", async () => {
         const user = userEvent.setup();
 
+        useChatUIStore.getState().clearComposer();
         useChatUIStore.setState({ composerAttachments: [{ id: "a1" } as never], composerText: "Fix the flaky test" });
         state.start.mockResolvedValue({ started: true, threadId: "t9" });
         render(<ComposerContext busy={false} textMode />);
@@ -1074,10 +1113,26 @@ describe("new chat context row", () => {
         await flush();
 
         expect(peekWorkerDraft("t9")).toBe("Fix the flaky test");
+        expect(isWorkerDraftTyped("t9")).toBe(true);
         // A copy: the new-chat draft, its attachments included, stays exactly as it was.
         expect(useChatUIStore.getState().composerText).toBe("Fix the flaky test");
         expect(useChatUIStore.getState().composerAttachments).toHaveLength(1);
         useChatUIStore.setState({ composerAttachments: [] });
+    });
+
+    it("does not call the copy typed when something else filled the new-chat draft", async () => {
+        const user = userEvent.setup();
+
+        useChatUIStore.setState({ composerDraftFrom: "promptLink", composerText: "From a link" });
+        state.start.mockResolvedValue({ started: true, threadId: "t9" });
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await flush();
+
+        expect(peekWorkerDraft("t9")).toBe("From a link");
+        expect(isWorkerDraftTyped("t9")).toBe(false);
+        useChatUIStore.setState({ composerDraftFrom: undefined });
     });
 
     it("does not let text typed after the pick leak into the copy", async () => {

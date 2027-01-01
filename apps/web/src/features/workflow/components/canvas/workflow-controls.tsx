@@ -38,11 +38,11 @@ import VersionHistory from "../version-history";
 /** Execution states from which the workflow may be started again. */
 const RUNNABLE_STATUSES = new Set(["cancelled", "completed", "failed", "idle"]);
 
-/** Status-dot colour per execution state; anything unlisted falls back to amber. */
+/** Status-dot colour per execution state; anything unlisted falls back to the warning colour. */
 const STATUS_DOT_CLASSES: Record<string, string> = {
-    completed: "bg-green-500",
-    failed: "bg-red-500",
-    running: "animate-pulse bg-blue-500",
+    completed: "bg-success",
+    failed: "bg-destructive",
+    running: "bg-info animate-pulse",
 };
 
 /** Display text for the execution status indicator. */
@@ -678,7 +678,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHist
                     <>
                         <div className="bg-border/50 h-6 w-px" />
                         <div className="flex items-center gap-1.5 px-2">
-                            <div className={`size-2 rounded-full ${STATUS_DOT_CLASSES[executionStatus] ?? "bg-yellow-500"}`} />
+                            <div className={`size-2 rounded-full ${STATUS_DOT_CLASSES[executionStatus] ?? "bg-warning"}`} />
                             <span className="text-muted-foreground text-xs capitalize">{statusLabel ? i18n._(statusLabel) : executionStatus}</span>
                         </div>
                     </>

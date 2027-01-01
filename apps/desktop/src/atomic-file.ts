@@ -6,8 +6,7 @@
  * Windows also refuses to replace a file that another program has open (a virus scanner, a backup), for as long as it is. The rename is tried again
  * for about two seconds, and the main process never stands still for it.
  */
-import { randomUUID } from "node:crypto";
-import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { open, rename, rm } from "node:fs/promises";
 import path from "node:path";
@@ -50,8 +49,78 @@ const realSyncFs: AtomicSyncFs = { closeSync, fsyncSync, openSync, renameSync, r
 /** Folders some file systems will not open or sync: a quirk of the volume, not a lost write. */
 const FOLDER_SYNC_UNSUPPORTED = new Set(["EBADF", "EINVAL", "EISDIR", "ENOTSUP", "EPERM"]);
 
-/** A name of its own per write, so two writes of one file at once never share a temporary one. */
-const temporaryOf = (file: string): string => `${file}.${randomUUID()}.tmp`;
+/** The temporary files of the writes under way. */
+const temporaries = new Set<string>();
+
+/** What an open says of a temporary file that something is in the way of: the next name may be free. */
+const IN_THE_WAY = new Set(["EACCES", "EBUSY", "EISDIR", "EPERM"]);
+const MAX_SLOTS = 8;
+
+/** The first name no other write has, so two of one file never share it: one that a crash left is used again, and they never pile up. */
+const takeTemporary = (file: string): string => {
+    for (let slot = 1; ; slot += 1) {
+        const temporary = `${file}.${String(slot)}.tmp`;
+
+        if (!temporaries.has(temporary)) {
+            temporaries.add(temporary);
+
+            return temporary;
+        }
+    }
+};
+
+/**
+ * After a temporary file of `tried` could not be opened: whether the next name is worth a try. The names tried stay taken until one works, and for the rest of
+ * the run then, as what is in the way there may stay.
+ */
+const triesNext = (tried: ReadonlyArray<string>, error: unknown): boolean => {
+    if (tried.length < MAX_SLOTS && IN_THE_WAY.has((error as NodeJS.ErrnoException).code ?? "")) {
+        return true;
+    }
+
+    for (const temporary of tried) {
+        temporaries.delete(temporary);
+    }
+
+    return false;
+};
+
+const openTemporary = async (file: string, mode: number | undefined, fs: AtomicFs): Promise<{ handle: Awaited<ReturnType<AtomicFs["open"]>>; temporary: string }> => {
+    const tried: string[] = [];
+
+    for (;;) {
+        const temporary = takeTemporary(file);
+
+        tried.push(temporary);
+
+        try {
+            // eslint-disable-next-line no-await-in-loop -- one name after the other
+            return { handle: await fs.open(temporary, "w", mode), temporary };
+        } catch (error) {
+            if (!triesNext(tried, error)) {
+                throw error;
+            }
+        }
+    }
+};
+
+const openTemporarySync = (file: string, mode: number | undefined, fs: AtomicSyncFs): { fd: number; temporary: string } => {
+    const tried: string[] = [];
+
+    for (;;) {
+        const temporary = takeTemporary(file);
+
+        tried.push(temporary);
+
+        try {
+            return { fd: fs.openSync(temporary, "w", mode), temporary };
+        } catch (error) {
+            if (!triesNext(tried, error)) {
+                throw error;
+            }
+        }
+    }
+};
 
 const unsupported = (error: unknown): boolean => FOLDER_SYNC_UNSUPPORTED.has((error as NodeJS.ErrnoException).code ?? "");
 
@@ -61,8 +130,23 @@ const RENAME_PAUSE_MS = 50;
 /** Two seconds of them. */
 const RENAME_TRIES = 40;
 
-const isHeld = (error: unknown, platform: NodeJS.Platform = process.platform): boolean =>
-    platform === "win32" && HELD.has((error as NodeJS.ErrnoException).code ?? "");
+/** Whether waiting helps. It does not for a folder in the file's place or a read-only file, of which Windows says the same. */
+const isHeld = (error: unknown, file: string, platform: NodeJS.Platform = process.platform): boolean => {
+    if (platform !== "win32" || !HELD.has((error as NodeJS.ErrnoException).code ?? "")) {
+        return false;
+    }
+
+    try {
+        const target = statSync(file);
+
+        // The owner's write bit: Windows has no other, and takes it from a read-only file.
+        // eslint-disable-next-line no-bitwise -- a mode is a set of bits
+        return target.isFile() && (target.mode & 0o200) !== 0;
+    } catch {
+        // Not there, so it is the temporary file that is held; or held so that not even this is said of it.
+        return true;
+    }
+};
 
 /** The caller waits, so writes it makes one after the other land in that order. */
 const renameTrying = async (temporary: string, file: string, fs: AtomicFs, platform: NodeJS.Platform | undefined): Promise<void> => {
@@ -73,7 +157,7 @@ const renameTrying = async (temporary: string, file: string, fs: AtomicFs, platf
 
             return;
         } catch (error) {
-            if (tries === RENAME_TRIES || !isHeld(error, platform)) {
+            if (tries === RENAME_TRIES || !isHeld(error, file, platform)) {
                 throw error;
             }
         }
@@ -87,8 +171,7 @@ const renameTrying = async (temporary: string, file: string, fs: AtomicFs, platf
 
 /** Replaces `file` with `content`, whole or not at all. The folder must exist. Throws {@link ReplacedNotSyncedError} when only the last step failed. */
 export const writeFileAtomic = async (file: string, content: string | Uint8Array, options: AtomicOptions = {}, fs: AtomicFs = realFs): Promise<void> => {
-    const temporary = temporaryOf(file);
-    const handle = await fs.open(temporary, "w", options.mode);
+    const { handle, temporary } = await openTemporary(file, options.mode, fs);
 
     try {
         try {
@@ -100,11 +183,13 @@ export const writeFileAtomic = async (file: string, content: string | Uint8Array
         }
 
         await renameTrying(temporary, file, fs, options.platform);
+        temporaries.delete(temporary);
     } catch (error) {
         try {
             await fs.rm(temporary, { force: true });
+            temporaries.delete(temporary);
         } catch {
-            // The leftover is a temporary file; the error that matters is the write's.
+            // The leftover is a temporary file, and its name stays taken; the error that matters is the write's.
         }
 
         throw error;
@@ -129,34 +214,19 @@ export const writeFileAtomic = async (file: string, content: string | Uint8Array
     }
 };
 
-/** The files whose newest content waits in a temporary file for another program to let go of them, each with what gives the wait up. */
-const waiting = new Map<string, () => void>();
+/** The number of the last synchronous write, and of the newest one of each file that is on disk. */
+const writes = { landed: new Map<string, number>(), last: 0 };
 
-/** Replaces the file as soon as it can be. A newer write of the file takes this one's place, so an older state never lands over it. */
-const renameLater = (temporary: string, file: string, fs: AtomicSyncFs, platform: NodeJS.Platform | undefined): void => {
+/** Tries `land` until it works or its time is up, and once more as the app quits. */
+const landLater = (file: string, land: () => void, drop: () => void, platform: NodeJS.Platform | undefined): void => {
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const end = (): void => {
-        clearTimeout(timer);
-        process.off("exit", tryOnQuit);
-        waiting.delete(file);
-    };
-    const drop = (): void => {
-        end();
-
-        try {
-            fs.rmSync(temporary, { force: true });
-        } catch {
-            // The leftover is a temporary file.
-        }
-    };
     const attempt = (isLast: boolean): void => {
         try {
-            fs.renameSync(temporary, file);
-            end();
+            land();
         } catch (error) {
-            if (!isLast && isHeld(error, platform)) {
+            if (!isLast && isHeld(error, file, platform)) {
                 wait();
 
                 return;
@@ -165,6 +235,9 @@ const renameLater = (temporary: string, file: string, fs: AtomicSyncFs, platform
             drop();
             console.error(`[neore-desktop] ${path.basename(file)} was not saved: another program holds it (${(error as NodeJS.ErrnoException).code ?? "unknown"})`);
         }
+
+        clearTimeout(timer);
+        process.off("exit", tryOnQuit);
     };
     const wait = (): void => {
         tries += 1;
@@ -172,7 +245,6 @@ const renameLater = (temporary: string, file: string, fs: AtomicSyncFs, platform
     };
     const tryOnQuit = (): void => attempt(true);
 
-    waiting.set(file, drop);
     process.once("exit", tryOnQuit);
     wait();
 };
@@ -182,8 +254,31 @@ const renameLater = (temporary: string, file: string, fs: AtomicSyncFs, platform
  * after the return, and a failure of that is only logged.
  */
 export const writeFileAtomicSync = (file: string, content: string | Uint8Array, options: AtomicOptions = {}, fs: AtomicSyncFs = realSyncFs): void => {
-    const temporary = temporaryOf(file);
-    const fd = fs.openSync(temporary, "w", options.mode);
+    const { fd, temporary } = openTemporarySync(file, options.mode, fs);
+
+    writes.last += 1;
+
+    const number = writes.last;
+    const drop = (): void => {
+        try {
+            fs.rmSync(temporary, { force: true });
+            temporaries.delete(temporary);
+        } catch {
+            // The leftover is a temporary file, and its name stays taken; the error that matters is the write's.
+        }
+    };
+    /** An older state never lands over a newer one, and gives way only once that one is there. */
+    const land = (): void => {
+        if ((writes.landed.get(file) ?? 0) > number) {
+            drop();
+
+            return;
+        }
+
+        fs.renameSync(temporary, file);
+        writes.landed.set(file, number);
+        temporaries.delete(temporary);
+    };
 
     try {
         try {
@@ -192,21 +287,22 @@ export const writeFileAtomicSync = (file: string, content: string | Uint8Array, 
         } finally {
             fs.closeSync(fd);
         }
-
-        waiting.get(file)?.();
-        fs.renameSync(temporary, file);
     } catch (error) {
-        if (isHeld(error, options.platform) && (error as NodeJS.ErrnoException).syscall === "rename") {
-            renameLater(temporary, file, fs, options.platform);
+        drop();
+
+        throw error;
+    }
+
+    try {
+        land();
+    } catch (error) {
+        if (isHeld(error, file, options.platform)) {
+            landLater(file, land, drop, options.platform);
 
             return;
         }
 
-        try {
-            fs.rmSync(temporary, { force: true });
-        } catch {
-            // The leftover is a temporary file; the error that matters is the write's.
-        }
+        drop();
 
         throw error;
     }

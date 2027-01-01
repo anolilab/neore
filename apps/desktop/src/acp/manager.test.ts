@@ -9,17 +9,21 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SleepLock } from "../keep-awake";
 import { UNSUPPORTED_ON_WINDOWS } from "./agent-platform";
-import { SleepLock } from "./keep-awake";
 import type { ManagerOptions } from "./manager";
 import { AcpManager } from "./manager";
+import type { OriginPrompt } from "./origin-prompts";
 import { firstExisting, portsSupported } from "./ports/system";
 import { spawnAgent } from "./process";
 import { openNewSession } from "./protocol";
+import { QuietRuns } from "./quiet-runs";
 import { NO_SAVED_RECORD } from "./saved-record";
 import { AgentSignedOutError } from "./signed-out";
-import { alive, expectGone, Scratch } from "./testing/harness";
+import { alive, CANCEL_ANSWERED_MS, expectGone, Scratch } from "./testing/harness";
 import type { AcpUpdate, SessionSnapshot, SpawnPlan } from "./types";
+import { ProjectNotAcceptedError } from "./untrusted-project";
+import type { ProjectAlone } from "./without-project";
 
 const SENTINEL = "sentinel-secret-7f3a";
 const PID_PREFIX = /^pid:\d+/u;
@@ -34,12 +38,14 @@ const plans: { env: Record<string, string>; folder: string | null; key: string }
 
 const make = (
     env: Record<string, string> = {},
-    options: { cancelGraceMs?: number; freePlaces?: () => Promise<void>; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
+    options: { cancelGraceMs?: number; endQuietRun?: ManagerOptions["endQuietRun"]; freePlaces?: () => Promise<void>; onAgentSession?: (id: string) => void; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: options.cancelGraceMs ?? 400,
+        cancelGraceMs: options.cancelGraceMs ?? CANCEL_ANSWERED_MS,
+        ...options.endQuietRun !== undefined && { endQuietRun: options.endQuietRun },
         ...options.freePlaces !== undefined && { freePlaces: options.freePlaces },
+        ...options.onAgentSession !== undefined && { onAgentSession: options.onAgentSession },
         onChange: options.onChange ?? (() => {}),
         ...options.onSavedSession !== undefined && { onSavedSession: options.onSavedSession },
         plan:
@@ -83,6 +89,155 @@ afterEach(() => {
     scratch.dispose();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+});
+
+describe("a command of the agent", () => {
+    /** Answers as Codex's own server does, without the `jsonrpc` member, and says what it was started with. */
+    const SERVER = `require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const { id, method } = JSON.parse(line);
+        console.log(JSON.stringify(method === "fail" ? { error: { code: 1, message: "no: " + process.env.API_KEY }, id } : { id, result: { args: process.argv.slice(1), pid: process.pid } }));
+    });`;
+
+    beforeEach(() => {
+        manager = make(
+            {},
+            {
+                plan: (_key, folder) => {
+                    return { ...scratch.plan({ API_KEY: SENTINEL }, folder), args: ["-e", SERVER] };
+                },
+            },
+        );
+    });
+
+    it("runs from the agent's own plan with the arguments added, and is stopped after", async () => {
+        const answer = await manager.withCommand("fake", ["cli", "app-server"], async (connection) => await connection.request<{ args: string[]; pid: number }>("hello", {}));
+
+        expect(answer.args).toEqual(["cli", "app-server"]);
+        await expectGone(answer.pid);
+    });
+
+    it("masks the person's variables in an error", async () => {
+        const message = await messageOf(manager.withCommand("fake", [], async (connection) => await connection.request("fail", {})));
+
+        expect(message).toContain("no: ");
+        expect(message).not.toContain(SENTINEL);
+    });
+});
+
+describe("a start nobody at this computer typed", () => {
+    const withProject = (projectStanding: ManagerOptions["projectStanding"]) => {
+        const spawn = vi.fn(spawnAgent);
+
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({}, folder),
+            ...projectStanding !== undefined && { projectStanding },
+            spawn,
+            startupTimeoutMs: 8000,
+        });
+
+        return spawn;
+    };
+    const startOf = async (unwatched: boolean): Promise<string> =>
+        await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s1", threadId: "t1", ...unwatched && { unwatched } });
+
+    // A hook or a server of the project runs as the agent's process starts, long before a prompt is judged.
+    it("starts no process in a project that is not what the person accepted, and none where nobody can say", async () => {
+        const standing = vi.fn(async (): Promise<"changed" | "same"> => "changed");
+        const spawn = withProject(standing);
+
+        await expect(startOf(true)).rejects.toThrow("that you have not seen in the Neore window as they are now");
+        expect(standing).toHaveBeenCalledExactlyOnceWith("fake", scratch.work);
+        expect(spawn).not.toHaveBeenCalled();
+
+        const spawnUnknown = withProject(undefined);
+
+        await expect(startOf(true)).rejects.toThrow("Neore could not look at all the files");
+        expect(spawnUnknown).not.toHaveBeenCalled();
+    });
+
+    it("starts one in a project that is, and looks at none for what the person starts", async () => {
+        const standing = vi.fn(async (): Promise<"changed" | "same"> => "same");
+        const spawn = withProject(standing);
+
+        await startOf(true);
+        expect(spawn).toHaveBeenCalledOnce();
+        expect(standing).toHaveBeenCalledOnce();
+
+        const spawnTyped = withProject(async () => "changed");
+
+        await startOf(false);
+        expect(spawnTyped).toHaveBeenCalledOnce();
+    });
+});
+
+describe("a chat that nobody typed the start of", () => {
+    const CODEX = ["/x/node_modules/@agentclientprotocol/codex-acp/dist/index.js"];
+    const remote = { folderId: "f1", sessionId: "s1", threadId: "t1", unwatched: true };
+    /** What the agent was started with, or undefined when none was: the project is not what the person accepted. */
+    const startWith = async (options: { alone?: ProjectAlone; isNoted?: boolean; start: Partial<Parameters<AcpManager["startSession"]>[3]> }) => {
+        const started: SpawnPlan[] = [];
+        const projectStanding = vi.fn(async () => "changed" as const);
+
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            onChange: () => {},
+            originSessionStarted: (id) => options.isNoted === true && id === "saved",
+            plan: async (_key, folder) => { return { ...(await scratch.plan({}, folder)), args: CODEX, env: { KEEP: "1" } }; },
+            projectAlone: async () => options.alone,
+            projectStanding,
+            spawn: (plan) => {
+                started.push(plan);
+
+                throw new Error("started");
+            },
+        });
+
+        let isRefused = false;
+
+        try {
+            await manager.startSession("fake", "Fake", scratch.work, { ...remote, ...options.start });
+        } catch (error) {
+            isRefused = error instanceof ProjectNotAcceptedError;
+        }
+
+        return { config: started[0]?.env.CODEX_CONFIG, env: started[0]?.env, isRefused, projectStanding };
+    };
+    const alone: ProjectAlone = { ask: [], deny: [], folders: ["/work"] };
+
+    it("starts without the project's settings, whatever they are, and so does each later session of it", async () => {
+        for (const asked of [{ startedByOrigin: true }, { nativeSessionId: "saved" }, { nativeSessionId: "saved", unwatched: false }]) {
+            // eslint-disable-next-line no-await-in-loop -- one manager after the other
+            const { config, env, projectStanding } = await startWith({ alone, isNoted: true, start: asked });
+
+            expect(config).toBe('{"projects":{"/work":{"trust_level":"untrusted"}}}');
+            expect(env).toMatchObject({ KEEP: "1" });
+            expect(projectStanding).not.toHaveBeenCalled();
+        }
+    });
+
+    it("is held to the project where that cannot be, as is one the person began", async () => {
+        for (const options of [
+            { start: { startedByOrigin: true } },
+            { alone, start: {} },
+            { alone, start: { nativeSessionId: "saved" } },
+            // A fork is the person's own chat.
+            { alone, isNoted: true, start: { forkSessionId: "saved", startedByOrigin: true } },
+        ]) {
+            // eslint-disable-next-line no-await-in-loop -- one manager after the other
+            await expect(startWith(options)).resolves.toMatchObject({ env: undefined, isRefused: true });
+        }
+    });
+
+    it("keeps its project settings for what the person starts", async () => {
+        const { config, env } = await startWith({ alone, start: { unwatched: false } });
+
+        expect(env).toBeDefined();
+        expect(config).toBeUndefined();
+    });
 });
 
 describe("an agent linked to a model server", () => {
@@ -166,13 +321,17 @@ describe("a session", () => {
         expect(scratch.violations()).toEqual([]);
     });
 
-    it("gives the id of the record Neore's own agent saved of a session, exactly its own, and nothing for another agent's", async () => {
+    it("tells the two lists of sessions apart: Neore's own agent's saved record, and the other makers' sessions", async () => {
         const listed: string[] = [];
+        const others: string[] = [];
 
         manager.killAll();
         manager = make(
             {},
             {
+                onAgentSession: (id) => {
+                    others.push(id);
+                },
                 onSavedSession: (id) => {
                     listed.push(id);
                 },
@@ -184,6 +343,9 @@ describe("a session", () => {
         );
 
         const own = await manager.startSession("first", "Neore", scratch.work);
+
+        expect(others).toEqual([]);
+
         const other = await manager.startSession("fake", "Fake", scratch.work);
 
         await idle(own);
@@ -195,6 +357,8 @@ describe("a session", () => {
         expect(record).not.toBe("");
         expect(record).not.toBe(own);
         expect(listed).toEqual([record]);
+        // The other agent's own id, which its logs name, and not the app's.
+        expect(others).toEqual(["fake-session-1"]);
         expect(snapshot(own).saved).toBe(true);
         expect(snapshot(other)).not.toHaveProperty("saved");
         expect(() => manager.savedRecordOf(other)).toThrow(NO_SAVED_RECORD);
@@ -248,6 +412,66 @@ describe("a session", () => {
         expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
     });
 
+    it("starts the ninth run of a day: the agent that was quiet for longest goes, and none of a chat somebody wrote in", async () => {
+        const clock = { ahead: 0 };
+        const quiet: QuietRuns = new QuietRuns({
+            now: () => Date.now() + clock.ahead,
+            programs: { hasNew: async () => false },
+            rest: async (run) => await manager.restQuiet(run),
+            runs: () => manager.quietRuns(),
+        });
+        const origin: OriginPrompt = { kind: "unattended", leaves: () => undefined, name: "Nightly", project: async () => "same", refusal: () => undefined, source: "schedule" };
+
+        manager.killAll();
+        manager = make({}, { endQuietRun: async (isFull) => await quiet.makeRoom(isFull) });
+
+        const typed = await start();
+        const runs: string[] = [];
+
+        await idle(typed);
+        manager.send(typed, "hello");
+        await idle(typed);
+
+        for (let nth = 0; nth < 7; nth += 1) {
+            // eslint-disable-next-line no-await-in-loop -- one after the other, so the first is the longest quiet
+            const id = await start();
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await idle(id);
+            manager.send(id, "Update the packages", { origin });
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await idle(id);
+            runs.push(id);
+        }
+
+        clock.ahead = 9 * 60_000;
+        await expect(start()).rejects.toThrow("at most 8 agents at once");
+
+        clock.ahead = 11 * 60_000;
+
+        const ninth = await start();
+
+        await idle(ninth);
+        expect([typed, ...runs].map((id) => snapshot(id).status)).toEqual(["idle", "ended", "idle", "idle", "idle", "idle", "idle", "idle"]);
+    });
+
+    it("ends the sessions of a thread and of a folder, waits until their agents are gone, and leaves any other alone", async () => {
+        const kept = await start();
+        const gone = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" });
+
+        await idle(kept);
+        await idle(gone);
+
+        await expect(manager.closeSessionsIn("/somewhere/else", "thread-9")).resolves.toBe(true);
+        expect(snapshot(gone).status).toBe("ended");
+        expect(snapshot(kept).status).toBe("idle");
+        // Nothing is left to end: asked again, it says the same.
+        await expect(manager.closeSessionsIn("/somewhere/else", "thread-9")).resolves.toBe(true);
+
+        await expect(manager.closeSessionsIn(scratch.work, "nobody")).resolves.toBe(true);
+        expect(snapshot(kept).status).toBe("ended");
+    });
+
     it("counts as working while a turn runs, and not once it is stopped", async () => {
         const id = await start();
 
@@ -255,18 +479,20 @@ describe("a session", () => {
 
         expect(manager.isWorking()).toBe(false);
 
-        expect(manager.busyAgentProcesses()).toStrictEqual([]);
+        // An idle agent holds its memory: a load warning may still name it.
+        const listed = { agentName: expect.any(String), commandsEnded: 0, pids: [expect.any(Number)], sessionId: id };
+
+        expect(manager.agentProcesses()).toStrictEqual([{ ...listed, busy: false }]);
 
         manager.send(id, "hang");
 
         expect(manager.isWorking()).toBe(true);
-        // Only a session with a running turn can be named by a load warning.
-        expect(manager.busyAgentProcesses()).toStrictEqual([{ agentName: expect.any(String), pids: [expect.any(Number)], sessionId: id }]);
+        expect(manager.agentProcesses()).toStrictEqual([{ ...listed, busy: true, turnId: expect.any(String) }]);
 
         await manager.close(id);
 
         expect(manager.isWorking()).toBe(false);
-        expect(manager.busyAgentProcesses()).toStrictEqual([]);
+        expect(manager.agentProcesses()).toStrictEqual([]);
     });
 
     it("still holds the folder of an ended session until its process has exited, and tells the app when it has", async () => {
@@ -310,7 +536,7 @@ describe("a session", () => {
             const reported = vi.fn(() => opened);
             const target = new AcpManager({
                 appVersion: "9.9.9",
-                cancelGraceMs: 400,
+                cancelGraceMs: CANCEL_ANSWERED_MS,
                 onChange: () => {},
                 openSessions: { closed, opened: reported },
                 plan: (_key, folder) => scratch.plan({}, folder),
@@ -561,7 +787,7 @@ describe("an approval that is taken away", () => {
     const view = (consents: { agentKey: string; folderPath: string }[], agents = ["fake"]) => {
         return {
             agents: agents.map((key) => {
-                return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key };
+                return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key, program: null };
             }),
             consents: consents.map((consent) => {
                 return { ...consent, folderId: "f", folderLabel: "work" };
@@ -831,7 +1057,7 @@ describe("a start the computer's terminal check refuses", () => {
         const spawned: { pid: number | undefined }[] = [];
         const target = new AcpManager({
             appVersion: "9.9.9",
-            cancelGraceMs: 400,
+            cancelGraceMs: CANCEL_ANSWERED_MS,
             onChange: () => {},
             plan: (_key, folder) => scratch.plan({}, folder),
             spawn: (plan, key) => {
@@ -882,7 +1108,7 @@ describe("unsupported platforms and missing commands", () => {
 describe("an agent the platform cannot run", () => {
     const build = (registered: Pick<SpawnPlan, "firstParty">, platform: NodeJS.Platform) => new AcpManager({
             appVersion: "9.9.9",
-            cancelGraceMs: 400,
+            cancelGraceMs: CANCEL_ANSWERED_MS,
             onChange: () => {},
             plan: (key, folder) => {
                 const plan = scratch.plan({}, folder);
@@ -913,7 +1139,7 @@ describe("an agent the platform cannot run", () => {
         const options = { platform: "linux" as NodeJS.Platform, registered: other };
         const target = new AcpManager({
             appVersion: "9.9.9",
-            cancelGraceMs: 400,
+            cancelGraceMs: CANCEL_ANSWERED_MS,
             onChange: () => {},
             plan: (_key, folder) => scratch.plan({}, folder),
             get platform() {
@@ -1244,8 +1470,8 @@ describe("starts that wait for their plan", () => {
     it("is not held up by updates of other agents or of this one's unrelated settings during a slow plan", async () => {
         const calls: number[] = [];
         const cwd = scratch.dir;
-        const unrelated = { agents: [{ args: [], command: "other", envNames: [], firstParty: false, install: null, key: "other", label: "Other" }], consents: [] };
-        const mine = { args: [], command: "fake", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake" };
+        const unrelated = { agents: [{ args: [], command: "other", envNames: [], firstParty: false, install: null, key: "other", label: "Other", program: null }], consents: [] };
+        const mine = { args: [], command: "fake", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake", program: null };
         const target = make(
             {},
             {

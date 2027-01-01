@@ -151,6 +151,92 @@ describe("snapshot call arguments in the request log", () => {
     });
 });
 
+describe("streamed reply text in the request log", () => {
+    const STREAM_ID = "stream_abc123";
+    const REPLY_TEXT = "my private streamed reply";
+    const REASONING = "private reasoning";
+    const PROGRESS_MESSAGE = "private tool progress";
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("registers the sensitive names of the streamed reply writes", () => {
+        expect([...sensitiveNamesOf("chat_streaming_persistent_library:addChunk")].toSorted((a, b) => a.localeCompare(b))).toEqual([
+            "reasoning",
+            "text",
+            "toolProgress",
+        ]);
+        expect([...sensitiveNamesOf("chat_streaming_persistent_library:finishStoppedReply")].toSorted((a, b) => a.localeCompare(b))).toEqual([
+            "pendingReasoning",
+            "pendingText",
+        ]);
+    });
+
+    it("masks chunk text, reasoning and tool-progress messages but keeps the stream id", () => {
+        const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+        const { entry, row } = requestLogFor(
+            "chat_streaming_persistent_library:addChunk",
+            {
+                final: false,
+                reasoning: REASONING,
+                streamId: STREAM_ID,
+                text: REPLY_TEXT,
+                toolProgress: { message: PROGRESS_MESSAGE, serverName: "Docs", toolCallId: "call_1", toolName: "index" },
+            },
+            "ok",
+        );
+
+        emitRequestLogEvent(entry);
+
+        expect(entry.redactedArgs).toEqual({
+            final: false,
+            reasoning: SENSITIVE_ARG_MASK,
+            streamId: STREAM_ID,
+            text: SENSITIVE_ARG_MASK,
+            toolProgress: SENSITIVE_ARG_MASK,
+        });
+
+        for (const secret of [REPLY_TEXT, REASONING, PROGRESS_MESSAGE]) {
+            expect(row).not.toContain(secret);
+        }
+
+        expect(row).toContain(STREAM_ID);
+
+        const line = String(log.mock.calls[0]?.[0]);
+
+        for (const secret of [REPLY_TEXT, REASONING, PROGRESS_MESSAGE]) {
+            expect(line).not.toContain(secret);
+        }
+
+        expect(line).toContain(STREAM_ID);
+    });
+
+    it("masks the owed reply text of a stopped run but keeps the stream id", () => {
+        const { entry, row } = requestLogFor(
+            "chat_streaming_persistent_library:finishStoppedReply",
+            {
+                continuation: false,
+                order: 1,
+                pendingReasoning: REASONING,
+                pendingText: REPLY_TEXT,
+                promptMessageId: "prompt_1",
+                streamId: STREAM_ID,
+            },
+            "ok",
+        );
+
+        expect(entry.redactedArgs).toMatchObject({
+            pendingReasoning: SENSITIVE_ARG_MASK,
+            pendingText: SENSITIVE_ARG_MASK,
+            streamId: STREAM_ID,
+        });
+        expect(row).not.toContain(REPLY_TEXT);
+        expect(row).not.toContain(REASONING);
+        expect(row).toContain(STREAM_ID);
+    });
+});
+
 describe("share-link, invite and guest tokens in the request log", () => {
     // Every argument below is a bearer value: whoever holds it reads the page, workflow or thread, or joins it.
     it.each([

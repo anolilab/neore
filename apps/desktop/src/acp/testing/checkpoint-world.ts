@@ -170,18 +170,23 @@ export const makeWorld = (options: WorldOptions = {}): World => {
 
                 return count === undefined || stamp === null ? [] : [{ count: Number(count), name, stamp }];
             });
-            const own = left.filter(({ stamp }) => stamp.ino === was.ino && stamp.kind === was.kind);
-            const aside = own.find(({ stamp }) => stamp.mtimeNs === was.mtimeNs && stamp.size === was.size);
+            const aside = left.find(({ stamp }) => stamp.ino === was.ino && stamp.kind === was.kind);
 
-            if (own.length === 0) {
+            if (aside === undefined) {
                 return false;
             }
 
-            if (aside === undefined || (isReplaced && left.every(({ count, stamp }) => count >= aside.count || stamp.ino === was.ino))) {
+            const isChanged = aside.stamp.mtimeNs !== was.mtimeNs || aside.stamp.size !== was.size;
+
+            if (isReplaced ? left.every(({ count, stamp }) => count >= aside.count || stamp.ino === was.ino) : isChanged) {
                 throw new WriteRefused("changed");
             }
 
             renameSync(path.join(directory, aside.name), abs(relativePath));
+
+            if (isChanged) {
+                throw new WriteRefused("changed");
+            }
 
             return true;
         },

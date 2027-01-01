@@ -34,6 +34,7 @@
  *   running, because a row landing after the run's pending row would split the
  *   reply across branches.
  */
+import { carriesQuotedLines } from "./lib/attached-text";
 import { isDefaultChatModel } from "@neore/ai/constants";
 import type { ModelFilterRules } from "@neore/ai/models";
 import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
@@ -53,6 +54,8 @@ import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { isContextResetRow } from "../agent/context-reset-shape";
 import { extractText } from "../agent/shared";
 import { patchThread } from "../agent/table-writes";
+import { markOthersWords } from "../agent/others-words";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { ASIDE_ADD_CLAIM_TTL_MS, ASIDE_ADD_SCOPE, claimOnce } from "../lib/claim-once";
 import { authAction, authMutation, rateLimit } from "../lib/crpc";
 import { chatLogger } from "../lib/logger";
@@ -499,7 +502,14 @@ export const addAsideToThread = authMutation
     })
     .output(v.object({ messageId: v.string() }))
     .mutation(async ({ args: { answer, entryId, question: rawQuestion, threadId, token, unlockProof }, ctx }) => {
-        const { userId } = ctx.user;
+        const { impersonatedBy, userId } = ctx.user;
+
+        // The row reads as the assistant's own, so an admin acting as the owner must not put their question into the owner's chat.
+        // First, before the gate, a read or a claim: a refused add leaves nothing behind.
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A side question cannot be added to a chat while impersonating");
+        }
+
         // `askAside` signed and answered the question without hidden characters; what is written into the thread is that one.
         const question = normalizeAsideQuestion(rawQuestion);
 
@@ -578,6 +588,11 @@ export const addAsideToThread = authMutation
         }
 
         await patchThread(ctx.db, threadId, { updatedAt: ctx.now });
+
+        // The row reads as the assistant's, but its question is the session's: an admin acting as the owner, or a grant's relay, wrote it.
+        if (carriesQuotedLines(question) || (await callerSessionNotOwn(ctx))) {
+            await markOthersWords(ctx, threadId, ctx.now);
+        }
 
         ctx.log.event("chat.add_aside", { answerChars: answer.length });
 

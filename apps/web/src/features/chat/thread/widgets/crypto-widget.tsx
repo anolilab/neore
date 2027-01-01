@@ -7,6 +7,9 @@ import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo } from "react";
 
+import getTrendTextClass from "./trend-text-class";
+import WidgetError from "./widget-error";
+
 export interface CryptoData {
     data?: {
         id: string;
@@ -50,14 +53,6 @@ const formatPrice = (value: number, locale: string): string => {
     return formatNumber(value, locale, { maximumFractionDigits: 6, minimumFractionDigits: 2 });
 };
 
-const getTrendTextClass = (isNeutral: boolean, isPositive: boolean): string => {
-    if (isNeutral) {
-        return "text-gray-500";
-    }
-
-    return isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400";
-};
-
 const ChangeChip: FC<{ label: string; locale: string; value?: number }> = ({ label, locale, value }) => {
     if (value == null) {
         return null;
@@ -68,8 +63,8 @@ const ChangeChip: FC<{ label: string; locale: string; value?: number }> = ({ lab
 
     return (
         <div className="flex flex-col items-center gap-0.5">
-            <span className="text-muted-foreground text-[10px]">{label}</span>
-            <span className={cn("flex items-center gap-0.5 text-[11px] font-semibold tabular-nums", getTrendTextClass(isNeutral, isPositive))}>
+            <span className="text-muted-foreground text-xs">{label}</span>
+            <span className={cn("flex items-center gap-0.5 text-xs font-semibold tabular-nums", getTrendTextClass(isNeutral, isPositive))}>
                 {isNeutral && <MinusIcon aria-hidden="true" className="size-2.5" />}
                 {!isNeutral &&
                     (isPositive ? <ArrowUpIcon aria-hidden="true" className="size-2.5" /> : <ArrowDownIcon aria-hidden="true" className="size-2.5" />)}
@@ -87,11 +82,7 @@ const CryptoWidget: FC<CryptoWidgetProps> = memo(({ output }) => {
     const { i18n, t } = useLingui();
 
     if (!output.success || !output.data) {
-        return (
-            <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-red-50 p-4 dark:bg-red-950/20">
-                <p className="text-sm text-red-600 dark:text-red-400">{output.error ?? t`Failed to fetch cryptocurrency data.`}</p>
-            </div>
-        );
+        return <WidgetError>{output.error ?? t`Failed to fetch cryptocurrency data.`}</WidgetError>;
     }
 
     const { data } = output;
@@ -101,14 +92,7 @@ const CryptoWidget: FC<CryptoWidgetProps> = memo(({ output }) => {
     const isPositive = (change24h ?? 0) >= 0;
 
     return (
-        <div
-            className={cn(
-                "my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-gradient-to-br",
-                isPositive
-                    ? "from-green-50/50 to-emerald-50/50 dark:from-green-950/10 dark:to-emerald-950/10"
-                    : "from-red-50/50 to-orange-50/50 dark:from-red-950/10 dark:to-orange-950/10",
-            )}
-        >
+        <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border">
             {/* Header: Coin info + price */}
             <div className="flex items-start justify-between p-4 pb-2">
                 <div className="flex items-center gap-2.5">
@@ -131,9 +115,7 @@ const CryptoWidget: FC<CryptoWidgetProps> = memo(({ output }) => {
                     <span
                         className={cn(
                             "flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold",
-                            isPositive
-                                ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
-                                : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
+                            isPositive ? "bg-success/10 text-success-foreground" : "bg-destructive/10 text-destructive",
                         )}
                     >
                         {isPositive ? <ArrowUpIcon aria-hidden="true" className="size-3" /> : <ArrowDownIcon aria-hidden="true" className="size-3" />}

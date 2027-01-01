@@ -5,6 +5,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -69,7 +70,10 @@ interface Device {
 }
 
 const pairedDevice = async (userId: string, protocol: number): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
     const payload = JSON.stringify({ acpOffers: [CLAUDE], deviceId, issuedAt: Date.now(), kind: "manifest", protocol, tools: [], v: 1 });
 
     await as(userId).mutation(
@@ -160,6 +164,27 @@ describe("words added to the turn that runs", () => {
         expect(await streamCount(threadId)).toBe(before.streams);
         // The one live stream is still the turn's.
         expect((await run(async (ctx) => await liveHostStream(ctx, threadId as never)))?.hostTurnId).toBe(prompt.turnId);
+    });
+
+    it("leaves the untrusted content the words carry on the session, which is all that is known of it once the app restarted", async () => {
+        const { threadId } = await runningTurn();
+
+        await run(
+            async (ctx) =>
+                await send.sendToHostFor(ctx, {
+                    origin: undefined,
+                    plan: "free",
+                    requestId: crypto.randomUUID(),
+                    steer: true,
+                    taintedBy: ["files"],
+                    text: "see this",
+                    threadId,
+                    userId: ownerId,
+                }),
+        );
+
+        expect(((await sentCalls()).at(-1) as Row).taintedBy).toEqual(["files"]);
+        expect((await rows("acpSessions", { threadId }))[0]?.taintedBy).toEqual(["files"]);
     });
 
     it("is refused when no turn runs, or the computer has not been told of the one that was queued", async () => {

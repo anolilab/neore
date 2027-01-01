@@ -3,7 +3,7 @@
  * Distinct from "Generate voice", which renders an audio file with a paid
  * registry TTS model. Only one message speaks at a time, so the id of the
  * speaking message lives in a module-level store. The action bar of every message
- * (`read-aloud-action.tsx`) and the shortcut (`read-aloud-shortcut.tsx`) share it.
+ * (`read-aloud-controls.tsx`) and the shortcut (`read-aloud-shortcut.tsx`) share it.
  */
 import { stopReplySpeech } from "@/features/chat/voice-mode/speaker";
 

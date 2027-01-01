@@ -14,12 +14,13 @@
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { MODEL_LOOKUP, type ModelFilterRules } from "@neore/ai/models";
 import { generateText } from "ai";
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
+import { startCodeOf } from "../acp/lib/start";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
@@ -30,7 +31,7 @@ import { chainSourceKey } from "../sub-agents/logic";
 import type { VerifierVerdict } from "./logic";
 import { buildTaskPrompt, buildVerifierPrompt, isPassingFallback, parseVerifierOutput, resolveTaskModel, VERIFIER_SYSTEM_PROMPT } from "./logic";
 import { givenInput } from "./precheck";
-import { stopsRecurrence, TaskRunError, taskErrorMessage } from "./run-error";
+import { failureOutcome, TaskRunError, taskErrorMessage } from "./run-error";
 import type { TaskGiven } from "./validators";
 import { vTaskRunOrigin } from "./validators";
 import { compactWhileWarm } from "./warm-compaction";
@@ -377,6 +378,23 @@ export const runTaskRound = internalAction
             return null;
         }
 
+        if ("onComputer" in claim) {
+            const asked = { cycle: args.cycle, origin: args.origin, taskId: args.taskId };
+
+            try {
+                await ctx.runMutation(internal.tasks.computer_start.startComputerRound, asked);
+            } catch (error) {
+                console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} did not reach its computer:`, error);
+                await ctx.runMutation(internal.tasks.computer_start.refuseComputerRound, {
+                    ...asked,
+                    code: startCodeOf(error),
+                    error: error instanceof LunoraError ? error.message : taskErrorMessage(error, undefined),
+                });
+            }
+
+            return null;
+        }
+
         if (claim.codingAgent) {
             try {
                 await startCodingAgentRound(ctx, { ...claim, codingAgent: claim.codingAgent }, args.taskId);
@@ -422,9 +440,11 @@ export const runTaskRound = internalAction
             }
         } catch (error) {
             console.error(`[Tasks] Round ${String(args.round)} of task ${args.taskId} failed:`, error);
+            const counts = failureOutcome(error);
+
             await ctx.runMutation(internal.tasks.internal.completeRound, {
                 ...(place.keepLastThread && { keepLastThread: true }),
-                outcome: { error: taskErrorMessage(error, model), kind: "error", ...(stopsRecurrence(error) && { stopsRecurrence: true as const }) },
+                outcome: { error: taskErrorMessage(error, model), kind: "error", ...(counts !== undefined && { counts }) },
                 runId: claim.runId,
                 threadId,
             });

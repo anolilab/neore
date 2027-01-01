@@ -32,8 +32,8 @@ vi.mock("@tanstack/react-query", () => {
 vi.mock("@neore/backend/api", () => {
     return { api: { chat: { aside: { askAside: "askAside" } } } };
 });
-vi.mock("@neore/client-runtime", () => {
-    return { useUnlockProof: () => undefined };
+vi.mock("@neore/client-runtime", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@neore/client-runtime")>()), useUnlockProof: () => undefined };
 });
 vi.mock("@neore/ui/hooks/use-streamdown-plugins", () => {
     return { default: () => [] };

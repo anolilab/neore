@@ -27,6 +27,7 @@ interface Post {
     sessionId: string;
     threadId?: string;
     turnId?: string;
+    typed?: boolean;
 }
 
 /** What the real ingest does with a turn post, in the same words (`backend/lunora/acp/ingest.ts`). */
@@ -359,6 +360,18 @@ describe("a turn's files", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ kind: "turn_end", ...end });
     });
 
+    it("tells the backend why a prompt nobody typed was refused, and the mode to choose as a field of its own", async () => {
+        const { fetcher } = withUploads();
+        const host = poster(media(async () => PNG), fetcher);
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        host.turnEnded("s1", "t1", "failed", "no", { askingMode: "Manual", neverSent: true, originRefusal: "agent_mode" });
+        await settle(POST_INTERVAL_MS);
+
+        expect(backend.chunks.get("t1")?.at(-1)).toStrictEqual({ askingMode: "Manual", error: "no", kind: "turn_end", reason: "failed", stop: "agent_mode" });
+    });
+
     it("ends the turn even when reading throws", async () => {
         const { fetcher } = withUploads();
         const host = poster(
@@ -668,7 +681,7 @@ describe("a session and turns the backend started", () => {
 
         await open(host);
         host.turnStarted("s1", "t1", "plain");
-        host.turnStarted("s1", "t2", "typed here", true);
+        host.turnStarted("s1", "t2", "typed here", { carriesHandoff: true });
         await settle(POST_INTERVAL_MS);
 
         const plain = backend.posts.find(({ post }) => post.turnId === "t1")?.post;
@@ -679,6 +692,34 @@ describe("a session and turns the backend started", () => {
         expect(plain).not.toHaveProperty("carriesHandoff");
         expect(carried?.events[0]).toEqual({ kind: "turn_start", text: "typed here" });
         expect(carried).toMatchObject({ carriesHandoff: true });
+    });
+
+    it("posts `typed` for a prompt typed in the window on its first post alone, and for no other prompt", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "typed here", { typed: true });
+        host.text("s1", "t1", "On it.");
+        await settle(POST_INTERVAL_MS);
+        host.text("s1", "t1", " Done.");
+        await settle(POST_INTERVAL_MS);
+        host.turnStarted("s1", "t2", "a hook's prompt");
+        host.turnReceived("s1", "t3", "from the backend");
+        host.turnHeld("s1", "t4", "held for the session", "thread-1");
+        await settle(POST_INTERVAL_MS);
+
+        const postsOf = (turnId: string) => backend.posts.flatMap(({ post }) => (post.turnId === turnId ? [post] : []));
+        const [first, ...later] = postsOf("t1");
+
+        // On the post, not on the event: a backend that predates it refuses an event with a field it does not know.
+        expect(first).toMatchObject({ typed: true });
+        expect(first).not.toHaveProperty("carriesHandoff");
+        expect(first?.events[0]).toEqual({ kind: "turn_start", text: "typed here" });
+        expect(later.length).toBeGreaterThan(0);
+
+        for (const post of [...later, ...postsOf("t2"), ...postsOf("t3"), ...postsOf("t4")]) {
+            expect(post).not.toHaveProperty("typed");
+        }
     });
 
     it("posts a turn the agent began itself with `ownTurn` on its first post alone, and no words for the person", async () => {
@@ -868,7 +909,7 @@ describe("a turn that changed files", () => {
 
         await open(host);
         host.turnStarted("s1", "t1", "edit it");
-        host.turnEnded("s1", "t1", "end_turn", undefined, summary);
+        host.turnEnded("s1", "t1", "end_turn", undefined, { summary });
         await settle(POST_INTERVAL_MS);
 
         expect(backend.chunks.get("t1")?.at(-1)).toEqual({ kind: "turn_end", reason: "finished", summary });
@@ -884,7 +925,7 @@ describe("a turn that changed files", () => {
             post.events.some((event) => event.kind === "turn_end" && event.summary !== undefined)
                 ? Response.json({ error: "bad" }, { status: 400 })
                 : undefined;
-        host.turnEnded("s1", "t1", "end_turn", undefined, { files: [{ added: 1, path: "a.ts", removed: 0 }], patch: "+x\n" });
+        host.turnEnded("s1", "t1", "end_turn", undefined, { summary: { files: [{ added: 1, path: "a.ts", removed: 0 }], patch: "+x\n" } });
         await settle(POST_INTERVAL_MS);
         await settle(POST_INTERVAL_MS);
 
@@ -1384,12 +1425,14 @@ describe("a computer the backend no longer knows", () => {
         };
         const removable = () => {
             const stopped: string[] = [];
+            const removed = new RemovedDevices(path.join(scratch, "removed.json"), () => {});
             const host = poster(undefined, undefined, {
                 holds: (deviceId, payload, signature) => deviceId === paired && payload === NOTICE.payload && signature === NOTICE.signature,
                 onRemoved: (deviceId) => {
                     stopped.push(deviceId);
+                    removed.add(deviceId);
                 },
-                removed: new RemovedDevices(path.join(scratch, "removed.json"), () => {}),
+                removed,
             });
 
             return { host, stopped };
@@ -2518,6 +2561,18 @@ describe("a retry that finds a newer report waiting", () => {
         expect(newerPending(failed, waiting)).toEqual({ at: 2000, seq: 2, usage: { cost, size: 10, used: 2 } });
     });
 
+    it("takes back an estimate that no longer holds, and never the agent's own cost", () => {
+        const estimate = { amount: 0.4, currency: "USD", estimated: true as const };
+        const own = { amount: 0.4, currency: "USD" };
+        const waiting = { at: 2000, seq: 2, usage: { noEstimate: true as const, size: 10, used: 2 } };
+
+        expect(newerPending({ at: 1000, seq: 1, usage: { cost: estimate, size: 10, used: 1 } }, waiting)).toEqual(waiting);
+        expect(newerPending({ at: 1000, seq: 1, usage: { cost: own, size: 10, used: 1 } }, waiting)).toEqual({ at: 2000, seq: 2, usage: { cost: own, size: 10, used: 2 } });
+        // A later report without a cost still says so, and a new estimate ends it.
+        expect(newerPending(waiting, { at: 3000, seq: 3, usage: { size: 10, used: 3 } }).usage).toEqual({ noEstimate: true, size: 10, used: 3 });
+        expect(newerPending(waiting, { at: 3000, seq: 3, usage: { cost: estimate, size: 10, used: 3 } }).usage).toEqual({ cost: estimate, size: 10, used: 3 });
+    });
+
     it("keeps the newer observation for each field when the older send failed last", () => {
         const failed = { at: 1000, seq: 1, usage: { size: 10, used: 1 } };
         const waiting = { at: 2000, seq: 2, usage: { size: 10, used: 2 } };
@@ -2943,6 +2998,28 @@ describe("an idle session whose chat is gone", () => {
         expect(over).toEqual(["s1"]);
     });
 
+    it("is asked about while its agent still loads a saved session, before it opened, and ended when the person stopped the load", async () => {
+        const host = poster();
+
+        host.sessionLoading("s1");
+        await settle();
+
+        expect(checks()).toEqual(["s1"]);
+        expect(over).toEqual([]);
+
+        backend.respond = (post) => (post.check === true ? Response.json({ ended: true, next: 0 }) : undefined);
+        host.sessionLoading("s1");
+        await settle();
+
+        expect(over).toEqual(["s1"]);
+
+        paired = undefined;
+        host.sessionLoading("s1");
+        await settle();
+
+        expect(checks()).toHaveLength(2);
+    });
+
     it("is not asked about while a turn runs, while unpaired, or once it ended", async () => {
         const host = poster();
 
@@ -3134,6 +3211,16 @@ describe("a session an earlier run left behind", () => {
 
         expect(await sessionsOnDisk()).toEqual([]);
         expect(host.isLost("gone")).toBe(true);
+    });
+
+    it("is posted for a start called off before its agent, which never had a record", async () => {
+        const host = poster();
+
+        host.startCalledOff("web-1");
+
+        await vi.waitFor(() => expect(closesPosted()[0]?.post).toMatchObject({ close: true, deviceId: "dev1", events: [], sessionId: "web-1" }));
+        // Not a person's close, so nothing says the chat ended for good.
+        expect(reasonsPosted()).toEqual(["app_stopped"]);
     });
 
     it.each([

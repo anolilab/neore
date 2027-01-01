@@ -6,6 +6,7 @@
     "type": "module",
     "exports": {
         ".": "./src/index.ts",
+        "./device-usage": "./src/device-usage.ts",
         "./package.json": "./package.json"
     },
     "scripts": {
@@ -19,7 +20,8 @@
         "@lunora/client": "catalog:lunora",
         "@lunora/react": "catalog:lunora",
         "@neore/ai": "workspace:*",
-        "@tanstack/react-query": "catalog:tanstack"
+        "@tanstack/react-query": "catalog:tanstack",
+        "zod": "catalog:utils"
     },
     "devDependencies": {
         "@anolilab/eslint-config": "catalog:lint",

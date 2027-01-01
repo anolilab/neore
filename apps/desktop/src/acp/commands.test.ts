@@ -64,6 +64,7 @@ const fakeCore = (prepared: Record<string, unknown>) => {
                 payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, list: body, outcome: "accepted" }),
                 signature: "signed",
             }),
+        pairingEpoch: () => 0,
     };
 };
 
@@ -380,18 +381,33 @@ describe("a command held until its session opens", () => {
         expect(await deliverHeld(restarted, "c1", steer)).toMatch(INTERRUPTED_REFUSAL);
     });
 
-    it("tells apply the call's id, thread and expiry", async () => {
+    it("tells apply the call's id, thread and expiry, and the pairing it was judged under", async () => {
         const seen: AppliedCall[] = [];
-        const commands = make([], {
+        const core = fakeCore({});
+        let pairing = 3;
+        const commands = new HostCommands({
             apply: (_command, call) => {
                 seen.push(call);
 
                 return "accepted";
             },
+            core: {
+                ...core,
+                acpPrepare: (envelope) => {
+                    // Another pairing while the receipt is written.
+                    queueMicrotask(() => {
+                        pairing = 4;
+                    });
+
+                    return core.acpPrepare(envelope);
+                },
+                pairingEpoch: () => pairing,
+            },
+            receiptFile,
         });
 
         await commands.execute(heldEnvelope("c1", SEND, 4_000_000_000_000), "sig");
-        expect(seen).toEqual([{ callId: "c1", expiresAt: 4_000_000_000_000, threadId: "t1" }]);
+        expect(seen).toEqual([{ callId: "c1", expiresAt: 4_000_000_000_000, pairingEpoch: 3, threadId: "t1" }]);
     });
 
     it("drops the envelope as soon as the command was acted on, so a prompt that was sent does not stay on disk", async () => {
@@ -501,6 +517,7 @@ describe("a command held until its session opens", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: (message) => {
                 logs.push(message);
@@ -582,6 +599,7 @@ describe("a command held until its session opens", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,
@@ -595,6 +613,50 @@ describe("a command held until its session opens", () => {
         expect(refused).toContainEqual({ reason: "not approved", send: { sessionId: "s1", threadId: "t1", turnId: "u1" } });
         expect(refused).toContainEqual({ reason: "consent revoked", send: { sessionId: "s2", threadId: "t1", turnId: "u2" } });
         expect(open()).not.toContain("fix it");
+    });
+
+    it("asks the core for a message nobody typed before it fails with its start's reason: the agent may have had it", async () => {
+        const first = make([], { apply: () => HELD });
+        const untyped = (callId: string, command: AcpCommand): string =>
+            JSON.stringify({ ...(JSON.parse(heldEnvelope(callId, command)) as Record<string, unknown>), origin: { kind: "unattended" } });
+        const envelopes = {
+            left: untyped("left", SEND),
+            other: untyped("other", { ...SEND, turnId: "u2" } as AcpCommand),
+            start: untyped("start", START),
+            typed: heldEnvelope("typed", { ...SEND, turnId: "u3" } as AcpCommand),
+        };
+
+        for (const envelope of [envelopes.start, envelopes.left, envelopes.other, envelopes.typed]) {
+            // eslint-disable-next-line no-await-in-loop -- one after the other, as they arrive
+            await first.execute(envelope, "sig");
+        }
+
+        // The run of `left` was the last of the day, and its start is refused for it now.
+        const refusals: Record<string, string> = { left: "already_sent", other: "unattended_late", start: "unattended_day_full" };
+        const refused: { reason: string; send: { turnId: string } }[] = [];
+        const again = new HostCommands({
+            apply: () => "accepted",
+            core: {
+                ...fakeCore({}),
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return fakeCore({ command: null, refusal: refusals[callId] }).acpPrepare(envelope);
+                },
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: (sent, reason) => {
+                refused.push({ reason, send: sent });
+            },
+        });
+
+        await again.recover();
+        expect(refused.map(({ reason, send }) => [send.turnId, reason])).toEqual([
+            ["u1", "already_sent"],
+            ["u2", "unattended_day_full"],
+            ["u3", "unattended_day_full"],
+        ]);
     });
 
     it("ends a replayed send's turn when apply throws during the replay", async () => {
@@ -900,6 +962,7 @@ describe("a send with account guidance", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,
@@ -930,6 +993,7 @@ describe("a send with account guidance", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,
@@ -971,6 +1035,7 @@ describe("a send with account guidance", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,
@@ -1422,7 +1487,7 @@ describe("telling a coding-agent command from a device tool", () => {
     });
 });
 
-describe.each(["move", "handoff"] as const)("a %s", (kind) => {
+describe.each(["move", "handoff", "retire"] as const)("a %s", (kind) => {
     const MOVE = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind, mode: "plan", repoKey: "0a".repeat(16), sessionId: "s1" } as unknown as AcpCommand;
     const move = (callId: string, command: AcpCommand = MOVE): string => JSON.stringify({ callId, command, refusal: null, tool: `acp_${kind}` });
     const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
@@ -1528,5 +1593,58 @@ describe("a sign-in call from another device", () => {
         expect(listOf(again)).toBeUndefined();
         expect(outcomeOf(again)).toBe("accepted");
         expect(applied).toHaveLength(1);
+    });
+});
+
+describe("what a Diagnostics page on another device asks", () => {
+    const envelopeOf = (callId: string, command: AcpCommand): string => JSON.stringify({ callId, command, refusal: null, tool: "acp_usage_read" });
+    const READ: AcpCommand = { kind: "usageRead", view: "now" };
+    const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
+
+    it("is answered each time with a new look, and takes no place in the receipt log", async () => {
+        let looks = 0;
+        const commands = make([], {
+            apply: () => {
+                looks += 1;
+
+                return { list: `look ${String(looks)}` };
+            },
+        });
+
+        const first = await commands.execute(envelopeOf("c1", READ), "sig");
+        const second = await commands.execute(envelopeOf("c1", READ), "sig");
+
+        expect([listOf(first), listOf(second)]).toStrictEqual(["look 1", "look 2"]);
+        expect(existsSync(receiptFile)).toBe(false);
+    });
+
+    it("is refused with the reason alone when the computer cannot be read", async () => {
+        const commands = make([], {
+            apply: async () => {
+                throw new Error("failed");
+            },
+        });
+        const signed = await commands.execute(envelopeOf("c1", READ), "sig");
+
+        expect(outcomeOf(signed)).toBe("failed");
+        expect(listOf(signed)).toBeUndefined();
+    });
+
+    it("stops only once, however often the call is delivered", async () => {
+        let stops = 0;
+        const commands = make([], {
+            apply: () => {
+                stops += 1;
+
+                return { list: "ended" };
+            },
+        });
+        const stop = envelopeOf("c2", { force: true, kind: "usageStop", sessionId: "s-1" });
+
+        await commands.execute(stop, "sig");
+        await commands.execute(stop, "sig");
+
+        expect(stops).toBe(1);
+        expect(readFileSync(receiptFile, "utf8")).toContain("c2");
     });
 });

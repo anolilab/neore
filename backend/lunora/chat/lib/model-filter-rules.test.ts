@@ -114,12 +114,12 @@ describe("loadModelFilterRules", () => {
 
 describe("a failed rules read", () => {
     it("makes a background caller skip rather than pick a model", async () => {
-        await expect(resolveBackgroundModel(ctxOf(failing), "u1", "moonshotai/kimi-k2-0905", PERSONAL)).resolves.toBeUndefined();
+        await expect(resolveBackgroundModel(ctxOf(failing), "u1", "google/gemini-2.5-flash-lite", PERSONAL)).resolves.toBeUndefined();
         await expect(
             resolveBackgroundModel(
                 ctxOf(() => prefs({ readFailed: true })),
                 "u1",
-                "moonshotai/kimi-k2-0905",
+                "google/gemini-2.5-flash-lite",
                 PERSONAL,
             ),
         ).resolves.toBeUndefined();
@@ -130,10 +130,10 @@ describe("a failed rules read", () => {
             resolveBackgroundModel(
                 ctxOf(() => prefs()),
                 "u1",
-                "moonshotai/kimi-k2-0905",
+                "google/gemini-2.5-flash-lite",
                 PERSONAL,
             ),
-        ).resolves.toMatchObject({ model: "moonshotai/kimi-k2-0905" });
+        ).resolves.toMatchObject({ model: "google/gemini-2.5-flash-lite" });
     });
 
     it("keeps a tool call for a person, with no model call, in the quick check", async () => {
@@ -148,13 +148,17 @@ describe("the plan carried by the rules", () => {
     it("lets a paid user's background call fall back to a paid model, and a free user's not", async () => {
         const rules = () => prefs({ modelFilterRules: { allowedModels: ["anthropic/claude-haiku-4.5"] } });
 
-        await expect(resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: null }), "u1", "moonshotai/kimi-k2-0905", PERSONAL)).resolves.toBeUndefined();
         await expect(
-            resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: "premium" }), "u1", "moonshotai/kimi-k2-0905", PERSONAL),
+            resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: null }), "u1", "google/gemini-2.5-flash-lite", PERSONAL),
+        ).resolves.toBeUndefined();
+        await expect(
+            resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: "premium" }), "u1", "google/gemini-2.5-flash-lite", PERSONAL),
         ).resolves.toMatchObject({
             model: "anthropic/claude-haiku-4.5",
         });
-        await expect(resolveBackgroundModel(ctxOf(rules, { isAdmin: true, plan: null }), "u1", "moonshotai/kimi-k2-0905", PERSONAL)).resolves.toMatchObject({
+        await expect(
+            resolveBackgroundModel(ctxOf(rules, { isAdmin: true, plan: null }), "u1", "google/gemini-2.5-flash-lite", PERSONAL),
+        ).resolves.toMatchObject({
             model: "anthropic/claude-haiku-4.5",
         });
     });
@@ -177,14 +181,18 @@ describe("the plan carried by the rules", () => {
             }) as never;
 
         await expect(
-            resolveBackgroundModel(planOf("collaborator"), "owner", "moonshotai/kimi-k2-0905", {
+            resolveBackgroundModel(planOf("collaborator"), "owner", "google/gemini-2.5-flash-lite", {
                 ...PERSONAL,
                 planUserId: "owner",
                 sharedWithCaller: "collaborator",
             }),
         ).resolves.toBeUndefined();
         await expect(
-            resolveBackgroundModel(planOf("owner"), "owner", "moonshotai/kimi-k2-0905", { ...PERSONAL, planUserId: "owner", sharedWithCaller: "collaborator" }),
+            resolveBackgroundModel(planOf("owner"), "owner", "google/gemini-2.5-flash-lite", {
+                ...PERSONAL,
+                planUserId: "owner",
+                sharedWithCaller: "collaborator",
+            }),
         ).resolves.toMatchObject({
             billedUserId: "owner",
             model: paid,

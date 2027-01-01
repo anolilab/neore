@@ -27,7 +27,7 @@ import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isPhonePushConfigured } from "./native-push-config";
 import { isPushConfigured } from "./push-config";
 import { linksToLockedThread, redactForLockedThread } from "./locked-link";
-import type { vNotificationInput } from "./validators";
+import type { NotificationOutcome, vNotificationInput } from "./validators";
 
 export type NotificationInput = Infer<typeof vNotificationInput>;
 
@@ -176,7 +176,7 @@ export const hasPhone = async (ctx: MutationCtx, userId: string): Promise<boolea
  * Only a successful run that produced a result is mailed (the caller says so with
  * `emailOutcome`), and only a NEW row gets here: a duplicate returns before the insert.
  */
-export const shouldEmailOutcome = (input: { emailOutcome?: boolean; outcome?: "failure" | "success" }): boolean =>
+export const shouldEmailOutcome = (input: { emailOutcome?: boolean; outcome?: NotificationOutcome }): boolean =>
     input.emailOutcome === true && input.outcome === "success";
 
 /** For writers that must not fail on a notification: logs and swallows. Returns the id, or `null`. */

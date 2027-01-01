@@ -7,14 +7,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HELD } from "./commands";
 import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, HANDOFF_OPEN_WAIT_MS, LEFT_BEHIND, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
+import type { OriginCall } from "./origin-prompts";
 import type { SessionStatus } from "./types";
+
+const ONLY_THE_WORD = /^project_untrusted$/u;
+const ONLY_THE_LATE_WORD = /^unattended_late$/u;
 
 interface Rig {
     early: EarlySends;
-    ended: { error?: string; reason: string; turnId: string }[];
+    ended: { error?: string; originRefusal?: string; reason: string; turnId: string }[];
     finished: string[];
     held: { threadId: string; turnId: string; user: string }[];
-    sent: { context?: string; sessionId: string; text: string; turnId: string }[];
+    /** Whether the backend was told of each end that the agent never got the message. */
+    neverSent: (boolean | undefined)[];
+    sent: { context?: string; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
@@ -25,6 +31,7 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
         ended: [],
         finished: [],
         held: [],
+        neverSent: [],
         sent: [],
         setStatus: (sessionId, status) => {
             if (status === undefined) {
@@ -44,19 +51,20 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
         isLost: overrides.isLost,
         log: () => undefined,
         observer: {
-            turnEnded: (_sessionId, turnId, reason, error) => {
-                result.ended.push({ turnId, ...error !== undefined && { error }, reason });
+            turnEnded: (_sessionId, turnId, reason, error, { neverSent, originRefusal } = {}) => {
+                result.neverSent.push(neverSent);
+                result.ended.push({ turnId, ...error !== undefined && { error }, ...originRefusal !== undefined && { originRefusal }, reason });
             },
             turnHeld: (_sessionId, turnId, user, threadId) => {
                 result.held.push({ threadId, turnId, user });
             },
         },
-        send: (sessionId, text, turnId, context) => {
+        send: (sessionId, text, { context, origin, turnId }) => {
             if (overrides.sendFails === true) {
                 throw new Error("8 prompts are already waiting");
             }
 
-            result.sent.push({ ...context !== undefined && { context }, sessionId, text, turnId });
+            result.sent.push({ ...context !== undefined && { context }, ...origin !== undefined && { origin }, sessionId, text, turnId });
         },
         statusOf: (sessionId) => statuses.get(sessionId),
     });
@@ -65,7 +73,7 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
 };
 
 const call = (callId: string, expiresAt = Date.now() + 60_000) => {
-    return { callId, expiresAt, threadId: "t1" };
+    return { callId, expiresAt, origin: undefined, threadId: "t1" };
 };
 const message = (turnId = "u1") => {
     return { sessionId: "s1", text: "fix it", turnId };
@@ -79,7 +87,38 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+describe("a message an API key sent", () => {
+    const origin: OriginCall = { callId: "c1", kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
+
+    it("is handed to an open session with its origin, and to one that opens later", () => {
+        const subject = rig();
+
+        subject.setStatus("s1", "idle");
+        subject.early.submit(message("u1"), { ...call("c1"), origin });
+        subject.setStatus("s1", "starting");
+        subject.early.submit(message("u2"), { ...call("c2"), origin });
+        subject.early.opened("s1");
+
+        expect(subject.sent).toEqual([{ ...message("u1"), origin }, { ...message("u2"), origin }]);
+    });
+});
+
 describe("a message for a session that is not open", () => {
+    it.each<[string, (subject: Rig) => void]>([
+        ["is stopped", ({ early }) => early.cancel("s1", "u1")],
+        ["waited too long", () => vi.advanceTimersByTime(60_000)],
+        ["waited for a session that did not open", ({ early }) => early.failed("s1", "no")],
+        ["was not taken by its session", ({ early }) => early.opened("s1")],
+    ])("is told never to have reached the agent when it %s", (_case, happen) => {
+        const subject = rig({ sendFails: true });
+
+        subject.setStatus("s1", "starting");
+        subject.early.submit(message(), call("c1"));
+        happen(subject);
+
+        expect(subject.neverSent).toEqual([true]);
+    });
+
     it("is held while the session is starting, with its turn opened at once, and runs once when it opens", () => {
         const subject = rig();
 
@@ -196,6 +235,43 @@ describe("a message for a session that is not open", () => {
         subject.early.opened("s1");
         subject.setStatus("s1", "idle");
         expect(subject.early.submit(message(), call("c2"))).not.toBe(HELD);
+    });
+
+    it("says of a start refused over an API key why, to the messages of keys alone", () => {
+        const subject = rig();
+        const origin: OriginCall = { callId: "c1", kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" };
+
+        subject.early.submit(message(), { ...call("c1"), origin });
+        subject.early.submit({ ...message(), turnId: "u2" }, call("c2"));
+        subject.early.failed("s1", "it changed", { refusal: "project_untrusted" });
+
+        expect(subject.ended).toMatchObject([{ originRefusal: "project_untrusted", turnId: "u1" }, { turnId: "u2" }]);
+        expect(subject.ended[1]).not.toHaveProperty("originRefusal");
+        expect(() => subject.early.submit(message(), { ...call("c3"), origin })).toThrow(ONLY_THE_WORD);
+        expect(() => subject.early.submit(message(), call("c4"))).toThrow("the agent did not start: it changed");
+    });
+
+    it("says of a start called off for one kind of origin why, to the messages of that kind alone", () => {
+        const subject = rig();
+        const run: OriginCall = { callId: "c1", kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
+        const key: OriginCall = { callId: "c2", kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
+
+        subject.early.submit(message("u1"), { ...call("c1"), origin: run });
+        expect(subject.early.holdsOther("s1", "unattended")).toBe(false);
+        expect(subject.early.holdsOther("s1", "api_key")).toBe(true);
+        subject.early.submit(message("u2"), { ...call("c2"), origin: key });
+        expect(subject.early.holdsOther("s1", "unattended")).toBe(true);
+
+        subject.early.failed("s1", "it was stopped", { kind: "unattended", refusal: "unattended_late", words: "It came too late." });
+
+        expect(subject.ended).toMatchObject([
+            { error: "the agent did not start, so the message was not sent: It came too late.", originRefusal: "unattended_late", turnId: "u1" },
+            { error: "the agent did not start, so the message was not sent: it was stopped", turnId: "u2" },
+        ]);
+        expect(subject.ended[1]).not.toHaveProperty("originRefusal");
+        // And to those that come after it.
+        expect(() => subject.early.submit(message("u3"), { ...call("c3"), origin: key })).toThrow("the agent did not start: it was stopped");
+        expect(() => subject.early.submit(message("u4"), { ...call("c4"), origin: run })).toThrow(ONLY_THE_LATE_WORD);
     });
 
     it("forgets a failed start once its envelope lifetime has passed", () => {

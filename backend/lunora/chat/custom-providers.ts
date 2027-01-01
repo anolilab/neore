@@ -28,10 +28,11 @@ import { internal } from "../_generated/internal";
 import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../_generated/server";
 import { authAction, authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { lastFour } from "../auth/lib/byok-keys";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { chatLogger } from "../lib/logger";
-import { readTextWithin } from "../lib/sign-request";
+import { readTextWithin } from "../lib/read-body";
 import {
     buildModelsRequestHeaders,
     buildModelsUrl,
@@ -230,6 +231,12 @@ export const saveCustomProvider = authMutation
     })
     .output(v.object({ id: v.string() }))
     .mutation(async ({ args, ctx }) => {
+        // A run sends the person's prompts to the address saved here, with the key saved for it: only their own sign-in adds or changes one,
+        // never an admin acting as them or an extension's grant. Deleting one is not refused.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A custom endpoint cannot be saved while impersonating or from a browser extension");
+        }
+
         const { userId } = ctx.user;
         const name = args.name.trim().slice(0, 60);
 

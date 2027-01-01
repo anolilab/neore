@@ -28,6 +28,9 @@
  * charge to the task quotas (`tasks/account.ts:chargeRound`). Everything
  * enqueued lands on the calling shard — the thread owner's.
  */
+import { markLeadChain, markOthersWords } from "../agent/others-words";
+import { carriesQuotedLines } from "../chat/lib/attached-text";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
@@ -980,6 +983,8 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
                     device: host.device,
                     hostSessionId: `sub-${await sha256Hex(`${args.userId}:${childThreadId}`)}`,
                     offer: host.offer,
+                    origin: undefined,
+                    originPrompted: false,
                     threadId: childThreadId,
                     userId: args.userId,
                 },
@@ -3163,6 +3168,13 @@ export const createWorker = authMutation
             userId: ctx.user.userId,
         });
 
+        // The worker's report reaches the lead chat and every chat above it, quoting the task: a task from an admin acting as the owner or an
+        // extension's grant, or one quoting someone else (`>` lines), is not the owner's words there.
+        if (carriesQuotedLines(args.task) || (await callerSessionNotOwn(ctx))) {
+            await markOthersWords(ctx, args.leadThreadId, ctx.now);
+            await markLeadChain(ctx, args.leadThreadId, ctx.now);
+        }
+
         ctx.log.event("sub_agents.create_worker", {
             hasSkill: args.skill !== undefined,
             runner: args.host ? "host" : "cloud",
@@ -3204,6 +3216,12 @@ export const dispatchToWorker = authMutation
             task: args.message,
             userId: ctx.user.userId,
         });
+
+        // The worker's report reaches every chat above it: a message from an admin acting as the owner or an extension's grant, or one quoting
+        // someone else (`>` lines, which arrive unmarked), is not the owner's words there.
+        if (carriesQuotedLines(args.message) || (await callerSessionNotOwn(ctx))) {
+            await markLeadChain(ctx, args.workerId, Date.now());
+        }
 
         ctx.log.event("sub_agents.dispatch_to_worker", { runner: origin.runner?.kind ?? "cloud", state: receipt.state });
 

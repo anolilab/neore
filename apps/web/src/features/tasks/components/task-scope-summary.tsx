@@ -15,11 +15,19 @@ const TaskScopeSummary = ({ scope }: { scope: TaskScope }) => {
             <dt className="text-xs font-medium">{t`Runs may use only`}</dt>
             <dd className="text-muted-foreground">
                 <ul className="list-disc pl-4">
-                    {scope.tools && <li>{plural(scope.tools.length, { 0: "no tools", one: "# listed tool", other: "# listed tools" })}</li>}
-                    {files !== undefined && <li>{plural(files, { 0: "no files", one: "# file or collection", other: "# files or collections" })}</li>}
+                    {scope.tools && <li>{t({ message: plural(scope.tools.length, { 0: "no tools", one: "# listed tool", other: "# listed tools" }) })}</li>}
+                    {files !== undefined && (
+                        <li>{t({ message: plural(files, { 0: "no files", one: "# file or collection", other: "# files or collections" }) })}</li>
+                    )}
                     {scope.skillIds && (
                         <li>
-                            {plural(scope.skillIds.length, { 0: "no skills for sub-agents", one: "# skill for sub-agents", other: "# skills for sub-agents" })}
+                            {t({
+                                message: plural(scope.skillIds.length, {
+                                    0: "no skills for sub-agents",
+                                    one: "# skill for sub-agents",
+                                    other: "# skills for sub-agents",
+                                }),
+                            })}
                         </li>
                     )}
                 </ul>

@@ -14,7 +14,9 @@ import { recordMergedPullRequest } from "../source-control/pr-merged";
 import { recordLinkState } from "../source-control/pr-state";
 import { noteMergeAttempt, recordPullRequestMergedPage } from "../source-control/pr-threads";
 import { archiveClosedLinkChat, archiveMergedThread, archiveOwedMergesAfterReply } from "./auto-archive";
+import { READ_GRACE_MS } from "./reply-read";
 import { create as createDeltaStream, finish as finishDeltaStream, resetThreadStatusToActive } from "./streams";
+import { markThreadUnreadAt, markThreadViewedAt } from "./table-writes";
 import { archiveThread, updateThread } from "./threads";
 
 /** The archive attempts the reply-end triggers scheduled. The harness gives a trigger no scheduler, so they are recorded here. */
@@ -1517,7 +1519,7 @@ describe("archiveMergedThread", () => {
     });
 });
 
-describe("a merged chat is archived when its reply ends", () => {
+describe("a merged chat is archived when its reply has ended and was read", () => {
     /** Starts a reply in the chat: a claimed, live stream and a `running` thread. */
     const startReply = (threadId: string) =>
         harness.run(async (ctx: any) => {
@@ -1534,19 +1536,27 @@ describe("a merged chat is archived when its reply ends", () => {
             })) as string;
         });
 
-    /** A run's own status write (`setThreadStatus`, the writer `chat/execute.ts` ends a reply with), at the time `at`. */
-    const restThread = async (threadId: string, status: "active" | "error" = "active", at: number = Date.now()) => {
+    const atTime = async (at: number, run: () => Promise<unknown>): Promise<void> => {
         vi.useFakeTimers({ now: at, toFake: ["Date"] });
 
         try {
-            await harness.run(async (ctx: any) => {
-                const runMutation = (ref: unknown, args: unknown) => ctx.runMutation(REGISTERED.get(ref) ?? ref, args);
-
-                await setThreadStatus({ runMutation } as never, threadId, status, { failed: status === "error", replied: status === "active" });
-            });
+            await run();
         } finally {
             vi.useRealTimers();
         }
+    };
+
+    /** A run's own status write (`setThreadStatus`, the writer `chat/execute.ts` ends a reply with), at the time `at`. */
+    const restThread = async (threadId: string, status: "active" | "error" = "active", at: number = Date.now()) => {
+        await atTime(
+            at,
+            async () =>
+                await harness.run(async (ctx: any) => {
+                    const runMutation = (ref: unknown, args: unknown) => ctx.runMutation(REGISTERED.get(ref) ?? ref, args);
+
+                    await setThreadStatus({ runMutation } as never, threadId, status, { failed: status === "error", replied: status === "active" });
+                }),
+        );
     };
 
     /** How a run ends a reply: its last chunk closes the stream, then the thread rests. */
@@ -1588,6 +1598,25 @@ describe("a merged chat is archived when its reply ends", () => {
         }
     };
 
+    /** The owner opens the chat, and what that schedules runs. */
+    const readChat = async (threadId: string, at: number) =>
+        await atTime(at, async () => {
+            await harness.run(async (ctx: any) => await markThreadViewedAt(ctx.db, await ctx.db.get("threads", threadId), at));
+            await runScheduled();
+        });
+
+    /** The attempts that wait until the owner has had time to read. The harness runs none by itself. */
+    const waitingAttempts = () => harness.scheduler.list();
+
+    const attempt = async (threadId: string, at: number) =>
+        await atTime(at, async () => await harness.run(async (ctx: any) => await ctx.runMutation(archiveOwedMergesAfterReply, { threadId })));
+
+    /** The owner reads the reply, and the attempt that waited for it runs. */
+    const readAndWait = async (threadId: string, at: number = Date.now() + 5000) => {
+        await readChat(threadId, at);
+        await attempt(threadId, at + READ_GRACE_MS);
+    };
+
     /** A rate limit the person resumes themselves, so no resume job is queued. */
     const pauseForRateLimit = (threadId: string, streamId: string) =>
         harness.run(
@@ -1614,13 +1643,65 @@ describe("a merged chat is archived when its reply ends", () => {
         return { streamId, threadId };
     };
 
-    it("archives the chat once the reply finishes, with no further read of the pull request", async () => {
+    it("keeps the chat until its owner has read the reply, then archives it with no further read of the pull request", async () => {
         const { streamId, threadId } = await mergedMidReply();
+        const readAt = Date.now() + 60_000;
 
         await endReply(threadId, streamId);
         await runScheduled();
+        // A later read of the pull request finds the reply unread too.
+        await seeMerge();
+        expect(await statusOf(threadId)).toBe("active");
+
+        await readChat(threadId, readAt);
+        // Opening the chat reads the pull request: it stays in front of them, and waits only once.
+        await atTime(readAt + 1000, async () => await seeMerge());
+        expect(await statusOf(threadId)).toBe("active");
+        expect(waitingAttempts()).toHaveLength(1);
+
+        await attempt(threadId, readAt + READ_GRACE_MS);
+        expect(await statusOf(threadId)).toBe("archived");
+    });
+
+    it("keeps a chat whose merge is first seen while its owner reads the reply", async () => {
+        const threadId = await setUp({ autoArchiveMergedChats: true });
+        const readAt = Date.now() + 60_000;
+
+        await endReply(threadId, await startReply(threadId));
+        await readChat(threadId, readAt);
+        await atTime(readAt + 1000, async () => await seeMerge());
+
+        expect(await statusOf(threadId)).toBe("active");
+        expect(waitingAttempts()).toHaveLength(1);
+    });
+
+    it("archives at once a chat whose reply was read well before the merge", async () => {
+        const threadId = await setUp({ autoArchiveMergedChats: true });
+        const readAt = Date.now() + 60_000;
+
+        await endReply(threadId, await startReply(threadId));
+        await readChat(threadId, readAt);
+        await atTime(readAt + READ_GRACE_MS, async () => await seeMerge());
 
         expect(await statusOf(threadId)).toBe("archived");
+    });
+
+    it("keeps a chat its owner answered or marked as unread while the archive waited", async () => {
+        const { streamId, threadId } = await mergedMidReply();
+        const readAt = Date.now() + 60_000;
+
+        await endReply(threadId, streamId);
+        await readChat(threadId, readAt);
+        await harness.run(async (ctx: any) => await markThreadUnreadAt(ctx.db, await ctx.db.get("threads", threadId)));
+        await attempt(threadId, readAt + READ_GRACE_MS);
+        expect(await statusOf(threadId)).toBe("active");
+
+        const again = readAt + 2 * READ_GRACE_MS;
+
+        await readChat(threadId, again);
+        await startReply(threadId);
+        await attempt(threadId, again + READ_GRACE_MS);
+        expect(await statusOf(threadId)).toBe("running");
     });
 
     it("keeps a chat whose reply failed, and archives it once a later reply finishes", async () => {
@@ -1636,6 +1717,7 @@ describe("a merged chat is archived when its reply ends", () => {
 
         await endReply(threadId, await startReply(threadId));
         await runScheduled();
+        await readAndWait(threadId);
         expect(await statusOf(threadId)).toBe("archived");
     });
 
@@ -1714,6 +1796,7 @@ describe("a merged chat is archived when its reply ends", () => {
 
         await endReply(threadId, second, "active", at + 2000);
         await runScheduled();
+        await readAndWait(threadId);
 
         expect(await statusOf(threadId)).toBe("archived");
     });
@@ -1802,6 +1885,8 @@ describe("a merged chat is archived when its reply ends", () => {
 
         await endReply(threadId, streamId);
         await runScheduled();
+        await readAndWait(threadId);
+        expect(await statusOf(threadId)).toBe("archived");
         await harness.run(async (ctx: any) => {
             await ctx.db.patch("threads", threadId, { status: "active" });
         });

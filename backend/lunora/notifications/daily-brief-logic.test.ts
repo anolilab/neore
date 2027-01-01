@@ -89,4 +89,12 @@ describe("brief content", () => {
 
         expect(text).toBe("1 waiting on you, 0 running, 1 updates (1 failed).\n• Deploy chat");
     });
+
+    it("counts what was stopped or skipped apart from what failed", () => {
+        const events = (["stopped", "skipped", "skipped", "success"] as const).map((outcome) => {
+            return { outcome, title: "Nightly build", type: "task" };
+        });
+
+        expect(fallbackBrief({ ...empty, events })).toContain("4 updates (1 stopped, 2 skipped).");
+    });
 });

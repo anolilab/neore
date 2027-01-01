@@ -28,6 +28,16 @@ export const postSigned = async (options: SignedPostOptions, url: URL, payload: 
         signal: AbortSignal.timeout(timeoutMs),
     });
 
+/**
+ * Whether an answer proves that the account removed `deviceId`: it brings the backend's notice, and `holds` (`DeviceCore.removalNoticeHolds`) finds it signed
+ * with that device's own secret. Nothing else does: not a bare 401, and not a body that says so without the signature.
+ */
+export const provesRemoval = (
+    { error, payload, signature }: Record<string, unknown>,
+    deviceId: string,
+    holds: (deviceId: string, payload: string, signature: string) => boolean,
+): boolean => error === "device_removed" && typeof payload === "string" && typeof signature === "string" && holds(deviceId, payload, signature);
+
 /** The fields of an answer. None for one that cannot be read, is too large or is no JSON object (a proxy's error page): its status alone says something then. */
 export const answerFields = async (response: Response): Promise<Record<string, unknown>> => {
     try {

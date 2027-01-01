@@ -79,7 +79,7 @@ const ContextUsageMeter: FC<ContextUsageMeterProps> = ({ className, contextWindo
                             // 24px tall: the smallest target WCAG 2.5.8 asks for; the ring and text stay centred within it.
                             "flex min-h-6 items-center gap-1.5 text-xs transition-colors",
                             isCriticalUsage && "text-destructive",
-                            isHighUsage && !isCriticalUsage && "text-warning",
+                            isHighUsage && !isCriticalUsage && "text-warning-foreground",
                             !isHighUsage && "text-muted-foreground",
                             className,
                         )}
@@ -125,7 +125,7 @@ const ContextUsageMeter: FC<ContextUsageMeterProps> = ({ className, contextWindo
                     {isCriticalUsage && !isAtCapacity && (
                         <div className="text-destructive text-xs font-medium">{t`Context nearly full. Consider starting a new conversation.`}</div>
                     )}
-                    {isHighUsage && !isCriticalUsage && <div className="text-warning text-xs">{t`Context usage is high.`}</div>}
+                    {isHighUsage && !isCriticalUsage && <div className="text-warning-foreground text-xs">{t`Context usage is high.`}</div>}
                 </div>
             </TooltipContent>
         </Tooltip>

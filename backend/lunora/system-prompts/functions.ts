@@ -8,6 +8,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -45,6 +46,17 @@ const presetRow = (row: Doc<"systemPromptPresets">) => {
     };
 };
 
+/**
+ * Only the owner's own sign-in writes a preset (`auth/lib/caller-session.ts#callerSessionNotOwn`): "Load preset" copies its text into a
+ * chat's system prompt from the owner's own session, after which nothing can tell whose words they were. So an admin acting as the
+ * owner, a browser extension's grant or a sign-in that cannot be verified as theirs is refused, never flagged. A delete stays open.
+ */
+const refuseOthersPreset = (notOwn: boolean): void => {
+    if (notOwn) {
+        throw new LunoraError("FORBIDDEN", "A system prompt preset cannot be saved while impersonating or from a browser extension");
+    }
+};
+
 /** List all presets for the current user. */
 export const listPresets = authQuery
     .input({
@@ -79,6 +91,8 @@ export const createPreset = authMutation
     })
     .output(v.object({ presetId: v.string() }))
     .mutation(async ({ args: input, ctx: context }) => {
+        refuseOthersPreset(await callerSessionNotOwn(context));
+
         const { userId } = context.user;
         const { now } = context;
         const inserted = await context.db.insert("systemPromptPresets", {
@@ -114,6 +128,8 @@ export const updatePreset = authMutation
     })
     .output(v.object({ ok: v.literal(true) }))
     .mutation(async ({ args: input, ctx: context }) => {
+        refuseOthersPreset(await callerSessionNotOwn(context));
+
         const { userId } = context.user;
 
         const existing = await context.db.get("systemPromptPresets", input.presetId as Id<"systemPromptPresets">);

@@ -54,7 +54,7 @@ const StatCard = ({ change, changeStatus = "success", chart, className, classNam
             {isPending ? (
                 <Skeleton className={cn("h-3 w-24", classNames?.skeleton)} />
             ) : (
-                <span className={cn("text-muted-foreground text-[10px] font-semibold tracking-widest uppercase", classNames?.label)}>{label}</span>
+                <span className={cn("text-muted-foreground text-xs font-semibold tracking-widest uppercase", classNames?.label)}>{label}</span>
             )}
         </CardHeader>
         <CardContent className={cn("flex items-end justify-between gap-4 pb-4", classNames?.content)}>

@@ -189,7 +189,7 @@ const VoiceButton = ({
                 {shouldShowTrailing && (
                     <div className="animate-in fade-in absolute inset-0 flex items-center justify-center duration-300">
                         {typeof trailing === "string" ? (
-                            <span className="text-muted-foreground px-1.5 font-mono text-[10px] font-medium select-none">{trailing}</span>
+                            <span className="text-muted-foreground px-1.5 font-mono text-xs font-medium select-none">{trailing}</span>
                         ) : (
                             trailing
                         )}
@@ -202,7 +202,7 @@ const VoiceButton = ({
 
                 {isSuccess && showFeedback && (
                     <div className="animate-in fade-in bg-background/80 absolute inset-0 flex items-center justify-center duration-300">
-                        <span className="text-primary-text text-[10px] font-medium">
+                        <span className="text-primary-text text-xs font-medium">
                             <CheckIcon className="size-3.5" />
                         </span>
                     </div>
@@ -211,7 +211,7 @@ const VoiceButton = ({
                 {/* Error Icon */}
                 {isError && showFeedback && (
                     <div className="animate-in fade-in bg-background/80 absolute inset-0 flex items-center justify-center duration-300">
-                        <span className="text-destructive text-[10px] font-medium">
+                        <span className="text-destructive text-xs font-medium">
                             <XIcon className="size-3.5" />
                         </span>
                     </div>

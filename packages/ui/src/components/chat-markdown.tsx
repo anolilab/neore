@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@ui/components/dialog";
-import useStreamdownAppearance from "@ui/hooks/use-streamdown-appearance";
+import useStreamdownAppearance, { CapCodeBlocksContext } from "@ui/hooks/use-streamdown-appearance";
 import cn from "@ui/utils/cn";
 import type { ComponentProps, FC } from "react";
 import { use, useMemo, useState } from "react";
@@ -54,12 +54,13 @@ const toMaxHeight = (value: number | string): string | undefined => {
 export const ChatCode: FC<CodeProps> = ({ children, className, ...props }) => {
     const { t } = useLingui();
     const { capLongCodeBlocks } = useStreamdownAppearance();
+    const mayCap = use(CapCodeBlocksContext);
     const context = use(StreamdownContext);
     const [expanded, setExpanded] = useState(false);
 
     const lines = textLines(children);
     // Mermaid is a diagram, not text to scroll: its frame has its own controls.
-    const capped = props["data-block"] !== undefined && capLongCodeBlocks && languageOf(className) !== "mermaid" && lines > CODE_LINE_CAP;
+    const capped = props["data-block"] !== undefined && mayCap && capLongCodeBlocks && languageOf(className) !== "mermaid" && lines > CODE_LINE_CAP;
     const contextValue = useMemo(() => {
         return { ...context, codeBlockMaxHeight: expanded ? "none" : CAPPED_CODE_HEIGHT };
     }, [context, expanded]);

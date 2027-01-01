@@ -12,6 +12,7 @@ import { wrapTools } from "../agent/client/create-tool";
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
 import { withholdOwnerOnlyParts, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
+import { WORDS_MARK_VERSION } from "../agent/others-words";
 import schema from "../schema";
 import { projectUpdateOffered, updateProjectFromAgent, updateProjectTool } from "./agent-update";
 import { projectUpdateProblem } from "./agent-update-input";
@@ -94,7 +95,7 @@ const propose = async (
         const ids: string[] = [];
 
         for (const [stepOrder, message] of messages.entries()) {
-            ids.push(await ctx.db.insert("messages", { message, order: calls, status: "success", stepOrder, threadId, tool: stepOrder > 0 }));
+            ids.push(await ctx.db.insert("messages", { message, order: calls, status: "success", stepOrder, threadId, tool: stepOrder > 0, userId: A }));
         }
 
         return ids[0] as string;
@@ -174,6 +175,29 @@ describe("a change the owner approved", () => {
             { content: "Write in English.", title: "Project context" },
             { content: "Use $& spaces. Cost: $5.", title: "Style" },
         ]);
+    });
+});
+
+describe("instructions written from a chat", () => {
+    it("mark the project as holding another person's words when the chat took some in, and not when it holds the owner's alone", async () => {
+        const byOthersAt = async (projectId: string) => ((await projectOf(projectId)) as { ruleFilesByOthersAt?: number }).ruleFilesByOthersAt;
+        const chatIn = async (projectId: string, fields: Record<string, unknown>) => {
+            const threadId = await seedChat(projectId);
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { wordsMarkVersion: WORDS_MARK_VERSION, ...fields }));
+
+            return threadId;
+        };
+        const own = await seedProject();
+        const taken = await seedProject();
+
+        expect(await update(await chatIn(own, {}), { addInstructions: { text: "Use tabs.", title: "Style" } })).toStrictEqual({ status: "updated" });
+        expect(await byOthersAt(own)).toBeUndefined();
+
+        expect(await update(await chatIn(taken, { othersWordsAt: 1 }), { addInstructions: { text: "Use tabs.", title: "Style" } })).toStrictEqual({
+            status: "updated",
+        });
+        expect(await byOthersAt(taken)).toEqual(expect.any(Number));
     });
 });
 

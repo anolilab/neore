@@ -33,8 +33,30 @@ interface MCPTestResult {
 /** Tools a notice names before it counts the rest. */
 const MAX_NAMED_TOOLS = 10;
 
+/** What a save that ended allows tells the person. `firstStep`: what the server needs before Tool Permissions lists its tools again. */
+const useEndedAllowsText = () => {
+    const { t } = useLingui();
+
+    return useCallback(
+        (endedAllows: string[], firstStep?: "sign-in" | "switch-on"): string => {
+            const namesText = endedAllows.slice(0, MAX_NAMED_TOOLS).join(", ");
+            const more = endedAllows.length - MAX_NAMED_TOOLS;
+            const tools = more > 0 ? t`${namesText}, +${more} more` : namesText;
+            const text = t`No longer always allowed, because the server's name or address changed: ${tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions.`;
+
+            if (firstStep === undefined) {
+                return text;
+            }
+
+            return `${text} ${firstStep === "sign-in" ? t`Sign in to the server first.` : t`Switch the server on first.`}`;
+        },
+        [t],
+    );
+};
+
 const MCPSettings: FC = () => {
     const { t } = useLingui();
+    const endedAllowsText = useEndedAllowsText();
     const crpc = useCRPC();
     const { data: aiPreferences } = useQuery(crpc.auth.functions.getAIUserPreferences.queryOptions({}));
     const { mutateAsync: updateAIUserPreferences } = useMutation(crpc.auth.functions.updateAIUserPreferences.mutationOptions());
@@ -285,12 +307,12 @@ const MCPSettings: FC = () => {
             url: formData.url.trim(),
         };
 
-        try {
-            const previous = editingIndex === null ? undefined : servers[editingIndex];
+        const isMoved = saved !== undefined && (saved.name !== serverData.name || saved.url !== serverData.url);
 
+        try {
             // A sign-in belongs to a name AND url; re-pointing the server ends it.
-            if (previous && (previous.name !== serverData.name || previous.url !== serverData.url)) {
-                await revokeSignIn(previous.name, false);
+            if (isMoved) {
+                await revokeSignIn(saved.name, false);
             }
 
             const updatedServers = [...servers];
@@ -308,13 +330,11 @@ const MCPSettings: FC = () => {
             const endedAllows = result?.endedAllows ?? [];
 
             // Stays until it is closed: a later run that goes without one of these tools does not say so.
-            if (previous && endedAllows.length > 0) {
-                const namesText = endedAllows.slice(0, MAX_NAMED_TOOLS).join(", ");
-                const more = endedAllows.length - MAX_NAMED_TOOLS;
-                const tools = more > 0 ? t`${namesText}, +${more} more` : namesText;
+            if (saved && endedAllows.length > 0) {
+                const signInFirst = signInsByName.has(saved.name) ? "sign-in" : undefined;
 
                 toast.warning(t`MCP server updated`, {
-                    description: t`No longer always allowed, because the server's name or address changed: ${tools}. Tasks and triggers run without a tool that asks first. Allow it again under Tool Permissions.`,
+                    description: endedAllowsText(endedAllows, serverData.enabled ? signInFirst : "switch-on"),
                     duration: Infinity,
                 });
             } else {
@@ -323,10 +343,14 @@ const MCPSettings: FC = () => {
 
             resetForm();
         } catch (error) {
-            toast.error(t`Failed to save MCP server`);
+            toast.error(
+                t`Failed to save MCP server`,
+                // The answer can be lost after the save was made, and with it the names of the tools that ask again.
+                isMoved ? { description: t`If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions.` } : undefined,
+            );
             console.error(error);
         }
-    }, [formData, servers, editingIndex, updateAIUserPreferences, resetForm, revokeSignIn, t]);
+    }, [formData, servers, editingIndex, updateAIUserPreferences, resetForm, revokeSignIn, signInsByName, endedAllowsText, t]);
 
     const handleDelete = useCallback(
         async (index: number) => {

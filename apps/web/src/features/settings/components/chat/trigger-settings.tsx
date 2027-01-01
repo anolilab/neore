@@ -398,7 +398,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                         <div aria-label={t`Cron presets`} className="flex flex-wrap gap-1.5 pt-2" role="group">
                             {CRON_PRESETS.map((preset) => (
                                 <button
-                                    className="text-muted-foreground hover:text-foreground rounded border px-2 py-0.5 text-[11px] transition-colors"
+                                    className="text-muted-foreground hover:text-foreground rounded border px-2 py-0.5 text-xs transition-colors"
                                     key={preset.expression}
                                     onClick={() => onChange({ ...formData, cronExpression: preset.expression })}
                                     type="button"
@@ -533,16 +533,16 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
 const ExecutionStatusIcon = ({ status }: { status: string }) => {
     switch (status) {
         case "completed": {
-            return <CheckCircleIcon aria-hidden="true" className="size-3 text-green-500" />;
+            return <CheckCircleIcon aria-hidden="true" className="text-success-foreground size-3" />;
         }
         case "failed": {
-            return <XCircleIcon aria-hidden="true" className="size-3 text-red-500" />;
+            return <XCircleIcon aria-hidden="true" className="text-destructive size-3" />;
         }
         case "filtered": {
             return <FunnelIcon aria-hidden="true" className="text-muted-foreground size-3" />;
         }
         case "running": {
-            return <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin text-blue-500" />;
+            return <CircleNotchIcon aria-hidden="true" className="text-info-foreground size-3 animate-spin" />;
         }
         default: {
             return <ClockIcon aria-hidden="true" className="text-muted-foreground size-3" />;
@@ -1021,7 +1021,7 @@ const TriggerSettings: FC = () => {
                                             {trigger.type === "webhook" && (
                                                 <div className="mt-2 flex min-w-0 items-center gap-1.5">
                                                     <code
-                                                        className="bg-muted min-w-0 truncate rounded px-1.5 py-0.5 text-[11px]"
+                                                        className="bg-muted min-w-0 truncate rounded px-1.5 py-0.5 text-xs"
                                                         title={`${env.VITE_LUNORA_URL}/triggers/webhook/${trigger._id}`}
                                                     >
                                                         {env.VITE_LUNORA_URL}/triggers/webhook/{trigger._id}
@@ -1048,7 +1048,7 @@ const TriggerSettings: FC = () => {
                                             )}
 
                                             {trigger.lastError && (
-                                                <div className="mt-2 flex items-start gap-1.5 text-xs text-red-600 dark:text-red-400">
+                                                <div className="text-destructive mt-2 flex items-start gap-1.5 text-xs">
                                                     <WarningIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                                                     <span className="line-clamp-2">{trigger.lastError}</span>
                                                 </div>
@@ -1107,7 +1107,7 @@ const TriggerSettings: FC = () => {
                                                 size="sm"
                                                 variant="ghost"
                                             >
-                                                <TrashIcon aria-hidden="true" className="size-4 text-red-500" />
+                                                <TrashIcon aria-hidden="true" className="text-destructive size-4" />
                                             </Button>
                                         </div>
                                     </div>
@@ -1155,7 +1155,7 @@ const TriggerSettings: FC = () => {
                                                             <div className="flex items-center gap-2">
                                                                 {exec.error && (
                                                                     <span
-                                                                        className={`max-w-[200px] truncate ${exec.status === "filtered" ? "text-muted-foreground" : "text-red-500"}`}
+                                                                        className={`max-w-[200px] truncate ${exec.status === "filtered" ? "text-muted-foreground" : "text-destructive"}`}
                                                                         title={exec.error}
                                                                     >
                                                                         {exec.error}
@@ -1184,7 +1184,7 @@ const TriggerSettings: FC = () => {
                                                         {exec.prompt && (
                                                             <details className="text-muted-foreground">
                                                                 <summary className="flex min-h-11 min-w-11 cursor-pointer items-center hover:underline">{t`Prompt`}</summary>
-                                                                <pre className="mt-1 max-h-48 overflow-auto font-mono text-[11px] break-words whitespace-pre-wrap">
+                                                                <pre className="mt-1 max-h-48 overflow-auto font-mono text-xs break-words whitespace-pre-wrap">
                                                                     {exec.prompt}
                                                                 </pre>
                                                             </details>

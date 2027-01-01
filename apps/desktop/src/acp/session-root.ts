@@ -92,6 +92,10 @@ export const beginCommitInRoot = async <Run>(locks: WorktreeLocks, target: Commi
 /** Every folder some approved agent may work in now, whichever agent: the approved folders and the registered worktrees of those whose switch is on. */
 export const coveredPaths = (view: AcpApprovals): string[] => [...view.consents.map((consent) => consent.folderPath), ...coveredWorktrees(view).map((covering) => covering.worktree.path)];
 
+/** The approved folders whose new worktrees start with a fetch now (`base/fetch.ts`). */
+export const fetchedFolders = (view: AcpApprovals): string[] =>
+    view.consents.filter(({ folderId }) => switchedOn(view, folderId) && view.startFromLocal?.includes(folderId) !== true).map((consent) => consent.folderPath);
+
 /** Every folder `agentKey` may work in now: its approved folders, then the covered worktrees. */
 export const coveredFolders = (view: AcpApprovals, agentKey: string): string[] => [
     ...view.consents.filter((consent) => consent.agentKey === agentKey).map((consent) => consent.folderPath),

@@ -112,6 +112,12 @@ const searchMemoryTool = createTool<{ limit?: number; query: string }, SearchMem
             };
             const [memories, timeZone] = await Promise.all([context.runAction(internal.memory.retrieve.retrieveRelevantMemories, memoryArgs), timeZoneRead]);
 
+            // A memory a sign-in not the owner's own wrote can be repeated in this chat's reply: the chat is marked before the model reads
+            // it (`agent/others-words-mark.ts`). A failed mark returns no memory (the catch below).
+            if (memories.some((memory) => memory.othersWrote === true)) {
+                await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId, userId: context.userId });
+            }
+
             return {
                 memories: memories.map((m) => {
                     return {

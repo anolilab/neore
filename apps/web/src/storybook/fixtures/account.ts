@@ -34,6 +34,7 @@ export const usageFixtures = (): LunoraFixture[] => {
     }).filter((entry) => entry.replies > 0);
 
     return [
+        ...agentUsageFixtures(),
         lunora(api.saas.usage_functions.getMyUsage, {
             byModel: {
                 "claude-sonnet-4-5": { cost: 3_420_000, requests: 214, tokens: 1_850_000 },
@@ -46,6 +47,20 @@ export const usageFixtures = (): LunoraFixture[] => {
             totalCostMicrodollars: 4_720_000,
             totalPromptTokens: 2_268_000,
             totalRequests: 374,
+        }),
+        lunora(api.saas.usage_functions.getMyUsageByDay, (args) => {
+            const days = args.days ?? 30;
+
+            const rows = usageByDayRows(days);
+            const used = { costMicrodollars: 0, tokens: 0 };
+
+            for (const row of rows) {
+                used.costMicrodollars += row.costMicrodollars;
+                used.tokens += row.promptTokens + row.completionTokens;
+            }
+
+            // A little less than now, so the page says how the two periods compare.
+            return { before: { costMicrodollars: used.costMicrodollars * 0.9, tokens: used.tokens * 0.9 }, days, rows, today: day(0) };
         }),
         lunora(api.saas.usage_functions.listMyNotificationRules, [
             {
@@ -107,11 +122,113 @@ export const usageFixtures = (): LunoraFixture[] => {
     ];
 };
 
+/** What the coding agents used on the person's computers: `reports` names those that report, and nobody has one unless a story says so. Invented figures. */
+export const agentUsageFixtures = ({
+    isUnpriced = false,
+    reports = [],
+    truncated = false,
+}: { isUnpriced?: boolean; reports?: ("desktop" | "laptop")[]; truncated?: boolean } = {}): LunoraFixture[] => {
+    const known = {
+        desktop: { deviceId: "device_desktop", lastReportAt: ago(3 * DAY), name: "Studio desktop" },
+        laptop: { deviceId: "device_laptop", lastReportAt: ago(2 * HOUR), name: "Ada's MacBook Pro" },
+    };
+    const models = [
+        { agent: "claude", cost: 610_000, model: "claude-opus-5-6", on: "device_laptop", origin: "neore", prompt: 1_400_000 },
+        { agent: "claude", cost: 380_000, model: "claude-opus-5-6", on: "device_desktop", origin: "outside", prompt: 900_000 },
+        { agent: "claude", cost: 90_000, model: "claude-haiku-4-5-20251001", on: "device_laptop", origin: "outside", prompt: 700_000 },
+        { agent: "codex", cost: 420_000, model: "gpt-6.2-sol", on: "device_laptop", origin: "outside", prompt: 1_100_000 },
+        { agent: "opencode", cost: 120_000, model: "gpt-6.2-sol", on: "device_laptop", origin: "outside", prompt: 400_000 },
+        { agent: "pi", cost: 150_000, model: "claude-haiku-4-5-20251001", on: "device_laptop", origin: "outside", prompt: 500_000 },
+        ...(isUnpriced ? [{ agent: "codex", cost: undefined, model: "other", on: "device_laptop", origin: "outside", prompt: 200_000 } as const] : []),
+    ] as const;
+    // A cut answer holds the newest days only.
+    const kept = truncated ? 12 : 90;
+    const rows = Array.from({ length: kept }, (_, back) => back).flatMap((back) =>
+        models.flatMap(({ agent, cost, model, on, origin, prompt }, index) => {
+            const wave = ((back * 5 + index * 3) % 9) / 8;
+
+            return wave === 0
+                ? []
+                : [
+                      {
+                          agent,
+                          answers: Math.round(40 * wave),
+                          cacheRead: Math.round(prompt * wave),
+                          cacheWrite1h: 0,
+                          cacheWrite5m: Math.round(prompt * wave * 0.05),
+                          costMicrodollars: Math.round((cost ?? 0) * wave),
+                          costMissing: cost === undefined,
+                          date: day(back),
+                          input: Math.round(900 * wave),
+                          model,
+                          on,
+                          origin,
+                          output: Math.round(prompt * wave * 0.01),
+                          reasoning: 0,
+                      },
+                  ];
+        }),
+    );
+
+    return [
+        lunora(api.agent_usage.functions.getAgentUsage, ({ deviceId, fromDate }) => {
+            const read = rows.filter((row) => row.date >= fromDate && (deviceId === undefined || row.on === deviceId));
+
+            return {
+                computers: reports.map((name) => known[name]),
+                rows: reports.length === 0 ? [] : read.map(({ on: _on, ...row }) => row),
+                truncated: truncated && read.length > 0,
+            };
+        }),
+    ];
+};
+
+/** What the usage page reads: cost and tokens per day and model for the last `days` days, a few makers' worth. */
+export const usageByDayRows = (days: number): ReturnType<typeof usageByDayRow>[] => {
+    const models = [
+        { id: "anthropic/claude-opus-5.6", cost: 5200, tokens: 160_000, calls: 3 },
+        { id: "anthropic/claude-sonnet-5.6", cost: 2100, tokens: 190_000, calls: 6 },
+        { id: "openai/gpt-5", cost: 3300, tokens: 120_000, calls: 4 },
+        { id: "google/gemini-3.1-pro-preview", cost: 900, tokens: 90_000, calls: 3 },
+        { id: "moonshotai/kimi-k2.5", cost: 250, tokens: 40_000, calls: 2 },
+    ];
+
+    return Array.from({ length: days }, (_, back) => back)
+        .toReversed()
+        .flatMap((back) => {
+            const date = day(back);
+
+            return models.flatMap((model, index) => {
+                // A deterministic wobble, so the days differ and some models rest on some days.
+                const wave = ((back * 7 + index * 13) % 11) / 10;
+
+                return wave < 0.15 ? [] : [usageByDayRow(date, model, wave)];
+            });
+        });
+};
+
+const usageByDayRow = (date: string, model: { calls: number; cost: number; id: string; tokens: number }, wave: number) => {
+    const tokens = Math.round(model.tokens * wave);
+
+    return {
+        completionTokens: Math.round(tokens * 0.2),
+        costMicrodollars: Math.round(model.cost * wave * 1000),
+        date,
+        modelId: model.id,
+        promptTokens: Math.round(tokens * 0.8),
+        requestCount: Math.max(1, Math.round(model.calls * wave)),
+    };
+};
+
 /** Devices tab: two paired computers and a server, and a few audited calls. */
 export const deviceFixtures = (): LunoraFixture[] => [
     lunora(api.devices.functions.listDevices, [
         {
             _id: "device_laptop",
+            acpOffers: [
+                { agentKey: "claude", agentLabel: "Claude Code", folderId: "storefront", folderLabel: "storefront", unattended: true },
+                { agentKey: "codex", agentLabel: "Codex", folderId: "storefront", folderLabel: "storefront", unattended: false },
+            ],
             appVersion: "1.14.2",
             createdAt: ago(60 * DAY),
             lastSeenAt: ago(2 * 60 * 1000),

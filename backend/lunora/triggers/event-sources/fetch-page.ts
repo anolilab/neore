@@ -5,50 +5,31 @@
  */
 import { fetchWithTimeout, isSafeUrl } from "../../chat/tools/utilities";
 import { assertOk } from "../../lib/fetch-timeout";
+import { PAGE_MAX_BYTES } from "../../lib/html-page";
+import { readCappedText } from "../../lib/read-body";
 import { EventCheckError } from "./check-failure";
 import type { FetchedPage } from "./types";
 
-/**
- * A longer page is read to this cut and hashed as cut: a change past it is not seen (documented in `docs/triggers.mdx` and
- * on the form). The cap is what bounds a check's memory and time.
- */
-export const PAGE_MAX_BYTES = 1024 * 1024;
 /** The whole check — every redirect hop and the body — shares this one deadline. */
 const PAGE_DEADLINE_MS = 15_000;
 const MAX_REDIRECTS = 3;
 const TEXT_TYPE_RE = /^(?:text\/|application\/(?:xhtml\+xml|xml|json))/iu;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-const readCapped = async (response: Response): Promise<FetchedPage> => {
-    const reader = response.body?.getReader();
+const timedOut = (): Error => new Error(`Request timeout after ${String(PAGE_DEADLINE_MS)}ms`);
 
-    if (!reader) {
-        return { text: "", truncated: false };
+/**
+ * A page longer than `PAGE_MAX_BYTES` is read to that cut and hashed as cut: a change past it is not seen (documented in
+ * `docs/triggers.mdx` and on the form). One that ran out of time fails the check: part of a page would look like a change.
+ */
+const readWatched = async (response: Response, timeoutMs: number): Promise<FetchedPage> => {
+    const { cut, text } = await readCappedText(response, PAGE_MAX_BYTES, timeoutMs);
+
+    if (cut === "time") {
+        throw timedOut();
     }
 
-    const decoder = new TextDecoder();
-    let text = "";
-    let bytes = 0;
-
-    for (;;) {
-        const { done, value } = await reader.read();
-
-        if (done) {
-            return { text: text + decoder.decode(), truncated: false };
-        }
-
-        // Cut at the budget before decoding: one chunk may be far larger than what is left.
-        const chunk = value.byteLength > PAGE_MAX_BYTES - bytes ? value.subarray(0, PAGE_MAX_BYTES - bytes) : value;
-
-        bytes += chunk.byteLength;
-        text += decoder.decode(chunk, { stream: true });
-
-        if (bytes >= PAGE_MAX_BYTES) {
-            await reader.cancel();
-
-            return { text, truncated: true };
-        }
-    }
+    return { text, truncated: cut === "size" };
 };
 
 /** Where a redirect leads. A `Location` that is no address is the owner's to fix, like a redirect that names none. */
@@ -74,7 +55,7 @@ export const fetchWatchedPage = async (url: string): Promise<FetchedPage> => {
         const remaining = deadline - Date.now();
 
         if (remaining <= 0) {
-            throw new Error(`Request timeout after ${String(PAGE_DEADLINE_MS)}ms`);
+            throw timedOut();
         }
 
         const response = await fetchWithTimeout(
@@ -106,7 +87,7 @@ export const fetchWatchedPage = async (url: string): Promise<FetchedPage> => {
             throw new EventCheckError("The address is not a web page or text file.");
         }
 
-        return await readCapped(response);
+        return await readWatched(response, deadline - Date.now());
     }
 
     throw new EventCheckError("The page redirects too many times.");

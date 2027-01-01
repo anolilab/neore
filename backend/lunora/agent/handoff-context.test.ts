@@ -13,7 +13,7 @@ import { planHandoff } from "./handoff";
 import { longThreadFixture } from "./handoff.fixture";
 
 const A = { kind: "model" as const, model: "openai/gpt-4.1-mini" };
-const B = { kind: "model" as const, model: "google/gemini-2.0-flash-001" };
+const B = { kind: "model" as const, model: "google/gemini-2.5-flash-lite" };
 
 interface Doc {
     _id: string;

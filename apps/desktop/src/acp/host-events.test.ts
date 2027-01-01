@@ -16,6 +16,11 @@ describe("capSessionInfo", () => {
         expect(info("é".repeat(129))).not.toHaveProperty("nativeSessionId");
         expect(info("x".repeat(257))).not.toHaveProperty("nativeSessionId");
     });
+
+    it("keeps that the agent works without the project's own settings", () => {
+        expect(capSessionInfo({ agentKey: "claude", agentLabel: "Claude", folderId: "f", folderLabel: "d", withoutProject: true })).toMatchObject({ withoutProject: true });
+        expect(info("x")).not.toHaveProperty("withoutProject");
+    });
 });
 
 const request = (fields: Partial<PermissionRequestEvent> = {}): PermissionRequestEvent => {

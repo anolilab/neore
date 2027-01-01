@@ -20,6 +20,7 @@ import { useLingui } from "@lingui/react/macro";
 import { StatusMessage } from "@neore/ui/components/status-message";
 import type { Editor } from "@tiptap/core";
 import PlaceholderExtension from "@tiptap/extension-placeholder";
+import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { EditorState } from "@tiptap/pm/state";
 import { Selection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -29,8 +30,9 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { MAX_SECRET_SCAN_CHARS, useHeldSecretsStore } from "@/features/chat/core/stores/held-secrets-store";
-import { composerDraftFrom, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { composerDraftFrom, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
 import {
     holdSendAndNextKey,
@@ -546,13 +548,18 @@ const ComposerTiptapEditor = ({
             WrapSelection,
         ],
         immediatelyRender: false,
-        onUpdate: ({ editor: ed }) => {
+        onUpdate: ({ editor: ed, transaction }) => {
             isInternalUpdate.current = true;
             // Reads the raw text (the store counts what it removes), then cleans the document itself.
             const text = readComposerText(ed);
 
             cleanEditorText(ed);
             onChange(text);
+
+            if (isHistoryTransaction(transaction)) {
+                useChatUIStore.getState().noteComposerUndone();
+            }
+
             // Reset flag after microtask
             queueMicrotask(() => {
                 isInternalUpdate.current = false;
@@ -568,34 +575,28 @@ const ComposerTiptapEditor = ({
 
     // Sync placeholder ref + trigger a decoration re-render (with a brief fade) when placeholder changes.
     useEffect(() => {
-        if (!editor) {
+        const container = editorContainerRef.current;
+
+        // The editor starts with the current text, so a composer that just mounted has nothing to fade.
+        if (!editor || !container || placeholderRef.current === placeholder) {
             return undefined;
         }
 
-        const container = editorContainerRef.current;
+        container.classList.add("placeholder-changing");
+        const timer = setTimeout(() => {
+            placeholderRef.current = placeholder;
 
-        if (container) {
-            container.classList.add("placeholder-changing");
-            const timer = setTimeout(() => {
-                placeholderRef.current = placeholder;
+            if (editor.isEmpty) {
+                editor.view.dispatch(editor.state.tr);
+            }
 
-                if (editor.isEmpty) {
-                    editor.view.dispatch(editor.state.tr);
-                }
+            container.classList.remove("placeholder-changing");
+        }, 180);
 
-                container.classList.remove("placeholder-changing");
-            }, 180);
-
-            return () => clearTimeout(timer);
-        }
-
-        placeholderRef.current = placeholder;
-
-        if (editor.isEmpty) {
-            editor.view.dispatch(editor.state.tr);
-        }
-
-        return undefined;
+        return () => {
+            clearTimeout(timer);
+            container.classList.remove("placeholder-changing");
+        };
     }, [placeholder, editor]);
 
     // Expose ref methods
@@ -676,7 +677,7 @@ const ComposerTiptapEditor = ({
         editor.commands.setBannedWordMatches(bannedWordMatches);
     }, [bannedWordMatches, editor]);
 
-    // Replace for slash commands, file mentions, variables and emoji shortcodes
+    // What the person typed with a menu's help: an emoji, a menu's next step, or nothing in place of a match. Words of the app's go through `handleInsert`.
     const handleReplace = useCallback(
         (from: number, to: number, replacement: string) => {
             if (!editor) {
@@ -686,6 +687,15 @@ const ComposerTiptapEditor = ({
             editor.chain().focus().deleteRange({ from, to }).insertContent(replacement).run();
         },
         [editor],
+    );
+
+    // The one way the app's own text gets into the draft from a menu (a saved prompt, a skill, a handle, a variable): the person did not type it.
+    const handleInsert = useCallback(
+        (from: number, to: number, text: string) => {
+            handleReplace(from, to, text);
+            noteComposerFilled();
+        },
+        [handleReplace],
     );
 
     const handlePrepend = useCallback(
@@ -707,6 +717,7 @@ const ComposerTiptapEditor = ({
                 .focus()
                 .insertContentAt(start ?? 1, text, { updateSelection: false })
                 .run();
+            noteComposerFilled();
         },
         [editor],
     );
@@ -1049,7 +1060,7 @@ const ComposerTiptapEditor = ({
                 <EditorContent
                     className={clsx(
                         "[&_.tiptap]:min-h-10 [&_.tiptap]:w-full [&_.tiptap]:border-none [&_.tiptap]:bg-transparent [&_.tiptap]:py-2.5 [&_.tiptap]:text-base [&_.tiptap]:outline-none",
-                        "[&_.tiptap]:text-gray-900 dark:[&_.tiptap]:text-gray-100",
+                        "[&_.tiptap]:text-foreground",
                         "[&_.tiptap_p]:m-0",
                         // Vim normal mode: a block cursor on the character the next command acts on, instead of the caret.
                         "[&_.vim-cursor]:bg-primary/50 [&_.tiptap.vim-normal]:caret-transparent",
@@ -1061,7 +1072,7 @@ const ComposerTiptapEditor = ({
                 />
             </div>
 
-            <StatusMessage as="span" className="text-muted-foreground pointer-events-none absolute right-1 bottom-0 font-mono text-[10px]">
+            <StatusMessage as="span" className="text-muted-foreground pointer-events-none absolute right-1 bottom-0 font-mono text-xs">
                 {isVimEnabled && (vimMode === "normal" ? t`-- NORMAL --` : t`-- INSERT --`)}
             </StatusMessage>
 
@@ -1079,6 +1090,7 @@ const ComposerTiptapEditor = ({
                 models={models}
                 onDismiss={handleDismissSlash}
                 onFork={onFork}
+                onInsert={handleInsert}
                 onOpenChange={setSlashOpen}
                 onPrepend={handlePrepend}
                 onReplace={handleReplace}
@@ -1093,6 +1105,7 @@ const ComposerTiptapEditor = ({
                 editorRect={editorRect}
                 match={fileMentionMatch}
                 onDismiss={handleDismissFileMention}
+                onInsert={handleInsert}
                 onReplace={handleReplace}
                 onSelectChat={onSelectChat}
                 onSelectFileUpload={onSelectFileUpload}
@@ -1106,7 +1119,7 @@ const ComposerTiptapEditor = ({
                 editorRect={editorRect}
                 match={variableMatch}
                 onDismiss={handleDismissVariable}
-                onReplace={handleReplace}
+                onInsert={handleInsert}
                 sendAndNextOffered={onSendAndNext !== undefined}
             />
 

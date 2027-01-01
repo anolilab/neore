@@ -15,7 +15,7 @@ import { HookRunner } from "./hooks/runner";
 import type { SessionObserver } from "./ingest";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
-import { Scratch } from "./testing/harness";
+import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 import { FakeFs } from "./testing/hook-fs";
 
 let scratch: Scratch;
@@ -76,7 +76,7 @@ const observed = (): SessionObserver => {
 const make = (options: { checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">; folderIsRemote?: boolean; worktreeId?: string } = {}): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: 400,
+        cancelGraceMs: CANCEL_ANSWERED_MS,
         checkpoints: options.checkpoints,
         folderIsRemote: options.folderIsRemote,
         hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), fs: new FakeFs(scratch.work) },

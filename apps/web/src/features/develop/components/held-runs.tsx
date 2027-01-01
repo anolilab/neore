@@ -60,7 +60,7 @@ const HeldRuns = ({ address, headSha, hostLabel }: { address: PullRequestAddress
                 <section aria-labelledby="develop-held-runs" className="surface-raised overflow-hidden rounded-xl">
                     <div className="border-border/50 space-y-1 border-b px-4 py-3">
                         <h3 className="text-sm font-medium" id="develop-held-runs">
-                            {plural(held.length, { one: "# run is waiting for approval", other: "# runs are waiting for approval" })}
+                            {t({ message: plural(held.length, { one: "# run is waiting for approval", other: "# runs are waiting for approval" }) })}
                         </h3>
                         <p className="text-muted-foreground text-xs">
                             {t`A run uses the code of this change at commit ${commit}. Read the changed files, workflow files above all, before you let it start.`}

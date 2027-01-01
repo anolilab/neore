@@ -10,7 +10,7 @@ import { DEBOUNCE_MS } from "./hooks/runner";
 import type { SessionObserver } from "./ingest";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
-import { Scratch } from "./testing/harness";
+import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 import { FakeFs } from "./testing/hook-fs";
 
 const REVIEW_PROMPT = /^\[Hook "Review"\] Review the file\./u;
@@ -61,7 +61,7 @@ beforeEach(() => {
     fs.write("src/a.ts");
     manager = new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: 400,
+        cancelGraceMs: CANCEL_ANSWERED_MS,
         hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), fs },
         hostInfo: () => { return { folderId: "folder-1", folderLabel: "project" }; },
         observer: observed,
@@ -107,6 +107,8 @@ describe("hooks in a session", () => {
         await idle(id);
 
         expect(manager.snapshot(id).turns[0]?.user).toMatch(REVIEW_PROMPT);
+        // Told without a word of it being typed.
+        expect(observed.turnStarted).toHaveBeenCalledWith(id, expect.any(String), expect.stringMatching(REVIEW_PROMPT), { carriesHandoff: false, typed: false });
 
         // The agent's reply is over; what the watcher delivers right after it is the agent's own.
         fs.emit("change", "src/a.ts");
@@ -129,7 +131,7 @@ describe("hooks in a session", () => {
         await idle(id);
 
         expect(id).toBe("backend-session");
-        expect(observed.turnStarted).toHaveBeenCalledWith("backend-session", expect.any(String), "[Hook \"Summary\"] Summarise.");
+        expect(observed.turnStarted).toHaveBeenCalledWith("backend-session", expect.any(String), "[Hook \"Summary\"] Summarise.", { carriesHandoff: false, typed: false });
         expect(observed.turnEnded).toHaveBeenCalled();
     });
 

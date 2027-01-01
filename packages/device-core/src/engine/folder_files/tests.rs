@@ -49,6 +49,8 @@ fn fixture(name: &str, change: impl FnOnce(&mut Settings)) -> Fixture {
             folder_id: "f1".into(),
             folder_label: "neore".into(),
             folder_path: folder.to_string_lossy().into_owned(),
+            starts_unattended: None,
+            unattended_rules: crate::request_rules::Rules::default(),
         }],
         folder_features: [(
             "f1".to_owned(),
@@ -292,6 +294,8 @@ fn a_ticket_is_for_the_folder_and_worktree_of_its_own_session_only() {
             folder_id: "f2".into(),
             folder_label: "other".into(),
             folder_path: settings.acp_consents[0].folder_path.clone(),
+            starts_unattended: None,
+            unattended_rules: crate::request_rules::Rules::default(),
         });
         settings.folder_features.insert(
             "f2".into(),
@@ -440,7 +444,10 @@ fn a_worktree_session_is_read_from_its_worktree_and_not_from_the_folder() {
             id: "0a1b2c3d".into(),
             path: worktree_path.to_string_lossy().into_owned(),
             removing: false,
+            run_id: None,
             thread_id: "t1".into(),
+            unattended: None,
+            work: None,
         });
     });
 
@@ -625,7 +632,10 @@ fn a_worktree_session_is_refused_when_its_worktree_is_not_registered_or_its_swit
                 settings.acp_consents[0].folder_path
             ),
             removing: false,
+            run_id: None,
             thread_id: "t1".into(),
+            unattended: None,
+            work: None,
         });
     });
 

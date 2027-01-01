@@ -58,6 +58,7 @@ const MultiModelChips: FC<{ modelIds: string[]; models: GatewayModel[] }> = ({ m
             })}
             {overflow > 0 ? (
                 <div
+                    // repo-rule-disable-next-line pixel-text-size -- a count inside a 16px tile beside the provider icons
                     className="ring-background bg-muted text-muted-foreground flex size-4 items-center justify-center rounded-sm text-[9px] font-semibold ring-1"
                     style={{ marginLeft: "-5px" }}
                 >

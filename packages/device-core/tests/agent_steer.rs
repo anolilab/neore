@@ -253,15 +253,17 @@ fn a_steer_sent_while_a_tool_runs_is_in_the_next_request_after_the_results_in_on
             "header",
             "cfg",
             "prompt",
+            "cost",
             "assistant",
             "start",
             "result",
             "steer",
+            "cost",
             "assistant",
             "end"
         ]
     );
-    assert_eq!(record(&saved_in, &session)[6]["text"], "go left instead");
+    assert_eq!(record(&saved_in, &session)[7]["text"], "go left instead");
 }
 
 #[test]

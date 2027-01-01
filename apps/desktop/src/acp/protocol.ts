@@ -43,10 +43,12 @@ import { cutText } from "@neore/ai/utils";
 
 import { frameContext } from "./context-frame";
 import type { JsonRpcConnection } from "./jsonrpc";
+import { LoadWatch } from "./load-watch";
 import { RpcError } from "./rpc-error";
 import { modelUnavailableOf } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { AgentCapabilities } from "./types";
+import { withTimeout } from "./with-timeout";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -63,6 +65,7 @@ export const METHOD = {
     newSession: "session/new",
     processes: "neore/processes",
     prompt: "session/prompt",
+    quotaStatus: "quota/status",
     quotaStatusUpdate: "quota/status_update",
     requestPermission: "session/request_permission",
     sessionUpdate: "session/update",
@@ -81,49 +84,12 @@ export const METHOD = {
 const AUTH_REQUIRED = -32_000;
 
 const STARTUP_TIMEOUT_MS = 20_000;
-const LOAD_TIMEOUT_MS = 120_000;
+const FORK_TIMEOUT_MS = 120_000;
 
 /** The app's own refusal of an agent that speaks another ACP version: its text is Neore's, never the agent's. */
 export class AgentVersionError extends Error {}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * Hands the answer of a request that outlived its timeout to `onLate`, once `isExpired` says the timeout has passed. Nothing waits
- * for it: the caller has already been answered.
- */
-const deliverLate = <Value>(promise: Promise<Value>, isExpired: () => boolean, onLate: (value: Value) => void): void => {
-    // Fire and forget: nothing awaits the late answer, and the caller has already been answered.
-    /* eslint-disable unicorn/prefer-await */
-    promise
-        .then((value) => isExpired() ? onLate(value) : undefined)
-        .catch(() => {});
-    /* eslint-enable unicorn/prefer-await */
-};
-
-export const withTimeout = async <Value>(promise: Promise<Value>, ms: number, message: string, onLate?: (value: Value) => void): Promise<Value> => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let expired = false;
-
-    // The timeout does not cancel the request: an answer that arrives after it is handed to `onLate`, not dropped.
-    if (onLate !== undefined) {
-        deliverLate(promise, () => expired, onLate);
-    }
-
-    try {
-        return await Promise.race([
-            promise,
-            new Promise<never>((_resolve, reject) => {
-                timer = setTimeout(() => {
-                    expired = true;
-                    reject(new Error(message));
-                }, ms);
-            }),
-        ]);
-    } finally {
-        clearTimeout(timer);
-    }
-};
 
 const displayName = (info: { name?: unknown; title?: unknown }): string => {
     if (typeof info.title === "string") {
@@ -383,15 +349,16 @@ export const initialize = async (
 
 /**
  * Opens a session in `cwd`; `response` is the agent's whole answer, which carries the options it offers. `mcpServers` (here and in a load and a fork) are
- * the person's own servers (`connected-servers.ts`), never one a repository or the agent's configuration names.
+ * the person's own servers (`connected-servers.ts`), never one a repository or the agent's configuration names. `meta` (here and in a load) is the request's `_meta`.
  */
 export const openNewSession = async (
     connection: JsonRpcConnection,
     cwd: string,
     timeoutMs = STARTUP_TIMEOUT_MS,
     mcpServers: McpServer[] = [],
+    meta?: Record<string, unknown>,
 ): Promise<{ response: Record<string, unknown>; sessionId: string }> => {
-    const params: NewSessionRequest = { cwd, mcpServers };
+    const params: NewSessionRequest = { cwd, mcpServers, ...(meta !== undefined && { _meta: meta }) };
 
     try {
         const response = await withTimeout(connection.request(METHOD.newSession, params), timeoutMs, "the agent did not open a session");
@@ -448,7 +415,7 @@ export const forkSession = async (
     sessionId: string,
     cwd: string,
     mcpServers: McpServer[] = [],
-    timeoutMs = LOAD_TIMEOUT_MS,
+    timeoutMs = FORK_TIMEOUT_MS,
 ): Promise<{ answer: Record<string, unknown>; sessionId: string }> => {
     const params: ForkSessionRequest = { cwd, mcpServers, sessionId };
     const response = await withTimeout(connection.request(METHOD.forkSession, params), timeoutMs, "the agent did not fork the session");
@@ -527,20 +494,21 @@ export const listSessions = async (connection: JsonRpcConnection, cwd: string, t
 
 /**
  * `session/load`: the agent replays the session's history as `session/update` notifications, then answers. The caller
- * collects the notifications. Call only when the agent advertised `loadSession`. A replay is as long as the session, so
- * the deadline is generous.
+ * collects the notifications. Call only when the agent advertised `loadSession`. A replay is as long as the session: a
+ * caller whose load may take long tells `watch` of each update, and is waited for as long as they come.
  */
 export const loadSession = async (
     connection: JsonRpcConnection,
     sessionId: string,
     cwd: string,
     mcpServers: McpServer[] = [],
-    timeoutMs = LOAD_TIMEOUT_MS,
+    watch = new LoadWatch(),
+    meta?: Record<string, unknown>,
 ): Promise<unknown> => {
-    const params: LoadSessionRequest = { cwd, mcpServers, sessionId };
+    const params: LoadSessionRequest = { cwd, mcpServers, sessionId, ...(meta !== undefined && { _meta: meta }) };
 
     try {
-        return await withTimeout(connection.request(METHOD.loadSession, params), timeoutMs, "the agent did not finish loading the session");
+        return await watch.wait(connection.request(METHOD.loadSession, params));
     } catch (error) {
         if (error instanceof RpcError && error.code === AUTH_REQUIRED) {
             throw new AgentSignedOutError("the agent needs you to sign in first. Sign in with the agent's own login command on this computer, then import again");

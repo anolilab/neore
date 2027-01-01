@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,11 +7,12 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { BaseFetch } from "./base/note";
 import type { AcpView, AcpWorktree } from "./types";
 import type { CreateRequest, CreateResult } from "./worktree";
 import { createWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { StartFolderRequest, WorktreeStartCore, WorktreeStartRequest } from "./worktree-start";
-import { CORE_PHRASES, resolveStartFolder, startFolderOf, WorktreeStartFailed } from "./worktree-start";
+import { CORE_PHRASES, fetchNewBase, resolveStartFolder, startFolderOf, WorktreeStartFailed } from "./worktree-start";
 
 const ID = "0a1b2c3d";
 const OTHER_ID = "ffeeddcc";
@@ -148,6 +150,22 @@ describe("a start in a worktree whose removal was begun", () => {
         await rm(path.join(root, ".git"));
         await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.not_a_worktree });
         expect(core.acpWorktreeRemoving).toHaveBeenCalledOnce();
+    });
+
+    it("starts nothing in a whole one while a git that outlived the app still deletes it", async () => {
+        const { core, folder, root } = await begun();
+        const survivor = spawn(process.execPath, ["-e", "process.stdin.resume(); console.log('up')", "git", "worktree", "remove", "--", root]);
+
+        try {
+            await once(survivor.stdout, "data");
+            await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.git_failed });
+            expect(core.acpWorktreeRemoving).not.toHaveBeenCalled();
+        } finally {
+            survivor.stdin.end();
+            await once(survivor, "exit");
+        }
+
+        await expect(resolveStartFolder(requestOf(folder), core)).resolves.toMatchObject({ folder: root, kind: "worktree" });
     });
 
     it("makes one that is gone again, and does not count the others among the folder's ten", async () => {
@@ -308,6 +326,43 @@ describe("a start that asked for a worktree and cannot have one", () => {
 
         expect(await resolveStartFolder(requestOf(empty), fakeCore(empty), { create: withRoom })).toEqual({ folder: empty, kind: "folder", reason: "no_commits" });
     });
+
+    it("starts nowhere for such a folder when the start takes nothing but a worktree, and leaves nothing behind", async () => {
+        const empty = await makeRepo({ commit: false });
+        const core = fakeCore(empty);
+
+        await expect(resolveStartFolder(requestOf(empty, { id: ID, only: true }), core, { create: withRoom })).rejects.toMatchObject({
+            phrase: WORKTREE_PHRASES.no_repository,
+        });
+        expect(core.registered).toHaveLength(0);
+        expect(existsSync(`${empty}.neore-worktrees`)).toBe(false);
+    });
+
+    it("names the commit such a start begins from, unless there is more to say of it or the thread goes on from its own branch", async () => {
+        const folder = await makeRepo();
+        const commit = git(folder, "rev-parse", "HEAD").trim().slice(0, 10);
+        const noteOf = async (worktree: WorktreeStartRequest["worktree"], baseFetch?: BaseFetch): Promise<unknown[]> => {
+            const onStartNote = vi.fn();
+            const create = async (request: CreateRequest): Promise<CreateResult> => {
+                const made = await withRoom(request);
+
+                await rm(`${folder}.neore-worktrees`, { force: true, recursive: true });
+
+                return made;
+            };
+
+            await resolveStartFolder(requestOf(folder, worktree), fakeCore(folder), { create, onStartNote, ...(baseFetch !== undefined && { baseFetch }) });
+
+            return onStartNote.mock.calls.flat();
+        };
+
+        await expect(noteOf({ id: ID, only: true })).resolves.toStrictEqual([`Neore: this worktree starts from commit ${commit}.`]);
+        await expect(noteOf({ id: OTHER_ID, only: true }, { reason: "offline" })).resolves.toStrictEqual([
+            expect.stringMatching(new RegExp(`from commit ${commit} .*could not be reached`, "u")),
+        ]);
+        await expect(noteOf({ branch: `neore/${ID}`, id: ID, only: true })).resolves.toStrictEqual([]);
+        await expect(noteOf({ id: "aaaaaaaa" })).resolves.toStrictEqual([]);
+    });
 });
 
 describe("the folder a start runs in", () => {
@@ -386,6 +441,60 @@ describe("a worktree whose folder an undo the app stopped in left under its othe
         await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.set_aside });
         expect(core.unregistered).toEqual([]);
         expect(existsSync(`${root}.undo`)).toBe(true);
+    });
+});
+
+describe("the fetch before a new worktree", () => {
+    const FOLDER = "/code/repo";
+    const startOf = (worktree: Partial<NonNullable<StartFolderRequest["worktree"]>> | undefined): StartFolderRequest => {
+        return { agentKey: "claude", folderId: "f1", folderPath: FOLDER, threadId: "t1", ...(worktree !== undefined && { worktree: { id: ID, ...worktree } }) };
+    };
+    const known: AcpWorktree = { branch: `neore/${ID}`, containerDev: "1", containerIno: "2", createdAt: 1, folderId: "f1", id: ID, path: `${FOLDER}.neore-worktrees/${ID}`, threadId: "t1" };
+    const switchedOff = { ...fakeCore(FOLDER), acpView: () => JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: { f1: { worktrees: true } }, startFromLocal: ["f1"] }) };
+
+    it("is of the project's branches, for a start that has nothing of its own to start from", async () => {
+        const fetch = vi.fn(async () => undefined);
+        const startBranches = [{ branch: "develop", repository: "https://github.com/acme/app" }];
+
+        await fetchNewBase(startOf({ startBranches }), fakeCore(FOLDER), fetch);
+        await fetchNewBase(startOf({}), fakeCore(FOLDER), fetch);
+        expect(fetch.mock.calls).toStrictEqual([[{ folderPath: FOLDER, startBranches }], [{ folderPath: FOLDER, startBranches: [] }]]);
+    });
+
+    it.each([
+        ["no worktree", startOf(undefined), fakeCore(FOLDER)],
+        ["the thread's own branch", startOf({ branch: `neore/${ID}` }), fakeCore(FOLDER)],
+        ["a fork", startOf({ baseBranch: `neore/${OTHER_ID}` }), fakeCore(FOLDER)],
+        ["another computer's work", startOf({ handoff: { id: "11223344", repoKey: "k", seal: "s" } }), fakeCore(FOLDER)],
+        ["a worktree that is there", startOf({}), fakeCore(FOLDER, [known])],
+        ["the switch off", startOf({}), switchedOff],
+    ])("is not made for a start with %s", async (_name, start, core) => {
+        const fetch = vi.fn(async () => undefined);
+
+        await expect(fetchNewBase(start, core, fetch)).resolves.toBeUndefined();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the folder's approval", { consents: [] }, WORKTREE_PHRASES.folder_not_approved],
+        ["the worktrees switch", { folderFeatures: {} }, "worktrees are off for that folder"],
+    ])("is followed by no worktree and no branch when %s went meanwhile", async (_name, gone, phrase) => {
+        const folder = await makeRepo();
+        const core = fakeCore(folder);
+        const taken = { ...core, acpView: () => JSON.stringify({ ...(JSON.parse(core.acpView()) as object), ...gone }) };
+
+        await expect(startFolderOf({ ...startOf({}), folderPath: folder }, taken, { baseFetch: { reason: "stopped" } })).rejects.toMatchObject({ phrase });
+        expect(git(folder, "for-each-ref", "--format=%(refname)", "refs/heads").trim()).toBe("refs/heads/main");
+        expect(existsSync(`${folder}.neore-worktrees`)).toBe(false);
+    });
+
+    it("has its line handed on once the worktree is made", async () => {
+        const folder = await makeRepo();
+        const onStartNote = vi.fn();
+        const create = async (request: CreateRequest) => await createWorktree(request, roomy);
+
+        await startFolderOf({ ...startOf({}), folderPath: folder }, fakeCore(folder), { baseFetch: { reason: "offline" }, create, onStartNote });
+        expect(onStartNote.mock.calls).toStrictEqual([[expect.stringContaining("the remote could not be reached")]]);
     });
 });
 

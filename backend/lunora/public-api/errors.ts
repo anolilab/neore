@@ -15,6 +15,11 @@
 export const API_ERROR_CODES = {
     chat_start_in_progress: 409,
     client_message_id_reused: 422,
+    computer_busy: 409,
+    computer_offline: 409,
+    computer_outdated: 409,
+    computer_starts_off: 403,
+    computer_turns_full: 409,
     conflict: 409,
     daily_limit_reached: 429,
     forbidden: 403,
@@ -32,6 +37,7 @@ export const API_ERROR_CODES = {
     rate_limited: 429,
     run_superseded: 409,
     service_unavailable: 503,
+    turn_running: 409,
     unauthenticated: 401,
 } as const;
 

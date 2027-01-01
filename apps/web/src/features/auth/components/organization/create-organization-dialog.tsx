@@ -304,10 +304,10 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                                 <div className="absolute top-1/2 right-3 -translate-y-1/2">
                                                     {isCheckingSlug && <CircleNotchIcon className="text-muted-foreground size-4 animate-spin" />}
                                                     {!isCheckingSlug && slugAvailability?.available === true && (
-                                                        <CheckCircleIcon className="size-4 text-green-500" />
+                                                        <CheckCircleIcon className="text-success-foreground size-4" />
                                                     )}
                                                     {!isCheckingSlug && slugAvailability?.available === false && (
-                                                        <XCircleIcon className="size-4 text-red-500" />
+                                                        <XCircleIcon className="text-destructive size-4" />
                                                     )}
                                                 </div>
                                             )}
@@ -320,7 +320,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                         )}
 
                                         {field.state.value && field.state.value.length >= 3 && !isCheckingSlug && slugAvailability?.available && (
-                                            <p className="text-sm text-green-600">{t`This slug is available`}</p>
+                                            <p className="text-success-foreground text-sm">{t`This slug is available`}</p>
                                         )}
 
                                         <field.FormMessage />

@@ -8,6 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { signedIn } from "../../test/signed-in";
 
 const REFS_PREFIX = /^refs:/u;
 
@@ -325,7 +326,8 @@ describe("the Settings save and a stored header secret", () => {
     const save = async (args: Record<string, unknown>) => {
         const { updateAIUserPreferences } = await import("../auth/functions");
 
-        return await harness.withIdentity({ userId: OWNER } as never).mutation(updateAIUserPreferences as never, args as never);
+        // The owner's own sign-in: no other may add or change a server.
+        return await signedIn(harness, OWNER).mutation(updateAIUserPreferences as never, args as never);
     };
     const secrets = async () => {
         const preferences = (await rows("aiUserPreferences")) as { mcpSecretHeaders?: unknown[] }[];

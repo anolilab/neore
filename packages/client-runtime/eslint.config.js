@@ -33,6 +33,7 @@ export default createConfig(
             "class-methods-use-this": "off",
             "func-style": "off",
             "import/exports-last": "off",
+            "import/no-namespace": ["error", { ignore: ["zod"] }],
             "import/prefer-default-export": "off",
             "jsdoc/check-indentation": "off",
             "jsdoc/text-escaping": "off",
@@ -48,6 +49,8 @@ export default createConfig(
             "unicorn/no-null": "off",
             "unicorn/prefer-await": "off",
             "unicorn/prefer-simple-condition-first": "warn",
+            // What a computer answers may gain a field before this app knows it (`apps/web` turns it off too).
+            "zod/prefer-strict-object": "off",
         },
     },
     {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import type { NotificationOutcome } from "@neore/backend/notifications/validators";
 import cn from "@neore/ui/utils/cn";
 import {
     BellIcon,
@@ -21,7 +22,9 @@ import {
     QuestionIcon,
     RobotIcon,
     ShieldWarningIcon,
+    SkipForwardCircleIcon,
     SparkleIcon,
+    StopCircleIcon,
     TrayArrowDownIcon,
     WarningCircleIcon,
 } from "@phosphor-icons/react";
@@ -38,7 +41,7 @@ export interface NotificationItem {
     body?: string;
     createdAt: number;
     link?: string;
-    outcome?: "failure" | "success";
+    outcome?: NotificationOutcome;
     read: boolean;
     title: string;
     type: NotificationType;
@@ -67,9 +70,13 @@ const TYPE_ICONS: Record<NotificationType, ComponentType<{ className?: string }>
     usage_alert: BellIcon,
 };
 
-const OUTCOME_ICONS: Record<"failure" | "success", ComponentType<{ className?: string }>> = {
-    failure: WarningCircleIcon,
-    success: CheckCircleIcon,
+/** Red is for what failed alone. */
+const OUTCOMES: Record<NotificationOutcome, { className: string; icon: ComponentType<{ className?: string }> }> = {
+    failure: { className: "text-destructive", icon: WarningCircleIcon },
+    skipped: { className: "text-muted-foreground", icon: SkipForwardCircleIcon },
+    stopped: { className: "text-muted-foreground", icon: StopCircleIcon },
+    success: { className: "text-success-foreground", icon: CheckCircleIcon },
+    waiting: { className: "text-warning-foreground", icon: HandIcon },
 };
 
 interface NotificationListProps {
@@ -103,20 +110,17 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
         <ul className="divide-border/50 divide-y">
             {items.map((item) => {
                 const Icon = TYPE_ICONS[item.type] ?? BellIcon;
-                const OutcomeIcon = item.outcome === undefined ? undefined : OUTCOME_ICONS[item.outcome];
+                const outcome = item.outcome && OUTCOMES[item.outcome];
                 const time = formatRelativeTime(item.createdAt, i18n.locale);
                 const text = body(item);
                 const content = (
                     <>
                         <span className="relative mt-0.5 shrink-0">
                             <Icon aria-hidden="true" className="text-muted-foreground size-4" />
-                            {OutcomeIcon && (
-                                <OutcomeIcon
+                            {outcome && (
+                                <outcome.icon
                                     aria-hidden="true"
-                                    className={cn(
-                                        "bg-background absolute -right-1.5 -bottom-1.5 size-3 rounded-full",
-                                        item.outcome === "failure" ? "text-destructive" : "text-emerald-600 dark:text-emerald-400",
-                                    )}
+                                    className={cn("bg-background absolute -right-1.5 -bottom-1.5 size-3 rounded-full", outcome.className)}
                                 />
                             )}
                         </span>
@@ -124,7 +128,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                             <span className={cn("block text-sm", item.read ? "text-muted-foreground" : "text-foreground font-medium")}>{headline(item)}</span>
                             <span className="text-muted-foreground block truncate text-xs">{subject(item)}</span>
                             {text && <span className="text-muted-foreground mt-0.5 line-clamp-3 block text-xs whitespace-pre-line">{text}</span>}
-                            <span className="text-muted-foreground mt-0.5 block text-[11px]">
+                            <span className="text-muted-foreground mt-0.5 block text-xs">
                                 <time dateTime={new Date(item.createdAt).toISOString()}>{time}</time>
                                 {!item.read && <span className="sr-only">{t`, unread`}</span>}
                             </span>

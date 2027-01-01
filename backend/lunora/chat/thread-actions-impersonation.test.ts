@@ -39,6 +39,15 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 
+/** What the request's sign-in writes as (`signInMarks`): the owner's own by default, so only the rename test below sets it. */
+const signIn = vi.hoisted(() => {
+    return { marks: {} as Record<string, unknown> };
+});
+
+vi.mock("./lib/sign-in-marks", () => {
+    return { signInMarks: async () => signIn.marks };
+});
+
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => {} };
 });
@@ -71,6 +80,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_followup_suggestions", await import("../agent/followup-suggestions"));
     registerModule(registry, "lib_document_history", await import("../lib/document-history"));
     registerModule(registry, "public_api_events", await import("../public-api/events"));
+    registerModule(registry, "agent_others_words_mark", await import("../agent/others-words-mark"));
 }, 60_000);
 
 beforeEach(async () => {
@@ -103,6 +113,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     impersonation.by = undefined;
+    signIn.marks = {};
     harness.close();
 });
 
@@ -161,6 +172,25 @@ describe("an admin impersonating the owner", () => {
 
     it("can still unlock a chat to read it", async () => {
         await expect(asOwner().mutation(lock.unlockThread as never, { passcode: CODE, threadId: lockedId } as never)).resolves.toMatchObject({ ok: true });
+    });
+});
+
+describe("a rename", () => {
+    it.each([
+        ["the owner's own sign-in", {}, false],
+        ["a sign-in that is not the owner's own", { impersonated: true }, true],
+    ])("from %s marks the chat as holding another's words only when it is not theirs", async (_name, marks, marked) => {
+        const fresh = (await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Mine", userId: OWNER, wordsMarkVersion: 1 }),
+        )) as string;
+
+        signIn.marks = marks;
+        await asOwner().action(chat.updateThread as never, { threadId: fresh, title: "Renamed" } as never);
+
+        const row = (await thread(fresh)) as { othersWordsAt?: number; title: string };
+
+        expect(row.title).toBe("Renamed");
+        expect(row.othersWordsAt !== undefined).toBe(marked);
     });
 });
 

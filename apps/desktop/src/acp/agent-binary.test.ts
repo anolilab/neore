@@ -375,7 +375,7 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
             expect(alive(toolPid)).toBe(true);
 
             // The core's view says this agent is Neore's own; the manager ends its sessions (the end of the session is its own close).
-            await manager.closeFirstParty({ agents: [{ args: [], command: "@neore-host", envNames: [], firstParty: true, install: null, key: "neore", label: "Neore" }] });
+            await manager.closeFirstParty({ agents: [{ args: [], command: "@neore-host", envNames: [], firstParty: true, install: null, key: "neore", label: "Neore", program: null }] });
 
             expect(manager.snapshot(id).status).toBe("ended");
             await expectGone(toolPid);
@@ -396,7 +396,7 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
         try {
             const id = await manager.startSession("neore", "Neore", scratch.work);
 
-            await manager.closeFirstParty({ agents: [{ args: [], command: "/bin/other", envNames: [], firstParty: false, install: null, key: "neore", label: "Neore" }] });
+            await manager.closeFirstParty({ agents: [{ args: [], command: "/bin/other", envNames: [], firstParty: false, install: null, key: "neore", label: "Neore", program: null }] });
             await manager.closeFirstParty({ agents: [] });
 
             expect(manager.snapshot(id).status).toBe("idle");

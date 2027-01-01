@@ -5,7 +5,7 @@
  * caches in KV with 24h TTL. Falls back to last cached data when unavailable.
  */
 import type { AppEnv } from "../env.js";
-import { isMockLlmEnabled, MOCK_PRICING } from "./mock-model.js";
+import { isMockLlmEnabled, MOCK_PRICE_DOCUMENT, MOCK_PRICING } from "./mock-model.js";
 
 /** The rates a call pays once its prompt is longer than `abovePromptTokens` (a long-context price). */
 export interface ContextTierPricing {
@@ -48,6 +48,8 @@ interface ModelsDevelopmentCost {
 /** The models.dev model fields this module reads. `cost` is USD per million tokens. */
 interface ModelsDevelopmentModel {
     cost?: ModelsDevelopmentCost & { tiers?: (ModelsDevelopmentCost & { tier?: { size?: number; type?: string } })[] };
+    /** Ways to run the model that have a price of their own, such as `fast` or `flex`. */
+    experimental?: { modes?: Record<string, { cost?: ModelsDevelopmentCost }> };
     id?: string;
     limit?: { context?: number; output?: number };
 }
@@ -178,7 +180,7 @@ const contextTiersOf = (cost: NonNullable<ModelsDevelopmentModel["cost"]>): Pick
  * explicit zero price: the hinted provider's own free tier. Fallback tiers never admit it, because resellers
  * list placeholder zeros that must not win a bare-id lookup.
  */
-const toPricing = (model: ModelsDevelopmentModel | undefined, isFreeAllowed = false): ModelPricing | null => {
+export const toPricing = (model: ModelsDevelopmentModel | undefined, isFreeAllowed = false): ModelPricing | null => {
     const cost = model?.cost;
     const isPriced = isFreeAllowed ? cost?.input !== undefined || cost?.output !== undefined : Boolean(cost?.input || cost?.output);
 
@@ -303,6 +305,11 @@ export class PricingService {
         }
 
         return pricing;
+    }
+
+    /** The whole price document, for a route that lists prices the catalogue has no model for. */
+    async getDocument(): Promise<ModelsDevelopmentData | null> {
+        return this.mock ? MOCK_PRICE_DOCUMENT : await getFullData(this.kv);
     }
 
     /**

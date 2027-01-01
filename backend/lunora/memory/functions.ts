@@ -6,6 +6,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { sha256Hex } from "../lib/crypto";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -1401,12 +1402,16 @@ export const updateMemory = authMutation
         const textChanged = text !== undefined && text !== existing.memory && trimmed !== existing.memory;
         // That save still writes the redacted text, so a secret a legacy row holds does not stay in it.
         const redactedOnly = text !== undefined && text !== existing.memory && trimmed === existing.memory;
+        // A text a sign-in not the owner's own wrote (an admin acting as them, a browser extension's grant) is not their words, and the
+        // mark stays through every later edit, as `skills.othersWroteAt` does: a run that reads the row marks its chat (`othersWroteAt`).
+        const othersWrote = textChanged && existing.othersWroteAt === undefined && (await callerSessionNotOwn(context));
 
         // A text the user rewrote is theirs now: the words it was learned from no longer back it, so its evidence goes.
         await patchRow(context.db, "memories", existing, {
             ...withoutUndefined({
                 lastConfirmedAt: now,
                 memory: textChanged || redactedOnly ? text : undefined,
+                othersWroteAt: othersWrote ? now : undefined,
                 source: textChanged ? ("manual" as const) : undefined,
                 // The rewritten text is the person's own statement; what backed the old wording no longer does.
                 sourceKeys: textChanged ? [`u:${String(now)}`] : undefined,
@@ -1793,6 +1798,8 @@ type MemoryInsert = {
     memory: string;
     /** The organization the memory is learned in; unset is the person's own. */
     organizationId?: string;
+    /** Its text was built from a row a sign-in not the owner's own wrote (`memories.othersWroteAt`): compression carries the mark. */
+    othersWroteAt?: number;
     projectId?: Id<"projects">;
     source?: "auto" | "compressed" | "imported" | "manual" | "reflection" | "requested";
     /** The sources of rows this one is folded from (compression); otherwise the row's own quote or import names its source. */
@@ -1832,6 +1839,7 @@ export const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: num
         lastConfirmedAt: now,
         memory,
         organizationId: mem.organizationId,
+        othersWroteAt: mem.othersWroteAt,
         projectId: mem.projectId,
         source: mem.source ?? "auto",
         sourceKeys: mem.sourceKeys ?? initialSourceKeys(mem),
@@ -1955,6 +1963,9 @@ export const saveMemoryBatch = internalMutation
             }
         }
 
+        // The model read every original beside each fact it wrote: one a sign-in not the owner's own wrote marks every summary.
+        const compressedFromOthers = originals?.some((row) => row?.othersWroteAt !== undefined) === true;
+
         // A row this batch retires is no match for a later fact of it.
         const retire = (retired: Id<"memories"> | undefined) => {
             activeRows = retired === undefined ? activeRows : activeRows?.filter((row) => row._id !== retired);
@@ -2037,7 +2048,7 @@ export const saveMemoryBatch = internalMutation
             const folded = sources === undefined || sources.length === 0 ? originals?.filter((row): row is Doc<"memories"> => row !== null) : current;
             const sourceKeys = folded && folded.length > 0 ? mergedSourceKeys(folded) : undefined;
 
-            const inserted = await insertMemory(ctx, { ...mem, evidence, sourceKeys, supersedes }, now);
+            const inserted = await insertMemory(ctx, { ...mem, evidence, ...(compressedFromOthers && { othersWroteAt: now }), sourceKeys, supersedes }, now);
 
             memoryIds.push(inserted);
 
@@ -2123,6 +2134,8 @@ export const saveImportedMemoryBatch = internalMutation
         ),
         // One id per import, shared by its batches: the source of a line of no named app (`importSourceKey`).
         importId: v.optional(v.string().max(MAX_LENGTH.id)),
+        // The import came from a sign-in not the owner's own: each row it writes text into is marked (`memories.othersWroteAt`).
+        othersWrote: v.optional(v.boolean()),
         // The background file import sets it: a batch claimed before an account deletion must write nothing once it is under way.
         refuseDuringDeletion: v.optional(v.boolean()),
         userId: v.string(),
@@ -2262,6 +2275,8 @@ export const saveImportedMemoryBatch = internalMutation
                 confidence: merge.confidence,
                 lastConfirmedAt: now,
                 memory: merged,
+                // The merged wording holds the import's words: from a sign-in not the owner's own, the row is marked for good.
+                ...(args.othersWrote === true && target.othersWroteAt === undefined && { othersWroteAt: now }),
                 sourceKeys: sourceKeysWith(target, importKey),
                 updatedAt: now,
             });
@@ -2353,6 +2368,7 @@ export const saveImportedMemoryBatch = internalMutation
                         importance: IMPORTED_IMPORTANCE,
                         importedFrom: args.app,
                         memory: text,
+                        ...(args.othersWrote === true && { othersWroteAt: now }),
                         source: "imported",
                         sourceKeys: [importKey],
                         supersedes,
@@ -2727,6 +2743,7 @@ export const getActiveMemoriesForUser = internalQuery
                 lastConfirmedAt: lastConfirmedOf(m),
                 memory: m.memory,
                 organizationId: m.organizationId ?? undefined,
+                othersWroteAt: m.othersWroteAt,
                 pinned: m.pinned === true,
                 type: m.type,
                 ...factDatesOf(m),
@@ -2767,6 +2784,8 @@ const retrievalRowOf = (memory: Doc<"memories">) => {
         memory: memory.memory,
         // Without it a row of an organization would read as the person's own (`readableInOrganization`).
         organizationId: memory.organizationId,
+        // A reader that hands it to a chat's model marks the chat (`agent/others-words-mark.ts`).
+        othersWroteAt: memory.othersWroteAt,
         pinned: memory.pinned === true,
         // The scope is the pair: without it a project's hit would read as the user's own (`sameScope`).
         projectId: memory.projectId,
@@ -2849,6 +2868,7 @@ export const searchMemoriesByKeyword = internalQuery
                         lastConfirmedAt: v.number(),
                         memory: v.string(),
                         organizationId: v.optional(v.string()),
+                        othersWroteAt: v.optional(v.number()),
                         pinned: v.boolean(),
                         projectId: v.optional(v.id("projects")),
                         type: vMemoryType,

@@ -142,10 +142,11 @@ describe("the locale of a shell", () => {
         expect(shellEnvironment({}).LANG).toBeUndefined();
 
         for (const name of ["LC_ALL", "LC_CTYPE", "LANG"]) {
-            expect(shellEnvironment({ [name]: "C" }, undefined, "de_DE.UTF-8")).toMatchObject({ [name]: "C" });
-        }
+            const env = shellEnvironment({ [name]: "C" }, undefined, "de_DE.UTF-8");
 
-        expect(shellEnvironment({ LC_CTYPE: "C" }, undefined, "de_DE.UTF-8")).not.toHaveProperty("LANG");
+            expect(env[name]).toBe("C");
+            expect(env.LANG).toBe(name === "LANG" ? "C" : undefined);
+        }
     });
 
     it("is the person's own where the system has it, and never one it lacks", () => {
@@ -154,6 +155,8 @@ describe("the locale of a shell", () => {
         expect(systemLang("de-DE", has)).toBe("de_DE.UTF-8");
         expect(systemLang("zh-Hans-CN", has)).toBe("zh_CN.UTF-8");
         expect(systemLang("en-DE", has)).toBe("en_US.UTF-8");
+        // German, with the formats of Switzerland.
+        expect(systemLang("de-DE@rg=chzzzz", has)).toBe("de_DE.UTF-8");
         expect(systemLang("de-DE", () => false)).toBeUndefined();
     });
 });

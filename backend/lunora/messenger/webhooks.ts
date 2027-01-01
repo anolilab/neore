@@ -36,7 +36,7 @@ import { MESSENGER_CLAIM_TTL_MS } from "../lib/claim-once";
 import { SIGNED_REQUEST_WINDOW_MS } from "../lib/crypto";
 import { httpScheduler } from "../lib/http-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
-import { readTextWithin } from "../lib/sign-request";
+import { readTextWithin } from "../lib/read-body";
 import { credentialAccess } from "../organization-security/access-worker";
 import { checkSenderPairing } from "./pairing";
 import {

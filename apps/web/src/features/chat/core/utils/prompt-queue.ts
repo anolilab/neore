@@ -97,6 +97,8 @@ export interface QueuedPrompt<A> {
     text: string;
     /** A send was made under its id whose answer may have been lost, so the turn running now may be its own. Kept across a reload. */
     tried?: boolean;
+    /** The person typed all of it (`host/host-composer.tsx`): its send says so. Not stored, so one restored after a reload does not. */
+    typed?: boolean;
 }
 
 /** How long after its last try a held message still goes by itself when the page is loaded again: well past the minutes an agent has to open, not another day. */

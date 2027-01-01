@@ -85,6 +85,7 @@ the files from the root down to their working directory, so **read the file for 
 | Project team notes: shared notes and decisions, levels per member, their erasure   | `backend/lunora/project-notes/AGENTS.md`                |
 | Workflows: the durable engine, step kinds, limits, typed inputs and results       | `backend/lunora/workflow/AGENTS.md`                     |
 | Host-run threads, coding agents on a paired computer                                | `backend/lunora/acp/AGENTS.md`                          |
+| What coding agents used on a person's computers: the signed report, days, consent; when the desktop sends it | `backend/lunora/agent-usage/AGENTS.md`, `apps/desktop/src/agent-usage/AGENTS.md` |
 | Email (templates, languages), messenger, memory, knowledge, usage, triggers, evals, sub-agents, pages, notifications, connectors, coding agents, chat import, source control, public API, devices, vault, projects (rule files), skills (learned procedures), sharing history, shared items (what a person shares now), content proposals | `backend/lunora/<folder>/AGENTS.md`   |
 | Organization security: the sign-in rule and the one access check every request passes | `backend/lunora/organization-security/AGENTS.md`          |
 | AI model registry, prompt optimizer, multi-reference images                         | `packages/ai/AGENTS.md`                                 |
@@ -96,6 +97,7 @@ the files from the root down to their working directory, so **read the file for 
 | Preview relay: a dev server on a computer, on the owner's other devices             | `services/preview-relay/AGENTS.md`                      |
 | Browser extension: sign-in through the app grant, no cookies; `neore` CLI: `neore code` and its full-screen view | `apps/browser-extension/AGENTS.md`, `apps/cli/AGENTS.md` |
 | Device execution, sandbox, SSH servers, `neore-host`, Neore's own agent             | `packages/device-core/AGENTS.md`, `packages/device-core/src/agent/AGENTS.md` |
+| Use of Claude Code, Codex, Pi and OpenCode counted from their own logs              | `packages/device-core/src/token_usage/AGENTS.md`              |
 | Dev servers, build, deploy, pnpm, vis; review checklist and test rules for a PR      | `docs/agents/{local-dev,build-and-deploy,tooling,review-checklist,testing}.md` |
 
 ## A NOTE TO THE AGENT

@@ -19,6 +19,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import usePromptLoader from "@/features/prompts/hooks/use-prompt-loader";
 
 import ChatSiteHeader from "./header/chat-header";
+import SearchPanel from "./search/search-panel";
 import { CHAT_MIN, SIDE_PANEL_MIN, useSidePanelSize } from "./side-panel-size";
 import ThreadSidebar from "./sidebar/thread-sidebar";
 import { focusedThreadIdOf } from "./split/split-layout";
@@ -62,7 +63,7 @@ const ShellFrame: FC<{ children: ReactNode }> = ({ children }) => (
     <div className="animate-in fade-in flex h-dvh w-full flex-col duration-150">
         <ShellTopBar />
         <div className="flex min-h-0 flex-1">
-            <AppSidebar content={<ThreadList />} footer={<ThreadListDock />} header={<ThreadListHeader />} name="assistant" railTop={<ShellRailTop />} />
+            <AppSidebar content={<ThreadList />} footer={<ThreadListDock />} header={<ThreadListHeader />} railTop={<ShellRailTop />} />
             {children}
         </div>
     </div>
@@ -84,28 +85,30 @@ const AssistantContent: FC<{
     return (
         <ShellFrame>
             <SidebarInset className={shellPanelClass} data-focus-area="thread">
-                <ChatSiteHeader threadId={threadId} />
-                {/* The thread keeps its place in the group whether or not the side panel is open: moving it would remount it,
-                    which scrolls it to the bottom and reloads every attachment preview in it. */}
-                <ResizablePanelGroup className="h-[calc(100%-var(--header-height))]" onLayoutChanged={onLayoutChanged}>
-                    <ResizablePanel defaultSize={isPanelOpen ? chatSize : "100%"} id="thread" minSize={isPanelOpen ? `${CHAT_MIN}%` : undefined}>
-                        <Thread className="h-full" initialMessage={initialMessage} />
-                    </ResizablePanel>
-                    {isPanelOpen && <ResizableHandle disableDoubleClick onDoubleClick={resetSize} withHandle />}
-                    {isPanelOpen && (
-                        <ResizablePanel
-                            aria-label={panelLabel}
-                            data-focus-area="canvas"
-                            defaultSize={panelSize}
-                            id="canvas"
-                            minSize={`${SIDE_PANEL_MIN}%`}
-                            panelRef={panelRef}
-                            role="region"
-                        >
-                            {panel}
+                <SearchPanel>
+                    <ChatSiteHeader threadId={threadId} />
+                    {/* The thread keeps its place in the group whether or not the side panel is open: moving it would remount it,
+                        which scrolls it to the bottom and reloads every attachment preview in it. */}
+                    <ResizablePanelGroup className="h-[calc(100%-var(--header-height))]" onLayoutChanged={onLayoutChanged}>
+                        <ResizablePanel defaultSize={isPanelOpen ? chatSize : "100%"} id="thread" minSize={isPanelOpen ? `${CHAT_MIN}%` : undefined}>
+                            <Thread className="h-full" initialMessage={initialMessage} />
                         </ResizablePanel>
-                    )}
-                </ResizablePanelGroup>
+                        {isPanelOpen && <ResizableHandle disableDoubleClick onDoubleClick={resetSize} withHandle />}
+                        {isPanelOpen && (
+                            <ResizablePanel
+                                aria-label={panelLabel}
+                                data-focus-area="canvas"
+                                defaultSize={panelSize}
+                                id="canvas"
+                                minSize={`${SIDE_PANEL_MIN}%`}
+                                panelRef={panelRef}
+                                role="region"
+                            >
+                                {panel}
+                            </ResizablePanel>
+                        )}
+                    </ResizablePanelGroup>
+                </SearchPanel>
             </SidebarInset>
             <div
                 aria-label={t`Chat details`}
@@ -150,41 +153,43 @@ const SplitAssistantContent: FC<{
     return (
         <ShellFrame>
             <SidebarInset className={shellPanelClass} data-focus-area="thread">
-                {/* No header row: each pane's tab strip is its header, and the focused pane draws its chat's actions into its strip. */}
-                <ResizablePanelGroup className="h-full" onLayoutChanged={onLayoutChanged}>
-                    <ResizablePanel defaultSize={isPanelOpen ? chatSize : "100%"} id="thread" minSize={isPanelOpen ? `${CHAT_MIN}%` : undefined}>
-                        <Suspense fallback={null}>
-                            <ChatSplitView
-                                initialMessage={initialMessage}
-                                initialThread={initialThread}
-                                jwtToken={jwtToken}
-                                routeThreadId={threadId}
-                                sidebarSlot={sidebarSlot}
-                            />
-                        </Suspense>
-                    </ResizablePanel>
-                    {isPanelOpen && <ResizableHandle disableDoubleClick onDoubleClick={resetSize} withHandle />}
-                    {isPanelOpen && (
-                        <ResizablePanel
-                            aria-label={panelLabel}
-                            data-focus-area="canvas"
-                            defaultSize={panelSize}
-                            id="canvas"
-                            minSize={`${SIDE_PANEL_MIN}%`}
-                            panelRef={panelRef}
-                            role="region"
-                        >
-                            {panel}
+                <SearchPanel>
+                    {/* No header row: each pane's tab strip is its header, and the focused pane draws its chat's actions into its strip. */}
+                    <ResizablePanelGroup className="h-full" onLayoutChanged={onLayoutChanged}>
+                        <ResizablePanel defaultSize={isPanelOpen ? chatSize : "100%"} id="thread" minSize={isPanelOpen ? `${CHAT_MIN}%` : undefined}>
+                            <Suspense fallback={null}>
+                                <ChatSplitView
+                                    initialMessage={initialMessage}
+                                    initialThread={initialThread}
+                                    jwtToken={jwtToken}
+                                    routeThreadId={threadId}
+                                    sidebarSlot={sidebarSlot}
+                                />
+                            </Suspense>
                         </ResizablePanel>
+                        {isPanelOpen && <ResizableHandle disableDoubleClick onDoubleClick={resetSize} withHandle />}
+                        {isPanelOpen && (
+                            <ResizablePanel
+                                aria-label={panelLabel}
+                                data-focus-area="canvas"
+                                defaultSize={panelSize}
+                                id="canvas"
+                                minSize={`${SIDE_PANEL_MIN}%`}
+                                panelRef={panelRef}
+                                role="region"
+                            >
+                                {panel}
+                            </ResizablePanel>
+                        )}
+                    </ResizablePanelGroup>
+                    {/* A document open in another pane stays mounted, hidden, so its unsaved edits are there when focus returns. */}
+                    {isParked && (
+                        <div aria-label={panelLabel} hidden role="region">
+                            {panel}
+                        </div>
                     )}
-                </ResizablePanelGroup>
-                {/* A document open in another pane stays mounted, hidden, so its unsaved edits are there when focus returns. */}
-                {isParked && (
-                    <div aria-label={panelLabel} hidden role="region">
-                        {panel}
-                    </div>
-                )}
-                {keepAlive}
+                    {keepAlive}
+                </SearchPanel>
             </SidebarInset>
             <div
                 aria-label={t`Chat details`}

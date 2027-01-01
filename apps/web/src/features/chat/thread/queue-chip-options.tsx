@@ -93,7 +93,7 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
                     onChange({ model, searchMode: picked });
                 }}
             />
-            <StatusMessage as="span" className="text-muted-foreground text-[11px]" id={noticeId}>
+            <StatusMessage as="span" className="text-muted-foreground text-xs" id={noticeId}>
                 {skillNotice}
             </StatusMessage>
             {skill.state === "failed" && (

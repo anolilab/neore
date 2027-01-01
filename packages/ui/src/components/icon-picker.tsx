@@ -378,7 +378,7 @@ const IconPicker = ({
 
     const renderVirtualContent = useCallback(() => {
         if (filteredIcons.length === 0) {
-            return <div className="text-center text-gray-500">{t`No icon found`}</div>;
+            return <div className="text-muted-foreground text-center">{t`No icon found`}</div>;
         }
 
         return (

@@ -1,4 +1,5 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 
@@ -77,7 +78,7 @@ const PopoverContent = ({
     sideOffset = 4,
     ...props
 }: PopoverContentProps) => (
-    <PopoverPrimitive.Portal keepMounted={keepMounted}>
+    <PopoverPrimitive.Portal container={usePopupContainer()} keepMounted={keepMounted}>
         <PopoverPrimitive.Positioner align={align} alignOffset={alignOffset} anchor={anchor} className="isolate z-50" side={side} sideOffset={sideOffset}>
             <PopoverPrimitive.Popup
                 className={cn(

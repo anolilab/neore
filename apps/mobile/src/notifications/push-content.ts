@@ -11,7 +11,7 @@ import type { Fetch, GrantStore, StoredGrant } from "../auth/grant";
 import { fetchAccessToken } from "../auth/grant";
 import { languageBase } from "./push-channel";
 import type { PushIds } from "./push-registration";
-import { pushIdsIn } from "./push-registration";
+import { isSeenInChat, pushIdsIn } from "./push-registration";
 
 /** The Android background task that builds a data-only push's alert (`background-task.ts`). */
 export const PHONE_PUSH_TASK = "neore-phone-push";
@@ -119,6 +119,8 @@ export const pushPlaceholder = (locale: string | undefined): PushText => {
 export interface PushTaskSteps {
     /** The text for one notification, minted from the grant it is asked with. */
     fetchContent: (grant: StoredGrant, notificationId: string) => Promise<PushText | typeof NOT_THIS_ACCOUNT | typeof WITHHELD | undefined>;
+    /** Whether the person is looking at this chat right now. */
+    isOnScreen: (threadId: string) => boolean;
     locale: string | undefined;
     /** Work before showing (the Android channel). A failure is not fatal: the alert is still posted. */
     prepare?: () => Promise<void>;
@@ -166,13 +168,13 @@ const isSameSignIn = (now: StoredGrant | undefined, then: StoredGrant): boolean 
  * still the one signed in when it is about to show. An account that changed or signed out while the alert was posted has
  * it taken back. A notification the server says is not the signed-in account's shows nothing at all. A withheld chat, or one
  * whose account changed meanwhile, keeps the placeholder but loses its thread, so a tap opens the chat list. A phone signed
- * out shows nothing; an error thrown while showing is answered by the caller (`background-task.ts`). Resolves whether a
- * notification was shown.
+ * out shows nothing, and neither does one whose person has what it is about on screen; an error thrown while showing is
+ * answered by the caller (`background-task.ts`). Resolves whether a notification was shown.
  */
 export const showDataOnlyPush = async (payload: unknown, steps: PushTaskSteps): Promise<boolean> => {
     const ids = dataOnlyPushIds(payload);
 
-    if (!ids) {
+    if (!ids || isSeenInChat(ids, steps.isOnScreen)) {
         return false;
     }
 

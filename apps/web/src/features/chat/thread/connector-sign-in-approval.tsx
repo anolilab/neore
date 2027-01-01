@@ -26,7 +26,7 @@ import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
-import { spelled } from "../host/unseen-text";
+import { spelled, UnseenWarning, wordsHideText } from "../requests/unseen-text";
 import { useConnectorSignIn } from "./use-connector-sign-in";
 
 type Answer = "continue" | "without";
@@ -42,10 +42,12 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
     const { t } = useLingui();
     const crpc = useCRPC();
     const headingId = useId();
+    const warningId = useId();
     const { signedIn, state } = request;
     // The names are the server's or the agent's words: written where a sentence takes them, hidden characters and all.
-    const name = spelled(request.name);
-    const tool = spelled(toolName);
+    const name = spelled(request.name, "prose");
+    const tool = spelled(toolName, "prose");
+    const warnedBy = wordsHideText([request.name, toolName]) ? warningId : undefined;
     const [answer, setAnswer] = useState<Answer | null>(null);
     // The answer that was refused because the request had been closed, before the live read said so.
     const [refusedAsClosed, setRefusedAsClosed] = useState(false);
@@ -111,16 +113,24 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
                 </div>
             </div>
 
+            {warnedBy !== undefined && <UnseenWarning id={warnedBy} />}
+
             {!closed && !answered && (
                 <div className="mt-3 flex flex-wrap gap-2">
                     {signedIn ? (
-                        <RequestButton answer="primary" disabled={isPending} onClick={() => respond("continue")} size="sm">
+                        <RequestButton answer="primary" aria-describedby={warnedBy} disabled={isPending} onClick={() => respond("continue")} size="sm">
                             <CheckIcon aria-hidden="true" />
                             {t`Continue`}
                             <span className="sr-only">, {name}</span>
                         </RequestButton>
                     ) : (
-                        <RequestButton answer="primary" disabled={isPending || startingKey !== undefined} onClick={() => signIn(request)} size="sm">
+                        <RequestButton
+                            answer="primary"
+                            aria-describedby={warnedBy}
+                            disabled={isPending || startingKey !== undefined}
+                            onClick={() => signIn(request)}
+                            size="sm"
+                        >
                             <KeyIcon aria-hidden="true" />
                             {starting ? t`Opening…` : t`Sign in`}
                             <span className="sr-only">, {name}</span>

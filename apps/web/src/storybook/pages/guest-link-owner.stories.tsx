@@ -85,6 +85,8 @@ const openGuestsTab = async (canvas: { findByRole: typeof screen.findByRole }): 
 
     await expect(within(panel).getByRole("tablist").getBoundingClientRect().right).toBeLessThanOrEqual(globalThis.innerWidth);
     await userEvent.click(await screen.findByRole("tab", { name: "Guests" }, PAGE_WAIT));
+    // The tab's read queues behind the page's others, and goes out on its own only after 5 s (`FIRST_VALUE_TIMEOUT_MS`): as long as `PAGE_WAIT`.
+    await lunoraAnswered(api.chat.guest_links.getGuestLink);
 
     return await screen.findByRole("list", { name: "Guest messages" }, PAGE_WAIT);
 };

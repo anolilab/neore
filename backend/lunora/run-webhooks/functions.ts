@@ -12,6 +12,7 @@ import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { admitPinWriteAs, refusesPinWrite, releasePinWrite } from "../lib/account-moves";
 import { decryptKey, encryptKey } from "../lib/encryption";
@@ -121,6 +122,8 @@ export const saveRunWebhook = authMutation
 
         refuseImpersonation(impersonatedBy);
         assertOwnShard(userId);
+        // The first save answers with the secret, which outlives the sign-in.
+        await requireLiveSignIn(context);
 
         const problem = runWebhookUrlProblem(args.url);
 
@@ -167,6 +170,7 @@ export const rotateRunWebhookSecret = authMutation
     .mutation(async ({ ctx: context }) => {
         refuseImpersonation(context.user.impersonatedBy);
         assertOwnShard(context.user.userId);
+        await requireLiveSignIn(context);
 
         // Encrypted before the fence, so the lease is taken right before the write it covers.
         const secret = generateRunWebhookSecret();

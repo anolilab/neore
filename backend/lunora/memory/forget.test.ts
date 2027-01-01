@@ -15,6 +15,7 @@ import { reviseExtractedMemory, saveMemoryBatch } from "./functions";
 import { rememberFactFor } from "./remember";
 import { appWrittenTextPart } from "../chat/lib/attached-text";
 import { forgetCandidates, forgetFor } from "./forget";
+import { patchRow } from "../lib/patch";
 import { REMEMBER_CALL_MARGIN_MS, REMEMBER_DISPATCH_TTL_MS, rememberDispatchInFlight, withClaimDeadline } from "./remember-dispatch";
 
 const { createGatewayEmbeddingModel, embedMany, generateText, registry, searchVectors } = vi.hoisted(() => {
@@ -94,6 +95,7 @@ beforeAll(async () => {
     registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
     registerModule(registry, "lib_claim_once", await import("../lib/claim-once"));
     registerModule(registry, "memory_remember", await import("./remember"));
+    registerModule(registry, "agent_others_words_mark", await import("../agent/others-words-mark"));
 });
 
 beforeEach(() => {
@@ -132,6 +134,17 @@ const setUp = async (setup: Setup = {}) =>
 
         return { botId: botId as string | undefined, promptMessageId: promptId as string, replyKey: REPLY, threadId, userId: USER };
     });
+
+/** What {@link setUp} makes, with the chat's others-words mark taken off again: the seeded prompt has no typed mark, so its trigger set it. */
+const unmarkedSetUp = async () => {
+    const source = await setUp();
+
+    await harness.run(async (ctx: any) => {
+        await patchRow(ctx.db, "threads", await ctx.db.get("threads", source.threadId), { othersWordsAt: undefined });
+    });
+
+    return source;
+};
 
 type Seeded = { embeddingId: string; id: string };
 
@@ -627,6 +640,36 @@ describe(forgetFor, () => {
             status: "needs_confirmation",
         });
         expect(await rowOf(berlin.id)).not.toBeNull();
+    });
+
+    it("marks the chat before a lookup offers a memory a sign-in not the owner's own wrote, and not for one the owner wrote", async () => {
+        const source = await unmarkedSetUp();
+        const berlin = await seed("User lives in Berlin");
+        const threadOf = async () => await harness.run(async (ctx: any) => await ctx.db.get("threads", source.threadId));
+
+        hits([berlin, 0.99]);
+        await forget(source, { query: "User lives in Berlin" });
+
+        expect(await threadOf()).not.toHaveProperty("othersWordsAt");
+
+        const hamburg = await seed("User works in Hamburg", { othersWroteAt: 1 });
+
+        hits([hamburg, 0.99]);
+
+        await expect(forget(source, { query: "User works in Hamburg" })).resolves.toMatchObject({
+            candidates: expect.arrayContaining([{ id: hamburg.id, text: "User works in Hamburg" }]),
+        });
+        expect(await threadOf()).toMatchObject({ othersWordsAt: expect.any(Number) });
+    });
+
+    it("marks the chat before a confirm offers back a marked memory edited since the lookup", async () => {
+        const source = await unmarkedSetUp();
+        const berlin = await seed("User lives in Berlin-Mitte", { othersWroteAt: 1 });
+
+        await expect(forget(source, { memories: [{ id: berlin.id, text: "User lives in Berlin" }] })).resolves.toMatchObject({
+            candidates: [{ id: berlin.id, text: "User lives in Berlin-Mitte" }],
+        });
+        expect(await harness.run(async (ctx: any) => await ctx.db.get("threads", source.threadId))).toMatchObject({ othersWordsAt: expect.any(Number) });
     });
 
     it("does not delete an id confirmed with two texts when one of them is not what it reads", async () => {

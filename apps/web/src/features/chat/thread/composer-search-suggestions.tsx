@@ -84,14 +84,14 @@ const ComposerSearchSuggestions: FC = () => {
                         className={cn(
                             "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition-colors",
                             "border-border/50 bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground",
-                            suggestion.type === "operator" && "border-blue-500/30 text-blue-600 dark:text-blue-400",
+                            suggestion.type === "operator" && "text-foreground",
                         )}
                         key={suggestion.text}
                         onClick={() => handleSuggestionClick(suggestion)}
                         type="button"
                     >
                         {suggestion.type === "operator" && (
-                            <span aria-hidden="true" className="font-mono text-[10px]">
+                            <span aria-hidden="true" className="font-mono text-xs">
                                 op
                             </span>
                         )}

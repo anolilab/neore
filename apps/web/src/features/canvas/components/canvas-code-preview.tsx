@@ -563,7 +563,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                             <li
                                 className={cn(
                                     "px-3 py-1 break-words whitespace-pre-wrap",
-                                    message.level === "error" ? "text-destructive" : "text-amber-600 dark:text-amber-400",
+                                    message.level === "error" ? "text-destructive" : "text-warning-foreground",
                                 )}
                                 key={message.id}
                             >

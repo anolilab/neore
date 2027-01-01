@@ -18,10 +18,9 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import useTaskNotifications from "../hooks/use-task-notifications";
-import type { BoardGoal, BoardTask, TaskFormValues } from "../lib/task-board";
+import type { BoardGoal, BoardTask, GoalFormValues, TaskFormValues } from "../lib/task-board";
 import { groupByStatus, isInFlight, STATUS_ORDER, titleFromText } from "../lib/task-board";
 import { readTaskHandOff, signUpForTaskHref, takeTaskHandOff } from "../lib/task-hand-off";
-import type { GoalFormValues } from "./goal-form-dialog";
 import GoalFormDialog from "./goal-form-dialog";
 import GoalList from "./goal-list";
 import TaskCard from "./task-card";
@@ -40,7 +39,13 @@ type PendingDelete = { goal: BoardGoal; kind: "goal" } | { kind: "task"; task: B
 /** How often the board re-reads while a task is queued or running. */
 const BOARD_POLL_MS = 3000;
 
-const TasksPage = () => {
+interface TasksPageProps {
+    /** Shows the details of a task, or none: the page's address says which, so a notice can link to one. */
+    onOpenTask: (taskId: string | undefined) => void;
+    openTaskId: string | undefined;
+}
+
+const TasksPage = ({ onOpenTask, openTaskId }: TasksPageProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const headingId = useId();
@@ -70,7 +75,6 @@ const TasksPage = () => {
     const [selectedGoalId, setSelectedGoalId] = useState<Id<"goals"> | null>(null);
     const [taskDialog, setTaskDialog] = useState<{ open: boolean; prefill?: Partial<TaskFormValues>; task: BoardTask | null }>({ open: false, task: null });
     const [goalDialog, setGoalDialog] = useState<{ goal: BoardGoal | null; open: boolean }>({ goal: null, open: false });
-    const [openTaskId, setOpenTaskId] = useState<Id<"tasks"> | null>(null);
     const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
     const [busyTaskId, setBusyTaskId] = useState<Id<"tasks"> | null>(null);
 
@@ -120,7 +124,7 @@ const TasksPage = () => {
     const goals = useMemo(() => board?.goals ?? [], [board?.goals]);
     const allTasks = useMemo(() => tasks ?? [], [tasks]);
 
-    useTaskNotifications(tasks, setOpenTaskId);
+    useTaskNotifications(tasks, onOpenTask);
 
     const titleById = useMemo(() => new Map(allTasks.map((task) => [task._id as string, task.title])), [allTasks]);
     const goalTitleById = useMemo(() => new Map(goals.map((goal) => [goal._id as string, goal.title])), [goals]);
@@ -128,7 +132,7 @@ const TasksPage = () => {
 
     const visibleTasks = useMemo(() => (selectedGoalId ? allTasks.filter((task) => task.goalId === selectedGoalId) : allTasks), [allTasks, selectedGoalId]);
     const grouped = useMemo(() => groupByStatus(visibleTasks), [visibleTasks]);
-    const openTask = openTaskId ? (allTasks.find((task) => task._id === openTaskId) ?? null) : null;
+    const openTask = allTasks.find((task) => task._id === openTaskId) ?? null;
     const reviewCount = grouped.get("needs_review")?.length ?? 0;
     let deleteTitle = "";
 
@@ -177,7 +181,7 @@ const TasksPage = () => {
                 await deleteTask.mutateAsync({ taskId: pendingDelete.task._id });
 
                 if (openTaskId === pendingDelete.task._id) {
-                    setOpenTaskId(null);
+                    onOpenTask(undefined);
                 }
             } else {
                 await deleteGoal.mutateAsync({ goalId: pendingDelete.goal._id });
@@ -193,7 +197,7 @@ const TasksPage = () => {
         }
     };
 
-    const submitGoal = async (values: GoalFormValues) => {
+    const submitGoal = async (values: GoalFormValues, revision?: string) => {
         const payload = {
             description: values.description.trim() || undefined,
             successCriteria: values.successCriteria.trim() || undefined,
@@ -201,7 +205,7 @@ const TasksPage = () => {
         };
 
         if (goalDialog.goal) {
-            await updateGoal.mutateAsync({ ...payload, goalId: goalDialog.goal._id, status: values.status });
+            await updateGoal.mutateAsync({ ...payload, goalId: goalDialog.goal._id, revision, status: values.status });
         } else {
             await createGoal.mutateAsync(payload);
         }
@@ -215,7 +219,7 @@ const TasksPage = () => {
             onCancel={() => handleCancel(task)}
             onDelete={() => setPendingDelete({ kind: "task", task })}
             onEdit={() => setTaskDialog({ open: true, task })}
-            onOpen={() => setOpenTaskId(task._id)}
+            onOpen={() => onOpenTask(task._id)}
             onRun={() => handleRun(task)}
             parentTitle={task.parentTaskId ? titleById.get(task.parentTaskId) : undefined}
             showStatus={showStatus}
@@ -237,7 +241,7 @@ const TasksPage = () => {
                         {t`Tasks`}
                     </h1>
                     <p className="text-muted-foreground text-sm">
-                        {t`Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you.`}
+                        {t`Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you. What an agent did on your own computer, you check yourself.`}
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -281,7 +285,7 @@ const TasksPage = () => {
 
             {goals.length > 0 && (
                 <section aria-labelledby={`${headingId}-goals`} className="space-y-3">
-                    <h2 className="text-[15px] font-semibold" id={`${headingId}-goals`}>
+                    <h2 className="text-sm font-semibold" id={`${headingId}-goals`}>
                         {t`Goals`}
                     </h2>
                     <GoalList
@@ -308,7 +312,7 @@ const TasksPage = () => {
                 board && (
                     <section aria-labelledby={`${headingId}-tasks`} className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="text-[15px] font-semibold" id={`${headingId}-tasks`}>
+                            <h2 className="text-sm font-semibold" id={`${headingId}-tasks`}>
                                 {selectedGoalId ? t`Tasks for ${goalTitleById.get(selectedGoalId) ?? ""}` : t`All tasks`}
                             </h2>
                         </div>
@@ -381,12 +385,13 @@ const TasksPage = () => {
 
             <GoalFormDialog
                 editingGoal={goalDialog.goal}
+                goals={board?.goals}
                 onClose={() => setGoalDialog({ goal: null, open: false })}
                 onSubmit={submitGoal}
                 open={goalDialog.open}
             />
 
-            <TaskDetailDialog onClose={() => setOpenTaskId(null)} task={openTask} />
+            <TaskDetailDialog onClose={() => onOpenTask(undefined)} task={openTask} />
 
             <ConfirmDialog
                 confirmLabel={t`Delete`}

@@ -76,6 +76,19 @@ describe("threadForViewer", () => {
         expect(threadForViewer(row, "grantee")).not.toHaveProperty("capOrganizationId");
     });
 
+    it("shows the agent and the computer the chat runs on to its owner only", async () => {
+        const host = { hostAgentKey: "claude", hostAgentLabel: "Claude Code", hostDeviceId: "device-1" };
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, host));
+        const row = (await thread()) as never;
+
+        expect(threadForViewer(row, "owner")).toMatchObject(host);
+
+        for (const key of Object.keys(host)) {
+            expect(threadForViewer(row, "grantee")).not.toHaveProperty(key);
+        }
+    });
+
     it("shows whether the last run failed to its owner only, and to no other read of the row", async () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lastRunFailedAt: 1_700_000_000_000, status: "active" }));
         const row = (await thread()) as never;

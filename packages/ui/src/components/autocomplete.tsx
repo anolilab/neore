@@ -4,6 +4,7 @@ import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomple
 import { CaretUpDownIcon, XIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { ScrollArea } from "@ui/components/scroll-area";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 
 const Autocomplete = AutocompletePrimitive.Root;
@@ -80,7 +81,7 @@ const AutocompletePopup = ({
 }: AutocompletePrimitive.Popup.Props & {
     sideOffset?: number;
 }) => (
-    <AutocompletePrimitive.Portal>
+    <AutocompletePrimitive.Portal container={usePopupContainer()}>
         <AutocompletePrimitive.Positioner className="z-50 select-none" data-slot="autocomplete-positioner" sideOffset={sideOffset}>
             <span
                 className={cn(

@@ -234,11 +234,7 @@ const ValidationBadge = ({
         ratioLimit: number;
     }) => (
     <Badge
-        className={cn(
-            "text-muted-foreground gap-2 rounded-full",
-            ratio > ratioLimit && "border-transparent bg-emerald-500/20 text-emerald-700 dark:text-emerald-400",
-            className,
-        )}
+        className={cn("text-muted-foreground gap-2 rounded-full", ratio > ratioLimit && "border-transparent bg-success/10 text-success-foreground", className)}
         variant="outline"
         {...props}
     >

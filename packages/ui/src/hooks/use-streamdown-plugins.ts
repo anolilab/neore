@@ -1,10 +1,13 @@
-import { cjk } from "@streamdown/cjk";
+import { createCjkPlugin } from "@streamdown/cjk";
 import { useEffect, useState } from "react";
 import type { PluginConfig } from "streamdown";
 import { defaultRehypePlugins } from "streamdown";
 import type { PluggableList } from "unified";
 
 import { code } from "../utils/code-highlighter";
+
+/** One tilde is text: `5~10 minutes, or 15~20` holds two ranges, nothing to strike out. Streamdown gives its GFM plugin the same setting. */
+const cjk = createCjkPlugin({ singleTilde: false });
 
 /**
  * Streamdown plugins, with the heavy two loaded on demand.

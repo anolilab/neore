@@ -6,6 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -74,7 +75,10 @@ interface Device {
 }
 
 const pairedDevice = async (userId: string): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
     const payload = JSON.stringify({ acpOffers: [OFFER], deviceId, issuedAt: Date.now() + 1, kind: "manifest", tools: [], v: 1 });
 
     await as(userId).mutation(

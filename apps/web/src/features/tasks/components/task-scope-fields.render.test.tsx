@@ -12,7 +12,8 @@ const lists = vi.hoisted(() => {
 });
 
 vi.mock("@lingui/react/macro", () => {
-    const t = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
+    const t = (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+        "message" in strings ? strings.message : String.raw({ raw: strings }, ...values);
 
     return {
         useLingui: () => {

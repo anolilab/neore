@@ -15,6 +15,7 @@ import { releaseClaim } from "../lib/claim-once";
 import { CLEAR_BUDGET, CLEAR_MAX_BYTES, CLEAR_MAX_ROWS, clearWithinBudget } from "./delivery-target";
 import { deleteConnection, markConnectionDirect, pairConnection, regeneratePairingCode } from "./functions";
 import { hashPairingCode } from "./lib/pairing";
+import { signedIn } from "../../test/signed-in";
 
 const state = vi.hoisted(() => {
     return { failTaskClearing: false, followUps: [] as { args: Record<string, unknown>; delayMs: number; retry: unknown; shardKey: string }[] };
@@ -89,7 +90,7 @@ const OWNER = "user-owner";
 
 let harness: ReturnType<typeof lunoraTest>;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
+const as = (userId: string) => signedIn(harness, userId);
 
 const paired = { direct: true, platformChatId: "chat-1", platformUserId: "contact-1" };
 

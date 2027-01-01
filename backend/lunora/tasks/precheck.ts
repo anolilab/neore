@@ -46,7 +46,8 @@ import type { PrecheckCursor } from "../triggers/validators";
 import { vPrecheck, vPrecheckCursor } from "../triggers/validators";
 import { loadTaskAccount, taskAccessProblem } from "./account";
 import { checkKeys, skipPatch } from "./check-state";
-import { isTaskPaused, loadUserTasks, startTask, statusMap } from "./internal";
+import { BY_SCHEDULE, isTaskPaused, loadUserTasks, startTask, statusMap } from "./cycle";
+import { taskLink } from "./link";
 import { initialRunStatus, recurrenceSkipReason } from "./logic";
 import type { TaskGiven } from "./validators";
 import { vTaskGivenPart } from "./validators";
@@ -290,7 +291,7 @@ const settleLook = async (
         await notifyQuietly(ctx, {
             body: TASK_SOURCE_UNREADABLE,
             dedupeKey: `task-source-unreadable:${task._id}:${String(since)}`,
-            link: "/tasks",
+            link: taskLink(task._id),
             outcome: "failure",
             title: task.title,
             type: "task",
@@ -342,7 +343,7 @@ const settleLook = async (
         ...(isBlocked && skipPatch(slotAt, "blocked")),
         precheckGiven: !isBlocked && outcome.given ? { ...outcome.given, rev } : undefined,
     });
-    await startTask(ctx, task, "schedule", statusById, ctx.now);
+    await startTask(ctx, task, BY_SCHEDULE, statusById, ctx.now);
 };
 
 export const finishTaskLook = internalMutation

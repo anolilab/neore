@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 
 use super::provider::{
     check_base_url, fetch_models, http_agent, incomplete, normal_end, send, stream_events, Block,
-    Completion, Delta, Effort, Limits, ModelInfo, Provider, ProviderError, Request, Role, Stop,
-    ToolCall, Usage,
+    CachePrice, Completion, Delta, Effort, Limits, ModelInfo, Provider, ProviderError, Request,
+    Role, Stop, ToolCall, Usage,
 };
 
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
@@ -160,18 +160,22 @@ impl Provider for OpenAi {
 
         stream_events(body, abort, &secrets, emit, |data, emit| {
             if let Some(used) = data.get("usage").filter(|used| used.is_object()) {
-                usage.input = used
-                    .get("prompt_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(usage.input);
-                usage.output = used
-                    .get("completion_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(usage.output);
-                usage.cache_read = used
-                    .pointer("/prompt_tokens_details/cached_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(usage.cache_read);
+                let count = |at: &str, known: u64| {
+                    used.pointer(at).and_then(Value::as_u64).unwrap_or(known)
+                };
+
+                usage.input = count("/prompt_tokens", usage.input);
+                usage.output = count("/completion_tokens", usage.output);
+                usage.cache_read = count("/prompt_tokens_details/cached_tokens", usage.cache_read);
+                usage.cache_creation = count(
+                    "/prompt_tokens_details/cache_write_tokens",
+                    usage.cache_creation,
+                );
+                usage.cost = used
+                    .get("cost")
+                    .and_then(Value::as_f64)
+                    .filter(|cost| cost.is_finite() && *cost >= 0.0)
+                    .or(usage.cost);
             }
 
             let Some(choice) = data.pointer("/choices/0") else {
@@ -294,6 +298,7 @@ impl Provider for OpenAi {
                         .iter()
                         .find_map(|key| model.get(key).and_then(Value::as_u64)),
                     price: price(model, "prompt").zip(price(model, "completion")),
+                    cache_price: CachePrice::default(),
                 })
             },
         )

@@ -23,6 +23,9 @@
     --accent-foreground: #000000;
     --destructive: #b3001b;
     --destructive-foreground: #ffffff;
+    --info-foreground: #193cb8;
+    --success-foreground: #004f3b;
+    --warning-foreground: #6b3d00;
     --border: #595959;
     --input: #595959;
     --ring: #000000;
@@ -39,7 +42,6 @@
     --surface-edge-top: transparent;
     --surface-drop: 0 0 #0000; /* no drop, but still a shadow, so the edge list that ends in it stays valid */
     --surface-glow: none;
-    --attention: #6b3d00;
     --sidebar: #ffffff;
     --sidebar-foreground: #1a1a1a;
     --sidebar-accent: #e6e6e6;
@@ -63,6 +65,9 @@
     --accent-foreground: #ffffff;
     --destructive: #ff8a8a;
     --destructive-foreground: #000000;
+    --info-foreground: #8ec5ff;
+    --success-foreground: #5ee9b5;
+    --warning-foreground: #ffc766;
     --border: #a6a6a6;
     --input: #a6a6a6;
     --ring: #ffffff;
@@ -79,7 +84,6 @@
     --surface-edge-top: transparent;
     --surface-drop: 0 0 #0000; /* no drop, but still a shadow, so the edge list that ends in it stays valid */
     --surface-glow: none;
-    --attention: #ffc766;
     --sidebar: #000000;
     --sidebar-foreground: #f2f2f2;
     --sidebar-accent: #333333;
@@ -94,8 +98,7 @@
  * In high contrast the full token wins. Each opacity class is named in full: a substring
  * selector also matched variants such as `placeholder:text-muted-foreground/50`, and so
  * recoloured typed text. An element that also carries a variant (`hover:…`, `placeholder:…`)
- * keeps its own dimming, because that variant may be the only cue it has. Hard-coded palette
- * colours (some badges) are not adjusted.
+ * keeps its own dimming, because that variant may be the only cue it has.
  */
 :root[data-contrast="high"]
     :is(

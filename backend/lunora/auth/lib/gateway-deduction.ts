@@ -2,7 +2,7 @@ import type { BillingMode } from "@neore/ai/gateway";
 
 import type { MutationCtx as MutationContext } from "../../_generated/server";
 import { addReportedCredits } from "../../acp/lib/gateway-token";
-import { computeGatewayCredits } from "./gateway-credits";
+import { addCredits, computeGatewayCredits } from "./gateway-credits";
 
 export interface GatewayDeductionArgs {
     billingMode?: BillingMode;
@@ -57,7 +57,7 @@ export const applyGatewayDeduction = async (context: MutationContext, args: Gate
     }
 
     await context.db.patch("memberCredits", existingCredits._id, {
-        usedCredits: (existingCredits.usedCredits ?? 0) + creditsToDeduct,
+        usedCredits: addCredits(existingCredits.usedCredits, creditsToDeduct),
     });
 
     if (tokenRef !== undefined) {

@@ -82,8 +82,8 @@ export const Skills: Story = {
     parameters: { msw: { handlers: handlers(...skillsFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Weekly update", undefined, PAGE_WAIT)).toBeVisible();
-        // The rail's link is named by the text it shows, and marks the page it is on (`hidden`: a phone has no rail on screen).
-        await expect(canvas.getByRole("link", { hidden: true, name: "Skills" })).toHaveAttribute("aria-current", "page");
+        // Its tab in the Library's row is marked.
+        await expect(canvas.getByRole("link", { name: "Skills" })).toHaveAttribute("aria-current", "page");
     },
 };
 
@@ -173,6 +173,53 @@ export const Vault: Story = {
     parameters: { msw: { handlers: handlers(...vaultFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("launch-plan.pdf", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** The rail's five places, the Library's tabs, and on a phone the menu that has the same places over the chats. */
+export const VaultPlaces: Story = {
+    args: { levels: [SHORTCUT, { path: "vault", route: VaultRoute }], url: "/vault" },
+    parameters: { msw: { handlers: handlers(...vaultFixtures()) } },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        const tabs = await canvas.findByRole("navigation", { name: "Library" }, PAGE_WAIT);
+
+        await expect(
+            within(tabs)
+                .getAllByRole("link")
+                .map((link) => link.textContent),
+        ).toEqual(["Prompts", "Skills", "Pages", "Vault"]);
+        await expect(within(tabs).getByRole("link", { name: "Vault" })).toHaveAttribute("aria-current", "page");
+
+        const places = ["Home", "Chat", "Tasks", "Library", "Develop"];
+
+        if (!globalThis.matchMedia("(max-width: 767px)").matches) {
+            const rail = canvasElement.querySelector<HTMLElement>(":scope #sidebar-shortcut [data-rail-scroller]");
+
+            await expect([...(rail?.querySelectorAll(":scope a") ?? [])].map((link) => link.textContent)).toEqual(places);
+            await expect(canvas.queryByRole("button", { name: "Open menu" })).toBeNull();
+
+            return;
+        }
+
+        await userEvent.click(canvas.getByRole("button", { name: "Open menu" }));
+
+        const menu = await screen.findByRole("dialog", { name: "Sidebar" }, PAGE_WAIT);
+        const list = await within(menu).findByRole("navigation", { name: "Places" }, PAGE_WAIT);
+
+        // F6 stops at it.
+        await expect(menu).toHaveAttribute("data-focus-area", "sidebar");
+
+        await expect(
+            within(list)
+                .getAllByRole("link")
+                .map((link) => link.textContent),
+        ).toEqual(places);
+        await expect(within(list).getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
+        // The chats are in it too, as in the chat's own menu.
+        await expect(await within(menu).findByText("Weekly team update draft", undefined, PAGE_WAIT)).toBeVisible();
+
+        await userEvent.click(within(list).getByRole("link", { name: "Library" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sidebar" })).toBeNull());
     },
 };
 

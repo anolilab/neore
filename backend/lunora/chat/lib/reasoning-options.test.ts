@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildReasoningProviderOptions, effortForRun, lowReasoningUtilityOptions, toReasoningLevel } from "./reasoning-options";
+import { buildReasoningProviderOptions, effortOnSavedModel, lowReasoningUtilityOptions, toReasoningLevel } from "./reasoning-options";
 
 describe("toReasoningLevel", () => {
     it("collapses the slider's five stops onto three levels", () => {
@@ -44,19 +44,21 @@ describe("buildReasoningProviderOptions", () => {
     });
 });
 
-describe("effortForRun", () => {
-    it("keeps a chat saved on a removed thinking variant thinking, at medium", () => {
-        expect(effortForRun("anthropic/claude-sonnet-4.6:thinking", undefined)).toBe(50);
-        expect(buildReasoningProviderOptions(effortForRun("anthropic/claude-opus-4.6:thinking", undefined), "openrouter", true)).toStrictEqual({
+describe("effortOnSavedModel", () => {
+    it("keeps a chat saved on a removed model that always reasoned thinking, at medium", () => {
+        expect(effortOnSavedModel("openai/gpt-5.1", "openai/o3", undefined)).toBe(50);
+        expect(
+            buildReasoningProviderOptions(effortOnSavedModel("anthropic/claude-opus-4.6", "anthropic/claude-opus-4.6:thinking", undefined), "openrouter", true),
+        ).toStrictEqual({
             openrouter: { reasoning: { effort: "medium" } },
         });
     });
 
-    it("sends the stored effort over the default, and nothing for any other id without one", () => {
-        expect(effortForRun("anthropic/claude-sonnet-4.6:thinking", 0)).toBe(0);
-        expect(effortForRun("anthropic/claude-sonnet-4.6", undefined)).toBeUndefined();
-        expect(effortForRun("anthropic/claude-opus-4", undefined)).toBeUndefined();
-        expect(effortForRun("some/model:thinking", undefined)).toBeUndefined();
+    it("lets a set effort stand, and gives none to a run on another model than the saved one", () => {
+        expect(effortOnSavedModel("openai/gpt-5.1", "openai/o3", 0)).toBe(0);
+        expect(effortOnSavedModel("openai/gpt-5", "openai/o3", undefined)).toBeUndefined();
+        expect(effortOnSavedModel("openai/gpt-5.1", undefined, undefined)).toBeUndefined();
+        expect(effortOnSavedModel("openai/gpt-5.1", "openai/gpt-5.1", undefined)).toBeUndefined();
     });
 });
 

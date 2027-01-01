@@ -1,8 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
-import { isChildRunThread } from "@neore/backend/chat/typed-chat-kind";
 import { isIdleThread, settleDaysOf } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
@@ -24,7 +23,7 @@ import { shareUnchangedNodes } from "../lib/share-unchanged-nodes";
 import { indexRelationships, nodeBranchType } from "../lib/thread-relationships";
 import { selectSelectedTagIds, useThreadListUIStore } from "../stores/thread-list-ui-store";
 import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } from "../types";
-import { collectionCollapseKey, isLinkedHit } from "../utilities";
+import { collectionCollapseKey } from "../utilities";
 import { useResumableThreadIds } from "./use-resumable-thread-ids";
 import { useReviewContext } from "./use-review-context";
 import { useRunnerFilter } from "./use-runner-filter";
@@ -88,12 +87,8 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 const useThreadGroups = (
     collapsedGroups: Set<GroupType>,
     collapsedProjects: Set<string>,
-    searchQuery: string,
-    searchType: "threads" | "messages",
     selectedCategory: string | undefined,
     threadRelationships: MinimalThreadRelationship[],
-    threadSearchResults: any,
-    messageSearchResults: any,
     /** The chat open now: its reply is read as it arrives, so it never makes a collection read as unread. */
     openThreadId?: string,
 ) => {
@@ -171,31 +166,21 @@ const useThreadGroups = (
 
     // --- Stage 1: Build lookup maps (only recomputes when raw data changes) ---
     const lookupMaps = useMemo(() => {
-        // Determine which threads to use based on search type
-        const isSearching = searchQuery.trim().length > 0;
-        let threadsToUse;
+        let threadsToUse = threadsData?.page;
 
-        if (isSearching && searchType === "threads") {
-            threadsToUse = threadSearchResults?.page;
-        } else if (isSearching && searchType === "messages") {
-            threadsToUse = messageSearchResults?.page;
-        } else {
-            threadsToUse = threadsData?.page;
+        // A collected chat can sit past the page: it comes with the list on its own, and the page's own copy of one is not doubled.
+        if (threadsToUse && collectedThreads && collectedThreads.length > 0) {
+            const onPage = new Set<string>(threadsToUse.map((thread: any) => thread._id));
+            const past = collectedThreads.filter((thread: any) => !onPage.has(thread._id));
 
-            // A collected chat can sit past the page: it comes with the list on its own, and the page's own copy of one is not doubled.
-            if (threadsToUse && collectedThreads && collectedThreads.length > 0) {
-                const onPage = new Set<string>(threadsToUse.map((thread: any) => thread._id));
-                const past = collectedThreads.filter((thread: any) => !onPage.has(thread._id));
+            threadsToUse = past.length > 0 ? [...threadsToUse, ...past] : threadsToUse;
+        }
 
-                threadsToUse = past.length > 0 ? [...threadsToUse, ...past] : threadsToUse;
-            }
+        // The chosen computer's chats, the ones past the page with them. The page's own copy is the live one.
+        if (threadsToUse && computerThreads.length > 0) {
+            const listed = new Set<string>(threadsToUse.map((thread: any) => thread._id));
 
-            // The chosen computer's chats, the ones past the page with them. The page's own copy is the live one.
-            if (threadsToUse && computerThreads.length > 0) {
-                const listed = new Set<string>(threadsToUse.map((thread: any) => thread._id));
-
-                threadsToUse = [...threadsToUse, ...(computerThreads as any[]).filter((thread) => !listed.has(thread._id))];
-            }
+            threadsToUse = [...threadsToUse, ...(computerThreads as any[]).filter((thread) => !listed.has(thread._id))];
         }
 
         if (!threadsToUse) {
@@ -219,10 +204,6 @@ const useThreadGroups = (
         const threadOrdersArray = threadOrders || [];
         const threadOrderMap = new Map<string, number>(threadOrdersArray.map((order: any) => [order._id, order.order]));
 
-        // A search hit linked to the pull request or issue the query names is a row of its own, even a branch or side chat
-        // whose parent the search did not find; it is not listed again under a parent that it did.
-        const linkedRootIds = new Set<string>(isSearching ? threadsToUse.filter((thread: any) => isLinkedHit(thread)).map((thread: any) => thread._id) : []);
-
         // Find root threads (threads without parent relationships; a side chat is a child, so it is never one)
         // A chat handed to the chosen computer goes on under the one it came from: with that one past the page, it is a row of its own.
         const handedOverIds = new Set<string>(
@@ -234,18 +215,13 @@ const useThreadGroups = (
                     return relationship?.branchType === "continuation" && !threadMap.has(relationship.parentThreadId ?? "");
                 }),
         );
-        const rootThreads = threadsToUse.filter(
-            (thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id) || handedOverIds.has(thread._id),
-        );
+        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id) || handedOverIds.has(thread._id));
 
         // Build temporary root threads
         const temporaryRootThreads = temporaryThreadsPage.filter((thread: any) => !relationshipMap.has(thread._id));
 
         return {
             childrenMap,
-            // The linked hits shown as rows that are branches or side chats: not roots for root-only controls (snooze, idle).
-            linkedChildIds: new Set<string>([...linkedRootIds].filter((threadId) => relationshipMap.has(threadId))),
-            linkedRootIds,
             pinnedThreadsSet,
             relationshipMap,
             rootThreads,
@@ -253,19 +229,7 @@ const useThreadGroups = (
             threadMap,
             threadOrderMap,
         };
-    }, [
-        threadsData?.page,
-        temporaryThreads?.page,
-        collectedThreads,
-        computerThreads,
-        threadSearchResults?.page,
-        messageSearchResults?.page,
-        effectiveRelationships,
-        pinnedThreads,
-        threadOrders,
-        searchQuery,
-        searchType,
-    ]);
+    }, [threadsData?.page, temporaryThreads?.page, collectedThreads, computerThreads, effectiveRelationships, pinnedThreads, threadOrders]);
 
     // --- Stage 2: Build thread hierarchy trees (only recomputes when maps or optimistic state changes) ---
     const builtNodes = useMemo(() => {
@@ -273,9 +237,9 @@ const useThreadGroups = (
             return null;
         }
 
-        const { childrenMap, linkedChildIds, linkedRootIds, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
+        const { childrenMap, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
         const userTags = compositeData?.tags;
-        // Absent from the stored placeholder copy and from search results: those rows simply show no people.
+        // Absent from the stored placeholder copy: its rows simply show no people.
         const participantsById = new Map((compositeData?.participants ?? []).map((entry) => [entry.threadId, entry]));
 
         const buildHierarchy = (threadId: string, depth: number = 0): BranchNode | null => {
@@ -293,7 +257,6 @@ const useThreadGroups = (
             // Find direct children using pre-built map
             const childRelationships = childrenMap.get(threadId) || [];
             const children = childRelationships
-                .filter((rel: MinimalThreadRelationship) => !linkedRootIds.has(rel.threadId))
                 .map((rel: MinimalThreadRelationship) => {
                     const child = buildHierarchy(rel.threadId, depth + 1);
 
@@ -317,7 +280,6 @@ const useThreadGroups = (
                 branchType: "branch",
                 category: thread.category,
                 collectionId: thread.collectionId,
-                ...(isChildRunThread(thread) && { isChildRun: true }),
                 isIdle: isIdleThread(
                     {
                         awaitingInput: thread.awaitingInput,
@@ -335,20 +297,19 @@ const useThreadGroups = (
                 createdAt: thread.createdAt ?? thread._creationTime,
                 depth,
                 expiresAt: thread.expiresAt,
+                hostAgentKey: thread.hostAgentKey,
+                hostAgentLabel: thread.hostAgentLabel,
+                hostDeviceId: thread.hostDeviceId,
                 inputNeededUntil: thread.inputNeededUntil,
                 isPinned: optimisticPin === undefined ? pinnedThreadsSet.has(threadId) : optimisticPin,
                 lastReplyAt: thread.lastReplyAt,
                 lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
-                ...(linkedChildIds.has(threadId) && { linkedChild: true }),
-                linkedIssue: thread.linkedIssue,
-                linkedPullRequest: thread.linkedPullRequest,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),
                 participants: participantsById.get(threadId),
                 projectId: thread.projectId,
                 pullRequestEventAt: thread.pullRequestEventAt,
-                relevantMessages: thread.relevantMessages,
                 runner: thread.runner,
                 scheduled,
                 snoozedUntil: thread.snoozedUntil,
@@ -466,64 +427,9 @@ const useThreadGroups = (
         };
     }, [sharedLists, selectedCategory, selectedTagIds, runnerFilter, computerThreadIds, knownCollectionIds]);
 
-    // --- Stage 3: Sort callback for search results (stable reference) ---
-    const sortThreadsByPriority = useCallback(
-        (a: BranchNode, b: BranchNode): number => {
-            // A thread linked to the pull request or issue the query names comes first, and those keep the order the search gave
-            // them: pull request matches, then issue matches, newest link first (`searchThreads`). The sort is stable.
-            if (isLinkedHit(a) || isLinkedHit(b)) {
-                if (isLinkedHit(a) && isLinkedHit(b)) {
-                    return 0;
-                }
-
-                return isLinkedHit(a) ? -1 : 1;
-            }
-
-            // The person's own chats before the ones their sub-agents ran in, as the search gave them.
-            if (a.isChildRun !== b.isChildRun) {
-                return a.isChildRun ? 1 : -1;
-            }
-
-            // Message search relevance (only for message search)
-            if (searchType === "messages" && messageSearchResults?.page) {
-                const aRelevance = a.relevantMessages?.length || 0;
-                const bRelevance = b.relevantMessages?.length || 0;
-
-                if (aRelevance !== bRelevance) {
-                    return bRelevance - aRelevance; // More relevant first
-                }
-            }
-
-            // Pinned threads first
-            if (a.isPinned !== b.isPinned) {
-                return a.isPinned ? -1 : 1;
-            }
-
-            // Custom order (if both have order, sort by order; if only one has order, it comes first)
-            const aOrder = a.order;
-            const bOrder = b.order;
-
-            if (aOrder !== undefined && bOrder !== undefined) {
-                return aOrder - bOrder;
-            }
-
-            if (aOrder !== undefined) {
-                return -1;
-            }
-
-            if (bOrder !== undefined) {
-                return 1;
-            }
-
-            // Finally, sort by creation time (newest first)
-            return b.createdAt - a.createdAt;
-        },
-        [searchType, messageSearchResults?.page],
-    );
-
-    // --- Stage 4: Group threads by project using Map (O(n)) ---
+    // --- Stage 3: Group threads by project using Map (O(n)) ---
     const threadsByProject = useMemo(() => {
-        if (!hierarchyData || searchQuery.trim()) {
+        if (!hierarchyData) {
             return null;
         }
 
@@ -561,7 +467,7 @@ const useThreadGroups = (
         }
 
         return { collected, heldProjectThreads, map, threadsWithoutProject };
-    }, [hierarchyData, holdProjectThreads, knownCollectionIds, projects, searchQuery]);
+    }, [hierarchyData, holdProjectThreads, knownCollectionIds, projects]);
 
     // Only a collected chat's own reply matters to a collection's status, so the groups are not rebuilt when any other chat opens.
     const openMemberId = useMemo(() => {
@@ -600,33 +506,9 @@ const useThreadGroups = (
         return () => clearTimeout(timer);
     }, [nextWake, now]);
 
-    // Memoize search results separately - this is a common hot path
-    const searchResultsGroup = useMemo(() => {
-        if (!searchQuery.trim() || !hierarchyData) {
-            return null;
-        }
-
-        const { allThreadsList } = hierarchyData;
-        const sortedThreads = allThreadsList.toSorted(sortThreadsByPriority);
-
-        return [
-            {
-                groupType: "older" as GroupType,
-                isCollapsed: false,
-                threads: sortedThreads,
-                title: t`Search Results (${sortedThreads.length})`,
-            },
-        ] as ThreadGroup[];
-    }, [hierarchyData, searchQuery, sortThreadsByPriority, t]);
-
-    // --- Stage 5: Build final thread groups (grouping + collapse state) ---
+    // --- Stage 4: Build final thread groups (grouping + collapse state) ---
     // `fits` is whether the date sections' chats are few enough for "Recent" (see `fitsInRecent`); undefined where there are no date sections.
     const grouping = useMemo((): { fits?: boolean; groups: ThreadGroup[] } => {
-        // Early return for search results
-        if (searchResultsGroup) {
-            return { groups: searchResultsGroup };
-        }
-
         if (!hierarchyData) {
             return { groups: [] };
         }
@@ -873,7 +755,6 @@ const useThreadGroups = (
 
         return { fits: fitsRecent, groups };
     }, [
-        searchResultsGroup,
         hierarchyData,
         threadsByProject,
         projects,

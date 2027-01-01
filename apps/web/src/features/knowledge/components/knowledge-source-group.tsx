@@ -54,7 +54,7 @@ const KnowledgeSourceGroup: FC<{ sources: SourcePart[] }> = memo(({ sources }) =
                                 className="bg-muted hover:bg-muted/70 focus-visible:ring-ring inline-flex max-w-56 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
                                 data-citation-chip={position}
                             >
-                                <span className="bg-background flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
+                                <span className="bg-background flex size-4 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
                                     {position}
                                 </span>
                                 <BookOpenIcon aria-hidden="true" className="text-muted-foreground size-3 shrink-0" />

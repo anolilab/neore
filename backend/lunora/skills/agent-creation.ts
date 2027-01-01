@@ -29,6 +29,7 @@ import toonEncodeOutput from "../chat/tools/toon-encode";
 import { claimOnce, hasClaim } from "../lib/claim-once";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { loadTaskAccount } from "../tasks/account";
+import { holdsOnlyOwnersWords } from "../agent/others-words";
 import type { AgentInput } from "./agent-creation-input";
 import { AGENT_INPUT_LIMITS, agentInputProblem } from "./agent-creation-input";
 import { insertSkill } from "./create-skill";
@@ -166,7 +167,13 @@ export const createSkillFromAgent = internalMutation
         try {
             const skillId = await insertSkill(
                 ctx,
-                { ...(thread.organizationId && { activeOrganizationId: thread.organizationId }), isPremium, userId },
+                {
+                    ...(thread.organizationId && { activeOrganizationId: thread.organizationId }),
+                    isPremium,
+                    // Written from a chat that took in another person's words: the skill may hold them from now on.
+                    othersWrote: !holdsOnlyOwnersWords(thread),
+                    userId,
+                },
                 {
                     ...fields,
                     category: category ?? "general",

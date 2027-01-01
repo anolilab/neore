@@ -105,7 +105,7 @@ vi.mock("@/lib/toast", () => {
 });
 
 const A = "openai/gpt-4.1-mini";
-const B = "google/gemini-2.0-flash-001";
+const B = "google/gemini-2.5-flash-lite";
 
 describe("useModelCombobox: a switch that settles after the user opened another thread", () => {
     beforeEach(() => {

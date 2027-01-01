@@ -1,4 +1,4 @@
-import type { DiffRow } from "@neore/client-runtime";
+import type { DiffRow, FileLine } from "@neore/client-runtime";
 import { diffRowKey } from "@neore/client-runtime";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import cn from "@neore/ui/utils/cn";
@@ -11,6 +11,11 @@ interface DrawRowsOptions {
     as: "div" | "span";
     /** Draws an unchanged line's text a second time, on the old side (`SplitCopy`). */
     copy: (at: number) => ReactNode;
+    /** Draws a line of the file the patch leaves out; on a side, or across the whole width. */
+    fileLine?: (line: FileLine, side?: SplitSide) => ReactNode;
+    /** Draws the row for what is left out. */
+    gap?: (row: Extract<DiffRow, { kind: "gap" }>) => ReactNode;
+    isSideBySide?: boolean;
     /** Draws the line at this position of the patch; on a side, or across the whole width. */
     line: (at: number, side?: SplitSide) => ReactNode;
     rows: ReadonlyArray<DiffRow>;
@@ -21,14 +26,31 @@ interface DrawRowsOptions {
  * unchanged line is drawn a second time on the old side, for the eye and for copying only: the line itself, with its controls, is the one on
  * the new side. What hangs off a line (`data-diff-cards`) stands under its row, across both.
  */
-export const drawRows = ({ as: Cell, copy, line, rows }: DrawRowsOptions): ReactNode[] =>
+export const drawRows = ({ as: Cell, copy, fileLine, gap, isSideBySide = false, line, rows }: DrawRowsOptions): ReactNode[] =>
     rows.map((row) => {
-        if (row.kind !== "pair") {
+        if (row.kind === "gap") {
+            return gap?.(row);
+        }
+
+        if (row.kind === "file" && !isSideBySide) {
+            return fileLine?.(row.line);
+        }
+
+        if ("at" in row) {
             return line(row.at);
         }
 
         const empty = (side: SplitSide): ReactNode => <Cell aria-hidden className="bg-muted/40" data-side={side} />;
-        const old = row.old === row.new && row.old !== null ? copy(row.old) : row.old !== null && line(row.old, "old");
+        const sides = (): [ReactNode, ReactNode] => {
+            if (row.kind === "file") {
+                return [fileLine?.(row.line, "old"), fileLine?.(row.line, "new")];
+            }
+
+            const old = row.old === row.new && row.old !== null ? copy(row.old) : row.old !== null && line(row.old, "old");
+
+            return [old || empty("old"), row.new === null ? empty("new") : line(row.new, "new")];
+        };
+        const [left, right] = sides();
 
         return (
             <Cell
@@ -36,8 +58,8 @@ export const drawRows = ({ as: Cell, copy, line, rows }: DrawRowsOptions): React
                 key={diffRowKey(row)}
                 role="presentation"
             >
-                {old || empty("old")}
-                {row.new === null ? empty("new") : line(row.new, "new")}
+                {left}
+                {right}
             </Cell>
         );
     });

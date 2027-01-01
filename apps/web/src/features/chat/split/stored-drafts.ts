@@ -19,6 +19,7 @@ import {
     pruneClearMarkers,
     saveComposerDraft,
     setRestoreAfterSend,
+    takeComposerDraftState,
     useParkedDraftStore,
     useSplitViewMountedStore,
 } from "./composer-drafts";
@@ -537,6 +538,34 @@ export const addToStoredDraft = (userId: string, owner: string, addition: Compos
     saveComposerDraft(owner, merged);
     // At once: an unchanged parked copy is not written again over what another tab saves later.
     writeDraft(userId, owner, merged);
+};
+
+/**
+ * Removes the new chat's draft once its text was sent by something that went on after the person had left for another chat. Only while it is still that text
+ * and nothing else: words or files added since are another message. The composer may still show it there, since single view keeps the text when one moves on.
+ */
+export const removeSentNewChatDraft = (userId: string, sentText: string): void => {
+    // What is typed now is judged, not what was saved before it.
+    flushStoredDrafts();
+
+    const isSent = (draft: Partial<Content> | undefined): boolean =>
+        draft?.composerText === sentText && (draft.composerAttachments?.length ?? 0) === 0 && (draft.attachedReferences?.length ?? 0) === 0;
+    const isPrefill = state.prefill && draftOwnership.prefill === sentText;
+
+    if ((isPrefill || composerHoldsDraftOf(userId, NEW_CHAT_DRAFT_KEY)) && isSent(useChatUIStore.getState())) {
+        useChatUIStore.getState().clearComposer();
+    }
+
+    if (isSent(peekComposerDraft(NEW_CHAT_DRAFT_KEY))) {
+        takeComposerDraftState(NEW_CHAT_DRAFT_KEY);
+    }
+
+    const key = draftKey(userId, NEW_CHAT_DRAFT_KEY);
+
+    if (isSent(contentOf(readEntry(key)?.v))) {
+        remove(key);
+        state.mine.delete(NEW_CHAT_DRAFT_KEY);
+    }
 };
 
 /** A route's message is in the composer: the chat it lands on keeps its stored draft, which is not this page's to remove. */

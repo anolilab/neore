@@ -23,6 +23,7 @@ import { useRef, useState } from "react";
 import { formatTokenCount } from "@/components/model-picker/utilities";
 import useThreadUsage from "@/features/chat/core/hooks/use-thread-usage";
 import { useThreadGoal } from "@/features/chat/goal/use-thread-goal";
+import { agentName } from "@/features/chat/host/agent-name";
 import HostGuidance from "@/features/chat/host/host-guidance";
 import type { KeepAfterMergeMark } from "@/features/chat/sidebar/keep-after-merge";
 import KeepAfterMerge from "@/features/chat/sidebar/keep-after-merge";
@@ -114,7 +115,7 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
                     {deviceName !== undefined && <span className="me-1.5 font-medium">{deviceName}</span>}
                     <span className="text-muted-foreground font-mono text-xs">{hostSession.folderLabel}</span>
                     <span className="text-muted-foreground block text-xs">
-                        {hostSession.agentLabel}
+                        {agentName(hostSession.agentLabel, hostSession.modelName)}
                         {hostSession.liveStreamId && (
                             <>
                                 {" · "}

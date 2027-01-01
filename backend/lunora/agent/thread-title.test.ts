@@ -272,6 +272,64 @@ describe("the prompt a title comes from", () => {
     });
 });
 
+describe("a title is built only from what the owner typed", () => {
+    const OTHER = "user-other";
+    const refused: ReadonlyArray<[string, Record<string, unknown>]> = [
+        ["another author's row in a shared chat", { message: { content: "Their prompt", role: "user" }, userId: OTHER }],
+        [
+            "a guest's note the owner sent on",
+            { message: { content: [{ providerOptions: { neore: { guestText: "note-1" } }, text: "Guest words", type: "text" }], role: "user" } },
+        ],
+        [
+            "a row with a not-typed mark",
+            { message: { content: [{ providerOptions: { neore: { notTyped: { draft: "promptLink" } } }, text: "From a link", type: "text" }], role: "user" } },
+        ],
+        [
+            "a row an admin wrote as the owner",
+            {
+                message: { content: [{ providerOptions: { neore: { notTyped: { impersonated: true } } }, text: "Admin words", type: "text" }], role: "user" },
+            },
+        ],
+        ["a row masked with another person's terms", { maskOwner: OTHER, message: { content: "Masked words", role: "user" } }],
+        ["a goal round's continuation prompt", { agentName: "neore:goal", message: { content: "Keep going", role: "user" } }],
+    ];
+
+    it.each(refused)("never reads %s", async (_kind, fields) => {
+        const threadId = await threadWith();
+        const bad = await rowIn(threadId)(1, fields);
+
+        await expect(promptOf(threadId)).resolves.toBeUndefined();
+        await expect(harness.run(async (context: any) => await context.runQuery(readTitlePrompt as never, { requestedBy: OWNER, threadId }))).resolves.toEqual({
+            outcome: "none",
+        });
+        // The automatic title is generated from the text its send carried: the row it names must be the owner's too.
+        await expect(writeTitle(threadId, "Old", { promptId: bad })).resolves.toBe(false);
+        await expect(titleOf(threadId)).resolves.toBe("Old");
+        await expect(admit(threadId, "auto-refused", { promptId: bad })).resolves.toMatchObject({ outcome: "refused", reason: "prompt-moved" });
+    });
+
+    it.each(refused)("picks a later row the owner typed when the first user row is %s", async (_kind, fields) => {
+        const threadId = await threadWith();
+        const row = rowIn(threadId);
+
+        await row(1, fields);
+        await row(2, { message: { content: "Sure", role: "assistant" } });
+
+        const typed = await row(3, { message: { content: "Plan a trip", role: "user" } });
+
+        await expect(promptOf(threadId)).resolves.toEqual({ id: typed, text: "Plan a trip" });
+        await expect(writeTitle(threadId, "Old", { promptId: typed })).resolves.toBe(true);
+    });
+
+    it("titles a chat with no owner from nothing", async () => {
+        const threadId = await threadWith({ userId: undefined });
+
+        await rowIn(threadId)(1, { message: { content: "Plan a trip", role: "user" }, userId: undefined });
+
+        await expect(promptOf(threadId)).resolves.toBeUndefined();
+    });
+});
+
 describe("the prompt a title is written from, at the time of the write", () => {
     it("writes while the prompt is still on the active path, and refuses once the leaf is on a branch it is not on", async () => {
         const threadId = await threadWith();

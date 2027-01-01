@@ -63,6 +63,13 @@ vi.mock("./contexts/waiting-details-context", () => {
     return { WaitingDetailsProvider: ({ children }: { children: unknown }) => children, useWaitingDetail: (): undefined => undefined };
 });
 
+// No listed chat runs on a computer. One map for every render, as the hook keeps it.
+vi.mock("./hooks/use-computers", () => {
+    const computers = new Map();
+
+    return { useComputers: () => computers };
+});
+
 vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {
@@ -228,14 +235,10 @@ const Harness = () => {
                 collapsedProjects={new Set()}
                 currentThreadId={undefined}
                 expandedThreads={new Set()}
-                isSearchLoading={false}
                 isSelectionMode={false}
                 lastSelectedIndex={-1}
                 loadingStates={loadingStates}
-                messageSearchResults={undefined}
                 onExitSelectionMode={() => {}}
-                searchQuery=""
-                searchType="threads"
                 selectedThreadIds={new Set()}
                 setLastSelectedIndex={() => {}}
                 setLoadingStates={setLoadingStates}
@@ -243,7 +246,6 @@ const Harness = () => {
                 setShowKeyboardHelp={() => {}}
                 showKeyboardHelp={false}
                 threadRelationships={[]}
-                threadSearchResults={undefined}
                 toggleExpanded={() => {}}
                 toggleGroupCollapsed={() => {}}
             />

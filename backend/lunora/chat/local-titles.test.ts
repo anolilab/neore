@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sha256Hex } from "../lib/crypto";
 import { encryptKey } from "../lib/encryption";
+import { COMPUTER_MARKS, userTextContent } from "../lib/not-typed-text";
 import schema from "../schema";
 import { getLocalTitleNeed, saveLocalTitle, titleFromPrompt } from "./local-titles";
 
@@ -30,6 +31,14 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUserForQuery: sessionFrom,
         getSessionUserForQueryLite: sessionFrom,
     };
+});
+/** Whether the caller's sign-in is someone else's (an admin acting as the owner, a browser extension's grant). */
+const notOwn = vi.hoisted(() => {
+    return { value: false };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => notOwn.value };
 });
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
@@ -117,6 +126,20 @@ describe("getLocalTitleNeed", () => {
                 }),
         );
         await expect(need(host)).resolves.not.toBeNull();
+
+        // An imported transcript's prompt, or an older app's: nobody said who typed it, and it still names the chat it is in.
+        const recalled = await seedChat();
+
+        await run(async (ctx) => {
+            for (const threadId of [host, recalled]) {
+                const prompt = await ctx.db.messages.findFirst({ where: { threadId } });
+
+                await ctx.db.patch("messages", prompt._id, { message: { content: userTextContent(prompt.text, COMPUTER_MARKS), role: "user" } });
+            }
+        });
+        await expect(need(host)).resolves.toMatchObject({ prompt: "How do I bake a loaf of bread at home?" });
+        // Recalled into a cloud chat it names nothing.
+        await expect(need(recalled)).resolves.toBeNull();
     });
 
     it("gives no one else the prompt, and none of a locked chat", async () => {
@@ -129,6 +152,77 @@ describe("getLocalTitleNeed", () => {
 });
 
 describe("saveLocalTitle", () => {
+    it("marks the chat as holding another's words when a sign-in that is not the owner's own sends the title, and not for the owner's", async () => {
+        await choose(MODEL);
+
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const own = await seedChat();
+        const ownNeed = await need(own);
+
+        await save(own, { expectedTitleDigest: ownNeed?.expectedTitleDigest, title: "Baking" });
+        expect(await markOf(own)).toBeUndefined();
+
+        const sent = await seedChat();
+        const sentNeed = await need(sent);
+
+        notOwn.value = true;
+
+        try {
+            await save(sent, { expectedTitleDigest: sentNeed?.expectedTitleDigest, title: "Their words" });
+        } finally {
+            notOwn.value = false;
+        }
+
+        expect(await markOf(sent)).toEqual(expect.any(Number));
+    });
+
+    it("marks the chat when the owner's title instructions came from a sign-in not their own, though the owner's own sign-in sends the title", async () => {
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const settingsId = await run(
+            async (ctx) => await ctx.db.insert("userSettings", { backgroundModel: MODEL, threadTitleInstructions: "Short titles.", userId: OWNER }),
+        );
+        const saveTitle = async () => {
+            const threadId = await seedChat();
+            const titleNeed = await need(threadId);
+
+            await save(threadId, { expectedTitleDigest: titleNeed?.expectedTitleDigest, title: "Baking" });
+
+            return await markOf(threadId);
+        };
+
+        // The owner's own instructions mark nothing.
+        expect(await saveTitle()).toBeUndefined();
+
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { titleInstructionsByOthersAt: 1 }));
+        expect(await saveTitle()).toEqual(expect.any(Number));
+
+        // A stamp kept after the instructions were cleared: no instructions reach the local model, so the title marks nothing.
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { threadTitleInstructions: "" }));
+        expect(await saveTitle()).toBeUndefined();
+    });
+
+    it("marks the chat when the owner's language, written from a sign-in not their own, was handed to the local model", async () => {
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const settingsId = await run(async (ctx) => await ctx.db.insert("userSettings", { backgroundModel: MODEL, language: "German", userId: OWNER }));
+        const saveTitle = async (thread: Record<string, unknown> = {}) => {
+            const threadId = await seedChat(thread);
+            const titleNeed = await need(threadId);
+
+            await save(threadId, { expectedTitleDigest: titleNeed?.expectedTitleDigest, title: "Baking" });
+
+            return { language: titleNeed?.language, mark: await markOf(threadId) };
+        };
+
+        // The owner's own language marks nothing.
+        expect(await saveTitle()).toStrictEqual({ language: "German", mark: undefined });
+
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { personalizationByImpersonator: true }));
+        expect(await saveTitle()).toStrictEqual({ language: "German", mark: expect.any(Number) });
+
+        // The chat's own language is handed out instead of the owner's: nothing flagged reached the model.
+        expect(await saveTitle({ language: "English" })).toStrictEqual({ language: "English", mark: undefined });
+    });
+
     it("keeps the model's title on one line, and a name the owner gave meanwhile over it", async () => {
         await choose(MODEL);
 
@@ -190,5 +284,45 @@ describe("titleFromPrompt", () => {
         await stand(named);
         await stand(locked);
         expect([await titleOf(named), await titleOf(locked)]).toStrictEqual(["Mine", "New Chat"]);
+    });
+
+    it("builds no title from another author's, a guest's, a not-typed or another person's masked row", async () => {
+        await choose(MODEL);
+
+        const refused: Record<string, unknown>[] = [
+            { message: { content: "Their prompt about taxes", role: "user" }, userId: "someone-else" },
+            { message: { content: [{ providerOptions: { neore: { guestText: "n1" } }, text: "Guest taxes", type: "text" }], role: "user" } },
+            { message: { content: [{ providerOptions: { neore: { notTyped: { draft: "promptLink" } } }, text: "Link taxes", type: "text" }], role: "user" } },
+            { maskOwner: "someone-else", message: { content: "Masked taxes", role: "user" } },
+        ];
+
+        for (const fields of refused) {
+            const threadId = await run(async (ctx) => {
+                const id = await ctx.db.insert("threads", { status: "active", title: "New Chat", userId: OWNER });
+
+                await ctx.db.insert("messages", { order: 0, status: "success", stepOrder: 0, threadId: id, tool: false, userId: OWNER, ...fields });
+
+                return id as string;
+            });
+
+            await stand(threadId);
+            expect(await titleOf(threadId)).toBe("New Chat");
+            await expect(need(threadId)).resolves.toBeNull();
+
+            // A later row the owner typed is the one the chat is named after.
+            await run(async (ctx) => {
+                await ctx.db.insert("messages", {
+                    message: { content: "Plan a garden layout", role: "user" },
+                    order: 1,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                });
+            });
+            await stand(threadId);
+            expect(await titleOf(threadId)).toBe("Plan a garden layout");
+        }
     });
 });

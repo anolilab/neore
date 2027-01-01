@@ -34,6 +34,12 @@ export const MAX_OPEN_ACP_RESTORES_PER_DEVICE = 1;
 export const MAX_OPEN_ACP_MOVES_PER_DEVICE = 1;
 /** `acp_handoff` reads a whole folder and pushes a branch: its own budget, one at a time per computer. */
 export const MAX_OPEN_ACP_HANDOFFS_PER_DEVICE = 1;
+/** `acp_retire` ends an agent, commits and deletes a folder: its own budget, for the others of two runs of three agents at once. */
+export const MAX_OPEN_ACP_RETIRES_PER_DEVICE = 4;
+/** A Diagnostics page asks again and again: its own budget, for a page on the phone and one in the browser that both show Now and History. */
+export const MAX_OPEN_ACP_USAGE_READS_PER_DEVICE = 4;
+/** A Stop on that page: apart from what it reads, which must not hold one up. */
+export const MAX_OPEN_ACP_USAGE_STOPS_PER_DEVICE = 2;
 
 /**
  * The sign-in calls another device sends (`devices/auth.ts`) are counted apart as well, so a sign-in that waits for the person never holds one of
@@ -59,7 +65,13 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_restore",
     "acp_move",
     "acp_handoff",
+    "acp_retire",
+    "acp_usage_read",
+    "acp_usage_stop",
 ];
+
+/** The calls of a Diagnostics page that is open on another device (`usage.ts`): no thread, and an answer that is never kept with the call. */
+export const ACP_USAGE_TOOLS: ReadonlyArray<string> = ["acp_usage_read", "acp_usage_stop"];
 
 /** The tools a computer that runs background commands advertises (`jobs.ts`). The stop's presence is that capability. */
 export const SHELL_JOB_STOP_TOOL = "shell_job_stop";
@@ -240,6 +252,57 @@ export const MIN_STEER_PROTOCOL = 15;
  */
 export const MIN_STEER_EVENT_PROTOCOL = 16;
 
+/**
+ * The first protocol whose core reads a start's `resumed: true`: the chat goes on in the agent session Neore itself had open before it stopped, so its
+ * requests may be allowed from another device. An older core drops the key and refuses every remote allow of a session that loads a saved one, so the
+ * backend signs the key, and offers the allow, only at this protocol or above. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_RESUMED_ALLOW_PROTOCOL = 17;
+
+/**
+ * The first protocol whose desktop takes a start's `worktree.only` (the approved folder itself is no answer) and reports how many worktrees a folder still
+ * takes. An older build refuses a start with a key it does not know, and without the key it would open the agent in the folder itself when that is no
+ * repository with a commit, so several agents with one task are never sent to it. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_WORKTREE_ONLY_PROTOCOL = 18;
+
+/**
+ * The first protocol whose desktop takes a start's `model`: the session opens on that model or not at all. An older build drops the key and would answer on the
+ * agent's default model, so a start that needs one is never sent to it. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_START_MODEL_PROTOCOL = 19;
+
+/**
+ * The first protocol whose desktop answers `acp_retire`, and keeps the run a worktree is made for (a start's `worktree.run`), which it judges that call by. An
+ * older build never signs a result for the call and refuses a start with a key it does not know, so neither is sent to one. `constants.test.ts` pins it at or
+ * below the Rust constant.
+ */
+export const MIN_RETIRE_PROTOCOL = 20;
+
+/**
+ * The first protocol whose desktop answers `acp_usage_read` and `acp_usage_stop`. An older build never signs a result for them: one below this, or one that
+ * reports none, is told to update instead. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_USAGE_PROTOCOL = 21;
+
+/** How long such a call waits for its computer: whoever asked has given up by then, and a page that is still open asks again. */
+export const USAGE_CALL_DEADLINE_MS = 30_000;
+
+/** The longest an answer about what a computer's programs use is kept when nobody took it. */
+export const USAGE_ANSWER_KEPT_MS = 60_000;
+
+/**
+ * The first wire protocol (`BACKEND_PROTOCOL_VERSION` in `device-core/src/envelope.rs`) that takes a call an API key made: an envelope of version 2 with an
+ * `origin`. An older build reads version 1 alone and refuses it without a word, so none is sent there. Unreported is NOT capable.
+ */
+export const MIN_KEY_START_PROTOCOL = 22;
+
+/**
+ * The first protocol whose desktop takes a run nobody is there for: a call with an `origin` of the kind `unattended`. An older build does not know the kind, or not every source, and
+ * refuses the call without a word, so none is sent there. Unreported is NOT capable.
+ */
+export const MIN_UNATTENDED_PROTOCOL = 24;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 
@@ -270,6 +333,9 @@ export const DEVICE_LIMIT_CODE = "DEVICE_LIMIT";
 
 /** The `data.code` of the refusal for a pairing code whose device was revoked: final, the code never pairs again. */
 export const PAIRING_REVOKED_CODE = "PAIRING_REVOKED";
+
+/** The refusal of a code, of a machine or of the CLI, whose approving sign-in has ended. */
+export const ENDED_APPROVAL_MESSAGE = "The sign-in that approved this code has ended. Start again with a new code.";
 
 /**
  * How long a revoked pairing code is remembered. A code lives 30 minutes (`auth/cli-device-auth.ts`), and a restored

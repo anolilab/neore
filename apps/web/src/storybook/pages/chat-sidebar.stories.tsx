@@ -226,34 +226,6 @@ export const FilterMenu: Story = {
     },
 };
 
-/** The top bar's search field filters the list below; a title search finds the launch thread. */
-export const Search: Story = {
-    // Flaky missing-element timeout in the play; kept out of the test run until the wait is fixed. Tracked in #1189.
-    tags: ["!test"],
-    parameters: {
-        msw: {
-            handlers: {
-                lunora: lunoraHandlers(
-                    ...sidebarFixtures(),
-                    lunora(api.chat.functions.searchThreads, () => pageOf([THREADS.main]) as unknown as ReturnOf<typeof api.chat.functions.searchThreads>),
-                ),
-            },
-        },
-    },
-    play: async ({ canvasElement }) => {
-        const root = await sidebar(canvasElement);
-
-        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
-
-        await userEvent.type(field, "launch");
-        await expect(field).toHaveValue("launch");
-        await expect(await root.findByRole("link", { name: "Plan the Q1 product launch" }, PAGE_WAIT)).toBeInTheDocument();
-        await waitFor(() => expect(root.queryByRole("link", { name: "Pricing page copy" })).not.toBeInTheDocument(), PAGE_WAIT);
-        // The section bar steps aside while a search runs: it looks through every thread.
-        await waitFor(() => expect(root.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).not.toBeInTheDocument());
-    },
-};
-
 /** What the signed-in persona (`user_pro`) searched before, on this device. */
 const RECENT_SEARCHES = [
     { query: "launch", type: "threads" },
@@ -271,19 +243,25 @@ export const RecentSearches: Story = {
 
         return () => {
             localStorage.removeItem(RECENT_SEARCHES_KEY);
+            useThreadListUIStore.setState({ isSearchOpen: false, searchQuery: "" });
         };
     },
     play: async ({ canvasElement }) => {
         const root = within(canvasElement.ownerDocument.body);
 
-        // A phone's field is in the sidebar sheet.
+        // A phone's search is a screen of its own, which lists them.
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
             const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
 
             await userEvent.click(toggles[0] as HTMLElement);
+            await userEvent.click(await root.findByRole("button", { name: "Search" }, PAGE_WAIT));
+            await userEvent.click(await root.findByRole("button", { name: "refund policy" }, PAGE_WAIT));
+            await expect(root.getByRole("combobox")).toHaveValue("refund policy");
+
+            return;
         }
 
-        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
+        const field = await root.findByRole("combobox", { name: "Search chats and messages" }, PAGE_WAIT);
 
         await userEvent.click(field);
 
@@ -292,6 +270,63 @@ export const RecentSearches: Story = {
         await expect(within(list).getAllByRole("option")).toHaveLength(RECENT_SEARCHES.length);
         await userEvent.keyboard("{ArrowDown}{ArrowDown}");
         await expect(within(list).getByRole("option", { name: /refund policy/ })).toHaveAttribute("aria-selected", "true");
+    },
+};
+
+/** How far the middle of the search in the top bar is from the middle of the chat panel under it. */
+const searchOffset = (root: HTMLElement): number => {
+    const box = (selector: string): DOMRect | undefined => root.querySelector(selector)?.getBoundingClientRect();
+    const field = box("[data-shell-bar] [data-search-field]");
+    const panel = box("[data-focus-area='thread']");
+
+    if (!field || !panel) {
+        return NaN;
+    }
+
+    return Math.abs((field.left + field.right) / 2 - (panel.left + panel.right) / 2);
+};
+
+/** The search stands in the middle of the chat, with the details panel open too. */
+export const SearchAboveTheChat: Story = {
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        // A phone has no bar.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            return;
+        }
+
+        await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
+        await userEvent.click(root.getAllByRole("button", { name: "Toggle Sidebar" }).at(-1) as HTMLElement);
+        await root.findByRole("complementary", { name: "Chat details" }, PAGE_WAIT);
+        await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
+    },
+};
+
+/** The account's picture at the foot of the rail opens its menu while the chat list, which carries the account too, is folded away. */
+export const AccountFromTheRail: Story = {
+    play: async ({ canvasElement }) => {
+        // A phone has no rail: its menu carries the account.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            return;
+        }
+
+        // Not on the signed-out page that stands in while the chat loads: it has a button of the same name.
+        const root = await sidebar(canvasElement);
+        const page = within(canvasElement.ownerDocument.body);
+        const [toggle] = root.getAllByRole("button", { name: /^Toggle (left )?sidebar$/iu });
+
+        await userEvent.click(toggle as HTMLElement);
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await userEvent.click(root.getByRole("button", { name: "Open user menu" }));
+        // The menu fades in.
+        await waitFor(() => expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible(), PAGE_WAIT);
+
+        // The app keeps the list folded for the next visit, and so for the next story.
+        await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(page.queryByRole("menu")).not.toBeInTheDocument());
+        await userEvent.click(toggle as HTMLElement);
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
     },
 };
 
@@ -654,8 +689,8 @@ const MIXED_THREADS = [
 ];
 
 /**
- * The second line tells threads apart instead of repeating the model: a model only when it is not the default, a project where the
- * section does not name it already (Needs you), "Runs on your computer" for a computer thread, and nothing for a plain chat.
+ * A row tells threads apart instead of repeating the model: a model only when it is not the default, a project where the section does not
+ * name it already (Needs you), "Runs on your computer" for a computer thread whose computer is not known, and nothing for a plain chat.
  */
 export const MixedRows: Story = {
     parameters: {
@@ -680,6 +715,86 @@ export const MixedRows: Story = {
         await expect(root.getAllByText("Runs on your computer")).toHaveLength(2);
         // The section header and the needs-you row name the project; the rows inside its own section do not.
         await expect(root.getAllByText("Launch")).toHaveLength(2);
+    },
+};
+
+const COMPUTERS = [
+    { _id: "device_macbook", createdAt: ago(60 * DAY), name: "MacBook Pro", platform: "macos", toolNames: [], updateRequired: false },
+    { _id: "device_nova", createdAt: ago(60 * DAY), name: "nova", platform: "linux", toolNames: [], transport: "ssh", updateRequired: false },
+];
+
+const onComputer = (hostDeviceId: string, hostAgentKey: string, hostAgentLabel: string) => {
+    return { hostAgentKey, hostAgentLabel, hostDeviceId, runner: "host" as const };
+};
+
+/** Chats on two computers with four agents, one of them without a mark of its own, one on a computer that was removed since. */
+const COMPUTER_THREADS = [
+    THREADS.main,
+    thread({
+        ...onComputer("device_nova", "claude", "Claude Code"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000051",
+        awaitingInput: "approval",
+        lastReplyAt: ago(5 * MINUTE),
+        projectId: MIXED_PROJECT._id,
+        title: "Publish the package",
+        updatedAt: ago(5 * MINUTE),
+    }),
+    thread({
+        ...onComputer("device_macbook", "codex", "Codex"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000052",
+        lastReplyAt: ago(MINUTE),
+        projectId: MIXED_PROJECT._id,
+        status: "running",
+        title: "Compare what the agents changed",
+        updatedAt: ago(MINUTE),
+    }),
+    thread({
+        ...onComputer("device_macbook", "claude", "Claude Code"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000053",
+        lastViewedAt: ago(MINUTE),
+        projectId: MIXED_PROJECT._id,
+        title: "Add tab shortcuts",
+    }),
+    thread({
+        ...onComputer("device_nova", "opencode", "OpenCode"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000054",
+        lastViewedAt: ago(MINUTE),
+        title: "Tidy the deploy script",
+    }),
+    thread({
+        ...onComputer("device_gone", "in-house", "In-house agent"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000055",
+        lastViewedAt: ago(MINUTE),
+        title: "Old build triage",
+    }),
+];
+
+/** A chat that runs on a computer names it and shows its agent's mark. Its project stands above the title, only where the section does not name it. */
+export const OnComputers: Story = {
+    parameters: {
+        // The project section's sortable wrapper, as in `MixedRows`.
+        a11y: { test: "todo" },
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ threads: COMPUTER_THREADS }),
+                    lunora(api.projects.functions.listProjects, () => pageOf([{ ...MIXED_PROJECT, color: "#2f6df2", icon: "rocket" }]) as never),
+                    lunora(api.devices.functions.listDevices, COMPUTERS as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findAllByText("MacBook Pro", undefined, PAGE_WAIT)).toHaveLength(2);
+        await expect(root.getAllByText("nova")).toHaveLength(2);
+        await expect(root.getByText("Device removed")).toBeInTheDocument();
+        await expect(root.getAllByText("Claude Code")).toHaveLength(2);
+        // Above the two titles outside the project's section, and in the section's own header.
+        await expect(root.getAllByText("Launch")).toHaveLength(3);
     },
 };
 

@@ -17,8 +17,8 @@
  * - Linear issues are NOT fetched: their pages sit behind sign-in, so a fetch
  *   returns the login page's metadata. The card is built from the URL alone.
  */
-import { readCappedText } from "../../lib/capped-text";
-import { parseAttributes, readHtmlPage } from "../../lib/html-page";
+import { readHtmlPage } from "../../lib/html-page";
+import { readCappedText } from "../../lib/read-body";
 
 /** Total time budget for one preview, headers and body together. */
 export const LINK_PREVIEW_TIMEOUT_MS = 5000;
@@ -193,9 +193,6 @@ export const classifyUrl = (url: string): UrlTarget => {
 // HTML metadata
 // ---------------------------------------------------------------------------
 
-// The attribute run is bounded, so a `<meta` with no closing `>` cannot make
-// every later match rescan the rest of the document.
-const TAG_RE = /<(meta|link)\b([^>]{0,4096})>/giu;
 const WHITESPACE_RE = /\s+/gu;
 const ENTITY_RE = /&(#x[\da-f]+|#\d+|[a-z]+);/giu;
 
@@ -253,35 +250,18 @@ export interface HtmlMeta {
 }
 
 /** The card's title, or the page's own, which `readHtmlPage` has decoded already: decoding it again would turn `&amp;amp;` into `&`. */
-const titleOf = (meta: Map<string, string>, html: string): string | undefined => {
+const titleOf = (meta: ReadonlyMap<string, string>, title = ""): string | undefined => {
     const fromCard = meta.get("og:title") ?? meta.get("twitter:title");
 
-    return fromCard === undefined ? tidy(readHtmlPage(html).title ?? "", MAX_TITLE_CHARS) : clean(fromCard, MAX_TITLE_CHARS);
+    return fromCard === undefined ? tidy(title, MAX_TITLE_CHARS) : clean(fromCard, MAX_TITLE_CHARS);
 };
 
-/**
- * OpenGraph / Twitter card / plain `<title>` metadata from an HTML document.
- * Regex over the (capped) text rather than a DOM: Workers have no DOMParser,
- * and only a handful of head tags matter.
- */
-export const parseHtmlMeta = (html: string, baseUrl: string): HtmlMeta => {
-    const meta = new Map<string, string>();
+/** OpenGraph / Twitter card / plain `<title>` metadata from an HTML document. */
+export const parseHtmlMeta = (html: string, baseUrl: string, isXml = false): HtmlMeta => {
+    const { links, meta, title } = readHtmlPage(html, { isXml });
     let favicon: string | undefined;
 
-    for (const match of html.matchAll(TAG_RE)) {
-        const attributes = parseAttributes(match[2] ?? "");
-
-        if (match[1]?.toLowerCase() === "meta") {
-            const key = (attributes.get("property") ?? attributes.get("name"))?.toLowerCase();
-            const content = attributes.get("content");
-
-            if (key && content !== undefined && !meta.has(key)) {
-                meta.set(key, content);
-            }
-
-            continue;
-        }
-
+    for (const attributes of links) {
         const relations = attributes.get("rel")?.toLowerCase().split(WHITESPACE_RE) ?? [];
 
         if (favicon === undefined && (relations.includes("icon") || relations.includes("apple-touch-icon"))) {
@@ -294,7 +274,7 @@ export const parseHtmlMeta = (html: string, baseUrl: string): HtmlMeta => {
         favicon,
         image: resolveImageUrl(meta.get("og:image") ?? meta.get("og:image:url") ?? meta.get("twitter:image"), baseUrl),
         siteName: clean(meta.get("og:site_name") ?? meta.get("application-name"), MAX_SITE_NAME_CHARS),
-        title: titleOf(meta, html),
+        title: titleOf(meta, title),
     };
 };
 
@@ -364,14 +344,16 @@ const fetchGenericPreview = async (url: string, dependencies: LinkPreviewDepende
             continue;
         }
 
-        if (!response.ok || !HTML_TYPE_RE.test(response.headers.get("content-type") ?? "")) {
+        const contentType = response.headers.get("content-type") ?? "";
+
+        if (!response.ok || !HTML_TYPE_RE.test(contentType)) {
             await cancelBody(response);
 
             return failed(url);
         }
 
         const { text: html } = await readCappedText(response, MAX_HTML_BYTES, LINK_PREVIEW_TIMEOUT_MS - (dependencies.now() - startedAt));
-        const meta = parseHtmlMeta(html, current);
+        const meta = parseHtmlMeta(html, current, contentType.toLowerCase().includes("xhtml"));
 
         if (!meta.title && !meta.description) {
             return failed(url);

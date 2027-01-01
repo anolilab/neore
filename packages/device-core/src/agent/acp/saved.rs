@@ -6,7 +6,7 @@
 //! is sent, with every compaction's splice applied). A compaction therefore loses nothing from the record.
 //!
 //! What a line holds is closed on purpose: the messages of the conversation (the person's prompts, the model's text, a tool's
-//! name, input and result), the folder and the three settings of a session. It never copies anything from the person's
+//! name, input and result), the folder, the three settings of a session and what its calls cost. It never copies anything from the person's
 //! variables, a server's environment, the first line of standard input, or the request that opened the session (its
 //! `mcpServers` carry an environment). [`Agent::save`] is the one writer: it cuts every string past [`MAX_FIELD`] and
 //! scrubs the line before it is written, and the model's reasoning blocks are not saved (their signatures bind them to the
@@ -278,6 +278,7 @@ impl Agent {
             .clone()
             .filter(|mode| MODES.iter().any(|(known, _)| known == mode))
             .unwrap_or_else(|| MODES[0].0.to_owned());
+        session.cost = restored.cost;
         session.history = restored.history;
         session.join_next_prompt = restored.join_next_prompt;
         session.turn_start = restored.turn_start;
@@ -339,7 +340,7 @@ impl Agent {
                 name: saved.to_owned(),
                 context: None,
                 price: None,
-                cache_price: None,
+                cache_price: CachePrice::default(),
             }];
 
             kept.extend(models.iter().cloned());

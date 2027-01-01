@@ -67,9 +67,9 @@
   Text the owner did not type is marked where it is saved (`lib/not-typed-text.ts`, `neore.notTyped`) and refused by
   name: a prompt, edit, steer or local turn an admin sent while impersonating, and a composer draft from a `?prompt=` or
   `?initialMessage=` link, anything the desktop shell hands over (a `neore://new?text=` link, a share, the Quick
-  Composer), a saved prompt whose words (content, variable defaults) not all the viewer wrote, unimpersonated (`isOwnPromptContent`;
+  Composer), a saved prompt whose words (content, variable defaults) not all the viewer wrote from their own sign-in (`isOwnPromptContent`;
   `prompts/content-author.ts` records them from the session, never `userId`, and only grows: another writer or an
-  impersonated write of any part stays on the row until a restore), forwarded messages (`handOffLandingMessage` carries
+  impersonated or extension write (`callerSessionNotOwn`) of any part stays on the row until a restore), forwarded messages (`handOffLandingMessage` carries
   the mark to the new chat), a reply's text sent as a prompt (Generate image/video, `assistantText`), any suggestion
   clicked (follow-ups, welcome screen, search, canvas quick actions, onboarding templates), the prompt improver's Apply,
   a gallery item's stored prompt even edited, and an organization's variable default or active name filled into a
@@ -84,7 +84,7 @@
   stored mark, `steerRun` and `saveLocalTurn` use; the `/chat/start`, steer and verdict tests walk the list. Words an admin wrote while
   impersonating are marked on their row from the session, and the mark stays through any own edit; only the owner's
   "Keep as mine" clears one field's mark (`keepBotInstructions`, `keepPersonalization`, `keepVariableValue` per name;
-  FORBIDDEN while impersonating; web `features/admin/components/changed-by-admin-mark.tsx`): a bot's name or instructions (`instructionsByImpersonator`), personalization and language
+  FORBIDDEN from any sign-in `callerSessionNotOwn` rejects, which also sets all three marks: an admin's, an extension's grant; web `features/admin/components/changed-by-admin-mark.tsx`): a bot's name or instructions (`instructionsByImpersonator`), personalization and language
   (`personalizationByImpersonator`, `auth/lib/personalization.ts`, also `initializeUserSettings`; a field sent unchanged
   marks nothing), and variable values (`variablesByImpersonator`, user, organization and thread rows, per name: only a value changed or
   added over the stored one, `prompts/functions.ts#markedNames`; `getResolvedVariables` reports them as `impersonated` and the composer marks the draft so). `loadRunContext` names each

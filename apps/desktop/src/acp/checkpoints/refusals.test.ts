@@ -26,6 +26,8 @@ const TREE = "a".repeat(40);
 /** Not an answer about the path. The last is what a core without this method says. */
 const CAN_PASS = new Set(["core.checkpointPutBack is not a function", "io", "not_enabled", "unsupported_platform"]);
 const PHRASES = ["changed", "denied", "outside_folder", "path", "secret", "too_large", ...CAN_PASS];
+/** What the run says it stopped for; `fault` for every other word. */
+const REASONS: Record<string, string> = { denied: "denied", not_enabled: "not_enabled", outside_folder: "in_the_way" };
 const STEPS: Step[] = ["putBack", "stat", "write"];
 const LEFT = /^\.neore-restore-/u;
 
@@ -165,7 +167,7 @@ const endRefused = async ([action, row, state]: readonly [Action, string, State]
     made.world.set.refuse = undefined;
 
     if (isAsked && (CAN_PASS.has(phrase) || (mayBeAside && phrase !== "changed"))) {
-        expect(result, where).toBe("stopped");
+        expect(result, where).toEqual({ stopped: REASONS[phrase] ?? "fault" });
         // Still offered, and whole once the writer has no more to refuse.
         expect(await made.click(action), where).toMatchObject({ phrase: "restored", skipped: 0 });
         expect(disk(), where).toEqual(made.want[action]);
@@ -173,7 +175,7 @@ const endRefused = async ([action, row, state]: readonly [Action, string, State]
         return;
     }
 
-    expect(result, where).not.toBe("stopped");
+    expect(result, where).not.toHaveProperty("stopped");
     expect(made.open(), where).toBeUndefined();
     // The other file is never held up by this one.
     expect(disk().other, where).toBe(made.want[action].other);
@@ -206,7 +208,7 @@ describe("a restore that is ended while the writer refuses", () => {
         const made = stopped(row, state);
 
         made.world.set.refuse = () => "outside_folder";
-        expect(await made.click(action)).toBe("stopped");
+        expect(await made.click(action)).toEqual({ stopped: "closed" });
         made.world.set.refuse = undefined;
         expect(await made.click(action)).toMatchObject({ phrase: "restored", skipped: 0 });
         expect({ other: made.read(OTHER), row: made.read(ROW) }).toEqual(made.want[action]);
@@ -218,7 +220,7 @@ describe("a restore that is ended while the writer refuses", () => {
 
         // The restore, not the undo, is where the row is run.
         set.strandedAt = 1;
-        expect(await made.click("finish")).toBe("stopped");
+        expect(await made.click("finish")).toEqual({ stopped: "fault" });
         expect(made.read(ROW)).toBeUndefined();
         expect(made.asideIsLeft()).toBe(true);
 
@@ -232,7 +234,7 @@ describe("a restore that is ended while the writer refuses", () => {
 
         delete journal.running;
         made.world.set.refuse = (step) => (step === "putBack" ? "denied" : undefined);
-        expect(await (action === "finish" ? finishJournalOps : undoJournal)(made.env, journal)).toBe("stopped");
+        expect(await (action === "finish" ? finishJournalOps : undoJournal)(made.env, journal)).toEqual({ stopped: "denied" });
     });
 
     it("is told as left by an undo when the restored file cannot be read", async () => {

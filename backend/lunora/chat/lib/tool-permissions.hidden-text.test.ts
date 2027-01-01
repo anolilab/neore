@@ -168,3 +168,70 @@ describe("the last step of a run that pauses", () => {
         expect(lastStep.reached).toBe(true);
     });
 });
+
+describe("the line a call that would run unasked is held to", () => {
+    // Each row: a character that hides or reorders text and one on the other side of the line, then an example of each. The card still shows and warns for both.
+    const rows: [string, string, string, string][] = [
+        ["a right-to-left override", "a soft hyphen", "invoice\u{202E}fdp.exe", "Be\u{AD}richt"],
+        ["a direction isolate", "a line separator", "a\u{2066}b\u{2069}c", "one\u{2028}two"],
+        ["tag characters", "a paragraph separator", "hello\u{E0069}\u{E0067}", "one\u{2029}two"],
+        ["a zero-width space inside a word", "a zero-width space at a word's edge", "pass\u{200B}word", "notes\u{200B}.txt"],
+        ["a joiner between Latin letters", "a lone carriage return", "ad\u{200D}min", "one\rtwo"],
+        ["a byte order mark inside a word", "a byte order mark at the very start", "he\u{FEFF}llo", "\u{FEFF}hello"],
+        ["a zero-width space between digits", "a form feed", "100\u{200B}0", "one\ftwo"],
+        ["a misplaced variation selector", "an escape character", "a\u{FE0F}b", "one\u{1B}[0mtwo"],
+        ["an Arabic letter mark between digits", "an Arabic letter mark beside Arabic", "12\u{61C}34", "مرحبا\u{61C} ok"],
+        ["a left-to-right mark among Latin letters", "a Hangul filler before a space", "ab\u{200E}cd", "a\u{3164} b"],
+        ["an invisible operator inside a number", "a word joiner after a word", "10\u{2062}00", "end\u{2060} next"],
+    ];
+
+    it.each(rows)("asks for %s in a chat, and runs %s unasked", async (_hidesLabel, _shownLabel, hides, shown) => {
+        const { built } = build({ [mcp.key]: "auto" }, {});
+
+        expect(await asks(built, { path: hides })).toBe(true);
+        expect(await asks(built, { path: shown })).toBe(false);
+    });
+
+    it.each(rows)("refuses %s in a headless run, and runs %s", async (_hidesLabel, _shownLabel, hides, shown) => {
+        const { built, execute } = build({ [mcp.key]: "auto" }, { headless: true });
+
+        expect(await asks(built, { path: hides })).toBe(false);
+        expect(() => built.execute({ path: hides }, {})).toThrow(HIDDEN_TEXT_REFUSAL);
+        expect(execute).not.toHaveBeenCalled();
+
+        expect(await asks(built, { path: shown })).toBe(false);
+        expect(await built.execute({ path: shown }, {})).toBe("ran");
+    });
+
+    it.each([
+        ["two Arabic letter marks between digits", "12\u{61C}\u{61C}34"],
+        ["a zero-width space beside a soft hyphen", "pass\u{200B}\u{AD}word"],
+        ["an unassigned character that draws nothing, inside a word", "pass\u{FFF0}word"],
+        ["a right-to-left mark opening a paragraph after Hebrew", "\u{5D0}\u{2029}\u{200F}1 - 2"],
+        ["a right-to-left mark cut off from Hebrew by a spacing mark", "\u{5D0}\u{903}\u{200F}1 - 2"],
+        ["a right-to-left mark cut off from Hebrew by a left-to-right Kannada vowel sign", "\u{5D0}\u{CBF}\u{200F}1 - 2"],
+    ])("asks for %s in a chat, and refuses it in a headless run", async (_name, hides) => {
+        expect(await asks(build({ [mcp.key]: "auto" }, {}).built, { path: hides })).toBe(true);
+        expect(() => build({ [mcp.key]: "auto" }, { headless: true }).built.execute({ path: hides }, {})).toThrow(HIDDEN_TEXT_REFUSAL);
+    });
+
+    it.each([
+        ["an emoji with its selector", "\u{2764}\u{FE0F}"],
+        ["a subdivision flag", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"],
+        ["a right-to-left mark beside Hebrew", "שלום\u{200F} ok"],
+    ])("runs %s unasked, in a chat and in a headless run", async (_name, shown) => {
+        expect(await asks(build({ [mcp.key]: "auto" }, {}).built, { path: shown })).toBe(false);
+        expect(await build({ [mcp.key]: "auto" }, { headless: true }).built.execute({ path: shown }, {})).toBe("ran");
+    });
+
+    it("asks for arguments nested too deep to read in a chat, and refuses them in a headless run, instead of running out of stack", async () => {
+        let deep: unknown = "x";
+
+        for (let level = 0; level < 100_000; level += 1) {
+            deep = [deep];
+        }
+
+        expect(await asks(build({ [mcp.key]: "auto" }, {}).built, { path: deep })).toBe(true);
+        expect(() => build({ [mcp.key]: "auto" }, { headless: true }).built.execute({ path: deep }, {})).toThrow(HIDDEN_TEXT_REFUSAL);
+    });
+});

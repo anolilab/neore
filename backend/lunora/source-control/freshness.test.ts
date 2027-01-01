@@ -23,6 +23,7 @@ import { hostPoll, runRepoPoll } from "./freshness-poll";
 import { disableWatchWebhook, enableWatchWebhook, listWatchedRepositories, unwatchRepo, watchRepo } from "./freshness";
 import { runShardTick } from "../lib/shard-housekeeping";
 import { handleWatchWebhook, routeWatchWebhook } from "./webhook";
+import { signedIn } from "../../test/signed-in";
 
 const { checkRateLimit, noteShardDue, registry } = vi.hoisted(() => {
     return {
@@ -103,7 +104,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-const as = (userId: string) => harness.withIdentity({ userId });
+const as = (userId: string) => signedIn(harness, userId);
 
 // ─── The fake host ───────────────────────────────────────────────────────────
 

@@ -54,6 +54,14 @@ describe("model filters and a model Cloudflare removed", () => {
         expect(getModelRejectionReason(qwen, { allowedModels: ["cf-gpt-oss-120b"] })).toContain("not in the allowed models list");
     });
 
+    it("reads a rule on a model OpenRouter no longer lists as a rule on its successor", () => {
+        const grok = { modelId: "x-ai/grok-4.3", provider: "openrouter", regions: ["US"] };
+
+        expect(getModelRejectionReason(grok, { blockedModels: ["x-ai/grok-4-fast"] })).toContain("blocked");
+        expect(getModelRejectionReason({ ...grok, modelId: "x-ai/grok-4-fast" }, { blockedModels: ["x-ai/grok-4.3"] })).toContain("blocked");
+        expect(getModelRejectionReason(grok, { allowedModels: ["x-ai/grok-code-fast-1"] })).toBeNull();
+    });
+
     it("leaves ids that were never removed as they were", () => {
         expect(getModelRejectionReason({ modelId: "cf-gpt-oss-120b", provider: "cloudflare" }, { blockedModels: ["cf-kimi-k2.5"] })).toBeNull();
     });

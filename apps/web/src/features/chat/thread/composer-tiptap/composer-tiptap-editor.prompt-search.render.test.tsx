@@ -9,41 +9,13 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 
-vi.mock("@lingui/react/macro", () => {
-    return {
-        useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
-        },
-    };
-});
+const kit = await vi.hoisted(async () => await import("./composer-tiptap-editor-test-kit"));
 
-vi.mock("@/features/auth/hooks/use-user-settings", () => {
-    return {
-        useUserSettings: () => {
-            return { data: null };
-        },
-    };
-});
-
-vi.mock("@/features/chat/core/hooks/use-favorite-models", () => {
-    return {
-        default: () => {
-            return { favoriteModelIds: [] };
-        },
-    };
-});
-
-vi.mock("@/hooks/use-feature-flagged-models", () => {
-    return { default: () => [] };
-});
-
-vi.mock("@lingui/core/macro", () => {
-    return {
-        msg: (strings: TemplateStringsArray) => {
-            return { id: strings.join("") };
-        },
-    };
-});
+vi.mock("@lingui/react/macro", () => kit.lingui);
+vi.mock("@/features/auth/hooks/use-user-settings", () => kit.noUserSettings);
+vi.mock("@/features/chat/core/hooks/use-favorite-models", () => kit.noFavoriteModels);
+vi.mock("@/hooks/use-feature-flagged-models", () => kit.noFlaggedModels);
+vi.mock("@lingui/core/macro", () => kit.linguiCore);
 
 // The slash menu's open state, as the popup is handed it: an open menu takes the arrows, Enter and Escape on `window`.
 const slashMenu = vi.hoisted(() => {
@@ -60,17 +32,9 @@ vi.mock("./slash-command-popup", () => {
     };
 });
 
-vi.mock("./file-mention-popup", () => {
-    return { default: () => null };
-});
-
-vi.mock("./use-mention-prefetch", () => {
-    return { default: () => false };
-});
-
-vi.mock("./variable-autocomplete-popup", () => {
-    return { default: () => null };
-});
+vi.mock("./file-mention-popup", () => kit.noPopup);
+vi.mock("./use-mention-prefetch", () => kit.noMentionPrefetch);
+vi.mock("./variable-autocomplete-popup", () => kit.noPopup);
 
 const { ComposerTiptapEditor } = await import("./composer-tiptap-editor");
 

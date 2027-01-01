@@ -101,9 +101,11 @@ const PickList = <T extends string>({ empty, hasFailed, isLoading, label, onChan
                             list.current?.focus();
                         }}
                     />
-                    {plural(gone.length, {
-                        one: "# picked entry is not available here: deleted, switched off, or from another project or organization. Runs get nothing from it.",
-                        other: "# picked entries are not available here: deleted, switched off, or from another project or organization. Runs get nothing from them.",
+                    {t({
+                        message: plural(gone.length, {
+                            one: "# picked entry is not available here: deleted, switched off, or from another project or organization. Runs get nothing from it.",
+                            other: "# picked entries are not available here: deleted, switched off, or from another project or organization. Runs get nothing from them.",
+                        }),
                     })}
                 </Label>
             )}

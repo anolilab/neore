@@ -10,6 +10,47 @@
         <script src="device.js" defer></script>
     </head>
     <body>
+        <!-- The icons, each drawn once and used by its name. -->
+        <svg width="0" height="0" aria-hidden="true" class="sr-only">
+            <symbol id="icon-agents" viewBox="0 0 256 256">
+                <path
+                    d="M200,48H136V16a8,8,0,0,0-16,0V48H56A32,32,0,0,0,24,80V192a32,32,0,0,0,32,32H200a32,32,0,0,0,32-32V80A32,32,0,0,0,200,48Zm16,144a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V80A16,16,0,0,1,56,64H200a16,16,0,0,1,16,16Zm-52-56H92a28,28,0,0,0,0,56h72a28,28,0,0,0,0-56Zm-24,16v24H116V152ZM80,164a12,12,0,0,1,12-12h8v24H92A12,12,0,0,1,80,164Zm84,12h-8V152h8a12,12,0,0,1,0,24ZM72,108a12,12,0,1,1,12,12A12,12,0,0,1,72,108Zm88,0a12,12,0,1,1,12,12A12,12,0,0,1,160,108Z"
+                ></path>
+            </symbol>
+            <symbol id="icon-folders" viewBox="0 0 256 256">
+                <path
+                    d="M216,72H131.31L104,44.69A15.86,15.86,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.4,15.4,0,0,0,39.38,216H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40ZM216,200H40V88H216Z"
+                ></path>
+            </symbol>
+            <symbol id="icon-permissions" viewBox="0 0 256 256">
+                <path
+                    d="M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM224,98.1c-1.09,34.09-29.75,61.86-63.89,61.9H160a63.7,63.7,0,0,1-23.65-4.51,8,8,0,0,0-8.84,1.68L116.69,168H96a8,8,0,0,0-8,8v16H72a8,8,0,0,0-8,8v16H40V187.31l58.83-58.82a8,8,0,0,0,1.68-8.84A63.72,63.72,0,0,1,96,95.92c0-34.14,27.81-62.8,61.9-63.89A64,64,0,0,1,224,98.1ZM192,76a12,12,0,1,1-12-12A12,12,0,0,1,192,76Z"
+                ></path>
+            </symbol>
+            <symbol id="icon-servers" viewBox="0 0 256 256">
+                <path
+                    d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"
+                ></path>
+            </symbol>
+            <symbol id="icon-activity" viewBox="0 0 256 256">
+                <path
+                    d="M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"
+                ></path>
+            </symbol>
+            <symbol id="icon-back" viewBox="0 0 256 256">
+                <path
+                    d="M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z"
+                ></path>
+            </symbol>
+            <symbol id="icon-search" viewBox="0 0 256 256">
+                <path
+                    d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"
+                ></path>
+            </symbol>
+            <symbol id="icon-next" viewBox="0 0 256 256">
+                <path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"></path>
+            </symbol>
+        </svg>
         <main>
             <!-- A request waiting for this person's decision. Rendered with textContent only: everything in it came from a model. -->
             <section id="prompt" aria-labelledby="prompt-heading" hidden>
@@ -18,14 +59,14 @@
                 <div id="prompt-warning" class="warning" role="alert" hidden></div>
                 <div id="prompt-hidden" class="warning" role="alert" hidden></div>
                 <p id="prompt-sandbox" hidden></p>
-                <pre id="prompt-detail" tabindex="0" aria-label="What will happen"></pre>
+                <pre id="prompt-detail"></pre>
                 <!-- A key passphrase or the password for sudo: typed here and handed to ssh or sudo. Only a password for sudo that is ticked to be saved is written, by the core. -->
                 <div id="prompt-secret-box" hidden>
                     <label for="prompt-secret" id="prompt-secret-label">Passphrase</label>
                     <input id="prompt-secret" type="password" autocomplete="off" spellcheck="false" maxlength="1024" />
                     <label class="check touch" id="prompt-keep-box" hidden>
                         <input type="checkbox" id="prompt-keep" />
-                        Use it again in this chat without asking, until the agent stops (at most 8 hours)
+                        Use it again in this chat without asking, until the agent stops (at most 8 hours). It can then run any command as administrator
                     </label>
                     <label class="check touch" id="prompt-save-box" hidden>
                         <input type="checkbox" id="prompt-save" />
@@ -34,7 +75,7 @@
                 </div>
                 <details id="prompt-input-box">
                     <summary>Exact input</summary>
-                    <pre id="prompt-input" tabindex="0"></pre>
+                    <pre id="prompt-input"></pre>
                 </details>
                 <p id="prompt-expiry" class="muted" role="status" aria-live="polite"></p>
                 <div class="actions">
@@ -50,8 +91,8 @@
             <section id="mcp-import-review" aria-labelledby="mcp-import-review-heading" hidden>
                 <h1 id="mcp-import-review-heading">Servers found in your other coding agents</h1>
                 <p class="muted">
-                    Tick the servers to send to the Neore app. Nothing is ticked and nothing has been sent. Only a server's name, address and kind leave this window:
-                    never a header, a token, a variable or a file. The app adds each one switched off, and you sign in to it there.
+                    Tick the servers to send to the Neore app. Nothing is ticked and nothing has been sent. Only a server's name, address and kind leave this
+                    window: never a header, a token, a variable or a file. The app adds each one switched off, and you sign in to it there.
                 </p>
                 <p id="mcp-import-review-scope" class="warning" hidden>
                     These servers are in a project's file. The app adds them to your account, not to that project, and they are off until you switch them on.
@@ -69,488 +110,893 @@
             <!-- This computer is low on memory or disk, or busy. Filled by `load-card.ts`. -->
             <section id="load-warnings" aria-label="Warnings about this computer" role="status" hidden></section>
 
-            <section id="settings" aria-labelledby="settings-heading">
-                <h1 id="settings-heading">This computer</h1>
-                <p id="storage-note" class="warning" role="alert" hidden></p>
-                <p id="pairing" class="muted"></p>
-                <button type="button" id="unpair" hidden>Unpair this computer</button>
-                <button type="button" id="copy-diagnostics">Copy diagnostics</button>
-
-                <h2 id="roots-heading">Shared folders</h2>
-                <p class="muted">The agent's file and shell tools reach only these folders. Every action still asks you first.</p>
-                <ul id="roots" aria-labelledby="roots-heading"></ul>
-                <div class="row">
-                    <button type="button" id="pick-root">Choose folder…</button>
-                    <label class="sr-only" for="typed-root">Folder path</label>
-                    <input id="typed-root" type="text" placeholder="/path/to/folder" autocomplete="off" spellcheck="false" />
-                    <button type="button" id="add-root">Add</button>
-                </div>
-
-                <h2 id="terminal-heading">Terminal</h2>
-                <p class="muted">
-                    A shell on this computer, in its own window, running as you and outside the sandbox below. Nothing you type or see in it is sent to Neore.
-                </p>
-                <p id="terminal-status" class="muted" role="status" aria-live="polite" hidden></p>
-                <div class="row">
-                    <button type="button" id="open-terminal">Open terminal in folder…</button>
-                </div>
-
-                <h2 id="sandbox-heading">Sandbox</h2>
-                <p class="muted">Shell commands and local MCP servers run in the same sandbox: they change files only in the shared folders and a private folder of their own.</p>
-                <label class="check">
-                    <input type="checkbox" id="require-sandbox" aria-describedby="sandbox-status" />
-                    Require sandbox for shell commands and local MCP servers
-                </label>
-                <div class="row">
-                    <label for="shell-network">Network for shell commands</label>
-                    <select id="shell-network" aria-describedby="sandbox-status network-help">
-                        <option value="off">Off</option>
-                        <option value="dependencies">Common dependencies only</option>
-                        <option value="on">On</option>
-                    </select>
-                </div>
-                <p id="network-help" class="muted">
-                    “Common dependencies only” (macOS) lets a program open HTTPS connections to package registries and source hosts (npm, PyPI, crates.io, Go modules, RubyGems, GitHub),
-                    each checked by its TLS server name against the host it was opened for, and nothing else. Those hosts can still receive anything a program sends them.
-                    It is not available on Linux. On Windows only Neore's own agent's commands have a sandbox, and it enforces off and everything, not this middle setting; other commands there have no sandbox, so no network setting applies to them.
-                </p>
-                <p id="sandbox-status" class="muted"></p>
-
-                <h2 id="guidance-heading">Account guidance for coding agents</h2>
-                <p id="guidance-help" class="muted">
-                    Off by default. When on, Neore may send the coding agents on this computer your own skills and the project's rule files beside a message,
-                    as a block marked as guidance from your account, not as a request. A coding agent can run commands and write files here, so it could copy that
-                    text into a file or a commit. Neore does not add it to your saved messages, but an agent may quote it in a reply that Neore saves. Turning this off applies to the next message; an agent that already
-                    has the text keeps it until its session ends, and an agent may keep it in its own saved history, so a session imported from there can
-                    show it again.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="acp-context" aria-describedby="guidance-help" disabled />
-                    Let Neore send my skills and project rules to coding agents on this computer
-                </label>
-                <p id="guidance-error" class="error" hidden></p>
-                <button type="button" id="guidance-refresh" hidden>Refresh settings</button>
-
-                <h2 id="mcp-import-heading">Import MCP servers from other agents</h2>
-                <p id="mcp-import-help" class="muted">
-                    Off by default. When on, the Neore app may ask this computer which MCP servers your other coding agents (Claude Code, Cursor, Gemini CLI, Windsurf, VS Code) have set up.
-                    Every time, a dialog names the files before any is opened, and you tick the servers here. Only a server's name and public address are sent to the app,
-                    never a header, a token or a variable. Turning this off, or pairing or unpairing, ends any question that is waiting.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="mcp-import" aria-describedby="mcp-import-help" disabled />
-                    Let the Neore app import MCP servers from this computer's agent settings
-                </label>
-                <p id="mcp-import-error" class="error" hidden></p>
-
-                <h2 id="sudo-heading">Administrator password for coding agents</h2>
-                <p id="sudo-help" class="muted">
-                    Off by default. When on, <code>sudo</code> in a command of a coding agent on this computer asks for your password in this window, each time or once for the chat, as you
-                    choose there. The password stays on this computer: Neore's servers, the chat and the agent never get it. It is kept in memory only, unless you turn on Touch ID
-                    below. A command you allow this way runs with full control of this computer. It counts for agents you start from now on. Turning this off, or pairing or
-                    unpairing, forgets every password at once.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="sudo-prompts" aria-describedby="sudo-help" disabled />
-                    Let coding agents on this computer ask for my password
-                </label>
-                <p id="sudo-unavailable" class="muted" hidden></p>
-                <p id="sudo-error" class="error" hidden></p>
-                <div id="sudo-touch-id-box" hidden>
-                    <label class="check touch">
-                        <input type="checkbox" id="sudo-touch-id" aria-describedby="sudo-touch-id-help" disabled />
-                        Let me use Touch ID instead of typing the password
-                    </label>
-                    <p id="sudo-touch-id-help" class="muted">
-                        Off by default. When on, you can save the password on this Mac while you type it for a command. It is encrypted with a key that only this Mac's Secure Enclave has
-                        and only a fingerprint set up on it releases, and it is in no backup that another Mac can read. You still see each command first, and you can always type
-                        instead. The saved password is deleted when you turn this off, pair or unpair, or add or remove a fingerprint, and when sudo fails with it.
-                    </p>
-                    <p id="sudo-touch-id-status" class="muted" role="status"></p>
-                    <button type="button" id="sudo-touch-id-forget" hidden>Forget the saved password</button>
-                    <p id="sudo-touch-id-error" class="error" hidden></p>
-                </div>
-
-                <h2 id="simulators-heading">Simulators and emulators</h2>
-                <p id="simulators-help" class="muted">
-                    See the iOS simulators and Android emulators of this computer in a window, use them there, and start and stop them. Needs Xcode or the Android SDK.
-                </p>
-                <button type="button" id="open-simulators" aria-describedby="simulators-help">Open simulators…</button>
-                <p id="simulators-error" class="error" role="alert"></p>
-                <p id="simulator-agents-help" class="muted">
-                    Off by default. When on, an agent in a chat of yours can look at a running simulator or emulator, tap and type in it, start an app, and install a build from a folder you shared.
-                    Every action is shown to you first, in words, and runs only if you allow it. An app in an iOS simulator runs as a program on this Mac. What the agent sees goes to the model of
-                    that chat. For Android, a helper of the SDK (the adb server) runs while Neore does: a command you let use the network could reach a phone that is plugged in through it.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="simulator-agents" aria-describedby="simulator-agents-help" disabled />
-                    Let agents use the simulators, asking me each time
-                </label>
-                <p id="simulator-agents-error" class="error" hidden></p>
-
-                <h2 id="browser-heading">Browser panel</h2>
-                <p id="browser-help" class="muted">
-                    Off by default. When on, web links you click open in a browser beside your chats, and View → Browser Panel shows or hides it. It keeps its own cookies on this
-                    computer, apart from your Neore sign-in, and right-clicking a link still offers your system browser. Turning this off closes every page.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="browser-enabled" aria-describedby="browser-help" />
-                    Use the browser panel
-                </label>
-                <p id="browser-error" class="error" role="alert"></p>
-                <div id="browser-more" hidden>
-                    <p id="browser-agents-help" class="muted">
-                        Off by default. When on, an agent in a chat of yours can open pages here, read them, and click and type in them. Every action is shown to you first, in words, and runs only
-                        if you allow it. Each agent has a browser profile of its own, and you can take its page over at any time. What it reads goes to the model of that chat.
-                    </p>
-                    <label class="check touch">
-                        <input type="checkbox" id="browser-agents" aria-describedby="browser-agents-help" disabled />
-                        Let agents use the browser panel, asking me each time
-                    </label>
-                    <p id="browser-agents-error" class="error" hidden></p>
-                    <h3 id="browser-recordings-heading">Recordings</h3>
-                    <p id="browser-recordings-help" class="muted">
-                        Off by default. When on, the page is kept as a picture after each thing an agent does, so you can watch it later. Password fields are painted over, fields for codes and cards where the
-                        site marks them as such, and every field once you have worked in the page yourself. Everything else on the page is kept as it is shown: messages, account details, and what you
-                        typed if a later page shows it again. Recordings stay on this computer: the newest 50, for up to 30 days, and none once it is removed from your account.
-                    </p>
-                    <label class="check touch">
-                        <input type="checkbox" id="browser-record" aria-describedby="browser-recordings-help" />
-                        Record what agents do in the browser panel
-                    </label>
-                    <p id="browser-recordings-status" class="muted" role="status" aria-live="polite"></p>
-                    <ul id="browser-recordings" aria-labelledby="browser-recordings-heading"></ul>
-                    <h3 id="browser-profiles-heading">Browser profiles</h3>
-                    <p class="muted">Each keeps its own logins. Yours is used by the tabs you open; each agent has one of its own and cannot use yours.</p>
-                    <ul id="browser-profiles" aria-labelledby="browser-profiles-heading"></ul>
-                    <h3 id="browser-import-heading">Copy a login from another browser</h3>
-                    <p id="browser-import-help" class="muted">
-                        For one site at a time. You confirm it, then your system may ask for the key that browser encrypts its cookies with. The login goes into the profile you choose on this
-                        computer and nowhere else. On Windows only Firefox can be read: the others lock their cookies to themselves.
-                    </p>
-                    <form id="browser-import" aria-labelledby="browser-import-heading" aria-describedby="browser-import-help" novalidate>
-                        <label for="browser-import-source">From</label>
-                        <select id="browser-import-source"></select>
-                        <label for="browser-import-site">Web site, exactly as you use it there</label>
-                        <input id="browser-import-site" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="253" placeholder="github.com" />
-                        <label for="browser-import-profile">Into the profile</label>
-                        <select id="browser-import-profile"></select>
-                        <button type="submit" id="browser-import-submit">Copy the login…</button>
-                    </form>
-                    <p id="browser-import-status" class="muted" role="status" aria-live="polite"></p>
-                </div>
-
-                <h2 id="inference-heading">Inference servers on your network</h2>
-                <p id="inference-help" class="muted">
-                    Off by default. Model servers (Ollama, LM Studio, llama.cpp, vLLM) on this computer or your private network. Only this computer talks to them: their addresses
-                    and keys stay here and never reach Neore's servers. An address on the internet is refused.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="inference-enabled" aria-describedby="inference-help" disabled />
-                    Use inference servers on my network
-                </label>
-                <div id="inference-body" hidden>
-                    <p id="inference-chats-help" class="muted">
-                        The Neore app in this computer's window then offers these servers under Custom Endpoints. It learns their names and models, never an address or a key, and the
-                        chats go through this computer: yours first, then coding agents. While this is on, other programs of your account on this computer could use the servers too.
-                    </p>
-                    <label class="check touch">
-                        <input type="checkbox" id="inference-chats" aria-describedby="inference-chats-help" />
-                        Offer these servers to my Neore chats
-                    </label>
-                    <ul id="inference-servers" aria-labelledby="inference-heading"></ul>
-                    <form id="inference-add" novalidate>
-                        <label for="inference-address">Address</label>
-                        <input id="inference-address" type="text" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="192.168.1.20:11434" required />
-                        <label for="inference-name">Name (optional)</label>
-                        <input id="inference-name" type="text" autocomplete="off" maxlength="60" />
-                        <label for="inference-key">Key (optional)</label>
-                        <input id="inference-key" type="password" autocomplete="off" maxlength="4096" aria-describedby="inference-key-help" />
-                        <p id="inference-key-help" class="muted">Kept in this computer's secret storage. Over http:// it travels your network unencrypted.</p>
-                        <p id="inference-no-keys" class="warning" hidden>This system has no secret storage, so a key cannot be kept.</p>
-                        <button type="submit" class="primary">Add server</button>
-                    </form>
-                    <button type="button" id="inference-find">Find servers</button>
-                    <ul id="inference-found" aria-label="Servers found"></ul>
-                    <p id="inference-notice" class="muted" role="status" aria-live="polite"></p>
-                    <h3 id="inference-agents-heading">Coding agents</h3>
-                    <p id="inference-agents-help" class="muted">
-                        A linked coding agent sends its model requests to your server, never to a cloud model. While the server is down, its turns wait. Only the model requests
-                        are covered: the agent's updates, its own telemetry and the tools it runs still use the internet. The agent's own settings are not changed,
-                        and it goes back to them, a cloud account included, when you unlink it or turn off this switch or the one at the top.
-                    </p>
-                    <label class="check touch">
-                        <input type="checkbox" id="inference-agents" aria-describedby="inference-agents-help" />
-                        Let coding agents use these servers
-                    </label>
-                    <p id="inference-agents-none" class="muted" hidden>No agent on this computer can be linked. Codex, OpenCode and Pi can, once you have added them.</p>
-                    <ul id="inference-agent-links" aria-labelledby="inference-agents-heading"></ul>
-                </div>
-                <p id="inference-error" class="error" role="alert"></p>
-
-                <h2 id="sign-in-remote-heading">Sign in to coding agents from my other devices</h2>
-                <p id="sign-in-remote-help" class="muted">
-                    Off by default. When on, your other signed-in devices (the web app, your phone) can check whether an agent on this computer is signed in, start a
-                    sign-in that the agent finishes with a link you open on that device, cancel it, and sign the agent out. Only an agent you approved for a folder here,
-                    and only a method that sends a link. The link and the agent's words beside it are shown on that device while the sign-in waits and are not kept after.
-                    A login that needs a code pasted is always finished here, in the agent's own terminal. Turning this off, or pairing or unpairing, ends a sign-in that is waiting.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="sign-in-remote" aria-describedby="sign-in-remote-help" disabled />
-                    Let my other devices sign in coding agents on this computer
-                </label>
-                <p id="sign-in-remote-error" class="error" hidden></p>
-
-                <h2 id="steering-heading">Send a message to Neore's own agent while it works</h2>
-                <p id="steering-help" class="muted">
-                    Off by default, and an experiment. When on, Neore's own agent on this computer is started with steering, and the web app's "Add to this turn" button on a
-                    running coding-agent thread adds your message to what the agent is doing, at its next step: after every tool it asked for has finished, never in the middle of
-                    one. A message typed anywhere else (this app's own window, your phone) still waits for the turn to end. A message the agent cannot take is sent as an ordinary
-                    message, or dropped if you pressed Stop. It does not change what the agent may do or ask you about. Turning this off, or pairing or unpairing, applies to the next
-                    agent you start.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="steering" aria-describedby="steering-help" disabled />
-                    Start Neore's own agent with steering
-                </label>
-                <p id="steering-error" class="error" hidden></p>
-
-                <h2 id="ssh-agent-heading">Use my SSH keys in coding agents</h2>
-                <p id="ssh-agent-help" class="muted">
-                    Off by default. When on, a coding agent you start on this computer can reach your SSH agent, as your terminal does, so <code>git push</code> over SSH and signed
-                    commits work in its chat. Any command it runs can then use every key loaded there, to push or to log in to your servers, without Neore asking each time. A key
-                    manager such as 1Password may still ask. The keys themselves cannot be copied. Neore's own agent never gets it, and a server has its own switch.
-                </p>
-                <label class="check touch">
-                    <input type="checkbox" id="ssh-agent" aria-describedby="ssh-agent-help" disabled />
-                    Let coding agents on this computer use my SSH keys
-                </label>
-                <p id="ssh-agent-error" class="error" hidden></p>
-
-                <div id="preview-direct-section" hidden>
-                    <h2 id="preview-direct-heading">Shared previews</h2>
-                    <p id="preview-direct-help" class="muted">
-                        When you share a server with your other devices, another computer of yours that is on the same network, or on the same Tailscale or NetBird network, can open the page
-                        straight from this one. While you share, this computer then listens on its private addresses, and answers only a computer that has the key of that share. Everything else goes
-                        through Neore's relay, and so does all of it when this is off.
-                    </p>
-                    <label class="check touch">
-                        <input type="checkbox" id="preview-direct" aria-describedby="preview-direct-help" />
-                        Connect directly to my other computers when they are reachable
-                    </label>
-                    <p id="preview-direct-error" class="error" role="alert"></p>
-                </div>
-
-                <h2 id="hosts-heading">Servers over SSH</h2>
-                <p class="muted">
-                    Servers this computer speaks for. Add one from Settings → Devices in the Neore app. The server holds no secret of yours:
-                    every action is approved here first, then sent down the SSH connection.
-                </p>
-                <div id="hosts" aria-labelledby="hosts-heading"></div>
-
-                <h2 id="files-heading">Files on a server</h2>
-                <p class="muted">
-                    Browse the shared folders of a connected server, or download one as a tar archive (links are left out). What a server
-                    lists or holds is shown as plain text, and none of this goes to the agent.
-                </p>
-                <div id="files" role="group" aria-labelledby="files-heading">
-                    <label for="files-host">Server</label>
-                    <select id="files-host"></select>
-                    <p id="files-path" class="muted"></p>
-                    <div class="row">
-                        <button type="button" id="files-up">Up</button>
-                        <button type="button" id="files-download">Download this folder…</button>
+            <!-- Everything but a question of this computer. A question takes the whole window; this comes back when it is answered. -->
+            <div id="app">
+                <header id="settings-head">
+                    <h1 id="settings-heading" tabindex="-1">This computer</h1>
+                    <p id="pairing" class="muted"></p>
+                    <button type="button" id="unpair" hidden>Unpair this computer</button>
+                    <div id="find-box" role="search">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg><label class="sr-only" for="find">Find a setting</label
+                        ><input id="find" type="search" placeholder="Find a setting" autocomplete="off" spellcheck="false" />
                     </div>
-                    <ul id="files-list" aria-label="Contents"></ul>
-                    <button type="button" id="files-more" hidden>Load more</button>
-                    <pre id="files-preview" tabindex="0" aria-label="File contents" hidden></pre>
-                </div>
+                    <p id="find-status" class="sr-only" role="status"></p>
+                </header>
 
-                <h2 id="servers-heading">Local MCP servers</h2>
-                <p class="muted">
-                    Started on this computer when the agent first uses them, inside the sandbox above. Each keeps its package caches in a private folder. Only add commands you trust.
-                </p>
-                <ul id="servers" aria-labelledby="servers-heading"></ul>
-                <form id="server-form" novalidate>
-                    <label for="server-name">Name</label>
-                    <input id="server-name" type="text" maxlength="40" required autocomplete="off" />
-                    <label for="server-command">Command</label>
-                    <input id="server-command" type="text" required autocomplete="off" spellcheck="false" placeholder="npx" />
-                    <label for="server-args">Arguments, one per line</label>
-                    <textarea id="server-args" rows="3" spellcheck="false"></textarea>
-                    <label for="server-env">Environment, one KEY=value per line</label>
-                    <textarea id="server-env" rows="2" spellcheck="false"></textarea>
-                    <label for="server-network">Network</label>
-                    <select id="server-network">
-                        <option value="dependencies" selected>Common dependencies only</option>
-                        <option value="off">Off</option>
-                        <option value="on">On</option>
-                    </select>
-                    <button type="submit">Add server</button>
-                </form>
+                <!-- The pages. `pages.ts` moves this under the agents in a narrow window, where it is the way on from the first page; in a wide one it stands beside them. -->
+                <nav id="pages" aria-label="Settings">
+                    <ul>
+                        <li class="nav-agents">
+                            <button type="button" id="nav-agents" class="nav-page" data-page="agents">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-agents"></use></svg
+                                ><span class="nav-text"><span class="nav-name">Coding agents</span><span id="nav-agents-note" class="nav-note"></span></span
+                                ><svg class="icon nav-next" aria-hidden="true"><use href="#icon-next"></use></svg>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" id="nav-folders" class="nav-page" data-page="folders">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-folders"></use></svg
+                                ><span class="nav-text"
+                                    ><span class="nav-name">Folders and sandbox</span><span id="nav-folders-note" class="nav-note"></span></span
+                                ><svg class="icon nav-next" aria-hidden="true"><use href="#icon-next"></use></svg>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" id="nav-permissions" class="nav-page" data-page="permissions">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-permissions"></use></svg
+                                ><span class="nav-text"
+                                    ><span class="nav-name">What agents may do</span><span id="nav-permissions-note" class="nav-note"></span></span
+                                ><svg class="icon nav-next" aria-hidden="true"><use href="#icon-next"></use></svg>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" id="nav-servers" class="nav-page" data-page="servers">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-servers"></use></svg
+                                ><span class="nav-text"
+                                    ><span class="nav-name">Servers and tools</span><span id="nav-servers-note" class="nav-note"></span></span
+                                ><svg class="icon nav-next" aria-hidden="true"><use href="#icon-next"></use></svg>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" id="nav-activity" class="nav-page" data-page="activity">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-activity"></use></svg
+                                ><span class="nav-text"
+                                    ><span class="nav-name">Activity and data</span
+                                    ><span id="nav-activity-note" class="nav-note">Log, usage, saved sessions</span></span
+                                ><svg class="icon nav-next" aria-hidden="true"><use href="#icon-next"></use></svg>
+                            </button>
+                        </li>
+                    </ul>
+                </nav>
 
-                <!-- Command servers other coding agents already have. Looked for and ticked only here, never in the app, and never from a project's file. Rendered with textContent only. -->
-                <h2 id="mcp-commands-heading">Command servers from other agents</h2>
-                <p id="mcp-commands-help" class="muted">
-                    Finds the servers that run a program, in the user-level files of Claude Code, Cursor, Gemini CLI and Windsurf. A dialog names the files before any is opened.
-                    You tick servers, then confirm each one with the exact command it will run. They stay on this computer, in the sandbox above where this computer has one (each confirmation says whether it does): nothing is sent to the Neore app, and a
-                    file inside a project is never read for a command.
-                </p>
-                <div class="actions">
-                    <button type="button" id="mcp-commands-start" aria-describedby="mcp-commands-help">Look for command servers</button>
-                </div>
-                <section id="mcp-commands-review" aria-labelledby="mcp-commands-review-heading" hidden>
-                    <h3 id="mcp-commands-review-heading" tabindex="-1">Command servers found</h3>
-                    <div id="mcp-commands-files"></div>
-                    <p id="mcp-commands-count" class="muted" role="status" aria-live="polite"></p>
-                    <div class="actions">
-                        <button type="button" id="mcp-commands-close">Close without adding</button>
-                        <button type="button" id="mcp-commands-add" class="primary" disabled>Add ticked servers</button>
-                    </div>
-                </section>
-                <p id="mcp-commands-result" class="muted" role="status" aria-live="polite"></p>
-                <p id="mcp-commands-error" class="error" role="alert"></p>
+                <div id="content">
+                    <!-- What is wrong with this computer's files shows on every page. -->
+                    <p id="storage-note" class="warning" role="alert" hidden></p>
+                    <button type="button" id="go-on-without" hidden>Go on without these files</button>
+                    <!-- What waits for an answer stands above every page. -->
+                    <!-- Requests an agent is waiting on. Rendered with textContent only: everything in them came from the agent. -->
+                    <div id="acp-requests" role="region" aria-label="Requests from coding agents waiting for you" aria-live="assertive" hidden></div>
+                    <!-- Form questions an agent is waiting on. Rendered with textContent only: everything in them came from the agent. -->
+                    <div id="acp-questions" role="region" aria-label="Questions from coding agents waiting for you" aria-live="assertive" hidden></div>
+                    <button type="button" id="back" hidden>
+                        <svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg><span>This computer</span>
+                    </button>
 
-                <h2 id="rules-heading">Always allowed</h2>
-                <ul id="rules" aria-labelledby="rules-heading"></ul>
-
-                <h2 id="audit-heading">Recent activity</h2>
-                <p id="audit-path" class="muted"></p>
-                <ul id="audit" aria-labelledby="audit-heading" class="audit"></ul>
-
-                <p id="settings-status" role="status" aria-live="polite"></p>
-                <p id="link-announcement" class="sr-only" role="status" aria-live="polite"></p>
-            </section>
-
-            <section id="acp" aria-labelledby="acp-heading">
-                <h1 id="acp-heading">Coding agents</h1>
-                <p class="muted">
-                    Agents that speak the Agent Client Protocol run on this computer with your rights, outside the shell sandbox. Each one signs in with its own tool;
-                    Neore stores no login for it. An agent starts only in a folder you approved for it here. Anything it asks to change prompts you first, once per request; there is no "always allow". macOS and Linux only for now.
-                </p>
-                <!-- Requests an agent is waiting on. Rendered with textContent only: everything in them came from the agent. -->
-                <div id="acp-requests" role="region" aria-label="Requests from coding agents waiting for you" aria-live="assertive" hidden></div>
-                <!-- Form questions an agent is waiting on. Rendered with textContent only: everything in them came from the agent. -->
-                <div id="acp-questions" role="region" aria-label="Questions from coding agents waiting for you" aria-live="assertive" hidden></div>
-                <ul id="acp-agents" aria-labelledby="acp-heading"></ul>
-                <h2 id="acp-folders-heading">Folder features</h2>
-                <p class="muted">
-                    Switches for each folder you approved, all off until you turn one on. Worktrees: a coding agent's thread can work in its own git worktree of the folder, on its
-                    own branch, in a folder beside it, so two threads do not edit the same files. Setup script: a repository's .neore/setup runs in a new worktree once you approve it.
-                </p>
-                <ul id="acp-folders" aria-labelledby="acp-folders-heading"></ul>
-                <!-- The setup script of one folder, filled when its button is pressed. Rendered with textContent only: it is repository content. -->
-                <div id="acp-setup" role="region" aria-label="Setup script" hidden></div>
-                <h2 id="acp-cleanup-heading">Worktrees held back</h2>
-                <p class="muted">
-                    A worktree whose thread was archived or deleted is removed a week later, but only when it holds no unsaved work: no changed or new file, no file the repository
-                    ignores that has content (other than installed packages and marked caches), and no merge or rebase under way. Its branch is never deleted. The ones held back are listed here.
-                </p>
-                <ul id="acp-cleanup" aria-labelledby="acp-cleanup-heading"></ul>
-                <!-- Development builds only (shown by the page when the main process says so): the cleanup as of another day, to see a removal that is a week away. -->
-                <form id="acp-cleanup-dev" novalidate hidden>
-                    <label for="acp-cleanup-date">Run cleanup as of</label>
-                    <input id="acp-cleanup-date" type="date" />
-                    <button type="submit">Run cleanup as of…</button>
-                </form>
-                <form id="acp-agent-form" novalidate>
-                    <label for="acp-name">Name</label>
-                    <input id="acp-name" type="text" maxlength="60" required autocomplete="off" />
-                    <label for="acp-command">Command</label>
-                    <input id="acp-command" type="text" required autocomplete="off" spellcheck="false" placeholder="npx" />
-                    <label for="acp-args">Arguments, one per line</label>
-                    <textarea id="acp-args" rows="3" spellcheck="false"></textarea>
-                    <button type="submit">Add agent</button>
-                </form>
-                <h2 id="acp-registry-heading">Agent registry</h2>
-                <p class="muted">
-                    Search the official Agent Client Protocol registry. Only agents that publish a checksum for a download can be installed. Before anything is downloaded you see the
-                    publisher, version and source; the file is checked against the published checksum and kept under Neore's app data. Neore never updates an installed agent.
-                </p>
-                <form id="acp-registry-form" novalidate>
-                    <label for="acp-registry-query">Search</label>
-                    <input id="acp-registry-query" type="search" maxlength="100" autocomplete="off" />
-                    <button type="submit">Search</button>
-                </form>
-                <ul id="acp-registry-results" aria-labelledby="acp-registry-heading"></ul>
-                <p class="muted">An app opened from the Dock or Finder has a short PATH. If the command is not found, give its full path or set PATH for the agent below.</p>
-
-                <h2 id="acp-env-heading">Environment variables</h2>
-                <p class="muted">
-                    Agents start with a minimal environment (PATH, HOME, locale), not a copy of this app's. Add proxy or endpoint settings here. Values are secrets: they stay on this
-                    computer, are never sent to Neore, and are shown masked. NEORE_*, ELECTRON_* and NODE_OPTIONS are refused.
-                </p>
-                <ul id="acp-env" aria-labelledby="acp-env-heading"></ul>
-                <form id="acp-env-form" novalidate>
-                    <label for="acp-env-scope">For</label>
-                    <select id="acp-env-scope"></select>
-                    <label for="acp-env-name">Name</label>
-                    <input id="acp-env-name" type="text" required autocomplete="off" spellcheck="false" placeholder="HTTPS_PROXY" />
-                    <label for="acp-env-value">Value</label>
-                    <input id="acp-env-value" type="password" required autocomplete="off" spellcheck="false" />
-                    <button type="submit">Set variable</button>
-                </form>
-
-                <h2 id="acp-sessions-heading">Sessions</h2>
-                <ul id="acp-sessions" aria-labelledby="acp-sessions-heading"></ul>
-                <p class="muted">
-                    Neore's own agent saves each session on this computer so a thread can pick the conversation up again: what you wrote, what the agent said, the tools it called and what they
-                    returned. Keys the agent itself holds are removed from it, but a key you paste into a prompt, or one an approved read of a file such as .env shows the agent, is saved as it is.
-                    It stays on this computer, never on Neore's servers, and is deleted when the agent next starts after 30 days without a change to it. Deleting a thread, or unpairing this
-                    computer, in the Neore app on the web does not delete it: do it here, or unpair in this app.
-                </p>
-                <button type="button" id="acp-delete-all-saved">Delete all saved sessions</button>
-                <div id="acp-import" hidden>
-                    <h2 id="acp-import-heading"></h2>
-                    <p class="muted">
-                        The agent's saved sessions for this folder. Importing one reads its history from the agent and saves it in your Neore account as a thread; importing it again opens the same thread.
-                    </p>
-                    <ul id="acp-import-list" aria-labelledby="acp-import-heading"></ul>
-                    <button type="button" id="acp-import-close">Close</button>
-                </div>
-                <div id="acp-session" hidden>
-                    <h2 id="acp-session-title"></h2>
-                    <p id="acp-session-status" class="muted" role="status" aria-live="polite"></p>
-                    <div id="acp-transcript" tabindex="0" aria-label="Conversation with the agent" role="log" aria-live="polite"></div>
-                    <ul id="acp-queued" aria-label="Messages waiting for the agent"></ul>
-                    <form id="acp-prompt-form" novalidate>
-                        <label for="acp-prompt">Message</label>
-                        <textarea id="acp-prompt" rows="3"></textarea>
-                        <div class="row">
-                            <button type="submit" class="primary" id="acp-send">Send</button>
-                            <button type="button" id="acp-stop">Stop</button>
-                            <button type="button" id="acp-end">End session</button>
-                            <button type="button" id="acp-delete-saved">Delete saved record</button>
+                    <section id="page-agents" class="page" aria-labelledby="page-agents-heading" hidden>
+                        <h2 id="page-agents-heading" class="page-title" tabindex="-1">Coding agents</h2>
+                        <div class="block">
+                            <h3 id="acp-sessions-heading">Sessions</h3>
+                            <ul id="acp-sessions" aria-labelledby="acp-sessions-heading"></ul>
                         </div>
-                    </form>
-                    <div id="acp-ports">
-                        <h3 id="acp-ports-heading">Servers listening</h3>
-                        <p class="muted">Ports opened by this agent and the processes it started, including the agent's own.</p>
-                        <p id="acp-ports-status" class="muted" role="status" aria-live="polite"></p>
-                        <ul id="acp-ports-list" aria-labelledby="acp-ports-heading" tabindex="-1"></ul>
-                    </div>
-                    <div id="acp-processes" hidden>
-                        <h3 id="acp-processes-heading">Background processes</h3>
-                        <p class="muted">
-                            Commands the agent started and left running. Stopping one ends it and everything it started; the agent is told that you stopped it.
-                        </p>
-                        <p id="acp-processes-status" class="muted" role="status" aria-live="polite"></p>
-                        <ul id="acp-processes-list" aria-labelledby="acp-processes-heading" tabindex="-1"></ul>
-                    </div>
-                    <div id="acp-hooks" hidden>
-                        <h3 id="acp-hooks-heading">File-event hooks</h3>
-                        <p class="muted">
-                            This folder's <code>.neore/hooks.json</code> is part of the repository, so it can say anything. A hook can only send its prompt to this open session; the agent's own
-                            permission prompts still apply. Nothing runs until you approve exactly the file shown here for this agent in this folder, and any change to it needs a new approval. Another agent in the same folder is not covered.
-                        </p>
-                        <p id="acp-hooks-state" class="muted" role="status" aria-live="polite"></p>
-                        <ul id="acp-hooks-list" aria-labelledby="acp-hooks-heading"></ul>
-                        <div class="row" id="acp-hooks-actions"></div>
-                    </div>
+                        <div class="block" data-also="Unattended runs">
+                            <h3 id="acp-heading">Agents</h3>
+                            <ul id="acp-agents" aria-labelledby="acp-heading"></ul>
+                            <div class="setup">
+                                <details>
+                                    <summary>How agents run here</summary>
+                                    <p class="muted">
+                                        Agents that speak the Agent Client Protocol run on this computer with your rights, outside the shell sandbox. Each one
+                                        signs in with its own tool; Neore stores no login for it. An agent starts only in a folder you approved for it here.
+                                        Anything it asks to change prompts you first, once per request; there is no "always allow", but for the rules you tick
+                                        for runs that start without you. On Windows only Neore's own agent runs for now.
+                                    </p>
+                                </details>
+                                <details>
+                                    <summary>What “May be started without me” allows</summary>
+                                    <p id="acp-unattended-help" class="muted">
+                                        Off by default. When on, a task of yours that names that agent and folder can start it while you are away: by its
+                                        schedule, when the tasks it waited for are done, or when you press Run, at most 24 times in 24 hours on this computer. It
+                                        works in a worktree of its own, so Worktrees has to be on for the folder too, under Folder features. What it asks waits
+                                        for you in this window, unless a rule you ticked under the switch answers. What the agent's own settings allow, it does
+                                        without asking, and Neore cannot see those rules. Pairing or unpairing turns this off.
+                                    </p>
+                                    <!-- Why something waits whatever is ticked, in the core's own words, for the agents that may be started. -->
+                                    <ul id="acp-unattended-why" class="muted" aria-label="Why some things always wait for you" hidden></ul>
+                                </details>
+                            </div>
+                            <button type="button" id="open-agents" class="at-home-only">Add or set up coding agents</button>
+                        </div>
+                        <div id="acp-import" class="block" hidden>
+                            <h3 id="acp-import-heading"></h3>
+                            <p class="muted">
+                                The agent's saved sessions for this folder. Importing one reads its history from the agent and saves it in your Neore account as
+                                a thread; importing it again opens the same thread.
+                            </p>
+                            <ul id="acp-import-list" aria-labelledby="acp-import-heading"></ul>
+                            <button type="button" id="acp-import-close">Close</button>
+                        </div>
+                        <div class="setup block">
+                            <h3 id="acp-folders-heading">Folder features</h3>
+                            <p class="muted">Switches for each folder you approved for an agent, all off until you turn one on.</p>
+                            <ul id="acp-folders" aria-labelledby="acp-folders-heading"></ul>
+                            <!-- The setup script of one folder, filled when its button is pressed. Rendered with textContent only: it is repository content. -->
+                            <div id="acp-setup" role="region" aria-label="Setup script" hidden></div>
+                            <details>
+                                <summary>More about this</summary>
+                                <p class="muted">
+                                    Switches for each folder you approved, all off until you turn one on. Worktrees: a coding agent's thread can work in its own
+                                    git worktree of the folder, on its own branch, in a folder beside it, so two threads do not edit the same files. Setup
+                                    script: a repository's .neore/setup runs in a new worktree once you approve it.
+                                </p>
+                            </details>
+                        </div>
+                        <div class="setup block">
+                            <h3 id="acp-cleanup-heading">Worktrees held back</h3>
+                            <ul id="acp-cleanup" aria-labelledby="acp-cleanup-heading"></ul>
+                            <!-- Development builds only (shown by the page when the main process says so): the cleanup as of another day, to see a removal that is a week away. -->
+                            <form id="acp-cleanup-dev" novalidate hidden>
+                                <label for="acp-cleanup-date">Run cleanup as of</label>
+                                <input id="acp-cleanup-date" type="date" />
+                                <button type="submit">Run cleanup as of…</button>
+                            </form>
+                            <details>
+                                <summary>When a worktree is removed</summary>
+                                <p class="muted">
+                                    A worktree whose thread was archived or deleted is removed a week later, but only when it holds no unsaved work: no changed
+                                    or new file, no file the repository ignores that has content (other than installed packages and marked caches), and no merge
+                                    or rebase under way. Its branch is never deleted. The ones held back are listed here.
+                                </p>
+                            </details>
+                        </div>
+                        <div class="setup block">
+                            <h3 id="acp-registry-heading">Agent registry</h3>
+                            <p class="muted">Finds agents to install. You see the publisher, version and source first.</p>
+                            <form id="acp-registry-form" novalidate>
+                                <label for="acp-registry-query">Search</label>
+                                <input id="acp-registry-query" type="search" maxlength="100" autocomplete="off" />
+                                <button type="submit">Search</button>
+                            </form>
+                            <ul id="acp-registry-results" aria-labelledby="acp-registry-heading"></ul>
+                            <details>
+                                <summary>How an agent is checked</summary>
+                                <p class="muted">
+                                    Search the official Agent Client Protocol registry. Only agents that publish a checksum for a download can be installed.
+                                    Before anything is downloaded you see the publisher, version and source; the file is checked against the published checksum
+                                    and kept under Neore's app data. Neore never updates an installed agent.
+                                </p>
+                            </details>
+                        </div>
+                        <div class="setup block">
+                            <h3>Add an agent by its command</h3>
+                            <details class="fold" id="acp-add">
+                                <summary>Name and command</summary>
+                                <form id="acp-agent-form" novalidate>
+                                    <label for="acp-name">Name</label>
+                                    <input id="acp-name" type="text" maxlength="60" required autocomplete="off" />
+                                    <label for="acp-command">Command</label>
+                                    <input id="acp-command" type="text" required autocomplete="off" spellcheck="false" placeholder="npx" />
+                                    <label for="acp-args">Arguments, one per line</label>
+                                    <textarea id="acp-args" rows="3" spellcheck="false"></textarea>
+                                    <button type="submit">Add agent</button>
+                                </form>
+                                <p class="muted">
+                                    An app opened from the Dock or Finder has a short PATH. If the command is not found, give its full path or set PATH for the
+                                    agent below.
+                                </p>
+                            </details>
+                        </div>
+                        <div class="setup block">
+                            <h3 id="acp-env-heading">Environment variables</h3>
+                            <ul id="acp-env" aria-labelledby="acp-env-heading"></ul>
+                            <details>
+                                <summary>More about this</summary>
+                                <p class="muted">
+                                    Agents start with a minimal environment (PATH, HOME, locale), not a copy of this app's. Add proxy or endpoint settings here.
+                                    Values are secrets: they stay on this computer, are never sent to Neore, and are shown masked. NEORE_*, ELECTRON_* and
+                                    NODE_OPTIONS are refused.
+                                </p>
+                            </details>
+                            <details class="fold" id="acp-env-add">
+                                <summary>Set a variable</summary>
+                                <form id="acp-env-form" novalidate>
+                                    <label for="acp-env-scope">For</label>
+                                    <select id="acp-env-scope"></select>
+                                    <label for="acp-env-name">Name</label>
+                                    <input id="acp-env-name" type="text" required autocomplete="off" spellcheck="false" placeholder="HTTPS_PROXY" />
+                                    <label for="acp-env-value">Value</label>
+                                    <input id="acp-env-value" type="password" required autocomplete="off" spellcheck="false" />
+                                    <button type="submit">Set variable</button>
+                                </form>
+                            </details>
+                        </div>
+                    </section>
+
+                    <section id="page-folders" class="page" aria-labelledby="page-folders-heading" hidden>
+                        <h2 id="page-folders-heading" class="page-title" tabindex="-1">Folders and sandbox</h2>
+                        <div class="block">
+                            <h3 id="roots-heading">Shared folders</h3>
+                            <p class="muted">The agent's file and shell tools reach only these folders. Every action still asks you first.</p>
+                            <ul id="roots" aria-labelledby="roots-heading"></ul>
+                            <div class="row">
+                                <button type="button" id="pick-root">Choose folder…</button>
+                                <label class="sr-only" for="typed-root">Folder path</label>
+                                <input id="typed-root" type="text" placeholder="/path/to/folder" autocomplete="off" spellcheck="false" />
+                                <button type="button" id="add-root">Add</button>
+                            </div>
+                        </div>
+                        <div class="block">
+                            <h3 id="sandbox-heading">Sandbox</h3>
+                            <p class="muted">
+                                Shell commands and local MCP servers run in the same sandbox: they change files only in the shared folders and a private folder
+                                of their own.
+                            </p>
+                            <div class="switch">
+                                <label for="require-sandbox">Require sandbox for shell commands and local MCP servers</label
+                                ><input type="checkbox" role="switch" id="require-sandbox" aria-describedby="sandbox-status" />
+                            </div>
+                            <div class="row">
+                                <label for="shell-network">Network for shell commands</label>
+                                <select id="shell-network" aria-describedby="sandbox-status network-help">
+                                    <option value="off">Off</option>
+                                    <option value="dependencies">Common dependencies only</option>
+                                    <option value="on">On</option>
+                                </select>
+                            </div>
+                            <p id="sandbox-status" class="muted"></p>
+                            <details>
+                                <summary>What “Common dependencies only” reaches</summary>
+                                <p id="network-help" class="muted">
+                                    “Common dependencies only” (macOS) lets a program open HTTPS connections to package registries and source hosts (npm, PyPI,
+                                    crates.io, Go modules, RubyGems, GitHub), each checked by its TLS server name against the host it was opened for, and
+                                    nothing else. Those hosts can still receive anything a program sends them. It is not available on Linux. On Windows only
+                                    Neore's own agent's commands have a sandbox, and it enforces off and everything, not this middle setting; other commands
+                                    there have no sandbox, so no network setting applies to them.
+                                </p>
+                            </details>
+                        </div>
+                        <div class="block">
+                            <h3 id="terminal-heading">Terminal</h3>
+                            <p class="muted">
+                                A shell on this computer, in its own window, running as you and outside the sandbox. Nothing you type or see in it is sent to
+                                Neore.
+                            </p>
+                            <p id="terminal-status" class="muted" role="status" aria-live="polite" hidden></p>
+                            <div class="row">
+                                <button type="button" id="open-terminal">Open terminal in folder…</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="page-permissions" class="page" aria-labelledby="page-permissions-heading" hidden>
+                        <h2 id="page-permissions-heading" class="page-title" tabindex="-1">What agents may do</h2>
+                        <div class="block" data-also="Use my SSH keys in coding agents">
+                            <div class="switch">
+                                <label for="ssh-agent">Let coding agents on this computer use my SSH keys</label
+                                ><input type="checkbox" role="switch" id="ssh-agent" aria-describedby="ssh-agent-help" disabled />
+                            </div>
+                            <p class="muted">Any command an agent runs can then push, or log in to your servers, without asking each time.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="ssh-agent-help" class="muted">
+                                    Off by default. When on, a coding agent you start on this computer can reach your SSH agent, as your terminal does, so
+                                    <code>git push</code> over SSH and signed commits work in its chat. Any command it runs can then use every key loaded there,
+                                    to push or to log in to your servers, without Neore asking each time. A key manager such as 1Password may still ask. The
+                                    keys themselves cannot be copied. Neore's own agent never gets it, and a server has its own switch.
+                                </p>
+                            </details>
+                            <p id="ssh-agent-error" class="error" hidden></p>
+                        </div>
+                        <div class="block" data-also="Administrator password for coding agents">
+                            <div class="switch">
+                                <label for="sudo-prompts">Let coding agents on this computer ask for my password</label
+                                ><input type="checkbox" role="switch" id="sudo-prompts" aria-describedby="sudo-help" disabled />
+                            </div>
+                            <p class="muted"><code>sudo</code> then asks in this window. A command you allow has full control of this computer.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="sudo-help" class="muted">
+                                    Off by default. When on, <code>sudo</code> in a command of a coding agent on this computer asks for your password in this
+                                    window, each time or once for the chat, as you choose there. The password stays on this computer: Neore's servers, the chat
+                                    and the agent never get it. It is kept in memory only, unless you turn on Touch ID below. A command you allow this way runs
+                                    with full control of this computer. It counts for agents you start from now on. Turning this off, or pairing or unpairing,
+                                    forgets every password at once.
+                                </p>
+                            </details>
+                            <p id="sudo-unavailable" class="muted" hidden></p>
+                            <p id="sudo-error" class="error" hidden></p>
+                            <div id="sudo-touch-id-box" hidden>
+                                <div class="sub">
+                                    <div class="switch">
+                                        <label for="sudo-touch-id">Let me use Touch ID instead of typing the password</label
+                                        ><input type="checkbox" role="switch" id="sudo-touch-id" aria-describedby="sudo-touch-id-help" disabled />
+                                    </div>
+                                    <p class="muted">The password is saved encrypted on this Mac. You still see each command first.</p>
+                                    <details>
+                                        <summary>What exactly this allows</summary>
+                                        <p id="sudo-touch-id-help" class="muted">
+                                            Off by default. When on, you can save the password on this Mac while you type it for a command. It is encrypted with
+                                            a key that only this Mac's Secure Enclave has and only a fingerprint set up on it releases, and it is in no backup
+                                            that another Mac can read. You still see each command first, and you can always type instead. The saved password is
+                                            deleted when you turn this off, pair or unpair, or add or remove a fingerprint, and when sudo fails with it.
+                                        </p>
+                                    </details>
+                                    <p id="sudo-touch-id-status" class="muted" role="status"></p>
+                                    <button type="button" id="sudo-touch-id-forget" hidden>Forget the saved password</button>
+                                    <p id="sudo-touch-id-error" class="error" hidden></p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="block" data-also="Starts from API keys">
+                            <div class="switch">
+                                <label for="key-starts">Let my API keys start agents and write to them</label
+                                ><input type="checkbox" role="switch" id="key-starts" aria-describedby="key-starts-help" disabled />
+                            </div>
+                            <p class="muted">Whoever has such a key can start an agent here and write to your chats on this computer.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="key-starts-help" class="muted">
+                                    Off by default. When on, an API key of yours that may use computer chats can start a coding agent in the folders you
+                                    approved here, and send messages to your chats on this computer. Whoever holds the key can do that, and a key that may also
+                                    read gets the agent's reply. You did not type such a message, so every request the agent makes in that chat is answered in
+                                    this window only, from then on. An agent in a mode that does not ask you gets no message from a key, nor does a chat of
+                                    yours in a project whose agent settings changed since you trusted them, and no message may name a slash command or a skill.
+                                    A chat that a key starts works without the project's own agent settings. What you allowed an agent yourself still holds and
+                                    is not asked about: the rules in its settings in your home folder, agents and hooks of yours there, and in a chat of yours
+                                    those of a project you trust. For example, an agent file in
+                                    <code>~/.claude/agents</code> with <code>permissionMode: acceptEdits</code> writes files without a question, also for a key.
+                                    Most agents read files without one. Pairing or unpairing turns this off.
+                                </p>
+                            </details>
+                            <p id="key-starts-unpaired" class="reason" hidden>Pair this computer to use this.</p>
+                            <p id="key-starts-error" class="error" hidden></p>
+                        </div>
+                        <div class="block" data-also="Sign in to coding agents from my other devices">
+                            <div class="switch">
+                                <label for="sign-in-remote">Let my other devices sign in coding agents on this computer</label
+                                ><input type="checkbox" role="switch" id="sign-in-remote" aria-describedby="sign-in-remote-help" disabled />
+                            </div>
+                            <p class="muted">Your phone or the web app can then sign an agent of this computer in and out.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="sign-in-remote-help" class="muted">
+                                    Off by default. When on, your other signed-in devices (the web app, your phone) can check whether an agent on this computer
+                                    is signed in, start a sign-in that the agent finishes with a link you open on that device, cancel it, and sign the agent
+                                    out. Only an agent you approved for a folder here, and only a method that sends a link. The link and the agent's words
+                                    beside it are shown on that device while the sign-in waits and are not kept after. A login that needs a code pasted is
+                                    always finished here, in the agent's own terminal. Turning this off, or pairing or unpairing, ends a sign-in that is
+                                    waiting.
+                                </p>
+                            </details>
+                            <p id="sign-in-remote-error" class="error" hidden></p>
+                        </div>
+                        <div class="block" data-also="Account guidance for coding agents">
+                            <div class="switch">
+                                <label for="acp-context">Let Neore send my skills and project rules to coding agents on this computer</label
+                                ><input type="checkbox" role="switch" id="acp-context" aria-describedby="guidance-help" disabled />
+                            </div>
+                            <p class="muted">An agent gets them beside your message, and could copy them into a file or a commit.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="guidance-help" class="muted">
+                                    Off by default. When on, Neore may send the coding agents on this computer your own skills and the project's rule files
+                                    beside a message, as a block marked as guidance from your account, not as a request. A coding agent can run commands and
+                                    write files here, so it could copy that text into a file or a commit. Neore does not add it to your saved messages, but an
+                                    agent may quote it in a reply that Neore saves. Turning this off applies to the next message; an agent that already has the
+                                    text keeps it until its session ends, and an agent may keep it in its own saved history, so a session imported from there
+                                    can show it again.
+                                </p>
+                            </details>
+                            <p id="guidance-error" class="error" hidden></p>
+                            <button type="button" id="guidance-refresh" hidden>Refresh settings</button>
+                        </div>
+                        <div class="block">
+                            <h3 id="simulators-heading">Simulators and emulators</h3>
+                            <p id="simulators-help" class="muted">
+                                See the iOS simulators and Android emulators of this computer in a window, use them there, and start and stop them. Needs Xcode
+                                or the Android SDK.
+                            </p>
+                            <button type="button" id="open-simulators" aria-describedby="simulators-help">Open simulators…</button>
+                            <p id="simulators-error" class="error" role="alert"></p>
+                            <div class="sub">
+                                <div class="switch">
+                                    <label for="simulator-agents">Let agents use the simulators, asking me each time</label
+                                    ><input type="checkbox" role="switch" id="simulator-agents" aria-describedby="simulator-agents-help" disabled />
+                                </div>
+                                <p class="muted">They can look, tap, type and install apps. Every action is shown to you first.</p>
+                                <details>
+                                    <summary>What exactly this allows</summary>
+                                    <p id="simulator-agents-help" class="muted">
+                                        Off by default. When on, an agent in a chat of yours can look at a running simulator or emulator, tap and type in it,
+                                        start an app, and install a build from a folder you shared. Every action is shown to you first, in words, and runs only
+                                        if you allow it. An app in an iOS simulator runs as a program on this Mac. What the agent sees goes to the model of that
+                                        chat. For Android, a helper of the SDK (the adb server) runs while Neore does: a command you let use the network could
+                                        reach a phone that is plugged in through it.
+                                    </p>
+                                </details>
+                                <p id="simulator-agents-unpaired" class="reason" hidden>Pair this computer to use this.</p>
+                                <p id="simulator-agents-error" class="error" hidden></p>
+                            </div>
+                        </div>
+                        <div class="block">
+                            <h3 id="browser-heading">Browser panel</h3>
+                            <div class="sub">
+                                <div class="switch">
+                                    <label for="browser-enabled">Use the browser panel</label
+                                    ><input type="checkbox" role="switch" id="browser-enabled" aria-describedby="browser-help" />
+                                </div>
+                                <p class="muted">Web links you click open beside your chats. It has its own cookies.</p>
+                                <details>
+                                    <summary>What exactly this allows</summary>
+                                    <p id="browser-help" class="muted">
+                                        Off by default. When on, web links you click open in a browser beside your chats, and View → Browser Panel shows or
+                                        hides it. It keeps its own cookies on this computer, apart from your Neore sign-in, and right-clicking a link still
+                                        offers your system browser. Turning this off closes every page.
+                                    </p>
+                                </details>
+                                <p id="browser-error" class="error" role="alert"></p>
+                            </div>
+                            <div id="browser-more" hidden>
+                                <div class="sub">
+                                    <div class="switch">
+                                        <label for="browser-agents">Let agents use the browser panel, asking me each time</label
+                                        ><input type="checkbox" role="switch" id="browser-agents" aria-describedby="browser-agents-help" disabled />
+                                    </div>
+                                    <p class="muted">They can open, read, click and type in pages. Every action is shown to you first.</p>
+                                    <details>
+                                        <summary>What exactly this allows</summary>
+                                        <p id="browser-agents-help" class="muted">
+                                            Off by default. When on, an agent in a chat of yours can open pages here, read them, and click and type in them.
+                                            Every action is shown to you first, in words, and runs only if you allow it. Each agent has a browser profile of its
+                                            own, and you can take its page over at any time. What it reads goes to the model of that chat.
+                                        </p>
+                                    </details>
+                                    <p id="browser-agents-unpaired" class="reason" hidden>Pair this computer to use this.</p>
+                                    <p id="browser-agents-error" class="error" hidden></p>
+                                </div>
+                                <h4 id="browser-recordings-heading">Recordings</h4>
+                                <div class="sub">
+                                    <div class="switch">
+                                        <label for="browser-record">Record what agents do in the browser panel</label
+                                        ><input type="checkbox" role="switch" id="browser-record" aria-describedby="browser-recordings-help" />
+                                    </div>
+                                    <p class="muted">A picture after each thing an agent does, kept on this computer for up to 30 days.</p>
+                                    <details>
+                                        <summary>What exactly this allows</summary>
+                                        <p id="browser-recordings-help" class="muted">
+                                            Off by default. When on, the page is kept as a picture after each thing an agent does, so you can watch it later.
+                                            Password fields are painted over, fields for codes and cards where the site marks them as such, and every field once
+                                            you have worked in the page yourself. Everything else on the page is kept as it is shown: messages, account details,
+                                            and what you typed if a later page shows it again. Recordings stay on this computer: the newest 50, for up to 30
+                                            days, and none once it is removed from your account.
+                                        </p>
+                                    </details>
+                                    <p id="browser-recordings-status" class="muted" role="status" aria-live="polite"></p>
+                                    <ul id="browser-recordings" aria-labelledby="browser-recordings-heading"></ul>
+                                </div>
+                                <h4 id="browser-profiles-heading">Browser profiles</h4>
+                                <p class="muted">
+                                    Each keeps its own logins. Yours is used by the tabs you open; each agent has one of its own and cannot use yours.
+                                </p>
+                                <ul id="browser-profiles" aria-labelledby="browser-profiles-heading"></ul>
+                                <h4 id="browser-import-heading">Copy a login from another browser</h4>
+                                <details>
+                                    <summary>How a login is copied</summary>
+                                    <p id="browser-import-help" class="muted">
+                                        For one site at a time. You confirm it, then your system may ask for the key that browser encrypts its cookies with. The
+                                        login goes into the profile you choose on this computer and nowhere else. On Windows only Firefox can be read: the
+                                        others lock their cookies to themselves.
+                                    </p>
+                                </details>
+                                <details class="fold">
+                                    <summary>Copy a login…</summary>
+                                    <form id="browser-import" aria-labelledby="browser-import-heading" aria-describedby="browser-import-help" novalidate>
+                                        <label for="browser-import-source">From</label>
+                                        <select id="browser-import-source"></select>
+                                        <label for="browser-import-site">Web site, exactly as you use it there</label>
+                                        <input
+                                            id="browser-import-site"
+                                            type="text"
+                                            inputmode="url"
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                            maxlength="253"
+                                            placeholder="github.com"
+                                        />
+                                        <label for="browser-import-profile">Into the profile</label>
+                                        <select id="browser-import-profile"></select>
+                                        <button type="submit" id="browser-import-submit">Copy the login…</button>
+                                    </form>
+                                </details>
+                                <p id="browser-import-status" class="muted" role="status" aria-live="polite"></p>
+                            </div>
+                        </div>
+                        <div class="block" data-also="Send a message to Neore's own agent while it works">
+                            <div class="switch">
+                                <label for="steering">Start Neore's own agent with steering</label
+                                ><input type="checkbox" role="switch" id="steering" aria-describedby="steering-help" disabled />
+                            </div>
+                            <p class="muted">An experiment: “Add to this turn” in the web app then reaches the agent at its next step.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="steering-help" class="muted">
+                                    Off by default, and an experiment. When on, Neore's own agent on this computer is started with steering, and the web app's
+                                    "Add to this turn" button on a running coding-agent thread adds your message to what the agent is doing, at its next step:
+                                    after every tool it asked for has finished, never in the middle of one. A message typed anywhere else (this app's own
+                                    window, your phone) still waits for the turn to end. A message the agent cannot take is sent as an ordinary message, or
+                                    dropped if you pressed Stop. It does not change what the agent may do or ask you about. Turning this off, or pairing or
+                                    unpairing, applies to the next agent you start.
+                                </p>
+                            </details>
+                            <p id="steering-error" class="error" hidden></p>
+                        </div>
+                        <div class="block">
+                            <h3 id="rules-heading">Always allowed</h3>
+                            <ul id="rules" aria-labelledby="rules-heading"></ul>
+                        </div>
+                    </section>
+
+                    <section id="page-servers" class="page" aria-labelledby="page-servers-heading" hidden>
+                        <h2 id="page-servers-heading" class="page-title" tabindex="-1">Servers and tools</h2>
+                        <div class="block">
+                            <h3 id="hosts-heading">Servers over SSH</h3>
+                            <p class="muted">
+                                Servers this computer speaks for. Add one from Settings → Devices in the Neore app. The server holds no secret of yours: every
+                                action is approved here first, then sent down the SSH connection.
+                            </p>
+                            <div id="hosts" aria-labelledby="hosts-heading"></div>
+                        </div>
+                        <div class="block">
+                            <h3 id="files-heading">Files on a server</h3>
+                            <p class="muted">
+                                Browse the shared folders of a connected server, or download one as a tar archive (links are left out). What a server lists or
+                                holds is shown as plain text, and none of this goes to the agent.
+                            </p>
+                            <div id="files" role="group" aria-labelledby="files-heading">
+                                <p id="files-path" class="muted"></p>
+                                <div id="files-tree">
+                                    <label for="files-host">Server</label>
+                                    <select id="files-host"></select>
+
+                                    <div class="row">
+                                        <button type="button" id="files-up">Up</button>
+                                        <button type="button" id="files-download">Download this folder…</button>
+                                    </div>
+                                    <ul id="files-list" aria-label="Contents"></ul>
+                                    <button type="button" id="files-more" hidden>Load more</button>
+                                    <pre id="files-preview" tabindex="0" aria-label="File contents" hidden></pre>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="block">
+                            <h3 id="servers-heading">Local MCP servers</h3>
+                            <p class="muted">
+                                Started on this computer when the agent first uses them, inside the sandbox. Each keeps its package caches in a private folder.
+                                Only add commands you trust.
+                            </p>
+                            <ul id="servers" aria-labelledby="servers-heading"></ul>
+                            <details class="fold">
+                                <summary>Add a server</summary>
+                                <form id="server-form" novalidate>
+                                    <label for="server-name">Name</label>
+                                    <input id="server-name" type="text" maxlength="40" required autocomplete="off" />
+                                    <label for="server-command">Command</label>
+                                    <input id="server-command" type="text" required autocomplete="off" spellcheck="false" placeholder="npx" />
+                                    <label for="server-args">Arguments, one per line</label>
+                                    <textarea id="server-args" rows="3" spellcheck="false"></textarea>
+                                    <label for="server-env">Environment, one KEY=value per line</label>
+                                    <textarea id="server-env" rows="2" spellcheck="false"></textarea>
+                                    <label for="server-network">Network</label>
+                                    <select id="server-network">
+                                        <option value="dependencies" selected>Common dependencies only</option>
+                                        <option value="off">Off</option>
+                                        <option value="on">On</option>
+                                    </select>
+                                    <button type="submit">Add server</button>
+                                </form>
+                            </details>
+                        </div>
+                        <div class="block">
+                            <!-- Command servers other coding agents already have. Looked for and ticked only here, never in the app, and never from a project's file. Rendered with textContent only. -->
+                            <h3 id="mcp-commands-heading">Command servers from other agents</h3>
+                            <p class="muted">Looks in the files of Claude Code, Cursor, Gemini CLI and Windsurf. You confirm each server.</p>
+                            <details>
+                                <summary>What is read, and what is not</summary>
+                                <p id="mcp-commands-help" class="muted">
+                                    Finds the servers that run a program, in the user-level files of Claude Code, Cursor, Gemini CLI and Windsurf. A dialog
+                                    names the files before any is opened. You tick servers, then confirm each one with the exact command it will run. They stay
+                                    on this computer, in the sandbox where this computer has one (each confirmation says whether it does): nothing is sent to
+                                    the Neore app, and a file inside a project is never read for a command.
+                                </p>
+                            </details>
+                            <div class="actions">
+                                <button type="button" id="mcp-commands-start" aria-describedby="mcp-commands-help">Look for command servers</button>
+                            </div>
+                            <section id="mcp-commands-review" aria-labelledby="mcp-commands-review-heading" hidden>
+                                <h4 id="mcp-commands-review-heading" tabindex="-1">Command servers found</h4>
+                                <div id="mcp-commands-files"></div>
+                                <p id="mcp-commands-count" class="muted" role="status" aria-live="polite"></p>
+                                <div class="actions">
+                                    <button type="button" id="mcp-commands-close">Close without adding</button>
+                                    <button type="button" id="mcp-commands-add" class="primary" disabled>Add ticked servers</button>
+                                </div>
+                            </section>
+                            <p id="mcp-commands-result" class="muted" role="status" aria-live="polite"></p>
+                            <p id="mcp-commands-error" class="error" role="alert"></p>
+                        </div>
+                        <div class="block" data-also="Import MCP servers from other agents">
+                            <div class="switch">
+                                <label for="mcp-import">Let the Neore app import MCP servers from this computer's agent settings</label
+                                ><input type="checkbox" role="switch" id="mcp-import" aria-describedby="mcp-import-help" disabled />
+                            </div>
+                            <p class="muted">You pick the servers here each time. Only names and public addresses are sent.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="mcp-import-help" class="muted">
+                                    Off by default. When on, the Neore app may ask this computer which MCP servers your other coding agents (Claude Code,
+                                    Cursor, Gemini CLI, Windsurf, VS Code) have set up. Every time, a dialog names the files before any is opened, and you tick
+                                    the servers here. Only a server's name and public address are sent to the app, never a header, a token or a variable.
+                                    Turning this off, or pairing or unpairing, ends any question that is waiting.
+                                </p>
+                            </details>
+                            <p id="mcp-import-error" class="error" hidden></p>
+                        </div>
+                        <div class="block">
+                            <h3 id="inference-heading">Inference servers on your network</h3>
+                            <div class="sub">
+                                <div class="switch">
+                                    <label for="inference-enabled">Use inference servers on my network</label
+                                    ><input type="checkbox" role="switch" id="inference-enabled" aria-describedby="inference-help" disabled />
+                                </div>
+                                <p class="muted">Ollama, LM Studio, llama.cpp or vLLM. Their addresses and keys stay on this computer.</p>
+                                <details>
+                                    <summary>What exactly this allows</summary>
+                                    <p id="inference-help" class="muted">
+                                        Off by default. Model servers (Ollama, LM Studio, llama.cpp, vLLM) on this computer or your private network. Only this
+                                        computer talks to them: their addresses and keys stay here and never reach Neore's servers. An address on the internet
+                                        is refused.
+                                    </p>
+                                </details>
+                            </div>
+                            <div id="inference-body" hidden>
+                                <div class="sub">
+                                    <div class="switch">
+                                        <label for="inference-chats">Offer these servers to my Neore chats</label
+                                        ><input type="checkbox" role="switch" id="inference-chats" aria-describedby="inference-chats-help" />
+                                    </div>
+                                    <p class="muted">The Neore app on this computer then offers them under Custom Endpoints.</p>
+                                    <details>
+                                        <summary>What exactly this allows</summary>
+                                        <p id="inference-chats-help" class="muted">
+                                            The Neore app in this computer's window then offers these servers under Custom Endpoints. It learns their names and
+                                            models, never an address or a key, and the chats go through this computer: yours first, then coding agents. While
+                                            this is on, other programs of your account on this computer could use the servers too.
+                                        </p>
+                                    </details>
+                                </div>
+                                <ul id="inference-servers" aria-labelledby="inference-heading"></ul>
+                                <form id="inference-add" novalidate>
+                                    <label for="inference-address">Address</label>
+                                    <input
+                                        id="inference-address"
+                                        type="text"
+                                        autocomplete="off"
+                                        spellcheck="false"
+                                        maxlength="2048"
+                                        placeholder="192.168.1.20:11434"
+                                        required
+                                    />
+                                    <label for="inference-name">Name (optional)</label>
+                                    <input id="inference-name" type="text" autocomplete="off" maxlength="60" />
+                                    <label for="inference-key">Key (optional)</label>
+                                    <input id="inference-key" type="password" autocomplete="off" maxlength="4096" aria-describedby="inference-key-help" />
+                                    <p id="inference-key-help" class="muted">
+                                        Kept in this computer's secret storage. Over http:// it travels your network unencrypted.
+                                    </p>
+                                    <p id="inference-no-keys" class="warning" hidden>This system has no secret storage, so a key cannot be kept.</p>
+                                    <button type="submit" class="primary">Add server</button>
+                                </form>
+                                <button type="button" id="inference-find">Find servers</button>
+                                <ul id="inference-found" aria-label="Servers found"></ul>
+                                <p id="inference-notice" class="muted" role="status" aria-live="polite"></p>
+                                <h4 id="inference-agents-heading">Coding agents</h4>
+                                <div class="sub">
+                                    <div class="switch">
+                                        <label for="inference-agents">Let coding agents use these servers</label
+                                        ><input type="checkbox" role="switch" id="inference-agents" aria-describedby="inference-agents-help" />
+                                    </div>
+                                    <p class="muted">Only their model requests go to your server. Their updates and tools still use the internet.</p>
+                                    <details>
+                                        <summary>What exactly this allows</summary>
+                                        <p id="inference-agents-help" class="muted">
+                                            A linked coding agent sends its model requests to your server, never to a cloud model. While the server is down, its
+                                            turns wait. Only the model requests are covered: the agent's updates, its own telemetry and the tools it runs still
+                                            use the internet. The agent's own settings are not changed, and it goes back to them, a cloud account included, when
+                                            you unlink it or turn off this switch or the one at the top.
+                                        </p>
+                                    </details>
+                                    <p id="inference-agents-none" class="muted" hidden>
+                                        No agent on this computer can be linked. Codex, OpenCode and Pi can, once you have added them.
+                                    </p>
+                                    <ul id="inference-agent-links" aria-labelledby="inference-agents-heading"></ul>
+                                </div>
+                            </div>
+                            <p id="inference-error" class="error" role="alert"></p>
+                        </div>
+                        <div id="preview-direct-section" hidden class="block" data-also="Shared previews">
+                            <div class="switch">
+                                <label for="preview-direct">Connect directly to my other computers when they are reachable</label
+                                ><input type="checkbox" role="switch" id="preview-direct" aria-describedby="preview-direct-help" />
+                            </div>
+                            <p class="muted">On the same network, another computer of yours then opens a shared page straight from this one.</p>
+                            <details>
+                                <summary>What exactly this allows</summary>
+                                <p id="preview-direct-help" class="muted">
+                                    When you share a server with your other devices, another computer of yours that is on the same network, or on the same
+                                    Tailscale or NetBird network, can open the page straight from this one. While you share, this computer then listens on its
+                                    private addresses, and answers only a computer that has the key of that share. Everything else goes through Neore's relay,
+                                    and so does all of it when this is off.
+                                </p>
+                            </details>
+                            <p id="preview-direct-error" class="error" role="alert"></p>
+                        </div>
+                    </section>
+
+                    <section id="page-activity" class="page" aria-labelledby="page-activity-heading" hidden>
+                        <h2 id="page-activity-heading" class="page-title" tabindex="-1">Activity and data</h2>
+                        <div class="block">
+                            <h3 id="audit-heading">Recent activity</h3>
+                            <p id="audit-path" class="muted"></p>
+                            <ul id="audit" aria-labelledby="audit-heading" class="audit"></ul>
+                        </div>
+                        <div class="block" data-also="Coding agents on your usage page">
+                            <div class="switch">
+                                <label for="agent-usage">Show what coding agents used on this computer</label
+                                ><input type="checkbox" role="switch" id="agent-usage" aria-describedby="agent-usage-help" disabled />
+                            </div>
+                            <p class="muted">Sends numbers for each day and model. What you or an agent wrote never leaves this computer.</p>
+                            <details>
+                                <summary>What exactly is counted and sent</summary>
+                                <div id="agent-usage-help" class="muted">
+                                    <p>
+                                        Off by default. When on, Neore counts what the coding agents you tick below used on this computer, also outside Neore:
+                                        the last 90 days once, then every hour while the app runs. Claude Code and Codex are ticked when you turn it on; every
+                                        other agent stays off until you tick it.
+                                    </p>
+                                    <p>
+                                        It reads the usage lines of the logs those agents keep in their own folders. It sends your account numbers for each day
+                                        and model: tokens, answers, an estimated cost, whether it was used in Neore or outside it, and a check code that finds
+                                        the same logs on two of your computers. What you or an agent wrote, file names, folders and projects never leave this
+                                        computer, and a model that is not on the public price list is sent as "other". Nothing is read while this is off, and
+                                        nothing of an agent that is not ticked.
+                                    </p>
+                                    <p>
+                                        Turning this off, or unpairing here, deletes what this computer sent. Taking one tick off deletes that agent's numbers
+                                        and leaves the others.
+                                    </p>
+                                </div>
+                            </details>
+                            <p id="agent-usage-unpaired" class="reason" hidden>Pair this computer to use this.</p>
+                            <p id="agent-usage-error" class="error" hidden></p>
+                            <div id="agent-usage-sources" role="group" aria-label="Coding agents to show"></div>
+                            <div id="agent-usage-status" class="muted" role="status" hidden></div>
+                            <button type="button" id="agent-usage-now" hidden>Count and send now</button>
+                            <p id="agent-usage-now-error" class="error" role="alert"></p>
+                        </div>
+                        <div class="block" data-also="What the coding agents use">
+                            <div class="switch">
+                                <label for="usage-measuring">Keep 7 days of what the coding agents use</label
+                                ><input type="checkbox" role="switch" id="usage-measuring" aria-describedby="usage-help" disabled />
+                            </div>
+                            <p class="muted">Processor time and memory of each chat, for Settings → Diagnostics. Kept on this computer.</p>
+                            <details>
+                                <summary>What exactly is kept</summary>
+                                <p id="usage-help" class="muted">
+                                    On by default. While a coding agent runs, this computer notes once a minute how much processor time and memory each chat's
+                                    programs use, so that Settings → Diagnostics can show why it was slow. It keeps 7 days of it on this computer: numbers and
+                                    the names of the heaviest programs, never what they do. Your other devices can ask for it only while you have that page open
+                                    there. Turning this off, or unpairing, deletes it.
+                                </p>
+                            </details>
+                            <p id="usage-measuring-error" class="error" role="alert"></p>
+                        </div>
+                        <div class="block">
+                            <h3>Saved sessions of Neore's own agent</h3>
+                            <p class="muted">A thread can then pick the conversation up again. Kept on this computer only.</p>
+                            <details>
+                                <summary>What exactly is saved</summary>
+                                <p class="muted">
+                                    Neore's own agent saves each session on this computer so a thread can pick the conversation up again: what you wrote, what
+                                    the agent said, the tools it called and what they returned. Keys the agent itself holds are removed from it, but a key you
+                                    paste into a prompt, or one an approved read of a file such as .env shows the agent, is saved as it is. It stays on this
+                                    computer, never on Neore's servers, and is deleted when the agent next starts after 30 days without a change to it. Deleting
+                                    a thread, or unpairing this computer, in the Neore app on the web does not delete it: do it here, or unpair in this app.
+                                </p>
+                            </details>
+                            <button type="button" id="acp-delete-all-saved">Delete all saved sessions</button>
+                        </div>
+                        <div class="block">
+                            <h3>Diagnostics</h3>
+                            <p class="muted">A text for a support request, or for an agent that looks into a problem. Secrets are left out.</p>
+                            <button type="button" id="copy-diagnostics">Copy diagnostics</button>
+                        </div>
+                    </section>
+
+                    <section id="page-session" class="page" aria-labelledby="page-session-heading" hidden>
+                        <h2 id="page-session-heading" class="sr-only" tabindex="-1">Session</h2>
+                        <div id="acp-session" hidden>
+                            <h3 id="acp-session-title"></h3>
+                            <p id="acp-session-status" class="muted" role="status" aria-live="polite"></p>
+                            <div id="acp-transcript" tabindex="0" aria-label="Conversation with the agent" role="log" aria-live="polite"></div>
+                            <ul id="acp-queued" aria-label="Messages waiting for the agent"></ul>
+                            <div id="acp-mode-box" hidden>
+                                <label for="acp-mode">Mode</label>
+                                <select id="acp-mode" aria-describedby="acp-mode-help"></select>
+                                <p id="acp-mode-help" class="muted">
+                                    What the agent may do without asking you, in its own words. It can be changed only here, for this chat. Codex reports a mode
+                                    without saying who answers its questions, so messages from API keys need you to choose it here.
+                                </p>
+                            </div>
+                            <form id="acp-prompt-form" novalidate>
+                                <label for="acp-prompt">Message</label>
+                                <textarea id="acp-prompt" rows="3"></textarea>
+                                <div class="row">
+                                    <button type="submit" class="primary" id="acp-send">Send</button>
+                                    <button type="button" id="acp-stop">Stop</button>
+                                    <button type="button" id="acp-end">End session</button>
+                                    <button type="button" id="acp-delete-saved">Delete saved record</button>
+                                </div>
+                            </form>
+                            <div id="acp-ports">
+                                <h4 id="acp-ports-heading">Servers listening</h4>
+                                <p class="muted">Ports opened by this agent and the processes it started, including the agent's own.</p>
+                                <p id="acp-ports-status" class="muted" role="status" aria-live="polite"></p>
+                                <ul id="acp-ports-list" aria-labelledby="acp-ports-heading" tabindex="-1"></ul>
+                            </div>
+                            <div id="acp-processes" hidden>
+                                <h4 id="acp-processes-heading">Background processes</h4>
+                                <p class="muted">
+                                    Commands the agent started and left running. Stopping one ends it and everything it started; the agent is told that you
+                                    stopped it.
+                                </p>
+                                <p id="acp-processes-status" class="muted" role="status" aria-live="polite"></p>
+                                <ul id="acp-processes-list" aria-labelledby="acp-processes-heading" tabindex="-1"></ul>
+                            </div>
+                            <div id="acp-hooks" hidden>
+                                <h4 id="acp-hooks-heading">File-event hooks</h4>
+                                <p class="muted">
+                                    This folder's <code>.neore/hooks.json</code> is part of the repository, so it can say anything. A hook can only send its
+                                    prompt to this open session; the agent's own permission prompts still apply. Nothing runs until you approve exactly the file
+                                    shown here for this agent in this folder, and any change to it needs a new approval. Another agent in the same folder is not
+                                    covered.
+                                </p>
+                                <p id="acp-hooks-state" class="muted" role="status" aria-live="polite"></p>
+                                <ul id="acp-hooks-list" aria-labelledby="acp-hooks-heading"></ul>
+                                <div class="row" id="acp-hooks-actions"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <p id="find-none" class="muted" hidden>No setting has these words.</p>
                 </div>
-                <p id="acp-notice" class="muted" role="status" aria-live="polite"></p>
-                <p id="acp-error" class="error" role="alert"></p>
-            </section>
+
+                <!-- What just happened, whichever page is open. -->
+                <footer id="messages">
+                    <p id="settings-status" role="status" aria-live="polite"></p>
+                    <p id="link-announcement" class="sr-only" role="status" aria-live="polite"></p>
+                    <p id="acp-notice" class="muted" role="status" aria-live="polite"></p>
+                    <p id="acp-error" class="error" role="alert"></p>
+                </footer>
+            </div>
         </main>
     </body>
 </html>

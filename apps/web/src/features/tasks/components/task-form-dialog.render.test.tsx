@@ -52,6 +52,13 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
+vi.mock("@/features/devices/hooks/use-computer-places", () => {
+    return {
+        useComputerPlaces: () => {
+            return { hasFailed: false, isLoading: true, obstacle: undefined, places: [] };
+        },
+    };
+});
 vi.mock("../hooks/use-task-projects", () => {
     return {
         default: () => {
@@ -218,10 +225,10 @@ describe("the time zone of a repeating task", () => {
     it("shows the next run in the zone the schedule is read in, and in another one once it is typed", async () => {
         mountRepeating();
 
-        expect(await screen.findByText("Next run: Thursday, December 3, 2026 at 9:00:00 AM GMT+1")).toBeTruthy();
+        expect(await screen.findByText("Next run: Thursday, December 3, 2026 at 9:00 AM GMT+1")).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText("Name of the time zone"), { target: { value: "America/New_York" } });
-        expect(screen.getByText("Next run: Wednesday, December 2, 2026 at 9:00:00 AM EST")).toBeTruthy();
+        expect(screen.getByText("Next run: Wednesday, December 2, 2026 at 9:00 AM EST")).toBeTruthy();
 
         const zone = screen.getByLabelText("Name of the time zone");
 
@@ -316,6 +323,9 @@ describe("the messenger destination of a task", () => {
             _id: "task-1",
             attemptCount: 0,
             codingAgent: null,
+            computerAgent: null,
+            computerRun: null,
+            lastEnd: null,
             createdAt: 1,
             cronExpression: null,
             deliverTo: null,
@@ -451,5 +461,90 @@ describe("saving a task whose model was retired", () => {
 
         expect(screen.getAllByText("Reasoning Effort").length).toBeGreaterThan(0);
         expect(screen.getByText("Medium-High")).toBeTruthy();
+    });
+});
+
+describe("a task changed elsewhere while its form is open", () => {
+    const opened = {
+        _id: "task-1",
+        cronExpression: "0 9 * * *",
+        dependsOn: [],
+        instructions: "Do it",
+        maxRepairRounds: 2,
+        revision: "r1",
+        schedulePausedReason: null,
+        status: "todo",
+        title: "Weekly report",
+        updatedAt: 1,
+    };
+    const newer = { ...opened, instructions: "Do it well", revision: "r2", schedulePausedReason: "The model is gone.", title: "Their title" };
+
+    const openWith = (tasks: unknown[], onSubmit: (payload: unknown) => Promise<void> = async () => {}) => {
+        const form = (board: unknown[]) => (
+            <TaskFormDialog editingTask={opened as never} goals={[]} onClose={() => {}} onSubmit={onSubmit} open tasks={board as never} />
+        );
+        const { rerender } = render(form(tasks));
+
+        return { change: (board: unknown[]) => rerender(form(board)) };
+    };
+    const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+
+    it("saves with the version it was opened on, and keeps what was typed when that is refused", async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn(async () => {
+            throw Object.assign(new Error("English words"), { data: { code: "TASK_CHANGED" } });
+        });
+
+        openWith([opened], onSubmit);
+        await user.type(screen.getByLabelText("Title"), " (mine)");
+        await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+        expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ revision: "r1", title: "Weekly report (mine)" }));
+        expect(field("Title")).toBe("Weekly report (mine)");
+    });
+
+    it("shows the newer version and puts the person's changes back on top of it", async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn(async () => {});
+        const { change } = openWith([opened], onSubmit);
+
+        await user.type(screen.getByLabelText("Title"), " (mine)");
+        change([newer]);
+
+        expect(screen.getByText("Changed: Instructions and Title. Look at the newer version before you save. What you typed is kept.")).toBeTruthy();
+        // Nothing moves under the person's hands.
+        expect(field("Title")).toBe("Weekly report (mine)");
+
+        await user.click(screen.getByRole("button", { name: "Show the newer version" }));
+
+        expect([field("Title"), field("Instructions")]).toStrictEqual(["Their title", "Do it well"]);
+        expect(screen.getByText("The schedule is paused: The model is gone. Saving turns it back on.")).toBeTruthy();
+
+        await user.click(screen.getByRole("button", { name: "Put my changes back" }));
+
+        expect([field("Title"), field("Instructions")]).toStrictEqual(["Weekly report (mine)", "Do it well"]);
+
+        await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+        expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ instructions: "Do it well", revision: "r2", title: "Weekly report (mine)" }));
+    });
+
+    it("keeps what was typed through a second change, also one that came while the newer version was shown", async () => {
+        const user = userEvent.setup();
+        const { change } = openWith([newer]);
+
+        await user.type(screen.getByLabelText("Title"), " (mine)");
+        await user.click(screen.getByRole("button", { name: "Show the newer version" }));
+        change([{ ...newer, instructions: "Do it best", revision: "r3" }]);
+        await user.click(screen.getByRole("button", { name: "Show the newer version" }));
+        await user.click(screen.getByRole("button", { name: "Put my changes back" }));
+
+        expect([field("Title"), field("Instructions")]).toStrictEqual(["Weekly report (mine)", "Do it best"]);
+    });
+
+    it("says nothing when only a run moved the task on", () => {
+        openWith([{ ...opened, status: "failed", updatedAt: 2 }]);
+
+        expect(screen.queryByRole("button", { name: "Show the newer version" })).toBeNull();
     });
 });

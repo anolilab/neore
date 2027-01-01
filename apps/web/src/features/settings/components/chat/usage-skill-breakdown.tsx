@@ -3,7 +3,7 @@ import { Meter } from "@neore/ui/components/meter";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -24,10 +24,12 @@ interface UsageSkillBreakdownProps {
     backfilling: boolean;
     /** The usage page's selected window, in days. */
     days: number;
+    /** What stands around the table: a card, or a section of the usage page. */
+    frame?: FC<{ children?: ReactNode; description?: ReactNode; title?: ReactNode }>;
 }
 
 /** Replies, tokens and spend per skill (or group-chat agent) over the page's selected window. */
-const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days }) => {
+const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days, frame: Frame = SettingsCard }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const { failed: zoneFailed, today, zone } = useUsageToday();
@@ -63,7 +65,7 @@ const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days }
     const totalCost = skills.reduce((sum, skill) => sum + skill.costMicrodollars, 0);
 
     return (
-        <SettingsCard description={t`Replies, tokens and spend per skill or agent for the selected period`} title={t`Usage by skill`}>
+        <Frame description={t`Replies, tokens and spend per skill or agent for the selected period`} title={t`Usage by skill`}>
             <div className="py-3">
                 {isPending && (
                     <div className="space-y-2">
@@ -113,7 +115,7 @@ const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days }
                 )}
                 {data?.truncated && <p className="text-muted-foreground mt-2 text-xs">{t`Only the most recent days of this period are included.`}</p>}
             </div>
-        </SettingsCard>
+        </Frame>
     );
 };
 

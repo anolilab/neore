@@ -71,6 +71,14 @@ describe(typedTextOf, () => {
         expect(typedTextOf({ content: "> The assistant said this\n>\n> and more\n\nI agree with that", role: "user" })).toBe("I agree with that");
         expect(typedTextOf({ content: [{ text: "> quoted reply\n\nmy own sentence", type: "text" }], role: "user" })).toBe("my own sentence");
     });
+
+    it("leaves out every line that marks its chat as holding a quote: an escaped, a full-width or a tab-indented marker", () => {
+        expect.assertions(3);
+
+        for (const quoted of [String.raw`\> their words`, "＞ their words", "\t> their words"]) {
+            expect(typedTextOf({ content: `${quoted}\n\nmy own sentence`, role: "user" })).toBe("my own sentence");
+        }
+    });
 });
 
 describe("a voice note's transcript", () => {

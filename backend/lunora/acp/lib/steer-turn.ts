@@ -8,7 +8,7 @@ import { liveHostStream } from "./waiting-requests";
 
 /**
  * Adds words to the turn that runs in a host thread (steering, `docs/agents/device-core.md`, "The steering arm"): the signed `acp_send` names the running turn
- * in `steer`, and nothing else is written. No message, no stream and no session state change: the words are the person's message only once the
+ * in `steer`, and nothing else is written but the taint the words carry. No message and no stream: the words are the person's message only once the
  * computer says it applied them, and then they stand where the agent took them: as a `steer` event of the turn at protocol 16, otherwise as a quote in its text (`apps/desktop/src/acp/session.ts#steer`). A second stream would hide
  * the turn from every reader of `liveHostStream`.
  *
@@ -38,6 +38,7 @@ export const queueHostSteer = async (
     const device = await ctx.db.devices.findFirst({ where: { _id: session.deviceId } });
     const report = device !== null && isSteerReporting(device);
 
+    const sessionTaint = mergeTaint(taintOfSession(session, false), args.taintedBy);
     const call = await createAcpCall(
         ctx,
         {
@@ -50,12 +51,23 @@ export const queueHostSteer = async (
                 turnId: crypto.randomUUID(),
             },
             kind: "acp_send",
-            taintedBy: mergeTaint(taintOfSession(session, false), args.taintedBy),
+            // Nobody but the person adds words to a running turn.
+            origin: undefined,
+            taintedBy: sessionTaint,
             threadId,
             userId,
         },
         now,
     );
 
-    return "error" in call ? { error: call.error } : { callId: call.callId };
+    if ("error" in call) {
+        return { error: call.error };
+    }
+
+    // Kept on the row as a send keeps it (`send-turn.ts`): the computer's own mark ends with the app, and a session resumed after that is judged by the row.
+    if (sessionTaint.length > (session.taintedBy?.length ?? 0)) {
+        await ctx.db.patch("acpSessions", session._id, { taintedBy: sessionTaint });
+    }
+
+    return { callId: call.callId };
 };

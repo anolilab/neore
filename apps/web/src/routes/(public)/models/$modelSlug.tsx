@@ -1,18 +1,13 @@
 import { msg } from "@lingui/core/macro";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
 import ModelDetailPage from "@/features/marketing/components/model-detail-page";
-import type { MarketingModel } from "@/features/marketing/data/models-data";
+import type { ModelPageData } from "@/features/marketing/lib/load-model-page";
 import env from "@/lib/env";
 import { localizedPage } from "@/lib/localized-page";
 import { jsonLd, seo } from "@/lib/seo";
 
 const TRAILING_SLASH_RE = /\/$/;
-
-interface ModelDetailLoaderData {
-    model: MarketingModel;
-    seo: { bestFor: string; strengths: string[]; tags: string[] };
-}
 
 const ModelDetailPageWrapper = () => {
     const { model } = Route.useLoaderData();
@@ -22,26 +17,11 @@ const ModelDetailPageWrapper = () => {
 
 export const Route = createFileRoute("/(public)/models/$modelSlug")({
     component: ModelDetailPageWrapper,
-    loader: async ({ context, params }): Promise<ModelDetailLoaderData> => {
-        const { getModelBySlug } = await import("@/features/marketing/data/models-data");
-        const model = getModelBySlug(params.modelSlug);
+    // The entry chunk holds every route's loader, so this one is a module of its own.
+    loader: async ({ context, params }): Promise<ModelPageData> => {
+        const { default: loadModelPage } = await import("@/features/marketing/lib/load-model-page");
 
-        if (!model) {
-            throw notFound();
-        }
-
-        // The SEO copy is a set of Lingui descriptors; <head> has no i18n of
-        // its own, so it is resolved here, like `/thread/$token` does.
-        const { i18n } = context;
-
-        return {
-            model,
-            seo: {
-                bestFor: i18n._(model.bestFor),
-                strengths: model.strengths.map((strength) => i18n._(strength)),
-                tags: model.tags.map((tag) => i18n._(tag)),
-            },
-        };
+        return loadModelPage(params.modelSlug, context.i18n);
     },
     head: async ({ loaderData, match }) => {
         if (!loaderData) {

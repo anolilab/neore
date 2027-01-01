@@ -274,29 +274,32 @@ export const listConnectorGrants = internalQuery
                 (row.status === "connected" || row.status === "error" || (row.status === "expired" && row.hasRefreshToken)),
         );
 
-        const grants = await Promise.all(
-            usable.map(async (row) => {
-                const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });
+        const ids = [...new Set(usable.map((row) => row.connectorDefinitionId))];
+        const { page: definitions } =
+            ids.length === 0 ? { page: [] } : await ctx.db.connectorDefinitions.findMany({ limit: ids.length, where: { _id: { in: ids } } });
+        const definitionsById = new Map(definitions.map((definition) => [definition._id, definition]));
 
-                if (!definition || definition.status === "deprecated") {
-                    return null;
-                }
+        const grants = usable.map((row) => {
+            const definition = definitionsById.get(row.connectorDefinitionId);
 
-                return {
-                    encryptedTokens: row.encryptedTokens as string,
-                    hasRefreshToken: row.hasRefreshToken === true,
-                    ...(row.lastUsedAt !== undefined && { lastUsedAt: row.lastUsedAt }),
-                    mcpProtocol: definition.mcpProtocol,
-                    mcpUrl: definition.mcpWorkerUrl,
-                    name: definition.name,
-                    oauthClient: row.oauthClient as NonNullable<typeof row.oauthClient>,
-                    ref: { id: row._id, table: "userConnectors" as const },
-                    slug: definition.slug,
-                    status: row.status,
-                    ...(row.tokenExpiresAt !== undefined && { tokenExpiresAt: row.tokenExpiresAt }),
-                };
-            }),
-        );
+            if (!definition || definition.status === "deprecated") {
+                return null;
+            }
+
+            return {
+                encryptedTokens: row.encryptedTokens as string,
+                hasRefreshToken: row.hasRefreshToken === true,
+                ...(row.lastUsedAt !== undefined && { lastUsedAt: row.lastUsedAt }),
+                mcpProtocol: definition.mcpProtocol,
+                mcpUrl: definition.mcpWorkerUrl,
+                name: definition.name,
+                oauthClient: row.oauthClient as NonNullable<typeof row.oauthClient>,
+                ref: { id: row._id, table: "userConnectors" as const },
+                slug: definition.slug,
+                status: row.status,
+                ...(row.tokenExpiresAt !== undefined && { tokenExpiresAt: row.tokenExpiresAt }),
+            };
+        });
 
         return grants.filter((grant) => grant !== null).toSorted((a, b) => a.slug.localeCompare(b.slug));
     });

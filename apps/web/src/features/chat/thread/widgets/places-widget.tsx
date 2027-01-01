@@ -53,7 +53,7 @@ export const FindPlaceWidget: FC<FindPlaceWidgetProps> = ({ output }) => {
                     {place.types.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
                             {place.types.slice(0, 3).map((type) => (
-                                <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px]" key={type}>
+                                <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs" key={type}>
                                     {type.replaceAll("_", " ")}
                                 </span>
                             ))}
@@ -157,10 +157,8 @@ export const NearbyPlacesWidget: FC<NearbyPlacesWidgetProps> = ({ output }) => {
                                     {place.openNow != null && (
                                         <span
                                             className={cn(
-                                                "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-                                                place.openNow
-                                                    ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
-                                                    : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
+                                                "shrink-0 rounded-full px-1.5 py-0.5 text-xs font-medium",
+                                                place.openNow ? "bg-success/10 text-success-foreground" : "bg-destructive/10 text-destructive",
                                             )}
                                         >
                                             {place.openNow ? t({ context: "place opening hours", message: "Open" }) : t`Closed`}
@@ -171,7 +169,7 @@ export const NearbyPlacesWidget: FC<NearbyPlacesWidgetProps> = ({ output }) => {
                                 <div className="mt-1 flex items-center gap-2 text-xs">
                                     {place.rating != null && (
                                         <span className="flex items-center gap-0.5">
-                                            <StarIcon aria-hidden="true" className="size-3 text-amber-400" weight="fill" />
+                                            <StarIcon aria-hidden="true" className="text-foreground size-3" weight="fill" />
                                             <span className="font-medium">{formatFixed(place.rating, i18n.locale, 1)}</span>
                                             {place.userRatingsTotal != null && <span className="text-muted-foreground">({place.userRatingsTotal})</span>}
                                         </span>

@@ -116,7 +116,7 @@ const ChecksPanel = ({
     return (
         <div className="space-y-3">
             {(total > list.length || !rollup.complete) && (
-                <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
+                <p className="border-warning/30 bg-warning/10 rounded-lg border px-3 py-2 text-sm" role="note">
                     {t`Showing ${list.length} of ${plural(total, { one: "# check", other: "# checks" })}.`}
                 </p>
             )}

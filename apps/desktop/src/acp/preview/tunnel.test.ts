@@ -86,7 +86,10 @@ let relay: Relay;
 let port = 0;
 /** The server's end of a WebSocket it floods. */
 let flooding: WebSocket | undefined;
-const FLOOD_BYTES = 6_000_000;
+/** What the flooding server has handed to its socket. */
+let flooded = 0;
+/** More than any system keeps between two sockets of one computer: a flood that gets this far was read without a limit. */
+const FLOOD_LIMIT = 64_000_000;
 const seen: Seen[] = [];
 const servers: { close: () => void }[] = [];
 const stillServes = vi.fn(async () => true);
@@ -126,12 +129,26 @@ beforeEach(async () => {
 
         if (request.url === "/flood") {
             const message = "x".repeat(100);
+            /** A megabyte, and the next one once the system took it: how much the system keeps differs from machine to machine. */
+            const flood = (): void => {
+                for (let sent = 0; sent < 1_000_000; sent += message.length) {
+                    socket.send(message);
+                }
+
+                flooded += 1_000_000;
+
+                if (flooded < FLOOD_LIMIT) {
+                    socket.send(message, (error) => {
+                        if (!(error instanceof Error)) {
+                            flood();
+                        }
+                    });
+                }
+            };
 
             flooding = socket;
-
-            for (let sent = 0; sent < FLOOD_BYTES; sent += message.length) {
-                socket.send(message);
-            }
+            flooded = 0;
+            flood();
         }
 
         socket.on("message", (data, isBinary) => {
@@ -183,24 +200,26 @@ describe("what floods the tunnel", () => {
         await eventually(() => relay.of(stream, "text").length).toBeGreaterThan(1000);
 
         const sent = (): number => relay.of(stream, "text").reduce((sum, { payload }) => sum + payload.length, 0);
-        let before = -1;
+        let before = "";
 
-        // Until nothing more comes: no credit was given back.
+        // Until nothing more comes and the server can hand over nothing more: no credit was given back.
         await expect
             .poll(
                 () => {
-                    const isStill = before === sent();
+                    const now = `${String(sent())} ${String(flooded)}`;
+                    const isStill = before === now;
 
-                    before = sent();
+                    before = now;
 
                     return isStill;
                 },
                 { interval: 200, timeout: 10_000 },
             )
             .toBe(true);
-        expect(before).toBeLessThanOrEqual(INITIAL_CREDIT);
+        expect(sent()).toBeLessThanOrEqual(INITIAL_CREDIT);
         // The rest is still the server's: it was never read into this process a second time.
-        expect(flooding?.bufferedAmount).toBeGreaterThan(FLOOD_BYTES / 2);
+        expect(flooding?.bufferedAmount).toBeGreaterThan(0);
+        expect(flooded).toBeLessThan(FLOOD_LIMIT);
     });
 
     it("ends the connection when what arrives before a request has begun is more than may be sent unasked", async () => {

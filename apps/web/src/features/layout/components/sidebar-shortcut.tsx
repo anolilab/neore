@@ -1,41 +1,20 @@
 "use client";
 
-import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@neore/ui/components/hover-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import type { Icon } from "@phosphor-icons/react";
-import {
-    ChatCircleIcon,
-    FileIcon,
-    FileTextIcon,
-    FlaskIcon,
-    FlowArrowIcon,
-    GearIcon,
-    GitPullRequestIcon,
-    HouseIcon,
-    KeyboardIcon,
-    LightningIcon,
-    ListChecksIcon,
-    NotebookIcon,
-    QuestionIcon,
-    ShieldCheckIcon,
-    SparkleIcon,
-    UserIcon,
-} from "@phosphor-icons/react";
+import { GearIcon, KeyboardIcon, QuestionIcon, ShieldCheckIcon, SparkleIcon, UserIcon } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import type { FC, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Neore from "@/assets/logo/neore.svg?react";
 import { preloadSettingsTabs } from "@/components/settings/settings-modal";
 import { useIsAdmin } from "@/features/admin/hooks/use-admin";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
-import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import useChangelog from "@/features/changelog/hooks/use-changelog";
 import useChangelogStore from "@/features/changelog/stores/changelog-store";
@@ -43,131 +22,10 @@ import UsageCard from "@/features/chat/sidebar/usage-card";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import NavUser from "@/features/layout/components/nav-user";
 import { RAIL_CONTROL, RAIL_ICON, RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
+import { useNavPlaces } from "@/features/layout/hooks/use-nav-places";
 import { useModalState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationBell from "@/features/notifications/components/notification-bell";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
-import { useFeatureFlagReader } from "@/lib/analytics/posthog-client";
-
-// ---------------------------------------------------------------------------
-// Static nav configuration — add / remove / reorder entries here only.
-// `to` may be overridden at runtime (see `useChatLink`).
-// `requiresAuth`: link is hidden for anonymous/guest users.
-// ---------------------------------------------------------------------------
-type NavLinkDef = {
-    /** PostHog feature flag that must be enabled to show this link. */
-    featureFlag?: string;
-    icon: Icon;
-    matcher: (pathname: string) => boolean;
-    /** Hide this link for anonymous / guest users. */
-    requiresAuth?: boolean;
-    /** The link's visible text and its one accessible name (the rail's name under the icon, the phone sheet's row), and its tooltip. */
-    shortLabelKey: MessageDescriptor;
-    to: string;
-    /** Replace `to` with the user's last-opened chat URL at runtime. */
-    useChatLink?: boolean;
-};
-
-export const NAV_LINK_DEFS: NavLinkDef[] = [
-    {
-        icon: HouseIcon,
-        shortLabelKey: msg`Home`,
-        matcher: (p) => p === "/dashboard" || p === "/dashboard/",
-        requiresAuth: true,
-        to: "/dashboard",
-    },
-    {
-        icon: ChatCircleIcon,
-        shortLabelKey: msg`Chat`,
-        matcher: (p) => p.startsWith("/chat"),
-        to: "/chat",
-        useChatLink: true,
-    },
-    {
-        icon: FileTextIcon,
-        shortLabelKey: msg`Prompts`,
-        matcher: (p) => p.startsWith("/prompts"),
-        to: "/prompts",
-    },
-    {
-        icon: LightningIcon,
-        shortLabelKey: msg`Skills`,
-        matcher: (p) => p.startsWith("/skills"),
-        to: "/skills",
-    },
-    {
-        icon: ListChecksIcon,
-        shortLabelKey: msg`Tasks`,
-        matcher: (p) => p.startsWith("/tasks"),
-        requiresAuth: true,
-        to: "/tasks",
-    },
-    {
-        icon: FlaskIcon,
-        shortLabelKey: msg`Evals`,
-        matcher: (p) => p.startsWith("/evals"),
-        requiresAuth: true,
-        to: "/evals",
-    },
-    {
-        icon: GitPullRequestIcon,
-        shortLabelKey: msg`Develop`,
-        matcher: (p) => p.startsWith("/develop"),
-        requiresAuth: true,
-        to: "/develop",
-    },
-    {
-        icon: NotebookIcon,
-        shortLabelKey: msg`Pages`,
-        matcher: (p) => p.startsWith("/pages"),
-        requiresAuth: true,
-        to: "/pages",
-    },
-    {
-        featureFlag: "workflow",
-        icon: FlowArrowIcon,
-        shortLabelKey: msg`Workflows`,
-        matcher: (p) => p.startsWith("/workflow"),
-        to: "/workflow",
-    },
-    {
-        icon: FileIcon,
-        shortLabelKey: msg`Vault`,
-        matcher: (p) => p.startsWith("/vault"),
-        requiresAuth: true,
-        to: "/vault",
-    },
-];
-
-/** The nav entries a signed-in or guest user may see, with the chat entry pointing at their last chat. */
-export const useNavLinks = () => {
-    const { isAnonymous } = useIsAnonymous();
-    const userSettings = useUserSettings();
-    const isFlagEnabled = useFeatureFlagReader();
-    const chatLink = userSettings?.data?.lastChatId ? `/chat/${userSettings.data.lastChatId}` : "/chat";
-
-    return useMemo(
-        () =>
-            NAV_LINK_DEFS.filter((def) => {
-                if (def.requiresAuth && isAnonymous) {
-                    return false;
-                }
-
-                if (def.featureFlag && !isFlagEnabled(def.featureFlag)) {
-                    return false;
-                }
-
-                return true;
-            }).map((def) => {
-                return {
-                    ...def,
-                    to: def.useChatLink ? chatLink : def.to,
-                };
-            }),
-        [isAnonymous, chatLink, isFlagEnabled],
-    );
-};
-
-// ---------------------------------------------------------------------------
 
 const RAIL_ITEM = "group relative flex size-10 shrink-0 items-center justify-center rounded-[10px] transition-colors duration-150";
 const RAIL_ITEM_IDLE = "text-muted-foreground hover:bg-surface-row-hover hover:text-foreground";
@@ -248,23 +106,12 @@ interface SidebarShortcutProps {
     /**
      * The chat shell's top cluster (the sidebar toggle and New chat), which sits under the window's top bar. Given, the rail starts
      * under that bar, has no logo of its own (the bar carries it) and fills the height left. Absent, the rail is the full-height
-     * launcher of the pages that have no bar, with the logo first. The slot is passed in, not built here: the rail also mounts on
-     * pages with no sidebar provider.
+     * launcher of the pages that have no bar, with the logo first.
      */
     top?: ReactNode;
-
-    /**
-     * When true, clicking the user avatar opens the full user dropdown menu
-     * (same as NavUser in the full sidebar footer). Use this when there is no
-     * collapsible sidebar panel — e.g. vault, workflow, prompts, skills pages.
-     *
-     * When false (default), the avatar is rendered as a static display; the
-     * full sidebar panel is expected to contain a NavUser footer instead.
-     */
-    userDropdown?: boolean;
 }
 
-const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }) => {
+const SidebarShortcut: FC<SidebarShortcutProps> = ({ top }) => {
     const helpTriggerRef = useRef<HTMLButtonElement>(null);
     const location = useLocation();
     const isAdminActive = location.pathname.startsWith("/admin");
@@ -283,26 +130,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
     const { unreadCount } = useChangelog();
     const openChangelogPanel = useChangelogStore((s) => s.open);
 
-    const navLinks = useNavLinks();
-
-    const avatarElement = (
-        <Avatar className={cn("size-7", hidePersonalInfo && "blur-sm")}>
-            {user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
-            <AvatarFallback name={user?.name || user?.email || undefined} />
-        </Avatar>
-    );
-
-    const userTrigger = userDropdown ? (
-        <NavUser
-            trigger={
-                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
-                    {avatarElement}
-                </button>
-            }
-        />
-    ) : (
-        <div className="flex size-8 items-center justify-center">{avatarElement}</div>
-    );
+    const places = useNavPlaces();
 
     return (
         <div className={cn("z-20 hidden w-(--rail-width) shrink-0 md:block", top ? "h-full pb-(--shell-gap)" : "h-dvh")} id="sidebar-shortcut">
@@ -331,20 +159,20 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
 
                 {/* The middle cluster scrolls on a short window, so the bottom one never lands on it. */}
                 <RailScroller>
-                    {navLinks.map(({ icon: Icon, matcher, shortLabelKey, to }) => {
-                        const isActive = matcher(location.pathname);
-                        const name = t(shortLabelKey);
+                    {places.map(({ icon: Icon, id, currentPage, label, to }) => {
+                        const name = t(label);
+                        const isCurrent = currentPage !== undefined;
 
                         return (
-                            <Tooltip key={to}>
+                            <Tooltip key={id}>
                                 <TooltipTrigger
                                     render={
                                         <Link
-                                            aria-current={isActive ? "page" : undefined}
-                                            className={cn(RAIL_ITEM, RAIL_NAV_ITEM, isActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
+                                            aria-current={isCurrent ? "page" : undefined}
+                                            className={cn(RAIL_ITEM, RAIL_NAV_ITEM, isCurrent ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                                             to={to}
                                         >
-                                            <Icon aria-hidden="true" className={RAIL_ICON} weight={isActive ? "fill" : "regular"} />
+                                            <Icon aria-hidden="true" className={RAIL_ICON} weight={isCurrent ? "fill" : "regular"} />
                                             <span className={RAIL_NAV_NAME}>{name}</span>
                                         </Link>
                                     }
@@ -402,7 +230,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                                 <SparkleIcon className="size-3.5 shrink-0 opacity-70" />
                                 <span className="flex-1 text-left">{t`What's New`}</span>
                                 {unreadCount > 0 && (
-                                    <span className="bg-destructive text-destructive-foreground flex size-4 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums">
+                                    <span className="bg-destructive text-destructive-foreground flex size-4 items-center justify-center rounded-full text-xs font-semibold tabular-nums">
                                         {unreadCount > 9 ? "9+" : unreadCount}
                                     </span>
                                 )}
@@ -419,22 +247,25 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                             >
                                 <KeyboardIcon className="size-3.5 shrink-0 opacity-70" />
                                 <span className="flex-1 text-left">{t`Keyboard shortcuts`}</span>
-                                <kbd className="surface-edge rounded px-1.5 py-px font-mono text-[10px] font-medium">?</kbd>
+                                <kbd className="surface-edge rounded px-1.5 py-px font-mono text-xs font-medium">?</kbd>
                             </button>
                         </HoverCardContent>
                     </HoverCard>
 
-                    {isAnonymous ? (
-                        <NavUser
-                            trigger={
-                                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
+                    <NavUser
+                        trigger={
+                            <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
+                                {isAnonymous ? (
                                     <UserIcon className={RAIL_ICON} />
-                                </button>
-                            }
-                        />
-                    ) : (
-                        userTrigger
-                    )}
+                                ) : (
+                                    <Avatar className={cn("size-7", hidePersonalInfo && "blur-sm")}>
+                                        {user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
+                                        <AvatarFallback name={user?.name || user?.email || undefined} />
+                                    </Avatar>
+                                )}
+                            </button>
+                        }
+                    />
                 </div>
             </div>
         </div>

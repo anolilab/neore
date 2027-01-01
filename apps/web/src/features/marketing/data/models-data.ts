@@ -590,15 +590,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`coding`, msg`general purpose`, msg`latest`],
     },
-    "deepseek-r1": {
-        bestFor: msg`Complex problems requiring step-by-step reasoning with full transparency into the thinking process`,
-        strengths: [
-            msg`Full chain-of-thought reasoning visibility`,
-            msg`Open-source frontier-level reasoning model`,
-            msg`Competitive with closed models on math and coding benchmarks`,
-        ],
-        tags: [msg`reasoning`, msg`open source`, msg`chain-of-thought`],
-    },
     "deepseek-r1-0528": {
         bestFor: msg`Teams that need the latest DeepSeek reasoning improvements with open-source flexibility`,
         strengths: [
@@ -608,55 +599,10 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`reasoning`, msg`open source`, msg`updated`],
     },
-    "deepseek-r1-distill": {
-        bestFor: msg`Efficient reasoning tasks where a distilled model delivers good quality at lower cost`,
-        strengths: [
-            msg`R1 reasoning distilled into a compact 32B model`,
-            msg`Faster inference than the full R1 model`,
-            msg`Good reasoning quality at significantly reduced compute cost`,
-        ],
-        tags: [msg`reasoning`, msg`distilled`, msg`efficient`],
-    },
-    "gemini-2-0-flash": {
-        bestFor: msg`Fast, multimodal tasks requiring Google's efficient Flash model with vision capabilities`,
-        strengths: [
-            msg`Ultra-fast response times for high-throughput use cases`,
-            msg`Strong multimodal understanding with images and code`,
-            msg`Google's optimized performance-cost balance`,
-        ],
-        tags: [msg`fast`, msg`vision`, msg`multimodal`],
-    },
-    "gemini-2-0-flash-lite": {
-        bestFor: msg`Budget-conscious high-volume tasks needing the fastest possible Google AI response`,
-        strengths: [
-            msg`Fastest and most affordable Gemini variant`,
-            msg`Optimized for simple tasks at massive scale`,
-            msg`Reliable Google quality at minimal cost`,
-        ],
-        tags: [msg`ultra fast`, msg`budget`, msg`lightweight`],
-    },
-    "gemini-2-5-flash": {
-        bestFor: msg`Developers who need an improved, fast Google model with stronger reasoning`,
-        strengths: [
-            msg`Improved reasoning over Gemini 2.0 Flash`,
-            msg`Strong multimodal capabilities including vision`,
-            msg`Efficient performance for production deployments`,
-        ],
-        tags: [msg`fast`, msg`vision`, msg`multimodal`],
-    },
     "gemini-2-5-flash-lite": {
         bestFor: msg`Cost-sensitive applications needing reliable Google AI at the lowest Gemini 2.5 tier`,
         strengths: [msg`Lowest-cost Gemini 2.5 model`, msg`Fast response for simple tasks`, msg`Google reliability at budget pricing`],
         tags: [msg`ultra fast`, msg`budget`, msg`Google`],
-    },
-    "gemini-2-5-pro": {
-        bestFor: msg`Complex tasks requiring frontier reasoning, long-context understanding, and multimodal Google AI`,
-        strengths: [
-            msg`Frontier-level intelligence from Google DeepMind`,
-            msg`Exceptional long-context handling up to millions of tokens`,
-            msg`Advanced reasoning and coding capabilities`,
-        ],
-        tags: [msg`frontier`, msg`long context`, msg`vision`, msg`reasoning`],
     },
     "gemini-3-flash": {
         bestFor: msg`Early adopters who want to experiment with Google's next-generation Flash capabilities`,
@@ -666,15 +612,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
             msg`Preview access to future Gemini capabilities`,
         ],
         tags: [msg`fast`, msg`next-gen`, msg`preview`],
-    },
-    "gemini-3-pro": {
-        bestFor: msg`Researchers and early adopters exploring Google's most advanced next-generation AI`,
-        strengths: [
-            msg`Cutting-edge Google frontier AI capabilities`,
-            msg`Significant capability improvements over Gemini 2.5 Pro`,
-            msg`Preview of Google's most powerful model generation`,
-        ],
-        tags: [msg`frontier`, msg`next-gen`, msg`preview`],
     },
     "gemini-3-1-pro": {
         bestFor: msg`Teams who need Google's newest flagship model with advanced reasoning at the frontier tier`,
@@ -739,24 +676,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`frontier`, msg`premium`, msg`vision`],
     },
-    "qwen3-235b": {
-        bestFor: msg`Demanding tasks requiring one of the world's largest open-source AI models from Alibaba`,
-        strengths: [
-            msg`235B parameter Mixture-of-Experts architecture`,
-            msg`Frontier-level performance across reasoning and coding`,
-            msg`Open-source access to state-of-the-art Alibaba AI`,
-        ],
-        tags: [msg`MoE`, msg`massive`, msg`open source`],
-    },
-    "qwen3-235b-thinking": {
-        bestFor: msg`Complex problems where the largest Qwen model's extended chain-of-thought reasoning is needed`,
-        strengths: [
-            msg`Extended thinking mode on the largest Qwen model`,
-            msg`Exceptional chain-of-thought reasoning quality`,
-            msg`Top-tier open-source reasoning capabilities`,
-        ],
-        tags: [msg`reasoning`, msg`MoE`, msg`chain-of-thought`],
-    },
     "qwen3-coder": {
         bestFor: msg`Software developers who need a specialized coding model built on Alibaba's Qwen3 architecture`,
         strengths: [
@@ -775,38 +694,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`balanced`, msg`reasoning`, msg`general purpose`],
     },
-    "minimax-m2": {
-        bestFor: msg`Multimodal tasks where MiniMax's M2 delivers reliable vision and text understanding`,
-        strengths: [
-            msg`Strong multimodal vision capabilities`,
-            msg`Long-context understanding for document analysis`,
-            msg`MiniMax's advanced production model`,
-        ],
-        tags: [msg`multimodal`, msg`vision`, msg`long context`],
-    },
-    "minimax-m2-1": {
-        bestFor: msg`Teams needing MiniMax's latest and most capable multimodal model`,
-        strengths: [msg`Updated M2 architecture with improved capabilities`, msg`Enhanced vision and reasoning`, msg`MiniMax's most refined production model`],
-        tags: [msg`multimodal`, msg`vision`, msg`updated`],
-    },
-    "kimi-k2": {
-        bestFor: msg`Long-document analysis and research tasks where Kimi K2's extended context shines`,
-        strengths: [
-            msg`Extended context window for long-document processing`,
-            msg`Strong chat and question-answering performance`,
-            msg`Moonshot AI's flagship conversation model`,
-        ],
-        tags: [msg`long context`, msg`chat`, msg`research`],
-    },
-    "kimi-k2-thinking": {
-        bestFor: msg`Complex reasoning tasks that benefit from Kimi K2's thinking capabilities and extended context`,
-        strengths: [
-            msg`Extended chain-of-thought reasoning with long context`,
-            msg`Deep thinking mode for difficult analytical problems`,
-            msg`Frontier-level reasoning from Moonshot AI`,
-        ],
-        tags: [msg`reasoning`, msg`long context`, msg`chain-of-thought`],
-    },
     "llama-3-3-70b": {
         bestFor: msg`Open-source AI deployments requiring capable, unrestricted access to Meta's Llama 3.3`,
         strengths: [
@@ -824,24 +711,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
             msg`Open weights for flexible deployment options`,
         ],
         tags: [msg`open source`, msg`multimodal`, msg`vision`],
-    },
-    "glm-4-5": {
-        bestFor: msg`General-purpose tasks requiring Z.AI's powerful GLM 4.5 language model`,
-        strengths: [
-            msg`Strong performance across diverse text tasks`,
-            msg`Z.AI's general-purpose frontier model`,
-            msg`Excellent multilingual capability including Chinese`,
-        ],
-        tags: [msg`general purpose`, msg`multilingual`, msg`Z.AI`],
-    },
-    "glm-4-5v": {
-        bestFor: msg`Multimodal tasks requiring Z.AI's vision-capable GLM model for image and text understanding`,
-        strengths: [
-            msg`Vision understanding alongside strong text capabilities`,
-            msg`Multimodal analysis for images and documents`,
-            msg`Z.AI's vision-enhanced flagship model`,
-        ],
-        tags: [msg`vision`, msg`multimodal`, msg`Z.AI`],
     },
     "glm-4-5-air": {
         bestFor: msg`High-speed tasks needing Z.AI's lightweight, efficient GLM model at lower cost`,
@@ -889,9 +758,9 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         tags: [msg`vision`, msg`real-time web`, msg`xAI`],
     },
     "grok-4": {
-        bestFor: msg`Frontier AI tasks requiring xAI's most powerful reasoning and vision capabilities`,
+        bestFor: msg`Frontier tasks that need the reasoning and vision of the Grok 4 generation`,
         strengths: [
-            msg`xAI's flagship frontier model with advanced reasoning`,
+            msg`Frontier model of the Grok 4 generation with advanced reasoning`,
             msg`Strong vision and multimodal capabilities`,
             msg`Top-tier performance on coding and STEM benchmarks`,
         ],
@@ -906,51 +775,24 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`fast`, msg`agentic`, msg`tool calling`, msg`vision`],
     },
-    "grok-4-1-fast-thinking": {
-        bestFor: msg`Fast reasoning tasks requiring xAI's latest model with transparent chain-of-thought`,
+    "grok-4-3": {
+        bestFor: msg`Long documents, code and images that need a large context at a moderate price`,
         strengths: [
-            msg`Reasoning-enabled version of Grok 4.1 Fast`,
-            msg`Fast inference with deep thinking capabilities`,
-            msg`2M context window with multimodal support`,
+            msg`1M-token context for long documents and codebases`,
+            msg`Reads text, images and PDF files`,
+            msg`Reasoning effort you can set from low to high`,
         ],
-        tags: [msg`fast`, msg`reasoning`, msg`vision`],
+        tags: [msg`reasoning`, msg`vision`, msg`coding`],
+    },
+    "grok-4-7": {
+        bestFor: msg`Hard reasoning, coding and analysis on xAI's flagship model`,
+        strengths: [msg`Always reasons before it answers`, msg`500K-token context for large projects`, msg`Reads text, images and PDF files`],
+        tags: [msg`frontier`, msg`reasoning`, msg`vision`, msg`latest`],
     },
     "grok-3-mini": {
         bestFor: msg`Lightweight reasoning tasks where xAI's smallest model provides the best cost-efficiency`,
         strengths: [msg`xAI's most compact reasoning model`, msg`Good reasoning at minimal cost`, msg`Vision support with efficient inference`],
         tags: [msg`reasoning`, msg`compact`, msg`efficient`],
-    },
-    "grok-4-fast": {
-        bestFor: msg`High-throughput multimodal tasks requiring fast xAI inference at low cost`,
-        strengths: [
-            msg`SOTA cost-efficiency with 2M token context`,
-            msg`Fast multimodal inference with vision support`,
-            msg`Flexible reasoning toggle for task-specific optimization`,
-        ],
-        tags: [msg`fast`, msg`vision`, msg`cost-efficient`],
-    },
-    "grok-4-fast-thinking": {
-        bestFor: msg`Reasoning-intensive tasks that need fast xAI inference with transparent thinking`,
-        strengths: [msg`Reasoning-enabled fast multimodal model`, msg`Chain-of-thought transparency at speed`, msg`Vision and tool-calling support`],
-        tags: [msg`fast`, msg`reasoning`, msg`vision`],
-    },
-    "grok-code": {
-        bestFor: msg`Software development tasks requiring xAI's specialized coding model`,
-        strengths: [
-            msg`Purpose-built for agentic coding workflows`,
-            msg`Fast reasoning optimized for code generation`,
-            msg`Strong multi-file editing and debugging`,
-        ],
-        tags: [msg`coding`, msg`fast`, msg`reasoning`],
-    },
-    "deepseek-v3-2-thinking": {
-        bestFor: msg`Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought`,
-        strengths: [
-            msg`Thinking mode on DeepSeek's latest chat model`,
-            msg`Strong reasoning at open-source cost`,
-            msg`Competitive with closed models on reasoning benchmarks`,
-        ],
-        tags: [msg`reasoning`, msg`open source`, msg`chain-of-thought`],
     },
     "deepseek-v3-2-exp": {
         bestFor: msg`Users exploring DeepSeek's experimental capabilities ahead of stable releases`,
@@ -960,38 +802,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
             msg`Strong general-purpose performance`,
         ],
         tags: [msg`experimental`, msg`general purpose`],
-    },
-    "deepseek-v3-2-exp-thinking": {
-        bestFor: msg`Experimental reasoning with DeepSeek's latest thinking capabilities`,
-        strengths: [
-            msg`Thinking-enabled experimental DeepSeek model`,
-            msg`Transparent reasoning chain exploration`,
-            msg`Preview of next-gen reasoning capabilities`,
-        ],
-        tags: [msg`reasoning`, msg`experimental`],
-    },
-    "gemini-2-5-flash-thinking": {
-        bestFor: msg`Fast reasoning tasks requiring Google's efficient Flash model with transparent thinking`,
-        strengths: [msg`Thinking mode on Google's fast Flash model`, msg`Efficient reasoning at low cost`, msg`Vision and PDF support with chain-of-thought`],
-        tags: [msg`fast`, msg`reasoning`, msg`vision`],
-    },
-    "gemini-2-5-pro-thinking": {
-        bestFor: msg`Complex reasoning requiring Google's frontier model with extended thinking capabilities`,
-        strengths: [
-            msg`Full thinking transparency on Gemini 2.5 Pro`,
-            msg`Frontier reasoning with long-context support`,
-            msg`Exceptional performance on complex analytical tasks`,
-        ],
-        tags: [msg`frontier`, msg`reasoning`, msg`long context`],
-    },
-    "gemini-3-flash-thinking": {
-        bestFor: msg`Next-gen fast reasoning from Google's latest Flash architecture with thinking mode`,
-        strengths: [
-            msg`Google's next-gen Flash with reasoning transparency`,
-            msg`Fast inference with chain-of-thought capability`,
-            msg`Preview of future Gemini capabilities with thinking`,
-        ],
-        tags: [msg`fast`, msg`reasoning`, msg`next-gen`],
     },
     "gpt-4-1": {
         bestFor: msg`Advanced instruction-following tasks with strong vision and reasoning from OpenAI`,
@@ -1015,52 +825,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
             msg`Ideal for simple classification and extraction`,
         ],
         tags: [msg`budget`, msg`fast`, msg`vision`],
-    },
-    o3: {
-        bestFor: msg`Complex reasoning tasks requiring OpenAI's most capable dedicated reasoning model`,
-        strengths: [
-            msg`OpenAI's advanced reasoning architecture`,
-            msg`Exceptional performance on math and coding benchmarks`,
-            msg`Strong vision and multi-step problem solving`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`vision`],
-    },
-    "o4-mini": {
-        bestFor: msg`Efficient reasoning tasks where OpenAI's compact reasoning model delivers strong results`,
-        strengths: [msg`OpenAI's efficient mini reasoning model`, msg`Good reasoning at reduced cost`, msg`Vision and PDF support with chain-of-thought`],
-        tags: [msg`reasoning`, msg`fast`, msg`vision`],
-    },
-    "gpt-5-medium": {
-        bestFor: msg`Demanding tasks requiring OpenAI's latest flagship reasoning capabilities`,
-        strengths: [msg`OpenAI's latest flagship reasoning LLM`, msg`Advanced vision and multi-step reasoning`, msg`Strong performance across STEM and coding`],
-        tags: [msg`frontier`, msg`reasoning`, msg`vision`],
-    },
-    "gpt-5-1-thinking": {
-        bestFor: msg`Complex reasoning requiring GPT-5.1's transparent thinking process`,
-        strengths: [
-            msg`Thinking-enabled version of GPT-5.1`,
-            msg`Transparent chain-of-thought reasoning`,
-            msg`Strong vision and PDF comprehension with reasoning`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`vision`],
-    },
-    "gpt-5-2-thinking": {
-        bestFor: msg`Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities`,
-        strengths: [
-            msg`OpenAI's latest model with thinking transparency`,
-            msg`Top-tier reasoning on complex benchmarks`,
-            msg`Full vision and PDF support with chain-of-thought`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`latest`],
-    },
-    "gpt-5-codex": {
-        bestFor: msg`Professional software development requiring OpenAI's specialized coding model`,
-        strengths: [
-            msg`Purpose-built for complex software engineering`,
-            msg`Strong multi-file code generation and debugging`,
-            msg`Vision support for understanding code screenshots`,
-        ],
-        tags: [msg`coding`, msg`reasoning`, msg`vision`],
     },
     "gpt-5-1-codex": {
         bestFor: msg`Advanced coding tasks requiring OpenAI's refined Codex capabilities`,
@@ -1109,42 +873,10 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         strengths: [msg`OpenAI's advanced 120B open-source model`, msg`Strong performance across diverse tasks`, msg`Open weights for flexible deployment`],
         tags: [msg`open source`, msg`capable`, msg`versatile`],
     },
-    "qwen3-32b-thinking": {
-        bestFor: msg`Efficient reasoning tasks using Alibaba's balanced 32B model with thinking capability`,
-        strengths: [
-            msg`Thinking mode on an efficient 32B model`,
-            msg`Good reasoning quality at moderate scale`,
-            msg`Cost-effective chain-of-thought reasoning`,
-        ],
-        tags: [msg`reasoning`, msg`efficient`, msg`balanced`],
-    },
-    "qwen3-4b": {
-        bestFor: msg`Ultra-lightweight tasks requiring Alibaba's smallest Qwen3 model`,
-        strengths: [msg`Alibaba's smallest and fastest Qwen3 model`, msg`Minimal cost for simple tasks`, msg`Good quality at 4B parameter scale`],
-        tags: [msg`budget`, msg`fast`, msg`lightweight`],
-    },
-    "qwen3-4b-thinking": {
-        bestFor: msg`Lightweight reasoning tasks with Alibaba's small model and thinking capability`,
-        strengths: [
-            msg`Reasoning-enabled at just 4B parameters`,
-            msg`Cost-effective chain-of-thought capability`,
-            msg`Compact model with transparent thinking`,
-        ],
-        tags: [msg`reasoning`, msg`budget`, msg`compact`],
-    },
     "qwen3-coder-30b": {
         bestFor: msg`Coding tasks requiring Alibaba's specialized 30B coding model`,
         strengths: [msg`Alibaba's advanced coding-specialized model`, msg`Strong multi-language code generation`, msg`Efficient 30B scale for code tasks`],
         tags: [msg`coding`, msg`efficient`, msg`specialized`],
-    },
-    "qwen3-coder-plus": {
-        bestFor: msg`Complex software engineering requiring Alibaba's most advanced coding model`,
-        strengths: [
-            msg`Alibaba's most capable coding LLM`,
-            msg`Frontier-level code generation and analysis`,
-            msg`Strong performance on competitive coding benchmarks`,
-        ],
-        tags: [msg`coding`, msg`frontier`, msg`advanced`],
     },
     "qwen3-coder-next": {
         bestFor: msg`Agentic coding workflows requiring Alibaba's next-gen code model with MoE efficiency`,
@@ -1164,98 +896,10 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`frontier`, msg`MoE`, msg`vision`, msg`reasoning`],
     },
-    "qwen3-5-plus": {
-        bestFor: msg`High-capability tasks requiring Alibaba's latest flagship with vision and reasoning`,
-        strengths: [
-            msg`Alibaba's latest flagship with full capabilities`,
-            msg`Strong vision and reasoning integration`,
-            msg`Top-tier performance in the Qwen 3.5 family`,
-        ],
-        tags: [msg`frontier`, msg`vision`, msg`reasoning`],
-    },
-    "qwen3-5-flash": {
-        bestFor: msg`Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model`,
-        strengths: [msg`Fast inference from Qwen3.5 family`, msg`Vision capabilities at speed`, msg`Efficient for high-throughput multimodal tasks`],
-        tags: [msg`fast`, msg`vision`, msg`efficient`],
-    },
-    "qwen3-vl-30b": {
-        bestFor: msg`Vision-language tasks requiring Alibaba's efficient 30B multimodal model`,
-        strengths: [msg`Strong vision understanding at 30B scale`, msg`Efficient multimodal reasoning`, msg`Good balance of visual quality and speed`],
-        tags: [msg`vision`, msg`efficient`, msg`multimodal`],
-    },
-    "qwen3-vl-30b-thinking": {
-        bestFor: msg`Vision reasoning tasks requiring transparent thinking on Alibaba's 30B VL model`,
-        strengths: [msg`Thinking-enabled vision-language model`, msg`Transparent reasoning over visual inputs`, msg`Efficient multimodal chain-of-thought`],
-        tags: [msg`vision`, msg`reasoning`, msg`efficient`],
-    },
     "qwen3-next-80b": {
         bestFor: msg`Production tasks requiring Alibaba's advanced 80B MoE instruct model`,
         strengths: [msg`Advanced 80B MoE architecture`, msg`Strong instruction following`, msg`Only 3B activated per token for efficiency`],
         tags: [msg`MoE`, msg`efficient`, msg`instruct`],
-    },
-    "qwen3-next-80b-thinking": {
-        bestFor: msg`Reasoning tasks requiring Alibaba's 80B MoE model with thinking capability`,
-        strengths: [msg`Thinking-enabled 80B MoE architecture`, msg`Transparent chain-of-thought reasoning`, msg`Efficient reasoning with sparse activation`],
-        tags: [msg`reasoning`, msg`MoE`, msg`efficient`],
-    },
-    "qwen3-max": {
-        bestFor: msg`Demanding tasks requiring Alibaba's most advanced instruct-optimized model`,
-        strengths: [
-            msg`Alibaba's most advanced instruct LLM`,
-            msg`Major improvements in reasoning and instruction following`,
-            msg`Strong multilingual support and long-tail knowledge`,
-        ],
-        tags: [msg`frontier`, msg`instruct`, msg`multilingual`],
-    },
-    "qwen3-max-preview": {
-        bestFor: msg`Early access to Alibaba's upcoming model capabilities`,
-        strengths: [
-            msg`Preview access to Qwen's most advanced model`,
-            msg`Exploring next-gen capabilities before stable release`,
-            msg`Strong across reasoning, coding, and general tasks`,
-        ],
-        tags: [msg`frontier`, msg`preview`, msg`versatile`],
-    },
-    "qwen3-max-thinking": {
-        bestFor: msg`The most complex reasoning tasks requiring Alibaba's most advanced thinking model`,
-        strengths: [
-            msg`Qwen's most advanced reasoning capability`,
-            msg`Deep chain-of-thought on frontier-class model`,
-            msg`Top-tier performance on reasoning benchmarks`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`advanced`],
-    },
-    "qwen3-vl": {
-        bestFor: msg`Advanced vision-language tasks requiring Alibaba's full-scale VL model with reasoning`,
-        strengths: [
-            msg`Alibaba's most capable vision-language model`,
-            msg`Strong visual reasoning and understanding`,
-            msg`256K context with multimodal support`,
-        ],
-        tags: [msg`vision`, msg`reasoning`, msg`frontier`],
-    },
-    "qwen3-vl-thinking": {
-        bestFor: msg`Complex visual reasoning requiring transparent thinking over visual inputs`,
-        strengths: [
-            msg`Full thinking transparency on Alibaba's flagship VL model`,
-            msg`Deep visual reasoning with chain-of-thought`,
-            msg`Advanced multimodal analysis capabilities`,
-        ],
-        tags: [msg`vision`, msg`reasoning`, msg`chain-of-thought`],
-    },
-    "minimax-m1-80k": {
-        bestFor: msg`Long-context reasoning tasks requiring MiniMax's 80K context model`,
-        strengths: [msg`MiniMax's advanced reasoning model`, msg`80K token context for long document analysis`, msg`Strong reasoning across diverse domains`],
-        tags: [msg`reasoning`, msg`long context`, msg`analysis`],
-    },
-    "minimax-m2-1-lightning": {
-        bestFor: msg`High-throughput production tasks needing MiniMax's fastest reasoning model`,
-        strengths: [
-            msg`MiniMax's fastest model with reasoning capability`,
-            msg`Lightning-fast inference at production scale`,
-            msg`Strong reasoning quality at speed`,
-        ],
-        tags: [msg`reasoning`, msg`fast`, msg`production`],
     },
     "minimax-m2-5": {
         bestFor: msg`The most demanding AI tasks requiring MiniMax's most capable model`,
@@ -1275,25 +919,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`vision`, msg`reasoning`, msg`frontier`],
     },
-    "kimi-k2-5-thinking": {
-        bestFor: msg`Deep reasoning tasks with Kimi K2.5's transparent thinking capability`,
-        strengths: [
-            msg`Thinking-enabled version of Kimi K2.5`,
-            msg`Transparent chain-of-thought with vision support`,
-            msg`Frontier reasoning from Moonshot AI`,
-        ],
-        tags: [msg`reasoning`, msg`vision`, msg`chain-of-thought`],
-    },
-    "kimi-k2-0905": {
-        bestFor: msg`Fast, capable tasks using Moonshot AI's optimized base model`,
-        strengths: [msg`Moonshot AI's efficient base model`, msg`Fast inference for production use`, msg`Strong general-purpose capabilities`],
-        tags: [msg`fast`, msg`general purpose`, msg`efficient`],
-    },
-    "glm-4-6v-flash": {
-        bestFor: msg`Fast vision reasoning requiring Z.AI's efficient flash-speed model`,
-        strengths: [msg`Z.AI's fastest vision model`, msg`Reasoning capability at flash speed`, msg`Efficient for high-throughput visual tasks`],
-        tags: [msg`fast`, msg`vision`, msg`reasoning`],
-    },
     "glm-4-7-flash": {
         bestFor: msg`Fast vision reasoning from Z.AI's latest flash model generation`,
         strengths: [msg`Z.AI's latest fast vision reasoning model`, msg`Improved quality over GLM 4.6V Flash`, msg`Efficient multimodal processing at speed`],
@@ -1307,43 +932,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
             msg`Advanced agentic planning and self-correction`,
         ],
         tags: [msg`frontier`, msg`coding`, msg`agentic`],
-    },
-    "glm-5-thinking": {
-        bestFor: msg`The most demanding reasoning tasks requiring Z.AI's frontier model with thinking`,
-        strengths: [
-            msg`Thinking-enabled version of GLM 5`,
-            msg`Transparent chain-of-thought on Z.AI's flagship`,
-            msg`Deep reasoning for complex analytical problems`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`chain-of-thought`],
-    },
-    "devstral-2": {
-        bestFor: msg`Coding tasks requiring Mistral's specialized development-focused model`,
-        strengths: [
-            msg`Mistral's coding-focused LLM`,
-            msg`Strong multi-file orchestration and framework awareness`,
-            msg`Failure recovery for robust code generation`,
-        ],
-        tags: [msg`coding`, msg`developer tools`, msg`robust`],
-    },
-    "devstral-small-2": {
-        bestFor: msg`Lightweight coding tasks needing Mistral's compact development model`,
-        strengths: [msg`Compact coding model from Mistral`, msg`Fast inference for code generation`, msg`Good quality at smaller scale`],
-        tags: [msg`coding`, msg`fast`, msg`compact`],
-    },
-    "ministral-3-3b": {
-        bestFor: msg`Edge and on-device deployment requiring Mistral's smallest multi-modal model`,
-        strengths: [msg`Mistral's smallest 3B multi-modal model`, msg`Optimized for edge and mobile deployment`, msg`Vision and PDF support at minimal size`],
-        tags: [msg`vision`, msg`compact`, msg`edge`],
-    },
-    "ministral-3-8b": {
-        bestFor: msg`Efficient multi-modal tasks needing Mistral's 8B model with vision capabilities`,
-        strengths: [
-            msg`Powerful 8B model with vision capabilities`,
-            msg`Strong performance for its parameter count`,
-            msg`Efficient for production multi-modal tasks`,
-        ],
-        tags: [msg`vision`, msg`efficient`, msg`multimodal`],
     },
     "ministral-3-14b": {
         bestFor: msg`Production tasks requiring Mistral's 14B model for high-quality multi-modal results`,
@@ -1363,25 +951,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`frontier`, msg`MoE`, msg`open source`],
     },
-    "mistral-medium": {
-        bestFor: msg`Balanced tasks requiring Mistral's mid-tier multi-modal capabilities`,
-        strengths: [msg`Mistral's balanced medium model`, msg`Vision and PDF comprehension support`, msg`Good quality-to-cost ratio for production use`],
-        tags: [msg`balanced`, msg`vision`, msg`multimodal`],
-    },
-    "magistral-small": {
-        bestFor: msg`Efficient reasoning tasks requiring Mistral's compact reasoning model`,
-        strengths: [msg`Mistral's 24B reasoning model`, msg`Trained with RL on reasoning traces`, msg`Supports 20+ languages with vision and PDF`],
-        tags: [msg`reasoning`, msg`efficient`, msg`multilingual`],
-    },
-    "magistral-medium": {
-        bestFor: msg`Complex reasoning requiring Mistral's dedicated reasoning model at frontier quality`,
-        strengths: [
-            msg`Mistral's first dedicated reasoning model`,
-            msg`Multi-step reasoning for complex analysis`,
-            msg`Transparent thinking for legal, financial, and technical tasks`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`analytical`],
-    },
     "command-a": {
         bestFor: msg`Enterprise tasks requiring Cohere's advanced command-following model`,
         strengths: [
@@ -1391,75 +960,10 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         ],
         tags: [msg`enterprise`, msg`instruct`, msg`reliable`],
     },
-    "command-a-thinking": {
-        bestFor: msg`Complex enterprise reasoning requiring Cohere's command model with thinking`,
-        strengths: [
-            msg`Thinking-enabled Cohere command model`,
-            msg`Transparent reasoning for business analysis`,
-            msg`Enterprise-grade quality with chain-of-thought`,
-        ],
-        tags: [msg`reasoning`, msg`enterprise`, msg`analytical`],
-    },
     "seed-2-0-mini": {
         bestFor: msg`Efficient reasoning tasks requiring ByteDance's compact and fast model`,
         strengths: [msg`ByteDance's compact reasoning model`, msg`Vision support with efficient inference`, msg`Fast reasoning at low cost`],
         tags: [msg`reasoning`, msg`fast`, msg`compact`, msg`vision`],
-    },
-    "seed-1-6": {
-        bestFor: msg`Vision reasoning tasks requiring ByteDance's capable Seed model`,
-        strengths: [msg`ByteDance's capable vision reasoning model`, msg`Strong multimodal understanding`, msg`Good balance of reasoning and speed`],
-        tags: [msg`reasoning`, msg`vision`, msg`balanced`],
-    },
-    "seed-1-8": {
-        bestFor: msg`Demanding tasks requiring ByteDance's most advanced Seed reasoning model`,
-        strengths: [
-            msg`ByteDance's latest and most capable reasoning model`,
-            msg`Advanced vision and reasoning integration`,
-            msg`Frontier-level performance from Seed family`,
-        ],
-        tags: [msg`reasoning`, msg`vision`, msg`frontier`],
-    },
-    "seed-1-6-flash": {
-        bestFor: msg`Fast vision reasoning requiring ByteDance's efficient flash model`,
-        strengths: [
-            msg`Ultra-fast multimodal deep thinking`,
-            msg`ByteDance's fastest vision reasoning model`,
-            msg`Efficient for high-throughput visual reasoning`,
-        ],
-        tags: [msg`fast`, msg`reasoning`, msg`vision`],
-    },
-    "trinity-large": {
-        bestFor: msg`Frontier reasoning requiring Arcee's large open-weight MoE model`,
-        strengths: [
-            msg`400B parameter MoE with 13B active per token`,
-            msg`Open-weight frontier reasoning model`,
-            msg`Vision support with efficient sparse routing`,
-        ],
-        tags: [msg`frontier`, msg`reasoning`, msg`MoE`, msg`open source`],
-    },
-    "trinity-mini": {
-        bestFor: msg`Compact reasoning tasks requiring Arcee's efficient small model`,
-        strengths: [msg`Arcee's compact reasoning model`, msg`Efficient reasoning at small scale`, msg`Good quality-to-cost ratio for reasoning tasks`],
-        tags: [msg`reasoning`, msg`compact`, msg`efficient`],
-    },
-    "mercury-2": {
-        bestFor: msg`Ultra-fast inference tasks requiring Inception's novel diffusion-based architecture`,
-        strengths: [msg`Novel diffusion-based language model architecture`, msg`Ultra-fast text generation speed`, msg`Unique approach to language modeling`],
-        tags: [msg`fast`, msg`novel architecture`, msg`efficient`],
-    },
-    "step-3-5-flash": {
-        bestFor: msg`Fast, efficient tasks requiring StepFun's optimized flash model`,
-        strengths: [msg`StepFun's fast and efficient model`, msg`Quick inference for production use`, msg`Good quality at flash speed`],
-        tags: [msg`fast`, msg`efficient`, msg`production`],
-    },
-    "kat-coder-pro-v1": {
-        bestFor: msg`Professional coding tasks requiring Kwaipilot's advanced coding model`,
-        strengths: [
-            msg`Kwaipilot's advanced coding-focused model`,
-            msg`Strong code generation and understanding`,
-            msg`Specialized for professional development workflows`,
-        ],
-        tags: [msg`coding`, msg`professional`, msg`specialized`],
     },
 };
 

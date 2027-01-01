@@ -22,6 +22,8 @@ export interface PendingHostRequest {
     /** Set when the request proposes a plan, which the alert cannot show either. Only its presence is read. */
     plan?: string;
     requestId: string;
+    /** Set when the request comes from a session Neore resumed, which the alert does not say. */
+    resumed?: boolean;
     /** The kind the agent gave the tool call, when the computer sent it: `execute` runs a command even with none in `command`, and `switch_mode` proposes a plan even with none in `plan`. Only compared, never shown. */
     toolKind?: string;
 }
@@ -48,6 +50,9 @@ export const HOST_COMMAND = "HOST_COMMAND";
 /** The request proposes a plan, which the alert does not show: as {@link HOST_COMMAND}. */
 export const HOST_PLAN = "HOST_PLAN";
 
+/** The request comes from a resumed session, which the alert does not say: as {@link HOST_COMMAND}. */
+export const HOST_RESUMED = "HOST_RESUMED";
+
 /** The pending requests could not be read in time (offline, or no answer): nothing was sent. */
 export const HOST_UNREACHABLE = "HOST_UNREACHABLE";
 
@@ -63,7 +68,7 @@ const REFUSAL_CODES: Readonly<Record<string, string>> = {
 };
 
 export class HostPermissionError extends Error {
-    /** A machine code (`HOST_REQUEST_GONE`, `HOST_UNREACHABLE`, `HOST_COMMAND`, `HOST_PLAN`, `HOST_BUSY`, `HOST_OFFLINE`, `HOST_OUTDATED`, `HOST_REFUSED`, `HOST_ANSWER_UNKNOWN`), the only part of the failure that is logged. */
+    /** A machine code (`HOST_REQUEST_GONE`, `HOST_UNREACHABLE`, `HOST_COMMAND`, `HOST_PLAN`, `HOST_RESUMED`, `HOST_BUSY`, `HOST_OFFLINE`, `HOST_OUTDATED`, `HOST_REFUSED`, `HOST_ANSWER_UNKNOWN`), the only part of the failure that is logged. */
     public readonly code: string;
 
     public constructor(code: string) {
@@ -158,6 +163,10 @@ export const answerHostPermission = async (client: HostPermissionClient, answer:
 
         if (request?.plan !== undefined || request?.toolKind === "switch_mode") {
             throw new HostPermissionError(HOST_PLAN);
+        }
+
+        if (request?.resumed === true) {
+            throw new HostPermissionError(HOST_RESUMED);
         }
 
         if (allow === undefined) {

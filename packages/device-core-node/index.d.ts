@@ -51,6 +51,41 @@ export declare class DeviceCore {
    */
   signWorktreeState(payload: string): string
   /**
+   * The switch that lets this computer tell the account what coding agents used here, what is ticked under it, and what it owes the
+   * backend: `{ deviceId, since, sources: { <source>: <since> }, owed: [{ deviceId, source }] }`, JSON. A source is `claude_codex`, `pi` or `opencode`; null is all.
+   */
+  agentUsageStatus(): string
+  /**
+   * Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices, source }`) and
+   * resolves with the rows as the backend takes them (`{ days, isDatabaseUnread, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
+   * while the switch or the source is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
+   */
+  agentUsageRead(request: string): Promise<string>
+  /**
+   * Counts what each agent used in the five-hour window of its plan that goes on now. `request` (JSON): `{ claude?: { resetsAt? }, codex?:
+   * { resetsAt? }, prices }`, where an agent that is absent is not read. Resolves with `{ claude, codex }` (JSON), each null or `{ from, to,
+   * models: [{ model, tokens, costMicrodollars? }], unreadFiles, unreadLines }`. Rejects as `agentUsageRead`, with `busy` when another
+   * reading does not end within seconds.
+   */
+  agentUsageWindows(request: string): Promise<string>
+  /** Ends the reading under way, if any, and the wait for one: its promise rejects with `cancelled`. */
+  agentUsageCancel(): void
+  /**
+   * The backend holds nothing of `device_id` any more: it confirmed the deletion of `source` (null: of everything), or (`removed`) the computer was removed
+   * from the account.
+   */
+  agentUsageSettled(deviceId: string, source: string | undefined | null, removed: boolean): void
+  /**
+   * The deletion of what `device_id` sent of `source` (null: everything) was asked for and is still owed. `unknown`: whether the backend answered as for a computer it does not
+   * know (a bare 401); absent for no answer. True when the deletion is given up now, and its key with it.
+   */
+  agentUsageUnsettled(deviceId: string, source?: string | undefined | null, unknown?: boolean | undefined | null): boolean
+  /**
+   * Signs one post to the backend's usage route (hex HMAC under the `agent_usage` domain). Refuses everything but rows of numbers of this
+   * computer of what is ticked, and a deletion while that very one is owed.
+   */
+  signAgentUsage(payload: string): string
+  /**
    * Signs one post about a dev server this computer shares (hex HMAC under the `preview` domain). Refuses a payload that is not one for
    * this paired computer, or that holds anything but the ids of the session and the share and a port.
    */
@@ -178,6 +213,23 @@ export declare class DeviceCore {
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
   /**
+   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call `callId` was prepared with (JSON), `agentKey` and
+   * `folder` where it runs. Asked right before the agent gets the prompt.
+   */
+  originRefusal(origin: string, callId: string, agentKey: string, folder: string): string | null
+  /**
+   * The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
+   * running session. Answers why the prompt must stay, or nothing when it may leave.
+   */
+  originPromptLeaves(origin: string, session: OriginSession): string | null
+  /**
+   * A session of an agent on this computer opened, by the agent's own id of it. `byOrigin`: a prompt nobody typed made its chat, with no saved session to go on from; `from`: the
+   * saved session its start asked for, to be forked when `isFork`. Answers whether such a prompt began the chat, as this computer noted it.
+   */
+  originSessionOpened(id: string, byOrigin: boolean, from: string | undefined | null, isFork: boolean): boolean
+  /** Whether a prompt nobody typed began the chat of an agent's saved session, by the agent's own id of it, as this computer noted it. */
+  originSessionStarted(id: string): boolean
+  /**
    * The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
    * and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
    * under (`acpPrepare`), and is dropped at dispatch if this is another.
@@ -279,10 +331,15 @@ export declare class DeviceCore {
    */
   acpSessionRoot(agentKey: string, folderId: string, worktreeId?: string | undefined | null): string
   /**
-   * Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
-   * that folder and id). A marked one runs no session and takes none of the folder's places.
+   * Why the worktree may not be retired now, as one fixed word, or `null` when it may (`acp_retire.rs`): judged against the registry, the approvals and
+   * the folder's switch as they are at this call. Asked inside the worktree's lock before each step of a retire.
    */
-  acpWorktreeRemoving(folderId: string, id: string, isRemoving: boolean): boolean
+  acpRetireRefusal(folderId: string, worktreeId: string, threadId: string, runId: string, keptThreadId: string): string | null
+  /**
+   * Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
+   * that folder and id). A marked one runs no session and takes none of the folder's places. `branch` and `commit`, both or neither: where its work is.
+   */
+  acpWorktreeRemoving(folderId: string, id: string, isRemoving: boolean, branch?: string | undefined | null, commit?: string | undefined | null): boolean
   /** Forgets a worktree once its folder is gone (`false` when none was registered under that folder and id). */
   acpWorktreeUnregister(folderId: string, id: string): boolean
   /** A fresh folder for one registry download (its path). Only a file inside it can be installed. */
@@ -332,10 +389,47 @@ export declare class DeviceCore {
    */
   acpSetupEnvAsync(folder: string): Promise<string>
   /**
-   * The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
-   * question whether to trust it names. Off the calling thread: it reads files.
+   * The files of an approved folder that tell coding agents to run something by themselves, by their place in the project, as the refusal of a start names them.
+   * Off the calling thread: it reads files.
    */
   acpProjectSettingsAsync(folderId: string): Promise<string>
+  /**
+   * What an agent needs to work at `folder` without the project's own settings (`Alone`, JSON; `null` where that cannot be said). Off the calling thread: it
+   * reads files.
+   */
+  acpProjectAloneAsync(agentKey: string, folder: string): Promise<string>
+  /**
+   * The `PATH` with the person's own git, where what it says of this session's worktree is needed for a rule of theirs; nothing where it is not, or cannot be told. Off the
+   * calling thread: it may ask the login shell.
+   */
+  unattendedGitPathAsync(sessionId: string): Promise<string | undefined | null>
+  /** Whether the grant of this call still stands: asked right before a rule's yes goes to the agent. */
+  unattendedGrantStands(sessionId: string, callId: string): boolean
+  /**
+   * Takes what git printed in a session's worktree: before its agent starts (no `callId`), and again before the prompt of a run leaves. Off the calling thread: it
+   * walks the worktree.
+   */
+  unattendedGitAsync(sessionId: string, callId: string | undefined | null, git: WorktreeGit): Promise<undefined>
+  /**
+   * Whether a rule of the person's answers a request (its parameters as the agent sent them, JSON) of the turn that came with this call: `{ change, optionId }`
+   * (JSON), or nothing when it waits. Off the calling thread: it reads the disk, and writes the change down first.
+   */
+  unattendedAllowsAsync(sessionId: string, callId: string, params: string): Promise<string | undefined | null>
+  /** Notes what the run of this chat did on the worktree made for it: `begins`, `rests`, or `taken` by somebody who wrote in the chat. */
+  acpWorktreeRun(threadId: string, event: 'begins' | 'rests' | 'taken'): boolean
+  /** What the run of this call left, in numbers (JSON `{ changed, placesLeft, placesTaken, runLater }`), or nothing when its prompt never left. */
+  unattendedCounts(callId: string): string | null
+  /** No rule answers for the turn of this session any more. */
+  unattendedRulesEnd(sessionId: string): void
+  /** Why each rule would answer nothing for this agent, in words for the person (JSON). `agentName` is what it called itself, if it has started. */
+  unattendedRulesOf(agentKey: string, agentName?: string | undefined | null): string
+  /** Whether the project an agent works in, at `folder`, is what the person accepted of it: a word of `Standing` (`project_settings/files.rs`). Rejects for a folder the agent is not approved for. Off the calling thread: it reads files. */
+  acpProjectStandingAsync(agentKey: string, folder: string): Promise<string>
+  /**
+   * What the question whether to trust the project of an approved folder names, and what a yes to it trusts (`ProjectLook`, JSON). Off the calling
+   * thread: it reads files.
+   */
+  acpProjectLookAsync(folderId: string): Promise<string>
   /**
    * Registers, changes or removes a coding agent of a server, or approves it for a folder shared with the server
    * (an `acpUpdate` operation, JSON; JSON back: `{ agents, consents }` of that server). Local window only.
@@ -529,6 +623,12 @@ export declare function agentRunsKill(): void
 /** The agent `pid` was started with `mark`: what it starts from now on is followed. */
 export declare function agentRunWatch(pid: number, mark: string): void
 
+/**
+ * Puts what the desktop fetched into the person's repository (`device_core::fs::git_store`): the finished pack, and a remote-tracking ref
+ * with its log line. Resolves to `false` when the ref is not where the request says any more. `request` is JSON.
+ */
+export declare function gitReceive(request: string): Promise<boolean>
+
 /** One answer of the files view (`folderFiles`): `meta` is JSON, `bytes` is set only for a read that gave text, an image or a PDF. */
 export interface HostFilesAnswer {
   bytes?: Buffer
@@ -547,6 +647,72 @@ export interface LoadReportAgent {
   agent: string
   /** Memory in MiB, or the share of all processor cores in percent. */
   amount: number
+  /** The turn it runs, if it runs one. */
+  turnId?: string
+}
+
+/** Whether the system asks programs to save power (`device_core::low_power`). */
+export declare function lowPowerMode(): boolean
+
+/** A running session a prompt nobody typed is about to reach. */
+export interface OriginSession {
+  agentKey: string
+  /** What the agent called itself in its handshake. */
+  agentName: string
+  /** The agent's process has had no prompt before, and its session was opened anew. */
+  isFirst: boolean
+  /** The id of the call that brought the prompt. */
+  callId: string
+  /** The folder it runs in. */
+  folder: string
+  /** The agent's own id of it. */
+  nativeSessionId: string
+  sessionId: string
+}
+
+/** A process by its pid and its start (`device_core::usage::Identity`). `started` is opaque: only to be compared and given back. */
+export interface ProcessIdentity {
+  pid: number
+  started: number
+}
+
+/**
+ * Ends a process that an agent started (`device_core::usage::stop`), judged by its pid and its start right before. `signalled`, `gone`
+ * (it had ended, or the pid is another process's by now) or `refused`.
+ */
+export declare function processStop(process: ProcessIdentity, force: boolean): string
+
+/**
+ * One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
+ * now, and on macOS of the members of the process groups in `groups`. On Linux the row of an agent in a scope of its own has the
+ * figures of the whole scope, and those with `within` are not to be added to it.
+ */
+export declare function processUsage(roots: Array<number>, known: Array<ProcessIdentity>, groups: Array<number>, disk?: boolean | undefined | null): Promise<Array<ProcessUsage>>
+
+/**
+ * What one process uses (`device_core::usage`), times in seconds and memory in KiB. The three figures are missing where the system
+ * does not tell them; `reaped`, the time of the children it has waited for, always is on Windows.
+ */
+export interface ProcessUsage {
+  pid: number
+  ppid: number
+  started: number
+  /** Its process group; 0 on Windows. */
+  group: number
+  /** The name of its program: no path, no argument. */
+  name: string
+  /** The root of the Linux scope it runs in, whose row has its figures already. */
+  within?: number
+  /** There is one of it per person (`gpg-agent`, `ssh`), so it is nobody's leftover. */
+  servesEveryone: boolean
+  /** It has ended, and its parent has not asked how yet. */
+  hasEnded: boolean
+  cpu?: number
+  reaped?: number
+  memoryKb?: number
+  /** Bytes read from and written to disks since its start, where the system tells. */
+  diskRead?: number
+  diskWritten?: number
 }
 
 /**
@@ -556,3 +722,10 @@ export interface LoadReportAgent {
  * longer that file. `null` when the path names no file. The value is opaque.
  */
 export declare function toolIdentity(path: string): string | null
+
+/** What git printed in a session's worktree (`GitOutput` in `request_rules/git.rs`). */
+export interface WorktreeGit {
+  config: string
+  folders: string
+  index: string
+}

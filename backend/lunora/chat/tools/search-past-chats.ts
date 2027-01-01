@@ -81,7 +81,13 @@ const searchPastChatsTool = createTool<{ limit?: number; query: string }, PastCh
             userId: context.userId,
         });
         // Dated in the user's timezone, read beside the search; a failed read dates the hits in UTC.
-        const [{ hits, ...rest }, timeZone] = await Promise.all([search, readTimeZone(context, context.userId, true, "search_past_chats")]);
+        const [{ hits, othersTitles, ...rest }, timeZone] = await Promise.all([search, readTimeZone(context, context.userId, true, "search_past_chats")]);
+
+        // A title of a chat that may hold another person's words can be repeated in this chat's reply: the chat is marked before the
+        // model reads it (`agent/others-words-mark.ts`), and a failed mark fails the call.
+        if (othersTitles === true) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: context.threadId, userId: context.userId });
+        }
 
         return {
             ...rest,

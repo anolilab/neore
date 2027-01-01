@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -382,6 +382,112 @@ describe("the stores of chats with no more turns", () => {
         utimesSync(path.join(later.dataDirectory, "checkpoints", "fedcba9876543210", "index.json"), old, old);
         await launch(later);
         expect(storesOf(later)).toEqual([]);
+    });
+
+    it("keeps what a damaged index named for as long as a checkpoint is kept, and begins anew beside it", async () => {
+        let at = Date.now();
+        const made = world({ clock: () => at });
+        const store = path.join(made.dataDirectory, "checkpoints", "f1");
+        const references = (): string[] => git(path.join(store, "git"), "for-each-ref", "--format=%(refname)", "refs/neore/").split("\n").filter(Boolean);
+
+        made.write("a.txt", "a\n");
+        await turn(made, "t1");
+
+        const before = references();
+
+        writeFileSync(path.join(store, "index.json"), "{ cut off");
+        await turn(made, "t2", () => made.write("a.txt", "b\n"));
+        await made.checkpoints.idle();
+
+        expect(await turnsOf(made)).toEqual(["t2"]);
+        expect(references()).toEqual(expect.arrayContaining(before));
+        expect(readFileSync(path.join(store, "index.json.damaged"), "utf8")).toBe("{ cut off");
+
+        at += 31 * DAY;
+        await turn(made, "t3");
+        await made.checkpoints.idle();
+
+        expect(await turnsOf(made)).toEqual(["t3"]);
+        expect(references().filter((ref) => before.includes(ref))).toEqual([]);
+    });
+
+    it("lets go of what a damaged index left before any checkpoint that can be restored, and does not switch off for it", async () => {
+        const off = vi.fn();
+        const made = world({ limits: { bytes: 1_000_000, checkpoints: 100, ms: 30 * DAY }, onOverBudget: off });
+        const store = path.join(made.dataDirectory, "checkpoints", "f1");
+        const references = (): string => git(path.join(store, "git"), "for-each-ref", "--format=%(refname)", "refs/neore/");
+        let old = "";
+
+        // The hour between two repacks is not what is looked at.
+        const again = (): void => rmSync(path.join(store, "upkeep.json"), { force: true });
+
+        for (let index = 1; index <= 20; index += 1) {
+            if (index === 8) {
+                old = references();
+                writeFileSync(path.join(store, "index.json"), "{ cut off");
+            }
+
+            // eslint-disable-next-line no-await-in-loop -- turns come one after the other
+            await turn(made, `t${String(index)}`, () => made.write("a.bin", randomBytes(100_000)));
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await made.checkpoints.idle();
+            again();
+        }
+
+        const kept = await turnsOf(made);
+        const left = references();
+
+        expect(off).not.toHaveBeenCalled();
+        // As many as fit, not only the newest.
+        expect(kept.length).toBeGreaterThan(5);
+        expect(kept.at(-1)).toBe("t20");
+        // Nothing is kept alive but what they name.
+        expect(left.split("\n").filter(Boolean)).toHaveLength(kept.length * 2);
+        expect(old.split("\n").filter((name) => name !== "" && left.includes(name))).toEqual([]);
+    });
+
+    it("lets go of a checkpoint made after a damaged index as always", async () => {
+        const made = world({ limits: { bytes: 1e9, checkpoints: 1, ms: 30 * DAY } });
+        const store = path.join(made.dataDirectory, "checkpoints", "f1");
+
+        made.write("a.txt", "a\n");
+        await turn(made, "t1");
+        writeFileSync(path.join(store, "index.json"), "{ cut off");
+
+        for (const name of ["t2", "t3", "t4"]) {
+            // eslint-disable-next-line no-await-in-loop -- turns come one after the other
+            await turn(made, name, () => made.write("a.txt", name));
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await made.checkpoints.idle();
+        }
+
+        expect(await turnsOf(made)).toEqual(["t4"]);
+        // Two of the checkpoint the damaged index named, two of the newest.
+        expect(git(path.join(store, "git"), "for-each-ref", "--format=%(refname)", "refs/neore/").split("\n").filter(Boolean)).toHaveLength(4);
+    });
+
+    it("keeps the safety copy of a restore whose journal is damaged, and sees that journal still", async () => {
+        const made = world({ root: ROOT });
+        const store = path.join(made.dataDirectory, "checkpoints", ROOT.folderId);
+        const restore = "0123456789abcdef";
+
+        made.write("a.txt", "a\n");
+        await turn(made, "t1");
+
+        const [record] = await made.checkpoints.list(made.root);
+
+        git(path.join(store, "git"), "update-ref", `refs/neore/pre-${restore}`, record?.before.status === "recorded" ? record.before.tree : "");
+        writeFileSync(path.join(store, `restore-${restore}.json`), "{ cut off");
+
+        for (const name of ["t2", "t3"]) {
+            // eslint-disable-next-line no-await-in-loop -- turns come one after the other
+            await turn(made, name, () => made.write("a.txt", name));
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await made.checkpoints.idle();
+        }
+
+        expect(git(path.join(store, "git"), "for-each-ref", "--format=%(refname)")).toContain(`refs/neore/pre-${restore}`);
+        expect(readFileSync(path.join(store, `restore-${restore}.json`), "utf8")).toBe("{ cut off");
     });
 
     it("ages out the journal of a finished restore in a store with no checkpoint left, and then removes the store", async () => {

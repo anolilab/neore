@@ -26,22 +26,18 @@ export interface BranchNode {
     createdAt: number;
     depth: number;
     expiresAt?: number; // Present if thread is temporary
+    /** The coding agent and the computer of a chat with `runner`: its key, its name and the computer's id. Absent on one not known yet, and on a locked chat. */
+    hostAgentKey?: string;
+    hostAgentLabel?: string;
+    hostDeviceId?: string;
     /** A background command of the chat waits for its owner, at the latest until then (`waitOf`). Owned threads only. */
     inputNeededUntil?: number;
-    /** A sub-agent's or worker's chat: search lists it after the person's own. */
-    isChildRun?: boolean;
     /** Finished and waiting on nothing: shown with a quiet Idle marker, root threads only (`isIdleThread`). */
     isIdle?: boolean;
     isPinned?: boolean;
     lastReplyAt?: number; // When the thread last got a reply (owned threads only)
     lastUserMessageAt?: number; // When a person last sent a message past the thread's first (owned threads only)
     lastViewedAt?: number; // When its owner last opened it after a reply (owned threads only)
-    /** A branch or side chat a search lists as its own row (`linkedPullRequest`, `linkedIssue`): it takes no root-only control. */
-    linkedChild?: boolean;
-    /** The issue a search named, when this thread is linked to it: the row says so. */
-    linkedIssue?: string;
-    /** The pull request a search named, when this thread is linked to it: the row says so. */
-    linkedPullRequest?: { number: number; repository: string };
     lockedAt?: number | null; // Present while the chat has a passcode (`isThreadLocked`)
     model?: string;
     order?: number;
@@ -50,7 +46,6 @@ export interface BranchNode {
     projectId?: string; // Project ID if thread belongs to a project
     /** When a pull request linked to the chat was last linked, changed state or merged. */
     pullRequestEventAt?: number;
-    relevantMessages?: any[]; // Messages that matched the search query
     runner?: "host"; // Present on a chat that runs on a paired computer (its title is not generated in the cloud)
     /** Something will write to this thread again (a recurring task that keeps it, or a running pull request watch), so it is not idle. Absent while that is not known. */
     scheduled?: boolean;
@@ -150,16 +145,10 @@ export interface HierarchicalThreadListProperties {
     collapsedGroups: Set<GroupType>;
     collapsedProjects: Set<string>;
     expandedThreads: Set<string>;
-    /** The asked search failed: the list says so instead of showing every thread. */
-    isSearchError?: boolean;
-    isSearchLoading: boolean;
     isSelectionMode: boolean;
     lastSelectedIndex: number;
     loadingStates: LoadingStates;
-    messageSearchResults: any;
     onExitSelectionMode: () => void;
-    searchQuery: string;
-    searchType: "threads" | "messages";
     selectedCategory?: string;
     selectedThreadIds: Set<string>;
     setLastSelectedIndex: SetStateFunction<number>;
@@ -167,7 +156,6 @@ export interface HierarchicalThreadListProperties {
     setSelectedThreadIds: SetStateFunction<Set<string>>;
     setShowKeyboardHelp: SetStateFunction<boolean>;
     showKeyboardHelp: boolean;
-    threadSearchResults: any;
     toggleExpanded: (threadId: string) => void;
     toggleGroupCollapsed: (groupType: GroupType, projectId?: string) => void;
 }

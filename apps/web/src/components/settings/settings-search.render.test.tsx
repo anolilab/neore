@@ -35,7 +35,7 @@ vi.mock("@lingui/react/macro", () => {
 const WHITESPACE = /\s/;
 const ENDS_IN_RESULTS = /results$/;
 const NO_LOCKED_TABS: ReadonlySet<SettingsTab> = new Set();
-const everyTab = { activeOrganization: true, apiKey: true, organization: true };
+const everyTab = { activeOrganization: true, apiKey: true, diagnostics: true, organization: true };
 
 const onSelect = vi.fn<(entry: SettingsSearchEntry) => void>();
 const onEscapeReachedDialog = vi.fn();
@@ -254,9 +254,9 @@ describe("settings search combobox", () => {
     });
 
     it("announces where the last pick led while the field is empty", () => {
-        render(<Harness announcement="Opened Agent: Task Planning Module" />);
+        render(<Harness announcement="Opened Agent: Make a plan first" />);
 
-        expect(screen.getByRole("status").textContent).toBe("Opened Agent: Task Planning Module");
+        expect(screen.getByRole("status").textContent).toBe("Opened Agent: Make a plan first");
 
         type("model");
         expect(screen.getByRole("status").textContent).toMatch(ENDS_IN_RESULTS);

@@ -15,6 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, REFUSAL_PREFIX } from "../acp/lib/calls";
+import { type OriginRefusal, ORIGINS } from "../acp/lib/origin";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
@@ -22,11 +23,12 @@ import { carryCallOf } from "../acp/lib/carry-calls";
 import { MOVE_BUSY_WORD, MOVE_GONE_WORD, MOVE_OUTDATED_WORD } from "../acp/lib/move-result";
 import { activeMove } from "../acp/lib/move-marker";
 import { sessionOfThread } from "../acp/lib/sessions";
+import { placeRefusal } from "../acp/lib/run-place";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
 import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
 import { liveHostStream } from "../acp/lib/waiting-requests";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
-import { callerSignInStanding } from "../auth/lib/caller-session";
+import { callerSessionNotOwn, callerSignInStanding } from "../auth/lib/caller-session";
 import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { isThreadLocked } from "../lib/thread-lock";
 import { internal } from "../_generated/internal";
@@ -56,7 +58,7 @@ import { isOwnBrowser, ownBrowserTools } from "./lib/extension";
 import { announceNewDevice, assertMayPair, assertRoomForDevice, insertDevice } from "./lib/register";
 import { removeDevice } from "./lib/remove-device";
 import { isSimulatorTool } from "./lib/simulator-output";
-import { parseAcpOffers, parseFilesFolders, parseFolderFacts, parseManifestTools } from "./lib/manifest";
+import { parseAcpOffers, parseFilesFolders, parseFolderFacts, parseManifestTools, parseSwitchId, parseUnattended } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
 import {
     canTakeCommit,
@@ -64,16 +66,23 @@ import {
     claimWindowMs,
     inputWithoutContext,
     isAcpAuthTool,
+    isAcpUsageTool,
     isAcpTool,
     isCheckpointCapable,
     folderFactsOf,
     isHandoffCapable,
+    isKeyStartCapable,
     isMoveCapable,
+    isRetireCapable,
     isContextCapable,
     isDeviceOnline,
     isDeviceOutdated,
     isForwardPhase,
     isLongRunningAcpCall,
+    isUnattendedCapable,
+    keySwitchOf,
+    unattendedSwitchOf,
+    worktreeRefusalOf,
 } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, utf8Length, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
@@ -145,14 +154,16 @@ export const registerDevice = authMutation
     .input({ name: vDeviceName, platform: vDevicePlatform, viaDeviceId: vViaDeviceId })
     .output(v.object({ deviceId: v.string(), secret: v.string() }))
     .mutation(async ({ args, ctx }) => {
-        const { impersonatedBy, userId } = ctx.user;
-
-        if (impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A device cannot be paired while impersonating");
-        }
+        const { userId } = ctx.user;
 
         // The pairing outlives the sign-in, so the sign-in must be live now.
         await requireLiveSignIn(ctx);
+
+        // Its name is in every tool description of the device, and its secret answers the device's calls as the person's own computer:
+        // only the owner's own sign-in pairs one, never an admin acting as them or a browser extension's grant.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A device cannot be paired while impersonating or from a browser extension");
+        }
 
         await assertMayPair(ctx, userId);
         await assertRoomForDevice(ctx, userId);
@@ -233,13 +244,23 @@ export const listDevices = authQuery
                 ...(device.acpOffers !== undefined &&
                     device.acpOffers.length > 0 && {
                         acpOffers: device.acpOffers.map((offer) => {
-                            const { repoKey } = folderFactsOf(device, offer.folderId);
+                            const { repoKey, worktreesLeft } = folderFactsOf(device, offer.folderId);
+                            const worktreeRefusal = worktreeRefusalOf(device, offer.folderId);
+                            const unattendedRefusal = placeRefusal(device, offer);
 
-                            return { ...offer, ...(repoKey !== undefined && { repoKey }) };
+                            return {
+                                ...offer,
+                                ...(repoKey !== undefined && { repoKey }),
+                                ...(isUnattendedCapable(device) && { unattended: unattendedSwitchOf(device, offer) !== undefined }),
+                                ...(unattendedRefusal !== undefined && { unattendedRefusal }),
+                                ...(worktreeRefusal !== undefined && { worktreeRefusal }),
+                                ...(worktreesLeft !== undefined && { worktreesLeft }),
+                            };
                         }),
                     }),
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
                 ...(device.contextPush !== undefined && { contextPush: device.contextPush }),
+                ...(isKeyStartCapable(device) && { keyStarts: keySwitchOf(device) !== undefined }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
                 ...(load !== undefined && { load }),
                 ...(device.projectIds !== undefined && {
@@ -256,11 +277,66 @@ export const listDevices = authQuery
         });
     });
 
+/**
+ * Switches starts from API keys off for one computer. Off only: the computer's own window is the one place that turns them on, and doing so there makes a new
+ * switch-on this does not hold for. What a key started already goes on, until it is stopped.
+ */
+export const switchOffKeyStarts = authMutation
+    .use(rateLimit("devices/manage"))
+    .input({ deviceId: v.id("devices") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId: ctx.user.userId } });
+
+        if (!device) {
+            throw new LunoraError("NOT_FOUND", "Device not found");
+        }
+
+        if (device.keyStarts !== undefined) {
+            await ctx.db.patch("devices", device._id, { keyStartsOffFor: device.keyStarts });
+        }
+
+        ctx.log.event("devices.switch_off_key_starts", {});
+
+        return null;
+    });
+
+/** The switch-ons the web switched off that are remembered, the newest: far more than a computer has pairs. */
+const MAX_SWITCHED_OFF = 200;
+
+/** Switches starts while nobody is there off for one agent in one folder. Off only, as {@link switchOffKeyStarts}. A run at work goes on, until it is stopped. */
+export const switchOffUnattended = authMutation
+    .use(rateLimit("devices/manage"))
+    .input({ agentKey: v.string().max(128), deviceId: v.id("devices"), folderId: v.string().max(128) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId: ctx.user.userId } });
+
+        if (!device) {
+            throw new LunoraError("NOT_FOUND", "Device not found");
+        }
+
+        const switchId = unattendedSwitchOf(device, args);
+
+        if (switchId !== undefined) {
+            await ctx.db.patch("devices", device._id, { unattendedOffFor: [...(device.unattendedOffFor ?? []), switchId].slice(-MAX_SWITCHED_OFF) });
+        }
+
+        ctx.log.event("devices.switch_off_unattended", {});
+
+        return null;
+    });
+
 export const renameDevice = authMutation
     .use(rateLimit("devices/manage"))
     .input({ deviceId: v.id("devices"), name: vDeviceName })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // The name is in every tool description of the device (`chat/lib/device-tools.ts`): only the owner's own sign-in writes it.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A device cannot be renamed while impersonating or from a browser extension");
+        }
+
         // The owner renames any of their devices, a server included: `viaDeviceId` guards the relay, not this.
         const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId: ctx.user.userId } });
 
@@ -491,7 +567,8 @@ export const storeSignedManifest = async (
     const contextPush = parseAcpContext(facts.acpContext);
     const remoteSignIn = parseAcpSignIn(facts.acpSignIn);
     const filesFolders = parseFilesFolders(facts.filesFolders);
-    const { folderRepoKeys, worktreeFolders } = parseFolderFacts(facts.acpOffers, offers);
+    const { folderRepoKeys, worktreeFolders, worktreesLeft } = parseFolderFacts(facts.acpOffers, offers);
+    const unattended = parseUnattended(facts.unattended, offers);
     // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
     const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
 
@@ -508,10 +585,14 @@ export const storeSignedManifest = async (
         // The same: a manifest that names none has none, and a folder that lost its remote must not keep the old one's.
         folderRepoKeys: folderRepoKeys.length > 0 ? folderRepoKeys : undefined,
         hostProtocol: protocol,
+        keyStarts: parseSwitchId(facts.keyStarts),
         lastSeenAt: now,
         manifest: tools,
         manifestIssuedAt: issuedAt,
+        // `undefined` clears it, as for the others. What the web switched off stays so, whatever the computer reports: only another switch-on has another id.
+        unattended: unattended.length > 0 ? unattended : undefined,
         worktreeFolders: worktreeFolders.length > 0 ? worktreeFolders : undefined,
+        worktreesLeft: worktreesLeft.length > 0 ? worktreesLeft : undefined,
         ...(appVersion !== undefined && { appVersion }),
     });
 
@@ -781,6 +862,25 @@ const moveRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device
     return undefined;
 };
 
+/** Why a queued retire is not handed out as it stands now, or `undefined`: the computer went back to an app that does not know it, or the chat is not on its way out by this call any more. */
+const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_retire" || call.threadId === undefined) {
+        return undefined;
+    }
+
+    if (!isRetireCapable(device)) {
+        return "outdated";
+    }
+
+    const session = await sessionOfThread(ctx, call.threadId);
+
+    return session?.retire?.callId === (call._id as string) && session.retire.state === "running" ? undefined : "failed";
+};
+
+/** Why a call that somebody else than the person made is not handed out now: what is behind it may not do it any more, or its switch is off since. */
+const originRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<OriginRefusal | undefined> =>
+    call.origin && (await ORIGINS[call.origin.kind].refusalNow(ctx, { device, origin: call.origin, userId: call.userId }));
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     // A move's reason is kept as a closed code, however the backend worded it.
@@ -835,7 +935,7 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal = await guidanceRefusal(ctx, call, holder);
+            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder));
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -869,7 +969,7 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal = await guidanceRefusal(ctx, call, device);
+        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device));
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);
@@ -900,6 +1000,14 @@ export const claimDeviceCall = authMutation
 
         if (moveRefusal !== undefined) {
             await refuseClaim(ctx, call, moveRefusal, now);
+
+            return { claimed: false };
+        }
+
+        const retireRefusal = call.claimedAt === undefined ? await retireRefusalNow(ctx, call, device) : undefined;
+
+        if (retireRefusal !== undefined) {
+            await refuseClaim(ctx, call, retireRefusal, now);
 
             return { claimed: false };
         }
@@ -984,8 +1092,9 @@ export const recordSignedResult = async (
     const isRestore = call.toolName === "acp_restore";
     // A move or a handoff: a plan's answer lists the person's paths.
     const carry = carryCallOf(call.toolName);
-    // A sign-in call's answer may hold the link a person opens: it is read once by `onAcpCallEnded` and never kept as the call's output.
-    const isAuth = isAcpAuthTool(call.toolName);
+    // A sign-in call's answer may hold the link a person opens, and a Diagnostics page's what runs on the computer: either is handed to `onAcpCallEnded`
+    // once and never kept as the call's output.
+    const isPassedOn = isAcpAuthTool(call.toolName) || isAcpUsageTool(call.toolName);
     // A restore's reason is kept as one of the fixed phrases, never as the computer worded it: the call is listed and exported, and free text there could
     // name a path. The audit list and the export show it as it is stored.
     // A move's reason is kept as a closed code too (the audit list and the export show it as stored): the computer's word, mapped to the reason list.
@@ -1022,7 +1131,7 @@ export const recordSignedResult = async (
     await ctx.db.patch("deviceCalls", call._id, {
         completedAt: now,
         status,
-        ...(!isRestore && !carry && !isAuth && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
+        ...(!isRestore && !carry && !isPassedOn && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
         ...(keptRestoreOutput !== undefined && { output: keptRestoreOutput }),
         ...(keptCarryOutput !== undefined && { output: keptCarryOutput }),
         ...(error !== undefined && { error }),
@@ -1034,7 +1143,12 @@ export const recordSignedResult = async (
     await onAcpCallEnded(
         ctx,
         call,
-        { status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isAuth) && output && { output: output.text }) },
+        {
+            signed: true,
+            status,
+            ...(error !== undefined && { error }),
+            ...((isRestore || carry !== undefined || isPassedOn) && output && { output: output.text }),
+        },
         now,
     );
 

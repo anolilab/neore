@@ -9,20 +9,7 @@ import { join } from "node:path";
 import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-    as,
-    fakes,
-    httpContext,
-    pair,
-    type Paired,
-    registerModules,
-    type Row,
-    run,
-    seedSession,
-    setup,
-    state,
-    teardown,
-} from "../../test/gateway-token-fixtures";
+import { as, pair, type Paired, type Row, run, seedSession, state, teardown } from "../../test/gateway-token-fixtures";
 
 const provider = vi.hoisted(() => {
     return { hostOpened: 0, impersonatedBy: undefined as string | undefined };
@@ -62,105 +49,15 @@ vi.mock("../source-control/open-host", () => {
     };
 });
 
-const { signDevicePayload } = await import("../devices/lib/signing");
-const connectedServers = await import("./connected-servers");
-const { hostMcpHttpAction } = await import("./mcp-proxy");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
-const { resetFloodGuard, resetOwnerCache } = await import("./http");
-const { NEORE_TOOLS_KEY } = await import("./lib/own-tools-key");
-
-const MODULES = {
-    acp_connected_servers: connectedServers,
-    acp_own_tools_reads: await import("./own-tools-reads"),
-    agent_threads: await import("../agent/threads"),
-    auth_functions: await import("../auth/functions"),
-    auth_organization_policy: await import("../auth/organization-policy"),
-    bots_functions: await import("../bots/functions"),
-    chat_sensitive_terms_store: await import("../chat/sensitive-terms-store"),
-    chat_tool_permissions: await import("../chat/tool-permissions"),
-    connectors_store: await import("../connectors/store"),
-    projects_tool_choice: await import("../projects/tool-choice"),
-    source_control_pr_agent: await import("../source-control/pr-agent"),
-    source_control_pr_watch: await import("../source-control/pr-watch"),
-};
-
-let nonces = 0;
-
-const post = async (device: Paired, fields: Row, sessionId = "s1") => {
-    const payload = JSON.stringify({ check: "mcp", deviceId: device.deviceId, issuedAt: Date.now(), kind: "turn", sessionId, v: 1, ...fields });
-    const signature = await signDevicePayload(device.secret, "turn", payload);
-    const response = await hostMcpHttpAction(
-        httpContext(),
-        new Request("https://example.test/hosts/mcp", { body: JSON.stringify({ payload, signature }), method: "POST" }),
-    );
-
-    return { json: (await response.json()) as Row, status: response.status };
-};
-
-const call = async (device: Paired, tool: string, input: Row = {}, fields: Row = {}, sessionId?: string) => {
-    nonces += 1;
-
-    return await post(device, { arguments: input, nonce: `n${String(nonces)}`, request: "call", server: "neore", tool, ...fields }, sessionId);
-};
-
-/** What a tool that ran answered. */
-const output = (answer: { json: Row }): Row => answer.json.result.structuredContent as Row;
-
-const turnOn = async (allowed = true, userId = state.owner) =>
-    await as(userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey: NEORE_TOOLS_KEY } as never);
-
-/** A chat the person types into (`tags: ["chat"]`), with no rows. */
-const chat = async (fields: Row): Promise<string> =>
-    await run(
-        async (ctx) => await ctx.db.insert("threads", { status: "active", tags: ["chat"], title: "A chat", updatedAt: 1, userId: state.owner, ...fields }),
-    );
-
-const say = async (threadId: string, order: number, role: "assistant" | "user", text: string, userId = state.owner, extra: Row = {}) =>
-    await run(
-        async (ctx) =>
-            await ctx.db.insert("messages", {
-                message: role === "user" ? { content: text, role } : { content: [{ text, type: "text" }], role },
-                order,
-                status: "success",
-                stepOrder: role === "user" ? 0 : 1,
-                text,
-                threadId,
-                tool: false,
-                ...(role === "user" && { typedText: text }),
-                userId,
-                ...extra,
-            }),
-    );
-
-/** A chat that opens with a prompt the owner typed, as every chat the agent may read does. */
-const opened = async (fields: Row, words = "Opening words"): Promise<string> => {
-    const id = await chat(fields);
-
-    await say(id, 0, "user", words);
-
-    return id;
-};
-
-/** A paired computer with an open personal chat and Neore's tools turned on. */
-const ready = async () => {
-    const device = await pair(state.owner);
-    const { threadId } = await seedSession(device, "s1", { organization: "none" });
-
-    await turnOn();
-
-    return { device, threadId };
-};
-
-const listedIds = async (device: Paired): Promise<string[]> => (output(await call(device, "list_chats")).chats as Row[]).map((listed) => listed.id as string);
+const { WORDS_MARK_VERSION } = await import("../agent/others-words");
+const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
+const { call, chat, connectedServers, listedIds, opened, output, post, ready, reset, say, turnOn } = await ownToolsFixtures();
 
 beforeEach(async () => {
-    await setup();
-    await registerModules(MODULES);
+    await reset();
     provider.hostOpened = 0;
     provider.impersonatedBy = undefined;
-    fakes.jobs.length = 0;
-    resetFloodGuard();
-    resetOwnerCache();
 });
 
 afterEach(teardown);
@@ -260,6 +157,23 @@ describe("the switch", () => {
         expect(provider.hostOpened).toBe(0);
     });
 
+    it("asks for a read too in a session that holds what an API key sent, whatever the person set, and keeps Off off", async () => {
+        const { device } = await ready();
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: {} });
+
+            await ctx.db.patch("acpSessions", page[0]._id, { originPrompted: true });
+            await ctx.db.insert("aiUserPreferences", {
+                toolPermissions: { "builtin:readFailingChecks": "off", "builtin:readPullRequest": "auto" },
+                userId: state.owner,
+            });
+        });
+
+        await expect(call(device, "read_pull_request", { number: 7, repository: "acme/site" })).resolves.toMatchObject({ json: { outcome: "ask" } });
+        await expect(call(device, "read_failing_checks", { number: 7, repository: "acme/site" })).resolves.toMatchObject({ json: { outcome: "refused" } });
+    });
+
     it("asks when the person set a tool to Ask, and runs it only with the fingerprint they were asked with, whatever the chat's mode", async () => {
         const { device, threadId } = await ready();
 
@@ -302,7 +216,7 @@ describe("which chats an agent reads", () => {
         const untagged = await opened({ tags: undefined });
         const trigger = await opened({ tags: ["trigger"] });
         const develop = await opened({ tags: ["chat", "develop"] });
-        // A chat run on a computer: a prompt saved there may come from a repository's hook or an imported transcript.
+        // A chat run on a computer whose first prompt is not marked as typed: one from before the mark, a hook's, an imported transcript's.
         const onComputer = await opened({ runner: "host", tags: ["chat", "host"] });
         // A chat whose first row is no prompt the owner typed: its title may come from someone else's words.
         const noPrompt = await chat({});
@@ -383,8 +297,9 @@ describe("which chats an agent reads", () => {
 
         expect(output(read)).toMatchObject({
             id: mine,
+            messages: [{ role: "user", text: "What is the deploy key called?" }],
             more: false,
-            prompts: [{ text: "What is the deploy key called?" }],
+            replies: false,
             title: "What is the deploy key called?",
         });
         expect(JSON.stringify(read)).not.toContain("DEPLOY_TOKEN");
@@ -419,7 +334,101 @@ describe("which chats an agent reads", () => {
 
         const read = output(await call(device, "read_chat", { chatId: mine }));
 
-        expect((read.prompts as Row[]).map((prompt) => prompt.text)).toEqual(["My question", "My next question"]);
+        expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My next question"]);
+    });
+
+    describe("replies", () => {
+        const stamped = { wordsMarkVersion: WORDS_MARK_VERSION };
+
+        const texts = async (device: Paired, chatId: string): Promise<{ replies: unknown; texts: unknown[] }> => {
+            const read = output(await call(device, "read_chat", { chatId }));
+
+            return { replies: read.replies, texts: (read.messages as Row[]).map((message) => [message.role, message.text]) };
+        };
+
+        it("are read, in order, from a chat the owner started and nobody else's words ever reached, without reasoning, tools or files", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "What is the deploy key called?");
+
+            await say(mine, 0, "assistant", "It is DEPLOY_TOKEN.", state.owner, {
+                message: {
+                    content: [
+                        { text: "hidden thinking", type: "reasoning" },
+                        { text: "It is DEPLOY_TOKEN.", type: "text" },
+                        { input: {}, toolCallId: "c1", toolName: "webSearch", type: "tool-call" },
+                    ],
+                    role: "assistant",
+                },
+            });
+            await say(mine, 0, "assistant", "a tool's output", state.owner, { stepOrder: 2, tool: true });
+            await say(mine, 1, "user", "And where is it kept?");
+            await say(mine, 1, "assistant", "In the vault.");
+
+            expect(await texts(device, mine)).toEqual({
+                replies: true,
+                texts: [
+                    ["user", "What is the deploy key called?"],
+                    ["assistant", "It is DEPLOY_TOKEN."],
+                    ["user", "And where is it kept?"],
+                    ["assistant", "In the vault."],
+                ],
+            });
+        });
+
+        it("leave out a reply another account wrote or masked, one that did not finish, and another writer's report", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "My question");
+
+            await say(mine, 0, "assistant", "OTHER_AUTHOR", state.other);
+            await say(mine, 0, "assistant", "OTHER_MASK", state.owner, { maskOwner: state.other, stepOrder: 2 });
+            await say(mine, 0, "assistant", "NOT_FINISHED", state.owner, { status: "failed", stepOrder: 3 });
+            await say(mine, 0, "assistant", "A_REPORT", state.owner, { agentName: "Sub-agent", stepOrder: 4 });
+            await say(mine, 0, "assistant", "The model's reply.", state.owner, { stepOrder: 5 });
+
+            expect(await texts(device, mine)).toEqual({
+                replies: true,
+                texts: [
+                    ["user", "My question"],
+                    ["assistant", "The model's reply."],
+                ],
+            });
+        });
+
+        it("are never read from a chat created before the mark, or under an older mark version", async () => {
+            const { device } = await ready();
+
+            for (const fields of [{}, { wordsMarkVersion: WORDS_MARK_VERSION - 1 }]) {
+                const old = await opened({ ...fields, title: "Old" }, "My question");
+
+                await say(old, 0, "assistant", "SECRET_REPLY");
+
+                expect(await texts(device, old)).toEqual({ replies: false, texts: [["user", "My question"]] });
+            }
+        });
+
+        it("stop for good once someone else's words reached the chat, even after those words are gone", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "My question");
+
+            await say(mine, 0, "assistant", "SECRET_REPLY");
+
+            const theirs = await say(mine, 1, "user", "A teammate's words", state.other);
+
+            await run(async (ctx) => await ctx.db.delete("messages", theirs as never));
+
+            expect(await texts(device, mine)).toEqual({ replies: false, texts: [["user", "My question"]] });
+        });
+
+        it("stop for good once the chat was shared, also after the share ended", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "My question");
+
+            await say(mine, 0, "assistant", "SECRET_REPLY");
+            await run(async (ctx) => await ctx.db.patch("threads", mine as never, { isPublic: true, publicAccessToken: "t" }));
+            await run(async (ctx) => await ctx.db.patch("threads", mine as never, { isPublic: false, publicAccessToken: null }));
+
+            expect(await texts(device, mine)).toEqual({ replies: false, texts: [["user", "My question"]] });
+        });
     });
 
     it("names a chat by the owner's first prompt, never by a stored title someone else may have set", async () => {

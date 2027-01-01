@@ -37,7 +37,8 @@ import { addressOfRequest } from "../organization-security/request-address";
 import { refusalOf } from "../organization-security/refused-caller";
 import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
-import type { StoppedBy } from "./validators";
+import { workPlaceOf } from "./lib/retire-result";
+import type { CloseReason } from "./validators";
 import { readStoppedBy, vHostEvent } from "./validators";
 
 export const json = (body: unknown, status: number): Response => Response.json(body, { status });
@@ -221,10 +222,12 @@ interface Post {
     /** The post starts a turn the agent began itself, between two prompts. */
     ownTurn: boolean;
     /** Why a session that opened was closed without a person's wish (a `close` post only); absent for any word not on the list. */
-    reason: StoppedBy | undefined;
+    reason: CloseReason | undefined;
     sessionId: string;
     threadId: string | undefined;
     turnId: string | undefined;
+    /** The post starts a turn whose prompt was typed in the agent's window on the computer. */
+    typed: boolean;
 }
 
 /** The signed payload's fields, or null when they are not the shape of a post. */
@@ -245,6 +248,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         (payload.check !== undefined && typeof payload.check !== "boolean") ||
         (payload.carriesHandoff !== undefined && typeof payload.carriesHandoff !== "boolean") ||
         (payload.ownTurn !== undefined && typeof payload.ownTurn !== "boolean") ||
+        (payload.typed !== undefined && typeof payload.typed !== "boolean") ||
         !Array.isArray(payload.events) ||
         payload.events.length > MAX_EVENTS_PER_POST
     ) {
@@ -288,6 +292,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         sessionId: payload.sessionId,
         threadId,
         turnId,
+        typed: payload.typed === true,
     };
 };
 
@@ -372,6 +377,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
         ...(hasUploads && { budgetSpent: true }),
         ...(post.carriesHandoff && { carriesHandoff: true }),
         ...(post.ownTurn && { ownTurn: true }),
+        ...(post.typed && { typed: true }),
         ...(post.reason !== undefined && { reason: post.reason }),
         deviceId,
         events: await resolveMedia(context, ownerId, post),
@@ -390,6 +396,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
                     ended: result.ended,
                     next: result.next,
                     ...(result.existing !== undefined && { existing: result.existing }),
+                    ...(result.stopped !== undefined && { stopped: result.stopped }),
                     ...(result.threadId !== undefined && { threadId: result.threadId }),
                 },
                 200,
@@ -692,28 +699,36 @@ const worktreeIds = (value: unknown): string[] | null =>
         ? (value as string[])
         : null;
 
-const worktreeOutcomes = (value: unknown): { id: string; state: "kept" | "removed" }[] | null => {
+/** What a computer reports of one worktree. `branch` and `commit`, both or neither: where the work of a removed one is. */
+interface WorktreeOutcome {
+    branch?: string;
+    commit?: string;
+    id: string;
+    state: "kept" | "removed";
+}
+
+const worktreeOutcomes = (value: unknown): WorktreeOutcome[] | null => {
     if (!Array.isArray(value) || value.length === 0 || value.length > WORKTREE_STATE_MAX_IDS) {
         return null;
     }
 
-    const outcomes: { id: string; state: "kept" | "removed" }[] = [];
+    const outcomes: WorktreeOutcome[] = [];
 
     for (const entry of value) {
-        const { id, state } = isRecord(entry) ? entry : {};
+        const { branch, commit, id, state } = isRecord(entry) ? entry : {};
 
         if (typeof id !== "string" || !WORKTREE_ID.test(id) || (state !== "kept" && state !== "removed")) {
             return null;
         }
 
-        outcomes.push({ id, state });
+        outcomes.push({ id, state, ...(state === "removed" && workPlaceOf(branch, commit)) });
     }
 
     return new Set(outcomes.map((outcome) => outcome.id)).size === outcomes.length ? outcomes : null;
 };
 
 /** A question (`ids`) or a report (`outcomes`), exactly one of them, in the shape the core signs; anything else is `null`. */
-const worktreeRequest = (claimed: Record<string, unknown>): { ids: string[] } | { outcomes: { id: string; state: "kept" | "removed" }[] } | null => {
+const worktreeRequest = (claimed: Record<string, unknown>): { ids: string[] } | { outcomes: WorktreeOutcome[] } | null => {
     const { ids, outcomes } = claimed;
 
     if ((ids === undefined) === (outcomes === undefined)) {
@@ -734,7 +749,7 @@ const worktreeRequest = (claimed: Record<string, unknown>): { ids: string[] } | 
 /**
  * `POST /hosts/worktree-state` — a paired computer asks where the chats of its worktrees stand (archived, deleted, live), or reports what it did
  * with a worktree (kept for unsaved work, removed). Body `{ payload, signature }`, the payload signed under the `worktree_state` domain, never
- * `turn`: `{ v: 1, kind: "worktree_state", deviceId, issuedAt, ids }` or `{ …, outcomes: [{ id, state }] }`. The checks run in the ingest's order
+ * `turn`: `{ v: 1, kind: "worktree_state", deviceId, issuedAt, ids }` or `{ …, outcomes: [{ id, state, branch?, commit? }] }`. The checks run in the ingest's order
  * (flood guard, route owner, signature, then the per-device limit and the owner comparisons inside `acp/worktree-state.ts`). The answer is
  * `{ answers: [{ id, state, since? }] }` for a question, `{ recorded: true }` for a report; an id that resolves to no single chat of the device's
  * owner is `unknown`, which the computer never removes on.

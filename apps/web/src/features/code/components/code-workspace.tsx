@@ -47,7 +47,7 @@ const EmptyPane: FC = () => {
 
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
-            <h2 className="text-[15px] font-semibold">
+            <h2 className="text-sm font-semibold">
                 <Trans>Pick a host or a {requestNoun}</Trans>
             </h2>
             <p className="text-muted-foreground text-sm">

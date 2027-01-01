@@ -1,3 +1,5 @@
+import { LunoraError } from "lunorash/server";
+
 import type { Doc } from "../../_generated/dataModel";
 import type { AcpCallResult } from "../../devices/lib/acp-call";
 import { sha256Hex } from "../../lib/crypto";
@@ -62,8 +64,59 @@ export const CONTEXT_SCOPE_NOTICE = "This computer is no longer allowed to recei
  */
 export const HOST_START_OUT_OF_SCOPE = "HOST_START_OUT_OF_SCOPE";
 
+/**
+ * `error.data.code` of every other refused start (`remote.ts#startHostSessionFor`, `fan-out.ts`): the clients word it in the person's language, and only a busy
+ * computer is worth asking again in a moment.
+ */
+export const HOST_START_CODES = {
+    busy: "HOST_START_BUSY",
+    empty: "HOST_START_EMPTY",
+    failed: "HOST_START_FAILED",
+    fan_out_full: "HOST_START_FAN_OUT_FULL",
+    left_organization: "HOST_START_LEFT_ORGANIZATION",
+    model_unknown: "HOST_START_MODEL_UNKNOWN",
+    not_allowed: "HOST_START_NOT_ALLOWED",
+    not_approved: "HOST_START_NOT_APPROVED",
+    offline: "HOST_START_OFFLINE",
+    outdated: "HOST_START_OUTDATED",
+    rate_limited: "HOST_START_RATE_LIMITED",
+    too_large: "HOST_START_TOO_LARGE",
+    unsupported: "HOST_START_NO_WORKTREES_HERE",
+    worktrees_off: "HOST_START_WORKTREES_OFF",
+} as const;
+
+export type HostStartRefusal = keyof typeof HOST_START_CODES;
+
+/** A refused start, with its code beside the sentence an older client shows. */
+export const hostStartError = (refusal: HostStartRefusal, message: string, code: "BAD_REQUEST" | "FORBIDDEN" = "BAD_REQUEST"): LunoraError =>
+    new LunoraError(code, message, { data: { code: HOST_START_CODES[refusal] } });
+
+/** The code beside the words of a refused start, if `error` is one. */
+export const startCodeOf = (error: unknown): string | undefined => {
+    const code = (error as { data?: { code?: unknown } } | null)?.data?.code;
+
+    return typeof code === "string" ? code : undefined;
+};
+
 /** Whether `error` is the refusal {@link HOST_START_OUT_OF_SCOPE} names. */
-export const isOutOfScopeStart = (error: unknown): boolean => (error as { data?: { code?: unknown } } | null)?.data?.code === HOST_START_OUT_OF_SCOPE;
+export const isOutOfScopeStart = (error: unknown): boolean => startCodeOf(error) === HOST_START_OUT_OF_SCOPE;
+
+/** Which refusal of a start a refused `acp_start` or `acp_send` call is. */
+export const startRefusalOf = (error: Extract<AcpCallResult, { error: string }>["error"]): HostStartRefusal => {
+    switch (error) {
+        case "busy":
+        case "offline":
+        case "outdated": {
+            return error;
+        }
+        case "input_too_large": {
+            return "too_large";
+        }
+        default: {
+            return "failed";
+        }
+    }
+};
 
 /** What a refused `acp_start` call tells the person who asked. */
 export const startFailureMessage = (error: Extract<AcpCallResult, { error: string }>["error"]): string => {

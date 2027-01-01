@@ -10,8 +10,9 @@ import path from "node:path";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_HANDOFF_PROTOCOL } from "../devices/lib/constants";
+import { MIN_HANDOFF_PROTOCOL, MIN_START_MODEL_PROTOCOL } from "../devices/lib/constants";
 import { omit } from "../lib/collections";
+import { signedIn } from "../../test/signed-in";
 
 const { flag, impersonation, sessionFrom } = vi.hoisted(() => {
     const state = { by: null as string | null };
@@ -140,7 +141,7 @@ let manifestAt = 0;
 
 /** A paired, online computer that offers one agent in one folder of the repository, with its worktrees switch on; `offer` and `manifest` change that. */
 const pairedDevice = async (name: string, options: { manifest?: Row; offer?: Row; platform?: string } = {}): Promise<Device> => {
-    const { deviceId, secret } = (await as(ownerId).mutation(
+    const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
         devices.registerDevice as never,
         { name, platform: options.platform ?? "macos" } as never,
     )) as Device;
@@ -370,6 +371,29 @@ describe("a chat that goes to another computer with its work", () => {
 
         await openOnTarget(desk, await newest(threadId));
         expect(await work()).toMatchObject({ state: "fetched" });
+    });
+
+    it("goes to a computer that cannot be told to use nothing but a worktree, also as one of several agents with one task: this work is only ever put in one", async () => {
+        const { desk, threadId } = await captured();
+
+        await patchRow("acpSessions", (await newest(threadId))._id as string, { fanOutId: "11111111-2222-4333-8444-555555555555" });
+        await runSwitch();
+
+        const first = await newest(threadId);
+        const asked = inputOf((await callsOf("acp_start")).at(-1)).worktree as Row;
+
+        expect(first).toMatchObject({ deviceId: desk.deviceId, fanOutId: "11111111-2222-4333-8444-555555555555" });
+        expect(asked.handoff).toBeDefined();
+        expect(asked.only).toBeUndefined();
+
+        await run(async (ctx) => {
+            await endStartingSession(ctx, desk.deviceId as never, first.hostSessionId as string, Date.now());
+        });
+        expect(
+            (await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId: "again", text: "go on", threadId, userId: ownerId })))
+                .outcome,
+        ).toBe("sent");
+        expect(inputOf((await callsOf("acp_start")).at(-1)).worktree).toEqual(asked);
     });
 
     /** The person picks an agent by hand after the other computer's never opened. */
@@ -725,6 +749,65 @@ describe("who and what is refused", () => {
         expect(await apply(threadId, targetOf(desk))).toEqual({ reason });
         expect(await callsOf("acp_handoff")).toEqual([]);
         expect(await works()).toEqual([]);
+    });
+
+    describe("a chat that was started for a model", () => {
+        const MODEL = { name: "Sonnet", optionId: "model", valueId: "sonnet" };
+        const OPTION = { category: "model", choices: [{ name: "Sonnet", value: "sonnet" }], currentValue: "sonnet", id: "model", name: "Model" };
+
+        const withModel = async (protocol: number, reported?: Row) => {
+            const { desk, laptop, threadId } = await two({ manifest: { protocol } });
+
+            await patchRow("acpSessions", (await newest(threadId))._id as string, { model: MODEL });
+
+            // The same agent has run on the other computer, in a chat of its own there.
+            if (reported !== undefined) {
+                const here = await newest(threadId);
+                const otherThread = await run(async (ctx) => {
+                    const thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+                    return await ctx.db.insert("threads", omit(thread, ["_id", "_creationTime"]) as never);
+                });
+
+                await run(
+                    async (ctx) =>
+                        await ctx.db.insert("acpSessions", {
+                            ...omit(here, ["_id", "_creationTime", "model"]),
+                            agentState: { configOptions: [reported] },
+                            deviceId: desk.deviceId,
+                            hostSessionId: "on-desk",
+                            threadId: otherThread,
+                        } as never),
+                );
+            }
+
+            return { desk, laptop, threadId };
+        };
+
+        it.each<[string, number, Row | undefined, string]>([
+            ["the other computer's app would drop the model", MIN_START_MODEL_PROTOCOL - 1, OPTION, "target_outdated"],
+            ["the agent has not run on the other computer", MIN_START_MODEL_PROTOCOL, undefined, "target_model"],
+            ["the agent has reported other models there", MIN_START_MODEL_PROTOCOL, { ...OPTION, choices: [{ name: "Opus", value: "opus" }] }, "target_model"],
+        ])("is told before anything is pushed when %s", async (_name, protocol, reported, reason) => {
+            const { desk, threadId } = await withModel(protocol, reported);
+
+            expect(await plan(threadId, targetOf(desk))).toEqual({ reason });
+            expect(await apply(threadId, targetOf(desk))).toEqual({ reason });
+            expect(await callsOf("acp_handoff")).toEqual([]);
+            expect((await newest(threadId)).move).toBeUndefined();
+        });
+
+        it("goes where the agent has reported the model, and starts on it there", async () => {
+            const { desk, laptop, threadId } = await withModel(MIN_START_MODEL_PROTOCOL, OPTION);
+            const planned = await plan(threadId, targetOf(desk));
+
+            await answerWith(laptop, planned.callId as string, PLANNED);
+            expect(await apply(threadId, targetOf(desk))).toEqual({ started: true });
+            await answerWith(laptop, (await callsOf("acp_handoff")).at(-1)?._id as string, CAPTURED);
+            await runSwitch();
+
+            expect(inputOf((await callsOf("acp_start")).at(-1)).model).toEqual({ optionId: "model", valueId: "sonnet" });
+        });
     });
 
     it("stores a repository hash only in its one shape", async () => {

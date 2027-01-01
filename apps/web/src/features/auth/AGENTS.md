@@ -74,7 +74,7 @@ apps/web/src/features/auth/
   carries `authStatus`, and guards use `requireSession` (`lib/auth/route-guard.ts`),
   which redirects only on an ANSWERED "no session". A new guard must use it.
 - **A changed password or two-factor setting REPLACES the session**, and within 10 seconds the backend takes the old one's bearer for nobody.
-  `useBearerRenewal` renews the bearer at once when it names another session of the same person (`tokenSessionId`). Whatever rests on which session a request
+  `useBearerRenewal` renews the bearer at once when it names another session of the same person (`namesReplacedSession`). Whatever rests on which session a request
   names waits for that bearer, as `push-subscription-sync.tsx` does.
 - **The browser reads the session ONCE per page load.** Three readers each
   made their own `GET get-session` — better-auth's session atom

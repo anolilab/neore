@@ -412,6 +412,8 @@ const applySuggestion = async (ctx: MutationCtx, skill: Skill, proposal: Proposa
                 ...(suggestion.instructions !== undefined && { instructions: suggestion.instructions }),
                 ...(suggestion.variables !== undefined && { variables: suggestion.variables }),
                 currentVersion: version,
+                // The suggester's words, in one write with them: runs read the skill as another's from now on (`executor.ts#skillsHoldOthersText`).
+                ...(skill.othersWroteAt === undefined && { othersWroteAt: ctx.now }),
                 updatedAt: ctx.now,
             },
             // Still taking this suggestion: an owner lowering the level or unsharing does not move the version.

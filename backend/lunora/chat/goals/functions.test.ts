@@ -28,6 +28,15 @@ const { impersonation, sessionFrom } = vi.hoisted(() => {
     };
 });
 
+/** Whether the caller's sign-in is someone else's words (a browser extension's grant). */
+const notOwn = vi.hoisted(() => {
+    return { value: false };
+});
+
+vi.mock("../../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => notOwn.value };
+});
+
 vi.mock("../../lib/crpc-auth-helpers", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../../lib/crpc-auth-helpers")>()),
@@ -108,6 +117,23 @@ describe("pinned goal", () => {
         await as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 10, text: "Ship the report", threadId } as never);
 
         expect(await as(OWNER).query(getPinnedGoal as never, { threadId } as never)).toEqual({ maxRounds: 10, text: "Ship the report" });
+    });
+
+    it("marks the chat as holding another's words when a sign-in that is not the owner's own pins it, and not for the owner's", async () => {
+        const markOf = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 3, text: "Ship it", threadId } as never);
+        expect(await markOf()).toBeUndefined();
+
+        notOwn.value = true;
+
+        try {
+            await as(OWNER).mutation(setPinnedGoal as never, { maxRounds: 3, text: "Their goal", threadId } as never);
+        } finally {
+            notOwn.value = false;
+        }
+
+        expect(await markOf()).toEqual(expect.any(Number));
     });
 
     it("clears in one action", async () => {

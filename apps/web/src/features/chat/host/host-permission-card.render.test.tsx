@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
 /** A request's command is shown with every hidden character written out where it stands, and the card says so. */
+import { requestHidesText } from "@neore/ai/utils/unseen-text";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { PendingRequest } from "./host-permission-card";
 import PermissionRequestCard from "./host-permission-card";
 
 vi.mock("@lingui/react/macro", () => {
@@ -14,9 +16,9 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-// The plan's Markdown and its quote button reach the backend client, which a test of the command does not need.
+// The plan's Markdown and its quote button reach the backend client, which a test of the command does not need: a plan drawn as Markdown is raw here.
 vi.mock("@/features/develop/components/host-markdown", () => {
-    return { default: () => null };
+    return { default: ({ text }: { text: string }) => <div data-testid="markdown">{text}</div> };
 });
 vi.mock("./quote-plan-button", () => {
     return { default: () => null };
@@ -29,23 +31,26 @@ const OPTIONS = [
 
 const ALLOW = /Allow once/u;
 
-const card = (command: string) =>
+/** The card of a request, with the word the server sends on it. */
+const cardOf = (request: Omit<PendingRequest, "hidesText">, hidesText = requestHidesText(request)) =>
     render(
         <ul>
-            <PermissionRequestCard busy={false} onAnswer={vi.fn()} request={{ command, options: OPTIONS, requestId: "r1", tool: "Run" }} />
+            <PermissionRequestCard busy={false} onAnswer={vi.fn()} request={{ ...request, hidesText }} />
         </ul>,
     );
+
+const card = (command: string) => cardOf({ command, options: OPTIONS, requestId: "r1", tool: "Run" });
 
 describe("a coding agent's request", () => {
     it("shows a right-to-left override as a named mark in place, with one warning the Allow button carries", () => {
         card("ls \u{202E}evil");
 
-        expect(screen.getByRole("img", { name: "U+202E" }).textContent).toBe("U+202E");
+        expect(screen.getByRole("img", { name: "U+202E, right-to-left override" }).textContent).toBe("U+202E");
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
-        expect(screen.getByRole("button", { name: ALLOW }).getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
-        // The command is its own block: its direction is its own, whatever the page around it is.
-        // eslint-disable-next-line testing-library/no-node-access -- the block's attribute is the point
-        expect(screen.getByRole("img", { name: "U+202E" }).closest("pre")?.getAttribute("dir")).toBe("ltr");
+        expect(screen.getByRole("button", { name: ALLOW }).getAttribute("aria-describedby")?.split(" ")).toContain(screen.getByRole("alert").id);
+        // The command has a direction of its own, whatever the page around it is.
+        // eslint-disable-next-line testing-library/no-node-access -- the element's attribute is the point
+        expect(screen.getByRole("img", { name: "U+202E, right-to-left override" }).closest("bdi")?.getAttribute("dir")).toBe("ltr");
         expect(document.body.textContent).not.toContain("\u{202E}");
     });
 
@@ -76,7 +81,7 @@ describe("a coding agent's request", () => {
     it("spells a joiner inside a Persian word without a warning", () => {
         card("\u{645}\u{6CC}\u{200C}\u{62E}");
 
-        expect(screen.getByRole("img", { name: "U+200C" })).toBeTruthy();
+        expect(screen.getByRole("img", { name: "U+200C, zero width non-joiner" })).toBeTruthy();
         expect(screen.queryByRole("alert")).toBeNull();
     });
 });
@@ -109,24 +114,38 @@ describe("every field of a coding agent's request that holds the agent's words",
     ];
 
     it.each(FIELDS)("never draws %s raw, and warns when it holds a hidden character", (_name, override) => {
-        render(
-            <ul>
-                <PermissionRequestCard busy={false} onAnswer={vi.fn()} request={{ ...FULL, ...override }} />
-            </ul>,
-        );
+        cardOf({ ...FULL, ...override });
 
         // The plan's source also rides in an attribute that nothing draws, for the quote button to read.
         expect(document.body.outerHTML.replace(PLAN_SOURCE, "")).not.toContain(RLO);
+        expect(screen.getByRole("alert").textContent).toContain("hidden characters");
     });
 
-    it("draws a quiet mark in a plan as a mark too, not as Markdown", () => {
+    it("takes the server's word, and judges the request itself when the server does not say", () => {
+        const { unmount } = cardOf(FULL, true);
+
+        expect(screen.getByRole("alert")).toBeTruthy();
+        unmount();
         render(
             <ul>
-                <PermissionRequestCard busy={false} onAnswer={vi.fn()} request={{ ...FULL, plan: "1. Read\u{E000}the file" }} />
+                <PermissionRequestCard busy={false} onAnswer={vi.fn()} request={{ ...FULL, command: MARKED }} />
             </ul>,
         );
 
-        expect(screen.getByRole("img", { name: "U+E000" })).toBeTruthy();
+        expect(screen.getByRole("alert")).toBeTruthy();
+    });
+
+    it("shows a plan as it was written when Markdown would draw a hidden character from a reference in it", () => {
+        cardOf({ ...FULL, plan: "1. Run &#x202E;gnp.exe" });
+
+        expect(screen.queryByTestId("markdown")).toBeNull();
+        expect(screen.getByText("1. Run &#x202E;gnp.exe")).toBeTruthy();
+    });
+
+    it("draws a quiet mark in a plan as a mark too, not as Markdown", () => {
+        cardOf({ ...FULL, plan: "1. Read\u{E000}the file" });
+
+        expect(screen.getByRole("img", { name: "U+E000, private use character" })).toBeTruthy();
         expect(screen.queryByRole("alert")).toBeNull();
     });
 });

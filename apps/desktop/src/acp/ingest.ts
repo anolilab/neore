@@ -25,7 +25,7 @@
  * with the reason `interrupted`, at the `seq` the backend says is next.
  * - **A session's end** is owed to the backend until it answered, over a restart too (`owed-sessions.ts`, in the same file).
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -34,8 +34,8 @@ import { guarded } from "../guarded";
 import { readState as readStateText } from "../state-file";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnSummary } from "./host-events";
-import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnEndDetails, TurnEndEvent, TurnMarks } from "./host-events";
+import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, NOT_SENT, reportedStopOf, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
@@ -44,7 +44,8 @@ import { OwedSessions, owedSessionsOf } from "./owed-sessions";
 import type { PlanEntry } from "./plan";
 import type { RemovedDevices } from "./removed-devices";
 import { SessionLink } from "./session-link";
-import { answerFields, isRecord, postSigned } from "./signed-post";
+import { answerFields, isRecord, postSigned, provesRemoval } from "./signed-post";
+import type { StartModelError } from "./start-model";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
@@ -100,15 +101,20 @@ export const newerPending = (failed: PendingState, waiting: PendingState | undef
     return { ...older, ...newer, ...usage !== undefined && { usage }, at: newer.at, seq: Math.max(older.seq, newer.seq) };
 };
 
-/** A usage report's counts are the newer ones; the cost is the newer one when it has one, otherwise the older one (a running total). */
+/**
+ * A usage report's counts are the newer ones; the cost is the newer one when it has one, otherwise the older one (a running total), but for an
+ * estimate the newer one takes back.
+ */
 const mergeUsage = (older: AgentUsage | undefined, newer: AgentUsage | undefined): AgentUsage | undefined => {
     if (newer === undefined) {
         return older;
     }
 
-    const cost = newer.cost ?? older?.cost;
+    const isTakenBack = newer.noEstimate === true && older?.cost?.estimated === true;
+    const cost = newer.cost ?? (isTakenBack ? undefined : older?.cost);
+    const noEstimate = cost === undefined ? newer.noEstimate ?? older?.noEstimate : undefined;
 
-    return { size: newer.size, used: newer.used, ...cost !== undefined && { cost } };
+    return { size: newer.size, used: newer.used, ...cost !== undefined && { cost }, ...noEstimate && { noEstimate } };
 };
 
 /**
@@ -128,11 +134,14 @@ const changeOnlyFieldsOf = (state: SessionStatePatch): SessionStatePatch => {
 const REVOKED_AFTER_MS = 60_000;
 const REVOKED_AFTER_ATTEMPTS = 5;
 
-type StartReport = SteerOutcomeEvent | { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
+type StartReport = SteerOutcomeEvent | { code: `model_${StartModelError["problem"]}` | "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
 
 export interface PosterOptions {
-    /** Stops a turn the backend ended while this computer's agent was still on it (`AcpManager.cancelTurn`). */
-    cancelTurn?: (sessionId: string, turnId: string) => void;
+    /**
+     * Stops a turn the backend ended while this computer's agent was still on it (`AcpManager.cancelTurn`). `isStop`: a Stop ended it, rather
+     * than the reaper, which also ends what runs beside the turn.
+     */
+    cancelTurn?: (sessionId: string, turnId: string, isStop: boolean) => void;
     /** This computer's paired device id; undefined while it is not paired. */
     deviceId: () => string | undefined;
     /** `&lt;backend origin>/hosts/ingest`. */
@@ -146,13 +155,13 @@ export interface PosterOptions {
 
     /**
      * What a removal of this computer from the account does. `holds` checks the backend's signed notice (`DeviceCore.removalNoticeHolds`); only one that holds
-     * puts the device among the `removed` ones, for which nothing is posted, and then calls `onRemoved`, once for a pairing. No other answer does: not a bare
+     * calls `onRemoved`, once for a pairing, which puts the device among the `removed` ones, for which nothing is posted. No other answer does: not a bare
      * 401, an error, a timeout or a body that says so without the signature.
      */
     removal?: {
         holds: (deviceId: string, payload: string, signature: string) => boolean;
         onRemoved: (deviceId: string) => void;
-        removed: RemovedDevices;
+        removed: Pick<RemovedDevices, "has">;
     };
     /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
     sessionOver?: (sessionId: string) => Promise<void>;
@@ -304,7 +313,7 @@ export class HostPoster implements SessionObserver {
 
     public constructor(private readonly options: PosterOptions) {
         this.channelHost = {
-            endedByBackend: (channel) => this.options.cancelTurn?.(channel.sessionId, channel.turnId),
+            endedByBackend: (channel, isStop) => this.options.cancelTurn?.(channel.sessionId, channel.turnId, isStop),
             finished: (channel) => {
                 this.channels.delete(channel.turnId);
                 this.texts.delete(channel.turnId);
@@ -367,15 +376,7 @@ export class HostPoster implements SessionObserver {
 
         await Promise.all(
             asking.map(async (sessionId) => {
-                try {
-                    const isOver = await this.isOver(sessionId, deviceId);
-
-                    if (isOver && idle.has(sessionId)) {
-                        await sessionOver(sessionId);
-                    }
-                } catch (error) {
-                    this.options.log?.(`[acp-host] could not ask whether a session's chat is gone: ${(error as Error).name}`);
-                }
+                await this.endIfOver(sessionId, deviceId, idle.has(sessionId));
             }),
         );
     }
@@ -461,6 +462,11 @@ export class HostPoster implements SessionObserver {
         await this.reportStart(sessionId, { code: "agent_signed_out", kind: "start_failed" });
     }
 
+    /** Tells the backend the agent did not take the model the chat was started for, so nothing was sent to it. Posted like {@link agentSignedOut}. Never throws. */
+    public async modelNotTaken(sessionId: string, problem: StartModelError["problem"]): Promise<void> {
+        await this.reportStart(sessionId, { code: `model_${problem}`, kind: "start_failed" });
+    }
+
     /**
      * Tells the backend the agent was not started because the project's own agent settings are not trusted on this computer, so the chat says that and
      * where to trust it. Only the fixed code leaves: never a file's name. Posted like {@link agentSignedOut}. Never throws.
@@ -469,9 +475,24 @@ export class HostPoster implements SessionObserver {
         await this.reportStart(sessionId, { code: "project_untrusted", kind: "start_failed" });
     }
 
+    /**
+     * Asks about a session whose agent loads its saved one, as {@link checkSessions} does about an idle one: the question keeps it from being ended as one
+     * that never opened, and a clear yes means that the person stopped it or that its chat is gone, so its agent is ended here.
+     */
+    public sessionLoading(sessionId: string): void {
+        const deviceId = this.options.deviceId();
+
+        if (deviceId !== undefined && !this.stopped && !this.isRemoved()) {
+            void this.endIfOver(sessionId, deviceId);
+        }
+    }
+
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
         this.infos.set(sessionId, info);
         this.owed.opened(sessionId);
+        // One of the same id ended in its start, and a second start opened it: what waits for that end must not close this one (`requested-start.ts`).
+        this.closing.delete(sessionId);
+        this.endedSessions.delete(sessionId);
 
         const link = new SessionLink(sessionId, sessionOpenInfo(info), {
             bound: (id, thread) => this.bindThread(id, thread),
@@ -510,7 +531,7 @@ export class HostPoster implements SessionObserver {
     public sessionState(sessionId: string, patch: SessionStatePatch): void {
         const pending = this.pendingState.get(sessionId);
         // A usage report inside the same window that leaves the cost out keeps the cost before it: the agent's cost is cumulative.
-        const usage = patch.usage === undefined ? pending?.usage : { ...pending?.usage, ...patch.usage };
+        const usage = mergeUsage(pending?.usage, patch.usage);
         // Options held by a dropped report go out with this one; a newer options report in the patch replaces them.
         const held = this.heldOptions.get(sessionId);
 
@@ -537,6 +558,19 @@ export class HostPoster implements SessionObserver {
     /** A start of this session was accepted: one that an earlier run left is alive again, unless the start fails. */
     public startBegins(sessionId: string): void {
         this.owed.startBegins(sessionId);
+    }
+
+    /**
+     * A start was called off before its agent: its session is closed, once what was posted for it has gone out. The backend takes a close of a
+     * session that never opened for a start that failed, and leaves its worktree as one that can be cleaned up.
+     */
+    public startCalledOff(sessionId: string): void {
+        const deviceId = this.options.deviceId();
+
+        if (deviceId !== undefined && !this.stopped) {
+            this.owed.known(sessionId, deviceId);
+            this.closeLeft(sessionId);
+        }
     }
 
     /** The start failed: a session an earlier run left is closed after all. */
@@ -580,7 +614,7 @@ export class HostPoster implements SessionObserver {
     }
 
     /** Ends a turn whose message was held while the app went down: a stream waiting for it ends with the reason instead of reaping as silent. */
-    public endLapsedTurn(sessionId: string, turnId: string, threadId: string, end: { error?: string; reason: "failed" | "interrupted" }): void {
+    public endLapsedTurn(sessionId: string, turnId: string, threadId: string, end: Pick<TurnEndEvent, "error" | "stop"> & { reason: "failed" | "interrupted" }): void {
         if (this.stopped || this.channels.has(turnId)) {
             return;
         }
@@ -588,12 +622,12 @@ export class HostPoster implements SessionObserver {
         const channel = new TurnChannel(this.channelHost, sessionId, turnId, threadId, true);
 
         this.channels.set(turnId, channel);
-        channel.end(end.reason, end.error);
+        channel.end(end.reason, end.error, { stop: end.stop });
     }
 
     /** The first call for a turn opens its channel with the user's prompt; a later one (the turn it was queued for now running) finds it open. */
-    public turnStarted(sessionId: string, turnId: string, user: string, carriesHandoff?: boolean): void {
-        this.openChannel(sessionId, turnId, { kind: "turn_start", text: capPrompt(user), ...(carriesHandoff === true && { carriesHandoff: true }) });
+    public turnStarted(sessionId: string, turnId: string, user: string, marks: TurnMarks = {}): void {
+        this.openChannel(sessionId, turnId, { ...marks, kind: "turn_start", text: capPrompt(user) });
     }
 
     /** A turn the agent began itself: nobody typed anything, and the backend marks where it began. */
@@ -718,6 +752,10 @@ export class HostPoster implements SessionObserver {
         this.channels.get(turnId)?.enqueue({ kind: "permission_resolved", outcome, requestId: capRequestId(requestId) });
     }
 
+    public permissionRuled(_sessionId: string, turnId: string): void {
+        this.channels.get(turnId)?.enqueue({ byRule: true, kind: "permission_resolved", outcome: "allowed", requestId: randomUUID() });
+    }
+
     // A form question's events are posted alone, like a checkpoint, in the order they are queued (after `turn_start`, the request before its end, both
     // before `turn_end`): a backend that refuses one costs the question's events and not the turn's output (`turn-channel.ts#dropRefusedApart`).
     public questionRequested(_sessionId: string, turnId: string, event: QuestionRequestEvent): void {
@@ -732,7 +770,7 @@ export class HostPoster implements SessionObserver {
         this.channels.get(turnId)?.enqueue(capQuestionRefused(event));
     }
 
-    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number): void {
+    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, { askingMode, neverSent, originRefusal, resetAt, run, summary }: TurnEndDetails = {}): void {
         const channel = this.channels.get(turnId);
 
         if (channel === undefined) {
@@ -746,14 +784,20 @@ export class HostPoster implements SessionObserver {
 
         // A turn that failed leaves no reply to show files in; one without an image reference has nothing to read.
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
-            channel.end(endReasonOf(reason), error, summary, reason === "usage_limit" ? { ...(resetAt !== undefined && { resetAt }) } : undefined, reason);
+            channel.end(endReasonOf(reason), error, {
+                askingMode,
+                run,
+                stop: originRefusal ?? (neverSent === true ? NOT_SENT : reportedStopOf(reason)),
+                summary,
+                ...(reason === "usage_limit" && { usageLimit: { ...(resetAt !== undefined && { resetAt }) } }),
+            });
 
             return;
         }
 
         // Never rejects: every failure inside is caught, and the turn ends whatever happens.
         // eslint-disable-next-line unicorn/prefer-await -- turnEnded is synchronous, and the call has no rejection to await
-        this.attachMediaThenEnd(channel, info, text, reason, error, summary).catch(() => {});
+        this.attachMediaThenEnd(channel, info, text, reason, error, { run, summary }).catch(() => {});
     }
 
     /** What an import needs to post: the same signing, endpoint and clock the turns use. */
@@ -942,7 +986,7 @@ export class HostPoster implements SessionObserver {
         text: string,
         reason: StopReason | "failed",
         error?: string,
-        summary?: TurnSummary,
+        details: Pick<TurnEndDetails, "run" | "summary"> = {},
     ): Promise<void> {
         const { media } = this.options;
 
@@ -969,7 +1013,7 @@ export class HostPoster implements SessionObserver {
         } catch (error_) {
             this.options.log?.(`[acp-host] a reply's files could not be attached: ${(error_ as Error).name}`);
         } finally {
-            channel.end(endReasonOf(reason), error, summary, undefined, reason);
+            channel.end(endReasonOf(reason), error, { ...details, stop: reportedStopOf(reason) });
         }
     }
 
@@ -1177,6 +1221,19 @@ export class HostPoster implements SessionObserver {
             SESSION_CHECK_MS,
         );
         this.checkTimer.unref();
+    }
+
+    /** Asks whether the session is over, and ends its agent if so (`mayEnd`). Never throws. */
+    private async endIfOver(sessionId: string, deviceId: string, mayEnd = true): Promise<void> {
+        try {
+            const isOver = await this.isOver(sessionId, deviceId);
+
+            if (isOver && mayEnd) {
+                await this.options.sessionOver?.(sessionId);
+            }
+        } catch (error) {
+            this.options.log?.(`[acp-host] could not ask whether a session's chat is gone: ${(error as Error).name}`);
+        }
     }
 
     /**
@@ -1440,14 +1497,15 @@ export class HostPoster implements SessionObserver {
     private noteRemoval(answer: Record<string, unknown>): boolean {
         const { removal } = this.options;
         const deviceId = this.options.deviceId();
-        const { error, payload, signature } = answer;
 
-        if (removal === undefined || deviceId === undefined || error !== "device_removed" || typeof payload !== "string" || typeof signature !== "string") {
+        if (removal === undefined || deviceId === undefined) {
             return false;
         }
 
-        if (!removal.holds(deviceId, payload, signature)) {
-            this.options.log?.("[acp-host] an answer said that this computer was removed without a signature that holds; it is not believed");
+        if (!provesRemoval(answer, deviceId, removal.holds)) {
+            if (answer.error === "device_removed") {
+                this.options.log?.("[acp-host] an answer said that this computer was removed without a signature that holds; it is not believed");
+            }
 
             return false;
         }
@@ -1455,7 +1513,6 @@ export class HostPoster implements SessionObserver {
         // Two posts can be out at once: the agents are stopped for the first answer.
         if (!removal.removed.has(deviceId)) {
             this.options.log?.("[acp-host] this computer was removed from the account; its coding agents are stopped");
-            removal.removed.add(deviceId);
             removal.onRemoved(deviceId);
         }
 
@@ -1487,6 +1544,7 @@ export class HostPoster implements SessionObserver {
                 kind: "ok",
                 next: fields.next,
                 ...typeof fields.existing === "boolean" && { existing: fields.existing },
+                ...fields.stopped === true && { stopped: true },
                 ...typeof fields.threadId === "string" && { threadId: fields.threadId },
             };
         }

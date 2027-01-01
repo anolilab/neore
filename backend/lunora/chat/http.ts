@@ -8,9 +8,11 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { isHostRunThread } from "../acp/lib/host-thread";
+import { isRerunId } from "../acp/lib/stopped-turn";
 import { getFile } from "../agent/client";
 import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, isAttachWindowExpired, MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
+import { signInMarks } from "./lib/sign-in-marks";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { MAX_CHAT_SEND_BODY_BYTES } from "./lib/body-limits";
@@ -54,7 +56,15 @@ import {
 } from "../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
 import { splitAttachedParts } from "../lib/attached-parts";
-import { attachmentContentPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
+import {
+    promptOriginOf,
+    attachmentContentPart,
+    guestNoteIdOfMessage,
+    guestTextPart,
+    outsideAgentTextPart,
+    unreadDocumentPart,
+    withOrigin,
+} from "./lib/attached-text";
 import { type ExtractedDocument, readDocumentTexts } from "../lib/extracted-text";
 import { eligibleBackupModels, supportsBackupFallback } from "./lib/backup-model";
 import { documentBudgetBytes, type DocumentBudgetOptions } from "./lib/document-budget";
@@ -1536,7 +1546,12 @@ const runChatStartOnShard = async (
         throw new Error("The prompt part was not found to mark");
     }
 
-    messageContent[promptIndex] = withNotTypedMarks(promptPart, notTyped);
+    // "Run it again" of what nobody typed, on a cloud model: the person's own act, and what sent it first stays with its words.
+    const rerunOrigin = isRerunId(body.clientMessageId)
+        ? await context.runQuery(internal.acp.usage_limit_offer.rerunOrigin, { requestId: body.clientMessageId, userId })
+        : null;
+
+    messageContent[promptIndex] = rerunOrigin === null ? withNotTypedMarks(promptPart, notTyped) : withOrigin(promptPart, rerunOrigin, notTyped);
 
     if (transcriptPart) {
         messageContent[messageContent.indexOf(transcriptPart)] = withNotTypedMarks(transcriptPart, notTyped);
@@ -1993,6 +2008,9 @@ const runChatStartOnShard = async (
         // thread at the prompt puts it on the displayed path once it exists.
         await context.runMutation(internal.agent.branches.setActiveLeaf, {
             messageId: prompt._id as Id<"messages">,
+            // A regenerate saves no prompt to carry the session's mark, and the reply follows what it sent (a system prompt): an admin acting
+            // as the owner, an extension's grant or a sign-in that could not be placed marks the chat (`agent/others-words.ts`).
+            ...((placed === undefined || placed.impersonating === true || placed.extension === true) && { notOwn: true }),
             runModel: effectiveModel,
             threadId: validThreadId as Id<"threads">,
         });
@@ -2131,6 +2149,8 @@ const runChatStartOnShard = async (
                 // An impersonating admin's or a grant session's new chat never takes the owner's `full` default: a grant (the browser
                 // extension relays page text into a chat) would otherwise run unasked (`callerRestrictsFull`).
                 ...((placed?.impersonating === true || placed?.extension === true || requestSignInIsGrant(identity)) && { impersonated: true }),
+                // The owner's own sign-in, the desktop and phone apps included: only then is the chat stamped as holding their words alone.
+                ...(placed !== undefined && placed.impersonating !== true && placed.extension !== true && { typedByOwner: true }),
                 reasoningEffort: body.reasoningEffort,
                 statelessMode: body.statelessMode,
                 // Temporary only when the client asked for it; the composer applies the user's default itself.
@@ -2272,30 +2292,6 @@ const runChatStartOnShard = async (
  * `/chat/edit`. The attach's claim is taken after the thread's gate, inside `editMessageAttached`, and released here once the
  * edit has answered, so the claim covers the file reads and the save.
  */
-/**
- * The not-typed marks (`lib/not-typed-text.ts`) of what a request's sign-in writes as `userId`: `impersonated` for an
- * admin acting as them or a sign-in that cannot be confirmed as theirs (no session, or one gone), `extension` for a
- * browser extension's grant or a grant whose app cannot be told (`auth/lib/sign-in-standing.ts`). Only ever restricts.
- */
-const signInMarks = async (context: HttpActionCtx, userId: string): Promise<NotTypedMarks> => {
-    // Never throws: a failed read is a sign-in that cannot be confirmed.
-    const identity = await context.auth.getIdentity().catch(() => null);
-    const signIn = requestSignIn(identity);
-
-    if (signIn === undefined) {
-        return { impersonated: true };
-    }
-
-    const placed = await context
-        .runQuery(internal.auth.session_organization.getSessionOrganizationForCap, { sessionId: signIn, userId, viaGrant: requestSignInIsGrant(identity) })
-        .catch(() => null);
-
-    if (placed === null || placed.impersonating === true) {
-        return { impersonated: true };
-    }
-
-    return placed.extension === true ? { draft: "extension" } : {};
-};
 
 export const editMessageHttpAction = async (context: HttpActionCtx, request: Request) => {
     const holder: { attach?: FileAttach; refundCharge?: () => Promise<void>; threadAttach?: ThreadAttach } = {};
@@ -2477,6 +2473,8 @@ const editMessageAttached = async (
 
         // An edit of a guest's note the owner sent on is still the guest's words: it keeps the mark and the note's id.
         const guestNoteId = guestNoteIdOfMessage(message.message as Parameters<typeof guestNoteIdOfMessage>[0]);
+        // An edit of what nobody typed keeps what sent it.
+        const origin = promptOriginOf(message.message as Parameters<typeof promptOriginOf>[0]);
         // So does text the owner did not type (`lib/not-typed-text.ts`), and an admin acting as the owner marks the edit.
         const notTyped = mergeNotTypedMarks(
             notTypedMarksOfMessage(message.message as Parameters<typeof notTypedMarksOfMessage>[0]),
@@ -2641,7 +2639,9 @@ const editMessageAttached = async (
                         break;
                     }
 
-                    messageContent.push(withNotTypedMarks(guestNoteId === undefined ? { text, type: "text" } : guestTextPart(text, guestNoteId), notTyped));
+                    const edited = guestNoteId === undefined ? { text, type: "text" as const } : guestTextPart(text, guestNoteId);
+
+                    messageContent.push(origin === undefined ? withNotTypedMarks(edited, notTyped) : withOrigin(edited, origin, notTyped));
 
                     break;
                 }
@@ -2720,6 +2720,8 @@ const editMessageAttached = async (
                     : messageContent,
                 role: "user",
             },
+            // The marks ride on the text parts alone: an edit left with only files would save no mark of who sent it.
+            ...(hasNotTypedMarks(notTyped) && { notOwn: true }),
             originalMessageId: messageId as Id<"messages">,
             userId,
         });

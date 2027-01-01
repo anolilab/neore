@@ -9,8 +9,10 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../../_generated/dataModel";
+import { markOthersWords } from "../../agent/others-words";
 import { setThreadPinnedGoal } from "../../agent/table-writes";
 import { requireOwnedThread } from "../../agent/thread-read-access";
+import { callerSessionNotOwn } from "../../auth/lib/caller-session";
 import { authMutation, authQuery, rateLimit } from "../../lib/crpc";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { MAX_LENGTH } from "../../lib/validators";
@@ -132,6 +134,12 @@ export const setPinnedGoal = authMutation
         }
 
         await requireOwnedThread(context, threadId, context.user.userId, unlockProof);
+
+        // A goal a browser extension's grant pins is not the owner's words, and every send that carries the pin brings it into the chat.
+        if (await callerSessionNotOwn(context)) {
+            await markOthersWords(context, threadId, context.now);
+        }
+
         await setThreadPinnedGoal(context.db, threadId, { maxRounds, text: trimmed });
 
         return null;

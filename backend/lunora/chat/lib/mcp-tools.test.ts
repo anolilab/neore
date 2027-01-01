@@ -148,7 +148,7 @@ describe("getMCPTools", () => {
         expect(result.descriptors.get("mcp_my_server__delete")?.fingerprint).not.toBe(result.descriptors.get("mcp_my_server__delete_2")?.fingerprint);
     });
 
-    it("records a connector's endpoint and transport, but no address to trust it by", async () => {
+    it("records a connector's endpoint and transport, and trusts it by its slug, not by an address", async () => {
         const result = await getMCPTools([{ ...server("Notion", "https://c.example/mcp"), connectorSlug: "notion", protocol: "sse" }]);
 
         expect(result.descriptors.get("mcp_Notion__run")).toStrictEqual({
@@ -160,6 +160,7 @@ describe("getMCPTools", () => {
             serverName: "Notion",
             source: "connector",
             toolName: "run",
+            trustId: "connector:notion",
         });
     });
 

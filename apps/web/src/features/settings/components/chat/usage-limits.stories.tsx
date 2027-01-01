@@ -2,9 +2,9 @@ import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import type { NativeAgentQuota } from "@/lib/native/agent-quotas";
-import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
+import { ago, HOUR, MINUTE } from "@/storybook/clock";
 import { usageFixtures } from "@/storybook/fixtures/account";
+import { AGENT_QUOTAS, withAgentQuotas } from "@/storybook/fixtures/agent-quotas";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
@@ -47,63 +47,20 @@ export const Daily: Story = {
     },
 };
 
-const QUOTAS: NativeAgentQuota[] = [
-    {
-        agentKey: "claude",
-        agentLabel: "Claude Code",
-        at: ago(12 * MINUTE),
-        id: "claude",
-        pools: [
-            {
-                label: "Plan usage",
-                meters: [
-                    { label: "5-hour limit", resetsAt: ago(-2 * HOUR), status: "warning", usedPercent: 86 },
-                    { label: "Weekly limit", resetsAt: ago(-4 * DAY), status: "ok", usedPercent: 31 },
-                ],
-            },
-        ],
-    },
-    {
-        agentKey: "codex",
-        agentLabel: "Codex",
-        at: ago(DAY),
-        id: "codex",
-        place: "Build server",
-        pools: [{ meters: [{ label: "Weekly limit", resetsAt: ago(-2 * DAY), status: "exceeded" }] }],
-    },
-];
-
-const withNative = (agentQuotas: () => Promise<unknown>) => () => {
-    const page = globalThis as { neoreNative?: unknown };
-
-    // The three calls every shell has: without them the page takes the bridge for something else (`getNative`).
-    page.neoreNative = {
-        agentQuotas,
-        capabilities: ["agent-quotas"],
-        notify: async () => {},
-        onCompose: () => () => {},
-        takePendingCompose: async () => false,
-    };
-
-    return () => {
-        delete page.neoreNative;
-    };
-};
-
 /** The desktop app: the plans of two agents' own accounts, one of them on a server. */
 export const CodingAgents: Story = {
-    beforeEach: withNative(async () => QUOTAS),
+    beforeEach: withAgentQuotas(async () => AGENT_QUOTAS),
     play: async ({ canvas }) => {
         const claude = within(await canvas.findByRole("region", { name: "Claude Code" }, WAIT));
 
-        await expect(claude.getByRole("progressbar", { name: "Plan usage · 5-hour limit" })).toHaveAttribute("aria-valuetext", "86% used");
+        await expect(claude.getByRole("progressbar", { name: "5-hour limit" })).toHaveAttribute("aria-valuetext", "86% used");
         await expect(within(canvas.getByRole("region", { name: "Codex on Build server" })).getByText("Limit reached")).toBeVisible();
     },
 };
 
 /** The desktop app before any agent has reported. */
 export const NoAgentReport: Story = {
-    beforeEach: withNative(async () => []),
+    beforeEach: withAgentQuotas(async () => []),
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/shows here after its next reply/, undefined, WAIT)).toBeVisible();
     },

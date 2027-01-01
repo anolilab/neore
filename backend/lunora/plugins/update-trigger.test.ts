@@ -8,6 +8,7 @@ import { triggerRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
 import { beginUpdate, detachChild, dropChildLink, failUpdate, removeChild, updateTriggerChild } from "./update-apply";
+import { signedIn } from "../../test/signed-in";
 
 // The registry is lazy: a function is registered only once its module has been evaluated.
 const { loadAllFunctions } = await import("../_generated/functions");
@@ -85,7 +86,8 @@ describe("updating a trigger in place", () => {
         harness.close();
     });
 
-    const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await function_(context));
+    const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> =>
+        await signedIn(harness, OWNER).run(async (context: any) => await function_(context));
 
     /** An installed plugin with one schedule trigger, enabled by the person. */
     const installed = async () => {
@@ -223,7 +225,8 @@ describe("rewriting a trigger of any type", () => {
         harness.close();
     });
 
-    const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await function_(context));
+    const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> =>
+        await signedIn(harness, OWNER).run(async (context: any) => await function_(context));
 
     /** An installed plugin with one trigger of the given content, as install creates it. */
     const installedWith = async (content: Record<string, unknown>) => {

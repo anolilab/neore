@@ -32,7 +32,7 @@ import type { TokenCounts } from "../lib/token-counter.js";
 import { extractTokenCounts } from "../lib/token-counter.js";
 import { estimateInputTokensUpperBound } from "../lib/token-estimator.js";
 import type { ModelPricing } from "../providers/pricing.js";
-import { calculateCost } from "../providers/pricing.js";
+import { priceCall } from "./call-cost.js";
 
 /** How long a hold lives before the sweeper releases it (15 minutes). */
 export const RESERVATION_TTL_MS = 15 * 60 * 1000;
@@ -221,6 +221,8 @@ export interface StartOptions {
     messages: ReadonlyArray<{ content: unknown; role: string }>;
     /** The model's price; `null` refuses the call. */
     pricing: ModelPricing | null;
+    /** The provider the call goes to: what it reports as its cost may replace the list price (`priceCall`). */
+    provider: string;
     requestId: string;
     /** The tool definitions the provider will be sent. */
     tools?: unknown;
@@ -235,15 +237,16 @@ export const hasReportedUsage = (usage: Partial<LanguageModelUsage> | undefined)
 /**
  * Starts a metered call: reserves the most it can cost before any provider is called, or says why it cannot. The
  * reserve prices the input conservatively (`estimateInputTokensUpperBound`, which can still fall short on prompts that
- * tokenize unusually) and the output at the forced cap, so a budget can be passed only by what calls in flight cost
- * above their reserves: at most the sum, over those calls, of (actual input cost - reserved input cost).
+ * tokenize unusually) and the output at the forced cap, both at the list price, so a budget can be passed only by what
+ * calls in flight cost above their reserves: at most the sum, over those calls, of (actual cost - reserved cost). A call
+ * through OpenRouter is charged what OpenRouter charged, so a host dearer than the list price can pass its reserve too.
  *
  * Every way out of the call ends in `finish` or `release`, which settle once; the first one wins, and the settle is
  * registered with `waitUntil` so it lands even when the client has gone. A stream that outlives its 15-minute hold is
  * swept, and its late settle then charges in full: the budget is never refunded for a slow call.
  */
 export const startBudgetedCall = async (database: D1Database, options: StartOptions): Promise<StartedCall> => {
-    const { pricing } = options;
+    const { pricing, provider } = options;
 
     if (pricing === null) {
         return { ok: false, reason: "unpriced" };
@@ -277,7 +280,7 @@ export const startBudgetedCall = async (database: D1Database, options: StartOpti
                 const isReported = hasReportedUsage(usage);
                 const isEstimated = !isReported && (isCancelled || hasFailed);
                 const tokens = isEstimated ? estimateCancelledUsage({ emittedChars, promptChars, reasoningChars }) : extractTokenCounts(usage);
-                let costMicrodollars = calculateCost(pricing, tokens);
+                let { costMicrodollars } = priceCall({ pricing, provider, tokens, usage: isEstimated ? undefined : usage });
 
                 if (isEstimated) {
                     costMicrodollars = Math.min(costMicrodollars, reservation.amount);

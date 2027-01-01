@@ -175,7 +175,7 @@ const UsageActivityHeatmap: FC<UsageActivityHeatmapProps> = ({ backfilling }) =>
                         >
                             <div
                                 aria-hidden="true"
-                                className="text-muted-foreground inline-grid gap-[3px] text-[10px] leading-none"
+                                className="text-muted-foreground inline-grid gap-[3px] text-xs leading-none"
                                 style={{
                                     gridTemplateColumns: `auto repeat(${String(HEATMAP_WEEKS)}, ${CELL_TRACK})`,
                                     gridTemplateRows: `auto repeat(7, ${CELL_TRACK})`,

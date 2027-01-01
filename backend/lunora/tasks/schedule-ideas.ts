@@ -17,8 +17,8 @@
  * - **The day is the queued day**: the sweep puts its UTC day in the job's arguments, and every step (claim, queued mark,
  *   release) uses that day, never the delivery time: a job queued before midnight and delivered after it spends its own
  *   day and leaves the next one to the next sweep.
- * - **Input**: the person's typed words only (`messages.typedText` of user rows), from the chats `readable` allows;
- *   never an assistant reply, tool output, file or attachment. A branched chat is read along its active path only
+ * - **Input**: the person's typed words only (`quotableTypedText` of user rows: none of a prompt with a not-typed mark), from
+ *   the chats `readable` allows; never an assistant reply, tool output, file or attachment. A branched chat is read along its active path only
  *   (`loadActivePathTail`), never a prompt that was edited away.
  *   Bounded in `schedule-ideas-logic.ts`. A message with a privacy marker or a secret is left out.
  * - **Logs** carry counts only, never message text.
@@ -32,6 +32,7 @@ import { internal } from "../_generated/internal";
 import type { QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation } from "../_generated/server";
 import { loadActivePathTail } from "../agent/branch-rows";
+import { quotableTypedText } from "../agent/thread-summary-logic";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { claimOnce, claimRow, hasClaim, recordClaimResult, releaseClaim } from "../lib/claim-once";
@@ -229,7 +230,7 @@ export const prepareScheduleIdeas = internalMutation
                       .take(IDEA_ROWS_READ_PER_THREAD);
 
             for (const row of rows) {
-                const typed = row.typedText;
+                const typed = quotableTypedText(row, userId);
 
                 if (
                     typed !== undefined &&

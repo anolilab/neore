@@ -1,0 +1,206 @@
+/**
+ * One message to several coding agents on one computer: each gets a chat of its own, in a worktree of its own of the same folder, and is started with the
+ * message as its first turn. The client asks once for each agent, so one that cannot start keeps none of the others back; the same `fanOutId` on each says that
+ * they belong together (`acpSessions.fanOutId`).
+ *
+ * Nothing here decides whether an agent may start: that is `startHostSessionFor`, the function a start of one agent goes through, and the message goes the way
+ * a person's own send does (`sendToHostFor`). Both run in one transaction, so a refusal of either leaves no chat behind.
+ */
+import type { Infer } from "lunorash/server";
+import { v } from "lunorash/server";
+
+import type { Doc } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
+import { callerSessionMarks } from "../auth/lib/caller-session";
+import { isStartModelCapable } from "../devices/lib/state";
+import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { mergeNotTypedMarks, notTypedMarksOfDraftFrom } from "../lib/not-typed-text";
+import { vDraftFrom } from "../lib/not-typed-text-validator";
+import { getUserTier } from "../lib/rate-limiter";
+import { MAX_LENGTH } from "../lib/validators";
+import { firstMessageRefusal, promptRefusal, readPrompt } from "./lib/first-message";
+import { retireViewOf } from "./lib/retire-marker";
+import { runOf } from "./lib/run";
+import { startHostSessionFor } from "./remote";
+import { sendToHostFor } from "./send";
+import { reopenableSession } from "./lib/sessions";
+import { currentModelOf, reportedModels } from "./lib/start-model";
+import { liveHostStream } from "./lib/waiting-requests";
+import { vRetireView, vStartModelChoice } from "./validators";
+
+/** What the client makes for one send: a random id, nothing that says who or what. */
+const FAN_OUT_ID = /^[\da-f-]{36}$/u;
+
+/**
+ * Starts one of the agents a message goes to and hands it the message. A refusal is thrown with its code (`HOST_START_CODES`) and writes nothing: no chat, no
+ * call to the computer. A retry under the same `clientId` answers with the chat the first try made and sends nothing again.
+ */
+export const startHostChat = authMutation
+    .use(rateLimit("hosts/start"))
+    .input({
+        agentKey: v.string().max(128),
+        clientId: v.string().max(MAX_LENGTH.id),
+        deviceId: v.id("devices"),
+        draftFrom: v.optional(vDraftFrom),
+        fanOutId: v.string().check((value) => FAN_OUT_ID.test(value), { message: "Not an id of a send" }),
+        folderId: v.string().max(128),
+        model: v.optional(vStartModelChoice),
+        projectId: v.optional(v.id("projects")),
+        text: v.string().max(100_000),
+        // As `/hosts/send` takes it: the client says the person typed all of the text. Absent (an older page): not typed.
+        typed: v.optional(v.boolean()),
+    })
+    .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
+    .mutation(async ({ args: { draftFrom, text: rawText, typed, ...start }, ctx }) => {
+        const read = readPrompt(rawText);
+
+        if ("refused" in read) {
+            throw promptRefusal(read.refused);
+        }
+
+        const organizationId = ctx.user.activeOrganization?.id;
+        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...start, organizationId, origin: undefined });
+
+        if (!result.started || result.threadId === undefined) {
+            return result;
+        }
+
+        // The marks `/hosts/send` puts on a prompt: an admin acting as the person, an extension's grant, and where the draft came from.
+        const callerMarks = await callerSessionMarks(ctx);
+        const isImpersonated = callerMarks.impersonated === true;
+        const sent = await sendToHostFor(ctx, {
+            hostContext: !isImpersonated,
+            impersonated: isImpersonated,
+            notTyped: mergeNotTypedMarks(callerMarks, notTypedMarksOfDraftFrom(draftFrom)),
+            organizationId,
+            origin: undefined,
+            plan: getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free",
+            requestId: ctx.newId(),
+            text: read.text,
+            threadId: result.threadId,
+            typed,
+            userId: ctx.user.userId,
+        });
+
+        if (sent.outcome !== "sent") {
+            throw firstMessageRefusal(sent.outcome);
+        }
+
+        ctx.log.event("acp.start_host_session", { fanOut: true, started: true });
+
+        return result;
+    });
+
+/**
+ * The models each agent approved on one of the caller's computers can be started on, as that agent itself last reported them there. An agent with none says why:
+ * it has not run there yet (or its chats are deleted), it lets no model be chosen from outside, or the app is too old to start on one.
+ */
+export const listAgentModels = authQuery
+    .input({ deviceId: v.id("devices") })
+    .output(
+        v.array(
+            v.object({
+                agentKey: v.string(),
+                models: v.array(v.object({ name: v.string(), value: v.string() })),
+                optionId: v.optional(v.string()),
+                reason: v.optional(v.union(v.literal("never_ran"), v.literal("no_choice"), v.literal("outdated"))),
+                reportedAt: v.optional(v.number()),
+            }),
+        ),
+    )
+    .query(async ({ args: { deviceId }, ctx }) => {
+        const { userId } = ctx.user;
+        const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId } });
+        const agentKeys = [...new Set((device?.acpOffers ?? []).map(({ agentKey }) => agentKey))];
+
+        if (!device || !isStartModelCapable(device)) {
+            return agentKeys.map((agentKey) => {
+                return { agentKey, models: [], reason: "outdated" as const };
+            });
+        }
+
+        return await Promise.all(
+            agentKeys.map(async (agentKey) => {
+                const reported = await reportedModels(ctx, { agentKey, deviceId, userId });
+
+                if (reported === null) {
+                    return { agentKey, models: [], reason: "never_ran" as const };
+                }
+
+                return { agentKey, ...reported, ...(reported.models.length === 0 && { reason: "no_choice" as const }) };
+            }),
+        );
+    });
+
+/** Where a chat of a run stands: `waiting` for an answer of the person's, `not_started` when its agent never opened, `ready` for one that takes a message. */
+const vRunState = v.union(v.literal("ended"), v.literal("not_started"), v.literal("ready"), v.literal("starting"), v.literal("waiting"), v.literal("working"));
+
+const stateOf = async (ctx: Pick<QueryCtx, "db">, session: Doc<"acpSessions">, live: Doc<"persistentStreams"> | null): Promise<Infer<typeof vRunState>> => {
+    if (live !== null) {
+        return (live.hostPendingPermissions?.length ?? 0) > 0 ? "waiting" : "working";
+    }
+
+    if (session.status === "starting") {
+        return "starting";
+    }
+
+    if (session.status !== "ended") {
+        return "ready";
+    }
+
+    // As the chat's own bar says it: the next message opens a fresh session, so the chat is not over, unless a person has to mend something first.
+    if (session.startFailure === undefined && (await reopenableSession(ctx, session))) {
+        return "ready";
+    }
+
+    return session.openFailed === true ? "not_started" : "ended";
+};
+
+/**
+ * The chats one message was sent to, in the order they were started, for a chat that is one of them. Found by the id on their sessions alone (`fanOutId`), so a
+ * run from before this was read is found too, and filing, renaming or archiving a chat takes it out of nothing. Chats in the trash are left out.
+ */
+export const getRun = authQuery
+    .input({ threadId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.array(
+            v.object({
+                agentLabel: v.string(),
+                archived: v.optional(v.literal(true)),
+                /** The person asked for it to go on when its usage limit resets. */
+                continuesLater: v.optional(v.literal(true)),
+                /** Its agent still opens: the first message may wait for it (`liveStreamId`), and a Stop of that turn alone lets the agent open. */
+                isOpening: v.optional(v.literal(true)),
+                /** The turn that runs now, so a Stop ends that one and no other. */
+                liveStreamId: v.optional(v.string()),
+                modelName: v.optional(v.string()),
+                /** Another chat of the run was kept: how giving this one up stands. */
+                retire: v.optional(vRetireView),
+                state: vRunState,
+                threadId: v.string(),
+            }),
+        ),
+    )
+    .query(async ({ args, ctx }) => {
+        const run = await runOf(ctx, ctx.user.userId, args.threadId);
+
+        return await Promise.all(
+            (run?.chats ?? []).map(async ({ session, thread }) => {
+                const live = await liveHostStream(ctx, thread._id);
+                const model = currentModelOf(session);
+
+                return {
+                    agentLabel: session.agentLabel,
+                    ...(thread.status === "archived" && { archived: true as const }),
+                    // One whose time has passed keeps the mark with the reason it did not go on.
+                    ...(session.limitContinue !== undefined && session.limitContinue.reason === undefined && { continuesLater: true as const }),
+                    ...(session.status === "starting" && { isOpening: true as const }),
+                    ...(live !== null && { liveStreamId: String(live._id) }),
+                    ...(model !== undefined && { modelName: model.name }),
+                    ...retireViewOf(session, ctx.now),
+                    state: await stateOf(ctx, session, live),
+                    threadId: String(thread._id),
+                };
+            }),
+        );
+    });

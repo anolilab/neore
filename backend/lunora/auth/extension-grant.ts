@@ -54,7 +54,7 @@
  * `createExtensionGrantStore` binds it to the real better-auth instance.
  */
 import { sha256Bytes, timingSafeEqual } from "../lib/crypto";
-import { type ClientGrantKind, clientGrantKindOf } from "./lib/sign-in-standing";
+import { type ClientGrantKind, clientGrantKindOf, isAdapterSessionLive } from "./lib/sign-in-standing";
 import type { AccessVerdict } from "../organization-security/access-reader";
 import { accessRefusalMessage } from "../organization-security/rules";
 import { isSuspended } from "../organization-security/suspension";
@@ -483,9 +483,8 @@ export const createExtensionGrantStore = (auth: unknown): ExtensionGrantStore =>
         },
         isSessionLive: async (sessionId, userId, now) => {
             const context = await instance.$context;
-            const session = await context.adapter.findOne({ model: "session", where: [{ field: "id", value: sessionId }] });
 
-            return session?.userId === userId && session.expiresAt.valueOf() > now;
+            return await isAdapterSessionLive(context.adapter as never, { now, signIn: sessionId, userId });
         },
         saveCode: async (identifier, value, expiresAt) => {
             const internal = await adapter();

@@ -26,7 +26,7 @@
  */
 import { validateDomain } from "../../chat/tools/utilities";
 import { FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
-import { readTextWithin } from "../../lib/sign-request";
+import { readTextWithin } from "../../lib/read-body";
 import { urlCarriesLogin } from "../../lib/url-login";
 
 export type OAuthFetch = (url: string, init: RequestInit) => Promise<Response>;

@@ -93,9 +93,9 @@ The combined score maps to one of four tiers, each with a ranked model pool:
 | Tier | Score | Preferred models |
 |------|-------|-----------------|
 | Simple | ≤ 0.25 | gemini-2.5-flash, gpt-4o-mini, llama-4-scout |
-| Standard | ≤ 0.55 | gpt-4o, gemini-2.5-pro, claude-sonnet-4 |
-| Complex | ≤ 0.80 | claude-sonnet-4, gpt-4.1, gemini-2.5-pro |
-| Reasoning | ≤ 1.0 | claude-opus-4, o3, gemini-2.5-pro |
+| Standard | ≤ 0.55 | gpt-4o, gemini-2.5-pro, claude-sonnet-5.6 |
+| Complex | ≤ 0.80 | claude-sonnet-5.6, gpt-4.1, gemini-2.5-pro |
+| Reasoning | ≤ 1.0 | claude-opus-5.6, gpt-5.1, gemini-2.5-pro |
 
 The selector picks the healthiest, cheapest model in the tier's pool, falling back to the next tier if the top candidate's circuit breaker is open.
 
@@ -151,7 +151,11 @@ The stream token is signed with `SIGNING_SECRET` and encodes the stream ID, user
 
 ## Usage tracking
 
-After each request, the gateway writes a row to `usage_log` (D1) and fires a usage-report webhook to `LUNORA_URL/gateway/usage-report`. The backend deducts credits at the rate of 1 credit = 1,000 microdollars.
+After each request, the gateway writes a row to `usage_log` (D1) and fires a usage-report webhook to `LUNORA_URL/gateway/usage-report`. The backend deducts credits at the rate of 1 credit = 1,000 microdollars. The amount is exact: a call that costs less than one credit takes a fraction of a credit.
+
+When the first model of a `/v1/chat/completions` call fails and another one answers, the call is charged once, at the price of the model that answered.
+
+A call through OpenRouter costs what OpenRouter charged for it, because OpenRouter runs one model on several hosts with different prices. When OpenRouter's reply names no usable cost, and for every other provider, the call is priced from the models.dev price list.
 
 A scheduled cron at 00:05 UTC materializes `usage_daily` aggregates and cleans up logs older than 90 days. Pricing data is refreshed from models.dev at 02:00 UTC daily.
 
@@ -176,7 +180,9 @@ All require `Authorization: Bearer gk_*`.
 | Endpoint | Description |
 |----------|-------------|
 | `POST /v1/chat/completions` | OpenAI-compatible chat, streaming + tools |
+| `POST /v1/responses` | OpenAI Responses API, answered by the chat endpoint |
 | `GET /v1/models` | List supported models with pricing |
+| `GET /v1/agent-prices` | What the models of coding agents cost, cached tokens, long prompts and faster speeds included. Public, no key |
 | `POST /v1/embeddings` | Vector generation |
 | `POST /v1/images/generations` | Image generation (DALL-E / FLUX / …) |
 | `POST /v1/audio/speech` | Text-to-speech |
@@ -188,6 +194,22 @@ All require `Authorization: Bearer gk_*`.
 | `GET /v1/rate-limits` | Current rate limit status |
 | `GET /v1/cache` | Prompt cache statistics |
 | `GET /v1/events` | Webhook event history |
+
+#### Usage and cost of a reply
+
+`/v1/chat/completions` ends with a `usage` object. A stream sends it in its last chunk when the request sets `stream_options.include_usage`.
+
+| Field | Meaning |
+|-------|---------|
+| `prompt_tokens`, `completion_tokens`, `total_tokens` | The token counts |
+| `prompt_tokens_details.cached_tokens` | Prompt tokens read from the provider's cache, part of `prompt_tokens` |
+| `prompt_tokens_details.cache_write_tokens` | Prompt tokens written to the provider's cache, part of `prompt_tokens` |
+| `completion_tokens_details.reasoning_tokens` | Reasoning tokens, part of `completion_tokens` |
+| `cost` | What the call is charged, in US dollars. Absent when the model has no price, and 0 when a repeated `Idempotency-Key` replays an earlier reply |
+
+`/v1/responses` names the same figures `input_tokens_details`, `output_tokens_details` and `cost`.
+
+`/v1/models` lists prices in US dollars per million tokens: `input_per_million`, `output_per_million`, and, when known, `cached_input_per_million` and `cache_write_per_million`. A cache price that is absent means those tokens cost the input price; a price of 0 means they are free.
 
 ### App endpoints (`/v1/chat/*`, `/v1/stream`, media)
 

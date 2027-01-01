@@ -6,7 +6,7 @@
 #
 # OCR=1 builds `--features native,ocr` and adds Tesseract (English and German) to the image.
 
-FROM rust:1-bookworm AS build
+FROM rust:1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS build
 ARG OCR=0
 # Tesseract is built from source by xberg's `ocr` feature, which needs cmake and libclang.
 RUN if [ "$OCR" = 1 ]; then \
@@ -48,7 +48,7 @@ RUN touch src/lib.rs src/bin/server.rs \
     && FEATURES=native; [ "$OCR" = 1 ] && FEATURES=native,ocr; \
     cargo build --locked --profile native --no-default-features --features "$FEATURES" --bin server
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 ARG OCR=0
 # qpdf cuts a long PDF into slices. `ca-certificates` (OCR only) is for the Hugging Face client xberg builds to read the
 # orientation model from the cache: without a certificate store its construction fails, even offline. No curl: the HEALTHCHECK is the server's own subcommand.

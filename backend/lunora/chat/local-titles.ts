@@ -9,8 +9,10 @@ import { v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../_generated/server";
+import { markOthersWords } from "../agent/others-words";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { asTitle, closedToTitles, titlePromptIn, writeTitleIfUnchanged } from "../agent/thread-title";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, authQuery, internalMutation, rateLimit } from "../lib/crpc";
 import { sha256Hex } from "../lib/crypto";
 import { MAX_LENGTH } from "../lib/validators";
@@ -102,6 +104,21 @@ export const getLocalTitleNeed = authQuery
         };
     });
 
+/**
+ * Whether what `getLocalTitleNeed` hands out for `thread` holds text written from a sign-in not the user's own: title instructions still
+ * set and so written, or the user's language (a chat's own language stands in for it) while their personalization is marked.
+ */
+const titleNeedByOthers = async (ctx: Pick<MutationContext, "db">, thread: Doc<"threads">, userId: string): Promise<boolean> => {
+    const settings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
+    const instructionsByOthers = Boolean(settings?.threadTitleInstructions) && settings?.titleInstructionsByOthersAt !== undefined;
+    const languageByOthers = thread.language === undefined && Boolean(settings?.language) && settings?.personalizationByImpersonator === true;
+
+    return instructionsByOthers || languageByOthers;
+};
+
 /** Writes `title` when the chat still has the title of `expectedTitleDigest`, and says whether it did. */
 const keepTitle = async (
     context: MutationContext,
@@ -130,6 +147,14 @@ export const saveLocalTitle = authMutation
     .output(v.object({ saved: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const thread = await requireOwnedThread(ctx, args.threadId, ctx.user.userId);
+
+        // A title sent by a session that is not the owner's own (an admin acting as them, a browser extension's grant) is not the owner's words,
+        // and the tools that list titles hand it on: the chat is marked in the same write (`agent/others-words.ts`). So is one the local model
+        // may have written by title instructions or the user's language such a sign-in wrote, which `getLocalTitleNeed` hands out.
+        if ((await titleNeedByOthers(ctx, thread, ctx.user.userId)) || (await callerSessionNotOwn(ctx))) {
+            await markOthersWords(ctx, args.threadId, ctx.now);
+        }
+
         const saved = !closedToTitles(thread, true) && (await keepTitle(ctx, thread, args));
 
         ctx.log.event("chat.save_local_title", { saved });

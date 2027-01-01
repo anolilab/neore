@@ -4,6 +4,9 @@
  */
 
 import type { MediaRead } from "../acp/media";
+import type { AgentProgram, UnattendedRules } from "../acp/types";
+import type { WorktreeGit } from "../acp/worktree-git";
+import type { UsageSource } from "../agent-usage/sources";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import type { HeaviestAgent } from "./load-agents";
@@ -129,7 +132,7 @@ export interface Download {
 /** A server as the local window lists it (`HostView`). */
 export interface HostView {
     /** The coding agents registered for this server (their commands are paths on it) and the folders each is approved for. */
-    acpAgents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: null; key: string; label: string }[];
+    acpAgents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: null; key: string; label: string; program: AgentProgram | null }[];
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
     /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
     acpContext: boolean;
@@ -171,15 +174,15 @@ export interface Prompt {
         | { fingerprint: string; host: string; identityFile: string | null; keyType: string; kind: "hostKey"; port: number }
         | { host: string; kind: "hostKeyChanged"; pinned: string[]; port: number; presented: string[] }
         | { host: string; kind: "passphrase"; prompt: string }
-        /** `command` is the whole line that will run; `edits`: it writes files through an editor of the agent's; `program` the file a bare name in it is; `refused`: `sudo` did not take the last password; `touchId`: a finger can give the saved password, or the one typed now can be saved for that. */
+        /** `command` is the whole line that will run; `edits`: it writes files through an editor of the agent's; `refused`: `sudo` did not take the last password; `shell` the one that runs when the line only asks for one; `touchId`: a finger can give the saved password, or the one typed now can be saved for that. */
         | {
               agent: string;
               command: string;
               edits: boolean;
               folder: string;
               kind: "sudo";
-              program: string | null;
               refused: boolean;
+              shell: string | null;
               touchId: "release" | "save" | null;
           }
           | {
@@ -235,17 +238,27 @@ export interface SettingsView {
     acpSshAgent: boolean;
     /** Whether Neore's own agent on this computer starts with steering: a message sent while a turn runs reaches it at its next safe point. Off until the person turns it on here. */
     agentSteering: boolean;
+    /** Whether this computer tells the person's account what coding agents used here (`agent-usage/sender.ts`). Off until the person turns it on here. */
+    agentUsage: boolean;
+    /** What is ticked under it; empty while it is off. */
+    agentUsageSources: UsageSource[];
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
     auditPath: string;
     /** Whether agents may use the browser panel, each action after a prompt. Off until the person turns it on here. */
     browserTools: boolean;
+    /** Some of them were damaged or cannot be read, and the person has not said yet to go on without them (`state-file.ts#goOnWithout`). */
+    canGoOnWithout?: boolean;
     /** Why "Common dependencies only" cannot be enforced on this computer; `null` when it can. */
     dependenciesUnavailable: string | null;
     hosts: HostView[];
     /** This computer was removed from the account on the web, and its agents were stopped: added by the main process while that pairing stands. */
     isRemoved?: boolean;
+    /** Whether an API key of the person's may start a coding agent here and send it messages. Off until the person turns it on here. */
+    keyStarts: boolean;
+    /** How many turns of API keys run or wait on this computer now. Known to the main process alone. */
+    keyTurns?: number;
     /** Whether the Neore app may ask this computer to read the MCP servers other coding agents keep in their config files, for a review in this window. Off until the person turns it on here. */
     mcpImport: boolean;
     mcpServers: McpServer[];
@@ -264,7 +277,7 @@ export interface SettingsView {
     shellNetwork: NetworkTier;
     /** The same for the simulators and emulators of this computer. */
     simulatorTools: boolean;
-    /** What the person has to know of the settings file: it could not be read, or a change did not reach it. */
+    /** What the person has to know of the files that hold what they set here: one could not be read or was damaged, or a change did not reach it. */
     storageNote: string | null;
     /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
     sudoPrompts: boolean;
@@ -312,6 +325,9 @@ export type CoreEvent =
     | { request: SimulatorQuestion; type: "simulator" }
     | { type: "changed" };
 
+/** Why each of an approval's rules (`UnattendedRules`) would answer nothing for its agent; null for one it can have. */
+export type UnavailableRules = Record<keyof UnattendedRules, string | null>;
+
 /** The surface of the native `DeviceCore` class. */
 export interface DeviceCore {
     /** Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings; no folder is touched. */
@@ -340,8 +356,14 @@ export interface DeviceCore {
     acpPermissions: () => string;
     /** A relayed coding-agent command, checked but not acted on (`acp/commands.ts`). */
     acpPrepare: (envelope: string, signature: string) => string;
-    /** The files of an approved folder that tell coding agents to run something by themselves (JSON, a list of names). */
+    /** What an agent needs to work in a folder without the project's own settings (`acp/without-project.ts#ProjectAlone`, JSON; `null` where that cannot be said). */
+    acpProjectAloneAsync: (agentKey: string, folder: string) => Promise<string>;
+    /** What the question whether to trust the project of an approved folder names, and what a yes to it trusts (`acp/types.ts#ProjectLook`, JSON). */
+    acpProjectLookAsync: (folderId: string) => Promise<string>;
+    /** The files of an approved folder that tell coding agents to run something by themselves (JSON, a list of names). Quick, and less than `acpProjectLookAsync`. */
     acpProjectSettingsAsync: (folderId: string) => Promise<string>;
+    /** Whether the project in an agent's folder is what the person accepted (`acp/untrusted-project.ts#ProjectStanding`). */
+    acpProjectStandingAsync: (agentKey: string, folder: string) => Promise<string>;
     acpQuestionAnswer: (id: number, answers: string) => void;
     acpQuestionAnswerRemote: (sessionId: string, requestId: string, answers: string) => void;
     acpQuestionAsk: (request: string) => Promise<string>;
@@ -352,6 +374,8 @@ export interface DeviceCore {
     acpQuestions: () => string;
     /** Reads a file an agent's reply refers to, in Rust: only inside the folder the agent was approved for, only an allowed type. */
     acpReadMedia: (agentKey: string, folder: string, reference: string) => Promise<MediaRead>;
+    /** Why this worktree may not be retired now, as one fixed word of `acp_retire.rs`, or null when it may. */
+    acpRetireRefusal: (folderId: string, worktreeId: string, threadId: string, runId: string, keptThreadId: string) => string | null;
     /** Closes a session in the core's list of open sessions (it ended, or its start failed). Idempotent. */
     acpSessionClosed: (sessionId: string) => void;
     /** Opens a session a verified `acp_start` announced, once its agent started. `false` for any other id. */
@@ -381,13 +405,27 @@ export interface DeviceCore {
     /** Records a worktree git just made for a thread (JSON). The core makes the path and checks the disk; nothing else writes the registry. */
     acpWorktreeRegister: (request: string) => string;
     /** Marks a worktree whose folder git is about to delete, or takes the mark back; `false` when none was registered under that folder and id. */
-    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean) => boolean;
+    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean, branch?: string, commit?: string) => boolean;
+    /** Notes what the run of this chat did on the worktree made for it. `false` when there is none, or somebody wrote in the chat before. */
+    acpWorktreeRun: (threadId: string, event: "begins" | "rests" | "taken") => boolean;
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
     /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went; rejects with a fixed phrase, never a path. */
     agentSessionsForget: (ids: string[]) => Promise<number>;
     /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
     agentSessionsForgetAll: () => Promise<number>;
+    /** Ends the reading under way, if any. */
+    agentUsageCancel: () => void;
+    /** Counts what the agents' logs hold for the days of `request` (JSON), on a thread of its own. Rejects with a fixed word, `off` while the switch or its `source` is off. */
+    agentUsageRead: (request: string) => Promise<string>;
+    /** The backend confirmed the deletion of what `deviceId` sent of `source` (null: of everything), or (`removed`) proved that the computer was removed from the account. */
+    agentUsageSettled: (deviceId: string, source: UsageSource | null, removed: boolean) => void;
+    /** The switch, its ticks and the deletions still owed to the backend (JSON, `Status` in `agent-usage/status.ts`). */
+    agentUsageStatus: () => string;
+    /** `deviceId`'s deletion of `source` (null: of everything) was asked for and is still owed: `isUnknown` for the bare 401 of a computer the backend does not know, absent for no answer. Whether it was given up. */
+    agentUsageUnsettled: (deviceId: string, source: UsageSource | null, isUnknown?: boolean) => boolean;
+    /** Counts what each agent used in the five-hour window that goes on now (JSON). Rejects as `agentUsageRead`, and with `busy` when another reading goes on. */
+    agentUsageWindows: (request: string) => Promise<string>;
     auditTail: () => string[];
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointPutBack: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string, isReplaced: boolean) => boolean;
@@ -453,6 +491,14 @@ export interface DeviceCore {
     mcpImportPlan: (tools: string[], scope: string) => Promise<string>;
     /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
     mcpImportRun: (id: number) => Promise<string>;
+    /** The last step before the agent gets a prompt nobody typed: notes it on disk and marks the session. Answers why it must stay, or null when it may leave. */
+    originPromptLeaves: (origin: string, session: { agentKey: string; agentName: string; callId: string; folder: string; isFirst: boolean; nativeSessionId: string; sessionId: string }) => string | null;
+    /** Why a call that nobody typed may not run now (`key_starts_off`), or null when it may. `origin` is what the call `callId` was prepared with (JSON), the rest where it runs. */
+    originRefusal: (origin: string, callId: string, agentKey: string, folder: string) => string | null;
+    /** Notes a session that opened, by the agent's own id of it, and answers whether an API key began its chat. */
+    originSessionOpened: (nativeSessionId: string, byOrigin: boolean, from: string | undefined, isFork: boolean) => boolean;
+    /** Whether a prompt nobody typed began the chat of an agent's saved session, by the agent's own id of it. */
+    originSessionStarted: (nativeSessionId: string) => boolean;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     /** Moves with every pairing and unpair: what a confirmation was given under. */
     pairingEpoch: () => number;
@@ -472,6 +518,8 @@ export interface DeviceCore {
     settingsUpdate: (update: string) => string;
     /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
     shellServers: () => string;
+    /** Signs one post to the backend's usage route; refuses anything but numbers of this computer of what is ticked, and a deletion while that very one is owed. */
+    signAgentUsage: (payload: string) => string;
 
     /**
      * The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, and the heaviest coding
@@ -484,8 +532,10 @@ export interface DeviceCore {
     signTurn: (payload: string) => string;
     /** Signs one request to the backend's device upload route; refuses anything that is not an upload request for this computer. */
     signUpload: (payload: string) => string;
+
     /** Signs one question or report to the backend's worktree route; refuses anything but worktree ids (or their outcomes) for this computer. */
     signWorktreeState: (payload: string) => string;
+
     status: () => string;
     stop: () => void;
     stopShellJobs: () => Promise<boolean>;
@@ -493,6 +543,20 @@ export interface DeviceCore {
     sudoSessionEnded: (session: string) => void;
     /** The agent of this session is process `pid`: only what it starts may ask for the `sudo` password. */
     sudoSessionStarted: (session: string, pid: number) => void;
+    /** Whether a rule of the person's answers this request of the turn that came with this call (JSON `{ change, optionId }`, or null): `unattended/grants.rs`. */
+    unattendedAllowsAsync: (sessionId: string, callId: string, params: string) => Promise<string | null>;
+    /** What the run of this call left, in numbers (JSON, `RunCounts` in `unattended.rs`), or null when its prompt never left. */
+    unattendedCounts: (callId: string) => string | null;
+    /** Takes what git says of a session's worktree: before its agent starts, and again (with the call) before a run's prompt leaves. */
+    unattendedGitAsync: (sessionId: string, callId: string | null, git: WorktreeGit) => Promise<void>;
+    /** The `PATH` with the person's own git to ask for that, or null where nothing is to be asked. */
+    unattendedGitPathAsync: (sessionId: string) => Promise<string | null>;
+    /** Whether the grant of this call still stands: asked right before a yes goes to the agent. */
+    unattendedGrantStands: (sessionId: string, callId: string) => boolean;
+    /** No rule answers for the turn of this session any more. */
+    unattendedRulesEnd: (sessionId: string) => void;
+    /** Why each rule would answer nothing for an agent, by the name it gave (JSON, `Unavailable` in `request_rules.rs`). */
+    unattendedRulesOf: (agentKey: string, agentName: string | null) => string;
 }
 
 export type DeviceCoreConstructor = new (dataDirectory: string, onEvent: (json: string) => void, hostBundle?: string) => DeviceCore;

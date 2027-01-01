@@ -7,6 +7,7 @@
 import { parseArgs } from "node:util";
 
 export const OPTIONS = {
+    agent: { type: "string" },
     "agent-path": { type: "string" },
     all: { type: "boolean" },
     "api-key": { type: "string" },
@@ -16,6 +17,7 @@ export const OPTIONS = {
     "check-model": { type: "boolean" },
     "check-pages": { type: "string" },
     collections: { type: "string" },
+    computer: { type: "string" },
     criteria: { type: "string" },
     cron: { type: "string" },
     cursor: { type: "string" },
@@ -23,6 +25,7 @@ export const OPTIONS = {
     device: { type: "boolean" },
     effort: { type: "string" },
     files: { type: "string" },
+    folder: { type: "string" },
     fresh: { type: "boolean" },
     help: { short: "h", type: "boolean" },
     input: { short: "i", type: "string" },
@@ -55,6 +58,7 @@ export type Flags = {
 
 /** Commands with subcommands, and the subcommands each accepts. */
 export const GROUPS = {
+    computers: ["ls"],
     kb: ["upload", "search", "ls"],
     policy: ["show", "check"],
     skills: ["ls", "run"],
@@ -138,6 +142,32 @@ const refuseLoneTimezone = ({ command, flags }: ParsedCommand): void => {
 
     if (flags.cron === undefined || flags.timezone.trim() === "") {
         throw new UsageError("--timezone takes a zone such as Europe/Berlin, or `follow`, and needs --cron.");
+    }
+};
+
+const COMPUTER_FLAGS = ["computer", "folder", "agent"] as const;
+
+/** Where a new thread runs, for one on a paired computer: all three, or `undefined` without any. */
+export const computerFlags = (flags: Flags): { agent: string; computer: string; folder: string } | undefined => {
+    const { agent, computer, folder } = flags;
+
+    if (agent === undefined && computer === undefined && folder === undefined) {
+        return undefined;
+    }
+
+    if (!agent || !computer || !folder) {
+        throw new UsageError("--computer, --folder and --agent go together: `neore computers ls` lists their ids.");
+    }
+
+    return { agent, computer, folder };
+};
+
+/** They say where a NEW thread runs; any other command would drop them, and a run would start somewhere else. */
+const refuseComputerElsewhere = ({ command, flags }: ParsedCommand): void => {
+    const used = COMPUTER_FLAGS.find((name) => flags[name] !== undefined);
+
+    if (used !== undefined && command !== "thread start" && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --${used}. It is for \`thread start\`.`);
     }
 };
 
@@ -271,6 +301,7 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
 
     refuseOrgElsewhere(parsed);
 
+    refuseComputerElsewhere(parsed);
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);
     refuseFreshElsewhere(parsed);

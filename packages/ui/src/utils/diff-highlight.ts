@@ -102,7 +102,7 @@ export const contrastRatio = (left: string, right: string): number => {
  * The hardest background a diff line sits on in each mode: a selected added or removed line, which has 10% of
  * the default accent over its tint.
  */
-const HARDEST_BACKGROUND = { dark: "#324543", light: "#e7d3d8" } as const;
+const HARDEST_BACKGROUND = { dark: "#324543", light: "#e1d0d2" } as const;
 const MIN_CONTRAST = 4.5;
 
 /**

@@ -35,6 +35,7 @@
   call it does not name as running is handed out again; its own nonce on disk keeps that at most once. Nobody is asked there: the tool
   description says so (`unattended`), it is offered and called only in a run recorded as `impersonated: false` (absent refuses;
   `internal.ts#mayRunReach`), and its calls take `computeUnattendedTaint`: anything the owner did not type taints. Reasoning: `docs/agents/device-core.md`, "The headless service".
+- **A device's name is in every tool description of it** (`chat/lib/device-tools.ts`): `registerDevice` and `renameDevice` refuse a sign-in `callerSessionNotOwn` rejects (the extension pairs only its own browser, `own-browser.ts`).
 - **Confirmed = signed in** (the owner's pairing alert). A web-paired device is confirmed by its first signed request
   (`recordFirstSignedUse`, `lastSeenAt`), a heartbeat or a manifest. A machine paired by code is confirmed when its code is
   redeemed (`pairedByCode`). A revoke queues the alert of a confirmed, unannounced device; the sweep announces only signed-in
@@ -45,6 +46,8 @@
 - **The calls no chat starts** (`lib/settings-call.ts`): a click in the settings starts them, and `isSettingsTool` keeps them out of manifests, chats and
   an impersonating admin's view. A new one goes through that file. `computer-skills.ts` lists and reads the skills in the person's home folder; what is
   imported is saved by `skills/computer-copies.ts`, which remembers place, fingerprint and revision on the owner's `userSkills` row.
+- **Agents that may be started while nobody is there** (`unattended`, read through `lib/state.ts#unattendedSwitchOf`; reasoning: `docs/agents/unattended-runs.md`): the pairs the signed manifest names, with the id of
+  each switch-on. Only the computer's window turns one on; `switchOffUnattended` is the web's one say, for the switch-on it saw. What a computer signs of a pair it does not offer is read as off.
 - **Instruction files** (`global-instructions.ts`): the rule-file editor's "Import from this computer"
   signs `instructions_list` / `instructions_read` for the caller's own desktop (never a server or a machine paired
   by code), with no thread (`deviceCalls.threadId` is optional for it alone). The request names ids from a fixed
@@ -53,11 +56,19 @@
   one whose envelope names a `threadId`.
 - **Load warnings** (low memory, low disk, busy processor; `lib/load.ts`): three booleans, signed by the Rust core (`load`
   domain) and sent with the desktop's own heartbeat; a beat that raises none clears them. Beside a memory or processor
-  warning the report may name the one coding agent session with a running turn that uses the most (id, agent name, MiB
-  or percent; `lib/load-agents.ts` keeps its chat, never the id). Nothing else measured leaves the computer: no path,
-  process name or argument. Judged in `apps/desktop/src/device/{load,load-agents}.ts`. For the owner's screens only: no
-  agent or model context reads `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh).
-  Servers over SSH and machines paired by code send none.
+  warning the report may name the one coding agent session that uses the most (id, agent name, MiB or percent): any live
+  session for memory, one with a running turn for the processor, and only above a share worth naming. `lib/load-agents.ts`
+  keeps its chat (never the session id) and the start of the measured turn's id, and offers a Stop only for that turn.
+  Nothing else measured leaves the computer by itself; what a Diagnostics page asks for is the next item. Judged in
+  `apps/desktop/src/device/{load,load-agents}.ts`. For the owner's screens only: no agent or model context reads
+  `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh). Servers over SSH and machines
+  paired by code send none.
+- **What the agents use, on another device** (`usage.ts`, `lib/usage-end.ts`; calls `acp_usage_read`, `acp_usage_stop`, protocol 21, `MIN_USAGE_PROTOCOL`): only while the
+  owner has a Diagnostics page open, which asks every few seconds; their own desktop only, never under impersonation, no thread. The answer holds names of programs, figures,
+  pids and session ids, never a path or an argument (`device-core/src/acp_usage.rs`). It is never the call's `output`: it waits in `deviceUsageAnswers` for the page, which reads it
+  by a QUERY (the runtime keeps a mutation's result for a day) and drops it, and a job deletes it after 60 s. The table is out of the export, `AUDIT_TABLES` and every log; a change log
+  (`.cdc()`) would keep it, so none may be turned on without leaving this table out. A read's `deviceCalls` row goes with its end; a Stop's stays, as the list of what was done.
+  A Stop names a session id, never a pid. Reasoning: `docs/agents/desktop-usage.md`.
 - **Sign-in from another device** (`auth.ts`, `lib/auth-end.ts`, `lib/auth-document.ts`; calls `acp_auth_status`, `acp_auth_start`, `acp_auth_step`, protocol 11,
   `MIN_AUTH_PROTOCOL`): the owner's own desktop only (never a server or a machine paired by code), never under impersonation, only while the computer's signed
   `acpSignIn` switch is on (`devices.acpRemoteSignIn`, set only in its local window) and the agent is among its `acpOffers`. A call has NO thread (`createAcpCall`

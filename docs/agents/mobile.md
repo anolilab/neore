@@ -31,6 +31,16 @@ to `apps/mobile` unless they start with a top-level folder.
   (`patches/react-native-external-keyboard@2.0.2.patch`: no submit from an Android soft keyboard's key event or from iOS marked text). It
   needs a native build (runtime version policy `fingerprint`: no OTA); `supportsTablet` is off, so no iPad focus effects.
 
+### The chat on screen
+
+An alert is left out, banner, list and sound, when its chat is on screen and shows what it is about (`isSeenInChat` in `push-registration.ts`). The chat screen names itself
+(`useChatOnScreen`), and `isChatOnScreen` also asks that the app is `active` and the app lock does not cover it. Both ways an alert can show ask it: the handler of expo-notifications
+(`phone-push.ts`; Android's alert for a data-only push passes it too) and the background task before it fetches the text (`push-content.ts`), so its placeholder, which names no chat, is not shown either.
+
+The push says itself whether the chat shows it (`shownInChat`, `backend/lunora/notifications/phone-delivery.ts`): a finished run's reply, and a coding agent's permission request or question, which has its
+card. The phone has **no card** for a cloud run's tool approval, question or secret request, a command that waits, a teammate's held message, a pull request's news or a failed run: those keep their
+alert over the open chat, since nothing else on the phone tells of them. A push from a server that does not send the mark keeps its alert as well. Whoever adds such a card marks its type on the server.
+
 ## OFFLINE CACHE
 
 - **Mobile offline cache** (`apps/mobile/src/offline/`, mobile-acp-and-remote-control.md §3.5) — read-only
@@ -62,6 +72,19 @@ to `apps/mobile` unless they start with a top-level folder.
   Android Auto Backup never copies the cache directory, so no backup rule is needed (the secure-store plugin owns the
   app's backup rules). `PRAGMA user_version` (`SCHEMA_VERSION` in `cache.ts`) drops and recreates the tables on a
   mismatch: bump it with any `SCHEMA` change. The screens are keyed by the signed-in account.
+  **What is a copy of nothing** (`chat_drafts`, `unsent_prompts`, the recent searches in `kept_meta`) lives in a second file, `neore-kept.db`, attached to the
+  same connection as `kept` (`database.ts`): the system deletes the cache directory when space is short, and Android's "Clear cache" does too. Its folder comes
+  from the local Expo module `modules/no-backup-folder`, since neither expo-file-system nor expo-sqlite offers one: Android's `getNoBackupFilesDir()`, which Auto
+  Backup skips even when a rule includes it, and on iOS `Library/Application Support/no-backup` with `isExcludedFromBackup` on the folder, set again on every
+  launch. Apple calls that value guidance to the system, not a guarantee, and offers no other persistent place outside backups. The file names its account itself
+  (`kept_meta.owner`), because the cache beside it can be gone when another account binds. No transaction writes both files: SQLite undoes a half-written pair
+  through a journal beside the cache file, which the system may delete. Rows an older version left in the cache file move at a start: copied in one transaction, dropped
+  after, so an app killed in between copies again. **When the second file does not open** (`kept-file.ts`), the saved chats and the sign-out must not suffer. It is attached
+  and read through (`quick_check`) in the cache's set-up. One that is no database or has a damaged page is deleted and made anew. Anything else (locked, a full disk, no
+  folder) deletes nothing: an empty `kept` in memory takes its place until the next start, so only the drafts are missing. What an older version left in the cache file
+  is used there meanwhile, since an unqualified table name finds the cache file's first. A sign-out deletes the file when it cannot empty it, also when the cache file
+  itself does not open. A change of `KEPT_SCHEMA` needs a step that keeps the rows, never a drop. `loadSavedIds` names the chats with a
+  draft too, so a chat deleted or locked while the cache was empty still takes its draft along. The module needs a native build (`fingerprint`: no OTA).
   **Unsent words** (`chat_drafts`, `saved-draft.ts`, `use-saved-draft.ts`): the message box is kept per chat under its thread id, and a new chat
   has the one slot `new` (a chat reopened from a returned prompt, and a share's box, keep none). Written once per second at most, at once when the box
   is emptied (a send that started, or a delete), and on background and leave; restored only into an empty box. They go with the chat like its
@@ -139,7 +162,7 @@ change, one write after another from the store as it is by then, and never drops
 
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
     - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
-    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same, told in the row above the box, whose Cancel ends the tries (`tries` in the chat screen, apart from the send's own abort, so a try the server took first goes on) and gives the prompt back.
+    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same, told in the row above the box, whose Cancel ends the tries (`tries` in the chat screen, apart from the send's own abort, so a try the server took first goes on) and gives the prompt back. While the agent loads a long chat (`loadsHistory`) the wait has no end of its own, and the row's Stop ends the load (`host-run/use-history-load.ts`).
     - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
     - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
     - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
@@ -162,8 +185,8 @@ change, one write after another from the store as it is by then, and never drops
 
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
   computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
-  and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, is an `execute` call that names no
-  command, or asks to leave plan mode with no plan (`planMissing`). Every text of the agent's (its tool, target, command, folder, plan and the name of its allow option) is shown with its hidden characters written out in place (`UnseenText`, `@neore/ai/utils/unseen-text`; past `MAX_UNSEEN_PIECES` the rest is one text with the marks written as codes), with one warning line that the Allow button carries as its hint. A plan is shown whole as plain text (`planPieces`), and only a card that shows it sends
+  and Decline, never an "always"; decline only when it was cut, came after outside content, is of a session loaded from a saved one (`restored`), is an `execute` call that names no
+  command, or asks to leave plan mode with no plan (`planMissing`). Every text of the agent's (its tool, target, command, folder, plan and the name of its allow option) is shown with its hidden characters written out in place (`UnseenText`, `@neore/ai/utils/unseen-text`; past `MAX_UNSEEN_PIECES` the rest is one text with the marks written as codes, and the card says so), with one warning line, by the server's `hidesText`, that the Allow button carries as its hint. A chat Neore resumed itself (`resumed`) can be allowed: the card says that Neore does not know everything it read before, the Allow button carries it too, and the answer says so (`resumedShown`, without which the server refuses it). A plan is shown whole as plain text (`planBlocks`, marked before it is cut), and only a card that shows it sends
   `planShown`, without which the server refuses the allow. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
   connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
 
@@ -226,7 +249,7 @@ change, one write after another from the store as it is by then, and never drops
   background, so the limit is the recorder's own (`record({ forDuration })`; a new one needs a pause first) and its end is heard by its event, not by the 250 ms watch. An ended recorder has no
   length, so it is worked out from when it was last seen. Nothing is sent from the background (`untilInFront`), and a send that leaving cut off goes out once more. After a call iOS
   resumes only when the system says so: `resume` does it on the return. With an app lock that asks every time, leaving ends the recording; the phone's own recognizer always ends (it hears only
-  for the app in front). A finished recording waits under `<cache>/kept-recordings`, named by chat and length (`kept-recordings.ts`), so a chat offers it again after the system ended the
+  for the app in front). A finished recording waits in `kept-recordings` in the no-backup folder (`noBackupFolder`, as the drafts), named by chat and length (`kept-recordings.ts`; Android lets expo-file-system write there only where something is already, so a file is moved into the folder and then renamed; the app's start deletes what is older than a week), so a chat offers it again after the system ended the
   app; one cut off mid-recording cannot be read (its index is written at the end) and is lost.
   Needs a NEW NATIVE BUILD: the runtime version is the native fingerprint, so an update cannot bring it. Google Play asks for a declaration of the microphone foreground service,
   and Apple's review for the reason of the audio background mode. The notification's words ("Recording audio", "Stop") are expo-audio's own, in English. None of this has run on a phone yet.
@@ -300,3 +323,21 @@ sign-in at all, the https-only link, the fixed refusal and end codes) is `@neore
 
 The phone's "Add to this turn" (`apps/mobile/src/chat/host-run/add-to-turn.ts`) is the web's, by the same rules (`packages/client-runtime/src/steer-words.ts`: one request id for the words and their retry, held words that may already be in the turn, what a refusal leaves in doubt, what a delivery says). It is offered in the open message box while a coding agent's turn is running on the computer (not only accepted: `hostStage: running`) and the chat's capability report (`getThreadCapabilities`, read live while the turn runs) says `followUp: steer`; a report that is loading or cannot be read offers nothing. It is a second action of `useComposerSecrets`, so a secret in the words is held out of them and reviewed with the same words and the same block as a send; the add that follows a review is judged again when it runs (turn over, write control off), and says so instead of doing nothing. A press sends one steer (`postHostMessage` with `steer: true`) keyed by the trimmed words; the box keeps the words until the backend has handed them to the computer, then takes off only what was sent. While the request is out the words stay in the box, but the draft kept for the chat leaves them out (`inFlightWords`), so leaving the chat mid-add never saves sent words as a draft; if the answer then refuses them they wait in the store. Words that may be in the turn already (a lost answer) go out again alone under their id on either button, wherever the box holds them (`hasHeld`, the web's `heldIn` rule), and editing the box away from them forgets the id. A refusal keeps the words and says why (a lost answer says the message may already be in the turn: a retry is the same message; a turn that is not running says so, in those words, since it may be one the computer has not started or whose agent stopped taking words). The call is read every 2 seconds while it is watched, by the same `settleDelivery` as the web (a turn that ended is read for a grace period more): the computer's word that the agent applied the words, will run them next as a message, or did not apply them is said once in a row above the box, which can be dismissed; a computer that reports nothing leaves the sender with nothing said. Words the computer never took live in the store (`returned`), not in the screen, so leaving the chat keeps them, and are offered back in a row above the box with why (`Put back in the box`, `Dismiss`): the phone's rule that a failed send is never merged into the composer holds, so the person puts them back, in the order they were sent (`mergeReturned`). Words the person did not type (a suggestion, a share) go with their `draftFrom` mark, so the backend refuses them as a steer (`not_allowed`, worded as such), exactly as it refuses an unmarked-text steer from an impersonated session. The add is a send of the signed-in session (`post-add.ts`, `send-sessions.ts`): a sign-out stops its request, nothing goes out with a token read after it, and what comes back is dropped and the store emptied. Sign-out empties the store. The reply's divider is drawn by `host-steer-text.tsx` from `hostSteers` (saved) and the live turn's `hostSteers`, as plain text under a label. Checked in tests with a fake client and send; not on a device (the tray's button row is drawn from the tests' DOM stand-ins, never from the native views).
 
+## Jumps between own messages
+
+`src/chat/own-messages/`, over the message list of `app/chat/[threadId].tsx`. `useMessageList` owns the list's ref, its geometry, whether its end is on screen, and
+the jumps (`message-jump.ts`, without React); `toEnd` is the one way to the end.
+
+- **Whose a message is** — `isOwnPrompt` (`own-text.ts`), from the backend's own readers of the marks on a part (`attached-parts`, `guest-text`, `not-typed-text`, exported to the
+  clients). Neither a shown nor a saved row has the parts, so `toRow` decides once and the row keeps the answer: `ownText`, what the person typed, or what the message is when
+  they typed nothing (`own_text` in the saved copy; a row saved before the column reads as nobody's until a live read). `shareText` is no stand-in: it holds a document's text
+  and the question the server writes for a file sent alone. A prompt a computer saved without saying who typed it counts as the person's: an imported session holds only
+  those, and a file-event hook's prompt has the same mark.
+- **Where a tap goes** — `placeIn` and `turnTarget` (chat-ui), as the web's rail and keys do: from inside a long answer, up is first the start of its own question. The place a tap
+  counts from is where the last one went, while its scroll runs or the message is on screen: near the end the list cannot bring a message to its top.
+- **Older messages** — up at the oldest loaded message asks for a fill with an `isDone` of its own, through the same runner as the fill after opening: one fill at a time, at most
+  `MAX_FILL_PAGES`, saved once. A refresh that asks for its fill meanwhile keeps that `isDone`. The decision reads `readHistory()`, which can be ahead of the render; the
+  scroll waits until the list holds the row.
+- **The place** — `maintainVisibleContentPosition` keeps what is read in place while rows come in above it, and `anchorVisibleContent` holds the message a jump
+  landed on while heights change. The list lets go at the person's scroll and tells of it (`onUserScroll`: a finger, the status bar, and a screen reader's).
+- **Not checked on a device:** the scroll over long unmeasured rows, VoiceOver and TalkBack.

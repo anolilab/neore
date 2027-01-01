@@ -164,7 +164,7 @@ const ConnectionDropMenu = ({ onClose, onSelect, position, sourceNodeType }: Con
                 >
                     {Icon ? <Icon className="size-4" /> : <span className="text-xs font-bold">{label[0]}</span>}
                 </div>
-                <span className="text-muted-foreground text-[10px] leading-tight">{label}</span>
+                <span className="text-muted-foreground text-xs leading-tight">{label}</span>
             </button>
         );
     };

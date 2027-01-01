@@ -18,10 +18,10 @@ export const StatusIndicator: FC<{ info: ServerStatusInfo }> = ({ info }) => {
                             render={
                                 <span className="inline-flex items-center gap-1.5">
                                     <span className="relative flex size-2">
-                                        <span className="absolute inline-flex size-full animate-ping rounded-full bg-green-400 opacity-75" />
-                                        <span className="relative inline-flex size-2 rounded-full bg-green-500" />
+                                        <span className="bg-success absolute inline-flex size-full animate-ping rounded-full opacity-75" />
+                                        <span className="bg-success relative inline-flex size-2 rounded-full" />
                                     </span>
-                                    <span className="text-[10px] text-green-600 dark:text-green-400">{t`Connected`}</span>
+                                    <span className="text-success-foreground text-xs">{t`Connected`}</span>
                                 </span>
                             }
                         />
@@ -39,8 +39,8 @@ export const StatusIndicator: FC<{ info: ServerStatusInfo }> = ({ info }) => {
         case "connecting": {
             return (
                 <span className="inline-flex items-center gap-1.5">
-                    <CircleNotchIcon className="size-3 animate-spin text-amber-500" />
-                    <span className="text-[10px] text-amber-500">{t`Checking...`}</span>
+                    <CircleNotchIcon className="text-info-foreground size-3 animate-spin" />
+                    <span className="text-info-foreground text-xs">{t`Checking...`}</span>
                 </span>
             );
         }
@@ -52,8 +52,8 @@ export const StatusIndicator: FC<{ info: ServerStatusInfo }> = ({ info }) => {
                         <TooltipTrigger
                             render={
                                 <span className="inline-flex items-center gap-1.5">
-                                    <WarningIcon className="size-3 text-red-500" />
-                                    <span className="text-[10px] text-red-500">{t`Error`}</span>
+                                    <WarningIcon className="text-destructive size-3" />
+                                    <span className="text-destructive text-xs">{t`Error`}</span>
                                 </span>
                             }
                         />
@@ -84,12 +84,12 @@ export const ToolChips: FC<{ tools: string[] }> = ({ tools }) => {
     return (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {tools.slice(0, 3).map((tool) => (
-                <span className="bg-secondary text-secondary-foreground inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium" key={tool}>
+                <span className="bg-secondary text-secondary-foreground inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium" key={tool}>
                     {tool}
                 </span>
             ))}
             {tools.length > 3 && (
-                <span className="bg-muted text-muted-foreground inline-flex items-center rounded-full px-2 py-0.5 text-[10px]">{t`+${remaining} more`}</span>
+                <span className="bg-muted text-muted-foreground inline-flex items-center rounded-full px-2 py-0.5 text-xs">{t`+${remaining} more`}</span>
             )}
         </div>
     );

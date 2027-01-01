@@ -1,12 +1,14 @@
 :root {
     color-scheme: light dark;
-    --bg: #ffffff;
-    --fg: #191919;
-    --muted: #6b6b6b;
-    --border: #e2e2e2;
-    --accent: #191919;
+    --bg: #f4f4f2;
+    --panel: #ffffff;
+    --fg: #0e0f11;
+    --muted: #5c5d61;
+    --border: #dcdcd9;
+    --field: #8b8c90;
+    --accent: #0e0f11;
     --accent-fg: #ffffff;
-    --warn-bg: #fff4e5;
+    --warn-bg: #fdf3e3;
     --warn-fg: #7a4100;
     --error: #b42318;
     font-family:
@@ -20,11 +22,13 @@
 @media (prefers-color-scheme: dark) {
     :root {
         --bg: #0e0f11;
-        --fg: #f2f2f2;
-        --muted: #a0a0a0;
-        --border: #333333;
-        --accent: #f2f2f2;
-        --accent-fg: #191919;
+        --panel: #16181b;
+        --fg: #f4f4f2;
+        --muted: #a6a8ad;
+        --border: #2b2e33;
+        --field: #6f7278;
+        --accent: #f4f4f2;
+        --accent-fg: #0e0f11;
         --warn-bg: #3a2600;
         --warn-fg: #ffd08a;
         --error: #ff8a80;
@@ -44,22 +48,370 @@ body {
 }
 
 main {
-    padding: 16px 20px 24px;
+    padding: 16px;
 }
 
-h1 {
-    font-size: 18px;
+h1,
+.page-title {
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 600;
     margin: 0 0 4px;
 }
 
-h2 {
+.page-title {
+    margin-bottom: 12px;
+}
+
+h1:focus,
+h2:focus,
+h4:focus {
+    outline: none;
+}
+
+h2,
+h3 {
     font-size: 14px;
-    margin: 20px 0 4px;
+    line-height: 20px;
+    font-weight: 600;
+    margin: 0 0 4px;
+}
+
+h4 {
+    font-size: 14px;
+    font-weight: 500;
+    margin: 12px 0 4px;
 }
 
 .muted {
     color: var(--muted);
     margin: 0 0 8px;
+}
+
+/* ── The pages (`pages.ts`) ── */
+
+#settings-head {
+    margin-bottom: 12px;
+}
+
+.icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+}
+
+#find-box {
+    position: relative;
+    margin-top: 12px;
+}
+
+#find-box .icon {
+    position: absolute;
+    inset-block-start: 9px;
+    inset-inline-start: 10px;
+    color: var(--muted);
+    pointer-events: none;
+}
+
+#find {
+    width: 100%;
+    height: 36px;
+    padding-inline-start: 36px;
+}
+
+.block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.block > :last-child,
+.sub > :last-child {
+    margin-bottom: 0;
+}
+
+/* Settings that depend on the one above them. */
+.sub + .sub,
+.block h4:not(:first-child),
+#sudo-touch-id-box,
+#browser-more,
+#inference-body {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.not-found {
+    display: none;
+}
+
+/* The first page of a narrow window shows what runs and what can be started, not how an agent is set up. */
+.at-home .setup,
+.at-home .page-title,
+.at-home .nav-agents {
+    display: none;
+}
+
+body:not(.at-home) .at-home-only {
+    display: none;
+}
+
+#pages ul {
+    margin: 0;
+}
+
+.at-home #pages ul {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+#pages li {
+    padding: 0;
+}
+
+.nav-page {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-weight: 400;
+    text-align: start;
+}
+
+.nav-page:not(:disabled, .primary):hover {
+    background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+
+.nav-page:focus-visible {
+    outline-offset: -2px;
+}
+
+#pages .icon {
+    color: var(--muted);
+}
+
+.nav-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.nav-name,
+.nav-note {
+    display: block;
+}
+
+.nav-name {
+    font-weight: 500;
+}
+
+.nav-note {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.nav-note.waits {
+    color: var(--warn-fg);
+    font-weight: 600;
+}
+
+#back {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    margin-bottom: 12px;
+    background: var(--panel);
+}
+
+#back[hidden] {
+    display: none;
+}
+
+/* A switch: its name and the control on one line, what it means under it, and the whole text one click away. */
+.switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 32px;
+}
+
+.switch label {
+    flex: 1;
+    font-weight: 500;
+}
+
+input[role="switch"] {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: var(--field);
+    cursor: pointer;
+}
+
+input[role="switch"]::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background: var(--panel);
+}
+
+input[role="switch"]:checked {
+    background: var(--accent);
+}
+
+input[role="switch"]:checked::before {
+    inset-inline-start: 19px;
+    background: var(--accent-fg);
+}
+
+input[role="switch"]:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+/* Why a switch cannot be used yet. */
+.reason {
+    margin: 4px 0 0;
+    font-weight: 500;
+}
+
+/* The system's own colours leave no ground to tell on from off by: its own checkbox does. */
+@media (forced-colors: active) {
+    input[role="switch"] {
+        appearance: auto;
+        width: 20px;
+        height: 20px;
+    }
+
+    input[role="switch"]::before {
+        content: none;
+    }
+}
+
+details {
+    margin: 4px 0 0;
+}
+
+.block .muted {
+    margin-bottom: 4px;
+}
+
+summary {
+    width: fit-content;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 20px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+summary:hover {
+    color: var(--fg);
+}
+
+.fold > summary {
+    color: var(--fg);
+    font-size: 14px;
+    line-height: 24px;
+}
+
+#messages {
+    position: sticky;
+    bottom: 0;
+}
+
+#messages p {
+    margin: 0;
+    min-height: 0;
+    overflow-wrap: anywhere;
+}
+
+#messages p:not(:empty, .sr-only) {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-top: 8px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}
+
+/* Wide enough for the list of pages beside the open one (`WIDE` in `pages.ts`). */
+@media (min-width: 700px) {
+    #app {
+        display: grid;
+        grid-template-columns: 216px minmax(0, 1fr);
+        grid-template-rows: auto 1fr auto;
+        column-gap: 24px;
+        max-width: 1040px;
+        margin: 0 auto;
+    }
+
+    #app[hidden] {
+        display: none;
+    }
+
+    #settings-head {
+        grid-column: 1;
+    }
+
+    #pages {
+        grid-column: 1;
+        align-self: start;
+        position: sticky;
+        top: 16px;
+    }
+
+    #content {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+    }
+
+    #messages {
+        grid-column: 2;
+        grid-row: 3;
+    }
+
+    #pages li {
+        border: 0;
+        margin-bottom: 2px;
+    }
+
+    .nav-page {
+        min-height: 40px;
+        border-radius: 10px;
+    }
+
+    .nav-page[aria-current="page"] {
+        background: var(--panel);
+        box-shadow: 0 0 0 1px var(--border);
+    }
+
+    #pages .nav-next {
+        display: none;
+    }
 }
 
 pre {
@@ -71,6 +423,29 @@ pre {
     border: 1px solid var(--border);
     border-radius: 6px;
     font-size: 12.5px;
+}
+
+/* A command to decide on: never behind a scrollbar of its own, so the way to the password leads past its end, and every
+   character in the order it is in, also where letters are written from right to left. */
+pre.whole {
+    max-height: none;
+    direction: ltr;
+    unicode-bidi: bidi-override;
+}
+
+/* Under a block that does not show all of its text. */
+.cut-note {
+    color: var(--warn-fg);
+    font-size: 12.5px;
+    margin: 4px 0 8px;
+    word-break: normal;
+}
+
+/* What a hook sends, with the line under it: one item of the row its name and button are in. The name and the pattern are the repository's words, so a
+   long one must not leave the text no room. */
+.hook-sends {
+    flex: 1;
+    min-width: 60%;
 }
 
 .warning {
@@ -99,7 +474,10 @@ pre {
 
 .error {
     color: var(--error);
-    min-height: 1em;
+}
+
+p.error:empty {
+    margin: 0;
 }
 
 .actions,
@@ -124,10 +502,15 @@ textarea {
 
 button {
     border: 1px solid var(--border);
-    background: transparent;
-    border-radius: 6px;
+    background: var(--panel);
+    border-radius: 8px;
     padding: 6px 12px;
+    font-weight: 500;
     cursor: pointer;
+}
+
+button:not(:disabled, .primary):hover {
+    background: color-mix(in srgb, var(--fg) 5%, var(--panel));
 }
 
 button.primary {
@@ -144,6 +527,8 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
 pre:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -151,9 +536,9 @@ pre:focus-visible {
 
 input,
 textarea {
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--field);
+    border-radius: 8px;
     padding: 6px 8px;
 }
 
@@ -191,7 +576,84 @@ li {
     align-items: center;
     padding: 4px 0;
     border-bottom: 1px solid var(--border);
-    word-break: break-all;
+    overflow-wrap: anywhere;
+}
+
+/* The name of a row takes the room its buttons leave, and has a line of its own when that is too little. */
+li > span:first-child {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.titled strong,
+.titled small {
+    display: block;
+}
+
+.titled strong {
+    font-weight: 500;
+}
+
+.titled small {
+    font-size: 12px;
+}
+
+#acp-agents li,
+#acp-folders li,
+#acp-cleanup li,
+#roots li {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 4px 12px;
+    padding: 8px 0;
+}
+
+/* An agent and what is under it are one group: a line only before the next one. */
+#acp-agents li {
+    padding: 4px 0;
+    border: 0;
+}
+
+#acp-agents li.titled:not(:first-child) {
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+/* A rule of the switch above it, or what waits all the same. */
+#acp-agents li.rule {
+    padding-inline-start: 24px;
+}
+
+#acp-agents .rule > span {
+    color: var(--muted);
+}
+
+/* Lines of a text, not rows with something to press. */
+#acp-unattended-why li {
+    display: list-item;
+    list-style: disc inside;
+    padding: 2px 0;
+    border: 0;
+}
+
+.at-home #acp-agents .titled small {
+    display: none;
+}
+
+/* Under its folder, one switch or button after the other. */
+#acp-folders li > span:first-child {
+    flex-basis: 100%;
+    font-weight: 500;
+}
+
+#acp-folders label,
+#acp-agents label {
+    padding: 4px 0;
+}
+
+li:last-child {
+    border-bottom: 0;
 }
 
 .audit li {
@@ -211,24 +673,19 @@ li {
 select {
     font: inherit;
     color: inherit;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--field);
+    border-radius: 8px;
     padding: 6px 8px;
 }
 
-#acp {
-    margin-top: 28px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
-}
-
 #acp-transcript {
-    max-height: 280px;
+    max-height: max(280px, 50dvh);
     overflow: auto;
-    padding: 8px;
+    padding: 12px;
+    background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 #acp-transcript .user {
@@ -236,9 +693,14 @@ select {
     margin: 8px 0 2px;
 }
 
-#acp-transcript pre {
-    margin: 2px 0;
+/* What the agent says reads as text, not as code. */
+#acp-transcript > pre {
+    margin: 4px 0 12px;
     max-height: none;
+    padding: 0;
+    border: 0;
+    font-family: inherit;
+    font-size: 14px;
 }
 
 #acp-transcript .tools {
@@ -256,11 +718,13 @@ select {
     resize: vertical;
 }
 
-#acp-requests {
-    margin: 12px 0;
-    padding: 10px 12px;
+#acp-requests,
+#acp-questions {
+    margin: 0 0 12px;
+    padding: 12px;
+    background: var(--panel);
     border: 2px solid var(--accent);
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 #acp-requests h2 {
@@ -274,13 +738,6 @@ select {
 
 #acp-requests .line {
     word-break: break-all;
-}
-
-#acp-questions {
-    margin: 12px 0;
-    padding: 10px 12px;
-    border: 2px solid var(--accent);
-    border-radius: 6px;
 }
 
 #acp-questions form.question {
@@ -358,23 +815,10 @@ select {
 #acp-questions select,
 #acp-questions textarea,
 #acp-questions input[type="text"] {
-    font: inherit;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 8px;
     max-width: 100%;
 }
 
-#acp-questions select:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
-#acp-questions [aria-invalid="true"],
-#acp-questions input[type="text"][aria-invalid="true"],
-#acp-questions textarea[aria-invalid="true"] {
+#acp-questions [aria-invalid="true"] {
     border-color: var(--error);
 }
 
@@ -393,6 +837,7 @@ select {
 
 #acp-requests pre {
     max-height: 200px;
+}
 
 #hosts section {
     border: 1px solid var(--border);
@@ -401,15 +846,15 @@ select {
     margin: 0 0 12px;
 }
 
-#hosts h3 {
-    margin: 0 0 4px;
-    font-size: 14px;
-}
-
 #prompt-secret-box {
     display: grid;
     gap: 4px;
     margin: 8px 0;
+}
+
+/* Shown only for a prompt that asks for a secret; `display` above would show it for every one. */
+#prompt-secret-box[hidden] {
+    display: none;
 }
 
 /* A command or a file an agent wrote: its own direction, so a right-to-left letter cannot reorder the words around it. */

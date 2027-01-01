@@ -1,4 +1,5 @@
 /** The rows of a diff on screen, in one list for every view. Whatever is known of a line (its colours, marks, links, comments) is known by its place in the patch. */
+import type { DiffGap, FileLine } from "./diff-gaps";
 import type { DiffLineKind, DiffPair } from "./pull-request-diff";
 
 /**
@@ -8,6 +9,10 @@ import type { DiffLineKind, DiffPair } from "./pull-request-diff";
 export type DiffRow =
     /** A line across the whole width. */
     | { at: number; kind: "hunk" | "line" }
+    /** A line of the file the patch leaves out, on both sides. */
+    | { kind: "file"; line: FileLine }
+    /** What a gap still hides: `null` lines when nobody knows how many. */
+    | { gap: DiffGap; hidden: number | null; kind: "gap" }
     /** Side by side: a line on each side, or beside nothing. An unchanged line is on both. */
     | { kind: "pair"; new: number | null; old: number | null };
 
@@ -26,6 +31,10 @@ export const diffRows = (lines: ReadonlyArray<{ kind: DiffLineKind | "header" }>
 
 /** The lines of the patch in a row, in the order they are read. */
 export const linesOfRow = (row: DiffRow): number[] => {
+    if (row.kind === "file" || row.kind === "gap") {
+        return [];
+    }
+
     if (row.kind !== "pair") {
         return [row.at];
     }
@@ -35,4 +44,19 @@ export const linesOfRow = (row: DiffRow): number[] => {
 };
 
 /** Names a row by its lines, so it stays the same row when others come in above it. */
-export const diffRowKey = (row: DiffRow): string => (row.kind === "pair" ? `${String(row.old)}:${String(row.new)}` : String(row.at));
+export const diffRowKey = (row: DiffRow): string => {
+    switch (row.kind) {
+        case "file": {
+            return `file:${String(row.line.new)}`;
+        }
+        case "gap": {
+            return `gap:${String(row.gap.hunk)}`;
+        }
+        case "pair": {
+            return `${String(row.old)}:${String(row.new)}`;
+        }
+        default: {
+            return String(row.at);
+        }
+    }
+};

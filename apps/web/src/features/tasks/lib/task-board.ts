@@ -9,6 +9,7 @@ import { cutText } from "@neore/ai/utils/cut-text";
 import type { ApiTypes } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
+import type { ComputerChoice } from "@/features/devices/lib/computer-places";
 import type { PrecheckFormState } from "@/features/settings/components/chat/precheck-form";
 import { precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "@/features/settings/components/chat/precheck-form";
 import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
@@ -77,8 +78,56 @@ export const groupByStatus = (tasks: ReadonlyArray<BoardTask>): Map<TaskStatus, 
 
 // ─── Form ────────────────────────────────────────────────────────────────────
 
-/** Who works the task: the chat agent (optionally a skill), or a coding agent on a repository. */
-export type TaskAssignee = "chat" | "claude_code" | "codex";
+/** Who works the task: the chat agent (optionally a skill), a coding agent on a repository in the cloud, or one on the person's own computer. */
+export type TaskAssignee = "chat" | "claude_code" | "codex" | "computer";
+
+/** Which of the three workers a task has, as the backend divides them (`backend/lunora/tasks/worker.ts`). */
+export type TaskWorker = NonNullable<BoardTask["lastEnd"]>["by"];
+
+interface Worker {
+    /** A verifier reads its result, and sends it back or to the person when it does not pass. */
+    isChecked: boolean;
+    /** It is a run of our own: a skill, a model, a project, limits, a check first and where the run goes mean something to it. The backend refuses them beside the others. */
+    takesRunSettings: boolean;
+}
+
+export const WORKERS: Readonly<Record<TaskWorker, Worker>> = {
+    chat: { isChecked: true, takesRunSettings: true },
+    cloud: { isChecked: true, takesRunSettings: false },
+    computer: { isChecked: false, takesRunSettings: false },
+};
+
+export const workerOf = ({ codingAgent, computerAgent }: Pick<BoardTask, "codingAgent" | "computerAgent">): TaskWorker => {
+    if (computerAgent !== null) {
+        return "computer";
+    }
+
+    return codingAgent === null ? "chat" : "cloud";
+};
+
+const WORKER_OF: Readonly<Record<TaskAssignee, TaskWorker>> = { chat: "chat", claude_code: "cloud", codex: "cloud", computer: "computer" };
+
+export const workerOfAssignee = (assignee: TaskAssignee): TaskWorker => WORKER_OF[assignee];
+
+/** What a task shows as its state: `finished`, a result nobody checked; `stopped`, free again after a run that was ended before it was done. By who worked it last, not by who has it now. */
+export type ShownStatus = TaskStatus | "finished" | "stopped";
+
+export const shownStatusOf = ({ lastEnd, status }: Pick<BoardTask, "lastEnd" | "status">): ShownStatus => {
+    if (status === "done" && lastEnd !== null && !WORKERS[lastEnd.by].isChecked) {
+        return "finished";
+    }
+
+    return status === "todo" && lastEnd?.how === "stopped" ? "stopped" : status;
+};
+
+/** The same for a run of the history that ended so, else `undefined`: the others have words of their own there. */
+export const shownStatusOfRun = ({ computer, status }: Pick<TaskRun, "computer" | "status">): "finished" | "stopped" | undefined => {
+    if (status === "finished") {
+        return "finished";
+    }
+
+    return status === "cancelled" && computer !== null ? "stopped" : undefined;
+};
 
 /** Where a recurring task's run goes (`backend/lunora/tasks/AGENTS.md`). */
 export type TaskRunDestination = NonNullable<BoardTask["runDestination"]>;
@@ -89,6 +138,8 @@ export interface TaskFormValues {
     assignee: TaskAssignee;
     /** Coding-agent assignee only: the branch to check out; empty for the default branch. */
     branch: string;
+    /** For an agent on the person's computer only: which one, and where. */
+    computer: ComputerChoice | undefined;
     cronExpression: string;
     dependsOn: Id<"tasks">[];
     goalId: Id<"goals"> | "";
@@ -119,12 +170,35 @@ export interface TaskFormValues {
     waitAfterRunMinutes: number | undefined;
 }
 
+export interface GoalFormValues {
+    description: string;
+    status: BoardGoal["status"];
+    successCriteria: string;
+    title: string;
+}
+
+export const getGoalFormDefaults = (goal: BoardGoal | null | undefined): GoalFormValues => {
+    return {
+        description: goal?.description ?? "",
+        status: goal?.status ?? "active",
+        successCriteria: goal?.successCriteria ?? "",
+        title: goal?.title ?? "",
+    };
+};
+
 /** Whether a saved task runs again by itself: on a schedule, or a set time after each run. */
 export const isRepeating = (task: Pick<BoardTask, "cronExpression" | "waitAfterRunMinutes">): boolean =>
     Boolean(task.cronExpression) || Boolean(task.waitAfterRunMinutes);
 
 /** The first line of a text, as the title of the task it describes. */
 export const titleFromText = (text: string): string => cutText(text.trim().split("\n", 1)[0] ?? "", TITLE_MAX);
+
+const choiceOf = ({ agentKey, deviceId, folderId }: ComputerChoice): ComputerChoice => {
+    return { agentKey, deviceId, folderId };
+};
+
+/** A coding agent in the cloud, on a repository. */
+export const isCloudAgent = (assignee: TaskAssignee): assignee is "claude_code" | "codex" => workerOfAssignee(assignee) === "cloud";
 
 /** `personZone`: what a schedule starts in, on a task that has none yet. A schedule stored without a zone runs in UTC, and the form says so. */
 export const getTaskFormDefaults = (
@@ -136,8 +210,9 @@ export const getTaskFormDefaults = (
     const unsetZone = task?.cronExpression ? "UTC" : personZone;
 
     return {
-        assignee: task?.codingAgent?.agent ?? "chat",
+        assignee: task?.computerAgent ? "computer" : (task?.codingAgent?.agent ?? "chat"),
         branch: task?.codingAgent?.branch ?? "",
+        computer: task?.computerAgent ? choiceOf(task.computerAgent) : undefined,
         cronExpression: task?.cronExpression ?? "",
         dependsOn: task?.dependsOn ?? [],
         goalId: task?.goalId ?? goalId ?? "",
@@ -163,6 +238,7 @@ export const getTaskFormDefaults = (
 };
 
 export type TaskFormErrorKey =
+    | "computerRequired"
     | "cronInvalid"
     | "instructionsRequired"
     | "instructionsTooLong"
@@ -192,7 +268,7 @@ export const looksLikeCron = (expression: string): boolean => {
 
 /** Whether the form's check is one the task can have: a coding agent has a shell, which no text of a page or a chat may reach, and only a task that repeats has a time to look at. */
 export const takesCheck = (values: Pick<TaskFormValues, "assignee" | "cronExpression" | "waitAfterRunMinutes">): boolean =>
-    values.assignee === "chat" && (values.cronExpression.trim() !== "" || values.waitAfterRunMinutes !== undefined);
+    WORKERS[workerOfAssignee(values.assignee)].takesRunSettings && (values.cronExpression.trim() !== "" || values.waitAfterRunMinutes !== undefined);
 
 export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof TaskFormValues, TaskFormErrorKey>> => {
     const errors: Partial<Record<keyof TaskFormValues, TaskFormErrorKey>> = {};
@@ -231,7 +307,11 @@ export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof T
         errors.precheck = "precheckIncomplete";
     }
 
-    if (values.assignee !== "chat") {
+    if (values.assignee === "computer" && values.computer === undefined) {
+        errors.computer = "computerRequired";
+    }
+
+    if (isCloudAgent(values.assignee)) {
         const repoUrl = values.repoUrl.trim();
 
         if (!repoUrl) {
@@ -284,34 +364,36 @@ const zonePayload = (values: TaskFormValues, saved?: BoardTask | null): { timezo
 
 /**
  * The mutation payload: empty optionals become absent, which the backend reads as "unset".
- * A coding-agent assignee sends no skill or model — the backend refuses the combination.
+ * A coding agent, here or in the cloud, is sent no skill or model: the backend refuses the combination.
  */
 export const toTaskPayload = (values: TaskFormValues, { effortApplies = true, saved }: { effortApplies?: boolean; saved?: BoardTask | null } = {}) => {
-    const isCodingAgent = values.assignee !== "chat";
+    const { takesRunSettings } = WORKERS[workerOfAssignee(values.assignee)];
+    // `null` takes a saved task from its computer; a payload without it would leave it there.
+    const notOnComputer = saved ? null : undefined;
 
     return {
-        codingAgent:
-            values.assignee === "chat"
-                ? undefined
-                : { agent: values.assignee, branch: values.branch.trim() || undefined, openPr: values.openPr, repoUrl: values.repoUrl.trim() },
+        codingAgent: isCloudAgent(values.assignee)
+            ? { agent: values.assignee, branch: values.branch.trim() || undefined, openPr: values.openPr, repoUrl: values.repoUrl.trim() }
+            : undefined,
+        computerAgent: values.assignee === "computer" ? values.computer : notOnComputer,
         cronExpression: values.cronExpression.trim() || undefined,
         dependsOn: values.dependsOn,
         goalId: values.goalId || undefined,
         instructions: values.instructions.trim(),
         maxRepairRounds: values.maxRepairRounds,
-        model: isCodingAgent ? undefined : values.model || undefined,
+        model: takesRunSettings ? values.model || undefined : undefined,
         parentTaskId: values.parentTaskId || undefined,
         // `null` removes the check; a payload without it would leave the saved one in force.
         precheck: takesCheck(values) ? (precheckFromForm(values.precheck) ?? null) : null,
         // A coding agent works a repository, not a thread: it takes no project, effort or destination.
-        projectId: isCodingAgent ? undefined : values.projectId || undefined,
+        projectId: takesRunSettings ? values.projectId || undefined : undefined,
         // Only for a model that reasons (`effortApplies`): an effort the form no longer shows is never sent.
-        reasoningEffort: isCodingAgent || !effortApplies ? undefined : values.reasoningEffort,
+        reasoningEffort: !takesRunSettings || !effortApplies ? undefined : values.reasoningEffort,
         // The default is stored as unset, which the backend reads as a new thread each run.
-        runDestination: isCodingAgent || values.runDestination === "new_thread" ? undefined : values.runDestination,
+        runDestination: !takesRunSettings || values.runDestination === "new_thread" ? undefined : values.runDestination,
         // `null` removes the limits; a payload without them would leave the saved ones in force.
-        scope: isCodingAgent || !limitsAnything(values.scope) ? null : values.scope,
-        skillId: isCodingAgent ? undefined : values.skillId || undefined,
+        scope: !takesRunSettings || !limitsAnything(values.scope) ? null : values.scope,
+        skillId: takesRunSettings ? values.skillId || undefined : undefined,
         successCriteria: values.successCriteria.trim() || undefined,
         ...zonePayload(values, saved),
         title: values.title.trim(),
@@ -386,7 +468,7 @@ export const presetForCron = (cron: string): SchedulePresetKey => {
 // ─── Notifications ───────────────────────────────────────────────────────────
 
 export interface TaskTransition {
-    status: "done" | "needs_review";
+    status: "done" | "finished" | "needs_review";
     taskId: Id<"tasks">;
     title: string;
 }
@@ -398,7 +480,7 @@ export interface TaskTransition {
  */
 export const findAnnounceableTransitions = (
     previous: ReadonlyMap<string, TaskStatus> | undefined,
-    tasks: ReadonlyArray<Pick<BoardTask, "_id" | "status" | "title">>,
+    tasks: ReadonlyArray<Pick<BoardTask, "_id" | "lastEnd" | "status" | "title">>,
 ): TaskTransition[] => {
     if (!previous) {
         return [];
@@ -411,6 +493,6 @@ export const findAnnounceableTransitions = (
             return [];
         }
 
-        return [{ status: task.status, taskId: task._id, title: task.title }];
+        return [{ status: task.status === "done" && shownStatusOf(task) === "finished" ? "finished" : task.status, taskId: task._id, title: task.title }];
     });
 };

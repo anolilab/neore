@@ -14,12 +14,17 @@ export class RemovedDevices {
         file: string,
         private readonly log: (message: string) => void,
     ) {
-        this.file = new StateFile(file);
+        this.file = new StateFile(file, { isPartial: true });
         this.ids = this.parse();
     }
 
     public has(deviceId: string): boolean {
         return this.ids.has(deviceId);
+    }
+
+    /** As {@link has}, for what would start work there: with a lost list any computer that is not on it now may have been. */
+    public standing(deviceId: string): boolean | "unknown" {
+        return this.has(deviceId) || (this.file.isLost ? "unknown" : false);
     }
 
     public add(deviceId: string): void {
@@ -36,15 +41,9 @@ export class RemovedDevices {
     }
 
     private parse(): ReadonlySet<string> {
-        try {
-            const { removed } = JSON.parse(this.file.text ?? '{"removed":[]}') as { removed: string[] };
+        const { removed } = JSON.parse(this.file.text ?? "{}") as { removed?: unknown };
 
-            return new Set(removed);
-        } catch (error) {
-            this.log(`[acp-host] the list of removed computers is damaged: ${(error as Error).message}`);
-
-            return new Set();
-        }
+        return new Set(Array.isArray(removed) ? (removed as string[]) : []);
     }
 
     /** What this run knows holds whether or not it could be written: the backend tells the next run again. */

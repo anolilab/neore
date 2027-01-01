@@ -2,6 +2,7 @@
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react";
+import { usePopupContainer } from "@ui/hooks/use-popup-container";
 import cn from "@ui/utils/cn";
 import * as React from "react";
 
@@ -27,7 +28,9 @@ const DropdownMenu = ({ onOpenChange, onOpenChangeWithDetails, ...props }: Dropd
     return <MenuPrimitive.Root data-slot="dropdown-menu" onOpenChange={handleOpenChange} {...props} />;
 };
 
-const DropdownMenuPortal = ({ ...props }: MenuPrimitive.Portal.Props) => <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />;
+const DropdownMenuPortal = ({ ...props }: MenuPrimitive.Portal.Props) => (
+    <MenuPrimitive.Portal container={usePopupContainer()} data-slot="dropdown-menu-portal" {...props} />
+);
 
 const DropdownMenuTrigger = ({ children, render, ...props }: MenuPrimitive.Trigger.Props & { render?: React.ReactElement }) => {
     if (render) {
@@ -46,7 +49,7 @@ export interface DropdownMenuContentProps
     extends Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">, MenuPrimitive.Popup.Props {}
 
 const DropdownMenuContent = ({ align = "start", alignOffset = 0, className, side = "bottom", sideOffset = 4, ...props }: DropdownMenuContentProps) => (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={usePopupContainer()}>
         <MenuPrimitive.Positioner align={align} alignOffset={alignOffset} className="isolate z-50 outline-none" side={side} sideOffset={sideOffset}>
             <MenuPrimitive.Popup
                 className={cn(

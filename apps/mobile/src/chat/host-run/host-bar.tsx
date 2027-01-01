@@ -5,6 +5,7 @@ import { formatMoment } from "@/offline/labels";
 
 import type { HostSession } from "./host-session";
 import { canContinue, isSessionClosed, startFailureOf } from "./host-session";
+import { retireNotice, retireText } from "./retire-text";
 import type { HostRunText } from "./text";
 
 const statusWords = (session: HostSession, isStale: boolean, text: HostRunText): string => {
@@ -16,6 +17,10 @@ const statusWords = (session: HostSession, isStale: boolean, text: HostRunText):
     // The server opens a new session for the next message, so the chat is not over: "Ended" stays for one that takes no message, or whose agent could not start.
     if (session.status === "ended" && !isSessionClosed(session) && startFailureOf(session) === undefined) {
         return text.ready;
+    }
+
+    if (session.loadsHistory === true) {
+        return text.loading;
     }
 
     return { busy: text.working, ended: text.ended, idle: text.ready, offline: text.offlineStatus, starting: text.starting }[session.status];
@@ -37,9 +42,11 @@ type BarProps = HostBarProps & { session: HostSession; startFailure: ReturnType<
 const Bar = ({ isContinueDisabled, isStale, onContinue, session, startFailure, text }: BarProps) => (
     <View style={{ gap: 4, paddingHorizontal: 12, paddingTop: 8 }}>
         <Text numberOfLines={2} style={{ fontSize: 12 }}>
-            {[session.agentLabel, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
+            {[session.agentLabel, session.modelName, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
         </Text>
+        {session.withoutProject === true ? <Text style={{ fontSize: 12 }}>{text.withoutProject}</Text> : null}
         {startFailure === undefined ? null : <Text style={{ fontSize: 12 }}>{text[startFailure]}</Text>}
+        {session.retire === undefined || session.status !== "ended" ? null : <Text style={{ fontSize: 12 }}>{retireNotice(session.retire, retireText())}</Text>}
         {canContinue(session)
             ? (
             <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

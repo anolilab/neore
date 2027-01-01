@@ -48,7 +48,7 @@ const start = async () => {
         text: () => {},
         thought: () => {},
         tool: () => {},
-        turnEnded: (_session, _turn, reason, _error, summary) => {
+        turnEnded: (_session, _turn, reason, _error, { summary } = {}) => {
             ends.push({ reason, ...summary !== undefined && { summary } });
             order.push("ended");
         },

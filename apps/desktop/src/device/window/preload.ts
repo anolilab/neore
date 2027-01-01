@@ -40,8 +40,9 @@ const api: DeviceWindowApi = {
     acpRegistryInstall: (id, version) => ipcRenderer.invoke(LOCAL_CHANNEL.acpRegistryInstall, id, version),
     acpRegistrySearch: (query) => ipcRenderer.invoke(LOCAL_CHANNEL.acpRegistrySearch, query),
     acpReports: () => ipcRenderer.invoke(LOCAL_CHANNEL.acpReports),
-    acpSend: (sessionId, prompt) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSend, sessionId, prompt),
+    acpSend: (sessionId, prompt, typed) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSend, sessionId, prompt, typed),
     acpSession: (sessionId) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSession, sessionId),
+    acpSessionMode: (sessionId, mode) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSessionMode, sessionId, mode),
     acpSessions: () => ipcRenderer.invoke(LOCAL_CHANNEL.acpSessions),
     acpSetup: (folderId) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSetup, folderId),
     acpSetupApprove: (folderId, hash) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSetupApprove, folderId, hash),
@@ -63,6 +64,8 @@ const api: DeviceWindowApi = {
     acpWorktreeOpen: (folderId, id) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeOpen, folderId, id),
     acpWorktreeRemove: (folderId, id) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeRemove, folderId, id),
     acpWorktreeRunCleanup: (asOf) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, asOf),
+    agentUsageGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.agentUsageGet),
+    agentUsageSend: () => ipcRenderer.invoke(LOCAL_CHANNEL.agentUsageSend),
     auditTail: () => ipcRenderer.invoke(LOCAL_CHANNEL.auditTail),
     browserClearProfile: (profile) => ipcRenderer.invoke(LOCAL_CHANNEL.browserClearProfile, profile),
     browserGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserGet),
@@ -80,6 +83,7 @@ const api: DeviceWindowApi = {
     checkpointsTooLarge: () => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsTooLarge),
     confirm: (message) => ipcRenderer.invoke(LOCAL_CHANNEL.confirm, message),
     copyDiagnostics: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.copyDiagnostics, deviceId),
+    filesGoOnWithout: () => ipcRenderer.invoke(LOCAL_CHANNEL.filesGoOnWithout),
     hostAcpUpdate: (deviceId, update) => ipcRenderer.invoke(LOCAL_CHANNEL.hostAcpUpdate, deviceId, update),
     hostConnect: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostConnect, deviceId),
     hostDisconnect: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostDisconnect, deviceId),
@@ -108,6 +112,13 @@ const api: DeviceWindowApi = {
         ipcRenderer.on(LOCAL_EVENT.acp, listener);
 
         return () => ipcRenderer.removeListener(LOCAL_EVENT.acp, listener);
+    },
+    onAgentUsage: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(LOCAL_EVENT.agentUsage, listener);
+
+        return () => ipcRenderer.off(LOCAL_EVENT.agentUsage, listener);
     },
     onBrowserRecordings: (handler) => {
         const listener = () => handler();
@@ -159,8 +170,14 @@ const api: DeviceWindowApi = {
     savedSessionsForget: () => ipcRenderer.invoke(LOCAL_CHANNEL.savedSessionsForget),
     settingsGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.settingsGet),
     settingsUpdate: (update) => ipcRenderer.invoke(LOCAL_CHANNEL.settingsUpdate, update),
+    stopKeyTurns: () => ipcRenderer.invoke(LOCAL_CHANNEL.stopKeyTurns),
+    stopUnattendedWork: (agentKey, folderId) => ipcRenderer.invoke(LOCAL_CHANNEL.stopUnattendedWork, agentKey, folderId),
     terminalAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalAvailability),
     terminalSshAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalSshAvailability),
+    unattendedRules: (agentKey) => ipcRenderer.invoke(LOCAL_CHANNEL.unattendedRules, agentKey),
+    unattendedWork: (agentKey, folderId) => ipcRenderer.invoke(LOCAL_CHANNEL.unattendedWork, agentKey, folderId),
+    usageMeasuringGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringGet),
+    usageMeasuringSet: (isOn) => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringSet, isOn),
 };
 
 contextBridge.exposeInMainWorld("neoreDevice", api);

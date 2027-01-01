@@ -7,7 +7,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { code } from "@neore/ui/utils/code-highlighter";
+import { BASIC_STREAMDOWN_PLUGINS } from "@neore/ui/hooks/use-streamdown-plugins";
 import { CaretDownIcon, GpsFixIcon, PencilSimpleIcon, PushPinIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
@@ -34,7 +34,6 @@ const TiptapEditor = lazy(() =>
 
 const COLLAPSED_HEIGHT = 96;
 const NOTE_DEBOUNCE_MS = 500;
-const STREAMDOWN_PLUGINS = { code };
 const STREAMDOWN_CONTROLS = { mermaid: false, table: false };
 
 const relativeTime = (ts: number): MessageDescriptor => {
@@ -205,14 +204,14 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                 <motion.div
                                     animate={{ height: needsExpand && !isExpanded ? COLLAPSED_HEIGHT : "auto" }}
                                     className={clsx(
-                                        "text-foreground/75 mb-2 overflow-hidden text-xs leading-relaxed [&_pre]:text-[10px] [&_table]:w-full [&_table]:text-[10px]",
+                                        "text-foreground/75 mb-2 overflow-hidden text-xs leading-relaxed [&_pre]:text-xs [&_table]:w-full [&_table]:text-xs",
                                         !isExpanded && needsExpand && "[mask-image:linear-gradient(to_bottom,black_60%,transparent_100%)]",
                                     )}
                                     initial={false}
                                     ref={contentRef}
                                     transition={{ duration: 0.25, ease: "easeInOut" }}
                                 >
-                                    <Streamdown controls={STREAMDOWN_CONTROLS} plugins={STREAMDOWN_PLUGINS}>
+                                    <Streamdown controls={STREAMDOWN_CONTROLS} plugins={BASIC_STREAMDOWN_PLUGINS}>
                                         {pin.selectedText}
                                     </Streamdown>
                                 </motion.div>
@@ -240,7 +239,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                     )}
 
                     <textarea
-                        className="text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-ring/50 field-sizing-content w-full resize-none bg-transparent text-[11px] leading-relaxed outline-none placeholder:italic focus-visible:ring-1"
+                        className="text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-ring/50 field-sizing-content w-full resize-none bg-transparent text-xs leading-relaxed outline-none placeholder:italic focus-visible:ring-1"
                         onChange={handleNoteChange}
                         placeholder={t`Add a note…`}
                         rows={1}
@@ -250,14 +249,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
 
                     <div className="mt-2 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                            <span
-                                className={clsx(
-                                    "text-xs font-semibold tracking-widest uppercase",
-                                    isUser ? "text-blue-500 dark:text-blue-400" : "text-amber-600 dark:text-amber-400",
-                                )}
-                            >
-                                {isUser ? t`Prompt` : t`AI`}
-                            </span>
+                            <span className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">{isUser ? t`Prompt` : t`AI`}</span>
                             <span className="text-muted-foreground/40 text-xs">·</span>
                             <span className="text-muted-foreground/50 text-xs">{i18n._(relativeTime(pin.createdAt))}</span>
                         </div>

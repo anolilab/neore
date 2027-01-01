@@ -18,7 +18,7 @@ import { vCodingAgentId } from "../coding-agents/validators";
 import { authQuery } from "../lib/crpc";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
-import { loadUnread, toRedactedNotificationViews, UNREAD_COUNT_CAP } from "../notifications/functions";
+import { countUnread, loadUnread, toRedactedNotificationViews } from "../notifications/functions";
 import { vNotificationView } from "../notifications/validators";
 
 /** Rows per section. The page shows fewer; the rest is one click away. */
@@ -136,7 +136,7 @@ const shouldOfferBrief = async (
  * pays its reads). Other readers of the snapshot get `dailyBriefOffer: false`.
  */
 export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string, offer = false): Promise<HomeOverview> => {
-    const [approvalRows, reviewRows, taskRows, agentRows, subAgentRows, threadRows, unread, settings] = await Promise.all([
+    const [approvalRows, reviewRows, taskRows, agentRows, subAgentRows, threadRows, unreadRows, unreadCount, settings] = await Promise.all([
         ctx.db.toolApprovalRuns.findMany({
             limit: HOME_SECTION_LIMIT,
             orderBy: [{ createdAt: "desc" }],
@@ -161,7 +161,8 @@ export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string
             orderBy: [{ updatedAt: "desc" }, { _creationTime: "desc" }],
             where: { OR: [{ deleted: { isNull: true } }, { deleted: false }], userId },
         }),
-        loadUnread(ctx, userId, UNREAD_COUNT_CAP),
+        loadUnread(ctx, userId, HOME_NOTIFICATIONS),
+        countUnread(ctx, userId),
         ctx.db.userSettings.findFirst({ where: { userId } }),
     ]);
 
@@ -208,7 +209,7 @@ export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string
         dailyBriefOffer: offer
             ? await shouldOfferBrief(ctx, userId, settings, { count: liveThreads.length, scanFull: threadRows.page.length === THREAD_SCAN })
             : false,
-        notifications: await toRedactedNotificationViews(ctx.db, unread.slice(0, HOME_NOTIFICATIONS)),
+        notifications: await toRedactedNotificationViews(ctx.db, unreadRows),
         recentThreads: liveThreads.slice(0, RECENT_THREADS).map((thread) => {
             return {
                 _id: thread._id as string,
@@ -234,7 +235,7 @@ export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string
                 task: locked ? LOCKED_THREAD_TITLE : clip(run.task),
             };
         }),
-        unreadCount: unread.length,
+        unreadCount,
         userId,
     };
 };

@@ -40,12 +40,12 @@ import SetupFixButton from "./setup-fix-dialog";
 export type CodingAgentRun = NonNullable<ReturnOf<typeof api.coding_agents.functions.getRun>>;
 
 const DIFF_LINE_CLASS: Record<DiffLineKind, string> = {
-    added: "bg-emerald-500/10",
+    added: "bg-success/10",
     context: "",
     file: "font-semibold text-foreground",
-    hunk: "text-sky-700 dark:text-sky-300",
+    hunk: "text-info-foreground",
     meta: "text-muted-foreground",
-    removed: "bg-rose-500/10",
+    removed: "bg-destructive/10",
 };
 
 const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
@@ -99,7 +99,7 @@ const RunLog: FC<{ isLive: boolean; log: string }> = ({ isLive, log }) => {
             aria-label={t`Coding agent log`}
             // The status line announces progress; announcing every log line would drown it.
             aria-live="off"
-            className="max-h-80 overflow-auto rounded-md bg-zinc-950 p-3 font-mono text-xs leading-5 whitespace-pre-wrap text-zinc-100"
+            className="surface-well text-foreground max-h-80 overflow-auto rounded-md p-3 font-mono text-xs leading-5 whitespace-pre-wrap"
             onScroll={(event) => {
                 const element = event.currentTarget;
 

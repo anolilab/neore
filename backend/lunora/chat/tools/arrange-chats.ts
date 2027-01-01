@@ -32,9 +32,19 @@ export const listChatsTool = createTool<{ archived?: boolean; titleContains?: st
     execute: async (context, { archived, titleContains }) => {
         const own = ownTurn(context);
 
-        return own === undefined
-            ? { chats: [], collections: [], truncated: false, unavailable: "not_private" }
-            : await context.runQuery(internal.chat.sidebar_agent.listSidebarChats, { ...own, archived, titleContains });
+        if (own === undefined) {
+            return { chats: [], collections: [], truncated: false, unavailable: "not_private" };
+        }
+
+        const { othersTitles, ...listing } = await context.runQuery(internal.chat.sidebar_agent.listSidebarChats, { ...own, archived, titleContains });
+
+        // A title of a chat that may hold another person's words can be repeated in this chat's reply: the chat is marked before the
+        // model reads it (`agent/others-words-mark.ts`), and a failed mark fails the call.
+        if (othersTitles === true) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, own);
+        }
+
+        return listing;
     },
     inputSchema: z
         .object({

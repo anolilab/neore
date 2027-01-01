@@ -18,9 +18,11 @@ import { newestHostStream } from "./lib/host-streams";
 import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
-import { deleteSessionRow, reopenableSession } from "./lib/sessions";
+import { isGivenUpNow, retireViewOf } from "./lib/retire-marker";
+import { deleteSessionRow, isLoadingSaved, reopenableSession } from "./lib/sessions";
+import { currentModelOf, modelProblemOf, type StartModel } from "./lib/start-model";
 import { moveViewOf } from "./move";
-import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vWorktreeState } from "./validators";
+import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vRetireView, vWorktreeState } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
 
@@ -35,6 +37,8 @@ const vHostSessionView = v.object({
     folderId: v.string(),
     folderLabel: v.string(),
     lastEventAt: v.optional(v.number()),
+    // The name of the model the session is on, for a chat that was started for one: beside the agent's name wherever two chats of one agent are told apart.
+    modelName: v.optional(v.string()),
     status: vAcpSessionStatus,
     threadId: v.string(),
 });
@@ -60,6 +64,8 @@ const vHostSessionDetail = v.object({
     // The folder's id on its computer (a hash of its path, never the path): the desktop app finds the folder by it.
     folderId: v.string(),
     folderLabel: v.string(),
+    // The chat is one of several that one message was sent to (`fan-out.ts#getRun` lists them).
+    isOneOfSeveral: v.optional(v.literal(true)),
     // The reason and the stream of the newest turn that ended. Unlike `lastEndReason`, these stay set while a newer turn runs,
     // so a client can still see how the turn before it ended.
     lastEndedReason: v.optional(vHostEndReason),
@@ -68,6 +74,13 @@ const vHostSessionDetail = v.object({
     lastEventAt: v.optional(v.number()),
     // The host turn running now, so a client can stop that turn and no other.
     liveStreamId: v.optional(v.string()),
+    // The computer said that the agent still loads its saved session (`lib/session-over.ts`): a long chat takes minutes. Absent otherwise.
+    loadsHistory: v.optional(v.literal(true)),
+    // The name of the model the session is on, for a chat that was started for one.
+    modelName: v.optional(v.string()),
+    // Set when the session never opened because the agent is not known to be on that model: it does not offer it (`gone`), did not take it, did not answer, did
+    // not confirm it, or lists no models. Nothing was sent to it.
+    modelNotTaken: v.optional(v.union(v.literal("gone"), v.literal("refused"), v.literal("unanswered"), v.literal("unconfirmed"), v.literal("unlisted"))),
     // A move of the chat into its own worktree: under way (`copying`, then `switching` once the computer answered), or ended without a switch with the
     // closed reason (kept until the next plan, apply or turn). Absent otherwise.
     move: v.optional(
@@ -84,11 +97,15 @@ const vHostSessionDetail = v.object({
     // Set when the session never opened because the project's own agent settings are not trusted on the computer (`start_failed`): only somebody
     // there can trust it.
     projectUntrusted: v.optional(v.literal(true)),
+    // Another chat of that message was kept (`keep-one.ts`): how giving this one up stands.
+    retire: v.optional(vRetireView),
     // Set when the session never opened because the agent is signed out on the computer (`start_failed`). `locked`: the chat is locked, so the
     // web says only to open the device settings. Only the owner gets this read at all.
     signedOut: v.optional(v.union(v.literal("locked"), v.literal("sign_in"))),
     status: vAcpSessionStatus,
     threadId: v.string(),
+    // The agent works without the project's own settings and skills, because something nobody typed began the chat.
+    withoutProject: v.optional(v.literal(true)),
     // Present for a thread that runs in its own git worktree. `state` is unset until the computer reports; `reason` is one of the fixed phrases
     // of `lib/worktree.ts`, only while `failed`. Never a path, a commit or git's own words.
     worktree: v.optional(v.object({ branch: v.optional(v.string().max(100)), reason: v.optional(v.string().max(200)), state: v.optional(vWorktreeState) })),
@@ -98,15 +115,19 @@ const toView = (row: {
     _id: unknown;
     agentKey: string;
     agentLabel: string;
+    agentState?: Infer<typeof vAcpAgentState>;
     capabilities?: Infer<typeof vCapabilityReport>;
     createdAt: number;
     deviceId: unknown;
     folderId: string;
     folderLabel: string;
     lastEventAt?: number;
+    model?: StartModel;
     status: Infer<typeof vAcpSessionStatus>;
     threadId: unknown;
 }): Infer<typeof vHostSessionView> => {
+    const model = currentModelOf(row);
+
     return {
         _id: row._id as string,
         agentKey: row.agentKey,
@@ -119,6 +140,7 @@ const toView = (row: {
         threadId: row.threadId as string,
         ...(row.capabilities !== undefined && { capabilities: row.capabilities }),
         ...(row.lastEventAt !== undefined && { lastEventAt: row.lastEventAt }),
+        ...(model !== undefined && { modelName: model.name }),
     };
 };
 
@@ -191,6 +213,7 @@ export const getHostSession = authQuery
                 ? await ctx.db.threads.findFirst({ where: { _id: threadId, userId: ctx.user.userId } })
                 : null;
 
+        const modelProblem = modelProblemOf(row);
         const moveView = moveViewOf(row, ctx.now);
 
         return {
@@ -204,14 +227,19 @@ export const getHostSession = authQuery
                     ...(row.worktreeState !== undefined && { state: row.worktreeState }),
                 },
             }),
-            ...((await reopenableSession(ctx, row)) && { canReopen: true, canResumeFork: true }),
+            ...(!isGivenUpNow(row, ctx.now) && (await reopenableSession(ctx, row)) && { canReopen: true, canResumeFork: true }),
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
+            ...(row.fanOutId !== undefined && { isOneOfSeveral: true as const }),
+            ...retireViewOf(row, ctx.now),
             ...(live && { liveStreamId: String(live._id) }),
+            ...(isLoadingSaved(row) && row.lastEventAt !== undefined && { loadsHistory: true as const }),
+            ...(modelProblem !== undefined && row.status === "ended" && { modelNotTaken: modelProblem }),
             ...(row.optionResult !== undefined && { optionResult: row.optionResult }),
             ...(row.startFailure === "project_untrusted" && row.status === "ended" && { projectUntrusted: true as const }),
             ...(thread && { signedOut: isThreadLocked(thread) ? ("locked" as const) : ("sign_in" as const) }),
+            ...(row.withoutProject === true && { withoutProject: true as const }),
         };
     });
 

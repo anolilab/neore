@@ -4,10 +4,12 @@
  * list = only those, an empty list = none (the server's `null` is `undefined` here). A key holds a server's address, so nothing here logs one.
  */
 import { connectorServerKey, isServerChoiceKey, mcpServerKey } from "@neore/backend/bots/tool-selectors";
-import { sharedServerKeys } from "@neore/backend/projects/tool-choice-rules";
+import { MAX_PROJECT_TOOL_KEYS, sharedServerKeys } from "@neore/backend/projects/tool-choice-rules";
 
-/** A server the person can name: `mcp=<address>` for one they added, `connector=<slug>` for a connected app. */
+/** A server the person can name (`mcp=<address>` for one they added, `connector=<slug>` for a connected app), or a skill by its id. */
 export interface ServerOption {
+    /** A skill that is switched off, which only a bot can bring. Said beside it; it can be chosen all the same. */
+    isOff?: boolean;
     /** Two of the person's saved servers share its address: a key cannot name one of them, so it is shown disabled, never hidden. */
     isShared: boolean;
     key: string;
@@ -51,8 +53,15 @@ export const serverOptionsOf = ({ connectors, mcpServers }: CatalogInput): Serve
     return [...added, ...apps];
 };
 
-/** The keys "Only the ones I switch on" starts from: every server a key can name alone, as the web's choice does. */
-export const choosableKeys = (options: ReadonlyArray<ServerOption>): string[] => options.filter((option) => !option.isShared).map((option) => option.key);
+/**
+ * The keys "Only the ones I switch on" starts from: every server a key can name alone, as the web's choice does, up to what a choice may
+ * hold (as many skills as servers).
+ */
+export const choosableKeys = (options: ReadonlyArray<ServerOption>): string[] =>
+    options
+        .filter((option) => !option.isShared)
+        .slice(0, MAX_PROJECT_TOOL_KEYS)
+        .map((option) => option.key);
 
 /**
  * The list after one switch. Keys the list names that the options no longer offer stay (a server disconnected for now keeps its place),

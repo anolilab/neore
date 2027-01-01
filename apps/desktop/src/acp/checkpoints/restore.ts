@@ -8,7 +8,7 @@ import type { RunGit } from "./git";
 import type { CheckpointStore } from "./store";
 import type { Entry } from "./tree";
 import { compareText, listTree, readBlobs } from "./tree";
-import type { CheckpointRecord, Journal, JournalOp, PlanRow, RestoreOp, RestorePhrase, Stamp, StateRecord } from "./types";
+import type { CheckpointRecord, Journal, JournalOp, PlanRow, RestoreOp, RestorePhrase, Stamp, StateRecord, Stopped, StopReason } from "./types";
 import type { RootWriter } from "./writer";
 import { WriteRefused } from "./writer";
 
@@ -228,7 +228,14 @@ const expectOf = (op: JournalOp): "absent" | { is: Stamp } => (op.expect === "ab
  * The writer refused for a reason that can pass: a drive that is not mounted, too many open files, the folder's switch. Nothing is known about the
  * rows left, so none is marked: the journal stays `applying`, and Finish and Undo stay offered.
  */
-class RestoreStopped extends Error {}
+class RestoreStopped extends Error {
+    public readonly why: StopReason;
+
+    public constructor(why: StopReason) {
+        super(why);
+        this.why = why;
+    }
+}
 
 /** A name no restore has. What the writer says to it, it says to the whole folder. */
 const PROBE = ".neore-restore-probe";
@@ -249,6 +256,9 @@ const isRootClosed = (writer: RootWriter): boolean => {
  */
 const ABOUT_THE_PATH: ReadonlySet<string> = new Set(["changed", "denied", "outside_folder", "path", "secret", "too_large"]);
 
+/** Why a run stopped, for the words a person can do something about; every other one is a `fault`. */
+const STOP_REASONS: Readonly<Record<string, StopReason>> = { denied: "denied", not_enabled: "not_enabled", outside_folder: "in_the_way" };
+
 /** What the writer said to one step: its answer, or that the path is left as it is, and with which word. */
 type Said<Answer> = { answer: Answer } | { left: string };
 
@@ -268,10 +278,11 @@ const ask = <Answer>(writer: RootWriter, work: () => Answer, mayBeAside = false)
 
         const { phrase } = error;
         const isAnswer = mayBeAside ? phrase === "changed" : ABOUT_THE_PATH.has(phrase);
-
         // `outside_folder` is also said when the folder itself cannot be opened (a drive that is not mounted) or is not approved any more.
-        if (!isAnswer || (phrase === "outside_folder" && isRootClosed(writer))) {
-            throw new RestoreStopped(phrase);
+        const isClosed = phrase === "outside_folder" && isRootClosed(writer);
+
+        if (!isAnswer || isClosed) {
+            throw new RestoreStopped(isClosed ? "closed" : (STOP_REASONS[phrase] ?? "fault"));
         }
 
         return { left: phrase };
@@ -296,12 +307,12 @@ const save = async (env: Environment, journal: Journal): Promise<void> => {
 };
 
 /** Runs the steps of a restore whose journal is written; one that had to stop can be finished or undone. */
-const unlessStopped = async (work: () => Promise<ApplyResult>): Promise<ApplyResult | "stopped"> => {
+const unlessStopped = async (work: () => Promise<ApplyResult>): Promise<ApplyResult | Stopped> => {
     try {
         return await work();
     } catch (error) {
         if (error instanceof RestoreStopped) {
-            return "stopped";
+            return { stopped: error.why };
         }
 
         throw error;
@@ -452,7 +463,7 @@ export interface ApplyInput {
  * checked that its plan still has the token the person confirmed. Every write is held to the identity the file had in that capture, so a file
  * that changed since is skipped, not overwritten. Which rows ran is journaled after each file.
  */
-export const applyPlan = async (env: Environment, input: ApplyInput): Promise<ApplyResult | "checkpoint_gone" | "folder_changed" | "stopped"> => {
+export const applyPlan = async (env: Environment, input: ApplyInput): Promise<ApplyResult | "checkpoint_gone" | "folder_changed" | Stopped> => {
     const { rows } = input.plan;
     const picked = [...new Set(input.selected)].toSorted((left, right) => left - right);
 
@@ -640,8 +651,8 @@ const notDeleted = (writer: RootWriter, journal: Journal): Way[] => journal.ops.
 /**
  * Undoes the half of a row the app stopped in: the writer moves the old file aside before it uses the name again, and in between the name is
  * missing. Asked for every row that is not done. Only the row the journal names as running can be the one, so only it stops the run when the
- * writer cannot say; a journal without that name holds every row to it. A row whose old file is beside its name but cannot go back (it changed
- * there, or the new one had been put in place and was taken away since) is left.
+ * writer cannot say; a journal without that name holds every row to it. A row is left when its old file changed while it was aside (it is back,
+ * with the newer text), or cannot go back (the new one had been put in place and was taken away since).
  */
 const undoCutOffRows = (writer: RootWriter, journal: Journal): void => {
     for (const op of journal.ops) {
@@ -665,7 +676,7 @@ const undoCutOffRows = (writer: RootWriter, journal: Journal): void => {
  * Runs the rows an interrupted restore had not done ("Finish restore"). A file that already holds the restored content is done (the app died
  * after writing it); one that is neither that nor what it was is the person's own and is skipped.
  */
-export const finishJournalOps = async (env: Environment, journal: Journal): Promise<ApplyResult | "stopped"> =>
+export const finishJournalOps = async (env: Environment, journal: Journal): Promise<ApplyResult | Stopped> =>
     await unlessStopped(async () => {
         undoCutOffRows(env.writer, journal);
 
@@ -730,10 +741,17 @@ const undoOps = async (env: Environment, journal: Journal): Promise<ApplyResult>
         };
     });
 
-    // The rows the undo has nothing to do for, whose file is not seen all the same.
+    // The rows the undo has nothing to do for, whose file is not what the folder held before the restore all the same: missing, or saved since.
     for (const op of journal.ops) {
-        if (op.expect !== "absent" && looked.every((look) => look.op !== op) && !isStamp(statOf(env.writer, op.path))) {
-            inverse.push({ ...op, done: false, entry: before.get(op.path), skipped: true });
+        if (op.expect === "absent" || looked.some((look) => look.op === op)) {
+            continue;
+        }
+
+        const entry = before.get(op.path);
+        const now = await entryOnDisk(env.root, op.path);
+
+        if (now === undefined || now.oid !== entry?.oid || now.mode !== entry.mode) {
+            inverse.push({ ...op, done: false, entry, skipped: true });
         }
     }
 
@@ -750,9 +768,9 @@ const undoOps = async (env: Environment, journal: Journal): Promise<ApplyResult>
 /**
  * Puts back, for each row the restore did, what the folder held just before it (the journal's pre-restore tree): "Undo restore". A file that
  * is no longer what the restore left is the person's own since and stays. A row the restore never got to left its file as it was, and one it
- * was cut off in is taken back first. A file the folder held and that is missing at the end is told as left, whatever the reason.
+ * was cut off in is taken back first. A file that is not what the folder held before the restore is told as left, whatever the reason.
  *
  * The undo is a journal of its own, so that an undo the app stops in is finished or undone like any other restore; the restore's journal is
  * closed first, and is never run again.
  */
-export const undoJournal = async (env: Environment, journal: Journal): Promise<ApplyResult | "stopped"> => await unlessStopped(async () => await undoOps(env, journal));
+export const undoJournal = async (env: Environment, journal: Journal): Promise<ApplyResult | Stopped> => await unlessStopped(async () => await undoOps(env, journal));

@@ -20,10 +20,12 @@
                 <button type="button" id="back" aria-label="Back" title="Back">←</button>
                 <button type="button" id="forward" aria-label="Forward" title="Forward">→</button>
                 <button type="button" id="reload" aria-label="Reload" title="Reload">↻</button>
+                <span id="insecure" hidden>Not secure</span>
                 <input
                     id="address"
                     type="text"
                     inputmode="url"
+                    aria-describedby="insecure"
                     aria-label="Web address"
                     placeholder="Enter a web address"
                     autocomplete="off"
@@ -42,6 +44,7 @@
             </form>
             <p id="agent" role="status" aria-live="polite" hidden><span id="agent-text"></span> <button type="button" id="agent-hold"></button></p>
         <p id="access" hidden><span id="access-text"></span> <button type="button" id="access-revoke">Stop</button></p>
+            <p id="exception" hidden><span>You opened this address in spite of its certificate. Others on the network may read and change it.</span> <button type="button" id="distrust">Take back</button></p>
             <!-- What a page needs the person for. The heading names the site as the browser knows it; the page's own words are quoted below it. -->
             <form
                 id="question"

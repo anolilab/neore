@@ -25,7 +25,7 @@ const PromptEmptyState = ({ isLoggedIn, onCreatePrompt, promptCount }: PromptEmp
                 <FileTextIcon aria-hidden="true" className="text-muted-foreground size-6" />
             </div>
             <div className="space-y-2">
-                <h2 className="text-[15px] font-semibold">{t`No prompts yet`}</h2>
+                <h2 className="text-sm font-semibold">{t`No prompts yet`}</h2>
                 <p className="text-muted-foreground max-w-sm text-sm">
                     {t`Create your first prompt to use as a system prompt for your chats. You can also use them via slash commands.`}
                 </p>

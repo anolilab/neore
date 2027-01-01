@@ -48,6 +48,39 @@ export const vUsageLimit = v.object({
     resetAt: v.optional(v.number().check((at) => Number.isSafeInteger(at) && at > 0, { message: "A time in epoch milliseconds" })),
 });
 
+/** Why a chat did not continue by itself when its usage limit reset (`acp/usage-limit-continue.ts`). A fixed word each client words itself. */
+export const vLimitContinueReason = v.union(
+    v.literal("archived"),
+    v.literal("locked"),
+    v.literal("newer_message"),
+    v.literal("not_allowed"),
+    v.literal("offline"),
+    v.literal("paused"),
+    v.literal("session_ended"),
+    v.literal("turn_running"),
+    v.literal("unavailable"),
+);
+
+/**
+ * The owner's wish that a chat stopped on its usage limit continues by itself at the reset, on the session that stopped
+ * (`acpSessions.limitContinue`). For one stopped reply only. Without a `reason` it waits for its job; with one, it sent nothing.
+ * Ids and times only: the prompt is read from its row when the job runs.
+ */
+export const vLimitContinue = v.object({
+    // When the job runs.
+    at: v.number(),
+    jobId: v.optional(v.string().max(256)),
+    // The organization that caps the chat, as the owner's request resolved it: the job has no caller to ask.
+    organizationId: v.optional(v.string().max(128)),
+    plan: v.union(v.literal("free"), v.literal("premium")),
+    reason: v.optional(vLimitContinueReason),
+    replyId: v.string().max(128),
+    // What the job is matched on, so the job of an opt-in that was taken back does nothing.
+    token: v.string().max(128),
+    // How often the job put off a send that could not go yet. Unset before the first time.
+    tries: v.optional(v.number()),
+});
+
 /**
  * An id the agent chose, as the computer checks it: at most 128 UTF-8 bytes. A character count would admit an id the computer
  * refuses, after the change is already sent.
@@ -63,8 +96,12 @@ export const vAgentUsage = v.object({
         v.object({
             amount: v.number().check((amount) => Number.isFinite(amount) && amount >= 0, { message: "Invalid cost" }),
             currency: v.string().min(1).max(8),
+            /** The computer worked it out from the maker's list prices, for an agent that names no cost. */
+            estimated: v.optional(v.literal(true)),
         }),
     ),
+    /** Only in a report: the estimate sent before no longer holds and is taken back. Never stored. */
+    noEstimate: v.optional(v.literal(true)),
     size: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
     used: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
 });
@@ -161,23 +198,107 @@ export const vAcpWorkCheckpoint = v.object({
 });
 
 /**
- * Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer, or the project
- * brings agent settings that run programs and nobody has trusted it there.
+ * Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer, it is not known to
+ * be on the model the chat was started for (`model_*`: it does not offer it, did not take it, did not answer, did not confirm it, or lists no models), or the project brings agent settings that run programs and nobody has trusted it there.
  */
-export const vStartFailure = v.union(v.literal("agent_signed_out"), v.literal("project_untrusted"));
+export const vStartFailure = v.union(
+    v.literal("agent_signed_out"),
+    v.literal("model_gone"),
+    v.literal("model_refused"),
+    v.literal("model_unanswered"),
+    v.literal("model_unconfirmed"),
+    v.literal("model_unlisted"),
+    v.literal("project_untrusted"),
+);
+
+const startModelIds = {
+    optionId: v.string().check(fitsIdBytes, { message: "An id is at most 128 bytes" }),
+    valueId: v.string().check(fitsIdBytes, { message: "An id is at most 128 bytes" }),
+};
+
+/** A model as a client chooses it, by the agent's own ids of the option and its value. */
+export const vStartModelChoice = v.object(startModelIds);
+
+/** The longest name of a model a session keeps. */
+export const START_MODEL_NAME_MAX = 200;
+
+/** The model a session is started for (`lib/start-model.ts`), with the name its agent gave it. */
+export const vStartModel = v.object({ ...startModelIds, name: v.string().max(START_MODEL_NAME_MAX) });
+
+const vCount = v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" });
+
+/** What a run nobody was there for left, as the computer counted it in its own record. Never a name of a file: those stay there. */
+export const vRunCounts = v.object({
+    /** Files the person's rules let the agent change. */
+    changed: vCount,
+    /** How many more worktrees the folder takes. */
+    placesLeft: v.optional(vCount),
+    /** How many it has. */
+    placesTaken: v.optional(vCount),
+    /** Those of `changed` that something runs later without asking. */
+    runLater: vCount,
+});
+
+export type RunCounts = Infer<typeof vRunCounts>;
+
+/** What started a run nobody is there for (`RunSource` in `envelope.rs`, which knows more: a webhook, an event and a pull request watch start none yet). */
+export const vRunSource = v.union(v.literal("dependency"), v.literal("manual"), v.literal("schedule"));
+
+export type RunSource = Infer<typeof vRunSource>;
+
+/** What sent a prompt that nobody typed: its kind, its own id (an API key's row, the row of a task's run) and the name it goes by (`lib/origin.ts`). */
+export const vPromptOrigin = v.object({
+    id: v.string(),
+    kind: v.union(v.literal("api_key"), v.literal("unattended")),
+    name: v.string(),
+    // Of a run nobody is there for, always: whose row `id` is (`lib/run-origin.ts`).
+    source: v.optional(vRunSource),
+});
+
+/** Here and not in `lib/origin.ts`: the clients read messages through types that name it, and must not reach what runs in the backend alone. */
+export type PromptOrigin = Infer<typeof vPromptOrigin>;
+
+/**
+ * Why such a prompt was refused, or its turn cut, in the words the computer signs or posts (`apps/desktop/src/acp/origin-prompts.ts`). Whether the agent
+ * had it by then is said for each in one table (`lib/origin.ts#ORIGIN_REFUSALS`).
+ */
+export const vOriginRefusal = v.union(
+    v.literal("agent_mode"),
+    v.literal("agent_mode_left"),
+    v.literal("already_sent"),
+    v.literal("key_revoked"),
+    v.literal("key_starts_not_here"),
+    v.literal("key_starts_off"),
+    v.literal("key_turns_full"),
+    v.literal("names_command"),
+    v.literal("not_recorded"),
+    v.literal("project_untrusted"),
+    v.literal("unattended_called_off"),
+    v.literal("unattended_day_full"),
+    v.literal("unattended_late"),
+    v.literal("unattended_not_here"),
+    v.literal("unattended_off"),
+    v.literal("unattended_turns_full"),
+    v.literal("unattended_unanswered"),
+);
 
 /**
  * Why a session that had opened ended without a person's wish, so the chat can go on in a new one: the app on the computer stopped (a quit, a crash, an
  * update), or the agent did not answer a Stop within its grace period. A closed list the computer's close names; any other word is read as no reason.
  * A person's close, a removed computer, a deleted chat and a revoked approval carry none and stay ended.
  */
-export const vStoppedBy = v.union(v.literal("app_stopped"), v.literal("stop_unanswered"));
+export const vCloseReason = v.union(v.literal("app_stopped"), v.literal("stop_unanswered"));
+
+export type CloseReason = Infer<typeof vCloseReason>;
+
+/** The same, and `given_up`: the person kept another chat of the same message (`keep-one.ts`), which ended this one's session. Only the backend writes it. */
+export const vStoppedBy = v.union(v.literal("app_stopped"), v.literal("given_up"), v.literal("stop_unanswered"));
 
 export type StoppedBy = Infer<typeof vStoppedBy>;
 
 /** The reason a close post names, or `undefined` for a word that is not on the list or is not a string: a newer desktop's close is taken as a plain close, never refused. */
-export const readStoppedBy = (value: unknown): StoppedBy | undefined => {
-    const known = vStoppedBy.safeParse(value);
+export const readStoppedBy = (value: unknown): CloseReason | undefined => {
+    const known = vCloseReason.safeParse(value);
 
     return known.ok ? known.value : undefined;
 };
@@ -257,6 +378,7 @@ export const vHandoffReason = v.union(
     v.literal("secret_in_commits"),
     v.literal("session_not_open"),
     v.literal("switched_off"),
+    v.literal("target_model"),
     v.literal("target_offline"),
     v.literal("target_outdated"),
     v.literal("target_unavailable"),
@@ -298,6 +420,109 @@ export const vMoveMarker = v.object({
     until: v.optional(v.number()),
     worktreeId: v.string().max(8),
 });
+
+/**
+ * Why a chat that was given up keeps its folder, or was left as it is (`lib/retire.ts`): the computer's words first (`REASONS` in `acp_retire.rs`, pinned by a
+ * test), then the backend's own. One closed list, which the web and the phone word in the person's language.
+ */
+export const RETIRE_REASONS = [
+    "not_registered",
+    "other_chat",
+    "not_of_run",
+    "kept_chat",
+    "kept_gone",
+    "not_enabled",
+    "not_approved",
+    "agent_running",
+    "commit_failed",
+    "commit_refused",
+    "detached",
+    "elsewhere",
+    "failed",
+    "git_refused",
+    "half_removed",
+    "hidden_files",
+    "ignored_files",
+    "in_progress",
+    "in_use",
+    "loose_commits",
+    "not_there",
+    "other_kept",
+    "own_repository",
+    "pairing_changed",
+    "still_removing",
+    "too_late",
+    "unreadable",
+    "unsaved",
+    "busy",
+    "changed",
+    "interrupted",
+    "locked",
+    "offline",
+    "out_of_scope",
+    "outdated",
+    "timed_out",
+    "unpaired",
+] as const;
+
+/** The same list, written out: the types made from the schema read literals only. */
+export const vRetireReason = v.union(
+    v.literal("not_registered"),
+    v.literal("other_chat"),
+    v.literal("not_of_run"),
+    v.literal("kept_chat"),
+    v.literal("kept_gone"),
+    v.literal("not_enabled"),
+    v.literal("not_approved"),
+    v.literal("agent_running"),
+    v.literal("commit_failed"),
+    v.literal("commit_refused"),
+    v.literal("detached"),
+    v.literal("elsewhere"),
+    v.literal("failed"),
+    v.literal("git_refused"),
+    v.literal("half_removed"),
+    v.literal("hidden_files"),
+    v.literal("ignored_files"),
+    v.literal("in_progress"),
+    v.literal("in_use"),
+    v.literal("loose_commits"),
+    v.literal("not_there"),
+    v.literal("other_kept"),
+    v.literal("own_repository"),
+    v.literal("pairing_changed"),
+    v.literal("still_removing"),
+    v.literal("too_late"),
+    v.literal("unreadable"),
+    v.literal("unsaved"),
+    v.literal("busy"),
+    v.literal("changed"),
+    v.literal("interrupted"),
+    v.literal("locked"),
+    v.literal("offline"),
+    v.literal("out_of_scope"),
+    v.literal("outdated"),
+    v.literal("timed_out"),
+    v.literal("unpaired"),
+);
+
+const vRetireState = v.union(v.literal("archived"), v.literal("left"), v.literal("removed"), v.literal("running"), v.literal("stayed"));
+
+/** What became of a chat when the person kept another one of its run: written with the call to its computer, and settled by its answer. */
+export const vRetireMarker = v.object({
+    at: v.number(),
+    // Where its work is, with `commit`: only what its computer said, both or neither. With `loose_commits`, `commit` alone is the one that is on no branch.
+    branch: v.optional(v.string().max(100)),
+    callId: v.optional(v.string().max(128)),
+    commit: v.optional(v.string().max(64)),
+    keptThreadId: v.string().max(128),
+    reason: v.optional(vRetireReason),
+    // `archived`: it had no worktree. `left`: the person finishes in the computer's own window. `stayed`: it can be asked for again.
+    state: vRetireState,
+});
+
+/** What of it the owner's clients are shown. */
+export const vRetireView = v.object({ branch: v.optional(v.string()), commit: v.optional(v.string()), reason: v.optional(vRetireReason), state: vRetireState });
 
 /** Where the owner's other computers reach a shared dev server directly: a private address of the computer, and the port it listens on for this share. */
 export const vPreviewPlace = v.object({ address: v.string().max(45), port: v.number() });
@@ -391,6 +616,8 @@ export const vHostEvent = v.union(
         // For a session started with a saved session id (harness switch S4): whether the agent loaded it, and why not (`load_failed`, or
         // `load_unsupported` for an agent that does not load saved sessions; any other text is read as `load_failed`).
         reattach: v.optional(v.object({ loaded: v.boolean(), reason: v.optional(v.string().max(500)) })),
+        // The agent works without the project's own settings: the chat was begun by something nobody typed (`apps/desktop/src/acp/without-project.ts`).
+        withoutProject: v.optional(v.literal(true)),
         // For a session the backend started in a worktree (`acp_start` with `worktree`): the branch the computer made it on. Never a path.
         // A session opened in the shared folder itself leaves it out, which the backend records as a worktree that was not used.
         worktree: v.optional(v.object({ branch: v.string().min(1).max(100) })),
@@ -555,6 +782,8 @@ export const vHostEvent = v.union(
         toolKind: v.optional(v.string().max(64)),
     }),
     v.object({
+        // A rule of the person's on the computer answered: nobody was asked, and no request came before it. What it was about stays there.
+        byRule: v.optional(v.literal(true)),
         kind: v.literal("permission_resolved"),
         outcome: v.union(v.literal("allowed"), v.literal("declined"), v.literal("cancelled")),
         requestId: v.string().max(128),
@@ -682,9 +911,13 @@ export const vHostEvent = v.union(
         uploadId: v.optional(v.string().max(64)),
     }),
     v.object({
+        // Beside the stop `agent_mode`: the name of the mode the person is to choose, from the computer's own table (`apps/desktop/src/acp/asking-mode.ts`).
+        askingMode: v.optional(v.string().max(40)),
         error: v.optional(v.string().max(1000)),
         kind: v.literal("turn_end"),
         reason: v.union(v.literal("finished"), v.literal("cancelled"), v.literal("failed"), v.literal("interrupted")),
+        // Of a run nobody was there for: what the computer counted in its own record. Numbers only: the names of the files stay there.
+        run: v.optional(vRunCounts),
         // Why the agent stopped without a whole answer (`lib/host-stop.ts#reportedStopOf`). Any string: a word this backend does not know is dropped there.
         stop: v.optional(v.string().max(64)),
         // What the turn's own tool calls wrote (acp-agent-host.md §4.9). Paths are relative to the approved folder.
@@ -715,6 +948,8 @@ export const vHostEvent = v.union(
 export const vPendingPermission = v.object({
     command: v.optional(v.string().max(10_000)),
     folder: v.optional(v.string().max(500)),
+    /** Something the agent wrote in the request holds a hidden character that nothing explains: the card warns. A client judges for itself where a server does not say. */
+    hidesText: v.optional(v.boolean()),
     /** True when the request was cut, so the person is not offered "allow" for what they cannot read whole. */
     incomplete: v.optional(v.boolean()),
     options: v.array(v.object({ kind: v.string().max(64), name: v.string().max(200), optionId: v.string().max(128) })),
@@ -725,6 +960,8 @@ export const vPendingPermission = v.object({
     requestId: v.string().max(128),
     /** True when the session was restored or forked from an agent session the computer knows nothing about: no "allow" is offered here, the computer allows it in its own window. */
     restored: v.optional(v.boolean()),
+    /** True when Neore resumed the chat's own session: an "allow" is offered here, by a client that says Neore does not know everything it read before. */
+    resumed: v.optional(v.boolean()),
     /** True when the session was handed untrusted content: no "allow" is offered here, the computer allows it in its own window. */
     tainted: v.optional(v.boolean()),
     target: v.optional(v.string().max(2000)),

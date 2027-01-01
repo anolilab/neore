@@ -75,7 +75,26 @@ vi.mock("../auth", async (importOriginal) => {
 
 let harness: ReturnType<typeof lunoraTest>;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
+/** A live session row of `userId`'s: a web sign-in, or a browser extension's grant. */
+const insertSession = async (userId: string, clientGrant?: "extension"): Promise<string> =>
+    (await harness.run(
+        async (context: any) =>
+            await context.db.insert("session", {
+                createdAt: 0,
+                expiresAt: Date.now() + 86_400_000,
+                token: `session-${String(Math.random())}`,
+                updatedAt: 0,
+                userId,
+                ...(clientGrant && { clientGrant }),
+            }),
+    )) as string;
+
+const signIns = new Map<string, string>();
+
+// Each signed in with a live web session of their own, so `callerSessionNotOwn` holds them as their own sign-in.
+const as = (userId: typeof MEMBER | typeof OWNER) => harness.withIdentity({ sessionId: signIns.get(userId), userId } as never);
+/** `userId` through a browser extension's grant: not their own sign-in (`auth/lib/caller-session.ts`). */
+const viaExtension = async (userId: string) => harness.withIdentity({ grantSessionId: await insertSession(userId, "extension"), userId } as never);
 const promptRow = async (promptId: string): Promise<Record<string, unknown>> =>
     await harness.run(async (context: any) => (await context.db.get("prompts", promptId)) as Record<string, unknown>);
 const historyRows = async (promptId: string): Promise<Record<string, unknown>[]> =>
@@ -84,15 +103,17 @@ const historyRows = async (promptId: string): Promise<Record<string, unknown>[]>
 
         return result.page;
     });
-const create = async (userId: string): Promise<string> =>
+const create = async (userId: typeof MEMBER | typeof OWNER): Promise<string> =>
     (await as(userId).mutation(createPrompt as never, { content: "the owner's words", name: "Prompt", organizationId: ORG } as never)) as string;
 
 beforeAll(async () => {
     registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
 }, 30_000);
 
-beforeEach(() => {
+beforeEach(async () => {
     harness = lunoraTest(schemaWithShardedTables(["prompts", "promptHistory"]) as never);
+    signIns.set(OWNER, await insertSession(OWNER));
+    signIns.set(MEMBER, await insertSession(MEMBER));
 });
 
 afterEach(() => {
@@ -206,6 +227,36 @@ describe("prompt content author", () => {
         expect(await promptRow(promptId)).toMatchObject({ contentBy: OWNER, contentByImpersonator: true });
     });
 
+    it("a prompt a browser extension's grant creates is flagged, as the owner's own words are not", async () => {
+        const extension = await viaExtension(OWNER);
+        const promptId = (await extension.mutation(createPrompt as never, { content: "page text", name: "Prompt", organizationId: ORG } as never)) as string;
+
+        expect(await promptRow(promptId)).toMatchObject({ contentBy: OWNER, contentByImpersonator: true, contentByOthers: false });
+        const [first] = await historyRows(promptId);
+
+        expect(first).toMatchObject({ contentByImpersonator: true });
+    });
+
+    it("a browser extension's content or default edit is flagged, its edit of a description alone is not, and the owner's next edit keeps the flag", async () => {
+        const promptId = await create(OWNER);
+        const extension = await viaExtension(OWNER);
+
+        await extension.mutation(updatePrompt as never, { description: "Saved from a page", promptId } as never);
+
+        expect(await promptRow(promptId)).toMatchObject({ contentByImpersonator: false });
+
+        await extension.mutation(updatePrompt as never, { promptId, variables: [{ defaultValue: "page words", name: "x" }] } as never);
+
+        expect(await promptRow(promptId)).toMatchObject({ contentBy: OWNER, contentByImpersonator: true, contentByOthers: false });
+
+        const other = await create(OWNER);
+
+        await extension.mutation(updatePrompt as never, { content: "page text", promptId: other } as never);
+        await as(OWNER).mutation(updatePrompt as never, { content: "page text, and typed by the owner", promptId: other } as never);
+
+        expect(await promptRow(other)).toMatchObject({ contentBy: OWNER, contentByImpersonator: true, contentByOthers: false });
+    });
+
     it("a restore carries the restored version's record, a duplicate the record of the words it copies", async () => {
         const promptId = await create(OWNER);
 
@@ -298,5 +349,51 @@ describe("prompt content author", () => {
         await as(OWNER).mutation(updatePrompt as never, { content: "planted", promptId } as never);
 
         expect(await promptRow(promptId)).toMatchObject({ contentBy: OWNER, contentByImpersonator: true, contentByOthers: false });
+    });
+});
+
+describe("an edit of a saved prompt", () => {
+    const FULL = {
+        description: "What it does",
+        enabledFeatures: ["search"],
+        model: "a-model",
+        reasoningEffort: 2,
+        tags: ["work"],
+        variables: [{ name: "topic" }],
+    };
+    const EMPTIED = { description: null, enabledFeatures: null, model: null, reasoningEffort: null, tags: null, variables: null };
+    const edit = async (promptId: string, changes: object) => await as(OWNER).mutation(updatePrompt as never, { promptId, ...changes } as never);
+
+    it("removes the fields the person emptied, from the row and its new version", async () => {
+        const promptId = await create(OWNER);
+
+        await edit(promptId, FULL);
+        expect(await promptRow(promptId)).toMatchObject(FULL);
+        await edit(promptId, EMPTIED);
+
+        const row = await promptRow(promptId);
+        const versions = await historyRows(promptId);
+        const newest = versions.at(-1);
+
+        for (const field of Object.keys(EMPTIED)) {
+            expect(row[field] ?? undefined).toBeUndefined();
+            expect(newest?.[field] ?? undefined).toBeUndefined();
+        }
+
+        expect(row).toMatchObject({ content: "the owner's words", currentVersion: 3, name: "Prompt" });
+    });
+
+    it("leaves the fields that were not sent, and makes no version when nothing changed", async () => {
+        const promptId = await create(OWNER);
+
+        await edit(promptId, FULL);
+        await edit(promptId, { name: "Renamed" });
+        expect(await promptRow(promptId)).toMatchObject({ ...FULL, currentVersion: 2, name: "Renamed" });
+
+        const bare = await create(OWNER);
+
+        await edit(bare, EMPTIED);
+        expect(await promptRow(bare)).toMatchObject({ currentVersion: 1 });
+        expect(await historyRows(bare)).toHaveLength(1);
     });
 });

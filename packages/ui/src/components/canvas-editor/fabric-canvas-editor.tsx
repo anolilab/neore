@@ -39,6 +39,7 @@ import {
     TextTIcon,
     TrashIcon,
 } from "@phosphor-icons/react";
+import cn from "@ui/utils/cn";
 import type { Canvas, CanvasEvents, FabricObject, TOptions } from "fabric";
 import { ActiveSelection, Circle, IText, Line, PencilBrush, Rect } from "fabric";
 import type { FC, ReactNode } from "react";
@@ -647,11 +648,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             <div className="flex h-full flex-col">
                 {/* Toolbar */}
                 {!readOnly && (
-                    <div
-                        className={`flex items-center gap-1 border-b px-3 py-1.5 ${
-                            darkMode ? "border-white/10 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-900"
-                        }`}
-                    >
+                    <div className={cn("border-border bg-card text-card-foreground flex items-center gap-1 border-b px-3 py-1.5", darkMode && "dark")}>
                         {/* Panel toggles */}
                         <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
                             <ToolButton active={showPalette} label={t`Toggle element palette`} onClick={() => setShowPalette((v) => !v)}>
@@ -727,10 +724,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     {!readOnly && showPalette && canvasReady && <CanvasElementPalette canvas={panelCanvas} darkMode={darkMode} />}
 
                     {/* Canvas container */}
-                    <div
-                        className={`flex flex-1 items-center justify-center overflow-auto ${darkMode ? "bg-neutral-800" : "bg-neutral-100"}`}
-                        style={{ minHeight: 0 }}
-                    >
+                    <div className={cn("bg-muted flex flex-1 items-center justify-center overflow-auto", darkMode && "dark")} style={{ minHeight: 0 }}>
                         <div
                             className="shadow-lg"
                             style={{

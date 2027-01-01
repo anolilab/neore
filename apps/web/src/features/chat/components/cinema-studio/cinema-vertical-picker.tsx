@@ -22,8 +22,8 @@ interface CinemaVerticalPickerProps<T extends string | number> {
     value?: T;
 }
 
-const ITEM_HEIGHT = 68;
-const CONTAINER_HEIGHT = 252; // ~3.7 items visible
+const ITEM_HEIGHT = 80;
+const CONTAINER_HEIGHT = 252; // ~3.2 items visible
 
 const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, options, title, value }: CinemaVerticalPickerProps<T>) => {
     const { t } = useLingui();
@@ -117,7 +117,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
             <div className="mb-2 flex items-center justify-between px-0.5">
                 <span
                     className={cn(
-                        "text-[9px] font-bold tracking-[0.22em] uppercase transition-colors duration-150 select-none",
+                        "text-xs font-bold tracking-[0.22em] uppercase transition-colors duration-150 select-none",
                         isFocused ? "text-foreground" : "text-muted-foreground/60",
                     )}
                     id={`${title}-label`}
@@ -283,7 +283,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <span
                                         className={cn(
-                                            "truncate text-[11px] leading-tight font-semibold transition-colors duration-200",
+                                            "line-clamp-2 text-xs leading-tight font-semibold transition-colors duration-200",
                                             isActive ? "text-foreground" : "text-muted-foreground/40",
                                         )}
                                     >
@@ -292,7 +292,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                                     {option.description && (
                                         <span
                                             className={cn(
-                                                "truncate text-[9px] leading-tight transition-colors duration-200",
+                                                "line-clamp-3 text-xs leading-tight transition-colors duration-200",
                                                 isActive ? "text-muted-foreground" : "text-muted-foreground/25",
                                             )}
                                         >
@@ -312,10 +312,10 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
             <StatusMessage as="div" className="mt-1.5 flex items-center gap-1 px-0.5">
                 {isFocused && (
                     <>
-                        <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1 py-0.5 font-mono text-[9px] leading-none">
+                        <kbd className="bg-muted border-border text-muted-foreground inline-flex items-center rounded-sm border px-1 py-0.5 font-mono text-xs leading-none">
                             ↑↓
                         </kbd>
-                        <span className="text-muted-foreground/50 text-[9px]">
+                        <span className="text-muted-foreground/50 text-xs">
                             <Trans>navigate</Trans>
                         </span>
                     </>

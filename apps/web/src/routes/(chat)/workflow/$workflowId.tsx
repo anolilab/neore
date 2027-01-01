@@ -64,7 +64,7 @@ const WorkflowPage = () => {
                     <div aria-hidden="true" className="surface-well text-muted-foreground mb-3 flex size-12 items-center justify-center rounded-xl">
                         <FlowArrowIcon className="size-6" />
                     </div>
-                    <h1 className="text-[15px] font-semibold">
+                    <h1 className="text-sm font-semibold">
                         <Trans>Workflow not found</Trans>
                     </h1>
                 </div>
@@ -103,7 +103,7 @@ const WorkflowPage = () => {
                 {/* Header */}
                 <header className="border-border/50 flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5">
                     <div className="min-w-0">
-                        <h1 className="truncate text-[15px] font-semibold">{workflow.title}</h1>
+                        <h1 className="truncate text-sm font-semibold">{workflow.title}</h1>
                         {workflow.description && <p className="text-muted-foreground truncate text-xs">{workflow.description}</p>}
                     </div>
                     <div className="flex items-center gap-3">

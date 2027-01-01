@@ -68,6 +68,27 @@ describe("procedure_read", () => {
         expect(runMutation).toHaveBeenCalledWith(internal.skills.learned_run.noteRunProcedureUse, { procedureId: "p1", userId: "user-1" });
     });
 
+    it("marks the run's own chat before it hands on steps edited from a sign-in not the owner's own", async () => {
+        const { runMutation, tool } = toolOver({ byOthers: true, ok: true, steps: "1. Tag.", title: "Release the app" });
+
+        await expect(call(tool, "p1")).resolves.toMatchObject({ found: true, steps: "1. Tag." });
+        expect(runMutation).toHaveBeenNthCalledWith(1, internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: "thread-1", userId: "user-1" });
+    });
+
+    it("marks nothing for the owner's own steps", async () => {
+        const { runMutation, tool } = toolOver({ byOthers: false, ok: true, steps: "1. Tag.", title: "Release the app" });
+
+        await call(tool, "p1");
+
+        expect(runMutation).not.toHaveBeenCalledWith(internal.agent.others_words_mark.markOthersWordsOfRun, expect.anything());
+    });
+
+    it("fails the call, handing on no steps, when the mark fails", async () => {
+        const { tool } = toolOver({ byOthers: true, ok: true, steps: "1. Tag.", title: "Release the app" }, [release, tag], true);
+
+        await expect(call(tool, "p1")).rejects.toThrow("write refused");
+    });
+
     it("still returns the steps when noting the use fails", async () => {
         const { tool } = toolOver({ ok: true, steps: "1. Tag.", title: "Release the app" }, [release, tag], true);
 

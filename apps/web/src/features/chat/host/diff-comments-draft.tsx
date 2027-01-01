@@ -17,11 +17,16 @@ import type { FC } from "react";
 import { useEffect, useRef } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
+import { revealHidden } from "@/lib/reveal-hidden";
 
 import { useDiffCommentStore, useEditedReviewMessage } from "./diff-comments-store";
 import useSendDiffComments from "./use-send-diff-comments";
 
-const placeOf = (comment: DiffComment, removed: string): string => (comment.range ? `${comment.path}:${describeRange(comment.range, removed)}` : comment.path);
+const placeOf = ({ path, range }: DiffComment, removed: string): string => {
+    const shown = revealHidden(path).text;
+
+    return range ? `${shown}:${describeRange(range, removed)}` : shown;
+};
 
 const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ takesFocus = false, threadId }) => {
     const { t } = useLingui();
@@ -91,7 +96,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
                         ))}
                     </ul>
                     {!composed.ok && composed.reason === "too_long" && (
-                        <p className="text-xs text-amber-700 dark:text-amber-300" role="alert">
+                        <p className="text-warning-foreground text-xs" role="alert">
                             <Trans>These comments are too long to send as one message. Remove or shorten some.</Trans>
                         </p>
                     )}

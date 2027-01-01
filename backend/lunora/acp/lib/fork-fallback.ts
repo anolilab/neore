@@ -30,6 +30,8 @@ export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
 export interface ForkFallbackPlan {
     handoff: string;
     leaf: NonNullable<Awaited<ReturnType<typeof leafRowOf>>>;
+    /** The summary holds what an API key wrote (`HandoffSource.originPrompted`). */
+    originPrompted: boolean;
     thread: Doc<"threads">;
 }
 
@@ -100,11 +102,11 @@ export const planForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessio
         handoff = composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] });
     }
 
-    return { handoff, leaf, thread };
+    return { handoff, leaf, originPrompted: source.originPrompted, thread };
 };
 
 /** Writes the divider and marks the chat as handed over, for a plan made by {@link planForkFallback}. */
-const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, { handoff, leaf, thread }: ForkFallbackPlan): Promise<void> => {
+const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, { handoff, leaf, originPrompted, thread }: ForkFallbackPlan): Promise<void> => {
     const agent = {
         agentKey: session.agentKey,
         agentLabel: session.agentLabel,
@@ -113,7 +115,7 @@ const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
         hostId: session.deviceId as string,
         kind: "host" as const,
     };
-    const part = { from: agent, handoff, mode: "portable" as const, to: agent };
+    const part = { from: agent, handoff, ...(originPrompted && { originPrompted: true as const }), mode: "portable" as const, to: agent };
     const dividerId = await insertAgentSwitchRow(ctx.db, {
         order: leaf.order + 1,
         parentMessageId: leaf._id,
@@ -168,5 +170,6 @@ export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSess
         forkFallbackAt: now,
         forkSourceThreadId: undefined,
         ...(fallback !== null && { taintedBy: forkFallbackTaint(session, fallback) }),
+        ...(fallback?.originPrompted === true && { originPrompted: true as const }),
     });
 };

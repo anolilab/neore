@@ -66,6 +66,8 @@ export type SkillRowArgs = Omit<Infer<ReturnType<typeof v.object<typeof skillCre
 export interface SkillOwner {
     activeOrganizationId?: string;
     isPremium: boolean;
+    /** Someone other than the owner wrote its text (`skills.othersWroteAt`): a session not the owner's own, or a chat that took in others' words. */
+    othersWrote?: boolean;
     userId: string;
 }
 
@@ -129,6 +131,7 @@ export const insertSkill = async (
         instructions,
         name,
         organizationId: organizationIdToUse,
+        ...(owner.othersWrote === true && { othersWroteAt: now }),
         pluginInstallId: plugin?.pluginInstallId,
         pluginMarker: plugin?.pluginMarker,
         slug,

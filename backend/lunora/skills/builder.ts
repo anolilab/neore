@@ -26,6 +26,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { patchTemporaryThread } from "../agent/table-writes";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { getEnabledSearchModes } from "../chat/lib/tool-builder";
 import { fetchCachedRegistryPage } from "../chat/mcp-registry";
 import { throwPaused } from "../chat/lib/pause-scope";
@@ -440,6 +441,12 @@ export const attachSkillTestDrive = authMutation
         // A locked chat takes no draft changes either: the lock answers as not found.
         if (!thread || thread.userId !== userId || isThreadLocked(thread)) {
             throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        // Every reply of the chat runs on the draft, and a chat saved from it keeps them: only the owner's own sign-in attaches one, never
+        // an admin acting as them or a browser extension's grant (`agent/others-words.ts`).
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A skill draft cannot be tried while impersonating or from a browser extension");
         }
 
         const row = await ctx.db

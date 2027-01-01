@@ -7,6 +7,8 @@
  */
 import z from "zod/v4";
 
+import { ORIGIN_REFUSALS } from "../acp/lib/origin";
+
 /** Ids are opaque strings; this only keeps garbage out of procedure args. */
 export const zIdSchema = z.string().regex(/^[\w-]{1,64}$/u, "Invalid id");
 
@@ -155,17 +157,29 @@ const zPrecheckSchema = z
 
 export const zTaskSchema = z.object({
     attemptCount: z.number(),
+    computerAgent: z.object({ agent: z.string(), computer: z.string(), folder: z.string() }).nullable().meta({
+        description:
+            "The coding agent on one of the user's own computers that works the task, by name. Such a task is set up, changed and started in the app alone: the API refuses it.",
+    }),
     createdAt: z.number(),
     cronExpression: z.string().nullable(),
     dependsOn: z.array(z.string()),
     goalId: z.string().nullable(),
     id: z.string(),
     instructions: z.string(),
+    lastEnd: z
+        .object({ by: z.enum(["chat", "cloud", "computer"]), how: z.enum(["done", "failed", "stopped"]) })
+        .nullable()
+        .meta({
+            description:
+                "Who worked the last run and how it ended, whoever has the task now. `done` by `computer` was checked by nobody. `stopped` was ended before it was done: the task is `todo` again and nothing about it failed. `null` before the first run, while one is asked for, and after the owner decided on a result.",
+        }),
     lastError: z.string().nullable(),
     lastRunThreadId: z.string().nullable(),
     lastSkippedAt: z.number().nullable().meta({ description: "The last slot of a recurring task that passed without a run." }),
     lastSkipReason: z.string().nullable().meta({
-        description: "still_running | awaiting_review | blocked | paused | nothing_new | nothing_to_do | check_failed | check_edited | account_closed",
+        description:
+            "still_running | awaiting_review | blocked | paused | nothing_new | nothing_to_do | check_failed | check_edited | account_closed, and for a task an agent on the user's computer works: computer_offline | computer_busy | computer_day_full | computer_late | computer_no_room | computer_switch_off | computer_not_approved | computer_worktrees_off | computer_limited | computer_outdated | computer_removed",
     }),
     model: z.string().nullable(),
     nextRunAt: z.number().nullable().meta({
@@ -190,13 +204,31 @@ export const zTaskSchema = z.object({
 
 export const zTaskRunSchema = z.object({
     completedAt: z.number().nullable(),
+    computer: z
+        .object({
+            agent: z.string(),
+            computer: z.string(),
+            counts: z.object({ changed: z.number(), placesLeft: z.number().optional(), placesTaken: z.number().optional(), runLater: z.number() }).nullable(),
+            folder: z.string(),
+        })
+        .nullable()
+        .meta({
+            description:
+                "Where a run on the user's computer was, and what it left there in numbers: the files their rules let it change, those of them that something runs later, and how many worktrees the folder has and still takes.",
+        }),
     error: z.string().nullable(),
     finalAnswer: z.string().nullable(),
     id: z.string(),
     origin: z.string(),
     round: z.number(),
+    skipped: z.object({ count: z.number(), lastAt: z.number(), reason: z.string() }).nullable().meta({
+        description: "Set for the status `skipped`: how many slots in a row passed without a run for the same reason. See `lastSkipReason` for the reasons.",
+    }),
     startedAt: z.number(),
-    status: z.string(),
+    status: z.string().meta({
+        description:
+            "running | passed | failed | error | cancelled | finished (an agent on the user's computer is done, and nothing checked the result) | skipped",
+    }),
     threadId: z.string().nullable(),
 });
 
@@ -351,6 +383,82 @@ export const zChatRequestSchema = z.object({
     threadId: zIdSchema.optional().meta({ description: "Continue this thread. Omit to start a new one." }),
 });
 
+const zComputerPromptSchema = z.string().min(1).max(30_000).meta({
+    description:
+        "The message for the agent. It is not typed by the person, and marked so. It may not begin with `/`, nor name a skill as `$name` to Codex: that would run a command in the person's name.",
+});
+const zComputerSendIdSchema = zChatRequestSchema.shape.clientMessageId.meta({
+    description:
+        "Your id for this request (1-128 letters, digits, `_` or `-`), kept for 24 hours per key. A retry with the same id and the same request starts and sends nothing again: it answers 200 with `duplicate: true` and the first ids, or 422 `client_message_id_reused` for a different request. Independent of the `Idempotency-Key` header.",
+});
+
+export const zComputerChatRequestSchema = z.object({
+    agentKey: z.string().min(1).max(128).meta({ description: "An agent of the computer, from GET /computers." }),
+    clientMessageId: zComputerSendIdSchema,
+    computerId: zIdSchema.meta({ description: "A computer from GET /computers." }),
+    folderId: z.string().min(1).max(128).meta({ description: "The folder that agent is approved for there, from GET /computers." }),
+    model: z.string().min(1).max(256).optional().meta({ description: "One of the agent's `models` from GET /computers. Omit for the agent's own choice." }),
+    projectId: zIdSchema.optional().meta({ description: "File the chat under this project. Needed for a computer limited to some projects." }),
+    prompt: zComputerPromptSchema,
+});
+
+export const zComputerMessageRequestSchema = z.object({ clientMessageId: zComputerSendIdSchema, prompt: zComputerPromptSchema });
+
+export const zComputerSchema = z.object({
+    agents: z.array(
+        z.object({
+            agentKey: z.string(),
+            agentLabel: z.string(),
+            folderId: z.string(),
+            folderLabel: z.string(),
+            models: z.array(z.object({ id: z.string(), name: z.string() })),
+        }),
+    ),
+    id: z.string(),
+    name: z.string(),
+    online: z.boolean(),
+    projectIds: z.array(z.string()).nullable().meta({ description: "The only projects the computer may be used in; `null` for any chat." }),
+    startsFromKeys: z.boolean().meta({ description: "Its owner lets API keys start agents there, and its app is new enough." }),
+});
+
+export const zComputerSentSchema = z.object({
+    duplicate: z.literal(true).optional().meta({ description: "A retry with the same `clientMessageId`: these are the first request's ids." }),
+    messageId: z.string(),
+    streamId: z.string().meta({ description: "The run's id." }),
+    threadId: z.string(),
+});
+
+/** The refusals of such a message, by whether the agent had it by then (`acp/lib/origin.ts`). */
+const codesOf = (reachedAgent: boolean): string =>
+    Object.entries(ORIGIN_REFUSALS)
+        .filter(([, refusal]) => refusal.reachedAgent === reachedAgent)
+        .map(([code]) => `\`${code}\``)
+        .join(", ");
+
+const zComputerRunStatusSchema = z.enum(["accepted", "running", "waiting_on_person", "done", "stopped", "error"]);
+
+export const zComputerRunSchema = z.object({
+    error: z
+        .object({
+            code: z.string().meta({
+                description: `The agent never got the message, so it can be sent again: \`not_sent\`, or a refusal (${codesOf(false)}). It had the message and may have changed files: ${codesOf(true)} (stopped, because it left the mode in which it asks), \`refusal\` (it declined), \`max_tokens\` and \`max_turn_requests\` (cut at a limit), \`lost\` (its answer did not arrive), \`usage_limit\`, \`interrupted\`, \`timeout\`, \`revoked\` or \`failed\` (also when the computer took the message and never said what came of it).`,
+            }),
+            message: z.string().meta({ description: "A fixed sentence for the code. What the computer itself said is in the chat, for the person." }),
+        })
+        .nullable(),
+    status: zComputerRunStatusSchema,
+    streamId: z.string(),
+    text: z.string().nullable().meta({ description: "The reply, once the run is over; `null` before." }),
+    threadId: z.string(),
+});
+
+export const zComputerStopSchema = z.object({
+    delivered: z.boolean().meta({ description: "The computer was told, or had nothing to be told." }),
+    status: zComputerRunStatusSchema,
+    stopped: z.boolean(),
+    streamId: z.string(),
+});
+
 export const zSkillRunRequestSchema = z.object({
     input: z.string().max(100_000).optional().meta({ description: "Text passed to the skill, as if typed after `/<slug>`." }),
     model: zChatRequestSchema.shape.model,
@@ -413,6 +521,13 @@ const zTimeZoneFields = {
 };
 
 export const zTaskCreateRequestSchema = z.object({
+    // Read only to be refused in words (`tasks/worker.ts#requireMayStart`): left out here, it would be dropped and the chat agent would work the task.
+    computerAgent: z
+        .object({ agentKey: z.string().max(128), deviceId: z.string().max(128), folderId: z.string().max(128) })
+        .optional()
+        .meta({
+            description: "Always refused: a task for an agent on the user's computer is set up in the app alone.",
+        }),
     cronExpression: z.string().max(200).optional().meta({ description: "Five-field cron expression for a recurring task, read in `timezone`." }),
     dependsOn: z.array(zIdSchema).max(50).optional(),
     goalId: zIdSchema.optional(),

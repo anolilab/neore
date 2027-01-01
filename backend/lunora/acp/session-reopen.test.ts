@@ -45,6 +45,7 @@ const { leafRowOf } = await import("../agent/agent-switch");
 const { agentSwitchOf } = await import("../agent/agent-switch-logic");
 const { patchAgentSwitchRow } = await import("../agent/table-writes");
 const { CLAUDE, CODEX, hostChatFixtures, hostFixtures } = await import("../../test/acp-host-fixtures");
+const { openHostSessionOrNone } = await import("./lib/start-session");
 const calls = await import("./calls");
 const remote = await import("./remote");
 const switchModule = await import("./switch");
@@ -225,7 +226,13 @@ describe("a chat whose first session never opened", () => {
         const device = await pairedDevice();
         const started = (await run(
             async (ctx) =>
-                await remote.startHostSessionFor(ctx, ownerId, { agentKey: "claude", clientId: "tap-1", deviceId: device.deviceId as never, folderId: "f1" }),
+                await remote.startHostSessionFor(ctx, ownerId, {
+                    agentKey: "claude",
+                    clientId: "tap-1",
+                    deviceId: device.deviceId as never,
+                    folderId: "f1",
+                    origin: undefined,
+                }),
         )) as { threadId: string };
 
         await lapse(started.threadId);
@@ -390,6 +397,59 @@ describe("the folder mark", () => {
     });
 });
 
+describe("what the chat says of the agent and the computer it runs on", () => {
+    const threadRow = async (threadId: string) => await run(async (ctx) => await ctx.db.threads.findFirst({ where: { _id: threadId as never } }));
+
+    it("names them from the first session on, and the new agent after a switch", async () => {
+        const device = await pairedDevice();
+        const threadId = await hostThread(device);
+
+        await expect(threadRow(threadId)).resolves.toMatchObject({
+            hostAgentKey: CLAUDE.agentKey,
+            hostAgentLabel: CLAUDE.agentLabel,
+            hostDeviceId: device.deviceId,
+        });
+
+        await switchToCodex(device, threadId);
+
+        await expect(threadRow(threadId)).resolves.toMatchObject({
+            hostAgentKey: CODEX.agentKey,
+            hostAgentLabel: CODEX.agentLabel,
+            hostDeviceId: device.deviceId,
+        });
+    });
+
+    it("keeps them when a start is refused and its session is taken back", async () => {
+        const device = await pairedDevice();
+        const threadId = await hostThread(device);
+        const deviceRow = await run(async (ctx) => await ctx.db.devices.findFirst({ where: { _id: device.deviceId as never } }));
+
+        // The app is too old for a call: the start is refused after its row was written.
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { hostProtocol: MIN_DEVICE_PROTOCOL - 1 }));
+
+        const call = await run(
+            async (ctx) =>
+                await openHostSessionOrNone(
+                    ctx,
+                    {
+                        device: deviceRow as never,
+                        hostSessionId: "refused-1",
+                        offer: CODEX as never,
+                        origin: undefined,
+                        originPrompted: false,
+                        threadId: threadId as never,
+                        userId: ownerId,
+                    },
+                    Date.now(),
+                ),
+        );
+
+        expect(call).toStrictEqual({ error: "outdated" });
+        expect(await sessionsOf(threadId)).toHaveLength(1);
+        await expect(threadRow(threadId)).resolves.toMatchObject({ hostAgentKey: CLAUDE.agentKey });
+    });
+});
+
 describe("a switch between two agents of a computer", () => {
     it("marks the thread as handed over, so a prompt typed on the computer is told the handoff", async () => {
         const device = await pairedDevice();
@@ -424,10 +484,11 @@ describe("a switch between two agents of a computer", () => {
                 return await switchModule.writeSwitch(ctx, {
                     clientId: `ask-${JSON.stringify(worktree)}`,
                     current: { agent: ref(CLAUDE) as never, session: (await sessionOfThread(ctx, threadId as never)) ?? undefined },
-                    handoff: "carried",
+                    handoff: { originPrompted: false, text: "carried" },
                     leaf: leaf as never,
                     native: undefined,
                     now: Date.now(),
+                    origin: undefined,
                     taintedBy: [],
                     target: { device: deviceRow as never, kind: "host", offer: CODEX },
                     thread: thread as never,

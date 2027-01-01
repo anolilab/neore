@@ -25,7 +25,7 @@ const SkillEmptyState = ({ isLoggedIn, onCreateSkill, skillCount }: SkillEmptySt
                 <LightningIcon aria-hidden="true" className="text-muted-foreground size-6" />
             </div>
             <div className="space-y-2">
-                <h2 className="text-[15px] font-semibold">{t`No skills yet`}</h2>
+                <h2 className="text-sm font-semibold">{t`No skills yet`}</h2>
                 <p className="text-muted-foreground max-w-sm text-sm">
                     {t`Create your first skill to automate workflows. Import from GitHub, upload SKILL.md files, or install from the official catalog.`}
                 </p>

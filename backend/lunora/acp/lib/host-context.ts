@@ -23,6 +23,8 @@ export interface HostContextSkill {
     enabled: boolean;
     instructions: string;
     name: string;
+    /** Someone other than its owner wrote into it (`skills.othersWroteAt`): its text is not the caller's, so it is never sent. */
+    othersWroteAt?: number;
     slug: string;
     source: { type: Doc<"skills">["source"]["type"] };
     userId: string;
@@ -317,7 +319,7 @@ const compareText = (a: string, b: string): number => {
 
 const skillCandidates = (skills: ReadonlyArray<HostContextSkill>, userId: string): Candidate[] =>
     skills
-        .filter((skill) => skill.enabled && skill.userId === userId && skill.visibility !== "organization")
+        .filter((skill) => skill.enabled && skill.userId === userId && skill.visibility !== "organization" && skill.othersWroteAt === undefined)
         .toSorted((a, b) => compareText(a.slug, b.slug))
         .map((skill) => {
             const text = [`## Skill: /${skill.slug} (${oneLine(skill.name)})`, oneLine(skill.description), skill.instructions.trim()]

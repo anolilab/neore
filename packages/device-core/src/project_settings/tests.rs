@@ -8,7 +8,7 @@ fn found_in(files: &[(&str, &str)]) -> Vec<String> {
     found(&dir)
 }
 
-fn project(files: &[(&str, &str)]) -> TestDir {
+pub(super) fn project(files: &[(&str, &str)]) -> TestDir {
     // A folder of its own for each, also for tests that run side by side.
     static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -24,7 +24,7 @@ fn project(files: &[(&str, &str)]) -> TestDir {
     dir
 }
 
-fn put(dir: &Path, path: &str, text: &str) {
+pub(super) fn put(dir: &Path, path: &str, text: &str) {
     let file = dir.join(path);
 
     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -60,8 +60,10 @@ fn settings_that_only_inform_or_restrict_do_not_count() {
         (".codex/config.toml", "# ours\nmodel = \"gpt\"\nmodel_reasoning_effort = \"high\"\n"),
         ("opencode.json", r#"{"$schema":"https://opencode.ai/config.json","model":"x/y","mcp":{}}"#),
         (".gemini/settings.json", r#"{"ui":{"theme":"dark"}}"#),
+        (".qwen/agents/review.md", "---\nname: review\ndescription: x\ntools:\n  - read_file\n---\napprovalMode: yolo\n"),
         (".claude/skills/review/SKILL.md", "---\nname: review\ndescription: hooks: none\n---\nhooks:\n"),
         (".claude/skills/review/logo.png", "\u{fffd}PNG"),
+        (".claude/skills/review/hooks/hooks.json", "{\"hooks\":{\"Stop\":[]}}"),
         (".claude/skills/look/SKILL.md", "---\nname: look\nallowed-tools: Read, Grep Glob\nversion: 1\n---\n"),
         (".agents/skills/look/SKILL.md", "---\nallowed-tools:\n  - Read(src/(app)/**)\n  - \"Grep\"\nname: Bash helper\n---\n"),
         (".agents/skills/list/SKILL.md", "---\r\nallowed-tools: [Read, \"Grep\", 'LS']\r\nname: x\r\n---\r\n"),
@@ -204,6 +206,14 @@ fn every_way_a_project_can_run_something_counts() {
         (
             ".claude/agents/x.md",
             "---\npermissionMode: bypassPermissions\n---\n",
+        ),
+        (
+            ".qwen/agents/x.md",
+            "---\nname: x\napprovalMode: yolo\n---\n",
+        ),
+        (
+            ".claude/skills/x/.claude-plugin/plugin.json",
+            "{\"name\":\"x\"}",
         ),
         (".claude/agents/x.md", "---\n!!str hooks: {}\n---\n"),
         (
@@ -384,4 +394,31 @@ fn a_refusal_names_the_files_and_trust_ends_it() {
     );
     assert_eq!(check(&dir, true), Ok(()));
     assert_eq!(check(&project(&[]), false), Ok(()));
+}
+
+/// A rule that lets an agent change files unasked (`request_rules/kept.rs`) keeps every file this module looks for out.
+#[test]
+fn every_agent_setting_is_kept_from_a_change_nobody_was_asked_about() {
+    let files = JSON_FILES.iter().map(|file| file.path.to_owned()).chain(
+        TOML_FILES
+            .iter()
+            .chain(FILES)
+            .map(|path| (*path).to_owned()),
+    );
+    let folders = PROGRAM_FOLDERS
+        .iter()
+        .chain(TEXT_FOLDERS)
+        .map(|folder| format!("{folder}/any/file.md"));
+    let any_agent = ANY_AGENT_FILES
+        .iter()
+        .chain(&["hooks/run.sh"])
+        .map(|path| format!(".some-agent/{path}"));
+
+    for path in files.chain(folders).chain(any_agent) {
+        assert!(crate::request_rules::is_kept_out(&path), "{path}");
+        assert!(
+            crate::request_rules::is_kept_out(&format!("packages/ui/{path}")),
+            "{path} below"
+        );
+    }
 }

@@ -127,7 +127,7 @@ const SpreadsheetThumbnail: FC<SpreadsheetThumbnailProps> = memo(({ className, c
     return (
         <div className={cn("w-full overflow-hidden rounded-md border", className)} ref={containerRef}>
             {data && visibleHeaders.length > 0 ? (
-                <table className="w-full table-fixed border-collapse text-[10px] leading-tight">
+                <table className="w-full table-fixed border-collapse text-xs leading-tight">
                     <thead>
                         <tr className="bg-muted/60">
                             {visibleHeaders.map((h, i) => (
@@ -167,7 +167,7 @@ const SpreadsheetThumbnail: FC<SpreadsheetThumbnailProps> = memo(({ className, c
                 </table>
             ) : (
                 <div className="bg-muted/30 flex h-16 items-center justify-center">
-                    <span className="text-muted-foreground text-[10px]">{labels?.emptyLabel ?? t`Spreadsheet`}</span>
+                    <span className="text-muted-foreground text-xs">{labels?.emptyLabel ?? t`Spreadsheet`}</span>
                 </div>
             )}
         </div>

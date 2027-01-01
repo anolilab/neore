@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { cutText } from "@neore/ai/utils/cut-text";
 
+import type { AllowedChange, OriginKind, OriginPrompt, OriginRefusal } from "./origin-prompts";
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -25,7 +26,28 @@ export class Turn implements TurnState {
     /** The person's words the agent took into this turn (`steer`, reported to the backend, never in `text`): the window shows them after the reply. */
     public readonly added: string[] = [];
 
+    /** What a rule of the person's allowed the agent to change in this turn. */
+    public readonly allowed: AllowedChange[] = [];
+
     public truncated = false;
+
+    /** Nobody typed the prompt: what sent it. */
+    public origin: OriginPrompt | undefined;
+
+    /** Why such a prompt was never handed to the agent, or why the agent was stopped while it worked on it. */
+    public originRefusal: OriginRefusal | undefined;
+
+    /** Beside the refusal `agent_mode`: the name of the mode the person is to choose. */
+    public askingMode: string | undefined;
+
+    /** The agent works on what this sent, so it has to stay in a mode in which it asks: the turn of such a prompt, or one of the agent's own right after. */
+    public heldTo: OriginKind | undefined;
+
+    /** The calls the agent began in it since its prompt went out: what came before belongs to something else. */
+    public readonly begun = new Set<string>();
+
+    /** The prompt went to the agent ({@link leave}). */
+    public hasLeft = false;
 
     /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
     public isHandedOver = false;
@@ -52,6 +74,17 @@ export class Turn implements TurnState {
     /** Whether `field` reached the cap, which cut it once and closed it. */
     public isCapped(field: "text" | "thought"): boolean {
         return this.capped.has(field);
+    }
+
+    /** Appends to the reply only what fits whole: `false`, and nothing appended, when `chunk` would pass the cap or the cap has closed the reply. */
+    public appendWhole(chunk: string): boolean {
+        const fits = !this.capped.has("text") && this.text.length + chunk.length <= MAX_TURN_TEXT;
+
+        if (fits) {
+            this.append("text", chunk);
+        }
+
+        return fits;
     }
 
     public append(field: "text" | "thought", chunk: string): void {
@@ -84,7 +117,9 @@ export class Turn implements TurnState {
     public toState(): TurnState {
         return {
             ...(this.added.length > 0 && { added: this.added.map((words) => this.scrub(words)) }),
+            ...(this.allowed.length > 0 && { allowed: [...this.allowed] }),
             id: this.id,
+            ...(this.origin !== undefined && { sentBy: { kind: this.origin.kind, name: this.origin.name, ...(this.origin.source !== undefined && { source: this.origin.source }) } }),
             ...(this.own && { own: true }),
             stopReason: this.stopReason,
             ...(this.resetAt !== undefined && { resetAt: this.resetAt }),
@@ -100,6 +135,27 @@ export class Turn implements TurnState {
     /** Records when the agent said its account can run again; {@link end} is what ends the turn. */
     public reachLimit(resetAt: number | undefined): void {
         this.resetAt = resetAt;
+    }
+
+    /** Whether the agent works on this turn: its prompt went to it, or the agent began the turn itself. */
+    public get isAtWork(): boolean {
+        return this.own || this.hasLeft;
+    }
+
+    /** Records why a prompt nobody typed never went to the agent, or why its turn is stopped; {@link end} is what ends the turn. */
+    public refuse(refusal: OriginRefusal, askingMode?: string): void {
+        this.originRefusal = refusal;
+        this.askingMode = askingMode;
+    }
+
+    /** From here on the agent works on what nobody typed ({@link heldTo}). */
+    public holdToAsking(kind: OriginKind): void {
+        this.heldTo = kind;
+    }
+
+    /** The prompt goes to the agent now: whatever ends the turn from here on, the agent may have it. */
+    public leave(): void {
+        this.hasLeft = true;
     }
 
     public handOver(): void {

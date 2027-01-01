@@ -11,7 +11,7 @@ import { toast } from "sonner";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { isMemoryType, MEMORY_TYPE_COLORS, useMemoryTypeLabels } from "./memory-types";
+import { isMemoryType, useMemoryTypeLabels } from "./memory-types";
 
 /**
  * The newest nightly-reflection digest ("what I learned today") the user has not
@@ -61,7 +61,7 @@ const MemoryDigestCard: FC = () => {
                     {digest.learned.map((item) => (
                         <li className="flex items-start gap-1.5 text-xs" key={item.memoryId}>
                             {isMemoryType(item.type) && (
-                                <Badge className={`shrink-0 px-1.5 py-0 text-[10px] ${MEMORY_TYPE_COLORS[item.type]}`} variant="secondary">
+                                <Badge className="shrink-0 px-1.5 py-0" variant="secondary">
                                     {typeLabels[item.type]}
                                 </Badge>
                             )}

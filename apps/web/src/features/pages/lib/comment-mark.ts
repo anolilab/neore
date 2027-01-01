@@ -34,7 +34,7 @@ export const CommentMark = Mark.create({
         return [
             "span",
             mergeAttributes(HTMLAttributes, {
-                class: "page-comment-anchor rounded-sm bg-amber-200/60 decoration-amber-500 underline-offset-2 dark:bg-amber-400/25",
+                class: "page-comment-anchor bg-muted decoration-muted-foreground rounded-sm underline underline-offset-2",
             }),
             0,
         ];

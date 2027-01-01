@@ -11,8 +11,9 @@ import { internalMutation } from "../_generated/server";
 import { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
 import { patchDeviceCall } from "../devices/lib/call-writes";
 import { isAcpTool, isTerminalCallStatus } from "../devices/lib/state";
-import { ACP_CLEARED } from "./lib/constants";
+import { ACP_CLEARED, SESSION_OPEN_MAX_MS, START_GRACE_MS } from "./lib/constants";
 import { endStartingSession, HOST_DID_NOT_ANSWER, onAcpCallEnded } from "./lib/calls";
+import { isLoadingSaved } from "./lib/sessions";
 
 const CHECK_SLACK_MS = 1000;
 
@@ -48,11 +49,26 @@ export const checkAcpCall = internalMutation
         return null;
     });
 
-/** The computer accepted an `acp_start` and its agent never opened the session (`acp/lib/calls.ts`): it ends. */
+/**
+ * The computer accepted an `acp_start` and its agent never opened the session (`acp/lib/calls.ts`): it ends. One whose computer said lately that
+ * the agent still loads its saved session (`lib/session-over.ts`) is looked at again a grace period after that, up to `SESSION_OPEN_MAX_MS`.
+ */
 export const endUnopenedSession = internalMutation
     .input({ deviceId: v.id("devices"), hostSessionId: v.string().max(128) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: args.deviceId, hostSessionId: args.hostSessionId } });
+        const due =
+            session && isLoadingSaved(session) && session.lastEventAt !== undefined
+                ? Math.min(session.lastEventAt + START_GRACE_MS, session.createdAt + SESSION_OPEN_MAX_MS)
+                : ctx.now;
+
+        if (due > ctx.now) {
+            await ctx.scheduler.runAfter(due - ctx.now, internal.acp.calls.endUnopenedSession, args);
+
+            return null;
+        }
+
         await endStartingSession(ctx, args.deviceId, args.hostSessionId, ctx.now);
 
         return null;

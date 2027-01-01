@@ -95,9 +95,9 @@ describe("blocked models on the filter settings screen", () => {
         state.loaded = false;
 
         render(<ModelFilterSettings />);
-        fireEvent.click(screen.getByRole("switch", { name: "Zero Data Retention (ZDR)" }));
+        fireEvent.click(screen.getByRole("switch", { name: "Never store my prompts" }));
 
-        expect(screen.getByRole("switch", { name: "Zero Data Retention (ZDR)" }).getAttribute("aria-disabled")).toBe("true");
+        expect(screen.getByRole("switch", { name: "Never store my prompts" }).getAttribute("aria-disabled")).toBe("true");
         expect(state.saveRules).not.toHaveBeenCalled();
     });
 });

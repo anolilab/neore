@@ -40,16 +40,20 @@ import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
 import { groupSignInSteps } from "../lib/group-device-calls";
 import type { DeviceLoad } from "../lib/load-warnings";
 import AgentSignIn from "./agent-sign-in";
+import DeviceKeyStarts from "./device-key-starts";
 import DeviceLoadWarnings from "./device-load-warnings";
 import DeviceScope from "./device-scope";
+import DeviceUnattended from "./device-unattended";
 
 interface DeviceView {
     _id: string;
     /** The (agent, folder) pairs the user approved on the computer; each can be started from here. */
-    acpOffers?: { agentKey: string; agentLabel: string; folderId: string; folderLabel: string }[];
+    acpOffers?: { agentKey: string; agentLabel: string; folderId: string; folderLabel: string; unattended?: boolean }[];
     /** The desktop app version the computer last reported; unset when it never did. */
     appVersion?: string;
     createdAt: number;
+    /** Whether the person's API keys may start agents on it. */
+    keyStarts?: boolean;
     lastSeenAt?: number;
     /** The load warnings of the computer's latest heartbeat. */
     load?: DeviceLoad;
@@ -344,6 +348,8 @@ export const DeviceRow: FC<{
         })();
     };
 
+    const unattended = (device.acpOffers ?? []).filter((offer) => offer.unattended === true);
+
     return (
         <li className="border-border/50 @container/device-row flex flex-col gap-3 py-3 not-first:border-t">
             {/* The row decides from its own width: the actions drop under the name and the tool list until there is room beside them. */}
@@ -419,6 +425,8 @@ export const DeviceRow: FC<{
             <DeviceLoadWarnings device={device} restorable />
             <StartAgents device={device} online={online} />
             {device.viaDeviceId === undefined && device.transport === undefined && <AgentSignIn device={device} online={online} />}
+            {device.keyStarts === true && <DeviceKeyStarts deviceId={device._id} name={device.name} />}
+            {unattended.length > 0 && <DeviceUnattended deviceId={device._id} name={device.name} offers={unattended} />}
             <DeviceScope deviceId={device._id} projectIds={device.projectIds} />
             <ConfirmDialog
                 confirmLabel={t`Remove`}
@@ -704,7 +712,7 @@ const DevicesSettings: FC = () => {
         <div className="space-y-6">
             <SetupChecklist serverFormShown={pairedHere !== undefined && Boolean(native?.deviceId)} />
             <SettingsCard
-                description={t`Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and nothing runs from shared chats or background tasks.`}
+                description={t`Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them.`}
                 id="devices-pairing"
                 title={t`Devices`}
             >

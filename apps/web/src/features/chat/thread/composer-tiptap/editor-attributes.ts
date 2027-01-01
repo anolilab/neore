@@ -21,7 +21,7 @@ export const composerEditorAttributes = ({ describedBy, invalid = false, label, 
     const attributes: Record<string, string> = {
         // The editable element is the composer's focus area for F6: the editor itself takes the focus.
         "data-focus-area": "composer",
-        class: clsx("min-h-10 w-full resize-none border-none bg-transparent text-base outline-none", "text-gray-900 dark:text-gray-100", "focus:ring-0"),
+        class: clsx("min-h-10 w-full resize-none border-none bg-transparent text-base outline-none", "text-foreground", "focus:ring-0"),
         // Hebrew or Arabic typed into an LTR app lays out right to left. One direction for the whole message (the
         // first strong character decides), not per paragraph.
         dir: "auto",

@@ -30,24 +30,20 @@ const CanvasAiDiffBanner: FC<CanvasAiDiffBannerProps> = ({ onDismiss, onUndo, on
                     initial={{ height: 0, opacity: 0 }}
                     transition={{ duration: 0.2 }}
                 >
-                    <div className="flex items-center justify-between gap-2 bg-blue-50 px-4 py-2 dark:bg-blue-950/30">
+                    <div className="bg-info/10 flex items-center justify-between gap-2 px-4 py-2">
                         <div className="flex items-center gap-2">
-                            <SparkleIcon className="size-4 text-blue-500" />
-                            <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{t`AI updated this document`}</span>
+                            <SparkleIcon className="text-info-foreground size-4" />
+                            <span className="text-info-foreground text-sm font-medium">{t`AI updated this document`}</span>
                         </div>
                         <div className="flex items-center gap-1">
                             <button
-                                className="rounded-md px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-900/40"
+                                className="text-info-foreground hover:bg-info/10 rounded-md px-2.5 py-1 text-xs font-medium"
                                 onClick={onViewChanges}
                                 type="button"
                             >
                                 {t`View Changes`}
                             </button>
-                            <button
-                                className="rounded-md px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-900/40"
-                                onClick={onUndo}
-                                type="button"
-                            >
+                            <button className="text-info-foreground hover:bg-info/10 rounded-md px-2.5 py-1 text-xs font-medium" onClick={onUndo} type="button">
                                 {t`Undo`}
                             </button>
                             <button

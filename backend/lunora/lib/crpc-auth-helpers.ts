@@ -7,11 +7,10 @@
  */
 import { LunoraError } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../_generated/server";
 import { resolveActiveMembership } from "../auth/lib/organization-helpers";
 import { resolveUserPlan } from "../auth/lib/plan";
-import { getAuthUserIdentity, getSession } from "../auth/session";
+import { getAuthUserIdentity, getAuthUserWithIdentity, getSession } from "../auth/session";
 import { isSuspended } from "../organization-security/suspension";
 import type { SessionUser } from "./auth-types";
 import isBetterAuthUser from "./auth-types";
@@ -126,25 +125,21 @@ export const buildSessionUserFromIdentity = (
 
 /**
  * Get session user for QUERIES (read operations).
- * Uses getAuthUserIdentity for optimal performance.
- * Optimized to run queries in parallel where possible.
+ * Uses getAuthUserWithIdentity to read the caller's user row once.
  * Enforces ban status - throws if user is banned.
  */
 export const getSessionUserForQuery = async (context: QueryContext, options?: { skipBanCheck?: boolean }): Promise<SessionUser | null> => {
-    // Use getAuthUserIdentity for fast identity lookup
-    const identity = await getAuthUserIdentity(context);
+    // Resolve identity and the user row in one read; the row is reused for
+    // ban status, role and plan below.
+    const resolved = await getAuthUserWithIdentity(context);
 
-    if (!identity) {
+    if (!resolved) {
         return null;
     }
 
-    // Run session lookup and user doc lookup in parallel
-    const [session, userDocument] = await Promise.all([
-        getSession(context, identity.sessionId),
-        // `findFirst` on `_id`, not `get`: a `get` of a `.global()` id probes
-        // every global table (`backend/AGENTS.md`, "Database access").
-        context.db.user.findFirst({ where: { _id: identity.userId as Id<"user"> } }),
-    ]);
+    const { identity, user: userDocument } = resolved;
+
+    const session = await getSession(context, identity.sessionId);
 
     // Enforce ban status unless explicitly skipped (e.g., for admin operations)
     if (!options?.skipBanCheck) {
