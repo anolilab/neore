@@ -118,7 +118,7 @@ export const castToId = {
 /**
  * A `runMutation` inside a mutation rides the caller's transaction (`runMutationTransaction` in the generated shard): SQLite in a
  * Durable Object has no savepoints. The call is atomic with its caller while the caller lets a failure through. When the caller catches
- * it, the nested mutation's shard writes stay and its deletes and scheduled jobs are dropped: a half-applied call that reads as done.
+ * it, the nested mutation's shard writes stay while the shard drops its deferred deletes and scheduled jobs: a half-applied call that reads as done.
  */
 export const nestedRun = {
     enter: (node, parents, file) => {
@@ -139,7 +139,7 @@ export const nestedRun = {
     files: isBackend,
     id: "run-inside-transaction",
     message:
-        "A mutation that calls runMutation inside a try/catch (or with .catch) keeps the nested writes when the nested call fails and is caught, and drops its deletes and scheduled jobs: no savepoint. Let the failure through, or make the half-applied state safe and say so.",
+        "A mutation that calls runMutation inside a try/catch (or with .catch) keeps the nested writes when the nested call fails and is caught, while its scheduled jobs and deferred deletes are dropped: no savepoint. Let the failure through, or make the half-applied state safe and say so.",
 };
 
 const isEndless = (node) =>
