@@ -562,10 +562,10 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         }
 
         try {
-            const { threadDeleted } = await deleteBranch(threadId);
+            const { busy, threadDeleted } = await deleteBranch(threadId);
 
             if (!threadDeleted) {
-                showError(t`Failed to delete chat`);
+                showError(busy ? t`This chat is still being worked on. Try again in a moment.` : t`Failed to delete chat`);
 
                 return;
             }
@@ -652,9 +652,9 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         // The row reappears if the server refuses; nothing is reported deleted before it confirms.
         const remove = () => {
             deleteBranch(currentThreadId)
-                .then(({ threadDeleted }) => {
+                .then(({ busy, threadDeleted }) => {
                     if (!threadDeleted) {
-                        showError(t`Failed to delete chat`);
+                        showError(busy ? t`This chat is still being worked on. Try again in a moment.` : t`Failed to delete chat`);
                     }
 
                     return undefined;
