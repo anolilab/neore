@@ -5,6 +5,7 @@ import { useAuth as useLunoraIdentity } from "@lunora/react";
 import { tokenUserId } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { StatusMessage } from "@neore/ui/components/status-message";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps, FormEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -526,11 +527,9 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                     <p className="text-muted-foreground text-sm">{t`Callback hosts can't be changed while impersonating.`}</p>
                 ) : null}
                 {listBody}
-                {offline ? (
-                    <p className="text-muted-foreground text-sm" role="status">
-                        {t`You are offline. More hosts load when the connection returns.`}
-                    </p>
-                ) : null}
+                <StatusMessage className="text-muted-foreground text-sm">
+                    {offline ? t`You are offline. More hosts load when the connection returns.` : null}
+                </StatusMessage>
                 {nextCursor || loadingMore || waitingForNetwork ? (
                     <Button
                         aria-busy={loadingMore}
@@ -596,18 +595,16 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                 <p className="sr-only" role="status">
                     {addHost.isPending ? t`Approving…` : ""}
                 </p>
-                {removeHost.isPending ? (
-                    <p className="text-muted-foreground text-sm" role="status">
-                        {t`Removing the host…`}
-                    </p>
-                ) : null}
-                {approvalSaved ? (
-                    <p className="text-sm" role="status">
-                        {t`Approved ${approvalSaved}.`}
-                        {/* The same condition that renders Load more, read from the pages now on screen. */}
-                        {nextCursor !== null && hosts.every((row) => row.host !== approvalSaved) ? ` ${t`Load more hosts to see it in the list.`}` : null}
-                    </p>
-                ) : null}
+                <StatusMessage className="text-muted-foreground text-sm">{removeHost.isPending ? t`Removing the host…` : null}</StatusMessage>
+                <StatusMessage className="text-sm">
+                    {approvalSaved ? (
+                        <>
+                            {t`Approved ${approvalSaved}.`}
+                            {/* The same condition that renders Load more, read from the pages now on screen. */}
+                            {nextCursor !== null && hosts.every((row) => row.host !== approvalSaved) ? ` ${t`Load more hosts to see it in the list.`}` : null}
+                        </>
+                    ) : null}
+                </StatusMessage>
                 {approvalNotice ? (
                     <p className="text-destructive text-sm" role="alert">
                         {approvalNotice}
