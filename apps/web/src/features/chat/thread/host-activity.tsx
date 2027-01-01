@@ -322,8 +322,6 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
     // One row in place of one row would save nothing.
     const folded = new Set(foldable.length > 1 ? foldable.map((tool) => tool.id) : []);
     const foldedCount = folded.size;
-    const foldLabel = (): string =>
-        tools.length < MAX_SENT_TOOLS ? t({ message: plural(foldedCount, { one: "# earlier step", other: "# earlier steps" }) }) : t`Earlier steps`;
 
     const hold = (id: string): void => {
         // With the fold open every row shows anyway, and what the button counts must not change under the reader.
@@ -356,7 +354,14 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
                             }}
                             type="button"
                         >
-                            <FoldLabel isOpen={isOpen} label={foldLabel()} />
+                            <FoldLabel
+                                isOpen={isOpen}
+                                label={
+                                    tools.length < MAX_SENT_TOOLS
+                                        ? t({ message: plural(foldedCount, { one: "# earlier step", other: "# earlier steps" }) })
+                                        : t`Earlier steps`
+                                }
+                            />
                         </button>
                     )}
                     <ul className="flex flex-col gap-1" id={listId}>

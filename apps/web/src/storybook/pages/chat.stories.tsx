@@ -1067,8 +1067,9 @@ export const HostThreadStepsRunningPhone: Story = {
     },
 };
 
-const stepsChat = (): NonNullable<Story["parameters"]> => {
-    return {
+/** Above each finished reply of a coding agent: how many steps and how long, closed. */
+export const HostThreadSteps: Story = {
+    parameters: {
         a11y: { context: { include: [".message-list"] } },
         ...hostChat([
             userMessage("Round invoices once, at the end, and check every currency.", 1),
@@ -1078,12 +1079,7 @@ const stepsChat = (): NonNullable<Story["parameters"]> => {
             userMessage("Tidy the helper.", 3),
             STEPS_STOPPED,
         ]),
-    };
-};
-
-/** Above each finished reply of a coding agent: how many steps and how long, closed. */
-export const HostThreadSteps: Story = {
-    parameters: stepsChat(),
+    },
     play: async ({ canvas }) => {
         const line = await canvas.findByRole("button", { name: "12 steps · 1 min 13 sec" }, STATE_WAIT);
 
@@ -1093,7 +1089,7 @@ export const HostThreadSteps: Story = {
 };
 
 export const HostThreadStepsOpen: Story = {
-    parameters: stepsChat(),
+    parameters: HostThreadSteps.parameters,
     play: async ({ canvas }) => {
         for (const name of ["12 steps · 1 min 13 sec", "6 steps · 41 sec"]) {
             await userEvent.click(await canvas.findByRole("button", { name }, STATE_WAIT));
@@ -1106,7 +1102,7 @@ export const HostThreadStepsOpen: Story = {
 
 export const HostThreadStepsPhone: Story = {
     ...PHONE,
-    parameters: stepsChat(),
+    parameters: HostThreadSteps.parameters,
     play: HostThreadStepsOpen.play,
 };
 

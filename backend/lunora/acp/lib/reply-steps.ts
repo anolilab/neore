@@ -6,9 +6,9 @@
 import type { CheckCalls } from "./reply-check";
 
 /** The agent protocol's kinds that have words of their own; every other is `other`. */
-export const STEP_KINDS = ["read", "execute", "edit", "delete", "move", "search", "fetch", "think", "other"] as const;
+const STEP_KINDS = ["read", "execute", "edit", "delete", "move", "search", "fetch", "think", "other"] as const;
 
-export type StepKind = (typeof STEP_KINDS)[number];
+type StepKind = (typeof STEP_KINDS)[number];
 
 export interface HostSteps {
     /** From when the prompt was sent to when the turn ended: waiting for the computer and for the person included. */
