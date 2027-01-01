@@ -415,9 +415,17 @@ export const DialogSearch: Story = {
         await expect(second).toHaveAttribute("aria-expanded", "true");
         await expect(dialog.getByText(/^Reply 2: src\/billing\/invoice\.test\.ts, line 8/u)).toBeVisible();
         await waitFor(() => expect(CSS.highlights.get("diff-find-current")?.size).toBe(1));
+
+        const bar = dialog.getByRole("search");
+
+        // The bar stays on top, and the keys of the review stop below it.
+        dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u }).focus();
+        await userEvent.keyboard("pn");
+        await expect(document.activeElement?.getBoundingClientRect().top).toBeGreaterThanOrEqual(bar.getBoundingClientRect().bottom);
+        await userEvent.click(dialog.getByRole("textbox", { name: "Search in the diffs" }));
         await userEvent.keyboard("{Escape}");
         await expect(dialog.queryByRole("search")).toBeNull();
-        await expect(dialog.getByRole("option", { name: /^Line 8, added: \+ {4}expect/u })).toHaveFocus();
+        await expect(dialog.getByRole("option", { name: /^Line 8, added: \+ expect/u })).toHaveFocus();
         await expect(element).toBeVisible();
         await userEvent.click(dialog.getByRole("button", { name: "Search in the diffs" }));
         await userEvent.type(dialog.getByRole("textbox", { name: "Search in the diffs" }), "invoiceTotal");

@@ -31,6 +31,20 @@ interface SearchLimits {
     replies?: number;
 }
 
+/** What the page under the bar scrolls in: the dialog's own panel, or the page. */
+const scrollerOf = (bar: HTMLElement): HTMLElement => {
+    for (let box = bar.parentElement; box; box = box.parentElement) {
+        if (["auto", "scroll"].includes(getComputedStyle(box).overflowY)) {
+            return box;
+        }
+    }
+
+    return document.documentElement;
+};
+
+/** The space kept between the bar and a line that is brought into view under it. */
+const BAR_GAP = 16;
+
 /**
  * Searches the diffs that were loaded, in this page alone: nothing of what is typed is sent or kept. Typing moves nothing; the next and the
  * previous match open their file and come into view.
@@ -66,6 +80,8 @@ const DiffSearch = ({
     // Which match the reader went to, and how often they went to one; none while they type.
     const [place, setPlace] = useState<{ index: number; search: unknown; visit: number }>({ index: -1, search: null, visit: 0 });
     const input = useRef<HTMLInputElement>(null);
+    const bar = useRef<HTMLFormElement>(null);
+    const scroller = useRef<HTMLElement | null>(null);
     const typed = useDeferredValue(query);
     const search = useMemo(() => searchDiffs(files, typed, matchCase), [files, matchCase, typed]);
     const { files: fileCount, isCut, matches } = search;
@@ -77,8 +93,20 @@ const DiffSearch = ({
     useDiffMarks(container, matches, current, place.visit);
 
     useEffect(() => {
+        const box = bar.current && scrollerOf(bar.current);
+
+        scroller.current = box;
         input.current?.focus();
+
+        return () => {
+            box?.style.removeProperty("scroll-padding-top");
+        };
     }, []);
+
+    // The bar stays over what scrolls: a line or file that the review keys go to stops below it. Its height follows what it says.
+    useEffect(() => {
+        scroller.current?.style.setProperty("scroll-padding-top", `${String((bar.current?.offsetHeight ?? 0) + BAR_GAP)}px`);
+    });
 
     const step = (direction: -1 | 1): void => {
         if (matches.length === 0) {
@@ -131,6 +159,7 @@ const DiffSearch = ({
             className="bg-popover text-popover-foreground surface-edge sticky top-2 z-20 block space-y-1 rounded-xl p-2"
             noValidate
             onSubmit={(event) => event.preventDefault()}
+            ref={bar}
             role="search"
         >
             <div className="flex items-center gap-1" onKeyDown={onKeyDown} role="presentation">
@@ -204,7 +233,7 @@ const DiffSearch = ({
                     </p>
                 )}
                 {current !== undefined && path !== undefined && (
-                    <p className="text-muted-foreground font-mono break-all">
+                    <p className="text-muted-foreground font-mono wrap-anywhere">
                         {reply !== undefined && <>{t`Reply ${reply}:`} </>}
                         {current.side === "old" ? t`${path}, old file, line ${current.line}` : t`${path}, line ${current.line}`}
                         <span className="sr-only">: {cutText(current.text.trim(), MAX_SPOKEN_CHARS)}</span>
