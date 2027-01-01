@@ -1592,7 +1592,8 @@ impl DeviceCore {
 
     /// Puts back the file that a write (`isReplaced`) or a removal the app stopped in had moved aside, and says whether it did. Nothing is
     /// touched when the name is taken or no leftover beside it is the file of the stamp `expect`. Throws `changed` when that file is there
-    /// and is not to go back: written to since, or the new file had been put in place and is gone.
+    /// and is not to go back: written to since, or the new file had been put in place and is gone; `aside_denied` when it is there and may
+    /// not be put back now.
     #[napi]
     pub fn checkpoint_put_back(
         &self,
