@@ -431,6 +431,37 @@ export const FilesMoreContextMoved: Story = {
     },
 };
 
+/** A text in the diffs of all files, the current match marked stronger than the others, with what could not be searched. Escape stays at its line. */
+export const FilesSearch: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Search in the diffs" }, PAGE_WAIT));
+
+        const box = canvas.getByRole("textbox", { name: "Search in the diffs" });
+
+        await expect(box).toHaveFocus();
+        await userEvent.type(box, "fetchtitle");
+        await expect(await canvas.findByText("3 matches in 1 file")).toBeVisible();
+        await userEvent.keyboard("{Enter}{Enter}");
+        await expect(await canvas.findByText("2 of 3 matches in 1 file")).toBeVisible();
+        await expect(canvas.getByText(/thread-titles\.ts, old file, line 15/)).toBeVisible();
+        await expect(canvas.getByText(/2 files have no diff to search/)).toBeVisible();
+        await waitFor(() => expect(CSS.highlights.get("diff-find-current")?.size).toBe(1));
+        await expect(CSS.highlights.get("diff-find-match")?.size).toBe(3);
+        await expect(box).toHaveFocus();
+    },
+};
+
+/** A file by a part of its path. */
+export const FilesFindFile: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("combobox", { name: "Find a file" }, PAGE_WAIT));
+        await userEvent.keyboard("titles");
+        await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+    },
+};
+
 export const FilesLoading: Story = {
     args: { levels: LEVELS, url: at("files") },
     parameters: { msw: { handlers: handlers({}, lunoraPending(api.source_control.functions.getPullRequestFiles)) } },

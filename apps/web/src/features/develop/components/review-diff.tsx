@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
-import type { CommentRange, DiffLineKind, DiffRow, NumberedDiffLine, TextRange } from "@neore/client-runtime";
+import type { CommentRange, DiffLineKind, DiffRow, FileLine, NumberedDiffLine, TextRange } from "@neore/client-runtime";
 import {
     commentedPositions,
     commentRange,
@@ -358,7 +358,10 @@ const DiffLineRow = memo(
                         rowActs={rowActs}
                         target={target}
                     />
-                    <span className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
+                    <span
+                        className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap"
+                        data-line-text=""
+                    >
                         {line.text === "" ? " " : <DiffLineContent changed={changed} text={line.text} tokens={tokens} />}
                     </span>
                 </div>
@@ -440,11 +443,13 @@ const ReviewDiff = ({
     draftComments,
     filesPage = 1,
     fileText,
+    foundAt,
     headSha,
     hostLabel,
     isSideBySide = false,
     locked,
     onLinkFocusLost,
+    onShownLines,
     patch,
     patchBase,
     patchBaseSha,
@@ -470,6 +475,9 @@ const ReviewDiff = ({
     filesPage?: number;
     /** Reads the file, for the lines around its changes. */
     fileText?: FileTextReader;
+    /** A line a search went to, by position in the patch: shown whatever is hidden around it. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    foundAt?: number | undefined;
     /** The pull request's current head: a line links to the host's page only while this patch is that head's. */
     headSha: string;
     hostLabel: string;
@@ -478,6 +486,8 @@ const ReviewDiff = ({
     locked: boolean;
     /** Called when a line's copy control that held keyboard focus goes because the patch is no longer the current revision's. */
     onLinkFocusLost?: () => void;
+    /** Told which lines of the file are shown around its changes, and that none are once the diff goes. */
+    onShownLines?: (lines: ReadonlyArray<FileLine>) => void;
     patch: string;
     /** The base branch this patch was compared with. */
     patchBase: string;
@@ -645,7 +655,7 @@ const ReviewDiff = ({
     const marked = choosing ?? composed;
     // Lines under a drag stay as they are until it ends, or the rows would move from under the pointer.
     const { line: chosenLine, side: chosenSide, startLine: chosenStart = null } = (isDragging ? null : choosing) ?? {};
-    const kept = useMemo(
+    const commented = useMemo(
         () =>
             commentedPositions(lines, [
                 ...threads,
@@ -655,6 +665,7 @@ const ReviewDiff = ({
             ]),
         [chosenLine, chosenSide, chosenStart, composed, lines, placedDrafts, threads],
     );
+    const kept = useMemo(() => (foundAt === undefined ? commented : new Set([...commented, foundAt])), [commented, foundAt]);
     const quiet = useQuietDiff({ isSideBySide, kept, lines, pairs, path });
     const { setStop, stop } = useRowStop(
         lines.length,
@@ -688,8 +699,20 @@ const ReviewDiff = ({
     });
     // Of the rows that are no line of the patch, only the file's lines are many.
     const rows = quiet.isAll ? NONE_ROWS : more.rows;
+    const shownLines = useMemo(() => rows.flatMap((row) => (row.kind === "file" ? [row.line] : [])), [rows]);
+
+    useEffect(() => {
+        if (shownLines.length === 0) {
+            return undefined;
+        }
+
+        onShownLines?.(shownLines);
+
+        return () => onShownLines?.([]);
+    }, [onShownLines, shownLines]);
+
     const rowKinds = useMemo(() => rows.map(({ kind }) => (kind === "file" || kind === "gap" ? kind : "patch")), [rows]);
-    const widthLines = useMemo(() => [...lines, ...rows.flatMap((row) => (row.kind === "file" ? [row.line] : []))], [lines, rows]);
+    const widthLines = useMemo(() => [...lines, ...shownLines], [lines, shownLines]);
     // As wide as the controls before a line's text.
     const gutter = canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17";
 

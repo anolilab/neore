@@ -16,7 +16,8 @@ export const useQuietDiff = <Line extends { kind: DiffLineKind | "header"; text:
 }: {
     isSideBySide: boolean;
     /** Lines that are shown as they are, by position in the patch: those something hangs off. */
-    kept?: ReadonlySet<number>;
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    kept?: ReadonlySet<number> | undefined;
     lines: ReadonlyArray<Line>;
     pairs: ReadonlyArray<DiffPair>;
     path: string | undefined;
