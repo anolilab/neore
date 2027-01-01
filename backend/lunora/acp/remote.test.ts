@@ -9,7 +9,7 @@
 import { lunoraTest } from "@lunora/testing";
 import type { Device, Harness, Row } from "../../test/acp-host-fixtures";
 import { hostFixtures, OFFER, SESSION_OPEN } from "../../test/acp-host-fixtures";
-import { signedIn, signedInNotOwn } from "../../test/signed-in";
+import { signedIn, signedInNotOwn, signedInWith } from "../../test/signed-in";
 import { DatabaseSync } from "node:sqlite";
 import { MIN_DEVICE_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7507,6 +7507,15 @@ describe("answerHostPermission", () => {
         } finally {
             impersonation.by = undefined;
         }
+    });
+
+    it("takes an allow from the person's phone", async () => {
+        const { threadId } = await waiting();
+        const phone = await signedInWith(harness, ownerId, { clientGrant: "mobile" });
+
+        await expect(phone.mutation(remote.answerHostPermission as never, { optionId: "r1-allow_once", requestId: "r1", threadId } as never)).resolves.toEqual({
+            sent: true,
+        });
     });
 
     it("takes no allow from a browser extension's sign-in", async () => {

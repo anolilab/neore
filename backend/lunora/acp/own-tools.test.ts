@@ -10,6 +10,7 @@ import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { as, pair, type Paired, type Row, run, seedSession, state, teardown } from "../../test/gateway-token-fixtures";
+import { signedIn, signedInNotOwn } from "../../test/signed-in";
 
 const provider = vi.hoisted(() => {
     return { hostOpened: 0, impersonatedBy: undefined as string | undefined };
@@ -109,6 +110,15 @@ describe("the switch", () => {
         await expect(turnOn()).rejects.toThrow("acting as another person");
     });
 
+    it("is switched on by no browser extension's sign-in, which may still switch it off", async () => {
+        const extension = await signedInNotOwn(state.harness, state.owner, "extension");
+        const choose = async (allowed: boolean) =>
+            await extension.mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey: "neore=tools" } as never);
+
+        await expect(choose(true)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(choose(false)).resolves.toBeNull();
+    });
+
     it("survives a change of another server's switch", async () => {
         const { device } = await ready();
         const url = "https://tracker.example/mcp";
@@ -118,7 +128,10 @@ describe("the switch", () => {
             async (ctx) =>
                 await ctx.db.insert("aiUserPreferences", { mcpServers: [{ enabled: true, name: "Tracker", protocol: "http", url }], userId: state.owner }),
         );
-        await as(state.owner).mutation(connectedServers.setCodingAgentServer as never, { allowed: true, serverKey: mcpServerKey(url) } as never);
+        await signedIn(state.harness, state.owner).mutation(
+            connectedServers.setCodingAgentServer as never,
+            { allowed: true, serverKey: mcpServerKey(url) } as never,
+        );
 
         await expect(post(device, { request: "servers" })).resolves.toMatchObject({ json: { servers: [{ id: "neore" }, { id: "server:Tracker" }] } });
     });

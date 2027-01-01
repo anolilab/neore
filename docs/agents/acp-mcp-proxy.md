@@ -113,7 +113,8 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | --- | --- | --- |
 | Typed in the agent's window, on the web or on the phone | vouches | yes: the client said `typed` or `own` |
 | Holds text of others: a quote, a link's draft, guidance or notes others wrote, a hook's prompt | no, taken as written | no |
-| Brings another chat's conversation along | no | no, and the session's taint says no from then on |
+| Brings another chat's conversation along | no | no; from then on too where that chat left a taint (one on a computer always does, a cloud one where it read a page, a file or a tool's result) |
+| In a session forked or loaded from a saved one that Neore did not resume itself (`restored`) | vouches | no: nobody here knows what it read |
 | From an API key, a webhook, a schedule | no | no, and `originPrompted` makes every call of the session ask until a `/clear` |
 | The person's own prompt, sent again by the job they asked to go on at a usage limit's reset | vouches: the words are theirs | no: nobody is there |
 | "Continue" | as the prompt before it | yes: it cannot tell, so here the computer alone decides |
@@ -148,7 +149,7 @@ program of the same account of the threat model below, for which no boundary is 
 | The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only what they typed, and the replies of a cloud chat that holds their words alone, never a stored title, of their own unshared, unlocked chats of the same space and project scope |
 | A repository's hook, an imported transcript or a web page | Have its text read by another agent as the person's own words | In a chat on a computer only prompts with positive evidence of typing are read (`messages.typedHere`), and no reply |
 | The agent | Read another account's chat or pull request through Neore's own tools | Every read is for the verified device's owner, compared explicitly; a pull request must be linked to the agent's own chat by that owner |
-| The agent, steered by text in a repository or a pull request | Reply, resolve, re-run or edit as the person | Asked about with the whole call shown, and approved for that call alone; only a pull request the person linked to this chat; no merge. Unasked only where the person set that tool to Auto, and then only in a turn their own words began |
+| The agent, steered by text in a repository or a pull request | Reply, resolve, re-run or edit as the person | Asked about with the whole call shown, and approved for that call alone; only a pull request linked to this chat from the person's account; no merge. Unasked only where the person set that tool to Auto, and then only in a turn their own words began |
 | Somebody with a key, a webhook's sender, another chat's text, a prompt the person did not write | Have the agent change a pull request unasked, by the person's Auto | Both the computer and the backend have to say that the person's own words began the turn; any doubt asks |
 | The agent | Have one approval run another call | The fingerprint holds every argument, and the nonce runs it once |
 | An admin acting as the person | Change a pull request through an agent | Every call of a turn they began is refused, and they can answer no question |

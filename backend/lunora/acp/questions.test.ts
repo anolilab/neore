@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Harness } from "../../test/acp-host-fixtures";
 import { hostFixtures } from "../../test/acp-host-fixtures";
-import { signedIn, signedInNotOwn } from "../../test/signed-in";
+import { signedIn, signedInNotOwn, signedInWith } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -371,6 +371,18 @@ describe("a form question", () => {
         await expect(answer({ action: "accept", answers: [{ id: "f0", value: "main" }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
         await expect(firstAnswerCall()).resolves.toBeUndefined();
         await expect(answer({ action: "decline" })).resolves.toMatchObject({ sent: true });
+    });
+
+    it("takes an answer from the person's phone", async () => {
+        const { post, threadId } = await setup();
+
+        await post([ASK]);
+
+        const phone = await signedInWith(harness, ownerId, { clientGrant: "mobile" });
+
+        await expect(
+            phone.mutation(questions.answerHostQuestion as never, { action: "accept", answers: GOOD, requestId: "q1", threadId } as never),
+        ).resolves.toEqual({ sent: true });
     });
 
     it("is the owner's alone", async () => {

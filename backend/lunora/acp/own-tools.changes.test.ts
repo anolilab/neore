@@ -331,16 +331,20 @@ describe("Auto outside the person's own words", () => {
 
         const streamId = await turn(threadId);
 
-        await run(async (ctx) => await ctx.db.patch("persistentStreams", streamId, { status: "done" }));
-        expect(await answersOn(device)).toEqual(ASKED);
+        // The first is live still, as when its end is on its way, and a newer one began.
+        const newer = await turn(threadId, "t2", { ownWords: false });
 
-        await turn(threadId, "t2", { ownWords: false });
+        expect(await answersOn(device)).toEqual(ASKED);
+        await run(async (ctx) => await ctx.db.delete("persistentStreams", newer));
+
+        await run(async (ctx) => await ctx.db.patch("persistentStreams", streamId, { status: "done" }));
         expect(await answersOn(device)).toEqual(ASKED);
     });
 
     it.each([
         ["what an API key or a webhook sent", { originPrompted: true }],
         ["another chat's text, a page or a file others wrote", { taintedBy: ["web"] }],
+        ["what nobody here knows, as a fork or a loaded session does", { restored: true }],
     ])("asks in a session that ever held %s", async (_name, fields) => {
         const { device } = await onAuto();
 

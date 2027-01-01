@@ -8,6 +8,7 @@ import { rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
+import { isContinuePrompt } from "@neore/ai/utils";
 
 import type { AgentSessionProcess } from "../device/load-agents";
 import type { AgentLinks } from "../inference/links";
@@ -2082,7 +2083,7 @@ export class AcpManager {
 
             sent = {
                 recorded: recording.recorded,
-                result: this.require(sessionId).send(text, { asWritten: options.typed !== true, beforeRun: recheck, handoff, onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
+                result: this.require(sessionId).send(text, { asWritten: options.typed !== true, beforeRun: recheck, handoff, keepStanding: isContinuePrompt(text), onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
             };
 
             return sent;

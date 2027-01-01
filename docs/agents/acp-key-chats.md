@@ -132,7 +132,7 @@ text the person did not write, not a key's alone:
   continues work that may have come from words of others, so it does not raise that work to the person's own. The backend says it only of exactly that sentence (the fixed notice of restored files may stand in front of it in the call)
   (`packages/ai/src/utils/continue-prompt.ts`, every language of the web and the phone; new words of either belong there), claimed as the person's own by their client (now, or when a prompt that is run again was first sent: `ownHere`),
   and only where the prompt would otherwise be their own: never beside `asWritten`, which wins in the core and the desktop too. The backend cannot know the standing (a prompt
-  typed in the device window, a failed switch), so it names none: the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
+  typed in the device window, a failed switch), so it names none (the desktop says it itself of the sentence typed in its window): the desktop goes by the last prompt the agent got (`AsWritten.standing`). One that got none since its session
   opened here, such as a loaded one, counts as having words of others, and so does one that is still `starting` (the backend signs `asWritten`). After a switch that failed, the
   sentence needs a switch like any prompt, with the trust check and the mode check. A core from before the key drops it and takes the prompt as the person's own, as it did:
   the program starts again, behind the same checks. So no protocol number was needed.

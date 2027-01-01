@@ -10,6 +10,7 @@ import type { SessionObserver } from "./host-events";
 import { AcpManager } from "./manager";
 import type { PermissionRequest } from "./permission";
 import { spawnAgent } from "./process";
+import { AgentSession } from "./session";
 import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -194,6 +195,18 @@ describe("the person's servers in a session", () => {
         await during(() => manager.sendLocal(id, "tool", { typed: true }));
 
         expect(vouched).toEqual([manager.snapshot(id).turns[0]?.id, undefined, undefined, undefined]);
+    });
+
+    it("has Continue typed in the window taken as the prompt before it, as one from the web is, and what nobody typed there as written", async () => {
+        const id = await start();
+        const sent = vi.spyOn(AgentSession.prototype, "send").mockReturnValue({ status: "started" });
+
+        await manager.sendLocal(id, "Continue where you left off.", { typed: true });
+        await manager.sendLocal(id, "hello", { typed: true });
+        await manager.sendLocal(id, "hello");
+
+        expect(sent.mock.calls.map(([, said]) => [said?.asWritten, said?.keepStanding])).toEqual([[false, true], [false, false], [true, false]]);
+        sent.mockRestore();
     });
 
     it("asks nothing about a call that holds a secret of the agent's, which a question would show masked", async () => {

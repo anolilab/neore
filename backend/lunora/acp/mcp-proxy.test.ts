@@ -21,6 +21,7 @@ import {
     state,
     teardown,
 } from "../../test/gateway-token-fixtures";
+import { signedIn } from "../../test/signed-in";
 
 const provider = vi.hoisted(() => {
     return {
@@ -157,7 +158,7 @@ const call = async (device: Paired, tool: string, fields: Row = {}, sessionId?: 
 };
 
 const allow = async (allowed: boolean, serverKey: string, userId = state.owner) =>
-    await as(userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey } as never);
+    await signedIn(state.harness, userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey } as never);
 
 const saveServers = async (saved: Row[], userId = state.owner): Promise<string> =>
     await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { mcpServers: saved, userId }));

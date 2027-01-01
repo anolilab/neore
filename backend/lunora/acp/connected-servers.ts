@@ -6,6 +6,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
+import { refuseNotOwnSession } from "../auth/lib/caller-session";
 import { saveUserSettings } from "../auth/lib/preference-writes";
 import { isServerChoiceKey, serverKeyOf } from "../bots/tool-selectors";
 import { isLiveStream } from "../chat/streaming/persistent/host";
@@ -49,6 +50,10 @@ export const setCodingAgentServer = authMutation
 
         if (ctx.user.impersonatedBy) {
             throw new LunoraError("FORBIDDEN", "Not available while acting as another person.");
+        }
+
+        if (allowed) {
+            await refuseNotOwnSession(ctx, "Only the person can allow this, in their own sign-in.");
         }
 
         // Never echo the key back: it holds a server's address.
@@ -109,7 +114,8 @@ const NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
 
 /**
  * Whether the person's own words alone began this turn of theirs, as far as is stored here. Every doubt says no: the turn is over, somebody or something else
- * sent its prompt, an admin acting as the person did, or a taint of the session is on record (`taintOfSession`). A quote in an earlier prompt leaves none: whether
+ * sent its prompt, an admin acting as the person did, the agent's session was forked or loaded with what nobody here knows it read (`restored`, whose requests only
+ * the computer's window allows), or a taint of it is on record (`taintOfSession`). A quote in an earlier prompt leaves none: whether
  * work on that can still go on, the computer knows, and then vouches for no turn.
  */
 const isInOwnWords = (turn: Doc<"persistentStreams">, { session, userId }: { session: Doc<"acpSessions">; userId: string }): boolean =>
@@ -118,6 +124,7 @@ const isInOwnWords = (turn: Doc<"persistentStreams">, { session, userId }: { ses
     isLiveStream(turn) &&
     turn.hostOrigin === undefined &&
     turn.hostImpersonated !== true &&
+    session.restored !== true &&
     taintOfSession(session).length === 0;
 
 /**
