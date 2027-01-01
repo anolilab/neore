@@ -19,8 +19,8 @@
  * its own that holds exactly what was checked (`commitEntries`). A commit that was made is never taken back when a later one fails.
  */
 import { execFile } from "node:child_process";
-import { accessSync, constants, existsSync } from "node:fs";
-import { access, copyFile, lstat, mkdtemp, open, readFile, realpath, rename, rm } from "node:fs/promises";
+import { accessSync, constants, existsSync, renameSync, rmSync } from "node:fs";
+import { access, copyFile, lstat, mkdtemp, open, readFile, realpath, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -797,6 +797,13 @@ const isDirectory = async (folder: string, name: string): Promise<boolean> => {
 };
 
 /**
+ * Whether committing `name` would take a deletion that `taken` does not hold: where a file stands in a folder's place, or a folder in a file's, git
+ * stages the new one only by dropping the old. Such a commit is refused before anything is staged, or it stays on this computer and blocks the next.
+ */
+const dropsOther = (entries: ReadonlyArray<StatusEntry>, name: string, taken: ReadonlyArray<string>): boolean =>
+    entries.some((entry) => entry.xy.includes("D") && !taken.includes(entry.name) && (entry.name.startsWith(`${name}/`) || name.startsWith(`${entry.name}/`)));
+
+/**
  * The paths of one entry that the index does not hold as the working copy does. The old path of a rename git sees in the working copy alone
  * (`git add -N`) is still in the index: its removal is staged too.
  */
@@ -844,6 +851,13 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
         changes.toAdd.push(...unstagedOf(entry));
     }
 
+    // Of the whole tree: what a path drops need not be one of the chat's.
+    const tree = await readTree(run);
+
+    if (changes.all.some((name) => dropsOther(tree, name, changes.all))) {
+        throw new Error(STAGE_FAILED);
+    }
+
     return changes;
 };
 
@@ -858,7 +872,8 @@ const bytesOf = async (folder: string, name: string): Promise<string> => {
 
 /**
  * Refuses unless what is about to be committed under a plan is what the person was shown: asked after `add`, so a file saved since the plan was
- * last compared is either still as shown or ends the series. A file `add` did not touch must have the index entry the plan found.
+ * last compared is either still as shown or ends the series. A file `add` did not touch must have the index entry the plan found, and one it did
+ * has none only when it is gone: a commit of the plan removes every name without one.
  */
 const requireShown = async (
     folder: string,
@@ -868,19 +883,39 @@ const requireShown = async (
 ): Promise<void> => {
     for (const name of changes.all) {
         // eslint-disable-next-line no-await-in-loop -- one file at a time
-        if ((await bytesOf(folder, name)) !== plan.prints.get(name) || (!changes.toAdd.includes(name) && entries.get(name) !== plan.staged.get(name))) {
+        const print = await bytesOf(folder, name);
+        const isStagedAsShown = changes.toAdd.includes(name) ? print === "gone" || entries.has(name) : entries.get(name) === plan.staged.get(name);
+
+        if (!isStagedAsShown || print !== plan.prints.get(name)) {
             throw new Error(TREE_CHANGED);
         }
     }
 };
 
+/** Where the repository's index is, from what `rev-parse --git-path index` answered. */
+const indexPathOf = (folder: string, found: GitResult): string => path.resolve(folder, found.stdout.replace(TRAILING_NEWLINE, ""));
+
+/**
+ * A copy of the index that git reads as it reads the index. Git reads a file's bytes only where the index was written no later than the file was,
+ * and a copy is written now: without the original's times a save of the same size in that second would read as no change, for good.
+ */
+const copyIndex = async (index: string, copy: string): Promise<void> => {
+    // Read first, so an index that changes in between makes the copy look older, never newer.
+    const { atime, mtimeMs } = await stat(index);
+
+    await copyFile(index, copy);
+    // Whole seconds, rounded down: an older copy only makes git look again.
+    await utimes(copy, atime, Math.floor(mtimeMs / 1000));
+};
+
 /**
  * Commits exactly these index entries on `parent`, from an index of its own: git reads no file of the working tree for the commit, so one saved
  * after it was checked is not taken. A name without an entry is removed. The person's index, with whatever else is staged in it, is not touched.
- * Hooks and signing run as for any commit.
+ * It starts as a copy of that index, which keeps what git is told to skip and what it knows of each file. Hooks and signing run as for any commit.
  */
 const commitEntries = async (
     run: Run,
+    folder: string,
     commit: { entries: ReadonlyMap<string, string>; message: string; names: ReadonlyArray<string>; parent: string },
 ): Promise<number> => {
     let directory: string;
@@ -902,12 +937,32 @@ const commitEntries = async (
         });
         const removed = names.filter((name) => !commit.entries.has(name));
 
+        const found = await run(["rev-parse", "--git-path", "index"]);
+
+        if (found.code !== 0) {
+            throw new Error(STAGE_FAILED);
+        }
+
+        try {
+            await copyIndex(indexPathOf(folder, found), indexFile);
+        } catch (error) {
+            throw new Error(STAGE_FAILED, { cause: error });
+        }
+
         // `--replace`: a file that became a folder, or the other way round, takes the place of what was there.
         if (
-            (await exitOf(run, ["read-tree", commit.parent], { indexFile })) !== 0 ||
+            (await exitOf(run, ["read-tree", "--reset", commit.parent], { indexFile })) !== 0 ||
             (await exitOf(run, ["update-index", "--add", "--replace", ...kept, ...(removed.length > 0 ? ["--force-remove", "--", ...removed] : [])], { indexFile })) !== 0
         ) {
             throw new Error(STAGE_FAILED);
+        }
+
+        // This index holds the parent's files: on a commit made meanwhile (in a terminal) it would undo that one. Git itself refuses a HEAD that
+        // moves once it has read it, so only one landing while git starts gets through; the check after the commit keeps that from the push.
+        const head = await run(["rev-parse", "HEAD"]);
+
+        if (head.stdout.trim() !== commit.parent) {
+            throw new Error(LOCAL_COMMITS);
         }
 
         return await exitOf(run, ["commit", "-m", commit.message], { indexFile, untilDeadline: true });
@@ -968,7 +1023,7 @@ const stageAndCommit = async (
         const committed =
             plan === undefined
                 ? await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })
-                : await commitEntries(run, { entries: staged, message: request.message, names: changes.all, parent: request.checkedHead });
+                : await commitEntries(run, folder, { entries: staged, message: request.message, names: changes.all, parent: request.checkedHead });
 
         if (committed !== 0) {
             throw new Error(COMMIT_FAILED);
@@ -1019,6 +1074,12 @@ const requireOnlyTheseFiles = async (
 /** The index entry of each of these paths (`mode object stage`), by path. */
 const indexEntries = async (read: (args: ReadonlyArray<string>) => Promise<GitResult>, paths: ReadonlyArray<string>): Promise<Map<string, string>> => {
     const listed = await read(["ls-files", "--stage", "-z", "--", ...paths]);
+
+    // A failed read is not "none of them has one": a commit of a plan would remove them all.
+    if (listed.code !== 0) {
+        throw new Error(STAGE_FAILED);
+    }
+
     const entries = new Map<string, string>();
 
     for (const entry of listed.stdout.split("\0")) {
@@ -1057,15 +1118,21 @@ const unstagePaths = async (
             return;
         }
 
-        const index = path.resolve(where.cwd, found.stdout.replace(TRAILING_NEWLINE, ""));
+        const index = indexPathOf(where.cwd, found);
         const lock = `${index}.lock`;
         // Fails when another git holds it: the files then stay as they are.
         const handle = await open(lock, "wx");
         let isReplaced = false;
+        // An app that quits runs no `finally`, and a lock left behind stops every git in the repository.
+        const release = (): void => {
+            rmSync(lock, { force: true });
+        };
+
+        process.once("exit", release);
 
         try {
             await handle.close();
-            await copyFile(index, lock);
+            await copyIndex(index, lock);
 
             // The lock file is the copy the change is made in, and becomes the index in one rename.
             const env = { ...where.env, GIT_INDEX_FILE: lock };
@@ -1074,12 +1141,15 @@ const unstagePaths = async (
             const reset = ours.length > 0 ? await step(["reset", "-q", "--", ...ours], env) : undefined;
 
             if (reset?.code === 0) {
-                await rename(lock, index);
+                // At once, with no await before the flag: from here the lock's name may be another git's.
+                renameSync(lock, index);
                 isReplaced = true;
             }
         } finally {
+            process.removeListener("exit", release);
+
             if (!isReplaced) {
-                await rm(lock, { force: true });
+                release();
             }
         }
     } catch {
@@ -1252,6 +1322,15 @@ export const planCommit = async (request: Omit<CommitRequest, "message" | "planT
     for (const [index, name] of request.paths.entries()) {
         // eslint-disable-next-line no-await-in-loop -- a few paths, one stat each
         if (states[index] !== "" && (await isDirectory(folder, name))) {
+            states[index] = "";
+        }
+    }
+
+    // Nor one whose commit would drop a deletion it cannot take: a path under such a directory, or a file in the place of a folder that held others.
+    const offered = request.paths.filter((_, index) => states[index] !== "");
+
+    for (const [index, name] of request.paths.entries()) {
+        if (dropsOther(entries, name, offered)) {
             states[index] = "";
         }
     }

@@ -1,7 +1,7 @@
 /** Several commits from one set of changes, on a real repository: a plan, then one `commitAndPush` for each commit of it. */
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -615,5 +615,208 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
 
         await expect(commit(folder, token, "feat: a", ["a.txt"])).rejects.toThrow(MERGE_IN_PROGRESS);
         expect(git(folder, "rev-list", "--count", "main..HEAD").trim()).toBe("0");
+    });
+
+    /** Commits what is there and records it as on the remote, so the next plan starts from it. */
+    const publish = (folder: string): void => {
+        git(folder, "add", "-A");
+        git(folder, "commit", "-q", "-m", "published");
+        git(folder, "update-ref", "refs/remotes/origin/feature", "HEAD");
+    };
+
+    const ahead = (folder: string): string => git(folder, "rev-list", "--count", "main..HEAD").trim();
+
+    /** A repository with `a.txt` and `b.txt` changed, and a git whose listing of the index entries after `add` is `answer`. */
+    const brokenListing = async (answer: (listed: GitResult) => GitResult) => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+        await write(folder, "b.txt", "two changed\n");
+
+        const { token } = await plan(folder, ["a.txt", "b.txt"]);
+        let isStaged = false;
+        const runGit: Git = async (args, options) => {
+            const result = await noPush(args, options);
+
+            if (isStaged && args.includes("ls-files")) {
+                isStaged = false;
+
+                return answer(result);
+            }
+
+            isStaged ||= args.includes("add");
+
+            return result;
+        };
+
+        return { folder, runGit, token };
+    };
+
+    it("commits nothing when git fails to list the staged files", async () => {
+        const { folder, runGit, token } = await brokenListing(() => {
+            return { code: 1, stdout: "" };
+        });
+
+        await expect(commitWhile(folder, token, ["a.txt", "b.txt"], runGit)).rejects.toThrow(STAGE_FAILED);
+        expect(ahead(folder)).toBe("0");
+        expect(git(folder, "status", "--porcelain")).toBe(" M a.txt\n M b.txt\n");
+    });
+
+    it("takes a file with no staged entry for a removal only when it is gone", async () => {
+        const { folder, runGit, token } = await brokenListing((listed) => {
+            return { ...listed, stdout: listed.stdout.split("\0").slice(1).join("\0") };
+        });
+
+        await expect(commitWhile(folder, token, ["a.txt", "b.txt"], runGit)).rejects.toThrow(TREE_CHANGED);
+        expect(ahead(folder)).toBe("0");
+    });
+
+    it("commits the removal from git of a file that stays on disk", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "rm", "-q", "--cached", "a.txt");
+        await writeFile(path.join(folder, ".git", "info", "exclude"), "a.txt\n");
+
+        const { states, token } = await plan(folder, ["a.txt"]);
+
+        expect(states).toStrictEqual(["D"]);
+        await commit(folder, token, "chore: untrack a", ["a.txt"]);
+
+        expect(filesOf(folder, "HEAD")).toStrictEqual(["D\ta.txt"]);
+        expect(await readFile(path.join(folder, "a.txt"), "utf8")).toBe("one\n");
+    });
+
+    it("sees a save of the same size made in the second the index was written, after a commit", async () => {
+        const folder = await makeRepo();
+        const second = 1_700_000_000;
+
+        // Without `ctime`, which no test can set, the file's stat is the one the index holds: git has to read it, and does so only for an old enough index.
+        await writeFile(path.join(home, ".gitconfig"), "[core]\n\ttrustctime = false\n");
+
+        try {
+            await utimes(path.join(folder, "b.txt"), second, second);
+            git(folder, "update-index", "--refresh");
+            await write(folder, "a.txt", "one changed\n");
+            await hook(folder, "post-commit", `echo TWO > b.txt\ntouch -d @${second} b.txt .git/index`);
+
+            const { token } = await plan(folder, ["a.txt"]);
+
+            await commit(folder, token, "feat: a", ["a.txt"]);
+
+            expect(git(folder, "-c", "core.trustctime=false", "status", "--porcelain")).toBe(" M b.txt\n");
+        } finally {
+            await rm(path.join(home, ".gitconfig"), { force: true });
+        }
+    });
+
+    it("gives a hook an index that keeps what git is told to skip, and what it knows of each file", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "local.cfg", "shared\n");
+        publish(folder);
+        git(folder, "update-index", "--skip-worktree", "local.cfg");
+        await write(folder, "local.cfg", "a secret of this computer\n");
+        await write(folder, "a.txt", "one changed\n");
+        await hook(folder, "pre-commit", "git add -u\ngit ls-files --debug -- b.txt > .git/seen");
+
+        const { token } = await plan(folder, ["a.txt"]);
+
+        await commit(folder, token, "feat: a", ["a.txt"]);
+
+        expect(filesOf(folder, "HEAD")).toStrictEqual(["M\ta.txt"]);
+        expect(git(folder, "show", "HEAD:local.cfg")).toBe("shared\n");
+        expect(await readFile(path.join(folder, ".git", "seen"), "utf8")).toContain("size: 4\t");
+    });
+
+    it("commits nothing over a commit made while it was being prepared", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+
+        const { token } = await plan(folder, ["a.txt"]);
+        const elsewhere = meanwhile("update-index", async () => {
+            await write(folder, "d.txt", "from a terminal\n");
+            git(folder, "add", "d.txt");
+            git(folder, "commit", "-q", "-m", "elsewhere", "--", "d.txt");
+        });
+
+        await expect(commitWhile(folder, token, ["a.txt"], elsewhere)).rejects.toThrow(LOCAL_COMMITS);
+        expect(subjects(folder)).toStrictEqual(["elsewhere"]);
+        expect(git(folder, "show", "HEAD:d.txt")).toBe("from a terminal\n");
+        expect(git(folder, "status", "--porcelain")).toBe(" M a.txt\n");
+    });
+
+    it("offers no path of a folder that took a file's place, and makes no commit of one", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "dir", "a file\n");
+        publish(folder);
+        await rm(path.join(folder, "dir"));
+        await write(folder, "dir/i.txt", "now in a folder\n");
+        await write(folder, "a.txt", "one changed\n");
+
+        await expect(plan(folder, ["dir", "dir/i.txt", "a.txt"])).resolves.toMatchObject({ states: ["", "", "M"] });
+        await expect(plan(folder, ["dir/i.txt", "a.txt"])).resolves.toMatchObject({ states: ["", "M"] });
+        await expect(commitAndPush({ ...at(folder, ["dir/i.txt"]), message: "feat: i" }, noPush)).rejects.toThrow(STAGE_FAILED);
+        expect(ahead(folder)).toBe("1");
+        expect(git(folder, "status", "--porcelain", "--untracked-files=all")).toBe(" M a.txt\n D dir\n?? dir/i.txt\n");
+    });
+
+    it("commits a file that took a folder's place only together with what it replaced", async () => {
+        const folder = await makeRepo();
+        const paths = ["dir", "dir/i.txt"];
+
+        await write(folder, "dir/i.txt", "in a folder\n");
+        publish(folder);
+        await rm(path.join(folder, "dir"), { recursive: true });
+        await write(folder, "dir", "now a file, and nothing like it\n");
+
+        await expect(plan(folder, ["dir"])).rejects.toThrow(NOTHING_TO_COMMIT);
+
+        const split = await plan(folder, paths);
+
+        expect(split.states).toStrictEqual(["A", "D"]);
+        await expect(commit(folder, split.token, "feat: dir", ["dir"])).rejects.toThrow(STAGE_FAILED);
+        expect(ahead(folder)).toBe("1");
+        expect(git(folder, "status", "--porcelain")).toBe(" D dir/i.txt\n?? dir\n");
+
+        const together = await plan(folder, paths);
+
+        await commit(folder, together.token, "refactor: dir", paths);
+
+        expect(filesOf(folder, "HEAD")).toStrictEqual(["A\tdir", "D\tdir/i.txt"]);
+        expect(git(folder, "status", "--porcelain")).toBe("");
+    });
+
+    it("removes the index lock it holds when the app quits, and no lock after", async () => {
+        const folder = await makeRepo();
+        const lock = path.join(folder, ".git", "index.lock");
+        const before = process.listeners("exit");
+
+        await write(folder, "a.txt", "one changed\n");
+
+        const { token } = await plan(folder, ["a.txt"]);
+        let wasLeft: boolean | undefined;
+        const quitting: Git = async (args, options) => {
+            if (!args.includes("reset")) {
+                return await noPush(args, options);
+            }
+
+            const added = process.listeners("exit").filter((one) => !before.includes(one));
+
+            for (const listener of added) {
+                listener(0);
+            }
+
+            wasLeft = existsSync(lock);
+
+            // A process that quit runs no further step.
+            return { code: 1, stdout: "" };
+        };
+
+        await commitWhile(folder, token, ["a.txt"], quitting);
+
+        expect(wasLeft).toBe(false);
+        expect(process.listeners("exit")).toStrictEqual(before);
     });
 });
