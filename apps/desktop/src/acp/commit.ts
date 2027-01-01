@@ -851,8 +851,8 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
         changes.toAdd.push(...unstagedOf(entry));
     }
 
-    // Of the whole tree: what a path drops need not be one of the chat's.
-    const tree = await readTree(run);
+    // Of the whole tree: what a path drops need not be one of the chat's. Only a tracked file can be dropped.
+    const tree = await readTree(run, "no");
 
     if (changes.all.some((name) => dropsOther(tree, name, changes.all))) {
         throw new Error(STAGE_FAILED);
@@ -1222,9 +1222,9 @@ const openSession = async (
     return { approved, env, folder, run };
 };
 
-/** Every change git sees in the whole tree. */
-const readTree = async (run: Run) => {
-    const status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all"]);
+/** Every change git sees in the whole tree, or in what it tracks of it (`untracked: "no"`), which a large new folder does not make longer. */
+const readTree = async (run: Run, untracked: "all" | "no" = "all") => {
+    const status = await run(["status", "--porcelain=v1", "-z", `--untracked-files=${untracked}`, "--ignore-submodules=all"]);
 
     // A failed read is not "nothing changed".
     if (status.code !== 0) {

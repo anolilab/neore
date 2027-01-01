@@ -709,7 +709,7 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
         }
     });
 
-    it("gives a hook an index that keeps what git is told to skip, and what it knows of each file", async () => {
+    it("commits from an index that keeps what git is told to skip, and what it knows of each file", async () => {
         const folder = await makeRepo();
 
         await write(folder, "local.cfg", "shared\n");
@@ -717,15 +717,41 @@ describe.skipIf(process.platform === "win32")("several commits from one set of c
         git(folder, "update-index", "--skip-worktree", "local.cfg");
         await write(folder, "local.cfg", "a secret of this computer\n");
         await write(folder, "a.txt", "one changed\n");
-        await hook(folder, "pre-commit", "git add -u\ngit ls-files --debug -- b.txt > .git/seen");
+        await hook(folder, "pre-commit", "git add -u");
 
         const { token } = await plan(folder, ["a.txt"]);
+        let known = "";
+        // The index as `git commit` is handed it: git reads every file again before a hook runs, so a hook cannot tell.
+        const looking: Git = async (args, options) => {
+            if (args.includes("commit")) {
+                // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
+                known = execFileSync("git", ["ls-files", "--debug", "--", "b.txt"], { cwd: folder, encoding: "utf8", env: options.env });
+            }
 
-        await commit(folder, token, "feat: a", ["a.txt"]);
+            return await noPush(args, options);
+        };
 
+        await commitWhile(folder, token, ["a.txt"], looking);
+
+        expect(known).toContain("size: 4\t");
         expect(filesOf(folder, "HEAD")).toStrictEqual(["M\ta.txt"]);
         expect(git(folder, "show", "HEAD:local.cfg")).toBe("shared\n");
-        expect(await readFile(path.join(folder, ".git", "seen"), "utf8")).toContain("size: 4\t");
+    });
+
+    it("makes one commit where the untracked files of the folder are too many to list", async () => {
+        const folder = await makeRepo();
+
+        await write(folder, "a.txt", "one changed\n");
+
+        // As a listing of a large untracked folder ends: cut at the output cap.
+        const crowded: Git = async (args, options) =>
+            args.includes("status") && args.includes("--untracked-files=all") && !args.includes("--")
+                ? { code: 1, overflow: true, stdout: "" }
+                : await noPush(args, options);
+
+        await commitAndPush({ ...at(folder, ["a.txt"]), message: "feat: a" }, crowded);
+
+        expect(filesOf(folder, "HEAD")).toStrictEqual(["M\ta.txt"]);
     });
 
     it("commits nothing over a commit made while it was being prepared", async () => {
