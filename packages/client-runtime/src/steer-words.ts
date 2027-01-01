@@ -201,9 +201,12 @@ export const createSteerWords = (newId: () => string) => {
         }
     };
 
-    /** The id for sending `text` into the thread's running turn: the one an earlier unanswered try used, else a new one. */
-    const requestId = (threadId: string, text: string): string => {
-        forgetOthers(threadId, text);
+    /**
+     * The id for sending `text` into the thread's running turn: the one an earlier unanswered try used, else a new one. `keep`: other texts the app still
+     * holds (the web's plan card beside its message box), whose ids stay for their own retry.
+     */
+    const requestId = (threadId: string, text: string, keep: ReadonlyArray<string> = []): string => {
+        forgetOthers(threadId, text, ...keep);
 
         const key = keyOf(threadId, text);
         const known = ids[key];
@@ -308,10 +311,12 @@ export const createSteerWords = (newId: () => string) => {
      * or refused (kept under their id when they may be in the turn). The caller drops or gives back the steer by `steerId` once it has put its screen right.
      */
     const add = async ({
+        keep,
         send,
         threadId,
         words,
     }: {
+        keep?: ReadonlyArray<string>;
         send: (input: { requestId: string; steer: true; text: string; threadId: string }) => Promise<HostSendResult>;
         threadId: string;
         words: string;
@@ -320,7 +325,7 @@ export const createSteerWords = (newId: () => string) => {
         const tried = hasAttempt(threadId, words);
         const steerId = begin(threadId, words);
         // A send that throws says nothing of whether the backend took the words: it reads as a lost answer, so the words keep their id and the steer is not left `sending`.
-        const result = await send({ requestId: requestId(threadId, words), steer: true, text: words, threadId }).catch((): HostSendResult => {
+        const result = await send({ requestId: requestId(threadId, words, keep), steer: true, text: words, threadId }).catch((): HostSendResult => {
             return { error: "unreachable", ok: false };
         });
 

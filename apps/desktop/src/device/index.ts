@@ -1480,6 +1480,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         }
 
                         return await startFolderOf(start, requireCore(), {
+                            bringsOthersText: call.origin !== undefined && bringsOthersText(call.origin),
                             isUnattended,
                             onNewCheckout,
                             // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.

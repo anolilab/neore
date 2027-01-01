@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { activeSendAndNextChord } from "../lib/send-and-next-binding";
@@ -118,6 +119,49 @@ describe("KeyboardShortcutsManager", () => {
 
         expect(onShortcut).not.toHaveBeenCalled();
         expect(notPrevented).toBe(true);
+    });
+
+    it.each([
+        ["from the page", "page"],
+        ["from the message box", "composer"],
+    ] as const)("runs the jump to a waiting chat on Ctrl+J %s", async (_label, from) => {
+        const user = userEvent.setup();
+        const onShortcut = vi.fn();
+
+        render(
+            <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={{ nextWaitingChat: "ctrl+j" }}>
+                <textarea aria-label="composer" />
+            </KeyboardShortcutsManager>,
+        );
+
+        if (from === "composer") {
+            await user.click(screen.getByLabelText("composer"));
+        }
+
+        await user.keyboard("{Control>}j{/Control}");
+
+        expect(onShortcut).toHaveBeenCalledExactlyOnceWith("nextWaitingChat", expect.anything());
+    });
+
+    it("leaves a plain J, and a bare-key rebinding typed into a field, to the field", async () => {
+        const user = userEvent.setup();
+        const onShortcut = vi.fn();
+        const { rerender } = render(
+            <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={{ nextWaitingChat: "ctrl+j" }}>
+                <textarea aria-label="composer" />
+            </KeyboardShortcutsManager>,
+        );
+
+        await user.type(screen.getByLabelText("composer"), "j");
+        rerender(
+            <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={{ nextWaitingChat: "j" }}>
+                <textarea aria-label="composer" />
+            </KeyboardShortcutsManager>,
+        );
+        await user.type(screen.getByLabelText("composer"), "j");
+
+        expect(onShortcut).not.toHaveBeenCalled();
+        expect((screen.getByLabelText("composer") as HTMLTextAreaElement).value).toBe("jj");
     });
 
     it.each([

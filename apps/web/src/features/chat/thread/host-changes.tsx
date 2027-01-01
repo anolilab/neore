@@ -14,6 +14,7 @@ import { useDiffCommentStore, useDiffDraftFull } from "@/features/chat/host/diff
 import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import type { UIMessage } from "@/lib/agent";
 import { revealHidden } from "@/lib/reveal-hidden";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { useDialogSearch } from "./agent-diff-search";
 import { AskAboutLinesContext, useAskAboutLines } from "./ask-about-lines";
@@ -121,6 +122,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                                     <Button
                                         aria-expanded={commenting.includes(file.path)}
                                         aria-label={t`Comment on ${revealHidden(file.path).text}`}
+                                        className={TOUCH_TARGET}
                                         onClick={() => {
                                             const { boxes, close, open: openBox } = useUnfinishedCommentsStore.getState();
                                             const box = rowBox(file.path);

@@ -15,6 +15,7 @@ import { SlidersHorizontalIcon, TagIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { showError } from "@/lib/toast";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { THREAD_TAG_DOT_CLASSES } from "./thread-tag-colors";
 import { useSetThreadTagAssigned, useThreadTags } from "./use-thread-tags";
@@ -82,7 +83,7 @@ const ThreadTagsMenu: FC<ThreadTagsMenuProperties> = ({ onManageTags, tagIds, th
                             render={
                                 <Button
                                     aria-label={t`Tags for ${threadTitle}`}
-                                    className="hover:text-primary-text h-6 w-6 p-0"
+                                    className={cn("hover:text-primary-text h-6 w-6 p-0", TOUCH_TARGET)}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                     }}

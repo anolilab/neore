@@ -24,12 +24,13 @@ const { keyChatFixtures } = await import("../../test/key-chat-fixtures");
 const { callsOf, envelopeOf, internally, patch, post, report, reset, rows, run } = await keyChatFixtures();
 const devices = await import("../devices/functions");
 const triggers = await import("./functions");
-const { refuseDelivery, startDelivery } = await import("./computer-start");
+const { endOverdueWait, refuseDelivery, startDelivery } = await import("./computer-start");
 const { DELIVERY_REFUSALS, deliveryPrompt } = await import("./computer-target");
 const { setTriggerDelivery } = await import("./delivery");
 const { collectTriggerRunsForExport, collectTriggersForExport } = await import("./gdpr");
 const { holdTriggerRun } = await import("./held-runs");
 const { fitsRunCall, RUN_WAIT_MS } = await import("../acp/lib/run-place");
+const { readPrompt } = await import("../acp/lib/first-message");
 const { MAX_OTHERS_RUNS_A_DAY, PLACES_KEPT_FROM_OTHERS } = await import("../acp/lib/run-facts");
 const { expireHostStream } = await import("../acp/lib/reap");
 const { HOST_START_CODES, startCodeOf } = await import("../acp/lib/start");
@@ -38,6 +39,8 @@ const { onAcpCallEnded } = await import("../acp/lib/calls");
 const { sendToHost } = await import("../acp/send");
 const { setEverythingPaused } = await import("../chat/pause-scope");
 const { claimKeyFenced, TRIGGER_DELIVERY_SCOPE } = await import("../lib/claim-once");
+const { createRatelimit } = await import("../lib/rate-limiter");
+const { loadTaskAccount, roundQuotaKeys } = await import("../tasks/account");
 const { encryptKey } = await import("../lib/encryption");
 const { default: handleTriggerWebhook } = await import("./http");
 
@@ -137,6 +140,25 @@ const atWork = async (): Promise<{ executionId: string; ids: Row; triggerId: str
     const row = await execution(executionId);
 
     return { executionId, ids: { streamId: row!.computer.streamId, threadId: row!.threadId }, triggerId };
+};
+/** Nothing is left of what the person may run today. */
+const useUpTheDay = async (): Promise<void> =>
+    await run(async (ctx) => {
+        const account = await loadTaskAccount(ctx, state.ownerId);
+
+        for (const key of roundQuotaKeys(account!)) {
+            const limiter = createRatelimit(key, ctx.db);
+            const { remaining } = await limiter.getRemaining(state.ownerId);
+
+            await limiter.limit(state.ownerId, { count: remaining });
+        }
+    });
+/** The turn of the first delivery that was sent. */
+const firstTurn = async (triggerId: string): Promise<Row> => {
+    const sent = await rows("triggerExecutions", { triggerId });
+    const row = sent.find(({ computer }) => computer?.streamId !== undefined)!;
+
+    return { streamId: row.computer.streamId, threadId: row.threadId };
 };
 const ends = async (ids: Row, end: Row): Promise<void> =>
     await post(ids, [
@@ -266,6 +288,174 @@ describe("a delivery", () => {
         expect(namesCommand(prompt, "codex")).toBe(false);
         expect(fitsRunCall(deliveryPrompt("Fix it", "\u{1}".repeat(20_000)))).toBe(true);
         expect(deliveryPrompt("Fix it", undefined)).toContain('\n""\n');
+    });
+
+    it("has a prompt that no step on its way finds too long", () => {
+        // Between the two limits, in letters of one byte: the signed call would take it and the send would not.
+        const long = "a".repeat(30_500);
+
+        expect(readPrompt(long)).toEqual({ refused: "too_large" });
+        expect(fitsRunCall(long)).toBe(false);
+        expect(readPrompt(deliveryPrompt("i".repeat(25_000), "b".repeat(10_000)))).toHaveProperty("text");
+    });
+
+    it("that waits is left out when the queue loses its next look, and may be delivered again", async () => {
+        const { triggerId } = await atWork();
+        const { claim, isHeld } = await claimed(triggerId);
+        const waiting = await arrives(triggerId, DELIVERY, { claim, releaseUnlessRun: true });
+        const due = () =>
+            state.harness.scheduler.list().filter(({ args }: Row) => (args as Row).executionId === waiting && Object.keys(args as Row).length === 1);
+
+        // A second look, which takes no second end of the wait with it.
+        vi.setSystemTime(Date.now() + 2 * MINUTE);
+        await patch("devices", state.deviceId, { lastSeenAt: Date.now() });
+        await looks(waiting, { claim, releaseUnlessRun: true });
+        jobsQueueMessages.length = 0;
+        expect(due()).toHaveLength(1);
+
+        const [job] = due() as Row[];
+        const { computer } = (await execution(waiting))!;
+
+        expect(job!.scheduledFor).toBeGreaterThan(computer.wait.until);
+        vi.setSystemTime(job!.scheduledFor);
+        // The place is free and the computer is there by then: it is not started late.
+        await ends(await firstTurn(triggerId), {});
+        await patch("devices", state.deviceId, { lastSeenAt: Date.now() });
+        await internally(endOverdueWait, job!.args);
+        await expect(execution(waiting)).resolves.toBeUndefined();
+        await expect(isHeld()).resolves.toBe(false);
+        await expect(callsOf("acp_start")).resolves.toHaveLength(1);
+        await expect(history(triggerId)).resolves.toContainEqual(expect.objectContaining({ error: DELIVERY_REFUSALS.busy.text, status: "filtered" }));
+        // A look that comes after all finds nothing.
+        await looks(waiting, { ...(await acceptedNow(triggerId)), claim });
+        await expect(callsOf("acp_start")).resolves.toHaveLength(1);
+    });
+
+    it("keeps its claim while its agent works, whatever becomes of another try of its job", async () => {
+        const triggerId = await create();
+        const { claim, isHeld } = await claimed(triggerId);
+
+        await enable(triggerId);
+
+        const first = await arrives(triggerId, DELIVERY, { claim });
+        const again = await arrives(triggerId, DELIVERY, { claim });
+
+        await expect(execution(again)).resolves.toMatchObject({ computer: { wait: { reason: "computer_busy" } } });
+        vi.setSystemTime(Date.now() + RUN_WAIT_MS);
+        await looks(again, { claim });
+        await expect(execution(again)).resolves.toBeUndefined();
+        await expect(isHeld()).resolves.toBe(true);
+
+        // Its own agent never had the prompt: then it goes back.
+        const [send] = await callsOf("acp_send");
+
+        await run(async (ctx) => {
+            const call = await ctx.db.get("deviceCalls", send!._id);
+
+            await onAcpCallEnded(ctx, call, { error: "project_untrusted", signed: true, status: "failed" } as never, Date.now());
+        });
+        await expect(execution(first)).resolves.toMatchObject({ status: "failed" });
+        await expect(isHeld()).resolves.toBe(false);
+    });
+
+    it("is not started by a look that the queue brings after the 15 minutes, also when there is room by then", async () => {
+        const { triggerId } = await atWork();
+        const waiting = await arrives(triggerId);
+
+        await ends(await firstTurn(triggerId), {});
+        vi.setSystemTime(Date.now() + RUN_WAIT_MS);
+        await patch("devices", state.deviceId, { lastSeenAt: Date.now() });
+        await looks(waiting);
+        await expect(execution(waiting)).resolves.toBeUndefined();
+        await expect(callsOf("acp_start")).resolves.toHaveLength(1);
+        await expect(history(triggerId)).resolves.toContainEqual(expect.objectContaining({ error: DELIVERY_REFUSALS.busy.text, status: "filtered" }));
+    });
+
+    it("that was sent is left alone by the end of its wait", async () => {
+        const { executionId } = await atWork();
+
+        await internally(endOverdueWait, { executionId });
+        await expect(execution(executionId)).resolves.toMatchObject({ status: "running" });
+    });
+
+    it("is told once a day when the daily limit refuses it, for each trigger, and each time the person ran it", async () => {
+        const [first, second] = [await create(), await create({ name: "Alerts" })];
+
+        await enable(first);
+        await enable(second);
+        await useUpTheDay();
+
+        for (const id of [first, first, first, second]) {
+            await arrives(id);
+        }
+
+        const told = async (): Promise<Row[]> => {
+            const all = await notices();
+
+            return all.toSorted((a, b) => a._creationTime - b._creationTime);
+        };
+
+        await expect(told()).resolves.toMatchObject([
+            { body: expect.stringContaining("once a day"), title: "Issues" },
+            { body: expect.stringContaining("once a day"), title: "Alerts" },
+        ]);
+        await expect(history(first)).resolves.toMatchObject([{ status: "failed" }, { status: "failed" }, { status: "failed" }]);
+        await arrives(first, DELIVERY, { manual: true });
+        await expect(told()).resolves.toHaveLength(3);
+        // Dismissed or not, it is not said again before the limit is renewed.
+        const dismissed = await notices();
+
+        await run(async (ctx) => {
+            for (const { _id } of dismissed) {
+                await ctx.db.delete("notifications", _id);
+            }
+        });
+        await arrives(first);
+        await expect(told()).resolves.toHaveLength(0);
+
+        vi.setSystemTime(Date.UTC(2026, 11, 31, 0, 1));
+        await patch("devices", state.deviceId, { lastSeenAt: Date.now() });
+        await useUpTheDay();
+        await arrives(first);
+        await expect(told()).resolves.toHaveLength(1);
+    });
+
+    it("does not go on to its agent when failures switch its trigger off after the computer took it", async () => {
+        const { executionId, ids, triggerId } = await atWork();
+        const waiting = await arrives(triggerId);
+
+        await taken();
+        await patch("persistentStreams", ids.streamId, { hostState: "received" });
+        await reportOn({ unattended: [] });
+
+        for (let nth = 0; nth < 3; nth += 1) {
+            await arrives(triggerId);
+        }
+
+        await expect(rows("triggers")).resolves.toMatchObject([{ enabled: false }]);
+        await expect(rows("persistentStreams", { _id: ids.streamId })).resolves.toMatchObject([{ hostState: "ended" }]);
+        await expect(callsOf("acp_cancel")).resolves.toHaveLength(1);
+        await expect(execution(executionId)).resolves.toMatchObject({ status: "stopped" });
+        await expect(execution(waiting)).resolves.toBeUndefined();
+        // The row of skips says what to cure, not what the pause did.
+        await expect(history(triggerId)).resolves.toContainEqual(expect.objectContaining({ error: DELIVERY_REFUSALS.switch_off.text, status: "filtered" }));
+    });
+
+    it("goes on when failures switch its trigger off after its agent has begun", async () => {
+        const { ids, triggerId } = await atWork();
+
+        await post(ids, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "Looking." },
+        ]);
+        await reportOn({ unattended: [] });
+
+        for (let nth = 0; nth < 3; nth += 1) {
+            await arrives(triggerId);
+        }
+
+        await expect(rows("triggers")).resolves.toMatchObject([{ enabled: false }]);
+        await expect(rows("persistentStreams", { _id: ids.streamId })).resolves.toMatchObject([{ hostState: "running" }]);
     });
 
     it("waits while another one works, and is left out after 15 minutes at no cost, with one row and one notice for all in a row", async () => {

@@ -7072,6 +7072,10 @@ msgstr "全員に第二要素を求めます"
 msgid "ask first"
 msgstr "先に確認"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Ask for changes"
+msgstr "変更を依頼"
+
 #: src/features/marketing/components/developers-page.tsx
 msgid "Ask from a script"
 msgstr "スクリプトから質問する"
@@ -8850,6 +8854,7 @@ msgstr "カナダ"
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -15451,6 +15456,7 @@ msgid "Deselect image"
 msgstr "画像の選択を解除"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Design"
@@ -21583,6 +21589,12 @@ msgstr "スライド {slideNumber} へ移動"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "ステップ {0} へ移動"
+
+#: src/components/command-palette.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Go to the next chat that needs you"
+msgstr "対応が必要な次のチャットに移動"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to the next prompt"
@@ -28760,9 +28772,12 @@ msgstr "多い"
 msgid "More about you"
 msgstr "あなたについての詳細"
 
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
+#: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/organization/member-cell.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
+#: src/features/canvas/canvas-panel.tsx
 #: src/features/layout/components/mobile-header-actions.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "More actions"
@@ -28985,6 +29000,10 @@ msgstr "最後の列へ移動 (同じ行)"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last row (same column)"
 msgstr "最後の行へ移動 (同じ列)"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "Move to message box"
+msgstr "メッセージ欄に移す"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to next cell"
@@ -30271,6 +30290,10 @@ msgstr "この Issue に取り組んだチャットはまだありません。"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "使えるチャットモデルがなくなります。リストにある ID のうち、許可されたプロバイダーのチャットモデルがひとつもないため、メンバーはチャットできません。"
+
+#: src/features/chat/thread-list/components/next-waiting-chat.tsx
+msgid "No chat needs you right now."
+msgstr "現在、対応が必要なチャットはありません。"
 
 #: src/features/diagnostics/components/usage-past.tsx
 msgid "No chat used enough to be the cause."
@@ -32930,6 +32953,11 @@ msgstr "新しいチャットでモデル一覧を開き、「単一」から「
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
 msgstr "コンポーザーのモデルピッカーを開く（{0}）"
+
+#. placeholder {0}: defaultShortcut("nextWaitingChat")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the next chat waiting for your approval or answer, in the order of the chat list ({0})"
+msgstr "承認または回答を待っている次のチャットを、チャット一覧の順に開きます（{0}）"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
@@ -40590,6 +40618,7 @@ msgstr "セミリアルなビジュアルスタイル"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "Send"
@@ -43328,6 +43357,11 @@ msgstr "スター付き"
 msgid "Start"
 msgstr "開始"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgctxt "plan answer"
+msgid "Start"
+msgstr "開始"
+
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #: src/features/chat/thread/composer-runs-on.tsx
@@ -43562,6 +43596,10 @@ msgstr "{0} を開始しています…"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Starting import..."
 msgstr "インポートを開始しています..."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Starting it means, in the agent's words: {allowName}"
+msgstr "開始した場合の意味（エージェントの表現）：{allowName}"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Starting test drive…"
@@ -45857,6 +45895,7 @@ msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "そのリポジトリのアドレスは、ここでは読み取れませんでした。ブランチはプッシュ済みです。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/plan-changes-form.tsx
 msgid "That request is no longer waiting."
 msgstr "そのリクエストはもう待機していません。"
 
@@ -47682,6 +47721,10 @@ msgstr "画像は描画した例です。"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr "画像・動画・音楽のプロンプトと読み上げでは、機密用語の代わりにプレースホルダーが使われます。描画、映像化、作曲、音声化を行うモデルにはその語が渡らないため、画像、映像、楽曲、音声にその語が表示されたり発音されたりしないことがあります。初期設定はオフです。"
+
+#: src/features/chat/host/plan-changes-form.tsx
+msgid "The plan was declined, but your message was not sent."
+msgstr "計画は拒否されましたが、メッセージは送信されませんでした。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The policy changed since you opened it"
@@ -54331,6 +54374,7 @@ msgstr "Neore の料金：無料は 1 日 20 件のメッセージ、Pro は月 
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "閲覧者に表示される内容です。機密情報は隠され、ファイルは含まれません。"
 
+#: src/features/chat/host/plan-changes-form.tsx
 #: src/features/pages/components/page-agent-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "What should change?"
