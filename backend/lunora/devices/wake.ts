@@ -122,7 +122,7 @@ export const takeBackCommandWake = internalMutation
             .query("messages")
             .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId).gt("order", args.markOrder))
             .take(ROLLBACK_ROWS);
-        const prompt = rows.find((row) => messageCarriesCommandOutput(row.message));
+        const prompt = rows.find((row) => messageCarriesCommandOutput(row.message as Parameters<typeof messageCarriesCommandOutput>[0]));
         const own = rows.filter((row) => row.order === prompt?.order);
 
         // One at a time: a delete releases file references read-modify-write.
